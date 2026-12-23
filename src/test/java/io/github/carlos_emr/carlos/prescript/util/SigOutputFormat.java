@@ -82,7 +82,7 @@ public final class SigOutputFormat {
         fields.add(field("unitName", failure, () -> rx.getUnitName()));
         fields.add(field("viol", failure, () -> rx.getPolicyViolations()));
         fields.add(field("sites", null, () -> RxUtil.quantitySuggestionSites(rx)));
-        fields.add(field("clar", null, () -> RxUtil.eyeDirectionClarification(c.sig(), nullToEmpty(c.form()))));
+        fields.add(field("clar", null, () -> RxUtil.eyeDirectionClarification(c.sig(), prescription(c))));
         fields.add(field("findDur", null, () -> {
             RxPrescriptionData.Prescription second = prescription(c);
             if ("0".equals(second.getQuantity())) {

@@ -1,0 +1,297 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GNU Affero General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program; if not, see <https://www.gnu.org/licenses/>.
+ *
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.prescript.sig;
+
+import io.github.carlos_emr.carlos.prescript.sig.SigPhrase.Link;
+import io.github.carlos_emr.carlos.prescript.sig.SigPhraseScan.Mode;
+
+import java.util.Set;
+
+/**
+ * Rules for what a direction tells the pharmacy: the count to hand out, refills, packing and the total of a course.
+ *
+ * <p>A count for the pharmacy is compared with the calculated quantity and never multiplied.
+ *
+ * <p>Each rule looks at one position and answers the position after what it read, or
+ * {@link SigPhraseScan#NOT_MINE}.
+ *
+ * @since 2026-12-22
+ */
+final class PharmacyRules {
+
+    private static final int NOT_MINE = SigPhraseScan.NOT_MINE;
+
+    /** Words before a number that is the name of something: {@code Rx #445566}, {@code Step #2}. */
+    private static final Set<String> NUMBERED = Set.of("rx", "script", "prescription", "order", "file", "lot", "eap",
+            "id", "ref", "reference", "authorization", "approval", "claim", "case", "ext", "extension", "step", "line",
+            "room", "at");
+
+    /** More than anyone hands out at once. After {@code #} it is a number of something else. */
+    private static final ExactAmount MOST_HANDED_OUT = ExactAmount.of(10_000);
+
+    /** Beside a dose with its schedule, an amount for at least this many days is not that of one day. */
+    private static final int LEAST_DAYS = 5;
+    private static final ExactAmount LEAST_HANDED_OUT = ExactAmount.of(10);
+    /** More tablets, strips or patches than one dose. */
+    private static final ExactAmount MOST_AT_ONCE = ExactAmount.of(20);
+    /** The smallest tube that nobody uses up at once. */
+    private static final ExactAmount LEAST_GRAMS = ExactAmount.of(15);
+    /** The smallest bottle that is not one dose. */
+    private static final ExactAmount LEAST_MILLILITRES = ExactAmount.of(100);
+    private static final Set<String> ON_THE_SKIN = Set.of("apply", "rub", "massage", "spread", "dab");
+
+    private PharmacyRules() {
+    }
+
+    /**
+     * {@code mitte 30}, {@code #30}, {@code dispense 90 days supply}, {@code dispense weekly for 4 weeks}, but not the
+     * number in {@code Tylenol #3}.
+     */
+    static int dispensed(SigPhraseScan scan, int i) {
+        if (isNumberOfSomethingElse(scan, i)) {
+            if (scan.hasStarted()) {
+                scan.openNote(false, true);
+            } else {
+                scan.enter(Mode.OPENING);                                          // "Rx #445566 Take 1 tab BID"
+            }
+            return i + 2;
+        }
+        int supply = scan.supplies.afterFillWord(i);
+        int containers = scan.supplies.containers(i);
+        int parts = scan.supplies.afterParts(i, scan.has(Schedule.class));
+        PhraseMatch<Course> length = parts > 0 ? scan.courses.course(parts, false)
+                : supply < 0 ? null : scan.courses.supplied(containers > 0 ? containers : supply);
+        boolean only = length != null && scan.hasStarted() && !scan.has(Course.class)
+                && scan.steps().isEmpty();
+        if (only) {
+            return scan.dosing(length);
+        }
+        if (length != null) {
+            // A bottle of drops lasts as long as it lasts, and "renew x 1 year" is about later supplies.
+            boolean one = scan.hasStarted() && !scan.tokens.is(i, "renew")
+                    && (containers < 0 || scan.product.is(ProductForm.Trait.ORAL_SOLID));
+            int all = one ? DosingRules.lengthOfSupply(scan, length) : NOT_MINE;
+            if (all > 0) {
+                scan.openNote(false, true);
+                return all;
+            }
+            if (one) {
+                scan.add(new SigPhrase.Supply(length.phrase()));
+            }
+            scan.openNote(false, true);
+            return length.next();
+        }
+        if (parts > 0 || scan.supplies.isPart(i)) {
+            scan.openNote(false, true);
+            return Math.max(parts, supply);
+        }
+        if (containers > 0) {
+            return containers;
+        }
+        boolean name = scan.tokens.is(i, "#") && scan.isUnknownWord(i - 1);
+        PhraseMatch<SigPhrase.Dispensed> count = name ? null : scan.supplies.dispensed(i);
+        if (count == null) {
+            return NOT_MINE;
+        }
+        if (count.phrase().amount().isAbove(MOST_HANDED_OUT)) {
+            scan.doubt(SigDoubt.IMPLAUSIBLE_COUNT, i);
+        }
+        // "dispense 8 tablets for 5 days": the count is compared, so its length says nothing new
+        PhraseMatch<Course> lasting = scan.tokens.is(count.next(), "for") && scan.has(Course.class)
+                ? scan.courses.course(count.next(), false) : null;
+        return scan.dosing(count.phrase(), lasting == null ? afterPurposeOfCount(scan, count.next()) : lasting.next());
+    }
+
+    /** {@code Mitte 8 (2 visits)}, {@code Disp 24 = 3 outbreaks}: what the count is meant for. */
+    private static int afterPurposeOfCount(SigPhraseScan scan, int i) {
+        SigTokens tokens = scan.tokens;
+        boolean bracket = tokens.is(i, "(");
+        String word = tokens.at(i + 2).word();
+        boolean named = (bracket || tokens.is(i, "=")) && tokens.isNumber(i + 1) && tokens.isWord(i + 2)
+                && scan.amounts.unit(i + 2) == null && !SigVocabulary.DAYS_IN.containsKey(word)
+                && !SigVocabulary.HOUR_WORDS.contains(word) && scan.schedules.schedule(i + 1) == null
+                && scan.schedules.period(i + 2) == null;
+        int end = i + 3;
+        if (!named || bracket != tokens.is(end, ")") || !bracket && !tokens.isEnd(end) && !tokens.endsSentence(end)) {
+            return i;
+        }
+        return bracket ? end + 1 : end;
+    }
+
+    /**
+     * Reads an amount at the end that is too large for one dose: {@code As directed, 30 tabs}, {@code apply BID, 30 g},
+     * {@code Test BID. 100 strips}.
+     */
+    static int amountAtTheEnd(SigPhraseScan scan, int i) {
+        SigTokens tokens = scan.tokens;
+        boolean bracket = tokens.is(i - 1, "(");
+        boolean part = i > 0 && (bracket || tokens.is(i - 1, ",") || tokens.endsSentence(i - 1));
+        boolean open = part && !scan.has(SigPhrase.Dispensed.class);
+        PhraseMatch<SigPhrase.Dispensed> amount = open ? scan.supplies.amountInAll(i) : null;
+        if (amount == null && open && scan.has(Schedule.class) && tokens.is(i, "give", "provide", "prescribe")) {
+            amount = scan.supplies.amountToGive(i + 1);                            // "1 enema every 3 days. Give 12."
+        }
+        if (amount == null || bracket && !tokens.is(amount.next(), ")")) {
+            return NOT_MINE;
+        }
+        int end = bracket ? amount.next() + 1 : amount.next();
+        boolean ends = tokens.isEnd(end) || tokens.endsSentence(end) || tokens.is(end, ",");
+        return ends && isMoreThanADose(scan, amount.phrase()) ? scan.dosing(amount) : NOT_MINE;
+    }
+
+    private static boolean isMoreThanADose(SigPhraseScan scan, SigPhrase.Dispensed count) {
+        Dose dose = scan.last(Dose.class);
+        Schedule often = scan.last(Schedule.class);
+        boolean sameThings = dose != null && (dose.unit() == count.unit() || count.unit() == DoseUnit.UNSTATED);
+        if (sameThings && often != null && scan.hasOneDose()) {
+            // "1 tab BID, 14 tabs", but "10 mL TID, 30 mL" may be the amount of one day
+            ExactAmount daily = dose.max().times(often.times()).dividedBy(ExactAmount.of(often.days()));
+            return !LEAST_HANDED_OUT.isAbove(count.amount()) && !daily.times(LEAST_DAYS).isAbove(count.amount());
+        }
+        SigPhrase.Method method = scan.last(SigPhrase.Method.class);
+        return switch (count.unit()) {
+            case GRAM -> !LEAST_GRAMS.isAbove(count.amount()) && (scan.product.is(ProductForm.Trait.TOPICAL)
+                    || method != null && ON_THE_SKIN.contains(method.verb()));
+            case MILLILITRE -> !LEAST_MILLILITRES.isAbove(count.amount());
+            default -> count.amount().isAbove(MOST_AT_ONCE);
+        };
+    }
+
+    /**
+     * {@code Rx #445566}, {@code Step #2}, {@code Call the pharmacy at #555-1234}: the sentence says nothing about the
+     * dose, or the word before the sign has numbers of its own. {@code For sleep #30} is still a count of tablets.
+     */
+    private static boolean isNumberOfSomethingElse(SigPhraseScan scan, int i) {
+        SigTokens tokens = scan.tokens;
+        if (!tokens.is(i, "#") || !tokens.isNumber(i + 1)) {
+            return false;
+        }
+        if (tokens.is(i - 1, "(") && scan.isUnknownWord(i - 2) && !scan.hasStarted()) {
+            return true;                                                           // "see the handout (#2)"
+        }
+        int start = tokens.clauseStart(i);
+        boolean sentenceOfRemarks = tokens.isWord(i - 1) && !scan.isUnknownWord(i - 1)
+                && !tokens.is(start, "for") && !tokens.in(start, SigVocabulary.METHODS)
+                && (scan.last() == null || scan.last() instanceof SigPhrase.Joint joint && joint.link() == Link.STOP);
+        return sentenceOfRemarks || tokens.in(i - 1, NUMBERED) || tokens.at(i + 1).value().isAbove(MOST_HANDED_OUT);
+    }
+
+    /**
+     * {@code LU 254}, {@code DIN 02242471}, {@code repeats: 2}: a number that identifies
+     * something, or for the pharmacy.
+     */
+    static int registrationNumber(SigPhraseScan scan, int i) {
+        boolean repeats = scan.tokens.is(i, "repeats", "refill", "refills", "rf", "rfs", "rpt", "rpts",
+                "r\u00e9p\u00e9titions", "repetitions")
+                || scan.tokens.is(i, "repeat", "r") && scan.tokens.is(i + 1, ":")
+                || (scan.isAfterJoint() || scan.last() instanceof Course) && scan.tokens.is(i, "r")
+                && scan.tokens.is(i + 1, "x");
+        boolean none = repeats && scan.tokens.is(i - 1, "no", "not", "zero");      // "no refills x 30 days"
+        boolean name = repeats || scan.tokens.is(i, "lu", "din", "tel", "phone", "fax")
+                || scan.tokens.is(i, "code") && scan.tokens.is(i + 1, ":");
+        int number = name ? scan.tokens.skip(i + 1, "code", ":", "#", "number", "no", ".", "=", "x") : i;
+        if (!name || none || !scan.tokens.isNumber(number)) {
+            return NOT_MINE;
+        }
+        scan.openNote(false, true);
+        return number + 1;
+    }
+
+    /** {@code dispense weekly}, {@code blister pack}: words for the pharmacy. */
+    static int packing(SigPhraseScan scan, int i) {
+        if (!scan.tokens.in(i, SigVocabulary.PACKING_WORDS)) {
+            return NOT_MINE;
+        }
+        scan.openNote(false, true);
+        return i + 1;
+    }
+
+    /**
+     * {@code (2 tabs total)}, {@code , 28 tabs in total}, {@code for a total of 28 tabs} and, after the
+     * length, {@code (14 tabs)} or {@code = 14 tabs}: the dose said again, or the count for the pharmacy,
+     * which is compared with the course.
+     */
+    static int totalCount(SigPhraseScan scan, int i) {
+        SigTokens tokens = scan.tokens;
+        boolean bracket = tokens.is(i, "(");
+        int start = bracket || tokens.is(i, ",") ? i + 1 : i;
+        int number = scan.mode() == Mode.NOTE && !bracket ? start : afterTotalWords(tokens, start);
+        AmountParser.Range count = scan.hasStarted() && !scan.isAfterThen() ? scan.amounts.range(number) : null;
+        AmountParser.Unit unit = count == null ? null : scan.amounts.unit(count.next());
+        boolean afterLength = scan.lastBeforeJoint() instanceof Course;
+        if (count != null && afterLength && tokens.in(count.next(), SigVocabulary.CONTAINERS)) {
+            // "x 7 days (1 box)" cannot be compared
+            return count.next() + 1;
+        }
+        if (count == null || unit != null && !unit.unit().isCounted() && unit.unit() != DoseUnit.MILLILITRE) {
+            return NOT_MINE;
+        }
+        int next = unit == null ? count.next() : unit.next();
+        int tail = tokens.is(next, "in") ? next + 1 : next;
+        boolean named = unit != null && (tokens.is(tail, "total") || tokens.is(next, "altogether"))
+                && start > i && number == start;
+        next = named ? tail + 1 : next;
+        boolean ends = bracket
+                ? tokens.is(next, ")") : tokens.isEnd(next) || tokens.endsSentence(next) || tokens.is(next, ",", ")");
+        boolean equals = tokens.is(start, "=");
+        boolean introduced = number > start && (afterLength || !equals && scan.has(Schedule.class))
+                && (ends || unit != null && scan.schedules.schedule(next) == null
+                        && scan.schedules.period(next) == null);
+        boolean plain = number == start && afterLength && ends && (bracket || unit != null);
+        if (!named && !introduced && !plain) {
+            return NOT_MINE;
+        }
+        boolean again = unit != null && isLastDose(scan, count, unit);
+        if (again && named && !bracket && !afterLength && scan.last() instanceof Site) {
+            return NOT_MINE;                                                       // "1 drop each eye, 2 drops total"
+        }
+        if (equals || plain && !named || !again) {
+            scan.add(SupplyParser.counted(count, unit).besideAStep());
+        }
+        return bracket && tokens.is(next, ")") ? next + 1 : next;
+    }
+
+    /** {@code for a total of}, {@code total:}, {@code =}: the position after them. */
+    private static int afterTotalWords(SigTokens tokens, int i) {
+        int at = tokens.skip(i, "for", "a", "=");
+        if (tokens.is(at, "total")) {
+            return tokens.skip(at + 1, "of", ":", "=", "quantity", "supply", "is", "#");
+        }
+        return tokens.is(i, "=") ? i + 1 : i;
+    }
+
+    /** Whether a count is the last dose at all its places together. */
+    private static boolean isLastDose(SigPhraseScan scan, AmountParser.Range count, AmountParser.Unit unit) {
+        Dose dose = null;
+        int places = 1;
+        for (SigPhrase phrase : scan.phrases()) {
+            if (phrase instanceof Dose read) {
+                dose = read;
+                places = 1;
+            } else if (phrase instanceof Site site && site.places() != Site.UNKNOWN) {
+                places = site.places();
+            }
+        }
+        return dose != null && dose.unit() == unit.unit() && dose.max().times(places).sameValue(count.max());
+    }
+}

@@ -1,0 +1,535 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GNU Affero General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program; if not, see <https://www.gnu.org/licenses/>.
+ *
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.prescript.sig;
+
+import io.github.carlos_emr.carlos.prescript.sig.Site.Organ;
+import io.github.carlos_emr.carlos.prescript.sig.Site.Side;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Reads where a dose goes and by which route: {@code in both eyes}, {@code OU}, {@code each nostril},
+ * {@code PO}, {@code under the tongue}.
+ *
+ * <p>{@code OD} is {@code once daily} unless the product or the words are about an eye. Then it can be either of the
+ * two, and what else stands in the same part of the direction decides ({@link #od}).
+ *
+ * @since 2026-12-22
+ */
+final class SiteParser {
+
+    private static final Map<String, String> ROUTES = new HashMap<>();
+    private static final Map<String, Side> SIDES = new HashMap<>();
+    private static final Map<String, Organ> ORGANS = new HashMap<>();
+
+    /** What the word {@code OD} means where it stands. */
+    enum Od {
+        /** The right eye. */
+        RIGHT_EYE,
+        /** Once a day. */
+        ONCE_DAILY,
+        /** Either of them; nothing in the direction decides it. */
+        EITHER,
+        /** Another word stands there. */
+        OTHER_WORD
+    }
+
+    /** Words for the one eye or ear that is treated: {@code in the operated eye}. */
+    private static final Set<String> TREATED = Set.of("affected", "treated", "operated", "operative",
+            "surgical", "infected",
+            "involved", "injured", "sore", "painful", "same", "other", "opposite");
+
+    /** Words that turn {@code as} and {@code ad} back into ordinary words. */
+    private static final Set<String> AFTER_AS = Set.of("needed", "directed", "required", "per", "a", "an", "bedtime");
+
+    static {
+        routes("PO", "po vo orally oral");
+        routes("SL", "sl sublingually");
+        routes("IM", "im intramuscularly intramuscular");
+        routes("SC", "sc sq subq subcut subcutaneously subcutaneous");
+        routes("IV", "iv intravenously");
+        routes("INH", "inh inhaled");
+        routes("PR", "pr rectally");
+        routes("PV", "pv vaginally intravaginally");
+        routes("TOP.", "top topically topical");
+        routes("NAS", "nasally intranasally");
+        routes("TD", "td transdermal transdermally");
+        SIDES.putAll(Map.of("right", Side.RIGHT, "r", Side.RIGHT, "rt", Side.RIGHT, "left", Side.LEFT, "l", Side.LEFT,
+                "lt", Side.LEFT, "both", Side.BOTH, "each", Side.EACH, "either", Side.EITHER,
+                "affected", Side.AFFECTED));
+        SIDES.put("one", Side.ONE);
+        ORGANS.putAll(Map.of("eye", Organ.EYE, "eyes", Organ.EYE, "ear", Organ.EAR, "ears", Organ.EAR,
+                "nostril", Organ.NOSTRIL, "nostrils", Organ.NOSTRIL, "nare", Organ.NOSTRIL, "nares", Organ.NOSTRIL));
+    }
+
+    private final SigTokens tokens;
+    private final ProductForm product;
+    private final ScheduleParser schedules;
+    private final CourseParser courses;
+    private final int firstDrop;
+    /** Whether the dose is swallowed. {@code OS} is then Latin for "by mouth" ({@code per os}) and not the left eye. */
+    private final boolean swallowed;
+    /** For each clause of the direction, by its first position, what decides the meaning of {@code OD} in its parts. */
+    private final Map<Integer, List<PartClues>> cluesByClause = new HashMap<>();
+    /** Position whose clause was looked for last, and where that clause begins. */
+    private int clauseSearched;
+    private int clauseStart;
+
+    /**
+     * What decides the meaning of {@code OD} in one part of a clause. {@code QID x 7 days, OD x 7 days} has two parts,
+     * because each has a length of its own.
+     *
+     * @param from      int position of the first token
+     * @param next      int position after the last token
+     * @param schedules List of int[] first and next position of each schedule that is complete without {@code once
+     *                  daily}
+     * @param onlyDaily boolean whether each of them is no more than {@code once daily}
+     * @param byMouth   boolean whether the drug is taken by mouth
+     * @param measured  boolean whether the dose is a volume or an amount of drug, which nobody puts into an eye
+     * @param elsewhere boolean whether the dose goes into an ear or a nostril
+     */
+    private record PartClues(int from, int next, List<int[]> schedules, boolean onlyDaily, boolean byMouth,
+            boolean measured, boolean elsewhere) {
+    }
+
+    /** How far from {@code OD} the eye of the same dose is looked for. */
+    private static final int REACH = 12;
+
+    /**
+     * Reads places and routes of one direction.
+     *
+     * @param tokens    SigTokens the direction
+     * @param product   ProductForm the product's form
+     * @param schedules ScheduleParser reader of its schedules, needed to tell the two meanings of {@code OD} apart
+     * @param courses   CourseParser reader of its lengths, needed for the same
+     */
+    SiteParser(SigTokens tokens, ProductForm product, ScheduleParser schedules, CourseParser courses) {
+        this.tokens = tokens;
+        this.product = product;
+        this.schedules = schedules;
+        this.courses = courses;
+        int drop = 0;
+        while (!tokens.isEnd(drop) && !isDrop(tokens.at(drop).word()) && !tokens.is(drop, "instill")) {
+            drop++;
+        }
+        firstDrop = drop;
+        swallowed = tokens.isEnd(drop) && !isEyeOrDrops()
+                && (product.is(ProductForm.Trait.ORAL_SOLID) || tokens.asList().stream().anyMatch(this::isSwallowed));
+    }
+
+    /** A tablet or a capsule, and a volume or an amount of drug that is taken; an eye can be injected with those. */
+    private boolean isSwallowed(SigToken token) {
+        DoseUnit.Written unit = DoseUnit.of(token.word());
+        if (unit == null) {
+            return false;
+        }
+        return switch (unit.unit()) {
+            case TABLET, CAPSULE -> true;
+            case MILLILITRE, MILLIGRAM, MICROGRAM -> tokens.is(0, "take");
+            default -> false;
+        };
+    }
+
+    private static boolean isDrop(String word) {
+        DoseUnit.Written unit = DoseUnit.of(word);
+        return unit != null && unit.unit() == DoseUnit.DROP;
+    }
+
+    private static void routes(String code, String words) {
+        for (String word : words.split(" ")) {
+            ROUTES.put(word, code);
+        }
+    }
+
+    /**
+     * Reads a route.
+     *
+     * @param i int position
+     * @return PhraseMatch the route, or {@code null}
+     */
+    PhraseMatch<SigPhrase.Route> route(int i) {
+        String code = ROUTES.get(tokens.at(i).word());
+        if (code != null) {
+            return route(code, i + 1);
+        }
+        int at = tokens.is(i + 1, "the", "your") ? i + 2 : i + 1;
+        if (tokens.is(i, "by", "per", "via") && tokens.is(at, "mouth")) {
+            return route("PO", at + 1);
+        }
+        if (swallowed && tokens.is(i, "os")) {
+            return route("PO", i + 1);
+        }
+        if (tokens.is(i, "by") && tokens.is(at, "inhalation")) {
+            return route("INH", at + 1);
+        }
+        return tokens.is(i, "under") && tokens.is(at, "tongue") ? route("SL", at + 1) : null;
+    }
+
+    private static PhraseMatch<SigPhrase.Route> route(String code, int next) {
+        return new PhraseMatch<>(new SigPhrase.Route(code), next);
+    }
+
+    /**
+     * Reads a place.
+     *
+     * @param i int position
+     * @return PhraseMatch the place, or {@code null}
+     */
+    PhraseMatch<Site> site(int i) {
+        PhraseMatch<Site> abbreviation = abbreviation(i);
+        if (abbreviation != null) {
+            return abbreviation;
+        }
+        int at = tokens.is(i, "in", "into", "to", "on", "per", "for", "inside", "/") ? i + 1 : i;
+        at = tokens.skip(at, "the", "your");
+        if (tokens.is(at, "alternate", "alternating")) {
+            return alternating(at + 1);
+        }
+        Side side = SIDES.get(tokens.at(at).word());
+        if (side == Side.ONE && tokens.is(at + 1, "-")) {
+            return null;
+        }
+        if (side != null) {
+            at = tokens.is(at + 1, ".") ? at + 2 : at + 1;                         // "R. eye"
+            PhraseMatch<Site> pair = side.isCertain() ? pair(side, at) : null;
+            if (pair != null) {
+                return pair;
+            }
+            boolean place = tokens.is(i, "in", "into", "to")
+                    || at == i + 1 && tokens.is(i - 1, "(") && tokens.is(at, ")");  // "BID (both)"
+            if ((side.isCertain() || side.isPair()) && place && isEndOfPlace(at)) {
+                return sideOfNamedOrgan(side, at);
+            }
+        } else if (tokens.at(at).wholeValue() == 2 && ORGANS.containsKey(tokens.at(at + 1).word())) {
+            side = Side.BOTH;                                                      // "in the 2 eyes"
+            at++;
+        } else if (tokens.is(i, "per", "/") && ORGANS.containsKey(tokens.at(i + 1).word())) {
+            side = Side.EACH;
+        }
+        if (side == null && tokens.is(at, "other", "opposite") && tokens.is(i, "in", "into", "to")
+                && isEndOfPlace(at + 1)) {
+            // "1 in the right eye and 2 in the other"
+            return sideOfNamedOrgan(Side.AFFECTED, at + 1);
+        }
+        if (tokens.is(at, "affected") || tokens.in(at, TREATED) && !tokens.is(i, "for")) {
+            // "each affected eye" can be one eye or two.
+            side = side == Side.EACH ? Side.EITHER : side == null || side == Side.ONE ? Side.AFFECTED : side;
+            at++;
+        }
+        at = tokens.is(at, "of") ? at + 1 : at;
+        at = tokens.skip(at, "the", "your");
+        return organ(side, at);
+    }
+
+    private PhraseMatch<Site> organ(Side side, int at) {
+        SigToken token = tokens.at(at);
+        Organ organ = ORGANS.get(token.word());
+        if (organ == null) {
+            return side != null && SigVocabulary.LIMBS.contains(token.word())
+                    ? new PhraseMatch<>(new Site(Organ.ELSEWHERE, limbs(side, token.word()), side), at + 1) : null;
+        }
+        boolean plural = token.word().endsWith("s");
+        int places;
+        if (token.hasOptionalPlural() || side == Side.EITHER) {
+            places = Site.UNKNOWN;
+        } else {
+            places = side != null && side.isPair() || plural && (side == null || side == Side.AFFECTED) ? 2 : 1;
+        }
+        return new PhraseMatch<>(new Site(organ, places, side == null ? Side.UNSTATED : side), at + 1);
+    }
+
+    /** Both knees may be two doses or one spread over two places, so only one of a pair is certain. */
+    private static int limbs(Side side, String word) {
+        return switch (side) {
+            case EACH -> 2;
+            case LEFT, RIGHT, ONE -> 1;
+            case AFFECTED -> SigVocabulary.isSeveralLimbs(word) ? Site.UNKNOWN : 1;
+            default -> Site.UNKNOWN;
+        };
+    }
+
+    /** {@code alternating nostrils}: one place at a time. */
+    private PhraseMatch<Site> alternating(int at) {
+        Organ organ = ORGANS.get(tokens.at(at).word());
+        boolean place = organ != null || tokens.in(at, SigVocabulary.LIMBS) || tokens.is(at, "sites", "site");
+        return place ? new PhraseMatch<>(new Site(organ == null ? Organ.ELSEWHERE : organ, 1, Side.ONE), at + 1) : null;
+    }
+
+    /** {@code right and left eye}. */
+    private PhraseMatch<Site> pair(Side side, int at) {
+        if (!tokens.is(at, "and", "&", "/", "+")) {
+            return null;
+        }
+        int other = tokens.skip(at + 1, "the", "in");
+        Side second = SIDES.get(tokens.at(other).word());
+        Organ organ = ORGANS.get(tokens.at(other + 1).word());
+        return second != null && second.isCertain() && second != side && organ != null
+                ? new PhraseMatch<>(new Site(organ, 2, Side.BOTH), other + 2) : null;
+    }
+
+    private boolean isEndOfPlace(int at) {
+        boolean length = tokens.isNumber(at) && SigVocabulary.DAYS_IN.containsKey(tokens.at(at + 1).word());
+        return length || tokens.isEnd(at) || tokens.is(at, ".", ",", ";", "\n", "and", "&", "x", "for", "then", ")")
+                || schedules.single(at) != null;
+    }
+
+    /**
+     * {@code 1 drop in the right}, {@code 1 drop in both}: the organ is named elsewhere in the
+     * direction, or by the product.
+     */
+    private PhraseMatch<Site> sideOfNamedOrgan(Side side, int next) {
+        int places = side.isPair() ? 2 : 1;
+        for (SigToken token : tokens.asList()) {
+            Organ organ = ORGANS.get(token.word());
+            if (organ != null) {
+                return new PhraseMatch<>(new Site(organ, places, side), next);
+            }
+        }
+        Organ organ = product.is(ProductForm.Trait.EYE)
+                ? Organ.EYE : product.is(ProductForm.Trait.EAR) ? Organ.EAR : null;
+        if (organ == null && (firstDrop < next || product.is(ProductForm.Trait.DROPS))) {
+            organ = Organ.MIXED;                                                   // eyes or ears
+        }
+        return organ == null ? null : new PhraseMatch<>(new Site(organ, places, side), next);
+    }
+
+    // ---- OD, OS, OU, AD, AS, AU
+
+    private PhraseMatch<Site> abbreviation(int i) {
+        SigToken token = tokens.at(i);
+        switch (token.word()) {
+            case "od" -> {
+                return od(i) == Od.RIGHT_EYE ? place(Organ.EYE, 1, Side.RIGHT, i) : null;
+            }
+            case "os" -> {
+                boolean word = !isEyeOrDrops() && !token.text().equals("OS") && token.text().indexOf('.') < 0;
+                return swallowed || word ? null : place(Organ.EYE, 1, Side.LEFT, i);
+            }
+            // in small letters it may be French "or"
+            case "ou" -> {
+                boolean word = token.text().equals("ou") && !isEyeOrDrops() && firstDrop > i;
+                return word ? null : place(Organ.EYE, 2, Side.BOTH, i);
+            }
+            // "OU" typed in French directions
+            case "or" -> {
+                return token.text().equals("OU") ? place(Organ.EYE, 2, Side.BOTH, i) : null;
+            }
+            // "1 spr EN": in each nostril
+            case "en" -> {
+                DoseUnit.Written unit = DoseUnit.of(tokens.at(i - 1).word());
+                boolean sprayed = product.is(ProductForm.Trait.SPRAYED)
+                        || unit != null && unit.unit() == DoseUnit.SPRAY;
+                return sprayed && token.text().equals("EN") ? place(Organ.NOSTRIL, 2, Side.EACH, i) : null;
+            }
+            // "RE" and "LE" in capitals on eye drops
+            case "re", "le", "be" -> {
+                boolean eye = token.text().equals(token.text().toUpperCase(Locale.ROOT))
+                        && !product.is(ProductForm.Trait.EAR)
+                        && (isEyeOrDrops() || firstDrop < i);
+                Side side = token.is("re") ? Side.RIGHT : token.is("le") ? Side.LEFT : Side.BOTH;
+                return eye ? place(Organ.EYE, side == Side.BOTH ? 2 : 1, side, i) : null;
+            }
+            case "au" -> {
+                return isEarProduct(i) && !tokens.is(i + 1, "needed", "bedtime")
+                        ? place(Organ.EAR, 2, Side.BOTH, i) : null;
+            }
+            case "ad", "as" -> {
+                boolean capitals = token.text().equals(token.text().toUpperCase(Locale.ROOT));
+                boolean word = token.is("as") ? tokens.in(i + 1, AFTER_AS) : tokens.is(i + 1, "lib", "libitum");
+                return capitals && isEarProduct(i) && !word
+                        ? place(Organ.EAR, 1, token.is("as") ? Side.LEFT : Side.RIGHT, i) : null;
+            }
+            default -> {
+                return null;
+            }
+        }
+    }
+
+    private static PhraseMatch<Site> place(Organ organ, int places, Side side, int i) {
+        return new PhraseMatch<>(new Site(organ, places, side), i + 1);
+    }
+
+    private boolean isEarProduct(int i) {
+        return product.is(ProductForm.Trait.EAR) || product.is(ProductForm.Trait.DROPS) || firstDrop < i;
+    }
+
+    private boolean isEyeOrDrops() {
+        return product.is(ProductForm.Trait.EYE) || product.is(ProductForm.Trait.DROPS);
+    }
+
+    /**
+     * Decides what {@code OD} means. On eye drops, or beside a named eye, it is the right eye when the same part states
+     * another schedule, and once a day when the left eye or both eyes are named for the same dose or the drug is taken
+     * by mouth. {@code 5 days a week} decides nothing, because it can be completed by {@code once daily}, and neither
+     * does {@code right eye (OD)}, which may say the eye twice. In {@code 1 drop OS QID x 7 days, OD x 7 days} the last
+     * part may be a lower frequency or the other eye.
+     *
+     * @param i int position
+     * @return Od the meaning
+     */
+    Od od(int i) {
+        if (!tokens.is(i, "od")) {
+            return Od.OTHER_WORD;
+        }
+        PartClues clues = partOf(i);
+        boolean swallowed = product.is(ProductForm.Trait.ORAL_SOLID) && firstDrop >= i;
+        Site eye = swallowed ? null : eyeOfDose(i, clues);
+        boolean forEyes = product.is(ProductForm.Trait.EYE) || firstDrop < i || eye != null
+                || product.is(ProductForm.Trait.DROPS) && !clues.measured() || !swallowed && isNamedEyeBefore(clues);
+        if (!forEyes || product.is(ProductForm.Trait.EAR) || clues.elsewhere() && eye == null) {
+            return Od.ONCE_DAILY;
+        }
+        boolean onNextLine = tokens.at(i + 1).kind() == SigToken.Kind.LINE_BREAK && !tokens.is(i + 2, "od")
+                && schedules.single(i + 2) != null;                                // "1 drop OD\nQID x 7 days"
+        boolean scheduled = onNextLine
+                || clues.schedules().stream().anyMatch(schedule -> schedule[0] >= i || schedule[1] <= i);
+        boolean otherEye = eye != null && eye.side() != Side.RIGHT;
+        if (scheduled && clues.byMouth() && eye == null) {
+            return Od.ONCE_DAILY;                                                  // "1 drop by mouth OD once daily"
+        }
+        if (scheduled) {
+            return otherEye && clues.onlyDaily() ? Od.EITHER : Od.RIGHT_EYE;       // "OS OD once daily"
+        }
+        return otherEye || clues.byMouth() ? Od.ONCE_DAILY : Od.EITHER;
+    }
+
+    /**
+     * The eye named beside {@code OD} for the same dose: {@code 1 drop OS OD}, {@code 1 drop OD to both eyes}, but not
+     * the other eye in {@code 1 drop OD, OS} or the eye of another dose in {@code 1 drop OS and 2 OD}.
+     */
+    private Site eyeOfDose(int i, PartClues part) {
+        int from = i;
+        while (from > part.from() && from > i - REACH && !isAmount(from)) {
+            from--;
+        }
+        for (int k = from; k < i + REACH && k < part.next() && (k <= i || !isAmount(k)); k++) {
+            boolean listed = k > i && tokens.is(k, "os");
+            PhraseMatch<Site> site = tokens.is(k, "od") || listed ? null : site(k);
+            if (site != null && site.phrase().organ() == Organ.EYE) {
+                return site.phrase();
+            }
+        }
+        return null;
+    }
+
+    private boolean isAmount(int i) {
+        return tokens.isNumber(i) && !tokens.is(i - 1, "x", "for");
+    }
+
+    /** {@code 1 OS QID x 7 days, OD x 7 days}: the eye stands in an earlier part of the clause. */
+    private boolean isNamedEyeBefore(PartClues part) {
+        for (int k = part.from() - 1; k >= 0 && !isStepEnd(k); k--) {
+            if (tokens.is(k, "os", "ou")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private PartClues partOf(int i) {
+        return cluesByClause.computeIfAbsent(startOfClause(i), this::partsOfClause).stream()
+                .filter(part -> i < part.next()).findFirst().orElseThrow();
+    }
+
+    /** Goes back only to the position asked for last, so that a long text is not searched again for every word. */
+    private int startOfClause(int i) {
+        int known = i >= clauseSearched ? clauseSearched : 0;
+        int start = i;
+        while (start > known && !isStepEnd(start - 1) && !isAdvice(start - 1)) {
+            start--;
+        }
+        clauseStart = start == known && known > 0 ? clauseStart : start;
+        clauseSearched = i;
+        return clauseStart;
+    }
+
+    /** The parts of a clause: each ends with its length, and what follows the last length belongs to the last part. */
+    private List<PartClues> partsOfClause(int start) {
+        List<Integer> ends = new ArrayList<>();
+        int end = start;
+        while (!tokens.isEnd(end) && !isStepEnd(end) && !isAdvice(end)) {
+            PhraseMatch<Course> length = courses.course(end, false);
+            end = length == null ? end + 1 : length.next();
+            if (length != null) {
+                ends.add(end);
+            }
+        }
+        if (!ends.isEmpty()) {
+            ends.removeLast();
+        }
+        ends.add(end);
+        List<PartClues> parts = new ArrayList<>();
+        int from = start;
+        for (int next : ends) {
+            parts.add(cluesOfPart(from, next));
+            from = next;
+        }
+        return parts;
+    }
+
+    private PartClues cluesOfPart(int from, int next) {
+        List<int[]> found = new ArrayList<>();
+        boolean onlyDaily = true;
+        boolean byMouth = false;
+        boolean measured = false;
+        boolean elsewhere = false;
+        int k = from;
+        while (k < next) {
+            boolean abbreviation = tokens.is(k, "od");
+            PhraseMatch<SigPhrase.Route> route = route(k);
+            byMouth |= route != null && route.phrase().code().equals("PO");
+            DoseUnit.Written unit = tokens.isNumber(k - 1) ? DoseUnit.of(tokens.at(k).word()) : null;
+            measured |= unit != null && (unit.unit().isStrength() || unit.unit() == DoseUnit.MILLILITRE);
+            PhraseMatch<Schedule> schedule = abbreviation || tokens.is(k - 1, "x", "for") ? null : schedules.single(k);
+            if (schedule != null && isCompleteWithoutDailyRate(schedule.phrase())) {
+                found.add(new int[] {k, schedule.next()});
+                onlyDaily &= schedule.phrase().isDailyRate() && schedule.phrase().times() == 1;
+            }
+            PhraseMatch<Site> place = abbreviation || tokens.is(k, "for") || tokens.is(k - 1, "for") ? null : site(k);
+            elsewhere |= place != null && place.phrase().side() != Side.UNSTATED
+                    && (place.phrase().organ() == Organ.EAR || place.phrase().organ() == Organ.NOSTRIL);
+            k = schedule == null ? k + 1 : schedule.next();
+        }
+        return new PartClues(from, next, found, onlyDaily, byMouth, measured, elsewhere);
+    }
+
+    private static boolean isCompleteWithoutDailyRate(Schedule schedule) {
+        boolean interval = schedule.isDayPattern() && schedule.weekdays().isEmpty() && schedule.times() == 1
+                && schedule.days() % 7 != 0;
+        return schedule.isRate() || schedule.isMoments() || schedule.isEveryFewMinutes() || interval;
+    }
+
+    /** {@code 1 drop OD x 7 days, follow up weekly}: how often the patient is seen says nothing about the drops. */
+    private boolean isAdvice(int i) {
+        return tokens.in(i, SigVocabulary.ADVICE) && !tokens.in(i, SigVocabulary.METHODS);
+    }
+
+    private boolean isStepEnd(int i) {
+        return tokens.is(i, "then", ";", "\n");
+    }
+}

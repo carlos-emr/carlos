@@ -34,7 +34,8 @@ public enum SigClarification {
     /** {@code OD} could be the right eye or once daily. */
     OD("OD can mean right eye or once daily. Write the intended site and frequency before calculating the quantity."),
     /** Different doses or sites are written for the two eyes in one direction. */
-    SEPARATE_EYES("Enter separate directions for different doses or sites. For equal eye doses, write the number of drops per eye."),
+    SEPARATE_EYES("Enter separate directions for different doses or sites. For equal eye doses, write the number of"
+            + " drops per eye."),
     /** A total drop count does not agree with the per-eye doses. */
     ALLOCATION("Check that the total drop count equals the sum of the doses for both eyes."),
     /** No single supported frequency can be read for a dosing step. */

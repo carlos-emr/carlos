@@ -23,520 +23,217 @@
 package io.github.carlos_emr.carlos.prescript.sig;
 
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
-import java.math.BigDecimal;
-import java.time.Duration;
 import java.util.List;
-import java.util.Set;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.junit.jupiter.api.Assertions.assertTimeout;
 
 /**
- * Unit tests for {@link SigLexer}, {@link ExactAmount}, {@link ProductContext}, and {@link ParsedSig}.
+ * Unit tests for {@link SigLexer}: every spelling of a word, number or symbol becomes one token.
  *
- * @since 2026-12-15
+ * <p>The tables show each token as its agreed spelling. A number is shown by its value, and a token that is neither a
+ * number, a word nor a symbol by its kind.
+ *
+ * @since 2026-12-22
  */
 @Tag("unit")
 @Tag("prescription")
-@DisplayName("SigLexer and core prescript.sig domain model")
+@DisplayName("SigLexer: one token for every spelling")
 class SigLexerUnitTest {
 
-    private final SigLexer lexer = SigLexer.DEFAULT;
-
-    /** Directions with eye wording ({@code instill}, {@code drop}) on a product that is not named. */
-    private static final LexContext EYE_WORDING = new LexContext(false, true, true);
-
-    /**
-     * The one rule for {@code ou}, {@code os}, {@code o.u.} and {@code o.s.}: the undotted letters
-     * {@code ou} between two amounts are the French "or" when written in lower case, or when nothing
-     * makes the direction an eye direction and the second amount does not count administrations;
-     * otherwise the abbreviation is an eye site on an eye product, beside eye wording, or not in lower
-     * case or dotted on a blank drug form; anything else is a plain word.
-     */
-    @ParameterizedTest(name = "{0} / eyeForm={1} eyeWording={2} blankForm={3} gives {4}")
-    @CsvSource(delimiter = '|', value = {
-        "Take 1 ou 2 tabs daily     | false | false | false | CONNECTOR",
-        "1 OU 2 TABS                | false | false | true  | CONNECTOR",
-        "1 OU 2 times daily         | false | false | true  | EYE_SITE",
-        "1 OU BID x 7 days          | false | false | true  | EYE_SITE",
-        "1 ou BID x 7 days          | false | false | true  | WORD",
-        "Instill 1 drop ou bid      | true  | false | false | EYE_SITE",
-        "Take 1 tab BID ou TID      | false | false | false | WORD",
-        "matin ou soir              | false | false | false | WORD",
-        "1 ou 2 times daily         | true  | false | false | CONNECTOR",
-        "1 Ou BID x 7 days          | false | false | true  | EYE_SITE",
-        "1 OS BID x 7 days ou as directed | false | false | true | EYE_SITE"
-    })
-    void shouldClassifyOu_byProductAndSpelling(String text, boolean eyeForm, boolean eyeWording, boolean blankForm,
-            SigToken.Kind kind) {
-        List<SigToken> tokens = SigLexer.DEFAULT.tokenize(text, new LexContext(eyeForm, eyeWording, blankForm));
-        assertThat(tokens).filteredOn(t -> t.lower().equals("ou")).extracting(SigToken::kind).containsExactly(kind);
-    }
-
-    /**
-     * What "between two amounts" means: spaces on both sides, an amount before (a number that is not
-     * the tail of a word such as {@code B12}, unless the spelling is lower case) and after. Only the
-     * undotted letters {@code ou} are ever the French "or"; a lower-case {@code ou} is "or" whatever
-     * follows, and any other capitalization only where the second amount is not a count of
-     * administrations ({@code 2 times}, {@code 2x daily}) though it may start a course
-     * ({@code 2 x 10 days}).
-     */
-    @ParameterizedTest(name = "{0} reads ou as or: {1}")
-    @CsvSource(delimiter = '|', value = {
-        "1 ou 2 tabs                 | true",
-        "1 OU 2 TABS                 | true",
-        "1 Ou 2 tabs                 | true",
-        "1 O.U. 2 tabs               | false",
-        "1 os 2 tabs                 | false",
-        "1 OS 2 tabs                 | false",
-        "1 o.s. 2 tabs               | false",
-        "Take 1 tab 1 ou 2 times daily x 7 days | true",
-        "1 ou 2x daily               | true",
-        "one OU two tabs             | true",
-        "\u00bd OU 1 tab            | true",
-        "1 OU .5 tab                 | true",
-        "1 OU 2 x 10 days            | true",
-        "B12 ou 2 tabs               | true",
-        "B12 OU 2 tabs               | false",
-        "1 OU 2 times daily          | false",
-        "1 OU 2x daily               | false",
-        "1 OU two times daily        | false",
-        "ou 2 tabs daily             | false",
-        "1 gtt OU daily              | false",
-        "1OU 2 tabs                  | false",
-        "1 OU 2tabs                  | true",
-        "1 OU twice daily            | false",
-        "1 OU 2.55 times daily       | false",
-        "1 OU 2 xr tabs              | true"
-    })
-    void shouldReadOuAsOr_onlyBetweenTwoAmounts(String text, boolean frenchOr) {
-        List<SigToken> tokens = SigLexer.DEFAULT.tokenize(text, LexContext.NONE);
-
-        assertThat(tokens.stream().anyMatch(t -> t.kind() == SigToken.Kind.CONNECTOR && t.normalized().equals("or")))
-                .as(text).isEqualTo(frenchOr);
-    }
-
-    @Test
-    void shouldKeepTheCapitalSiteBetweenAmounts_whenTheDirectionHasEyeEvidence() {
-        LexContext eyeProduct = new LexContext(true, false, false);
-
-        assertThat(SigLexer.DEFAULT.tokenize("1 OU 2 drops daily", eyeProduct))
-                .filteredOn(t -> t.lower().equals("ou")).extracting(SigToken::kind).containsExactly(SigToken.Kind.EYE_SITE);
-        assertThat(SigLexer.DEFAULT.tokenize("1 ou 2 drops daily", eyeProduct))
-                .filteredOn(t -> t.lower().equals("ou")).extracting(SigToken::kind).containsExactly(SigToken.Kind.CONNECTOR);
-        // "os" is never the French "or": on an eye product it is the left eye, as the lexer before
-        // Task 11 read it; elsewhere it is a word.
-        assertThat(SigLexer.DEFAULT.tokenize("Take 1 os 2 tabs daily", eyeProduct))
-                .filteredOn(t -> t.lower().equals("os")).extracting(SigToken::kind, SigToken::normalized)
-                .containsExactly(org.assertj.core.groups.Tuple.tuple(SigToken.Kind.EYE_SITE, "OS"));
-        assertThat(SigLexer.DEFAULT.tokenize("Take 1 os 2 tabs daily", LexContext.NONE))
-                .filteredOn(t -> t.lower().equals("os")).extracting(SigToken::kind).containsExactly(SigToken.Kind.WORD);
-        // A lower-case "ou" between amounts is "or" on every product, before a count too.
-        assertThat(SigLexer.DEFAULT.tokenize("1 ou 2 times daily x 7 days", eyeProduct))
-                .filteredOn(t -> t.lower().equals("ou")).extracting(SigToken::kind).containsExactly(SigToken.Kind.CONNECTOR);
-    }
-
-    @Nested
-    @DisplayName("Lexical disambiguation")
-    class LexicalDisambiguation {
-
-        @Test
-        void shouldEmitMixedNumber_whenSpacesOrAndJoinWholeAndFraction() {
-            List<SigToken> spaceMixed = lexer.tokenize("Take 1 1/2 tabs BID");
-            assertThat(spaceMixed).extracting(SigToken::kind, SigToken::normalized)
-                    .containsExactly(
-                            org.assertj.core.groups.Tuple.tuple(SigToken.Kind.METHOD_VERB, "take"),
-                            org.assertj.core.groups.Tuple.tuple(SigToken.Kind.MIXED_NUMBER, "3/2"),
-                            org.assertj.core.groups.Tuple.tuple(SigToken.Kind.DOSE_UNIT, "tabs"),
-                            org.assertj.core.groups.Tuple.tuple(SigToken.Kind.FREQUENCY_CODE, "BID"));
-
-            List<SigToken> andMixed = lexer.tokenize("Take 2 and 1/2 tablets daily");
-            assertThat(andMixed).anySatisfy(tok -> {
-                assertThat(tok.kind()).isEqualTo(SigToken.Kind.MIXED_NUMBER);
-                assertThat(tok.normalized()).isEqualTo("5/2");
-            });
-
-            List<SigToken> wordHalf = lexer.tokenize("Take one and a half tabs");
-            assertThat(wordHalf).anySatisfy(tok -> {
-                assertThat(tok.kind()).isEqualTo(SigToken.Kind.MIXED_NUMBER);
-                assertThat(tok.normalized()).isEqualTo("3/2");
-            });
-
-            List<SigToken> unicodeMixed = lexer.tokenize("Take 1\u00bd tabs");
-            assertThat(unicodeMixed).anySatisfy(tok -> {
-                assertThat(tok.kind()).isEqualTo(SigToken.Kind.MIXED_NUMBER);
-                assertThat(tok.normalized()).isEqualTo("3/2");
-            });
-        }
-
-        @Test
-        void shouldDistinguishHrTimeUnitFromHrVitalMeasurement() {
-            List<SigToken> durationTokens = lexer.tokenize("Wait 4 hr before lying down");
-            assertThat(durationTokens).filteredOn(t -> t.lower().equals("hr"))
-                    .singleElement()
-                    .extracting(SigToken::kind, SigToken::normalized)
-                    .containsExactly(SigToken.Kind.TIME_UNIT, "hr");
-
-            List<SigToken> vitalTokens = lexer.tokenize("Hold if HR < 55");
-            assertThat(vitalTokens).filteredOn(t -> t.lower().equals("hr"))
-                    .singleElement()
-                    .extracting(SigToken::kind, SigToken::normalized)
-                    .containsExactly(SigToken.Kind.MEASUREMENT, "HR");
-        }
-
-        @Test
-        void shouldDistinguishPerOsRouteFromOsEyeSite() {
-            List<SigToken> perOs = lexer.tokenize("Take 1 tab per os BID");
-            assertThat(perOs).noneMatch(t -> t.kind() == SigToken.Kind.EYE_SITE);
-            assertThat(perOs).anySatisfy(t -> {
-                assertThat(t.kind()).isEqualTo(SigToken.Kind.ROUTE_CODE);
-                assertThat(t.normalized()).isEqualTo("PO");
-            });
-
-            List<SigToken> leftEye = lexer.tokenize("Instill 1 drop OS BID", EYE_WORDING);
-            assertThat(leftEye).anySatisfy(t -> {
-                assertThat(t.kind()).isEqualTo(SigToken.Kind.EYE_SITE);
-                assertThat(t.normalized()).isEqualTo("OS");
-            });
-        }
-
-        @Test
-        void shouldDistinguishFrenchNumericOuFromOphthalmicOu() {
-            List<SigToken> french = lexer.tokenize("Prendre 1 ou 2 comprimes par jour");
-            assertThat(french).noneMatch(t -> t.kind() == SigToken.Kind.EYE_SITE);
-            assertThat(french).anySatisfy(t -> {
-                assertThat(t.kind()).isEqualTo(SigToken.Kind.CONNECTOR);
-                assertThat(t.normalized()).isEqualTo("or");
-            });
-
-            List<SigToken> ophthalmic = lexer.tokenize("Instill 1 drop OU BID", EYE_WORDING);
-            assertThat(ophthalmic).anySatisfy(t -> {
-                assertThat(t.kind()).isEqualTo(SigToken.Kind.EYE_SITE);
-                assertThat(t.normalized()).isEqualTo("OU");
-            });
-        }
-
-        @Test
-        @DisplayName("should read lowercase ou as or when the second amount is a decimal or a written number")
-        void shouldReadLowercaseOuAsOr_whenSecondAmountIsDecimalOrWrittenNumber() {
-            for (String sig : List.of(
-                    "Prendre 1 ou .5 comprime",
-                    "Prendre .25 ou .5 comprime",
-                    "Prendre 1 ou two comprimes",
-                    "Prendre one ou 2 comprimes")) {
-                List<SigToken> tokens = lexer.tokenize(sig);
-
-                assertThat(tokens).as(sig).noneMatch(t -> t.kind() == SigToken.Kind.EYE_SITE);
-                assertThat(tokens).as(sig).anySatisfy(t -> {
-                    assertThat(t.kind()).isEqualTo(SigToken.Kind.CONNECTOR);
-                    assertThat(t.normalized()).isEqualTo("or");
-                });
-            }
-
-            // "twice" is not an amount, so nothing here says the two letters are a conjunction.
-            assertThat(lexer.tokenize("Instill 1 ou twice daily", EYE_WORDING)).anySatisfy(t -> {
-                assertThat(t.kind()).isEqualTo(SigToken.Kind.EYE_SITE);
-                assertThat(t.normalized()).isEqualTo("OU");
-            });
-        }
-
-        @Test
-        void shouldKeepDottedAbbreviationsIntactWithoutSentenceBreaks() {
-            List<SigToken> tokens = lexer.tokenize("Take 1 tab. p.o. b.i.d. p.r.n.");
-            // Every dot stays inside its abbreviation: no full stop, or other sentence punctuation, is a token of its own.
-            assertThat(tokens).noneMatch(t -> t.kind() == SigToken.Kind.PUNCTUATION
-                    && Set.of(";", "!", "?", "\n", ".").contains(t.normalized()));
-            assertThat(tokens).extracting(SigToken::kind, SigToken::normalized)
-                    .contains(
-                            org.assertj.core.groups.Tuple.tuple(SigToken.Kind.DOSE_UNIT, "tab"),
-                            org.assertj.core.groups.Tuple.tuple(SigToken.Kind.ROUTE_CODE, "PO"),
-                            org.assertj.core.groups.Tuple.tuple(SigToken.Kind.FREQUENCY_CODE, "BID"),
-                            org.assertj.core.groups.Tuple.tuple(SigToken.Kind.WORD, "prn"));
-        }
-
-        @Test
-        void shouldTokenizeQIntervalCodesAndMultiWordClinicalPhrases() {
-            List<SigToken> tokens = lexer.tokenize(
-                    "Take 1 tab Q4-6H, check blood pressure, followed by 1 tab Q1Week; rub well in");
-            assertThat(tokens).extracting(SigToken::kind, SigToken::normalized)
-                    .contains(
-                            org.assertj.core.groups.Tuple.tuple(SigToken.Kind.FREQUENCY_CODE, "Q4-6H"),
-                            org.assertj.core.groups.Tuple.tuple(SigToken.Kind.MEASUREMENT, "blood pressure"),
-                            org.assertj.core.groups.Tuple.tuple(SigToken.Kind.CONNECTOR, "followed by"),
-                            org.assertj.core.groups.Tuple.tuple(SigToken.Kind.FREQUENCY_CODE, "Q1Week"),
-                            org.assertj.core.groups.Tuple.tuple(SigToken.Kind.METHOD_VERB, "rub well in"));
-        }
-
-        @Test
-        void shouldNormalizeUnicodeSymbolsAndComparisons() {
-            List<SigToken> tokens = lexer.tokenize("Hold if SBP \u2264 90 or HR \u2265 110; \u00bd tab \u00d7 7d");
-            assertThat(tokens).extracting(SigToken::kind, SigToken::normalized)
-                    .contains(
-                            org.assertj.core.groups.Tuple.tuple(SigToken.Kind.MEASUREMENT, "sbp"),
-                            org.assertj.core.groups.Tuple.tuple(SigToken.Kind.COMPARISON, "<="),
-                            org.assertj.core.groups.Tuple.tuple(SigToken.Kind.COMPARISON, ">="),
-                            org.assertj.core.groups.Tuple.tuple(SigToken.Kind.FRACTION, "1/2"),
-                            org.assertj.core.groups.Tuple.tuple(SigToken.Kind.CONNECTOR, "x"));
-        }
-
-        @Test
-        void shouldTokenizeSpecialClinicalTokensNewlinesAndMixedVulgarFractions() {
-            List<SigToken> tokens = lexer.tokenize(
-                    "Check SpO2 and O2 sat or O2 sats\r\nHold if heart rate < 50; f/u 2 weeks then d/c. Take 1 and \u00bd tabs, 1000 international units, 1 Q2Week, 1 Q3Month.");
-            assertThat(tokens).anyMatch(t -> t.kind() == SigToken.Kind.PUNCTUATION && t.normalized().equals("\n"));
-            assertThat(tokens).allSatisfy(t -> assertThat(t.length()).isGreaterThan(0));
-            assertThat(tokens).extracting(SigToken::kind, SigToken::normalized)
-                    .contains(
-                            org.assertj.core.groups.Tuple.tuple(SigToken.Kind.MEASUREMENT, "SpO2"),
-                            org.assertj.core.groups.Tuple.tuple(SigToken.Kind.MEASUREMENT, "O2 sat"),
-                            org.assertj.core.groups.Tuple.tuple(SigToken.Kind.MEASUREMENT, "O2 sats"),
-                            org.assertj.core.groups.Tuple.tuple(SigToken.Kind.MEASUREMENT, "heart rate"),
-                            org.assertj.core.groups.Tuple.tuple(SigToken.Kind.WORD, "f/u"),
-                            org.assertj.core.groups.Tuple.tuple(SigToken.Kind.WORD, "d/c"),
-                            org.assertj.core.groups.Tuple.tuple(SigToken.Kind.MIXED_NUMBER, "3/2"),
-                            org.assertj.core.groups.Tuple.tuple(SigToken.Kind.DOSE_UNIT, "international units"),
-                            org.assertj.core.groups.Tuple.tuple(SigToken.Kind.FREQUENCY_CODE, "Q2Week"),
-                            org.assertj.core.groups.Tuple.tuple(SigToken.Kind.FREQUENCY_CODE, "Q3Month"));
-            assertThat(lexer.tokenize(null)).isEmpty();
-            assertThat(lexer.tokenize("")).isEmpty();
-        }
-
-        @Test
-        void shouldTokenizeLongAdversarialInputInLinearTime() {
-            String adversarial = "Take 1 tab daily ".repeat(3500) + ", ".repeat(5000);
-            List<SigToken> tokens = assertTimeout(Duration.ofSeconds(1), () -> lexer.tokenize(adversarial));
-            assertThat(tokens).hasSizeGreaterThan(18_000);
-        }
-
-        @Test
-        @DisplayName("should tokenize a long run of unrecognized dot-separated words within the time budget")
-        void shouldTokenizeWithinTimeBudget_whenDottedRunIsNotAnAbbreviation() {
-            // No spaces: every word starts a failed abbreviation lookup. A lookup that read on to the
-            // end of the run made this input take seconds; the spaced fixture above never showed it.
-            int words = 40_000;
-            String dottedRun = "aa.bb.cc.ee.".repeat(words / 4);
-            lexer.tokenize("Take 1 tab b.i.d.");
-
-            List<SigToken> tokens = assertTimeout(Duration.ofSeconds(1), () -> lexer.tokenize(dottedRun));
-
-            assertThat(tokens).hasSize(2 * words);
-            assertThat(tokens).filteredOn(t -> t.kind() == SigToken.Kind.WORD).hasSize(words);
-            assertThat(tokens).filteredOn(t -> t.kind() == SigToken.Kind.PUNCTUATION).hasSize(words);
-            assertThat(tokens.get(0).normalized()).isEqualTo("aa");
-
-            // A real abbreviation is still one token, also at the end of an unrecognized run.
-            assertThat(lexer.tokenize("aa.bb.cc. b.i.d.")).extracting(SigToken::kind, SigToken::normalized)
-                    .contains(org.assertj.core.groups.Tuple.tuple(SigToken.Kind.FREQUENCY_CODE, "BID"));
-        }
-    }
-
-    @Nested
-    @DisplayName("ExactAmount and ProductContext")
-    class DomainValueObjects {
-
-        @Test
-        void shouldPreserveExactRationalArithmeticUntilFinalCeiling() {
-            ExactAmount fiveSixths = ExactAmount.parse("5/6");
-            ExactAmount sixDays = fiveSixths.times(6);
-            assertThat(sixDays.ceilingUnits()).isEqualTo(5);
-            assertThat(fiveSixths.times(BigDecimal.valueOf(6)).ceilingUnits()).isEqualTo(5);
-            assertThat(ExactAmount.of(BigDecimal.TEN)).isEqualTo(ExactAmount.parse("10"));
-            assertThat(ExactAmount.of(null)).isEqualTo(ExactAmount.ZERO);
-            assertThat(ExactAmount.parse(null)).isEqualTo(ExactAmount.ZERO);
-            assertThat(ExactAmount.parse("   ")).isEqualTo(ExactAmount.ZERO);
-
-            ExactAmount step1 = ExactAmount.parse("3/2").times(3); // 9/2 = 4.5
-            ExactAmount step2 = ExactAmount.parse("1/2").times(3); // 3/2 = 1.5
-            assertThat(step1.plus(step2).ceilingUnits()).isEqualTo(6);
-
-            assertThat(ExactAmount.parse("bad")).isEqualTo(ExactAmount.ZERO);
-            assertThat(ExactAmount.parse("1/0")).isEqualTo(ExactAmount.ZERO);
-            assertThatThrownBy(() -> new ExactAmount(BigDecimal.ONE, BigDecimal.ZERO))
-                    .isInstanceOf(IllegalArgumentException.class);
-        }
-
-        @Test
-        @DisplayName("should cover nothing for a negative amount and cap a huge one")
-        void shouldReturnZeroUnits_whenAmountIsNegative() {
-            assertThat(ExactAmount.parse("-2147483649").ceilingUnits()).isZero();
-            assertThat(ExactAmount.parse("-1/2").ceilingUnits()).isZero();
-            assertThat(ExactAmount.parse("-3").ceilingUnits()).isZero();
-            assertThat(ExactAmount.parse("2147483648").ceilingUnits()).isEqualTo(Integer.MAX_VALUE);
-            assertThat(ExactAmount.parse("5/2").ceilingUnits()).isEqualTo(3);
-            assertThat(ExactAmount.ZERO.ceilingUnits()).isZero();
-        }
-
-        @Test
-        void shouldConvertProductStrengthRespectingTabletSplittability() {
-            ProductContext scoredTab = new ProductContext("TABLET", "500.0mg", "", "", "", "", false);
-            assertThat(scoredTab.unitsPerDose("1000", "1000", "mg")).containsExactly("2", "2");
-            assertThat(scoredTab.unitsPerDose("250", "250", "mg")).containsExactly("0.5", "0.5");
-
-            ProductContext erTab = new ProductContext("TABLET (EXTENDED-RELEASE)", "500.0mg", "", "", "", "", false);
-            assertThat(erTab.unitsPerDose("250", "250", "mg")).containsExactly("0", "0");
-            assertThat(erTab.unitsPerDose("1000", "1000", "mg")).containsExactly("2", "2");
-
-            ProductContext liquid = new ProductContext("ORAL SUSPENSION", "250.0mg/5.0ml", "", "", "", "", false);
-            assertThat(liquid.isLiquidOrRate()).isTrue();
-            assertThat(liquid.unitsPerDose("250", "250", "mg")).containsExactly("0", "0");
-        }
-    }
-
-    /**
-     * A dotted or capital {@code ou}/{@code os} anywhere in the directions says, on a blank form, that
-     * the abbreviations are not plain words, also where it stands outside the text being read; a plain
-     * lower-case one, a spelling inside a word, and {@code per os} say nothing.
-     */
     @ParameterizedTest(name = "{0} -> {1}")
     @CsvSource(delimiter = '|', value = {
-        "Qty: 30 then O.S. 2 times os | true",
-        "Qty: 30 daily o.S. 2 1/2 ou  | true",
-        "1 Ou BID                     | true",
-        "1 tab os daily x 7 days      | false",
-        "1 tab ou 2 tabs              | false",
-        "Take 1 tab PER OS daily      | false",
-        "Take 1 tab per os daily      | false",
-        "COUS and OUST                | false"
+        "Take 1 1/2 tabs BID             | take 3/2 tabs bid",
+        "1½ tab                          | 3/2 tab",
+        "½ tab                           | 1/2 tab",
+        "1-1/2 tabs                      | 3/2 tabs",
+        "1-½ tabs                        | 3/2 tabs",
+        "1 and 1/2 tabs                  | 3/2 tabs",
+        "1&1/2 tabs                      | 3/2 tabs",
+        "one and a half tabs             | 3/2 tabs",
+        "half a tablet                   | 1/2 a tablet",
+        "a half tablet                   | 1/2 tablet",
+        "3/4 tab                         | 3/4 tab",
+        ".5 mL                           | 0.5 ml",
+        "2.5mL                           | 2.5 ml",
+        "1,000 mg                        | 1000 mg",
+        "1,000,000 units                 | 1000000 units",
+        "1,5 mg                          | 1.5 mg",
+        "one hundred mg                  | 100 mg",
+        "twenty-five mg                  | 25 mg",
+        "twenty five mg                  | 25 mg",
+        "five hundred mg                 | 500 mg",
+        "ii gtts                         | 2 gtts",
+        "i tab                           | 1 tab"
     })
-    void shouldFindASiteSpelling_onlyWhenDottedOrCapital(String text, boolean expected) {
-        assertThat(SigLexer.hasSiteSpelling(text)).isEqualTo(expected);
+    void shouldReadOneValue_forEverySpellingOfANumber(String written, String expected) {
+        assertThat(read(written)).isEqualTo(expected);
+    }
+
+    /** A number written in digits and in words is one number, so it is never added up or multiplied. */
+    @ParameterizedTest(name = "{0} -> {1}")
+    @CsvSource(delimiter = '|', value = {
+        "two (2) tablets                       | 2 tablets",
+        "2 (two) tablets                       | 2 tablets",
+        "one (1)                               | 1",
+        "two (2) times daily for ten (10) days | 2 times daily for 10 days",
+        "two (3) tablets                       | 2 ( 3 ) tablets"
+    })
+    void shouldReadOneNumber_whenItIsRepeatedInBrackets(String written, String expected) {
+        assertThat(read(written)).isEqualTo(expected);
+    }
+
+    @ParameterizedTest(name = "{0} -> {1}")
+    @CsvSource(delimiter = '|', value = {
+        "250/50     | RATIO:250/50",
+        "120/80     | RATIO:120/80",
+        "2/52       | RATIO:2/52",
+        "1,5 tabs   | UNREADABLE_NUMBER:1,5 tabs",
+        "1/0 tab    | UNREADABLE_NUMBER:1/0 tab",
+        "1.2.3      | UNREADABLE_NUMBER:1.2.3",
+        "8:30 am    | CLOCK_TIME:8:30 am",
+        "2026-12-22 | DATE:2026-12-22",
+        "HR > 100   | MEASUREMENT:heart rate > 100",
+        "≥ 140      | >= 140",
+        "1-2 tabs   | 1 - 2 tabs",
+        "1/2-1 tab  | 1/2 - 1 tab"
+    })
+    void shouldNotTakeForAnAmount_whatIsWrittenAsSomethingElse(String written, String expected) {
+        assertThat(read(written)).isEqualTo(expected);
+    }
+
+    @ParameterizedTest(name = "{0} -> {1}")
+    @CsvSource(delimiter = '|', value = {
+        "b.i.d.                 | bid",
+        "B.I.D. PRN             | bid prn",
+        "p.o.                   | po",
+        "per os                 | po",
+        "q.am                   | qam",
+        "q.4h                   | q 4 h",
+        "q4h                    | q 4 h",
+        "q4-6h                  | q 4 - 6 h",
+        "q-6-h                  | q 6 - h",
+        "w/o food               | without food",
+        "w/ food                | with food",
+        "+/- food               | with food",
+        "s/c                    | sc",
+        "1 tab. BID             | 1 tab bid",
+        "max. 4 tabs            | max 4 tabs",
+        "once-daily             | once daily",
+        "every-other-day        | every other day",
+        "3-times-daily          | 3 times daily",
+        "BID times 7 days       | bid x 7 days",
+        "90 days' supply        | 90 days supply",
+        "followed by            | then",
+        "table spoon            | tablespoon",
+        "bed time               | bedtime",
+        "M/W/F                  | mon / wed / fri",
+        "M-F                    | mon - fri"
+    })
+    void shouldReadOneWord_forEverySpellingOfAnAbbreviation(String written, String expected) {
+        assertThat(read(written)).isEqualTo(expected);
+    }
+
+    @ParameterizedTest(name = "{0} -> {1}")
+    @CsvSource(delimiter = '|', value = {
+        "500mgBID  | 500 mg bid",
+        "1tabdaily | 1 tab daily",
+        "2xday     | 2 x day",
+        "bidx10d   | bid x 10 d",
+        "x10d      | x 10 d",
+        "B12       | b12",
+        "A1C       | MEASUREMENT:a1c",
+        "Q10       | q10",
+        "COVID-19  | covid-19",
+        "x-ray     | x-ray"
+    })
+    void shouldSplitWordsRunTogether_butKeepNamesWhole(String written, String expected) {
+        assertThat(read(written)).isEqualTo(expected);
+    }
+
+    @ParameterizedTest(name = "{0} -> {1}")
+    @CsvSource(delimiter = '|', value = {
+        "un comprimé matin et soir                   | 1 tablet morning and evening",
+        "1 à 2 comprimés au besoin                   | 1 to 2 tablet prn",
+        "deux gouttes                                | 2 drops",
+        "1 comprimé 3 fois par jour pendant 7 jours  | 1 tablet 3 times per day for 7 days"
+    })
+    void shouldReadEnglishWords_fromAFrenchDirection(String written, String expected) {
+        assertThat(read(written)).isEqualTo(expected);
+    }
+
+    /** "ou" is "or" in a French sentence and both eyes in an English one. */
+    @Test
+    void shouldReadOuAsOr_onlyInAFrenchSentence() {
+        assertThat(read("1 ou 2 comprimés par jour")).isEqualTo("1 or 2 tablet per day");
+        assertThat(read("1 drop ou BID")).isEqualTo("1 drop ou bid");
+    }
+
+    /** The dot of an abbreviation ends no sentence, unless advice begins after it. */
+    @Test
+    void shouldKeepTheFullStop_whenAdviceFollowsAnAbbreviation() {
+        assertThat(read("b.i.d. Check BP weekly")).isEqualTo("bid . check MEASUREMENT:bp weekly");
+        assertThat(read("b.i.d. for 7 days")).isEqualTo("bid for 7 days");
     }
 
     @Test
-    void shouldReadALowerCaseOsAsASite_whenTheDirectionWritesACapitalCodeElsewhere() {
-        LexContext elsewhere = new LexContext(false, false, true, true);
+    void shouldMarkTheWord_whenItsPluralIsOptional() {
+        SigTokens tokens = SigLexer.tokenize("in the affected eye(s) or the eye");
 
-        assertThat(lexer.tokenize("2 times os", elsewhere)).anySatisfy(token -> {
-            assertThat(token.kind()).isEqualTo(SigToken.Kind.EYE_SITE);
-            assertThat(token.text()).isEqualTo("os");
-        });
-        assertThat(lexer.tokenize("2 times os", new LexContext(false, false, true)))
-                .noneMatch(token -> token.kind() == SigToken.Kind.EYE_SITE);
+        assertThat(tokens.asList()).filteredOn(token -> token.is("eye"))
+                .extracting(SigToken::hasOptionalPlural).containsExactly(true, false);
     }
 
-    /**
-     * The blank-form site rule reads a whole input: an eye site anywhere in it ({@code per O.S.},
-     * which the direction does not count as a site spelling) makes a plain {@code ou} elsewhere in
-     * it a site, while the same words read alone stay a word. A reader that must not let one clause
-     * decide another's words lexes each clause alone.
-     */
-    @Test
-    void shouldReadAPlainOuAsASite_onlyWhenItsOwnInputHoldsASite() {
-        LexContext blank = new LexContext(false, false, true);
-        String whole = "Check BP per O.S. Take 1 tab daily. HR ou one";
+    /** Every character of a direction belongs to one token or is blank, so nothing is skipped without a trace. */
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "Take one (1) tab. b.i.d. (with food) x 10/7, then 1/2 tab q.4-6h PRN; max. 4 tabs/24 h!",
+        "Instill 1 gtt O.D. & 2 gtts O.S. Q2H\nwhile awake – 5 × daily ½ “dose” [see note] #30 @ 8:30",
+        "Prendre 1½ comprimé(s) au besoin, jusqu'à 3 fois par jour \u200b pendant 1,5 semaine",
+        "~`!@#$%^&*()_+-={}[]|\\:;'<>?,./ 5% µg 2026-12-22 \uD83D\uDC8A é"
+    })
+    void shouldCoverEveryCharacter_ofTheDirection(String written) {
+        List<SigToken> tokens = SigLexer.tokenize(written).asList();
 
-        assertThat(SigLexer.hasSiteSpelling(whole)).isFalse();
-        assertThat(lexer.tokenize(whole, blank)).filteredOn(token -> token.text().equals("ou"))
-                .singleElement().extracting(SigToken::kind).isEqualTo(SigToken.Kind.EYE_SITE);
-        assertThat(lexer.tokenize("HR ou one", blank)).filteredOn(token -> token.text().equals("ou"))
-                .singleElement().extracting(SigToken::kind).isEqualTo(SigToken.Kind.WORD);
-    }
-
-    /**
-     * The two decisions ask different eye evidence. Whether a capital {@code OU} between two amounts
-     * is the French "or" asks the text being read: eye wording that stands only outside it (a supply
-     * note, a label) leaves the "or". Whether a spelling is a site or a word asks the whole
-     * direction: the same wording makes a lower-case {@code os} a site.
-     */
-    @Test
-    void shouldAskEachDecisionItsOwnEyeEvidence_whenEyeWordingStandsOnlyOutsideTheTextRead() {
-        LexContext elsewhere = new LexContext(false, false, true, false, true);
-        LexContext elsewhereOnATablet = new LexContext(false, false, false, false, true);
-        LexContext inTheTextRead = new LexContext(false, true, true);
-
-        for (LexContext context : List.of(elsewhere, elsewhereOnATablet)) {
-            assertThat(lexer.tokenize("Take 1 OU 2 tabs BID x 7 days", context))
-                    .filteredOn(token -> token.text().equals("OU"))
-                    .extracting(SigToken::kind, SigToken::normalized)
-                    .containsExactly(org.assertj.core.groups.Tuple.tuple(SigToken.Kind.CONNECTOR, "or"));
-            assertThat(lexer.tokenize("Take 1 tab os BID x 7 days", context))
-                    .filteredOn(token -> token.text().equals("os")).extracting(SigToken::kind)
-                    .containsExactly(SigToken.Kind.EYE_SITE);
-            // Before a count of administrations the capital OU is a site, as it is with no eye wording.
-            assertThat(lexer.tokenize("Apply 1 OU 2 times daily", context))
-                    .filteredOn(token -> token.text().equals("OU")).extracting(SigToken::kind)
-                    .containsExactly(SigToken.Kind.EYE_SITE);
+        int end = 0;
+        for (SigToken token : tokens) {
+            assertThat(token.start()).isGreaterThanOrEqualTo(end);
+            assertThat(written.substring(end, token.start())).matches(gap -> gap.chars()
+                    .allMatch(c -> Character.isWhitespace(c) || Character.isSpaceChar(c) || c == '\u200b'), "blank");
+            assertThat(token.text()).isEqualTo(written.substring(token.start(), token.end()));
+            end = token.end();
         }
-        assertThat(lexer.tokenize("Instill 1 OU 2 drops BID x 7 days", inTheTextRead))
-                .filteredOn(token -> token.text().equals("OU")).extracting(SigToken::kind)
-                .containsExactly(SigToken.Kind.EYE_SITE);
-        assertThat(elsewhere.ophthalmic()).isFalse();
-        assertThat(elsewhere.eyeEvidence()).isTrue();
-        assertThat(elsewhere.directionEyeWording()).isTrue();
-        assertThat(inTheTextRead.ophthalmic()).isTrue();
-        assertThat(elsewhere.withEyeEvidence().ophthalmic()).isTrue();
-    }
-
-    /** The route reading takes a lower-case {@code ou} between two amounts as "or" once brackets are blanked. */
-    @Test
-    void shouldReadOuAsOrForTheRoute_whenTheBlankedBracketLeavesItBetweenAmounts() {
-        String dosing = "Instill 1 drop os QID x 7 days 1/2 ou (28)";
-        LexContext eye = new LexContext(true, true, false);
-        SigToken ou = lexer.tokenize(dosing, eye).stream().filter(token -> token.text().equals("ou")).findFirst()
-                .orElseThrow();
-        String blanked = dosing.replace('(', ' ').replace(')', ' ');
-
-        assertThat(ou.kind()).isEqualTo(SigToken.Kind.EYE_SITE);
-        assertThat(SigLexer.isFrenchOrInRouteText(blanked, ou, true)).isTrue();
-        assertThat(SigLexer.isFrenchOrInRouteText(dosing, ou, true)).isFalse();
-    }
-
-    /**
-     * A whole number is joined to what follows only when a fraction or a half follows it:
-     * {@code 1 and} at the end and {@code 1 1/} with no denominator stay separate tokens.
-     */
-    @Test
-    void shouldReadAMixedNumber_onlyWhenAFractionOrHalfFollows() {
-        assertThat(lexer.tokenize("1 and one half tab", LexContext.NONE)).first().satisfies(token -> {
-            assertThat(token.kind()).isEqualTo(SigToken.Kind.MIXED_NUMBER);
-            assertThat(token.text()).isEqualTo("1 and one half");
-            assertThat(token.normalized()).isEqualTo("3/2");
-        });
-        assertThat(lexer.tokenize("1 and", LexContext.NONE)).extracting(SigToken::kind)
-                .containsExactly(SigToken.Kind.NUMBER, SigToken.Kind.CONNECTOR);
-        assertThat(lexer.tokenize("1 1/ tab", LexContext.NONE)).extracting(SigToken::kind)
-                .containsExactly(SigToken.Kind.NUMBER, SigToken.Kind.NUMBER, SigToken.Kind.PUNCTUATION,
-                        SigToken.Kind.DOSE_UNIT);
-    }
-
-    /** A {@code q} code is a frequency only with a known interval and unit, and nothing written against it. */
-    @ParameterizedTest(name = "{0} is no frequency code")
-    @CsvSource({"q2d", "q3week", "q4h2"})
-    void shouldReadNoFrequencyCode_forAnUnknownQCode(String text) {
-        List<SigToken> tokens = lexer.tokenize("Take 1 tab " + text + " x 7 days", LexContext.NONE);
-
-        assertThat(tokens).noneMatch(token -> token.kind() == SigToken.Kind.FREQUENCY_CODE);
-        assertThat(tokens).anySatisfy(token -> {
-            assertThat(token.kind()).isEqualTo(SigToken.Kind.WORD);
-            assertThat(token.text()).isEqualTo("q");
-        });
+        assertThat(written.substring(end)).isBlank();
     }
 
     @Test
-    void shouldFindNoSiteSpelling_forNullText() {
-        assertThat(SigLexer.hasSiteSpelling(null)).isFalse();
-        assertThat(SigLexer.hasSiteSpelling("1 OU daily")).isTrue();
+    void shouldGiveNoTokens_withoutADirection() {
+        assertThat(SigLexer.tokenize(null).asList()).isEmpty();
+        assertThat(SigLexer.tokenize(" \t ").asList()).isEmpty();
     }
 
-    /** The number helpers {@code RxUtil} shares with the parsers read null, blank and non-numeric text as no number. */
-    @Test
-    void shouldReadNoNumber_forNullBlankOrNonNumericText() {
-        assertThat(SigVocabulary.isPlainInteger(null)).isFalse();
-        assertThat(SigVocabulary.isPlainInteger("")).isFalse();
-        assertThat(SigVocabulary.isPlainInteger("12a")).isFalse();
-        assertThat(SigVocabulary.isPlainInteger("12")).isTrue();
-        assertThat(SigVocabulary.convertWordToNumerical(null)).isEqualTo("0");
-        assertThat(SigVocabulary.convertWordToNumerical(" null ")).isEqualTo("0");
-        assertThat(SigVocabulary.convertWordToNumerical("two")).isEqualTo("2");
-        assertThat(SigVocabulary.isStringToNumber(null)).isFalse();
-        assertThat(SigVocabulary.isStringToNumber("  ")).isFalse();
-        assertThat(SigVocabulary.isStringToNumber("2.5")).isTrue();
+    private static String read(String written) {
+        return SigLexer.tokenize(written).asList().stream().map(SigLexerUnitTest::shown)
+                .collect(Collectors.joining(" "));
+    }
+
+    private static String shown(SigToken token) {
+        return switch (token.kind()) {
+            case NUMBER -> decimalOrFraction(token.value());
+            case WORD, PUNCTUATION, COMPARISON -> token.word();
+            case LINE_BREAK -> "LINE_BREAK";
+            case UNREADABLE_NUMBER -> token.kind() + ":" + token.text();
+            default -> token.kind() + ":" + token.word();
+        };
+    }
+
+    private static String decimalOrFraction(ExactAmount value) {
+        return value.wholeValue() >= 0 ? String.valueOf(value.wholeValue()) : value.toString();
     }
 }

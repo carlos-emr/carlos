@@ -22,13 +22,13 @@
  */
 package io.github.carlos_emr.carlos.prescript.sig;
 
-import io.github.carlos_emr.carlos.prescript.sig.ParsedSig.QuantityEligibility;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.time.Duration;
 import java.util.stream.Stream;
@@ -37,9 +37,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 /**
- * Unit tests for {@link SigText}, the normalised and bounded form of written directions that every
- * {@link SigParser} entry point reads, and for the answers the parser gives for directions above
- * the bound.
+ * Unit tests for {@link SigText}, the normal form of written directions, and for the answer the parser gives when
+ * they are too long to read.
  *
  * @since 2026-12-20
  */
@@ -71,18 +70,9 @@ class SigTextUnitTest {
     }
 
     @Test
-    void shouldKeepTheRawText_besideTheNormalForm() {
-        SigText sig = SigText.of("Take 1 tab  BID");
-
-        assertThat(sig.raw()).isEqualTo("Take 1 tab  BID");
-        assertThat(sig.text()).isEqualTo("Take 1 tab BID");
-    }
-
-    @Test
     void shouldReadNullAsEmpty_forMissingDirections() {
         SigText sig = SigText.of(null);
 
-        assertThat(sig.raw()).isEmpty();
         assertThat(sig.text()).isEmpty();
         assertThat(sig.tooLong()).isFalse();
     }
@@ -107,29 +97,28 @@ class SigTextUnitTest {
     }
 
     @Test
-    void shouldReturnUnparsedResult_whenDirectionsExceedTheBound() {
-        String raw = "Take 1 tab PO BID x 7 days. " + "Counsel. ".repeat(1_000);
-        ParsedSig parsed = SigParser.DEFAULT.parse(raw, ProductContext.ofForm("TABLET"));
+    void shouldReadNothing_whenDirectionsExceedTheBound() {
+        String written = "Take 1 tab PO BID x 7 days. " + "Counsel. ".repeat(1_000);
+        ParsedSig parsed = SigParser.parse(written, ProductContext.ofForm("TABLET"));
 
-        assertThat(parsed.rawText()).isEqualTo(raw);
-        assertThat(parsed.steps()).isEmpty();
         assertThat(parsed.maxDose().isZero()).isTrue();
         assertThat(parsed.route()).isEmpty();
         assertThat(parsed.frequencyCode()).isEmpty();
         assertThat(parsed.durationSpecifiedByUser()).isFalse();
-        assertThat(parsed.suggestedQuantity()).isNull();
-        assertThat(parsed.eligibility()).isEqualTo(QuantityEligibility.MANUAL_ONLY);
+        assertThat(parsed.suggestedQuantity()).isZero();
+        assertThat(parsed.noQuantityReason()).isEqualTo(NoQuantityReason.TOO_LONG);
         assertThat(parsed.clarifications()).isEmpty();
         assertThat(parsed.saveBlocker()).isNull();
         assertThat(parsed.suggestionSites()).isZero();
     }
 
-    @Test
-    void shouldKeepTheRawText_whenWhitespaceWasNormalised() {
-        String raw = "Take 1 tab  PO\r\nBID x 7 days";
-        ParsedSig parsed = SigParser.DEFAULT.parse(raw, ProductContext.ofForm("TABLET"));
+    @ParameterizedTest
+    @ValueSource(strings = {"Take 1 tab  PO\r\nBID x 7 days", "Take\t1 tab\tPO BID\n\n\nx 7 days",
+            "Take 1 tab\u00a0PO BID x\u00a07 days"})
+    void shouldReadTheSameDose_howeverTheWordsAreSpaced(String written) {
+        ParsedSig parsed = SigParser.parse(written, ProductContext.ofForm("TABLET"));
 
-        assertThat(parsed.rawText()).isEqualTo(raw);
         assertThat(parsed.frequencyCode()).isEqualTo("BID");
+        assertThat(parsed.suggestedQuantity()).isEqualTo(14);
     }
 }

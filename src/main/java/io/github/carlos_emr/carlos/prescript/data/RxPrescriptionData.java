@@ -1000,6 +1000,7 @@ public class RxPrescriptionData {
         private boolean quantitySuggested;
         private String defaultQuantity;
         private NoQuantityReason noQuantityReason;
+        private String unreadDirections = "";
 
         /**
          * Whether CARLOS, not the prescriber, chose what the quantity field holds now: the prescriber's default, a
@@ -1051,7 +1052,13 @@ public class RxPrescriptionData {
         /** Why the directions last read suggest no quantity, or {@code null} when there is nothing to explain. */
         public NoQuantityReason getNoQuantityReason() { return noQuantityReason; }
 
-        public void setNoQuantityReason(NoQuantityReason reason) { noQuantityReason = reason; }
+        /** The words of the directions that were not understood, as typed; empty when that is not the reason. */
+        public String getUnreadDirections() { return unreadDirections; }
+
+        public void setNoQuantityReason(NoQuantityReason reason, String unread) {
+            noQuantityReason = reason;
+            unreadDirections = StringUtils.defaultString(unread);
+        }
 
         // Verified package wording from the issued prescription, kept only on the staged card.
         private String carriedPackageUnit;

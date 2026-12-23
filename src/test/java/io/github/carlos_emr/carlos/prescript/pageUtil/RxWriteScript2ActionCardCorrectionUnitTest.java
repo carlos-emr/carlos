@@ -308,18 +308,13 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"1 drop OD x 7 days",
-            "Instill 1 drop in the right eye twice a day on Mondays and Thursdays for 4 weeks",
-            "Instill 1 drop OS in the right eye BID for 7 days",
-            "Instill 1 drop in each eye BID for 7 days then 1 drop in one eye daily for 7 days",
-            "Instill 1 drop OD 2 or 3 times a day for 7 days", "1 drop in each eye once or twice weekly x 4 weeks",
-            "Instill 1 drop in each eye twice daily every other day for 14 days",
-            "Instill 1 drop in each eye twice daily, 5 days per week for 10 days",
-            "Instill 1 drop in each eye every 2 hours from 8 AM to 8 PM for 7 days",
-            "Instill 1 drop twice daily in the right and left eyes for 7 days",
-            "Instill 3 drops split evenly (1 drop in each eye) BID x 7 days",
-            "1 drop in each eye BID x 7 days then 1 drop daily x 3 days (3 drops total)"})
-    void shouldWithholdAnEarlierSuggestion_whenEyeDirectionsNeedClarification(String directions) throws Exception {
+    @CsvSource(delimiter = '|', value = {"1 drop OD x 7 days | ''",
+            "Instill 1 drop OS in the right eye BID for 7 days | BID",
+            "Instill 1 drop in each eye every 2 hours from 8 AM to 8 PM for 7 days | ''",
+            "Instill 3 drops split evenly (1 drop in each eye) BID x 7 days | BID",
+            "1 drop in each eye BID x 7 days then 1 drop daily x 3 days (3 drops total) | BID"})
+    void shouldWithholdAnEarlierSuggestion_whenEyeDirectionsNeedClarification(String directions, String frequency)
+            throws Exception {
         card.suggestQuantity("28");
         request.setParameter("action", "parseInstructions");
         request.setParameter("randomId", "1");
@@ -332,7 +327,7 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         assertThat(json.path("calQuantity").asText()).isEmpty();
         assertThat(json.path("clearCalculatedQuantity").asBoolean()).isTrue();
         assertThat(json.path("policyViolations")).isNotEmpty();
-        assertThat(card.getFrequencyCode()).isEmpty();
+        assertThat(card.getFrequencyCode()).isEqualTo(frequency);
         assertThat(card.getDispenseQuantityText()).isEmpty();
         assertThat(card.getSpecial()).isEqualTo(directions);
     }
@@ -362,7 +357,7 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         assertThat(parsed.path("calQuantity").asText("absent")).isEmpty();
         assertThat(parsed.path("clearCalculatedQuantity").asBoolean()).isTrue();
         assertThat(parsed.path("quantityNotice").asText())
-                .isEqualTo("Quantity not calculated: instructions not fully understood.");
+                .isEqualTo("Quantity not calculated: doses exceed the written maximum.");
         assertThat(parsed.path("policyViolations")).isEmpty();
         // The page then posts the field it has just emptied.
         var acknowledged = calculate("updateQty", "quantity", "");
@@ -431,25 +426,13 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
-            "Take 1 tablet PO 2 or 3 times a week for 4 weeks | 12 | ''",
             "Monitor glucose twice daily. Take 1 tablet for 7 days | 10 | ''",
-            "Take 1 tablet once only. INR 3 times weekly for 2 weeks. | 1 | ''",
-            "Take 1 tablet once only. Use test strips for fasting blood glucose monitoring daily for 7 days. | 1 | ''",
-            "Take 1 tablet once only. Go for blood work twice weekly for 2 weeks. | 1 | ''",
-            "Take 1 tablet once only. Have INR checked 3 times weekly for 2 weeks. | 1 | ''",
-            "Take 1 tablet once only. Repeat INR OD for 3 days. | 1 | ''",
-            "Take 1 tablet once only. Have INR rechecked twice weekly for 2 weeks | 1 | ''",
-            "Take 1 tablet once only. INR 2× weekly for 2 weeks | 1 | ''",
-            "Take 1 tablet once only. BP and pulse twice daily for 7 days | 1 | ''",
             "'Take 1 tablet BID. BP\ntwice daily for 7 days' | 60 | BID",
             "'Take 1 tablet daily. Repeat INR\ndaily for 3 days' | 30 | OD",
-            "Take 1 tablet daily for 7 days if your BP at home >100, hold on weekends. | 5 | ''",
             "Take 1 tablet daily for 7 days. If home BP readings exceed 150, increase to twice daily. | 14 | ''",
             "Take 1 tablet daily for 7 days. BP at home twice daily. Increase to twice daily after 3 days. | 11 | ''",
             "Take 1 tablet daily for 7 days. BP every morning. Skip on weekends. | 5 | ''",
-            "Take 1 tablet daily for 7 days if HR >60 and BP >100, hold on weekends. | 5 | ''",
             "Take 1 tablet daily for 7 days. BP permitting, increase to twice daily after 3 days. | 11 | ''",
-            "Take 1 tablet every morning for 7 days. BP 5 times daily. | 7 | ''",
             "Check BP, 3 times daily. Take 1 tablet for 7 days | 12 | ''",
             "Take 1 tablet daily for 7 days if BP 140-160, twice daily if BP above 160 | 12 | ''",
             "Take 1 tablet daily for 7 days (BP >160 take 2 tablets BID instead) | 10 | ''",
@@ -458,15 +441,11 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             "7 tablets (daily dose: 1 tablet) x 7 days | 7 | ''",
             "Take 1 tablet every 6 hours as needed for 7 days. Do not take more than 2 tablets per day. | 14 | Q6H",
             "7 tablets (1 PO OD) x 7 days | 7 | ''",
-            "Take 1 tablet PO every Monday for 4 weeks. Monitor blood pressure twice weekly | 4 | ''",
-            "Take 1 tablet twice daily on Mondays and Thursdays for 4 weeks | 16 | ''",
-            "Take 1 tablet PO every other day for 14 days and check blood pressure twice daily | 7 | ''",
-            "Take 1 tablet PO 2-3 times daily as needed | 12 | ''",
+            "Take 1 tablet PO 2-3 times daily as needed | 12 | TID",
             "Take 1 tablet every 6 hours as needed for 7 days. Maximum 2 tablets per 24 hours. | 14 | Q6H",
             "Take 1 tablet every 6 hours as needed for 7 days. Check blood pressure before each dose. Do not exceed 2 tablets per day. | 14 | Q6H",
             "Take 1 tablet every 6 hours from 8 AM to 8 PM for 7 days | 21 | ''",
             "Take 1 tablet every 6 hours as needed for 7 days. Do not exceed 2 tablets per day. | 14 | Q6H",
-            "Take 1 tablet once only, use test strips for glucose daily for 7 days | 1 | ''",
             "Take 1 tablet daily for 7 days. BP at home >100, take 2 tablets. | 10 | ''"})
     void shouldKeepManualDispensing_whenAnOralScheduleCannotSupplyAQuantity(
             String directions, String quantity, String frequency) throws Exception {
@@ -511,6 +490,28 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         assertThat(card.getQuantity()).isEqualTo(quantity);
         assertThat(card.getSpecial()).isEqualTo(directions);
         assertThat(card.getFrequencyCode()).isNotEmpty();
+    }
+
+    /** Checks and blood tests are not doses, and a dose on some days only is counted on those days. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "Take 1 tablet PO 2 or 3 times a week for 4 weeks | 12 | 3 times weekly",
+            "Take 1 tablet twice daily on Mondays and Thursdays for 4 weeks | 16 | BID 2 days weekly",
+            "Take 1 tablet daily for 7 days if HR >60 and BP >100, hold on weekends. | 5 | 5 days weekly",
+            "Take 1 tablet PO every other day for 14 days and check blood pressure twice daily | 7 | every 2 days",
+            "Take 1 tablet once only. Repeat INR OD for 3 days. | 1 | ''"})
+    void shouldSaveTheCalculatedQuantity_whenDosesAreTakenOnSomeDaysOnly(
+            String directions, String quantity, String frequency) throws Exception {
+        var json = calculate("parseInstructions", "instruction", directions);
+
+        assertThat(json.path("calQuantity").asText()).isEqualTo(quantity);
+        assertThat(card.getQuantity()).isEqualTo(quantity);
+        assertThat(card.getFrequencyCode()).isEqualTo(frequency);
+
+        request.setParameter("calculationAck_1", json.path("calculationSequence").asText());
+        request.setParameter("instructions_1", directions);
+        saveStagedQuantity(quantity);
+        assertThat(card.getSpecial()).contains(directions, "Qty:" + quantity);
     }
 
     @ParameterizedTest
@@ -587,21 +588,13 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {"1 drop OS BID QID x 7 days", "1 drop OU BID QID x 7 days",
-            "Instill 1 drop in the right eye twice a day on Mondays and Thursdays for 4 weeks",
             "Instill 1 drop OU BID x7 days (14 drops total)",
-            "1 drop OD 5 times daily x 7 days", "1 drop OD x 7 days and check pressure twice daily",
+            "1 drop OD x 7 days and check pressure twice daily",
             "1 drop OD x 7 days; recheck pressure daily",
             "1 drop OD x 7 days, follow up weekly", "1 drop OD x 7 days, test blood sugar twice daily",
-            "1 drop OD 2-3 times daily x 7 days", "3 drops (1 to each eye) BID x 7 days",
+            "3 drops (1 to each eye) BID x 7 days",
             "Instill 1 drop OS in the right eye BID for 7 days",
-            "Instill 1 drop in each eye BID for 7 days then 1 drop in one eye daily for 7 days",
-            "Instill 1 drop OD 2 or 3 times a day for 7 days",
-            "1 drop OS once or twice daily x 7 days", "1 drop per eye two or three times daily x 7 days",
-            "1 drop OD BID x 7 days then 1 drop once or twice daily x 3 days",
-            "Instill 1 drop in each eye twice daily every other day for 14 days",
             "Instill a total of 3 drops (1 in each eye) BID x 7 days",
-            "Instill 1 drop twice daily in the right and left eyes for 7 days",
-            "Instill 1 drop twice daily in the left and right eyes for 7 days",
             "Instill 3 drops split evenly (1 drop in each eye) BID x 7 days",
             "Instill 2 drops divided as 2 drops in each eye BID x 7 days",
             "Instill 2 drops with 2 drops in each eye BID x 7 days",
@@ -613,36 +606,25 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             "Instill 1 drop in each eye twice daily for 7 days then 1 drop daily for 3 days (12 drops total)",
             "1 drop in each eye BID x 7 days then 1 drop daily x 3 days (3 drops total)",
             "1 drop OD x 7 days then check pressure daily",
-            "1 drop in the right and left eyes BID x 7 days",
             "1 drop right eye and 1 drop left eye BID x 7 days. Do not use in the left eye.",
             "1 drop OD BID x 7 days (28 drops total); follow up in 3 days",
             "1 drop OD BID x 7 days (28 drops total) do not use in left eye",
             "1 drop OS x 7 days (14 drops total)",
             "1 drop OD BID x 7 days (28 drops total) then stop",
-            "1 drop BID x 7 days. Do not use in the left eye.",
             "1 drop OD BID x 7 days (28 drops total)",
             "1 drop in each eye BID x 7 days (14 drops total)",
-            "1 drop right eye BID x 7 days and 2 drops left eye BID x 7 days",
             "1 drop right eye BID x 7 days. Do not use in the right eye.",
             "1 drop OD BID x 7 days (2 drops per dose)",
-            "Instill 1 drop in the right eye and 2 drops in the left twice daily for 7 days",
-            "Instill 1 drop in the right and 2 drops in the left eye twice daily for 7 days",
-            "Instill 2 drops in the left eye and 1 in the right BID x 7 days",
             "Instill 2 drops left and 1 drop right eye BID x 7 days",
             "Instill 1 drop right and 2 drops left BID x 7 days",
             "Instill 1 drop OS and 2 OD x 7 days",
-            "Instill 1 drop in the right eye and 2 drops in the left eye twice daily for 7 days",
-            "Instill 2 drops left eye and 1 drop right eye BID x 7 days",
             "1 drop OS and 1 drop OD x 7 days",
             "Instill 3 drops in total (1 in each eye) BID x 7 days",
             "Instill 1 drop in each eye (3 drops total per dose) BID x 7 days",
             "Instill 3 drops: 1 in each eye BID x 7 days",
             "Instill 1 drop in each eye every 2 hours from 8 AM to 8 PM for 7 days",
             "Instill 2 drops - 2 in each eye BID x 7 days",
-            "1 drop OD BID x 7 days then 1 drop every other day x 4 days",
-            "Instill 1 drop in each eye every 2 hours during the day for 7 days",
-            "Instill 1 drop in each eye twice daily every other week for 3 weeks",
-            "Instill 1 drop OU twice daily for 5 days on, 2 days off for 10 days"})
+            "Instill 1 drop in each eye every 2 hours during the day for 7 days"})
     void shouldRefuseUnsupportedOphthalmicSchedulesOnSave(String directions) throws Exception {
         request.setParameter("draftRevision_1", card.getDraftRevision());
         request.setParameter("drugName_1", "SYNTHETIC DRUG");
@@ -686,6 +668,7 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             "1 drop in the left eye BID x 7 days. Wash hands right away. | 14",
             "1 drop in the left eye BID x 7 days. Lie on the right side. | 14",
             "1 drop OD BID x 7 days. Do not use in the left eye. | 14",
+            "1 drop BID x 7 days. Do not use in the left eye. | 14",
             "1 drop OS BID x 7 days. Do not use in the right eye. | 14",
             "Instill 1 drop in the right eye and 1 in the left twice daily for 7 days | 28",
             "Instill 1 drop in the right and 1 drop in the left eye twice daily for 7 days | 28",
@@ -700,7 +683,28 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             "Instill 2 drops: 1 in each eye BID x 7 days | 28",
             "Instill 2 drops - 1 in each eye BID x 7 days | 28",
             "Instill a total of 2 drops (1 in each eye) BID x 7 days | 28",
-            "Instill 1 drop OS BID x 7 days. Monitor glucose OD | 14"})
+            "Instill 1 drop OS BID x 7 days. Monitor glucose OD | 14",
+            "Instill 1 drop in the right eye twice a day on Mondays and Thursdays for 4 weeks | 16",
+            "1 drop OD 5 times daily x 7 days | 35",
+            "1 drop OD 2-3 times daily x 7 days | 21",
+            "Instill 1 drop in each eye BID for 7 days then 1 drop in one eye daily for 7 days | 35",
+            "Instill 1 drop OD 2 or 3 times a day for 7 days | 21",
+            "1 drop OS once or twice daily x 7 days | 14",
+            "1 drop per eye two or three times daily x 7 days | 42",
+            "1 drop OD BID x 7 days then 1 drop once or twice daily x 3 days | 20",
+            "Instill 1 drop in each eye twice daily every other day for 14 days | 28",
+            "Instill 1 drop twice daily in the right and left eyes for 7 days | 28",
+            "Instill 1 drop twice daily in the left and right eyes for 7 days | 28",
+            "1 drop in the right and left eyes BID x 7 days | 28",
+            "1 drop right eye BID x 7 days and 2 drops left eye BID x 7 days | 42",
+            "Instill 1 drop in the right eye and 2 drops in the left twice daily for 7 days | 42",
+            "Instill 1 drop in the right and 2 drops in the left eye twice daily for 7 days | 42",
+            "Instill 2 drops in the left eye and 1 in the right BID x 7 days | 42",
+            "Instill 1 drop in the right eye and 2 drops in the left eye twice daily for 7 days | 42",
+            "Instill 2 drops left eye and 1 drop right eye BID x 7 days | 42",
+            "1 drop OD BID x 7 days then 1 drop every other day x 4 days | 16",
+            "Instill 1 drop in each eye twice daily every other week for 3 weeks | 56",
+            "Instill 1 drop OU twice daily for 5 days on, 2 days off for 10 days | 32"})
     void shouldSaveUnambiguousDirections_whenTheCardHasNotYetParsedThem(String directions, String quantity) throws Exception {
         request.setParameter("instructions_1", directions);
         saveStagedQuantity(quantity);
@@ -1322,7 +1326,7 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
     void shouldValidateOnlyDirectionsOnEveryCard_whenLegacySaveAndPrintIncludesProductHeadings(int ambiguousCard)
             throws Exception {
         String paired = "SYNTHETIC DRUG\nInstill 1 drop in the right eye and 1 in the left twice weekly x 4 weeks";
-        String alternative = "VISION TEST DROPS\nInstill 1 drop OD 2 or 3 times a day for 7 days";
+        String alternative = "VISION TEST DROPS\nInstill 1 drop OD for 7 days";
         String footer = "\nQty:16 Repeats:0";
         var other = new RxPrescriptionData.Prescription(0, "999998", DEMOGRAPHIC_NO);
         other.setRandomId(2);

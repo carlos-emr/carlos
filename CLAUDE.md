@@ -141,12 +141,17 @@ The save and execution paths validate report criteria, including criteria loaded
 
 ## SIG Parser
 
-- The prescription-directions parser is `prescript.sig`; its stages, rules and owner decisions are in
-  its `package-info.java`, and `docs/rx/prescribing-quantity-calculation.md` describes what a prescriber sees.
-- `SigPinnedOutputUnitTest` pins its answers by digest; regenerate with `-Dcarlos.sig.writePinned=true`
-  only for an intended change, dump with `-Dcarlos.sig.dumpTo=<file>`, and regenerate and `--check`
-  the ledger `docs/rx/sig-parser-behaviour-changes.md` with `scripts/rx/sig-base-diff.py`.
-- A word's class is decided in `SigLexer`, a sentence, step or clause boundary in `SigClauseSplitter`.
+- The prescription-directions parser is `prescript.sig`. Read `docs/sig-parser.md` first (what a prescriber
+  sees, the stages, how to teach it a new wording); its rules and owner decisions are in `package-info.java`.
+- The quantity is right or there is none. Directions that can reasonably be read two ways stay blank, and every
+  word has to be used or recognised as a remark. Never count a doubtful wording because it is usually meant so.
+- New wording goes into `SigLexer`, which decides a word's class, and into the reader of that phrase: no regular
+  expressions and no second pass over the text (`SigArchitectureUnitTest` holds the layers).
+- `SigAnswerKeyUnitTest` holds the answers to the reviewed key in
+  `src/test/resources/prescript/sig/answer-key`: a new wording starts with a line there, and no answer is
+  edited to make the test pass. `recorded/` only shows what a change does to other people's directions;
+  `-Dcarlos.sig.record=true` rewrites it and the ledger `docs/rx/sig-parser-behaviour-changes.md`.
+- Outside data there needs an entry in the folder's `REUSE.toml` and a licence that fits AGPL-3.0-or-later.
 
 ## Chart Note Edit Locks
 

@@ -1,0 +1,175 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GNU Affero General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program; if not, see <https://www.gnu.org/licenses/>.
+ *
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.prescript.sig;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import java.math.BigDecimal;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Unit tests for {@link DispenseCalculator} and {@link DispenseCountParser}: what the prescription card and the
+ * printed footer work out from a saved prescription.
+ *
+ * @since 2026-12-22
+ */
+@Tag("unit")
+@Tag("prescription")
+@DisplayName("Dispensing: lengths and counts of a saved prescription")
+class DispenseCalculatorUnitTest {
+
+    private static final int COURSE_DAYS = 84;
+    private static final String COURSE = "Take 1 tablet PO every 8 hours for 7 days. ";
+
+    @ParameterizedTest(name = "{0} -> {1}")
+    @CsvSource(value = {"D, 1", "w, 7", "' M ', 30", "Y, 0", "'', 0", ", 0"})
+    void shouldKnowTheDays_inASavedUnitOfLength(String unit, double days) {
+        assertThat(DispenseCalculator.findNDays(unit)).isEqualTo(days);
+    }
+
+    @ParameterizedTest(name = "{0} -> {1}")
+    @CsvSource(value = {"OD, 1", "bid, 2", "TID, 3", "Q4H, 6", "Q4-6H, 6", "Q1Week, 0.14285714285714285", "QHS, 1",
+        "every 2 days, 0.5", "BID 3 days weekly, 0.8571428571428571", "stat, 0", "nonsense, 0", "'', 0", ", 0"})
+    void shouldKnowTheDosesADay_forASavedCode(String code, double doses) {
+        assertThat(DispenseCalculator.findNPerDay(code)).isEqualTo(doses);
+    }
+
+    /**
+     * Every code that is saved for a direction means the same when it is read back, and it can be converted exactly
+     * when the direction offers places to multiply by: the card asks this class for a length only then.
+     */
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"daily", "once a day", "BID", "TID", "QID", "5 times daily", "every hour", "every 4 hours",
+        "every 4-6 hours", "q6h", "q8h", "q12h", "every 5 hours", "every 36 hours", "every 72 hours", "every other day",
+        "every 3 days", "every 10 days", "weekly", "twice weekly", "3 times a week", "every 2 weeks", "every 3 weeks",
+        "every 4 weeks", "monthly", "every 3 months", "twice monthly", "on Mon, Wed and Fri", "on Sundays",
+        "on weekdays", "5 days per week", "10 days per month", "at bedtime", "in the morning", "at noon", "at 8 am",
+        "in the morning and at bedtime", "at 8 am and 8 pm", "at 8 am, noon and 8 pm", "with breakfast and supper",
+        "BID on Mon and Thu", "TID every other day", "BID 5 days a week", "at bedtime every other day",
+        "every other week", "BID every other week", "twice weekly every other week", "every other week on Monday",
+        "weekly on Sunday", "1 to 2 times daily", "od-bid", "BID or TID", "2-3 times a week", "every 1-2 weeks",
+        "21 days on, 7 days off", "BID 14 days on 7 days off", "days 1 to 5 of each month", "weekly 3 weeks on, 1 off",
+        "TID and at bedtime"})
+    void shouldReadASavedCodeBack_asTheSameSchedule(String words) {
+        ParsedSig written = parse("Take 1 tab " + words + " x " + COURSE_DAYS + " days");
+        ParsedSig saved = parse("1 tab " + written.frequencyCode() + " x " + COURSE_DAYS + " days");
+
+        assertThat(written.suggestedQuantity()).isPositive();
+        assertThat(saved.suggestedQuantity()).as("quantity for %s", written.frequencyCode())
+                .isEqualTo(written.suggestedQuantity());
+        assertThat(saved.frequencyCode()).isEqualTo(written.frequencyCode());
+
+        String covered = DispenseCalculator.durationCoveredBy(Integer.toString(written.suggestedQuantity()),
+                ExactAmount.ONE, written.frequencyCode(), "D");
+        assertThat(covered == null).as("no conversion").isEqualTo(written.suggestionSites() == 0);
+        if (covered != null) {
+            assertThat(Integer.parseInt(covered)).isBetween(COURSE_DAYS, COURSE_DAYS + 90);
+        }
+    }
+
+    @ParameterizedTest(name = "{0} of {1}, {2} -> {3} {4}")
+    @CsvSource(value = {"30, 1, OD, 30, D", "30, 1, BID, 15, D", "28, 2, TID, 4, D", "12, 1, Q1Week, 12, W",
+        "13, 1, Q1Week, 91, D", "5, 1, every 2 days, 10, D", "60, 1, OD, 2, M", "7, 0.5, OD, 14, D"})
+    void shouldRoundALengthDown_whenAQuantityIsConverted(String quantity, String dose, String code, String length,
+            String unit) {
+        assertThat(DispenseCalculator.durationCoveredBy(quantity, ExactAmount.parse(dose), code, unit))
+                .isEqualTo(length);
+        assertThat(DispenseCalculator.durationCoveredBy(new BigDecimal(quantity), new BigDecimal(dose), code, unit))
+                .isEqualTo(length);
+    }
+
+    /** A third of a tablet is stored as {@code 0.33333334}, which must not lose the last day. */
+    @ParameterizedTest(name = "{0} of {1}, {2} -> {3} days")
+    @CsvSource({"10, 0.33333334, OD, 30", "100, 0.33333334, TID, 100", "10, 0.6666667, OD, 15", "20, 0.7, OD, 28",
+        "9.99, 0.33333334, OD, 29"})
+    void shouldCoverTheWholeCourse_whenAStoredDoseIsRounded(String quantity, String dose, String code, String days) {
+        assertThat(DispenseCalculator.durationCoveredBy(new BigDecimal(quantity), new BigDecimal(dose), code, "D"))
+                .isEqualTo(days);
+    }
+
+    @Test
+    void shouldAnswerNothing_whenALengthCannotBeWorkedOut() {
+        assertThat(DispenseCalculator.durationCoveredBy("30", ExactAmount.ONE, "stat", "D")).isNull();
+        assertThat(DispenseCalculator.durationCoveredBy("30", ExactAmount.ZERO, "OD", "D")).isNull();
+        assertThat(DispenseCalculator.durationCoveredBy("30", ExactAmount.ONE, "OD", "")).isNull();
+        assertThat(DispenseCalculator.durationCoveredBy(null, ExactAmount.ONE, "OD", "D")).isNull();
+        assertThat(DispenseCalculator.durationCoveredBy((BigDecimal) null, BigDecimal.ONE, "OD", "D")).isNull();
+        assertThat(DispenseCalculator.durationCoveredBy(BigDecimal.TEN, BigDecimal.ZERO, "OD", "D")).isNull();
+    }
+
+    @Test
+    void shouldKnowUnits_thatAStrengthCanBePer() {
+        assertThat(DispenseCalculator.isCountedForm("Tablet")).isTrue();
+        assertThat(DispenseCalculator.isCountedForm("puffs")).isTrue();
+        assertThat(DispenseCalculator.isCountedForm("mL")).isFalse();
+        assertThat(DispenseCalculator.isCountedForm(null)).isFalse();
+    }
+
+    // ---- a count written for the pharmacy
+
+    /** The course above comes to 21 tablets; an order for 7 contradicts it and an order for 21 does not. */
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"Mitte 7 tablets.", "Disp 7 tablets.", "Disp. 7 tablets.", "Qty 7 tablets.",
+        "Qty: 7 tablets.", "Disp: 7 tablets.", "Quantity 7 tablets.", "Dispense: 7 tablets", "Dispense 7 tabs",
+        "Dispense 7 tablets (no refills).", "Dispense 7 tablets total.", "Dispense 7 tablets with no refills.",
+        "Dispense 7 tablets with 2 refills", "Dispense 7 tablets, no refills", "Dispense 7 tablets for 7 days"})
+    void shouldFindAConflict_whenACompleteOrderSaysAnotherCount(String order) {
+        assertThat(DispenseCountParser.conflicts(COURSE + order, new BigDecimal("21"), null)).isTrue();
+        assertThat(DispenseCountParser.conflicts(COURSE + order, new BigDecimal("21.0"), "tabs")).isTrue();
+        assertThat(DispenseCountParser.conflicts(COURSE + order, new BigDecimal("7.0"), null)).isFalse();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"Mitte 7 tablets weekly.", "Dispense 7 tablets per week.", "Dispense 7 bottles",
+        "Dispense 7", "Dispense 2 tablets for travel", "Disp #7 tabs", "Take with food.", ""})
+    void shouldFindNoConflict_whenTheOrderSaysSomethingElse(String order) {
+        assertThat(DispenseCountParser.conflicts(COURSE + order, new BigDecimal("21"), null)).isFalse();
+    }
+
+    @Test
+    void shouldFindNoConflict_whenThereIsNothingToCompare() {
+        String order = COURSE + "Dispense 7 tablets.";
+
+        assertThat(DispenseCountParser.conflicts(order, new BigDecimal("21"), "mL")).as("another unit").isFalse();
+        assertThat(DispenseCountParser.conflicts(order, null, "tabs")).as("no quantity").isFalse();
+        assertThat(DispenseCountParser.conflicts(null, BigDecimal.TEN, "tabs")).as("no directions").isFalse();
+        assertThat(DispenseCountParser.conflicts(order + " again".repeat(2_000), BigDecimal.TEN, "tabs"))
+                .as("too long to read").isFalse();
+    }
+
+    @Test
+    void shouldFindAConflict_whenOneOfSeveralOrdersDiffers() {
+        assertThat(DispenseCountParser.conflicts("Dispense 21 tablets. Dispense 7 tablets.", new BigDecimal("21"),
+                "tablets")).isTrue();
+    }
+
+    private static ParsedSig parse(String directions) {
+        return SigParser.parse(directions, ProductContext.ofForm("TABLET"));
+    }
+}

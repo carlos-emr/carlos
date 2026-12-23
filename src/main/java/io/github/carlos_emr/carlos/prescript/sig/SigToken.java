@@ -24,132 +24,133 @@ package io.github.carlos_emr.carlos.prescript.sig;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 
 /**
- * Immutable lexical token produced by {@link SigLexer} with exact character offsets into the
- * original prescription direction string.
+ * One word, number or symbol of written directions.
  *
- * @param kind       Kind lexical category of the token
- * @param text       String verbatim slice from the input text
- * @param normalized String canonical representation (e.g. {@code "3/2"} for {@code "1 and 1/2"}, {@code "PO"} for {@code "per os"})
- * @param start      int inclusive start offset in the input string
- * @param end        int exclusive end offset in the input string
- * @since 2026-12-15
+ * <p>The lexer decides everything that depends on spelling, so no later stage looks at characters:
+ * a parser compares {@link #word()}, which is one agreed spelling ({@code b.i.d.}, {@code BID} and
+ * {@code bid} are all {@code bid}), and reads an amount from {@link #value()}. {@link #text()} keeps
+ * the directions as typed for the few rules where capitals matter ({@code OS} is an eye, {@code os}
+ * after {@code per} is the mouth).
+ *
+ * @param kind     Kind what the token is
+ * @param text     String the characters as typed
+ * @param word     String the agreed lower-case spelling the parsers compare; a digit string for a number
+ * @param value    ExactAmount the amount of a {@link Kind#NUMBER}, the day of an ordinal such as
+ *                 {@code 15th}, or {@code null}
+ * @param start    int index of the first character in the directions
+ * @param end      int index after the last character
+ * @param attached boolean whether nothing separates this token from the one before it
+ * @since 2026-12-22
  */
-public record SigToken(Kind kind, String text, String normalized, int start, int end) {
+record SigToken(Kind kind, String text, String word, ExactAmount value, int start, int end, boolean attached) {
 
-    /**
-     * Lexical categories emitted by {@link SigLexer}.
-     *
-     * @since 2026-12-15
-     */
-    public enum Kind {
-        /** Integer or decimal literal (e.g. {@code 2}, {@code 0.5}, {@code .5}). */
+    /** What a token is. */
+    enum Kind {
+        /**
+         * An amount with an exact value: {@code 2}, {@code 0.5}, {@code 1/2},
+         * {@code 1 1/2}, {@code one}, {@code 1,000}.
+         */
         NUMBER,
-        /** Fraction literal or Unicode vulgar fraction (e.g. {@code 1/2}, {@code ½}). */
-        FRACTION,
-        /** Mixed whole-and-fraction number combined into an improper fraction (e.g. {@code 1 and 1/2} -> {@code 3/2}). */
-        MIXED_NUMBER,
-        /** Written English number word ({@code zero} through {@code ten}). */
-        WORD_NUMBER,
-        /** Recognized schedule code or frequency word ({@code BID}, {@code Q4-6H}, {@code daily}, {@code OD}). */
-        FREQUENCY_CODE,
-        /** Recognized route abbreviation or phrase ({@code PO}, {@code per os}, {@code SL}, {@code IM}, {@code TOP.}). */
-        ROUTE_CODE,
-        /** Ophthalmic site code ({@code OS}, {@code O.S.}, {@code OU}, {@code O.U.}) the lexer read as an eye site, not the French "or" or a plain word. */
-        EYE_SITE,
-        /** Unit of time ({@code hr}, {@code hours}, {@code min}, {@code days}, {@code weeks}, {@code months}). */
-        TIME_UNIT,
-        /** Clinical measurement or vital-sign token ({@code BP}, {@code SBP}, {@code DBP}, {@code HR}, {@code INR}). */
+        /** Two or three numbers with a slash that are not an amount: {@code 250/50}, {@code 140/90}, {@code 2/52}. */
+        RATIO,
+        /** Digits that make no number anyone can be sure of: {@code 1,5}, {@code 1/0}, {@code 1.2.3}. */
+        UNREADABLE_NUMBER,
+        /** A time of day with minutes: {@code 8:30}. */
+        CLOCK_TIME,
+        /** A calendar date in digits: {@code 2026-12-22}. */
+        DATE,
+        /** A word or an abbreviation. */
+        WORD,
+        /** Something that is measured, not taken: {@code BP}, {@code INR}, {@code blood sugar}. */
         MEASUREMENT,
-        /** Dosage form or strength/volume unit ({@code tab}, {@code drops}, {@code mg}, {@code mL}, {@code IU}). */
-        DOSE_UNIT,
-        /** Administration verb ({@code take}, {@code apply}, {@code instill}, {@code inhale}, {@code inject}). */
-        METHOD_VERB,
-        /** Step, range, or French/English connector ({@code then}, {@code followed by}, {@code and}, {@code or}, {@code to}, {@code for}, {@code x}). */
-        CONNECTOR,
-        /** Comparison operator ({@code <}, {@code >}, {@code <=}, {@code >=}, {@code ≤}, {@code ≥}, {@code =}). */
+        /** {@code <}, {@code >=}, {@code =}. */
         COMPARISON,
-        /** Delimiter or punctuation symbol ({@code ,}, {@code ;}, {@code .}, {@code (}, {@code )}, {@code -}, {@code #}, newline). */
+        /** Any other symbol; brackets of every shape are round and dashes of every length are {@code -}. */
         PUNCTUATION,
-        /** Any other word token. */
-        WORD
+        /** The end of a line. */
+        LINE_BREAK,
+        /** The place before the first token and after the last one. */
+        NONE
     }
 
-    /**
-     * Returns {@code true} when this token carries a numeric value.
-     *
-     * @return boolean {@code true} for {@link Kind#NUMBER}, {@link Kind#FRACTION}, {@link Kind#MIXED_NUMBER}, or {@link Kind#WORD_NUMBER}
-     */
-    public boolean isNumeric() {
-        return kind == Kind.NUMBER || kind == Kind.FRACTION
-                || kind == Kind.MIXED_NUMBER || kind == Kind.WORD_NUMBER;
-    }
+    /** What a parser finds before the first token and after the last one. */
+    static final SigToken ABSENT = new SigToken(Kind.NONE, "", "", null, 0, 0, false);
 
     /**
-     * Returns the lower-cased verbatim text using {@link Locale#ROOT}.
+     * Whether this token is one of some words or symbols.
      *
-     * @return String root-locale lower-case token text
+     * @param words String[] agreed spellings
+     * @return boolean {@code true} when the token's {@link #word()} is one of them
      */
-    public String lower() {
-        return text.toLowerCase(Locale.ROOT);
-    }
-
-    /**
-     * Returns the character length of this token in the source text.
-     *
-     * @return int {@code end - start}
-     */
-    public int length() {
-        return end - start;
-    }
-
-    /**
-     * Returns the tokens of {@code tokens} that lie in {@code clause}, a clause of the text they were
-     * read from that starts where it starts (a dosing clause, a first sentence, or one of them with a
-     * region set aside as spaces): each token that ends inside the clause and still stands there.
-     * A dotted token whose closing full stop the clause leaves out ({@code O.U.} in a clause that
-     * ends at that full stop) stands there without it ({@code O.U}). A token with a letter, digit,
-     * underscore or dot written against it ({@code xOS}, {@code OS..}, {@code O.S.5}) does not
-     * stand; one closing full stop after it ({@code OS.}) is allowed.
-     *
-     * @param tokens List&lt;SigToken&gt; tokens whose spans index the text {@code clause} starts
-     * @param clause String the clause
-     * @return List&lt;SigToken&gt; the tokens of {@code clause}, in their order
-     */
-    public static List<SigToken> standingIn(List<SigToken> tokens, String clause) {
-        List<SigToken> standing = new ArrayList<>(tokens.size());
-        for (SigToken token : tokens) {
-            SigToken within = null;
-            if (token.end <= clause.length() && clause.startsWith(token.text, token.start)) {
-                within = token;
-            } else if (token.end - 1 == clause.length() && token.length() > 1 && token.text.endsWith(".")
-                    && clause.startsWith(token.text.substring(0, token.length() - 1), token.start)) {
-                within = new SigToken(token.kind, token.text.substring(0, token.length() - 1), token.normalized,
-                        token.start, token.end - 1);
-            }
-            if (within != null && stands(within, clause)) {
-                standing.add(within);
+    boolean is(String... words) {
+        for (String candidate : words) {
+            if (word.equals(candidate)) {
+                return true;
             }
         }
-        return List.copyOf(standing);
+        return false;
     }
 
-    /** Whether no letter, digit, underscore or dot is written against {@code token} in {@code clause}. */
-    private static boolean stands(SigToken token, String clause) {
-        if (token.start > 0 && isWordCharOrDot(clause.charAt(token.start - 1))) {
-            return false;
-        }
-        int end = token.end;
-        if (end >= clause.length() || !isWordCharOrDot(clause.charAt(end))) {
-            return true;
-        }
-        return !token.text.endsWith(".") && clause.charAt(end) == '.'
-                && (end + 1 == clause.length() || !isWordCharOrDot(clause.charAt(end + 1)));
+    /**
+     * Whether this token is an amount with a known value.
+     *
+     * @return boolean {@code true} for a {@link Kind#NUMBER}
+     */
+    boolean isNumber() {
+        return kind == Kind.NUMBER;
     }
 
-    private static boolean isWordCharOrDot(char c) {
-        return c == '.' || c == '_' || (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+    /**
+     * Whether this token is the number one in letters, which often stands for a dose: {@code the last one at bedtime}.
+     *
+     * @return boolean {@code true} for {@code one}, but not for {@code 1}
+     */
+    boolean isWordOne() {
+        return isNumber() && value.sameValue(ExactAmount.ONE) && Character.isLetter(text.charAt(0));
+    }
+
+    /**
+     * Whether this token is a word or something measured.
+     *
+     * @return boolean {@code true} when the token is spelled with letters
+     */
+    boolean isWord() {
+        return kind == Kind.WORD || kind == Kind.MEASUREMENT;
+    }
+
+    /**
+     * Whether the word was typed with an optional plural, as in {@code eye(s)}: the reader is left
+     * to decide how many.
+     *
+     * @return boolean {@code true} when {@code (s)} or {@code (es)} followed the word
+     */
+    boolean hasOptionalPlural() {
+        return kind == Kind.WORD && text.endsWith(")");
+    }
+
+    /**
+     * The numbers of a {@link Kind#RATIO}.
+     *
+     * @return List of ExactAmount the numbers in written order
+     */
+    List<ExactAmount> ratioParts() {
+        List<ExactAmount> parts = new ArrayList<>();
+        int start = 0;
+        for (int slash = word.indexOf('/'); start >= 0; slash = word.indexOf('/', start)) {
+            parts.add(ExactAmount.parse(slash < 0 ? word.substring(start) : word.substring(start, slash)));
+            start = slash < 0 ? -1 : slash + 1;
+        }
+        return parts;
+    }
+
+    /**
+     * The whole number this token holds.
+     *
+     * @return int the value of a whole number small enough for an {@code int}, otherwise {@code -1}
+     */
+    int wholeValue() {
+        return value == null ? -1 : value.wholeValue();
     }
 }

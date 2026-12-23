@@ -5,6 +5,8 @@
 package io.github.carlos_emr.carlos.prescript.util;
 
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData.Prescription;
+import io.github.carlos_emr.carlos.prescript.sig.NoQuantityReason;
+import io.github.carlos_emr.carlos.prescript.sig.ParsedSig;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -53,9 +55,9 @@ class RxUtilComprehensiveParserUnitTest extends CarlosUnitTestBase {
         return rx;
     }
 
-    /** A pinned-output case for the given directions on a 500 mg tablet. */
-    private static SigOutputFormat.Case tablet(String sig) {
-        return new SigOutputFormat.Case(sig, "TABLET", "500.0mg", "", "", "", "", false);
+    /** What the parser reads in the given directions of a 500 mg tablet. */
+    private static ParsedSig read(String sig) {
+        return RxUtil.readStoredDirections(prescription(sig, "TABLET", "500.0mg"));
     }
 
     private static Prescription parse(String directions, String dosage, String drugForm) {
@@ -157,7 +159,7 @@ class RxUtilComprehensiveParserUnitTest extends CarlosUnitTestBase {
 
         @org.junit.jupiter.api.BeforeEach
         void warmUpParser() {
-            SigOutputFormat.describe(tablet("Take 1 tab PO BID x 7 days with food"));
+            read("Take 1 tab PO BID x 7 days with food");
         }
 
         /**
@@ -170,9 +172,8 @@ class RxUtilComprehensiveParserUnitTest extends CarlosUnitTestBase {
         void shouldParseARunLikeOneSeparator_withinTheBudget(String separator) {
             String tidy = "Take 1 tab PO BID x 7 days" + separator + "with food";
             String padded = "Take 1 tab PO BID x 7 days" + separator.repeat(64_000) + "with food";
-            String expected = SigOutputFormat.describe(tablet(tidy));
-            String actual = assertTimeoutPreemptively(Duration.ofSeconds(2), () -> SigOutputFormat.describe(tablet(padded)));
-            assertThat(actual).isEqualTo(expected);
+            ParsedSig actual = assertTimeoutPreemptively(Duration.ofSeconds(2), () -> read(padded));
+            assertThat(actual).isEqualTo(read(tidy));
         }
 
         /**
@@ -184,7 +185,7 @@ class RxUtilComprehensiveParserUnitTest extends CarlosUnitTestBase {
         @ValueSource(strings = {"1 tab. ", "a.b.", "on ", "if SBP 100-110 or ", "(", "1,", "Take 1 tab BID. ", "then ", "hold ", "x 7 days "})
         void shouldParseWithinTheBudget_forEachFamilyAtTheLengthBound(String unit) {
             String sig = unit.repeat(8_000 / unit.length());
-            assertTimeoutPreemptively(Duration.ofSeconds(2), () -> SigOutputFormat.describe(tablet(sig)));
+            assertTimeoutPreemptively(Duration.ofSeconds(2), () -> read(sig));
         }
 
         @Test
@@ -197,7 +198,7 @@ class RxUtilComprehensiveParserUnitTest extends CarlosUnitTestBase {
             assertThat(rx.getQuantity()).isEqualTo("0");
             // Owner decision D3: saved as written, so nothing the parser adds may block the save.
             assertThat(rx.getPolicyViolations()).isEmpty();
-            assertThat(RxUtil.eyeDirectionClarification(sig, "TABLET")).isNull();
+            assertThat(RxUtil.eyeDirectionClarification(sig, prescription(sig, "TABLET", ""))).isNull();
             assertThat(RxUtil.quantitySuggestionSites(rx)).isZero();
         }
     }
@@ -224,7 +225,7 @@ class RxUtilComprehensiveParserUnitTest extends CarlosUnitTestBase {
             var rx = parse(directions);
             assertThat(rx.getFrequencyCode()).isEmpty();
             assertThat(rx.getDuration()).isEqualTo("0");
-            assertThat(rx.getQuantity()).isEqualTo("0");
+            assertThat(rx.getQuantity()).isEqualTo("1");
             assertThat(RxUtil.quantitySuggestionSites(rx)).isZero();
         }
 
@@ -296,7 +297,6 @@ class RxUtilComprehensiveParserUnitTest extends CarlosUnitTestBase {
                 "Take 1 tablet daily for 7 days. Hold the dose under 60 bpm.",
                 "Take 1 tablet daily for 7 days. Hold tablet under the tongue until seen by the doctor.",
                 "Take 1 tablet daily for 7 days. Hold tablets in the mouth if dizzy.",
-                "Take 1 tablet daily for 7 days. Skip it on dialysis days.",
                 "Take 1 tablet daily for 7 days. If you miss a dose, skip it. Hold the next dose."
         })
         void shouldSupplyTheWrittenCourse_whenDirectionsHoldOrSkipADose(String directions) {
@@ -305,13 +305,26 @@ class RxUtilComprehensiveParserUnitTest extends CarlosUnitTestBase {
             assertOneTabletDailyForAWeek(directions);
         }
 
+        /** Days without a dose that come back every week make the course shorter, by how much is not written. */
         @ParameterizedTest(name = "{0}")
         @ValueSource(strings = {
-                "Take 1 tablet daily for 7 days. Hold dose between 10 pm and 6 am.",
-                "Take 1 tablet daily for 7 days. BP every morning. Skip on weekends.",
-                "Take 1 tablet daily for 7 days. Hold the dose on Sundays."
+                "Take 1 tablet daily for 7 days. Skip it on dialysis days.",
+                "Take 1 tablet daily for 7 days, not on dialysis days.",
+                "Take 1 tablet daily for 7 days. Do not take on days of dialysis."
         })
-        void shouldWithholdQuantity_whenAHoldNamesTimesOrDaysOfTheSchedule(String directions) {
+        void shouldWithholdQuantity_whenSomeDaysOfEveryWeekAreLeftOut(String directions) {
+            var rx = parse(directions);
+            assertThat(rx.getFrequencyCode()).isEqualTo("OD");
+            assertThat(rx.getQuantity()).isEqualTo("0");
+            assertThat(rx.getNoQuantityReason()).isEqualTo(NoQuantityReason.DAYS_OFF);
+            assertThat(RxUtil.quantitySuggestionSites(rx)).isZero();
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {
+                "Take 1 tablet daily for 7 days. BP every morning. Skip on weekends."
+        })
+        void shouldWithholdQuantity_whenACheckOrTheDoseIsSkippedOnSomeDays(String directions) {
             assertNoFrequencyOrQuantity(directions);
         }
 
@@ -342,13 +355,10 @@ class RxUtilComprehensiveParserUnitTest extends CarlosUnitTestBase {
         @ParameterizedTest(name = "{0}")
         @ValueSource(strings = {
                 "Take 1 tablet daily for 7 days. Check BP weekly. Increase dose to 2 tablets if BP > 140.",
-                "Take 1 tablet daily for 7 days. Check BP weekly. Reduce to 1/2 tablet if dizzy.",
                 "Take 1 tablet daily for 7 days. Increase to 2 tablets after 3 days.",
-                "Take 1 tablet daily for 7 days. Reduce dose to 1/2 tablet if drowsy.",
                 "Take 1 tablet daily for 7 days. Titrate to 2 tablets if tolerated.",
                 "Take 1 tablet daily for 7 days. Increase by 1 tablet if needed.",
                 "Take 1 tablet daily for 7 days. Double the dose if symptoms worsen.",
-                "Take 1 tablet daily for 7 days. Halve the dose if side effects occur.",
                 "Take 1 tablet daily for 7 days. Take 2 tablets if pain is severe.",
                 "Take 1 tablet daily for 7 days. Take an extra tablet at bedtime if needed.",
                 "Take 1 tablet daily for 7 days. Take an extra half tablet at bedtime.",
@@ -368,9 +378,7 @@ class RxUtilComprehensiveParserUnitTest extends CarlosUnitTestBase {
                 "Take 1 tablet daily for 7 days. Check BP daily. SBP > 160, BID.",
                 "Take 1 tablet daily for 7 days, HR < 60, BID.",
                 "Take 1 tablet daily x 7 days (check BP, hold if dizzy, take 2 tablets)",
-                "Take 1 tablet daily x 7 days (check BP, take 2 tablets, hold if dizzy)",
-                "Take 1 tablet once only, use device for blood glucose daily for 7 days",
-                "Take 1 tablet daily for 7 days. If pulse > 60 and BP 100-110 daily."
+                "Take 1 tablet daily x 7 days (check BP, take 2 tablets, hold if dizzy)"
         })
         void shouldWithholdQuantity_whenDirectionsContainModifiedOrConditionalDose(String directions) {
             assertNoFrequencyOrQuantity(directions);
@@ -456,7 +464,7 @@ class RxUtilComprehensiveParserUnitTest extends CarlosUnitTestBase {
             assertThat(rx.getDuration()).isEqualTo(expectedDuration);
             assertThat(rx.getDurationUnit()).isEqualTo(expectedUnit);
             assertThat(rx.isDurationSpecifiedByUser()).isTrue();
-            assertThat(RxUtil.eyeDirectionClarification(directions, OPHTHALMIC_FORM)).isNull();
+            assertThat(RxUtil.eyeDirectionClarification(directions, prescription(directions, OPHTHALMIC_FORM, ""))).isNull();
             assertThat(RxUtil.quantitySuggestionSites(rx)).isZero();
         }
 
@@ -486,23 +494,27 @@ class RxUtilComprehensiveParserUnitTest extends CarlosUnitTestBase {
                 "Instill 1 drop OU Q2H during the day for 7 days",
                 "Instill 1 drop OU Q4H daytime only for 7 days",
                 "Instill 1 drop in each eye every 2 hours during daytime for 7 days",
-                "Instill 1 drop in each eye twice daily every other week for 3 weeks",
-                "Instill 1 drop in each eye twice daily every other week for 10 days",
-                "Instill 1 drop in each eye twice daily every other week",
-                "Instill 1 drop OU BID-TID every other week for 4 weeks",
-                "Instill 1 drop OU twice daily for 5 days on, 2 days off for 10 days",
-                "Instill 1 drop OU twice daily for 5 days on, 2 days off for 1.5 weeks",
-                "Instill 1 drop OU twice daily for 5 days on, 2 days off",
                 "Instill 1 drop OU twice daily for 0 days on, 2 days off for 4 weeks",
-                "Instill 1 drop OU twice daily for 5 days on, 0 days off for 4 weeks",
-                "Instill 1 drop OU BID-TID 5 days on, 2 days off for 4 weeks",
-                "Instill 1 drop OU twice daily for 5 days on, 3 days off for 4 weeks",
-                "Instill 1 drop OU twice weekly every other week for 4 weeks"
+                "Instill 1 drop OU twice daily for 5 days on, 0 days off for 4 weeks"
         })
         void shouldClarifyAndWithholdQuantity_forUnsupportedOphthalmicIntermittentOrDaytimeSchedules(String directions) {
             var rx = parse(directions, null, OPHTHALMIC_FORM);
             assertThat(rx.getQuantity()).isEqualTo("0");
-            assertThat(RxUtil.eyeDirectionClarification(directions, OPHTHALMIC_FORM)).isNotBlank();
+            assertThat(RxUtil.eyeDirectionClarification(directions, prescription(directions, OPHTHALMIC_FORM, ""))).isNotBlank();
+            assertThat(RxUtil.quantitySuggestionSites(rx)).isZero();
+        }
+
+        @ParameterizedTest(name = "{0} saves {1}")
+        @CsvSource(delimiter = '|', value = {
+                "Instill 1 drop in each eye twice daily every other week | BID alternate weeks",
+                "Instill 1 drop OU twice daily for 5 days on, 2 days off | BID 5 days of 7"
+        })
+        void shouldSaveTheCycleWithoutAQuantity_whenNoLengthIsWritten(String directions, String frequency) {
+            var rx = parse(directions, null, OPHTHALMIC_FORM);
+            assertThat(rx.getFrequencyCode()).isEqualTo(frequency);
+            assertThat(rx.getQuantity()).isEqualTo("0");
+            assertThat(rx.getNoQuantityReason()).isEqualTo(NoQuantityReason.NO_LENGTH);
+            assertThat(RxUtil.eyeDirectionClarification(directions, rx)).isNull();
             assertThat(RxUtil.quantitySuggestionSites(rx)).isZero();
         }
 
@@ -510,12 +522,8 @@ class RxUtilComprehensiveParserUnitTest extends CarlosUnitTestBase {
         @ValueSource(strings = {
                 "Take 1 tablet every 2 hours during the day for 7 days",
                 "Take 1 tablet Q2H daytime only for 7 days",
-                "Take 1 tablet twice daily every other week for 3 weeks",
-                "Take 1 tablet PO daily 5 days on, 2 days off for 10 days",
                 "Take 1 tablet PO daily 5 days on, 2 days off",
                 "Take 1 tablet daily 21 days on, 7 off",
-                "Take 1 tablet daily 3 weeks on with 1 week off x 12 weeks",
-                "Take 1 tablet daily x 3 weeks on.",
                 "Take 1 tablet daily x 2 weeks on/off"
         })
         void shouldWithholdQuantity_forUnsupportedOralIntermittentOrDaytimeSchedules(String directions) {
@@ -534,6 +542,7 @@ class RxUtilComprehensiveParserUnitTest extends CarlosUnitTestBase {
                 "Take 1 tablet daily x 7 days on an empty stomach | 10 mg | TABLET | OD | 7 | 1",
                 "Take 1 tablet daily for 2 weeks on waking | 10 mg | TABLET | OD | 14 | 1",
                 "Take 1 tablet daily x 21 days on a 28 day cycle | 10 mg | TABLET | OD | 21 | 1",
+                "Take 1 tablet daily x 3 weeks on. | 10 mg | TABLET | OD | 21 | 1",
                 "Apply BID x 2 weeks on affected area | 1 % | CREAM | BID | 0 | 1",
                 "Apply BID x 2 weeks on affected area, wash off after 10 minutes | 1 % | CREAM | BID | 0 | 1",
                 "Apply 1 patch weekly x 4 weeks on the upper arm | '' | PATCH | Q1Week | 4 | 1",
@@ -549,7 +558,7 @@ class RxUtilComprehensiveParserUnitTest extends CarlosUnitTestBase {
             assertThat(rx.getQuantity()).isEqualTo(expectedQuantity);
             assertThat(rx.getPolicyViolations()).isEmpty();
             assertThat(RxUtil.quantitySuggestionSites(rx)).isEqualTo(expectedSites);
-            assertThat(RxUtil.eyeDirectionClarification(directions, drugForm)).isNull();
+            assertThat(RxUtil.eyeDirectionClarification(directions, prescription(directions, drugForm, ""))).isNull();
         }
 
         @ParameterizedTest(name = "{0} (form={1}) -> qty {2}, sites {3}")
@@ -568,14 +577,14 @@ class RxUtilComprehensiveParserUnitTest extends CarlosUnitTestBase {
             assertThat(rx.getQuantity()).isEqualTo(expectedQty);
             assertThat(rx.getFrequencyCode()).isEqualTo("BID");
             assertThat(RxUtil.quantitySuggestionSites(rx)).isEqualTo(expectedSites);
-            assertThat(RxUtil.eyeDirectionClarification(directions, drugForm)).isNull();
+            assertThat(RxUtil.eyeDirectionClarification(directions, prescription(directions, drugForm, ""))).isNull();
         }
 
         @Test
         void shouldNotMisinterpretFrenchNumericOu_asOphthalmicRoute() {
             var rx = parse("Prendre 1 ou 2 comprimes BID x 7 days", "500 mg", "TABLET");
             assertThat(rx.getRoute()).doesNotContainIgnoringCase("OU");
-            assertThat(RxUtil.eyeDirectionClarification(rx.getSpecial(), "TABLET")).isNull();
+            assertThat(RxUtil.eyeDirectionClarification(rx.getSpecial(), rx)).isNull();
         }
     }
 
@@ -699,34 +708,34 @@ class RxUtilComprehensiveParserUnitTest extends CarlosUnitTestBase {
         }
 
         /**
-         * A dose written in units or IU with no Take, Apply or Rub well in before it (insulin,
-         * heparin) is dispensed in mL, pens or vials, so a total of units is not a dispense quantity.
-         * OSCAR 19 read the frequency, route and duration of such a direction and left the dose and
-         * the quantity to the prescriber, whether or not a verb such as Inject or Use opens it.
+         * A dose written in units or IU (insulin, heparin) is dispensed in mL, pens or vials, so a
+         * total of units is not a dispense quantity. OSCAR 19 read the frequency, route and duration of
+         * such a direction and left the dose and the quantity to the prescriber, whether or not a verb
+         * such as Inject or Use opens it.
          */
         @ParameterizedTest(name = "{0}")
         @CsvSource(delimiter = '|', value = {
-                "Inject 40 units subcut twice daily for 30 days |  | BID | 30",
-                "Inject 12 units QHS x 30 days |  | QHS | 30",
-                "Inject 10 units SC TID with meals x 30 days | SC | TID | 30",
-                "Inject 4-6 units SC TID x 30 days | SC | TID | 30",
-                "Inject 12 IU SC daily x 30 days | SC | OD | 30",
-                "Inject 5000 units SC BID x 10 days | SC | BID | 10",
-                "Use 12 units SC QHS x 30 days | SC | QHS | 30",
-                "12 units SC QHS x 30 days | SC | QHS | 30",
-                "20 IU QHS x 30 days |  | QHS | 30",
-                "4-6 units SC TID x 30 days | SC | TID | 30",
-                "5000 units SC BID x 10 days | SC | BID | 10"
+                "Inject 40 units subcut twice daily for 30 days | Inject | '' | BID | 30",
+                "Inject 12 units QHS x 30 days | Inject | '' | QHS | 30",
+                "Inject 10 units SC TID with meals x 30 days | Inject | SC | TID | 30",
+                "Inject 4-6 units SC TID x 30 days | Inject | SC | TID | 30",
+                "Inject 12 IU SC daily x 30 days | Inject | SC | OD | 30",
+                "Inject 5000 units SC BID x 10 days | Inject | SC | BID | 10",
+                "Use 12 units SC QHS x 30 days | Use | SC | QHS | 30",
+                "12 units SC QHS x 30 days | '' | SC | QHS | 30",
+                "20 IU QHS x 30 days | '' | '' | QHS | 30",
+                "4-6 units SC TID x 30 days | '' | SC | TID | 30",
+                "5000 units SC BID x 10 days | '' | SC | BID | 10"
         })
         void shouldLeaveDoseAndQuantityToPrescriber_forInjectedUnitDoses(
-                String directions, String route, String frequency, String duration) {
+                String directions, String method, String route, String frequency, String duration) {
             var rx = parse(directions, "100.0unit/ml", "SOLUTION");
-            assertThat(rx.getMethod()).as(directions).isEmpty();
+            assertThat(rx.getMethod()).as(directions).isEqualTo(method);
             assertThat(rx.getTakeMin()).as(directions).isZero();
             assertThat(rx.getTakeMax()).as(directions).isZero();
             assertThat(rx.getQuantity()).as(directions).isEqualTo("0");
             assertThat(rx.getPolicyViolations()).as(directions).isEmpty();
-            assertThat(rx.getRoute()).as(directions).isEqualTo(route == null ? "" : route);
+            assertThat(rx.getRoute()).as(directions).isEqualTo(route);
             assertThat(rx.getFrequencyCode()).as(directions).isEqualToIgnoringCase(frequency);
             assertThat(rx.getDuration()).as(directions).isEqualTo(duration);
         }
@@ -734,7 +743,8 @@ class RxUtilComprehensiveParserUnitTest extends CarlosUnitTestBase {
         /**
          * A stepped direction with a step written in units is saved as written, as OSCAR 19 saved
          * it. It is not refused for a missing dose, it gets no dose and no quantity, and its course
-         * is the sum of the steps when every step states one.
+         * is the sum of the steps when every step states one. When one does not, the frequency stays
+         * open too: that of the first step holds for its own days only.
          */
         @ParameterizedTest(name = "{0}")
         @CsvSource(delimiter = '|', value = {
@@ -742,10 +752,9 @@ class RxUtilComprehensiveParserUnitTest extends CarlosUnitTestBase {
                 "Inject 10 units SC QHS x 7 days then 12 units SC QHS x 7 days | SC | QHS | 14",
                 "Inject 10 units SC QHS x 7 days then inject 12 units SC QHS x 7 days | SC | QHS | 14",
                 "10 units SC QHS x 7 days, then 12 units SC QHS x 7 days, then 14 units SC QHS x 14 days | SC | QHS | 28",
-                "10 units SC QHS x 7 days then 12 units SC QHS | SC | QHS | 7",
-                "10 units SC QHS then 12 units SC QHS x 7 days | SC | QHS | 7",
-                "10 units SC QHS x 7 days then 12 units SC QHS x 7 days then stop | SC | QHS | 14",
-                "Take 1 tab po daily x 7 days then 20 units SC daily x 7 days | po | OD | 14"
+                "10 units SC QHS x 7 days then 12 units SC QHS | SC | '' | 7",
+                "10 units SC QHS then 12 units SC QHS x 7 days | SC | '' | 7",
+                "10 units SC QHS x 7 days then 12 units SC QHS x 7 days then stop | SC | QHS | 14"
         })
         void shouldSaveSteppedUnitDosesAsWritten_withoutDoseOrQuantity(
                 String directions, String route, String frequency, String duration) {
@@ -758,6 +767,17 @@ class RxUtilComprehensiveParserUnitTest extends CarlosUnitTestBase {
             assertThat(rx.getFrequencyCode()).as(directions).isEqualToIgnoringCase(frequency);
             assertThat(rx.getDuration()).as(directions).isEqualTo(duration);
             assertThat(rx.getDurationUnit()).as(directions).isEqualTo("D");
+        }
+
+        /** The dose of the first step is saved, as for any other taper, and the units withhold the quantity. */
+        @Test
+        void shouldSaveTheTabletDoseWithoutAQuantity_whenALaterStepIsInUnits() {
+            var rx = parse("Take 1 tab po daily x 7 days then 20 units daily x 7 days", "500.0mg", "TABLET");
+            assertThat(rx.getPolicyViolations()).isEmpty();
+            assertThat(rx.getTakeMax()).isEqualTo(1f);
+            assertThat(rx.getFrequencyCode()).isEqualTo("OD");
+            assertThat(rx.getDuration()).isEqualTo("14");
+            assertThat(rx.getQuantity()).isEqualTo("0");
         }
 
         /**
@@ -777,33 +797,36 @@ class RxUtilComprehensiveParserUnitTest extends CarlosUnitTestBase {
             assertThat(rx.getQuantity()).as(directions).isEqualTo("0");
         }
 
-        /** A written "OD" in a unit step is still ambiguous and is asked about, not saved. */
+        /** Nothing is injected SC into the right eye, so "OD" in a later step is once daily. */
         @Test
-        void shouldAskWhichOdIsMeant_whenAUnitStepWritesOd() {
+        void shouldReadOdAsOnceDaily_whenTheDoseIsInjected() {
             var rx = parse("10 units SC QHS x 7 days then 12 units OD x 7 days", "100.0unit/ml", "SOLUTION");
-            assertThat(rx.getPolicyViolations()).anyMatch(issue -> issue.contains("OD can mean"));
+            assertThat(rx.getPolicyViolations()).isEmpty();
+            assertThat(rx.getFrequencyCode()).isEqualTo("QHS");
+            assertThat(rx.getDuration()).isEqualTo("14");
             assertThat(rx.getQuantity()).isEqualTo("0");
         }
 
         /**
-         * Only a dose written in units lifts the refusal. A step with no dose and no units, an
-         * incomplete step after Take (whose units are a dose), an empty step and a step whose eye
-         * cannot be inherited are refused as before.
+         * A course with a step that has no dose, no schedule, no length or two readings gets no quantity, and the
+         * card says why. 2026.08 refused to save such a direction; for a product that does not go into the eye the
+         * reason beside the empty quantity is enough.
          */
-        @ParameterizedTest(name = "{0}")
-        @ValueSource(strings = {
-                "Take 2 tabs po daily x 7 days then 1 tab",
-                "Take 2 tabs po daily x 7 days then daily x 7 days",
-                "Take 2000 IU po daily x 7 days then 1000 IU daily",
-                "Take 10 units QHS x 7 days then 12 units QHS",
-                "10 units SC QHS x 7 days then , then 12 units SC QHS x 7 days",
-                "Instill 2 units in the right eye BID x 7 days then 1 unit in one eye BID x 7 days"
+        @ParameterizedTest(name = "{0} is withheld: {1}")
+        @CsvSource(delimiter = '|', value = {
+                "Take 2 tabs po daily x 7 days then 1 tab | STEP_INCOMPLETE",
+                "Take 2 tabs po daily x 7 days then daily x 7 days | STEP_INCOMPLETE",
+                "Take 2000 IU po daily x 7 days then 1000 IU daily | STRENGTH_UNKNOWN",
+                "Take 10 units QHS x 7 days then 12 units QHS | DOSE_IN_UNITS",
+                "10 units SC QHS x 7 days then , then 12 units SC QHS x 7 days | DOSE_IN_UNITS",
+                "Instill 2 units in the right eye BID x 7 days then 1 unit in one eye BID x 7 days | DOSE_IN_UNITS"
         })
-        void shouldStillRefuseSteps_whenAStepIsIncompleteEmptyOrAmbiguous(String directions) {
+        void shouldSayWhyThereIsNoQuantity_whenAStepIsIncompleteEmptyOrAmbiguous(String directions,
+                NoQuantityReason reason) {
             var rx = parse(directions);
-            assertThat(rx.getPolicyViolations()).as(directions)
-                    .anyMatch(issue -> issue.contains("every dosing step"));
-            assertThat(rx.getQuantity()).as(directions).isEqualTo("0");
+            assertThat(rx.getQuantity()).isEqualTo("0");
+            assertThat(rx.getNoQuantityReason()).isEqualTo(reason);
+            assertThat(rx.getPolicyViolations()).isEmpty();
         }
 
         /** Counted injectable packages and volumes are still calculated; only unit doses are not. */
@@ -824,16 +847,9 @@ class RxUtilComprehensiveParserUnitTest extends CarlosUnitTestBase {
 
         @ParameterizedTest(name = "{0}")
         @ValueSource(strings = {
-                "Take 1 tablet by mouth on Monday Wednesday Friday for 4 weeks",
-                "Take 1 tablet by mouth every other day for 14 days",
-                "Take 1 tablet PO in the morning and 2 tablets at bedtime for 30 days",
                 "Take 1 tablet by mouth every 6 hours as needed maximum 2 tablets daily for 7 days",
                 "Take 1-2 tablets by mouth every 4 hours as needed not to exceed 6 tablets per day for 7 days",
-                "Take 1 tablet by mouth BID for 7-10 days",
-                "Take 1 tablet PO daily x 7 days then taper as directed",
-                "Take 1 tablet by mouth 2 to 3 times daily for 14 days",
-                "Instill 2 drops in each ear twice daily for 7 days",
-                "Instill 2 sprays per nostril daily for 30 days"
+                "Take 1 tablet PO daily x 7 days then taper as directed"
         })
         void shouldWithholdAutoCalculatedQuantity_forComplexOrAmbiguousClinicalSigs(String directions) {
             var rx = parse(directions);

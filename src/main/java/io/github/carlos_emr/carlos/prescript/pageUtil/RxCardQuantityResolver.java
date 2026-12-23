@@ -9,6 +9,7 @@ import io.github.carlos_emr.carlos.prescript.sig.NoQuantityReason;
 import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import jakarta.servlet.ServletRequest;
+import org.apache.commons.lang3.StringUtils;
 
 /**
  * Decides what the quantity field of a prescribing card holds when its directions gave no quantity, and what the
@@ -28,6 +29,9 @@ import jakarta.servlet.ServletRequest;
  * @since 2026-12-22
  */
 public final class RxCardQuantityResolver {
+
+    /** The line has to stay readable when a whole phrase was not understood. */
+    private static final int LONGEST_UNREAD_TEXT = 40;
 
     private RxCardQuantityResolver() {
     }
@@ -80,7 +84,8 @@ public final class RxCardQuantityResolver {
         } else {
             holds = "kept";
         }
-        return LocaleUtils.getMessage(request, "WriteScript.quantityNotice." + holds)
-                .replace("{0}", LocaleUtils.getMessage(request, "WriteScript.noQuantity." + reason));
+        String why = LocaleUtils.getMessage(request, "WriteScript.noQuantity." + reason)
+                .replace("{0}", StringUtils.abbreviate(card.getUnreadDirections(), LONGEST_UNREAD_TEXT));
+        return LocaleUtils.getMessage(request, "WriteScript.quantityNotice." + holds).replace("{0}", why);
     }
 }

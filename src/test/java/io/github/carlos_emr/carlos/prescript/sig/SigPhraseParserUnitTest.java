@@ -1,0 +1,194 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GNU Affero General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program; if not, see <https://www.gnu.org/licenses/>.
+ *
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.prescript.sig;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Unit tests for {@link SigPhraseParser}: which phrases a direction is made of, before anything is calculated.
+ *
+ * <p>{@link SigPhraseText} writes the phrases. A direction whose words all have a meaning ends without a doubt, which
+ * is written in capitals with the words in question.
+ *
+ * @since 2026-12-22
+ */
+@Tag("unit")
+@Tag("prescription")
+@DisplayName("SigPhraseParser: the parts of a direction")
+class SigPhraseParserUnitTest {
+
+    @ParameterizedTest(name = "{0} -> {1}")
+    @CsvSource(delimiter = '|', value = {
+        "Take 1 tab PO BID x 7 days                | take; 1 tablet; route PO; BID; 7 days",
+        "Take 1-2 tabs q4-6h PRN                   | take; 1-2 tablet; q4-6h; as needed",
+        "Take 2 to 1 tabs BID                      | take; 1-2 tablet reversed; BID",
+        "Take 500 mg (1 tab) TID x 10 days         | take; 1 tablet of 500 milligram (total); TID; 10 days",
+        "Take 2 x 500 mg tabs BID                  | take; 2 tablet of 500 milligram (each); BID",
+        "Take 2 tabs (500 mg) BID                  | take; 2 tablet of 500 milligram (unsaid); BID",
+        "Take 875/125 mg BID                       | take; 875/125 milligram; BID",
+        "Take 5 mL (1 tsp) TID                     | take; 5 millilitre; TID",
+        "Take 1500 mg daily in 3 divided doses     | take; 1500 milligram; OD; divided",
+        "Apply to affected area BID                | apply; on the body; BID",
+        "2 puffs INH q4h PRN                       | 2 puff; route INH; q4h; as needed",
+        "10 units SC at bedtime                    | 10 international unit; route SC; QHS",
+        "Mix 17 g in 250 mL of water and drink daily | mix; 17 gram; route PO; OD",
+        "Take 1 comprimé 3 fois par jour pendant 10 jours | take; 1 tablet; TID; 10 days"
+    })
+    void shouldReadDoseScheduleAndLength_inWrittenOrder(String written, String expected) {
+        assertThat(SigPhraseText.of(written, "")).isEqualTo(expected);
+    }
+
+    @ParameterizedTest(name = "{0} -> {1}")
+    @CsvSource(delimiter = '|', value = {
+        "every 12 hours             | Q12H",
+        "twice weekly x 4 weeks     | twice weekly; 28 days",
+        "every other day at bedtime | every 2 days; QHS",
+        "Mon, Wed and Fri           | 3 days weekly",
+        "weekly on Sunday           | Q1Week; Q1Week",
+        "BID 5 days per week        | BID; 5 days weekly",
+        "every other week           | Q2Week",
+        "at 8 am and 8 pm           | BID",
+        "BID or TID                 | BID-TID",
+        "biweekly                   | Q1Week BIWEEKLY",
+        "stat                       | once",
+        "every 5 minutes x 3 doses  | every 5 minutes; 3 doses",
+        "TID with meals             | TID; with meals",
+        "with each meal             | at every meal",
+        "daily x 2/52               | OD; 14 days",
+        "daily for 2 to 3 weeks     | OD; 21 days",
+        "daily x 7 nights           | OD; 7 nights",
+        "BID for a total of 10 days | BID; 10 days",
+        "BID x 21 days q28d         | BID; 21 days of 28; 21 days in every period",
+        "BID until finished         | BID"
+    })
+    void shouldReadHowOftenAndHowLong_inEveryWording(String written, String expected) {
+        assertThat(SigPhraseText.of("Take 1 tab " + written, "TABLET")).isEqualTo("take; 1 tablet; " + expected);
+    }
+
+    @ParameterizedTest(name = "{0} -> {1}")
+    @CsvSource(delimiter = '|', value = {
+        "1 drop OD BID                              | 1 drop; right eye x1; BID",
+        "1 drop OU BID                              | 1 drop; both eye x2; BID",
+        "1 drop in each eye QID x 7 days            | 1 drop; each eye x2; QID; 7 days",
+        "1 drop to the affected eye BID             | 1 drop; affected eye x1; BID",
+        "1 drop OS BID, do not use in the right eye | 1 drop; left eye x1; BID; comma; not right eye x1",
+        "2 drops total (1 in each eye) BID          | 2 drop; in total; bracket; 1; each eye x2; BID",
+        "1 drop every 2 hours while awake           | 1 drop; Q2H; while awake",
+        "1 spray in each nostril daily              | 1 spray; each nostril x2; OD"
+    })
+    void shouldReadThePlaces_ofDropsAndSprays(String written, String expected) {
+        assertThat(SigPhraseText.of(written, "DROPS")).isEqualTo(expected);
+    }
+
+    @ParameterizedTest(name = "{0} -> {1}")
+    @CsvSource(delimiter = '|', value = {
+        "2 tabs daily x 5 days, then 1 tab daily x 5 days | 2 tablet; OD; 5 days; comma; then; 1 tablet; OD; 5 days",
+        "2 tabs as a loading dose, then 1 tab daily       | 2 tablet; loading dose; comma; then; 1 tablet; OD",
+        "1 tab BID x 7 days then stop                     | 1 tablet; BID; 7 days; then; stop here",
+        "1 tab BID x 7 days, then as directed | 1 tablet; BID; 7 days; comma; then; UNREAD_STEP \"then\"",
+        "1 tab daily, 21 days on, 7 days off, x 3 cycles  | 1 tablet; OD; comma; 21 days of 28; comma; 3 cycles",
+        "1 tab daily x 7 days, repeat in 14 days          | 1 tablet; OD; 7 days; comma; once more",
+        "40 mg daily, decrease by 5 mg every 3 days until off | 40 milligram; OD; comma; less 5 milligram every 3 days",
+        "1 tab BID and 2 tabs at bedtime                  | 1 tablet; BID; and; 2 tablet; QHS",
+        "2 tabs BID or 1 tab QID                          | 2 tablet; BID; or; 1 tablet; QID",
+        "Days 1-5: 2 tabs daily                           | for 5 days each; 2 tablet; OD"
+    })
+    void shouldSayHowStepsAreConnected_betweenTheirPhrases(String written, String expected) {
+        assertThat(SigPhraseText.of(written, "TABLET")).isEqualTo(expected);
+    }
+
+    @ParameterizedTest(name = "1 tab BID{0} -> {1}")
+    @CsvSource(delimiter = '|', ignoreLeadingAndTrailingWhitespace = false, value = {
+        " x 10 doses|; 10 doses",
+        ", max 4 tabs per day|; comma; max 4 tablet a day",
+        ", max 2 tabs per dose|; comma; max 2 tablet a dose",
+        " (max 3 g/day)|; bracket; max 3 gram a day",
+        ", mitte 30|; comma; dispense 30 unstated",
+        ". Dispense 60 tablets|; stop; dispense 60 tablet",
+        " refills 3|",
+        " if BP > 140|; on a condition"
+    })
+    void shouldReadLimitsAndCounts_besideTheDose(String written, String expected) {
+        assertThat(SigPhraseText.of("1 tab BID" + written, "TABLET"))
+                .isEqualTo("1 tablet; BID" + (expected == null ? "" : expected));
+    }
+
+    /** Advice, history, purposes and checks hold numbers and schedules that are not the dose's. */
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', value = {
+        "Take 1 tab BID for back pain x 14 days             | take; 1 tablet; BID; 14 days",
+        "Take 1 tab BID (with food) x 14 days               | take; 1 tablet; BID; bracket; 14 days",
+        "Take 1 tab BID with or without food                | take; 1 tablet; BID",
+        "Take 1 tab BID, do not crush or chew               | take; 1 tablet; BID; comma",
+        "Take 1 tab BID, avoid alcohol for 7 days           | take; 1 tablet; BID; comma",
+        "Take 1 tab BID, skip 1 dose if dizzy               | take; 1 tablet; BID; comma",
+        "Take 1 tab BID (was 2 tabs BID)                    | take; 1 tablet; BID; bracket",
+        "Take 1 tab BID x 14 days. Check BP 3 times a week. | take; 1 tablet; BID; 14 days; stop",
+        "Previously 2 tabs daily. Take 1 tab BID            | stop; take; 1 tablet; BID",
+        "DIN 02123456. Take 1 tab BID                       | stop; take; 1 tablet; BID"
+    })
+    void shouldLeaveNoPhrase_forARemark(String written, String expected) {
+        assertThat(SigPhraseText.of(written, "TABLET")).isEqualTo(expected);
+    }
+
+    /** The number of a file, a telephone or a step is not the number of tablets to hand out. */
+    @ParameterizedTest(name = "{0} -> {1}")
+    @CsvSource(delimiter = '|', value = {
+        "1 tab BID. Rx #445566                     | 1 tablet; BID; stop",
+        "1 tab BID Rx #4455                        | 1 tablet; BID",
+        "Rx# 123456 1 tab BID                      | 1 tablet; BID",
+        "1 tab BID. Call the pharmacy at #555-1234 | 1 tablet; BID; stop",
+        "Step #1: 1 tab BID                        | 1 tablet; BID",
+        "1 tab BID #60                             | 1 tablet; BID; dispense 60 unstated",
+        "1 tab BID. #60                            | 1 tablet; BID; stop; dispense 60 unstated",
+        "1 tab BID for sleep #60                   | 1 tablet; BID; dispense 60 unstated",
+        "1 tab BID. For sleep #60                  | 1 tablet; BID; stop; dispense 60 unstated"
+    })
+    void shouldTellTheCountToDispense_fromOtherNumbers(String written, String expected) {
+        assertThat(SigPhraseText.of(written, "TABLET")).isEqualTo(expected);
+    }
+
+    @ParameterizedTest(name = "{0} -> {1}")
+    @CsvSource(delimiter = '|', value = {
+        "Take 1 tab 9 BID x 7 days               | take; 1 tablet; UNREAD_NUMBER \"9\"; BID; 7 days",
+        "Take 1,5 tabs BID                       | take; NOT_A_NUMBER \"1,5\"; UNKNOWN_WORD \"tabs\"; BID",
+        "Take 1 tab BID, increase as tolerated   | take; 1 tablet; BID; comma; DOSE_CHANGE \"increase\"",
+        "Take 1 tab BID; may repeat once         | take; 1 tablet; BID; stop; MAY_REPEAT \"may\"",
+        "Take 1 tab BID and                      | take; 1 tablet; BID; and; UNFINISHED \"and\""
+    })
+    void shouldNameTheWords_thatStandInTheWay(String written, String expected) {
+        assertThat(SigPhraseText.of(written, "TABLET")).isEqualTo(expected);
+    }
+
+    @Test
+    void shouldReadOdByTheProduct_whenNothingElseSaysWhatItMeans() {
+        assertThat(SigPhraseText.of("1 OD x 7 days", "TABLET")).isEqualTo("1; OD; 7 days");
+        assertThat(SigPhraseText.of("1 drop OD BID x 7 days", "")).isEqualTo("1 drop; right eye x1; BID; 7 days");
+    }
+}

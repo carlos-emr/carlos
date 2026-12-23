@@ -28,227 +28,133 @@ import java.math.RoundingMode;
 import java.util.Locale;
 import java.util.Objects;
 
-import io.github.carlos_emr.carlos.prescript.sig.SigVocabulary.WrittenRate;
-
-import static io.github.carlos_emr.carlos.prescript.sig.SigScan.*;
-import static io.github.carlos_emr.carlos.prescript.sig.SigVocabulary.*;
-
 /**
- * Pure, stateless prescription dispense-quantity and duration arithmetic over {@link ExactAmount}
- * and canonical CARLOS frequency and duration codes.
+ * Converts between a quantity and a length of treatment, from the frequency code that is saved with a prescription.
+ *
+ * <p>The card uses it when the prescriber types a quantity and leaves the length empty. The codes are read in the same
+ * way as the directions, so every code that a direction saves can be read back.
  *
  * @since 2026-12-15
  */
 public final class DispenseCalculator {
 
-    /** Shared stateless default calculator instance. */
-    public static final DispenseCalculator DEFAULT = new DispenseCalculator();
+    private DispenseCalculator() {
+    }
 
     /**
-     * Exact ratio for periodic frequencies ({@code Q1Week}, {@code Q2Week}, {@code twice weekly},
-     * {@code Q1Month}, {@code Q3Month}) so quantity and duration conversions stay exact in both directions.
+     * The number of days in a saved unit of length.
      *
-     * @param doses        int number of administrations per period
-     * @param days         int length of the period in days
-     * @param durationUnit String default duration unit ({@code "W"} or {@code "M"})
-     * @since 2026-12-15
-     */
-    public record PeriodicFrequency(int doses, int days, String durationUnit) {}
-
-    /**
-     * Returns the number of calendar days represented by a duration unit code ({@code D}=1,
-     * {@code W}=7, {@code M}=30), or {@code 0} when unrecognized.
-     *
-     * @param durationUnit String duration unit code, possibly {@code null}
-     * @return double days per unit ({@code 1}, {@code 7}, {@code 30}, or {@code 0})
+     * @param durationUnit String {@code D}, {@code W} or {@code M}, in any letter case; possibly {@code null}
+     * @return double 1, 7 or 30, or 0 for any other text
      */
     public static double findNDays(String durationUnit) {
-        String normalized = Objects.toString(durationUnit, "").strip().toUpperCase(Locale.ROOT);
-        return switch (normalized) {
-            case "D" -> 1d;
-            case "W" -> 7d;
-            case "M" -> 30d;
-            default -> 0d;
+        return switch (Objects.toString(durationUnit, "").strip().toUpperCase(Locale.ROOT)) {
+            case "D" -> 1;
+            case "W" -> 7;
+            case "M" -> 30;
+            default -> 0;
         };
     }
 
     /**
-     * Returns the number of administrations per day for a frequency code or written rate,
-     * or {@code 0.0} when unrecognized.
+     * How often a day a frequency code means, on average.
      *
-     * @param frequency String canonical frequency code or written rate, possibly {@code null}
-     * @return Double administrations per day
+     * @param frequency String saved code such as {@code BID} or {@code Q1Week}, possibly {@code null}
+     * @return double administrations a day, or 0 when the code cannot be read
      */
-    public static Double findNPerDay(String frequency) {
-        String trimmed = Objects.toString(frequency, "").strip();
-        String lower = trimmed.toLowerCase(Locale.ROOT);
-        double nPerDay = switch (lower) {
-            case "od", "qam", "qpm", "qhs" -> 1d;
-            case "bid", "q12h" -> 2d;
-            case "tid", "q8h" -> 3d;
-            case "qid", "q6h" -> 4d;
-            case "q4h", "q4-6h" -> 6d;
-            case "q3-4h" -> 8d;
-            case "q2h" -> 12d;
-            case "q1h", "q1-2h" -> 24d;
-            default -> 0d;
-        };
-        if (nPerDay > 0d) {
-            return nPerDay;
-        }
-        WrittenRate counted = writtenRate(trimmed);
-        if (counted != null && counted.period() == 'D') {
-            return (double) counted.doses();
-        }
-        PeriodicFrequency period = periodicFrequency(trimmed);
-        if (period != null) {
-            return (double) period.doses() / period.days();
-        }
-        return 0d;
+    public static double findNPerDay(String frequency) {
+        Schedule schedule = scheduleOf(frequency);
+        return schedule == null ? 0 : (double) schedule.times() / schedule.days();
     }
 
     /**
-     * Resolves a periodic (non-daily) frequency such as {@code Q1Week}, {@code Q2Week},
-     * {@code twice weekly}, {@code Q1Month}, or {@code Q3Month}.
+     * Whether a word in a product's strength means one unit of the product: {@code 500 mg/tablet}.
      *
-     * @param frequency String frequency code or written rate, possibly {@code null}
-     * @return PeriodicFrequency periodic descriptor, or {@code null} for daily or unknown frequencies
+     * @param word String the word in any letter case, possibly {@code null}
+     * @return boolean {@code true} for tablets, puffs, drops and the like
      */
-    public static PeriodicFrequency periodicFrequency(String frequency) {
+    public static boolean isCountedForm(String word) {
+        return word != null && DoseUnit.isFormInAStrength(word.toLowerCase(Locale.ROOT));
+    }
+
+    /**
+     * Whether a quantity can be converted into a length for a schedule. A single dose has no length, and the days off
+     * of a cycle cannot be spread over a quantity.
+     *
+     * @param schedule Schedule the schedule
+     * @return boolean {@code true} when it can
+     */
+    static boolean isConvertible(Schedule schedule) {
+        return schedule.doubt() == null && !schedule.isOnce() && !schedule.isEveryFewMinutes()
+                && schedule.basis() != Schedule.Basis.CYCLE;
+    }
+
+    /**
+     * How long a quantity lasts when the dose is known exactly.
+     *
+     * @param quantity     String plain decimal quantity
+     * @param dose         ExactAmount units at one time, for all places together
+     * @param frequency    String saved frequency code
+     * @param durationUnit String unit of the answer: {@code D}, {@code W} or {@code M}
+     * @return String whole number of units, rounded down, or {@code null} when it cannot be calculated
+     */
+    public static String durationCoveredBy(String quantity, ExactAmount dose, String frequency, String durationUnit) {
+        Schedule schedule = scheduleOf(frequency);
+        if (quantity == null || dose == null || schedule == null || dose.compareValueTo(ExactAmount.ZERO) <= 0
+                || findNDays(durationUnit) == 0) {
+            return null;
+        }
+        BigDecimal administrations = new BigDecimal(quantity).multiply(dose.denominator())
+                .divide(dose.numerator(), 0, RoundingMode.FLOOR);
+        return lengthOf(administrations, schedule, durationUnit).toPlainString();
+    }
+
+    /**
+     * How long a quantity lasts when the dose comes from the database, where it was stored as a rounded number.
+     *
+     * @param quantity     BigDecimal the quantity
+     * @param dose         BigDecimal units at one time, for all places together
+     * @param frequency    String saved frequency code
+     * @param durationUnit String unit of the answer: {@code D}, {@code W} or {@code M}
+     * @return String whole number of units, rounded down, or {@code null} when it cannot be calculated
+     */
+    public static String durationCoveredBy(BigDecimal quantity, BigDecimal dose, String frequency,
+            String durationUnit) {
+        Schedule schedule = scheduleOf(frequency);
+        if (quantity == null || dose == null || schedule == null || dose.signum() <= 0
+                || findNDays(durationUnit) == 0) {
+            return null;
+        }
+        BigDecimal administrations = wholeWhenNearly(quantity.divide(dose, MathContext.DECIMAL64));
+        BigDecimal counted = schedule.days() == 1 ? administrations : administrations.setScale(0, RoundingMode.FLOOR);
+        return lengthOf(counted, schedule, durationUnit).toPlainString();
+    }
+
+    /**
+     * A third of a tablet is stored as {@code 0.33333334}, with seven digits, so that ten tablets come to a little less
+     * than thirty doses. One part in a million hides that, but no real difference in dose.
+     */
+    private static BigDecimal wholeWhenNearly(BigDecimal administrations) {
+        BigDecimal whole = administrations.setScale(0, RoundingMode.HALF_UP);
+        BigDecimal rounding = administrations.movePointLeft(6);
+        return whole.subtract(administrations).abs().compareTo(rounding) <= 0 ? whole : administrations;
+    }
+
+    private static BigDecimal lengthOf(BigDecimal administrations, Schedule schedule, String durationUnit) {
+        return administrations.multiply(BigDecimal.valueOf(schedule.days()))
+                .divide(BigDecimal.valueOf(schedule.times() * (long) findNDays(durationUnit)), 0, RoundingMode.FLOOR)
+                .min(BigDecimal.valueOf(Integer.MAX_VALUE));
+    }
+
+    private static Schedule scheduleOf(String frequency) {
         if (frequency == null) {
             return null;
         }
-        String code = frequency.strip().toLowerCase(Locale.ROOT);
-        WrittenRate counted = writtenRate(code);
-        if (counted != null) {
-            int doses = counted.doses();
-            if (doses == 0) {
-                return null;
-            }
-            return switch (counted.period()) {
-                case 'W' -> new PeriodicFrequency(doses, 7, "W");
-                case 'M' -> new PeriodicFrequency(doses, 30, "M");
-                default -> null;
-            };
-        }
-        return switch (code) {
-            case "q1week" -> new PeriodicFrequency(1, 7, "W");
-            case "q2week" -> new PeriodicFrequency(1, 14, "W");
-            case "q1month" -> new PeriodicFrequency(1, 30, "M");
-            case "q3month" -> new PeriodicFrequency(1, 90, "M");
-            default -> null;
-        };
+        SigTokens tokens = SigLexer.tokenize("1 tab " + frequency.strip());
+        SigReading reading = SigStepComposer.compose(SigPhraseParser.parse(tokens, ProductForm.of("")));
+        SigReading.Step only = reading.steps().getFirst();
+        Schedule schedule = reading.doubts().isEmpty() && reading.steps().size() == 1 && only.course() == null
+                ? only.schedule() : null;
+        return schedule == null || !isConvertible(schedule) ? null : schedule;
     }
-
-    /**
-     * Computes the exact dispense total (unrounded rational) for {@code maximumDose} over
-     * {@code duration} in {@code durationUnit} at {@code frequency}.
-     *
-     * @param maximumDose  ExactAmount dose per administration (already scaled by site count)
-     * @param duration     String numeric duration text
-     * @param durationUnit String duration unit ({@code D}, {@code W}, {@code M})
-     * @param frequency    String canonical frequency code
-     * @return ExactAmount exact total dispensable units
-     */
-    public static ExactAmount exactDispenseTotal(ExactAmount maximumDose, String duration,
-            String durationUnit, String frequency) {
-        BigDecimal days = new BigDecimal(duration).multiply(BigDecimal.valueOf(findNDays(durationUnit)));
-        return exactDispenseTotal(maximumDose, days, frequency);
-    }
-
-    /**
-     * Computes the exact dispense total (unrounded rational) for {@code maximumDose} over
-     * {@code days} active treatment days at {@code frequency}.
-     *
-     * @param maximumDose ExactAmount dose per administration (already scaled by site count)
-     * @param days        BigDecimal active treatment days
-     * @param frequency   String canonical frequency code
-     * @return ExactAmount exact total dispensable units
-     */
-    public static ExactAmount exactDispenseTotal(ExactAmount maximumDose, BigDecimal days, String frequency) {
-        PeriodicFrequency period = periodicFrequency(frequency);
-        BigDecimal administrations = period == null
-                ? days.multiply(BigDecimal.valueOf(findNPerDay(frequency)))
-                : days.multiply(BigDecimal.valueOf(period.doses()))
-                        .divide(BigDecimal.valueOf(period.days()), 0, RoundingMode.CEILING);
-        return new ExactAmount(maximumDose.numerator().multiply(administrations), maximumDose.denominator());
-    }
-
-    /**
-     * Computes the whole duration units ({@code D}, {@code W}, {@code M}) funded by a bare quantity
-     * given an exact per-administration dose and frequency.
-     *
-     * @param quantity        BigDecimal numeric quantity
-     * @param doseNumerator   BigDecimal dose numerator
-     * @param doseDenominator BigDecimal dose denominator
-     * @param frequency       String canonical frequency code
-     * @param durationUnit    String duration unit ({@code D}, {@code W}, {@code M})
-     * @return String whole duration count as plain string, or {@code null} when incalculable
-     */
-    public static String wholeDurationUnits(BigDecimal quantity, BigDecimal doseNumerator,
-            BigDecimal doseDenominator, String frequency, String durationUnit) {
-        double nDays = durationUnit == null ? 0d : findNDays(durationUnit);
-        if (quantity == null || doseNumerator == null || doseDenominator == null
-                || doseNumerator.signum() <= 0 || doseDenominator.signum() <= 0
-                || nDays == 0d || frequency == null) {
-            return null;
-        }
-        BigDecimal effectiveQuantity = quantity.multiply(doseDenominator);
-        PeriodicFrequency period = periodicFrequency(frequency);
-        if (period != null) {
-            BigDecimal administrations = effectiveQuantity.divide(doseNumerator, 0, RoundingMode.FLOOR);
-            return administrations.multiply(BigDecimal.valueOf(period.days()))
-                    .divide(BigDecimal.valueOf((long) nDays * period.doses()), 0, RoundingMode.FLOOR)
-                    .min(BigDecimal.valueOf(Integer.MAX_VALUE)).toPlainString();
-        }
-        double nPerDay = findNPerDay(frequency);
-        if (nPerDay == 0d) {
-            return null;
-        }
-        BigDecimal unitsPerDurationUnit = doseNumerator.multiply(BigDecimal.valueOf(nPerDay))
-                .multiply(BigDecimal.valueOf(nDays));
-        return effectiveQuantity.divide(unitsPerDurationUnit, MathContext.DECIMAL64)
-                .setScale(6, RoundingMode.HALF_UP)
-                .setScale(0, RoundingMode.FLOOR)
-                .min(BigDecimal.valueOf(Integer.MAX_VALUE))
-                .toPlainString();
-    }
-
-    /**
-     * Computes whole duration units covered by a bare decimal quantity string using exact rational
-     * dose arithmetic.
-     *
-     * @param quantity     String plain decimal quantity text
-     * @param dose         ExactAmount exact dose per administration (already scaled by sites)
-     * @param frequency    String canonical frequency code
-     * @param durationUnit String target duration unit ({@code D}, {@code W}, {@code M})
-     * @return String whole duration count, or {@code null} when incalculable
-     */
-    public static String durationCoveredBy(String quantity, ExactAmount dose, String frequency, String durationUnit) {
-        if (quantity == null || dose == null || frequency == null || durationUnit == null) {
-            return null;
-        }
-        if (periodicFrequency(frequency) != null) {
-            return wholeDurationUnits(new BigDecimal(quantity), dose.numerator(), dose.denominator(), frequency, durationUnit);
-        }
-        ExactAmount required = exactDispenseTotal(dose, "1", durationUnit, frequency);
-        if (required.numerator().signum() <= 0) {
-            return null;
-        }
-        BigDecimal available = new BigDecimal(quantity).multiply(required.denominator());
-        BigDecimal duration = available.divide(required.numerator(), 0, RoundingMode.FLOOR);
-        return duration.min(BigDecimal.valueOf(Integer.MAX_VALUE)).toPlainString();
-    }
-
-    /**
-     * Returns {@code true} when {@code word} is a counted dosage form ({@code tab}, {@code capsules},
-     * {@code puffs}, {@code drops}, etc.).
-     *
-     * @param word String dosage form word, possibly {@code null}
-     * @return boolean {@code true} if the word denotes a counted dosage form
-     */
-    public static boolean isCountedForm(String word) {
-        return SigVocabulary.isCountedForm(word);
-    }
-
 }
