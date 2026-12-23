@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: CC-BY-4.0
+# Copyright (C) 2026 CARLOS Contributors
 openapi: 3.0.3
 info:
   title: CARLOS EMR mobile access
