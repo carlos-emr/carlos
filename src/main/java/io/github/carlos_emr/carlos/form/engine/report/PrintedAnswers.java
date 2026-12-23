@@ -145,6 +145,11 @@ final class PrintedAnswers {
         return List.copyOf(places);
     }
 
+    /** Whether an expression reads a question of the form, answered or not. */
+    boolean isAnswer(Expression expression) {
+        return !reads(expression).isEmpty();
+    }
+
     private List<Question> reads(Expression expression) {
         return expression.references().stream().filter(reference -> ANSWERS.contains(reference.kind()))
                 .map(reference -> plan.questions().get(reference.name())).filter(Objects::nonNull).distinct().toList();

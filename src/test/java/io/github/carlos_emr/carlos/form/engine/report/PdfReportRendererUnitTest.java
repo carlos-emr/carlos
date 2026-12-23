@@ -292,6 +292,22 @@ class PdfReportRendererUnitTest {
             });
         }
 
+        /** A person may write into an empty box for an answer, but not where the program itself adds a sentence in rare cases. */
+        @ParameterizedTest
+        @CsvSource(delimiter = '|', value = {"{item: 'name'} | false", "{result: 'list', field: 'added'} | true"})
+        void shouldUseTheRoom_ofASentenceThatIsNotPrinted(String value, boolean whole) throws Exception {
+            statement = LONG_STATEMENT;
+            String mark = "{kind: 'text', value: " + value + ", x: 0, y: 9, width: 612, height: 31, anchor: 'bottom', when: {answered: " + value + "}}";
+            var form = over(art(40), mark);
+            String empty = PrintedPdf.pages(print(form, Map.of())).getFirst();
+            if (whole) assertThat(empty).isEqualToIgnoringWhitespace(LONG_STATEMENT + " \u00b7 " + FOOT);
+            else assertThat(empty.replaceAll("\\s", "")).doesNotContain("Thankyou");
+            form.results.put("list", List.of(Map.of("added", "FAKE sentence")));
+            String filled = PrintedPdf.pages(print(form, Map.of("name", "FAKE-Doe"))).getFirst();
+            assertThat(filled).contains(whole ? "FAKE sentence" : "FAKE-Doe");
+            assertThat(filled.replaceAll("\\s", "")).doesNotContain("Thankyou");
+        }
+
         /** An empty line of the form is a place to write, not its margin. */
         @Test
         void shouldNotStand_betweenTheLinesOfTheForm() throws Exception {
@@ -2265,7 +2281,9 @@ class PdfReportRendererUnitTest {
             "{x: {derived: 'read'}, y: 20} | Week not usable here, Height 20",
             "{x: 5, y: {number: {first: [{result: 'list', field: 'none'}, {result: 'list', field: 'weight'}]}}} | Week 5, Height 12 lb (not usable here)",
             "{x: 5, y: {number: {first: [{item: 'name'}, {result: 'list', field: 'weight'}]}}} | Week 5, Height 12 lb (not usable here)",
-            "{x: 5, y: {first: [{item: 'weight'}, {derived: 'read'}]}} | Week 5, Height not usable here"})
+            "{x: 5, y: {first: [{item: 'weight'}, {derived: 'read'}]}} | Week 5, Height not usable here",
+            "{x: 5, y: {number: {if: [{answered: [{item: 'name'}]}, {item: 'name'}, {result: 'list', field: 'weight'}]}}} | Week 5, Height 12 lb (not usable here)",
+            "{x: 5, y: {number: {cases: [[{answered: [{item: 'name'}]}, {result: 'list', field: 'more'}], {result: 'list', field: 'weight'}]}}} | Week 5, Height not usable here"})
         void shouldNamePoint_whenATextOfAnOperationIsNoNumber(String point, String named) throws Exception {
             var form = new ReportFixture(QUESTIONS, "{reports: {r: {title: 'FAKE report', sheets: [{id: 'a', size: [600, 800], marks: [{kind: 'plot', plot: 'p'}]}]}}, derived: {read: {value: {number: {result: 'list', field: 'weight'}}}}, plots: {p: {title: 'FAKE chart', "
                     + AXES + ", series: [{points: [" + point + "]}]}}}", Map.of(), folder);

@@ -118,11 +118,15 @@ function isKnown(model, needed, place) {
     });
 }
 
-/** The references behind a value: of alternatives those that are recorded. */
+/** Reads nothing, so that it has no text. */
+const UNDECIDED = {kind: 'var', name: '', field: null};
+
+/** The references behind a value: of alternatives those that are recorded. Where a condition chooses between recorded ones, none of them is named for another. */
 const taken = (model, needed, place) => needed.flatMap(need => {
     if (!need.some) return [need];
     const known = need.some.filter(each => isKnown(model, each, place));
-    return (need.isFirst ? known.slice(0, 1) : known).flatMap(each => taken(model, each, place));
+    if (need.taken === 'chosen' && known.length > 1) return [UNDECIDED];
+    return (need.taken === 'first' ? known.slice(0, 1) : known).flatMap(each => taken(model, each, place));
 });
 
 /** What is recorded behind a coordinate without a value, empty when nothing is. Of more than answers or one field nobody can tell which text is the value. */

@@ -137,12 +137,14 @@ test('lists what an expression reads without duplicates', async () => {
 
 test('knows that one value is enough for an operator that leaves missing ones out, and that every other operator needs all', async () => {
     const {compile, needs} = await language;
-    const names = list => list.map(({name, some, isFirst}) => some ? [isFirst, ...some.map(names)] : name);
+    const names = list => list.map(({name, some, taken}) => some ? [taken, ...some.map(names)] : name);
     assert.deepEqual(names(needs(compile({add: [{item: 'a'}, {first: [{mul: [{item: 'b'}, {item: 'c'}]}, 5, {first: [{item: 'd'}, {item: 'a'}]}]}, {item: 'a'}]}))),
-        ['a', [true, ['b', 'c'], [], [[true, ['d'], ['a']]]], 'a']);
-    assert.deepEqual(names(needs(compile({first: {items: ['a', 'b']}}))), [[true, ['a'], ['b']]]);
-    assert.deepEqual(names(needs(compile({sum: {items: ['a', 'b']}}))), [[false, ['a'], ['b']]]);
+        ['a', ['first', ['b', 'c'], [], [['first', ['d'], ['a']]]], 'a']);
+    assert.deepEqual(names(needs(compile({first: {items: ['a', 'b']}}))), [['first', ['a'], ['b']]]);
+    assert.deepEqual(names(needs(compile({sum: {items: ['a', 'b']}}))), [['all', ['a'], ['b']]]);
     assert.deepEqual(names(needs(compile({add: {items: ['a', 'b']}}))), ['a', 'b']);
+    assert.deepEqual(names(needs(compile({if: [{answered: [{item: 'a'}]}, {add: [{item: 'b'}, {item: 'c'}]}, {item: 'd'}]}))), [['chosen', ['b', 'c'], ['d']]]);
+    assert.deepEqual(names(needs(compile({cases: [[{answered: [{item: 'a'}]}, {item: 'b'}], [{answered: [{item: 'b'}]}, 5], {item: 'c'}]}))), [['chosen', ['b'], [], ['c']]]);
 });
 
 // Without a scope nothing has checked the types, and a rule that is true for every number would refuse nothing.

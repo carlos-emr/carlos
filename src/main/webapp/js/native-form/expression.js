@@ -801,23 +801,26 @@ class Compilation {
         this.amount(name, sources, parameters.length - (last.optional ? 1 : 0), last.many ? MAXIMUM_ARGUMENTS : parameters.length, at);
         const generic = new Unifier();
         const argument = (source, i) => this.argument(name, parameters[Math.min(i, parameters.length - 1)], source, generic, site, depth);
-        const runs = CONTENT_WITH_ONE.has(name) ? this.oneOf(name, sources, argument) : sources.map(argument);
+        const runs = CONTENT_WITH_ONE.has(name) || name === 'if' ? this.oneOf(name, sources, argument) : sources.map(argument);
         const type = {T: generic.type, O: generic.type, 'T[]': generic.type && generic.type + '[]'};
         return {type: Object.hasOwn(type, result) ? type[result] : result, run: this.body(name, operator, runs)};
     }
 
-    /** Every argument is an alternative, and so is every answer of a list of answers. */
+    /**
+     * Every argument is an alternative, and so is every answer of a list of answers. The condition of if is none: a value can be
+     * recorded in a result whatever the condition finds.
+     */
     oneOf(name, sources, argument) {
         const around = this.needs;
         const some = [];
         const runs = sources.map((source, i) => {
             this.needs = [];
             const run = argument(source, i);
-            some.push(...isObject(source.source) && Object.hasOwn(source.source, 'items') ? this.needs.map(need => [need]) : [this.needs]);
+            if (name !== 'if' || i > 0) some.push(...isObject(source.source) && Object.hasOwn(source.source, 'items') ? this.needs.map(need => [need]) : [this.needs]);
             return run;
         });
         this.needs = around;
-        around.push({some, isFirst: name === 'first'});
+        around.push({some, taken: {first: 'first', if: 'chosen'}[name] ?? 'all'});
         return runs;
     }
 
@@ -940,15 +943,25 @@ class Compilation {
         this.amount('cases', sources, 1, MAXIMUM_ARGUMENTS, at);
         const generic = new Unifier();
         const conditions = [];
+        const around = this.needs;
+        const some = [];
+        // As for the condition of if, nobody has to record what a condition reads.
+        const alternative = argument => {
+            some.push(this.needs = []);
+            return this.outcome('cases', argument, generic, site, depth);
+        };
         const results = sources.map(({source, pointer}, i) => {
             const pair = Array.isArray(source);
             check(pair ? source.length === 2 : i > 0 && i === sources.length - 1, null, pointer, 'A case is a condition and a result');
-            if (!pair) return this.outcome('cases', {source, pointer}, generic, site, depth);
+            if (!pair) return alternative({source, pointer});
+            this.needs = [];
             const condition = this.plain('cases', {source: source[0], pointer: pointer + '/0'}, site, depth);
             this.require(condition, 'boolean', pointer + '/0', 'cases');
             conditions.push(condition.run);
-            return this.outcome('cases', {source: source[1], pointer: pointer + '/1'}, generic, site, depth);
+            return alternative({source: source[1], pointer: pointer + '/1'});
         });
+        this.needs = around;
+        around.push({some, taken: 'chosen'});
         return {type: generic.type, run: frame => {
             spend(frame);
             const hit = conditions.findIndex(condition => condition(frame) === true);
@@ -1078,9 +1091,9 @@ export const evaluate = (compiled, context) => compiled.run({context, row: null,
 export const references = compiled => compiled.references;
 
 /**
- * What has to be recorded for a value: a reference for each that an operator reads, and {some, isFirst} where the operator leaves
- * missing values out: some are alternatives, each of them a list like this one, and isFirst tells whether the value is the first
- * one that is there or made of all that are there. The fields of rows of an operation that the expression goes through itself are
- * not among them.
+ * What has to be recorded for a value: a reference for each that an operator reads, and {some, taken} where the operator leaves
+ * missing values out or chooses one, as if and cases do: some are alternatives, each of them a list like this one, and the value is
+ * made of the first one that is there, of all that are there, or of the one that a condition has chosen. What the conditions of if and
+ * cases read is not among them, and neither are the fields of rows of an operation that the expression goes through itself.
  */
 export const needs = compiled => compiled.needs;
