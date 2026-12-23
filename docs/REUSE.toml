@@ -22,6 +22,8 @@ path = [
   "booking-offer-deployment.md",
   "build-identity.md",
   "carlos-ajax.md",
+  "carlosrx/**/*.md",
+  "carlosrx/img/*.webp",
   "cds-*.md",
   "chart-note-locks.md",
   "chartspace/*.md",
