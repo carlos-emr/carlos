@@ -71,7 +71,7 @@ class SigArchitectureUnitTest {
             // words
             "SigVocabulary ComplaintWords FrenchWords WrittenNumbers SigLexer MisspeltWords",
             // product
-            "ProductForm ProductStrength ProductNames CombinedStrengths",
+            "UnitCount ProductForm ProductStrength ProductNames CombinedStrengths",
             // readers
             "AmountParser DoseParser DayTimeParser CourseParser EventLengthParser CycleParser ScheduleParser SiteParser "
                     + "SupplyParser ConditionParser NoteParser NumberedWeekParser AlternatingDoseParser",
@@ -81,7 +81,7 @@ class SigArchitectureUnitTest {
             // reading
             "SigReading StepDraft ImpliedPartResolver RepeatedDoseResolver SigStepComposer",
             // answer
-            "ProductDoseResolver CombinationDoseResolver MaximumDoseValidator CourseCalculator QuestionResolver "
+            "CombinationDoseResolver ProductDoseResolver MaximumDoseValidator CourseCalculator QuestionResolver "
                     + "RouteResolver SigAnswerComposer DispenseCalculator DispenseCountParser SigParser")
             .map(names -> List.of(names.split(" "))).toList();
 

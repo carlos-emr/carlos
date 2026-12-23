@@ -629,11 +629,11 @@ A class uses the classes of its own layer and of the layers above it in this tab
 | --- | --- |
 | Values | `ExactAmount`, `Spelling`, `SigToken`, `SigTokens`, `DoseUnit`, `DayMoment`, `Course`, `Site`, `Dose`, `Schedule`, `SigPhrase`, `PhraseMatch`, `SigDoubt`, `SigClarification`, `NoQuantityReason`, `ParsedSig`, `SigText`, `ProductContext` |
 | Words | `SigVocabulary`, `ComplaintWords`, `FrenchWords`, `WrittenNumbers`, `SigLexer`, `MisspeltWords` |
-| Product | `ProductForm`, `ProductStrength`, `ProductNames`, `CombinedStrengths` |
+| Product | `UnitCount`, `ProductForm`, `ProductStrength`, `ProductNames`, `CombinedStrengths` |
 | Readers | `AmountParser`, `DoseParser`, `DayTimeParser`, `CourseParser`, `EventLengthParser`, `CycleParser`, `ScheduleParser`, `SiteParser`, `SupplyParser`, `ConditionParser`, `NoteParser`, `NumberedWeekParser`, `AlternatingDoseParser` |
 | Rules | `SigPhraseScan`, `SeparatorRules`, `PharmacyRules`, `RemarkRules`, `DosingRules`, `NoteRules`, `MixtureRules`, `LeftoverRules`, `SigPhraseParser` |
 | Reading | `SigReading`, `StepDraft`, `ImpliedPartResolver`, `RepeatedDoseResolver`, `SigStepComposer` |
-| Answer | `ProductDoseResolver`, `CombinationDoseResolver`, `MaximumDoseValidator`, `CourseCalculator`, `QuestionResolver`, `RouteResolver`, `SigAnswerComposer`, `DispenseCalculator`, `DispenseCountParser`, `SigParser` |
+| Answer | `CombinationDoseResolver`, `ProductDoseResolver`, `MaximumDoseValidator`, `CourseCalculator`, `QuestionResolver`, `RouteResolver`, `SigAnswerComposer`, `DispenseCalculator`, `DispenseCountParser`, `SigParser` |
 
 ### Speed
 

@@ -181,6 +181,6 @@ final class CombinedStrengths {
 
     /** {@code 5/7} is five days, also for a tablet with 7 mg and 5 mg. */
     private static boolean isLength(Group group) {
-        return group.amounts().size() == 2 && CourseParser.isShortForm(group.amounts().get(1).wholeValue());
+        return group.amounts().size() == 2 && Course.daysInPart(group.amounts().get(1).wholeValue()) > 0;
     }
 }

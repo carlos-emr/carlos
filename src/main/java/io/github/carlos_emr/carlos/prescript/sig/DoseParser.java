@@ -327,7 +327,8 @@ final class DoseParser {
             return null;
         }
         ExactAmount second = unit.unit().inBaseUnits(tokens.at(i + 1).value().times(unit.scale()));
-        return Dose.ofPairOrRange(first.max(), second.dividedBy(first.unit().inBaseUnits(ExactAmount.ONE)), first.unit());
+        ExactAmount inFirstUnit = second.dividedBy(first.unit().inBaseUnits(ExactAmount.ONE));
+        return Dose.ofPairOrRange(first.max(), inFirstUnit, first.unit());
     }
 
     /** {@code 10 mg/g}, {@code 10 mg per 1 g}: the strength of a cream. The position after it, or -1. */

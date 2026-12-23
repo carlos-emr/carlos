@@ -674,8 +674,8 @@ final class NoteRules {
     }
 
     /**
-     * {@code before breakfast and other medications}, {@code before the first food, drink or other medication of the day},
-     * {@code other meds 4 h after}: what else is taken, at another time.
+     * {@code before breakfast and other medications}, {@code before the first food, drink or other medication of the
+     * day}, {@code other meds 4 h after}: what else is taken, at another time.
      */
     static int otherIntake(SigPhraseScan scan, int i) {
         SigTokens tokens = scan.tokens;
@@ -683,7 +683,8 @@ final class NoteRules {
         int named = tokens.skip(at, "any", "all", "the", "your", "other");
         boolean other = tokens.is(named - 1, "other") && named > at;
         boolean listed = at > i && isAfterMealTime(tokens, i);
-        boolean medicine = other && (tokens.in(named, OTHER_MEDICINES) || listed && tokens.is(named, "pills", "tablets"));
+        boolean medicine = other
+                && (tokens.in(named, OTHER_MEDICINES) || listed && tokens.is(named, "pills", "tablets"));
         boolean eaten = listed && (tokens.in(named, SigVocabulary.DRINKS)
                 || tokens.is(named, "food", "drink", "drinks", "beverages"));
         if (!scan.hasStarted() || !medicine && !eaten) {

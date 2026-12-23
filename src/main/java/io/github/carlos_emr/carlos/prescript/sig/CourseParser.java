@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.prescript.sig;
 
-import java.util.Map;
 import java.util.Set;
 
 /**
@@ -44,9 +43,6 @@ final class CourseParser {
             "supply", "total", "prn", "as", "with", "for", "if", "disp", "dispense", "mitte",
             "qty", "quantity", "refill",
             "refills", "repeats", "start", "starting", "take", "use", "max", "maximum", "until", "no", "do");
-
-    /** {@code 10/7} is 10 days, {@code 2/52} is 2 weeks and {@code 3/12} is 3 months. */
-    private static final Map<Integer, Integer> SHORT_FORMS = Map.of(7, 1, 52, 7, 12, 30);
 
     private static final int HOURS_A_DAY = 24;
     private static final int MINUTES_AN_HOUR = 60;
@@ -109,16 +105,6 @@ final class CourseParser {
     }
 
     /**
-     * Whether a number under a line stands for days, weeks or months.
-     *
-     * @param parts int for example 7 in {@code 10/7}
-     * @return boolean {@code true} for 7, 52 and 12
-     */
-    static boolean isShortForm(int parts) {
-        return SHORT_FORMS.containsKey(parts);
-    }
-
-    /**
      * Reads a length written as a fraction: {@code 10/7}, {@code 2/52}, {@code 3/12}.
      *
      * @param i int position
@@ -132,9 +118,9 @@ final class CourseParser {
         if (!pair || unitFollows || slash < 0 || token.word().indexOf('/', slash + 1) > 0) {
             return null;
         }
-        Integer unit = SHORT_FORMS.get(ExactAmount.parse(token.word().substring(slash + 1)).wholeValue());
+        int unit = Course.daysInPart(ExactAmount.parse(token.word().substring(slash + 1)).wholeValue());
         ExactAmount count = ExactAmount.parse(token.word().substring(0, slash));
-        return unit == null || count.isZero() ? null : new PhraseMatch<>(Course.of(count, unit), i + 1);
+        return unit == 0 || count.isZero() ? null : new PhraseMatch<>(Course.of(count, unit), i + 1);
     }
 
     /**

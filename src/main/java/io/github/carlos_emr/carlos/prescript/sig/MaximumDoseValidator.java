@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.prescript.sig;
 
-import io.github.carlos_emr.carlos.prescript.sig.ProductDoseResolver.Units;
 
 import java.util.List;
 import java.util.stream.IntStream;
@@ -52,11 +51,11 @@ final class MaximumDoseValidator {
      * Compares a step with a maximum.
      *
      * @param step    SigReading.Step the step
-     * @param units   List of Units each dose of the step in units of the product, or {@code null} when not known
+     * @param units   List of UnitCount each dose of the step in units of the product, or {@code null} when not known
      * @param maximum SigPhrase.Maximum the most that may be taken
      * @return SigDoubt what is wrong, or {@code null} when the step stays within the maximum or cannot be counted
      */
-    SigDoubt check(SigReading.Step step, List<Units> units, SigPhrase.Maximum maximum) {
+    SigDoubt check(SigReading.Step step, List<UnitCount> units, SigPhrase.Maximum maximum) {
         // "max 4 g per day" of tablets with 5 mg and 325 mg: whichever of the two is meant
         int ingredients = maximum.unit().isStrength() ? product.ingredientsIn(maximum.unit()) : 1;
         List<SigDoubt> found = IntStream.range(0, ingredients).mapToObj(each -> check(step, units, maximum, each))
@@ -64,7 +63,7 @@ final class MaximumDoseValidator {
         return found.size() == 1 ? found.getFirst() : SigDoubt.MAXIMUM_NOT_COMPARABLE;
     }
 
-    private SigDoubt check(SigReading.Step step, List<Units> units, SigPhrase.Maximum maximum, int ingredient) {
+    private SigDoubt check(SigReading.Step step, List<UnitCount> units, SigPhrase.Maximum maximum, int ingredient) {
         if (maximum.days() == SigPhrase.Maximum.ONE_DOSE) {
             return checkEachTime(step, units, maximum, ingredient);
         }
@@ -122,7 +121,7 @@ final class MaximumDoseValidator {
                 && ExactAmount.of(limit.days()).isAbove(limit.amount());
     }
 
-    private SigDoubt compare(SigReading.Step step, List<Units> units, SigPhrase.Maximum maximum, int ingredient) {
+    private SigDoubt compare(SigReading.Step step, List<UnitCount> units, SigPhrase.Maximum maximum, int ingredient) {
         ExactAmount taken = ExactAmount.ZERO;
         for (int i = 0; i < step.doses().size(); i++) {
             SigReading.TimedDose dose = step.doses().get(i);
@@ -143,7 +142,7 @@ final class MaximumDoseValidator {
         return maximum.days() == 0 ? SigDoubt.MAXIMUM_NOT_COMPARABLE : SigDoubt.OVER_MAXIMUM;
     }
 
-    private SigDoubt checkEachTime(SigReading.Step step, List<Units> units, SigPhrase.Maximum maximum,
+    private SigDoubt checkEachTime(SigReading.Step step, List<UnitCount> units, SigPhrase.Maximum maximum,
                                    int ingredient) {
         for (int i = 0; i < step.doses().size(); i++) {
             Dose dose = step.doses().get(i).dose();
@@ -174,7 +173,7 @@ final class MaximumDoseValidator {
     }
 
     /** One administration in what the maximum counts, or {@code null} when the two cannot be compared. */
-    private ExactAmount inUnitsOf(SigPhrase.Maximum maximum, Dose dose, Units units, int places, int ingredient) {
+    private ExactAmount inUnitsOf(SigPhrase.Maximum maximum, Dose dose, UnitCount units, int places, int ingredient) {
         DoseUnit unit = maximum.unit();
         boolean strength = dose.unit().isStrength();
         if (unit == DoseUnit.DOSE || unit == DoseUnit.UNSTATED && strength) {
