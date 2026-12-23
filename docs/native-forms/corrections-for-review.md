@@ -727,7 +727,7 @@ What follows is their report; we did not repeat it, except where it says so.
   numbers for the whole of the present state yet.
 * **The check of the BC tables on GitHub was red for the state that was pushed before this one,** by the coordinator's report. It still expected the mother's name of the BC
   newborn record 2008 with 70 characters, and migration `V1.0.59.111` had made this column longer on purpose. By the same report the whole check passed on a test machine with the corrected
-  expectation, without `V1.0.59.112`. For that migration it was changed again, and the result of that run is not here yet.
+  expectation, without `V1.0.59.112`. For that migration it was changed again. That run passed too.
 
 ### The other changes of original pages
 
