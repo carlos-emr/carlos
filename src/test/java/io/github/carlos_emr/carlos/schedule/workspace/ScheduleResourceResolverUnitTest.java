@@ -109,8 +109,10 @@ class ScheduleResourceResolverUnitTest {
             }
             return found;
         });
+        // As ProviderDaoImpl does: active, and not the system provider or an imported one.
         when(providerDao.getActiveProviders()).thenAnswer(call -> providers.values().stream()
-                .filter(provider -> "1".equals(provider.getStatus())).toList());
+                .filter(provider -> "1".equals(provider.getStatus()) && !provider.getProviderNo().startsWith("-"))
+                .toList());
     }
 
     private static MyGroup member(String group, String providerNo, String viewOrder) {
@@ -289,16 +291,17 @@ class ScheduleResourceResolverUnitTest {
         @Test
         @DisplayName("under access privacy with no site selected only members at the caller's sites are shown")
         void shouldNarrowMembersToOwnSites_underAccessPrivacy() {
-            grant(security, "_site_access_privacy", "r");
             group(GROUP, member(GROUP, OTHER, "1"), member(GROUP, THIRD, "2"));
 
             try (MockedStatic<IsPropertiesOn> properties = multisites()) {
+                // Without access privacy and with no site selected, every member is shown.
+                assertThat(numbers(resolver.resolve(day(), settings().group(GROUP).build(),
+                        site(null, List.of(SELF, OTHER), List.of(GROUP)), false))).containsExactly(OTHER, THIRD);
+
+                grant(security, "_site_access_privacy", "r");
                 assertThat(numbers(resolver.resolve(day(), settings().group(GROUP).build(),
                         site(null, List.of(SELF, OTHER), List.of(GROUP)), false))).containsExactly(OTHER);
             }
-            // Without access privacy and with no site selected, every member is shown.
-            assertThat(numbers(resolver.resolve(day(), settings().group(GROUP).build(),
-                    site(null, List.of(SELF, OTHER), List.of(GROUP)), false))).containsExactly(OTHER, THIRD);
         }
 
         @Test
@@ -342,6 +345,15 @@ class ScheduleResourceResolverUnitTest {
         void shouldShowSelf_whenMobileWithSavedProvider() {
             assertThat(numbers(resolver.resolve(day(), settings().group(OTHER).build(),
                     ScheduleSiteScope.SINGLE_SITE, true))).containsExactly(SELF);
+        }
+
+        @Test
+        @DisplayName("the system provider's number, which the provider search can save, shows the caller alone")
+        void shouldShowSelf_whenSystemProviderSaved() {
+            providers.put("-1", provider("-1", "system", "system", "1"));
+
+            assertThat(numbers(resolver.resolve(day(), settings().group("-1").build(),
+                    ScheduleSiteScope.SINGLE_SITE, false))).containsExactly(SELF);
         }
 
         @Test
@@ -405,6 +417,17 @@ class ScheduleResourceResolverUnitTest {
                     ScheduleSiteScope.SINGLE_SITE))).containsExactly(THIRD);
             assertThat(numbers(resolver.resolveMonth(month(false), settings().build(),
                     ScheduleSiteScope.SINGLE_SITE))).containsExactly(SELF);
+        }
+
+        @Test
+        @DisplayName("a saved view that is no provider and no group shows the caller, as the day does")
+        void shouldShowSelf_whenSavedViewUnknown() {
+            providers.put("-1", provider("-1", "system", "system", "1"));
+
+            for (String saved : List.of("-1", INACTIVE, "FAKE Gone")) {
+                assertThat(numbers(resolver.resolveMonth(month(false), settings().group(saved).build(),
+                        ScheduleSiteScope.SINGLE_SITE))).as(saved).containsExactly(SELF);
+            }
         }
 
         @Test

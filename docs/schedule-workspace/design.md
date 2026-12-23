@@ -181,6 +181,10 @@ A group is offered only when the caller is not under `_team_schedule_only`, no r
 it, and, in the same site cases, the site lists it. A saved provider or group that the rules leave
 out falls back to the caller's own column in the day views. The month view then lists no one
 (`resolveMonth`), as the legacy month page shows no row for a restricted saved group.
+A saved value that names no provider and no group with members opens on the caller's own schedule in
+every view, as the selector then shows the default. The system provider's `-1` is such a value: the
+provider search beside the selector offers `system` and saves it, but `getActiveProviders()` leaves it
+out, so the legacy day sheet does not read it as a provider either.
 Members a rule leaves out are left out of the group's columns. On a phone the saved choice is not
 used (the legacy mobile day page shows the caller only).
 
@@ -382,8 +386,12 @@ First-party scripts and stylesheets carry `?v=<10-hex BuildInfo.assetVersion>` (
 `${carlos:assetVersion()}`), and third-party bundles carry their version in their path. On packaged
 installs, nginx compresses only vetted static JS/CSS paths (`debian/assets/nginx/carlos-emr.conf`)
 and allows private browser caching only on `GET`/`HEAD` `200`/`304` responses for those versioned
-static assets and static webfonts (`debian/assets/nginx/conf.d/carlos-emr-static-http.conf`), while
-every page, JSON answer, redirect and error keeps `Cache-Control: no-store`. nginx compresses
+static assets and static webfonts (`debian/assets/nginx/conf.d/carlos-emr-static-http.conf`). A
+first-party file is kept only when the build that answers says that the `?v=` in the address is its
+own (`X-Carlos-Asset-Build: current`, set by `ResponseDefaultsFilter` and removed by nginx): during an
+upgrade a page of one build can ask the other build for a script, and that answer is not kept. A build
+without a build date never says so. Every page, JSON answer, redirect and error keeps
+`Cache-Control: no-store`. nginx compresses
 `text/html` wherever compression is on, so at those paths it answers a 403 or a 404 with a line of
 plain text and never passes on CARLOS's HTML page.
 

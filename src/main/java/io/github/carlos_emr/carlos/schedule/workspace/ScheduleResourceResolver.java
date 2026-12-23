@@ -196,8 +196,8 @@ public class ScheduleResourceResolver {
      * @param request  the validated month request
      * @param settings the caller's settings (their group)
      * @param sites    the view's sites
-     * @return the providers in display order (possibly empty, as the legacy month shows no row for
-     *         a group it hides)
+     * @return the providers in display order; possibly empty, as the legacy month shows no row for
+     *         a group it hides
      */
     public List<ScheduleResource> resolveMonth(ScheduleWorkspaceRequest request, ScheduleWorkspaceSettings settings,
                                                ScheduleSiteScope sites) {
@@ -226,6 +226,11 @@ public class ScheduleResourceResolver {
             members.sort(MyGroup.MyGroupNoViewOrderComparator);
             for (MyGroup member : members) {
                 chosen.add(member.getId().getProviderNo());
+            }
+            if (members.isEmpty()) {
+                // The saved choice is no provider and no group with members. The day shows the caller
+                // then (resolve) and the selector the default; the legacy month shows an empty table.
+                chosen.add(self);
             }
         }
         chosen.retainAll(visible);
@@ -406,8 +411,17 @@ public class ScheduleResourceResolver {
         return named(List.of(providerNo), null).get(0).name();
     }
 
+    /**
+     * The active provider a saved view names, or null when it names none. The system provider
+     * ({@code -1}) and imported providers, whose numbers start with a minus sign, are none:
+     * {@link ProviderDao#getActiveProviders()} leaves them out, so the legacy day sheet and the
+     * selector do not know them. The sheet's provider search does offer {@code system} and saves
+     * {@code -1} when it is chosen; read as a provider, that would be one column nobody is booked in,
+     * without the caller's own appointments.
+     */
     private Provider activeProvider(String providerNo) {
-        if (providerNo == null || providerNo.isBlank() || ScheduleWorkspaceSettings.DEFAULT_GROUP.equals(providerNo)) {
+        if (providerNo == null || providerNo.isBlank() || providerNo.startsWith("-")
+                || ScheduleWorkspaceSettings.DEFAULT_GROUP.equals(providerNo)) {
             return null;
         }
         Provider provider = providerDao.getProvider(providerNo);

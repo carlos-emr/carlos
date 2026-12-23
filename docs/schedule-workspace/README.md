@@ -139,6 +139,8 @@ you are restricted from, a provider outside your team when you see your team's s
 a provider at another site when a site is selected or you see your own sites only, are left out.
 In the day views, a saved group or provider that these rules leave out opens on your own schedule
 instead. The month view then shows no working days, as the legacy month page does.
+A saved choice that no longer exists, such as an emptied group, opens on your own schedule in every
+view. The legacy month page shows an empty table for it.
 
 An appointment for a patient you may not see is shown as **Occupied (Restricted)**. It has its
 time only: no name, no reason and no links. Once it is cancelled or marked a no-show its time is
