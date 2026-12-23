@@ -104,9 +104,10 @@ describe('answers in the browser and on the server', () => {
         const texts = cells => Object.fromEntries([...cells].filter(({id, answer}) => id in stores && !model.isRecorded(answer)).map(({id}) => [id, VALUE(stores[id])]));
         const rows = [...form.groups.keys()].map(id => [id, form.rows(id)]);
         const changed = rows.map(([id, list]) => [id, list.map(row => ({key: row.key, values: texts(row.cells.values())})).filter(({values}) => Object.keys(values).length)]);
+        // The page has sent its results, so the reply names only the places of the columns.
+        const places = untouched.map(place => { const [item, row = null] = place.split(' '); return {item, row}; }).filter(({item}) => item in stores);
         return {rowKeys: Object.fromEntries(rows.map(([id, list]) => [id, list.map(({key}) => key)])), waiting: {},
-            stored: {values: texts(form.single.values()), rows: Object.fromEntries(changed.filter(([, list]) => list.length))},
-            untouched: untouched.map(place => { const [item, row = null] = place.split(' '); return {item, row}; })};
+            stored: {values: texts(form.single.values()), rows: Object.fromEntries(changed.filter(([, list]) => list.length))}, untouched: places};
     };
 
     /** Adds, removes and moves rows until these are there in this order. */
