@@ -26,6 +26,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
 
@@ -86,9 +87,7 @@ record MeasurementDefinition(MeasurementType measurement, Validations rule, bool
     }
 
     private static String required(Map<?, ?> row, String field, int longest) {
-        var text = text(row, field, longest);
-        require(text != null, "no " + field);
-        return text;
+        return Optional.ofNullable(text(row, field, longest)).orElseThrow(() -> new IllegalArgumentException(INPUT + " has no " + field));
     }
 
     private static String text(Map<?, ?> row, String field, int longest) {
