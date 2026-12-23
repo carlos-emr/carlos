@@ -19,7 +19,6 @@
  */
 package io.github.carlos_emr.carlos.form.engine.operation;
 
-import io.github.carlos_emr.carlos.commn.dao.PreventionDao;
 import io.github.carlos_emr.carlos.commn.dao.WorkFlowDao;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.log.LogConst;
@@ -27,7 +26,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.provider.model.PreventionManager;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import org.springframework.stereotype.Component;
 
 /**
@@ -40,12 +38,12 @@ class PreventionRetireOperation extends ClinicalOperation {
             .required(ValueType.TEXT, "id").fixed(ValueType.TEXTS, "types").option(ValueType.TEXT, "withExtension", "episodeType").optional(ValueType.TEXT, "extensionValue")
             .together("episodeType", "withExtension").gives(ValueType.TEXT, "id").changes("prevention.list@1").single();
 
-    private final PreventionDao preventions;
+    private final StoredPreventionDao preventions;
     private final PreventionCatalogue catalogue;
     private final WorkFlowDao episodes;
     private final PreventionManager warnings;
 
-    PreventionRetireOperation(SecurityInfoManager security, PreventionDao preventions, PreventionCatalogue catalogue, WorkFlowDao episodes, PreventionManager warnings) {
+    PreventionRetireOperation(SecurityInfoManager security, StoredPreventionDao preventions, PreventionCatalogue catalogue, WorkFlowDao episodes, PreventionManager warnings) {
         super(CONTRACT, security);
         this.preventions = preventions;
         this.catalogue = catalogue;
@@ -56,17 +54,13 @@ class PreventionRetireOperation extends ClinicalOperation {
     @Override
     List<Map<String, Object>> run(OperationContext context, Input input) throws OperationFailure {
         var id = input.needed("id");
-        var prevention = !id.matches("[1-9]\\d{0,8}") ? null : preventions.find(Integer.valueOf(id));
-        if (prevention == null || prevention.isDeleted() || !Objects.equals(prevention.getDemographicId(), context.demographicNo())
-                || !PreventionListOperation.ofTypes(input, catalogue).test(prevention) || !PreventionListOperation.carrying(input).test(prevention)) {
-            throw new OperationFailure("entry.gone");
-        }
+        var prevention = preventions.ofPatient(context.demographicNo()).stream().filter(one -> id.equals(Integer.toString(one.id())))
+                .filter(PreventionListOperation.ofTypes(input, catalogue)).filter(PreventionListOperation.carrying(input)).findAny().orElseThrow(() -> new OperationFailure("entry.gone"));
         var episode = input.text("episodeType");
         // What was recorded by mistake must not stay in the chart because the episode has ended meanwhile.
-        if (episode != null) EpisodeCurrentOperation.owner(episodes, context, episode, PreventionListOperation.extensions(prevention).get(input.text("withExtension")));
-        prevention.setDeleted(true);
-        preventions.merge(prevention);
-        audit(context, LogConst.DELETE, LogConst.CON_PREVENTION, prevention.getId());
+        if (episode != null) EpisodeCurrentOperation.owner(episodes, context, episode, prevention.extensions().get(input.text("withExtension")));
+        if (!preventions.retire(context.demographicNo(), prevention.id())) throw new OperationFailure("entry.gone");
+        audit(context, LogConst.DELETE, LogConst.CON_PREVENTION, prevention.id());
         afterSave(() -> warnings.removePrevention(Integer.toString(context.demographicNo())));
         return List.of(new Row().text("id", id).map());
     }

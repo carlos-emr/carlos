@@ -65,7 +65,7 @@ public class PreventionListItemDTO implements Serializable {
     /** Preserves the existing constructor for callers projecting native rows. */
     public PreventionListItemDTO(Integer id, Integer demographicNo, String preventionType,
                                  Date preventionDate, Date creationDate, String providerNo,
-                                 String creatorProviderNo, char deleted, Character refused, Character never,
+                                 String creatorProviderNo, char deleted, char refused, char never,
                                  Date nextDate, Date lastUpdateDate, String preventionDateFormat) {
         this(id, demographicNo, preventionType, preventionDate, creationDate, providerNo,
                 creatorProviderNo, deleted, refused, never, nextDate, lastUpdateDate, preventionDateFormat, false);
@@ -82,9 +82,8 @@ public class PreventionListItemDTO implements Serializable {
      * @param providerNo String the administering provider number
      * @param creatorProviderNo String the record creator provider number
      * @param deleted char deletion flag ('0'=active, '1'=deleted)
-     * @param refused Character refusal/status flag ('0'=active, '1'=refused, '2'=ineligible, '3'=completedExternally),
-     *                or null when the column holds nothing
-     * @param never Character never-administer flag ('0'=active, '1'=never), or null when the column holds nothing
+     * @param refused char refusal/status flag ('0'=active, '1'=refused, '2'=ineligible, '3'=completedExternally)
+     * @param never char never-administer flag ('0'=active, '1'=never)
      * @param nextDate Date the next scheduled date
      * @param lastUpdateDate Date the last update timestamp
      * @param preventionDateFormat String the latest native partial_date tag, or null for a full date
@@ -92,7 +91,7 @@ public class PreventionListItemDTO implements Serializable {
      */
     public PreventionListItemDTO(Integer id, Integer demographicNo, String preventionType,
                                  Date preventionDate, Date creationDate, String providerNo,
-                                 String creatorProviderNo, char deleted, Character refused, Character never,
+                                 String creatorProviderNo, char deleted, char refused, char never,
                                  Date nextDate, Date lastUpdateDate, String preventionDateFormat, boolean cdsImported) {
         this.id = id;
         this.demographicNo = demographicNo;
@@ -104,15 +103,10 @@ public class PreventionListItemDTO implements Serializable {
         this.providerNo = providerNo;
         this.creatorProviderNo = creatorProviderNo;
         this.deleted = deleted;
-        this.refused = stored(refused);
-        this.never = stored(never);
+        this.refused = refused;
+        this.never = never;
         this.nextDate = nextDate;
         this.lastUpdateDate = lastUpdateDate;
-    }
-
-    /** Nothing stored is the character 0, as an empty column is. It is never the digit '0', which says that it was given. */
-    private static char stored(Character flag) {
-        return flag == null ? '\0' : flag;
     }
 
     /**

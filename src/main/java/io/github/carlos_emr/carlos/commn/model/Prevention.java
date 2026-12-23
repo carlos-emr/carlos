@@ -100,9 +100,8 @@ public class Prevention extends AbstractModel<Integer> implements Serializable, 
     private String preventionType = null;
 
     private char deleted = '0';
-    /** Both columns can hold NULL, which a primitive type cannot load. */
-    private Character refused = '0';
-    private Character never = '0';
+    private char refused = '0';
+    private char never = '0';
 
     @Column(name = "next_date")
     @Temporal(TemporalType.DATE)
@@ -171,19 +170,15 @@ public class Prevention extends AbstractModel<Integer> implements Serializable, 
     }
 
     public boolean isRefused() {
-        return holds(refused, '1');
+        return refused == '1';
     }
 
     public boolean isIneligible() {
-        return holds(refused, '2');
+        return refused == '2';
     }
 
     public boolean isCompletedExternally() {
-        return holds(refused, '3');
-    }
-
-    private static boolean holds(Character stored, char code) {
-        return stored != null && stored == code;
+        return refused == '3';
     }
 
     public void setRefused(boolean refused) {
@@ -207,7 +202,7 @@ public class Prevention extends AbstractModel<Integer> implements Serializable, 
     }
 
     public boolean isNever() {
-        return holds(never, '1');
+        return never == '1';
     }
 
     public void setNever(boolean never) {
@@ -272,34 +267,10 @@ public class Prevention extends AbstractModel<Integer> implements Serializable, 
      * @since 2026-03-14
      */
     public int getRefusedRawValue() {
-        if (refused != null && refused >= '0' && refused <= '3') {
+        if (refused >= '0' && refused <= '3') {
             return refused - '0';
         }
         return -1;
-    }
-
-    /**
-     * Returns the {@code refused} field as it is stored, so that a screen can name a value that
-     * {@link #getRefusedRawValue()} does not know.
-     *
-     * @return String the stored character, or an empty text when nothing is stored
-     */
-    public String getRefusedStoredValue() {
-        return text(refused);
-    }
-
-    /**
-     * Returns the {@code never} field as it is stored: {@code 1} when no reminder is wanted, otherwise {@code 0}.
-     *
-     * @return String the stored character, which can also be another one, or an empty text when nothing is stored
-     */
-    public String getNeverStoredValue() {
-        return text(never);
-    }
-
-    /** An empty column is loaded as the character 0. */
-    private static String text(Character stored) {
-        return stored == null || stored == '\0' ? "" : stored.toString();
     }
 
     public List<PreventionExt> getPreventionExts() {

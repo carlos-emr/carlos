@@ -34,18 +34,18 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
-import io.github.carlos_emr.carlos.commn.dao.PreventionDao;
 import io.github.carlos_emr.carlos.commn.dao.WorkFlowDao;
 import io.github.carlos_emr.carlos.commn.model.PartialDate;
 import io.github.carlos_emr.carlos.commn.model.Prevention;
-import io.github.carlos_emr.carlos.commn.model.PreventionExt;
 import io.github.carlos_emr.carlos.commn.model.WorkFlow;
+import io.github.carlos_emr.carlos.form.engine.operation.StoredPreventionDao.Stored;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.PreventionManager;
@@ -64,7 +64,6 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
-import org.springframework.test.util.ReflectionTestUtils;
 
 @Tag("unit")
 @DisplayName("Prevention operations")
@@ -75,7 +74,7 @@ class PreventionOperationsTest {
     private static final Map<String, String> HISTORY = Map.of("name", "FAKE-smoking", "desc", "FAKE use of tobacco", "headingName", "Screenings", "layout", "history");
 
     private final OperationFixture fixture = new OperationFixture();
-    private final PreventionDao stored = mock(PreventionDao.class);
+    private final StoredPreventionDao stored = mock(StoredPreventionDao.class);
     private final PreventionManager manager = mock(PreventionManager.class);
     private final PreventionCatalogue catalogue = mock(PreventionCatalogue.class);
     private final ProviderDao providers = mock(ProviderDao.class);
@@ -108,25 +107,19 @@ class PreventionOperationsTest {
         audit.close();
     }
 
-    private static Prevention prevention(int id, String type, LocalDate date, String provider, String... extensions) {
-        var prevention = new Prevention();
-        ReflectionTestUtils.setField(prevention, "id", id);
-        prevention.setDemographicId(OperationFixture.PATIENT);
-        prevention.setPreventionType(type);
-        prevention.setPreventionDate(Row.stored(date));
-        prevention.setProviderNo(provider);
-        for (int i = 0; i < extensions.length; i += 2) {
-            var extension = new PreventionExt();
-            extension.setKeyval(extensions[i]);
-            extension.setVal(extensions[i + 1]);
-            prevention.getPreventionExts().add(extension);
-        }
-        return prevention;
+    private static Stored prevention(int id, String type, LocalDate date, String provider, String... extensions) {
+        var details = new HashMap<String, String>();
+        for (int i = 0; i < extensions.length; i += 2) details.put(extensions[i], extensions[i + 1]);
+        return new Stored(id, type, null, Row.stored(date), null, provider, "0", "0", details);
     }
 
-    private void chart(Prevention... all) {
-        when(stored.findNotDeletedByDemographicId(OperationFixture.PATIENT)).thenReturn(List.of(all));
-        for (var one : all) when(stored.find(one.getId())).thenReturn(one);
+    private static Stored coded(Stored one, String refused, String never) {
+        return new Stored(one.id(), one.type(), one.snomedCode(), one.date(), one.nextDate(), one.provider(), refused, never, one.extensions());
+    }
+
+    private void chart(Stored... all) {
+        when(stored.ofPatient(OperationFixture.PATIENT)).thenReturn(List.of(all));
+        for (var one : all) when(stored.retire(OperationFixture.PATIENT, one.id())).thenReturn(true);
     }
 
     private List<Object> read(String output, Map<String, Object> input) throws Exception {
@@ -137,9 +130,7 @@ class PreventionOperationsTest {
 
     @Test
     void shouldDescribePrevention_withItsDetails() throws Exception {
-        var flu = prevention(5, "Flu", LocalDate.of(2025, 10, 1), "202", "lot", "FAKE-L1", "comments", " ");
-        flu.setNextDate(Row.stored(LocalDate.of(2026, 10, 1)));
-        chart(flu);
+        chart(new Stored(5, "Flu", null, Row.stored(LocalDate.of(2025, 10, 1)), Row.stored(LocalDate.of(2026, 10, 1)), "202", "0", "0", Map.of("lot", "FAKE-L1")));
 
         assertThat(list.execute(fixture.reading(), Map.of()).rows()).containsExactly(Map.ofEntries(Map.entry("id", "5"), Map.entry("type", "Inf"),
                 Map.entry("name", "FAKE influenza vaccine"), Map.entry("category", "immunization"), Map.entry("date", LocalDate.of(2025, 10, 1)),
@@ -164,7 +155,7 @@ class PreventionOperationsTest {
     void shouldSayThatTheMatchIsUncertain_onceForEachName() throws Exception {
         when(catalogue.find("FAKE-DTaP")).thenReturn(Map.of("name", "FAKE-DTaP", "desc", PreventionDisplayConfig.CATALOGUE_WARNING, "layout", "injection",
                 "resultDesc", "", "showIfMinRecordNum", "1", "catalogueUncertain", "true"));
-        var others = new Prevention[] {prevention(2, "Inf", LocalDate.of(2024, 10, 1), "202"), prevention(4, "FAKE not in the list", LocalDate.of(2025, 11, 1), "202")};
+        var others = new Stored[] {prevention(2, "Inf", LocalDate.of(2024, 10, 1), "202"), prevention(4, "FAKE not in the list", LocalDate.of(2025, 11, 1), "202")};
         chart(others);
         assertThat(told(list.execute(fixture.reading(), Map.of()))).isNull();
         chart(prevention(1, "FAKE-DTaP", LocalDate.of(2023, 10, 1), "202"), others[0], prevention(3, "FAKE-DTaP", LocalDate.of(2025, 10, 1), "202"), others[1]);
@@ -176,9 +167,8 @@ class PreventionOperationsTest {
 
     @Test
     void shouldFilterAndOrder_byInput() throws Exception {
-        var refused = prevention(3, "Inf", LocalDate.of(2024, 1, 1), "202");
-        refused.setRefused(true);
-        chart(prevention(1, "Flu", LocalDate.of(2025, 1, 1), "202"), prevention(2, "PAP", LocalDate.of(2023, 1, 1), "202"), refused,
+        chart(prevention(1, "Flu", LocalDate.of(2025, 1, 1), "202"), prevention(2, "PAP", LocalDate.of(2023, 1, 1), "202"),
+                coded(prevention(3, "Inf", LocalDate.of(2024, 1, 1), "202"), "1", "0"),
                 prevention(4, "FAKE-unknown", null, "-1", "providerName", "FAKE Nurse"));
 
         assertThat(read("id", Map.of())).containsExactly("2", "3", "1", "4");
@@ -191,17 +181,11 @@ class PreventionOperationsTest {
         assertThat(read("provider", Map.of("types", List.of("FAKE-unknown")))).containsExactly("FAKE Nurse");
     }
 
-    private static void store(Prevention one, String field, char code) {
-        ReflectionTestUtils.setField(one, field, code);
-    }
-
     @ParameterizedTest
     @CsvSource(nullValues = "none", value = {"0, given, none", "1, refused, none", "2, ineligible, none", "3, external, none", "4, unknown, 4", "y, unknown, y",
-            "'', unknown, none", "' ', unknown, none"})
+            "'', unknown, none", "' ', unknown, none", "none, unknown, none"})
     void shouldNameState_neverTheUsualOneForAnUnknown(String code, String state, String text) throws Exception {
-        var one = prevention(1, "Inf", LocalDate.of(2025, 1, 1), "202");
-        store(one, "refused", code.isEmpty() ? '\0' : code.charAt(0));
-        chart(one);
+        chart(coded(prevention(1, "Inf", LocalDate.of(2025, 1, 1), "202"), code, "0"));
 
         assertThat(read("status", Map.of())).containsExactly(state);
         assertThat(read("statusText", Map.of())).containsExactly(text);
@@ -211,22 +195,18 @@ class PreventionOperationsTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"0, yes", "1, no", "2, previous", "3, unknown"})
-    void shouldNameAnswer_ofAHistory(char code, String answer) throws Exception {
-        var smoking = prevention(1, "FAKE-smoking", LocalDate.of(2025, 1, 1), "202");
-        store(smoking, "refused", code);
-        chart(smoking);
+    @CsvSource(nullValues = "none", value = {"0, yes", "1, no", "2, previous", "3, unknown", "none, unknown"})
+    void shouldNameAnswer_ofAHistory(String code, String answer) throws Exception {
+        chart(coded(prevention(1, "FAKE-smoking", LocalDate.of(2025, 1, 1), "202"), code, "0"));
         assertThat(read("status", Map.of())).containsExactly(answer);
         assertThat(read("id", Map.of("status", answer))).containsExactly("1");
         assertThat(read("id", Map.of("status", "given"))).isEmpty();
     }
 
     @ParameterizedTest
-    @CsvSource(nullValues = "none", value = {"0, false", "1, true", "N, none"})
-    void shouldLeaveOutReminder_whenNobodyKnowsTheCode(char code, Boolean never) throws Exception {
-        var one = prevention(1, "Inf", LocalDate.of(2025, 1, 1), "202");
-        store(one, "never", code);
-        chart(one);
+    @CsvSource(nullValues = "none", value = {"0, false", "1, true", "N, none", "'', none", "none, none"})
+    void shouldLeaveOutReminder_whenNobodyKnowsTheCode(String code, Boolean never) throws Exception {
+        chart(coded(prevention(1, "Inf", LocalDate.of(2025, 1, 1), "202"), "0", code));
         assertThat(read("never", Map.of())).containsExactly(never);
     }
 
@@ -277,7 +257,7 @@ class PreventionOperationsTest {
         assertThat(added.getProviderNo()).isEqualTo(OperationFixture.USER);
         assertThat(added.getCreatorProviderNo()).isEqualTo(OperationFixture.USER);
         assertThat(Row.day(added.getPreventionDate())).isEqualTo(LocalDate.of(2026, 3, 1));
-        assertThat(PreventionListOperation.status(added, VACCINE)).isEqualTo("given");
+        assertThat(added.getRefusedRawValue()).as("given").isZero();
         verify(manager).addPreventionWithExts(added, new HashMap<>(Map.of("lot", "FAKE-L2")));
         audit.verify(() -> LogAction.addLogStrict(eq("101"), eq(LogConst.ADD), eq(LogConst.CON_PREVENTION), eq("77"), any(), eq("4711"), isNull()));
         verify(warnings).removePrevention("4711");
@@ -374,24 +354,23 @@ class PreventionOperationsTest {
 
     @Test
     void shouldRetireOwnTypeOnly_inThisChart() throws Exception {
-        var mine = prevention(1, "RH", LocalDate.of(2025, 1, 1), "202", "workflowId", "9");
-        var foreign = prevention(2, "RH", LocalDate.of(2025, 1, 1), "202");
-        foreign.setDemographicId(1);
-        chart(mine, foreign, prevention(3, "Inf", LocalDate.of(2025, 1, 1), "202"));
+        chart(prevention(1, "RH", LocalDate.of(2025, 1, 1), "202", "workflowId", "9"), prevention(3, "Inf", LocalDate.of(2025, 1, 1), "202"));
 
         for (var id : List.of("2", "3", "4", "x", "0")) {
             assertRefused(() -> fixture.write(retire, Map.of("id", id, "types", List.of("RH"))), "entry.gone");
         }
         assertUnanswered(() -> fixture.write(retire, Map.of("id", " ", "types", List.of("RH"))), "id");
         assertRefused(() -> fixture.write(retire, Map.of("id", "1", "types", List.of("RH"), "withExtension", "workflowId", "extensionValue", "8")), "entry.gone");
-        verify(stored, never()).merge(any());
+        verify(stored, never()).retire(anyInt(), anyInt());
 
         assertThat(fixture.write(retire, Map.of("id", "1", "types", List.of("RH"), "withExtension", "workflowId", "extensionValue", "9")).rows())
                 .containsExactly(Map.of("id", "1"));
-        assertThat(mine.isDeleted()).isTrue();
-        verify(stored).merge(mine);
+        verify(stored).retire(OperationFixture.PATIENT, 1);
         audit.verify(() -> LogAction.addLogStrict(anyString(), eq(LogConst.DELETE), eq(LogConst.CON_PREVENTION), eq("1"), any(), eq("4711"), isNull()));
+        // Somebody else was faster.
+        when(stored.retire(OperationFixture.PATIENT, 1)).thenReturn(false);
         assertRefused(() -> fixture.write(retire, Map.of("id", "1", "types", List.of("RH"))), "entry.gone");
+        audit.verify(() -> LogAction.addLogStrict(any(), any(), any(), any(), any(), any(), any()), times(1));
     }
 
     private void episode(int id, String type, int patient, String state) {
@@ -412,13 +391,13 @@ class PreventionOperationsTest {
         episode(6, "FAKE-other", OperationFixture.PATIENT, "2");
         var ids = List.of("9", "8", "7", "6", "5", "FAKE");
         chart(java.util.stream.IntStream.range(0, ids.size()).mapToObj(index -> prevention(index + 1, type, LocalDate.of(2025, 1, 1), "202", detail, ids.get(index)))
-                .toArray(Prevention[]::new));
+                .toArray(Stored[]::new));
         var input = new HashMap<String, Object>(Map.of("types", List.of(type), "withExtension", detail, "episodeType", kind));
         for (int index = 2; index < ids.size(); index++) {
             input.putAll(Map.of("id", Integer.toString(index + 1), "extensionValue", ids.get(index)));
             assertRefused(() -> fixture.write(retire, input), "ownerMissing");
         }
-        verify(stored, never()).merge(any());
+        verify(stored, never()).retire(anyInt(), anyInt());
 
         // A mistake can still be corrected when the episode is closed. Nobody else changes the episode meanwhile.
         for (var id : List.of("1", "2")) {
@@ -458,7 +437,7 @@ class PreventionOperationsTest {
         assertThatThrownBy(() -> fixture.write(retire, Map.of("id", "1", "types", List.of("RH"), "episodeType", "RH"))).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> fixture.write(append, Map.of("type", "Inf", "date", LocalDate.of(2026, 3, 1), "status", "given", "provider", "101", "episodeType", "RH")))
                 .isInstanceOf(IllegalArgumentException.class);
-        verify(stored, never()).merge(any());
+        verify(stored, never()).retire(anyInt(), anyInt());
         verifyNoInteractions(manager);
     }
 
@@ -473,17 +452,16 @@ class PreventionOperationsTest {
 
     @Test
     void shouldRetireVaccine_byItsFormerName() throws Exception {
-        var flu = prevention(1, "Flu", LocalDate.of(2025, 1, 1), "202");
-        chart(flu);
+        chart(prevention(1, "Flu", LocalDate.of(2025, 1, 1), "202"));
         fixture.write(retire, Map.of("id", "1", "types", List.of("Inf")));
-        assertThat(flu.isDeleted()).isTrue();
+        verify(stored).retire(OperationFixture.PATIENT, 1);
     }
 
     @Test
     void shouldGiveNoPrevention_withoutPrivilege() throws Exception {
         fixture.deny("_prevention", "r");
         assertThat(list.execute(fixture.reading(), Map.of()).state()).isEqualTo(OperationResult.State.DENIED);
-        verify(stored, never()).findNotDeletedByDemographicId(anyInt());
+        verify(stored, never()).ofPatient(anyInt());
     }
 
     @ParameterizedTest
