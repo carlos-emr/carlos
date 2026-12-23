@@ -66,6 +66,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -201,10 +202,25 @@ class RecordOperationsTest {
         }
 
         private void saved(int id, int patient, LocalDateTime time, Answers answers) {
-            var ref = new RecordRef("fakeGrowth", id);
-            entries.add(new HistoryEntry(ref, patient, "fake-growth", "FAKE", time, time.plusDays(1), "102", false, null, null, "/"));
-            when(backend.read(plan, patient, ref)).thenReturn(Optional.of(new StoredRecord(ref, patient, "102", time, time.plusDays(1), null, id < 100 ? "carlos" : "unknown", answers,
+            saved(new RecordRef("fakeGrowth", id), patient, time, time.plusDays(1), answers);
+        }
+
+        private void saved(RecordRef ref, int patient, LocalDateTime created, LocalDateTime edited, Answers answers) {
+            entries.add(new HistoryEntry(ref, patient, "fake-growth", "FAKE", created, edited, "102", false, null, null, "/"));
+            when(backend.read(plan, patient, ref)).thenReturn(Optional.of(new StoredRecord(ref, patient, "102", created, edited, null, ref.id() < 100 ? "carlos" : "unknown", answers,
                     List.of(), "f", false, false, null)));
+        }
+
+        /** The old table keeps the day of creation only, and copies it into every version. */
+        private void row(int id, String created, String edited) {
+            saved(new RecordRef("fakeGrowth", id), OperationFixture.PATIENT, created == null ? null : LocalDate.parse(created).atStartOfDay(),
+                    edited == null ? null : LocalDateTime.parse(edited), values("weight", Integer.toString(id)));
+        }
+
+        private List<String> found(OperationContext context, Object... more) throws Exception {
+            var input = new HashMap<String, Object>(Map.of("form", "fakeGrowth", "fields", List.of("weight"), "limit", BigDecimal.TEN));
+            for (int i = 0; i < more.length; i += 2) input.put((String) more[i], more[i + 1]);
+            return earlier.execute(context, input).rows().stream().map(row -> (String) row.get("id")).toList();
         }
 
         private static Answers values(String... pairs) {
@@ -295,6 +311,63 @@ class RecordOperationsTest {
                     .satisfies(row -> assertThat(row).containsEntry("answer.weight", "9").containsEntry("created", LocalDate.of(2026, 1, 10)).containsKey("edited"));
             assertThat(earlier.execute(context, Map.of("form", "fakeGrowth", "fields", List.of("weight"), "changes", true, "limit", BigDecimal.TEN)).rows())
                     .extracting(row -> row.get("answer.weight")).containsExactly("9", "7");
+        }
+
+        /** 11 and 13 are versions of one record. The other one was begun after it, but 13 was saved last. */
+        @Test
+        void shouldGiveTheRecordThatWasBegunLast_whenThePackageAsksForIt() throws Exception {
+            row(13, "2024-02-01", "2026-05-01T10:00");
+            row(12, "2025-03-01", "2025-03-01T10:00");
+            row(11, "2024-02-01", "2024-02-01T10:00");
+            var none = fixture.reading();
+
+            assertThat(found(none, "limit", BigDecimal.ONE)).containsExactly("fakeGrowth/13");
+            assertThat(found(none, "limit", BigDecimal.ONE, "order", "edited")).containsExactly("fakeGrowth/13");
+            assertThat(found(none, "limit", BigDecimal.ONE, "order", "created")).containsExactly("fakeGrowth/12");
+            assertThat(found(none, "order", "created")).containsExactly("fakeGrowth/12", "fakeGrowth/13", "fakeGrowth/11");
+
+            var open = new OperationContext(fixture.user, "fake-growth", OperationFixture.PATIENT, null, OperationFixture.TODAY, ZoneId.systemDefault(), new RecordRef("fakeGrowth", 12), null);
+            assertThat(found(open)).as("before the open one").containsExactly("fakeGrowth/11");
+            assertThat(found(open, "order", "created")).as("before the open one, in the order that was asked for").containsExactly("fakeGrowth/13", "fakeGrowth/11");
+            assertThat(found(open, "order", "created", "changes", true)).containsExactly("fakeGrowth/12", "fakeGrowth/13", "fakeGrowth/11");
+        }
+
+        /** Only the day of creation counts. Without one, the moment of the last save stands in for it. */
+        @Test
+        void shouldOrderByDayOfCreation_withADefinedOrderOfOneDay() throws Exception {
+            row(1, null, null);
+            row(2, "2025-03-01", "2025-03-09T10:00");
+            row(9, "2025-03-01", "2025-03-02T10:00");
+            row(3, null, "2025-03-01T10:00");
+            row(4, null, "2025-02-28T10:00");
+            // The engine knows the time, and numbers its own records from the beginning.
+            saved(new RecordRef("fake-growth", 1), OperationFixture.PATIENT, LocalDateTime.of(2025, 3, 1, 16, 0), LocalDateTime.of(2025, 3, 1, 16, 0), values("weight", "0"));
+            saved(new RecordRef("fake-growth", 7), OperationFixture.PATIENT, LocalDateTime.of(2025, 3, 1, 8, 0), LocalDateTime.of(2025, 3, 1, 8, 0), values("weight", "0"));
+            // Of a chart that was merged into this one.
+            saved(new RecordRef("fakeGrowth", 5), 31, LocalDateTime.of(2025, 3, 1, 0, 0), LocalDateTime.of(2025, 4, 1, 8, 0), values("weight", "0"));
+            var expected = new String[] {"fakeGrowth/3", "fakeGrowth/9", "fake-growth/7", "fakeGrowth/5", "fakeGrowth/2", "fake-growth/1", "fakeGrowth/4", "fakeGrowth/1"};
+
+            assertThat(found(fixture.reading(), "order", "created")).containsExactly(expected);
+            Collections.reverse(entries);
+            assertThat(found(fixture.reading(), "order", "created")).as("whatever the history gives first").containsExactly(expected);
+        }
+
+        /** The history gives the last save first. */
+        @Test
+        void shouldKeepTheLastSaveFirst_forOneDayAndOneNumber() throws Exception {
+            var day = LocalDateTime.of(2025, 3, 1, 0, 0);
+            saved(new RecordRef("fakeGrowth", 4), OperationFixture.PATIENT, day, day.plusDays(9), values("weight", "0"));
+            saved(new RecordRef("fake-growth", 4), OperationFixture.PATIENT, day.plusHours(16), day.plusHours(16), values("weight", "0"));
+
+            assertThat(found(fixture.reading(), "order", "created")).containsExactly("fakeGrowth/4", "fake-growth/4");
+        }
+
+        @Test
+        void shouldRefuseAnyOtherOrder_beforeTheFormIsUsed() {
+            for (var known : List.of("edited", "created")) earlier.checkFixed(Map.of("form", "fakeGrowth", "fields", List.of("weight"), "order", known));
+            for (var other : List.of("newest", "Created", "")) {
+                assertThatThrownBy(() -> earlier.checkFixed(Map.of("form", "fakeGrowth", "fields", List.of("weight"), "order", other))).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("order");
+            }
         }
 
         /** Newest first. 10 to 69 are one record, 8 and 9 another one that began on another day. */

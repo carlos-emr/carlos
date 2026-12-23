@@ -122,62 +122,109 @@ class LaboratoryAnswersTest {
         return result.rows().stream().collect(Collectors.toMap(row -> (String) row.get("id"), row -> row.containsKey("value") ? "= " + row.get("value") : Objects.toString(said(row.get(reason))), (one, _) -> one, TreeMap::new));
     }
 
+    /** @return what the history tells of each result, by its identifier */
+    private Map<String, String> requireOneAnswer(String name, List<Laboratory> order, String counting) throws Exception {
+        chart(order);
+        var listed = answers(history, READ, "remark");
+        var filed = answers(results, Map.of("codes", List.of(TYPE), "origin", "measurements"), "reason");
+        var sent = answers(results, Map.of("codes", List.of(TYPE), "origin", "reports"), "reason");
+
+        assertThat(sent).as(name + ", the report and the chart").isEqualTo(filed);
+        assertThat(listed.values().stream().filter(one -> one.startsWith("= ")).map(one -> one.substring(2)).distinct().sorted().collect(Collectors.joining(" "))).as(name).isEqualTo(Objects.toString(counting, ""));
+        // Only here a result that is not finished has a row, and a withdrawn one beside a result of the same test and time.
+        filed.forEach((id, answer) -> assertThat(listed.get(id)).as(name + ", result " + id).contains(answer.equals("null") ? "has no readable date for it" : answer));
+        // After a withdrawal, the one that is not finished counts.
+        assertThat(listed.entrySet()).filteredOn(one -> !filed.containsKey(one.getKey()) && !(one.getValue().startsWith("= ") && order.get(Integer.parseInt(one.getKey()) - 1).status().equals("P")))
+                .allSatisfy(one -> assertThat(one.getValue()).as(name).startsWith("This result is not offered, because "));
+        return listed;
+    }
+
     @ParameterizedTest
-    @CsvSource(delimiter = '|', nullValues = "none", value = {
+    @CsvSource(delimiter = '|', value = {
             "1: sent twice, the second time with one that was not obtainable|F 5.2 700 3, F 5.2 701 6, X clotted 701 6|5.2",
             "1: the same for a correction|F 5.0 699 2, C 5.2 700 3, C 5.2 701 6, X clotted 701 6|5.2",
-            "1: another value beside one that was not obtainable|F 5.2 700 3, F 5.3 701 6, X clotted 701 6|5.2 5.3",
-            "two reports with other numbers, none marked as corrected|F 5.1 700 3, F 5.3 701 6|5.1 5.3",
             "the same, and a third one that is marked|F 5.1 700 3, F 5.3 701 6, C 5.4 702 9|5.4",
             "1: both in one report|F 5.2 700 3, X clotted 700 3|5.2",
-            "2: corrected, corrected again and back|C 5.2 700 3, C 6.8 701 6, C 5.2 702 9|none",
-            "2: final, corrected, corrected again and back|F 2.5 700 3, C 5.2 701 6, C 2.5 702 9, C 5.2 703 12|none",
-            "m1: not obtainable twice, with a result between|X clotted 700 3, F 5.2 701 6, X clotted 702 9|none",
-            "m1: wrong twice, each time after a result|F 4.1 700 3, W cancelled 701 6, F 2.9 702 9, W cancelled 703 12|none",
-            "m1: wrong twice with the value beside it|F 4.1 700 3, W 4.1 701 6, F 2.9 702 9, W 2.9 703 12|none",
             "5: not obtainable beside a result, in an unknown order|F 5.2 700 -, X clotted 700 -, F 5.2 701 6|5.2",
             "4: not obtainable in the morning, repeated in the afternoon|X clotted 700 3 08, F 2.6 701 4 14|2.6",
             "4: a result in the morning, not obtainable in the afternoon|F 2.6 700 3 08, X clotted 701 4 14|2.6",
             "6: preliminary arrives after the final one|F 3.4 700 3, P 2.9 701 2|3.4",
             "6: preliminary, then final|P 2.9 700 2, F 3.4 701 3|3.4",
             "6: preliminary after a correction|F 3.4 700 3, C 3.6 701 5, P 2.9 702 4|3.6",
-            "m2: no time in the report, then corrected|F 6.8 700 3 -, C 4.1 702 6 -|none",
-            "m2: no time in the report, then wrong|F 6.8 700 3 -, W 6.8 702 6 -|none",
-            "m2: the same with a time|F 6.8 700 3, W 6.8 702 6|none",
-            "m3: two tests of one report|F 5.1 700 3 08 FAST, C 9.4 700 3 08 RAND|5.1 9.4",
-            "m3: two tests of one report, both final|F 5.1 700 3 08 FAST, F 9.4 700 3 08 RAND|5.1 9.4",
             "m3: two tests of one report with the same value|F 5.1 700 3 08 FAST, F 5.1 700 3 08 RAND|5.1",
-            "two valid ones, and a preliminary one that arrived last|F 5.1 700 3, F 5.3 701 6, P 4.9 702 9|5.1 5.3",
-            "without a status, then wrong|none 4.1 700 3, W 4.1 701 6|none",
             "without a status, then corrected|none 4.1 700 3, C 3.1 701 6|3.1",
             "without a status, then wrong, then preliminary|none 4.1 700 3, W 4.1 701 6, P 4.1 702 9|4.1",
             "the same with another number|none 4.1 700 3, W 4.1 701 6, P 2.5 702 9|2.5",
             "final, then wrong, then preliminary|F 4.1 700 3, W 4.1 701 6, P 2.5 702 9|2.5",
             "final, then corrected|F 4.1 700 3, C 3.1 701 6|3.1",
-            "corrected, in an unknown order|F 4.1 700 3, C 3.1 701 -|none",
             "corrected, then a late copy of the first one|F 4.1 700 3, C 3.1 701 6, F 4.1 702 9|3.1"})
     @DisplayName("should give the same values and the same reasons")
     void shouldGiveOneAnswer_whicheverOperationReads(String name, String written, String counting) throws Exception {
         var rows = Stream.of(written.split(", ")).map(Laboratory::of).toList();
         for (var order : List.of(rows, rows.reversed())) {
-            chart(order);
-            var listed = answers(history, READ, "remark");
-            var filed = answers(results, Map.of("codes", List.of(TYPE), "origin", "measurements"), "reason");
-            var sent = answers(results, Map.of("codes", List.of(TYPE), "origin", "reports"), "reason");
+            requireOneAnswer(name, order, counting);
+            assertThat(answers(latest, READ, "remark").values()).as(name).containsExactly("= " + counting);
+        }
+    }
 
-            assertThat(sent).as(name + ", the report and the chart").isEqualTo(filed);
-            assertThat(listed.values().stream().filter(one -> one.startsWith("= ")).map(one -> one.substring(2)).distinct().sorted().collect(Collectors.joining(" "))).as(name).isEqualTo(Objects.toString(counting, ""));
-            // Only here a result that is not finished has a row, and a withdrawn one beside a result of the same test and time.
-            filed.forEach((id, answer) -> assertThat(listed.get(id)).as(name + ", result " + id).contains(answer.equals("null") ? "has no readable date for it" : answer));
-            // After a withdrawal, the one that is not finished counts.
-            assertThat(listed.entrySet()).filteredOn(one -> !filed.containsKey(one.getKey()) && !(one.getValue().startsWith("= ") && order.get(Integer.parseInt(one.getKey()) - 1).status().equals("P")))
-                    .allSatisfy(one -> assertThat(one.getValue()).as(name).startsWith("This result is not offered, because "));
+    /** The latest reading can give one result only, so of two valid ones it gives none and names both. The last text is for the rows the other way round. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', nullValues = "none", value = {
+            "1: another value beside one that was not obtainable|F 5.2 700 3, F 5.3 701 6, X clotted 701 6|5.2 5.3"
+                    + "|a report has \"5.2 mmol/L\" for the same time, and it is not clear which one counts. Also in the chart, but not offered: a result from 2026-02-03 (the laboratory marked it as \"not obtainable\")"
+                    + "|a report has \"5.3 mmol/L\" for the same time, and it is not clear which one counts. Also in the chart, but not offered: a result from 2026-02-03 (the laboratory marked it as \"not obtainable\")",
+            "two reports with other numbers, none marked as corrected|F 5.1 700 3, F 5.3 701 6|5.1 5.3"
+                    + "|a report has \"5.1 mmol/L\" for the same time, and it is not clear which one counts"
+                    + "|a report has \"5.3 mmol/L\" for the same time, and it is not clear which one counts",
+            "2: corrected, corrected again and back|C 5.2 700 3, C 6.8 701 6, C 5.2 702 9|none"
+                    + "|a report has \"6.8 mmol/L\" for the same time, marked as \"corrected\", and it is not clear which one counts"
+                    + "|a report has \"6.8 mmol/L\" for the same time, marked as \"corrected\", and it is not clear which one counts",
+            "2: final, corrected, corrected again and back|F 2.5 700 3, C 5.2 701 6, C 2.5 702 9, C 5.2 703 12|none"
+                    + "|a report has \"2.5 mmol/L\" for the same time, marked as \"corrected\", and it is not clear which one counts"
+                    + "|a report has \"5.2 mmol/L\" for the same time, marked as \"corrected\", and it is not clear which one counts",
+            "m1: not obtainable twice, with a result between|X clotted 700 3, F 5.2 701 6, X clotted 702 9|none"
+                    + "|the laboratory later marked it as \"not obtainable\""
+                    + "|the laboratory later marked it as \"not obtainable\"",
+            "m1: wrong twice, each time after a result|F 4.1 700 3, W cancelled 701 6, F 2.9 702 9, W cancelled 703 12|none"
+                    + "|the laboratory later marked it as \"wrong\". Also in the chart, but not offered: 4.1 mmol/L from 2026-02-03 (the laboratory later marked it as \"wrong\")"
+                    + "|the laboratory later marked it as \"wrong\". Also in the chart, but not offered: 2.9 mmol/L from 2026-02-03 (the laboratory later marked it as \"wrong\")",
+            "m1: wrong twice with the value beside it|F 4.1 700 3, W 4.1 701 6, F 2.9 702 9, W 2.9 703 12|none"
+                    + "|the laboratory later marked it as \"wrong\". Also in the chart, but not offered: 4.1 mmol/L from 2026-02-03 (the laboratory later marked it as \"wrong\")"
+                    + "|the laboratory later marked it as \"wrong\". Also in the chart, but not offered: 2.9 mmol/L from 2026-02-03 (the laboratory later marked it as \"wrong\")",
+            "m2: no time in the report, then corrected|F 6.8 700 3 -, C 4.1 702 6 -|none"
+                    + "|the report that arrived on 2026-02-10 has no readable date for it. Also in the chart, but not offered: 6.8 mmol/L (the report that arrived on 2026-02-10 has no readable date for it)"
+                    + "|the report that arrived on 2026-02-10 has no readable date for it. Also in the chart, but not offered: 4.1 mmol/L (the report that arrived on 2026-02-10 has no readable date for it)",
+            "m2: no time in the report, then wrong|F 6.8 700 3 -, W 6.8 702 6 -|none"
+                    + "|the report that arrived on 2026-02-10 has no readable date for it. Also in the chart, but not offered: a result (the laboratory marked it as \"wrong\")"
+                    + "|the report that arrived on 2026-02-10 has no readable date for it. Also in the chart, but not offered: a result (the laboratory marked it as \"wrong\")",
+            "m2: the same with a time|F 6.8 700 3, W 6.8 702 6|none"
+                    + "|the laboratory later marked it as \"wrong\""
+                    + "|the laboratory later marked it as \"wrong\"",
+            "m3: two tests of one report|F 5.1 700 3 08 FAST, C 9.4 700 3 08 RAND|5.1 9.4"
+                    + "|a report has \"5.1 mmol/L\" for the same time, and it is not clear which one counts"
+                    + "|a report has \"9.4 mmol/L\" for the same time, marked as \"corrected\", and it is not clear which one counts",
+            "m3: two tests of one report, both final|F 5.1 700 3 08 FAST, F 9.4 700 3 08 RAND|5.1 9.4"
+                    + "|a report has \"5.1 mmol/L\" for the same time, and it is not clear which one counts"
+                    + "|a report has \"9.4 mmol/L\" for the same time, and it is not clear which one counts",
+            "two valid ones, and a preliminary one that arrived last|F 5.1 700 3, F 5.3 701 6, P 4.9 702 9|5.1 5.3"
+                    + "|a report has \"5.1 mmol/L\" for the same time, and it is not clear which one counts"
+                    + "|a report has \"5.3 mmol/L\" for the same time, and it is not clear which one counts",
+            "without a status, then wrong|none 4.1 700 3, W 4.1 701 6|none"
+                    + "|the laboratory later marked it as \"wrong\""
+                    + "|the laboratory later marked it as \"wrong\"",
+            "corrected, in an unknown order|F 4.1 700 3, C 3.1 701 -|none"
+                    + "|a report has \"4.1 mmol/L\" for the same time, and it is not clear which one counts"
+                    + "|a report has \"3.1 mmol/L\" for the same time, marked as \"corrected\", and it is not clear which one counts"})
+    @DisplayName("should give the same reasons where no single value counts")
+    void shouldGiveOneReason_whenNothingCanBeOffered(String name, String written, String counting, String reason, String reversed) throws Exception {
+        var rows = Stream.of(written.split(", ")).map(Laboratory::of).toList();
+        for (var order : List.of(rows, rows.reversed())) {
+            var listed = requireOneAnswer(name, order, counting);
 
-            var newest = answers(latest, READ, "remark").values();
-            // It can give one result only, so of two valid ones it gives none and names both.
-            if (counting != null && counting.contains(" ")) assertThat(newest).as(name).singleElement().satisfies(answer -> assertThat(answer).contains("and it is not clear which one counts."));
-            else assertThat(newest).as(name).singleElement().satisfies(answer -> assertThat(answer.startsWith("= ")).isEqualTo(counting != null))
-                    .satisfies(answer -> assertThat(listed.values()).as("the others of the day can follow").anyMatch(answer::startsWith));
+            assertThat(answers(latest, READ, "remark")).as(name).hasSize(1).allSatisfy((id, answer) -> {
+                assertThat(answer).isEqualTo("This result is not offered, because " + (order == rows ? reason : reversed) + ".");
+                assertThat(answer).as("the same reason in the history").startsWith(listed.get(id).startsWith("= ") ? "This result is not offered, because a report has " : listed.get(id));
+            });
         }
     }
 
