@@ -44,6 +44,11 @@ public class ProviderPreferenceDaoImpl extends AbstractDaoImpl<ProviderPreferenc
 
     @Override
     public ProviderPreference findForUpdate(String providerNo) {
-        return entityManager.find(ProviderPreference.class, providerNo, LockModeType.PESSIMISTIC_WRITE);
+        ProviderPreference preference = entityManager.find(ProviderPreference.class, providerNo, LockModeType.PESSIMISTIC_WRITE);
+        if (preference != null) {
+            // A row this transaction has read before is still the copy from then: the lock alone does not read it again.
+            entityManager.refresh(preference, LockModeType.PESSIMISTIC_WRITE);
+        }
+        return preference;
     }
 }

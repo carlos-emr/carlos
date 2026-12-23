@@ -33,6 +33,7 @@ import org.springframework.orm.jpa.JpaTransactionManager;
 import org.springframework.orm.jpa.SharedEntityManagerCreator;
 import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import io.github.carlos_emr.carlos.commn.dao.ProviderPreferenceDao;
@@ -233,6 +234,29 @@ class ScheduleContextPersisterIntegrationTest {
                 "SELECT startHour FROM ProviderPreference WHERE providerNo = ?1")
                 .setParameter(1, PROVIDER).getSingleResult())).isEqualTo(7);
         assertThat(storedGroup()).isEqualTo("FAKE-GROUP");
+    }
+
+    @Test
+    @DisplayName("should read a locked row again when the transaction has read it before")
+    void shouldReturnCommittedRow_whenAlreadyReadInTransaction() {
+        new ScheduleContextPersister(preferences, transactions).saveGroup(PROVIDER, ".default");
+        var readCommitted = new TransactionTemplate(transactions);
+        // MariaDB refuses a lock on a row changed since a repeatable read's snapshot (error 1020).
+        readCommitted.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+
+        Integer startHour = readCommitted.execute(status -> {
+            assertThat(preferences.find(PROVIDER).getStartHour()).isNotEqualTo(7);
+            try {
+                otherSession.submit(() -> tx(em -> em.createNativeQuery(
+                        "UPDATE ProviderPreference SET startHour = 7 WHERE providerNo = ?1")
+                        .setParameter(1, PROVIDER).executeUpdate())).get(10, TimeUnit.SECONDS);
+            } catch (Exception failure) {
+                throw new AssertionError(failure);
+            }
+            return preferences.findForUpdate(PROVIDER).getStartHour();
+        });
+
+        assertThat(startHour).isEqualTo(7);
     }
 
     private String storedGroup() {
