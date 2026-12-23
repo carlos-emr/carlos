@@ -32,7 +32,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 /**
  * Decides which providers a Schedule Workspace view shows, and which groups and sites its selectors
  * offer (#7452). The columns follow the legacy day page ({@code appointmentprovideradminday.jsp}),
- * except that a zoom comes first there only after a saved provider:
+ * but a zoom always comes first here; that page ignores it when a single provider is saved:
  *
  * <ol>
  *   <li>a zoomed day sheet ({@code view=1&curProvider=}) shows that provider;</li>
