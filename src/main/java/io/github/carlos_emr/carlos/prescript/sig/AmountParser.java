@@ -71,6 +71,9 @@ final class AmountParser {
     record Unit(DoseUnit unit, int scale, int next) {
     }
 
+    /** Words for one filled syringe or pen when a number stands before them. */
+    private static final String[] INJECTIONS = {"injection", "injections", "inj", "shot", "shots", "autoinjector",
+            "autoinjectors"};
     private static final int MAX_ADJECTIVES = 3;
 
     private final SigTokens tokens;
@@ -161,6 +164,9 @@ final class AmountParser {
         while (tokens.in(at, SigVocabulary.UNIT_ADJECTIVES) && adjectives < MAX_ADJECTIVES) {
             at++;
             adjectives++;
+        }
+        if (tokens.is(at, INJECTIONS) && tokens.isNumber(i - 1)) {
+            return new Unit(DoseUnit.VIAL, 1, at + 1);                             // "1 injection monthly"
         }
         DoseUnit.Written written = DoseUnit.of(tokens.at(at).word());
         boolean powder = product.is(ProductForm.Trait.POWDER) && !product.is(ProductForm.Trait.ORAL_SOLID);

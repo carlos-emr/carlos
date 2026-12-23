@@ -54,7 +54,7 @@ final class ScheduleParser {
             "prn", "for", "x", "now",
             "today", "tonight", "then", "and", "at", "on", "orally", "daily", "by", "po", "if",
             "when", "-", "with", "after",
-            "before", "in", "to", "stat", "immediately");
+            "before", "in", "to", "stat", "immediately", "asap", "within");
 
     private static final int HOURS_A_DAY = 24;
     private static final int DAYS_A_WEEK = 7;
@@ -261,7 +261,7 @@ final class ScheduleParser {
             count = Math.max(count, more != null ? more : times ? tokens.at(at + 1).wholeValue() : count);
             at = more != null ? at + 2 : times ? at + 3 : at;
         }
-        Period period = period(at);
+        Period period = count == 1 && tokens.is(at, "within") ? null : period(at);  // "once within 24 h"
         if (period != null) {
             return new PhraseMatch<>(countedRate(count, period.days()), period.next());
         }
@@ -504,7 +504,7 @@ final class ScheduleParser {
         }
         Integer days = tokens.is(n, "m") ? null : SigVocabulary.DAYS_IN.get(tokens.at(n).word());
         if (days != null) {
-            return new PhraseMatch<>(Schedule.rate(1, days), n + 1);
+            return new PhraseMatch<>(Schedule.rate(1, days), days == 1 ? afterOfTheWeek(n + 1) : n + 1);
         }
         DayMoment.Part part = SigVocabulary.DAY_PARTS.get(tokens.at(n).word());
         return part == null ? null : dayTimes.withClockTimes(part, n + 1);
@@ -544,10 +544,18 @@ final class ScheduleParser {
     private PhraseMatch<Schedule> everyCount(int i, AmountParser.Range count) {
         int number = count.min().wholeValue();
         int at = tokens.is(count.next(), "-") ? count.next() + 1 : count.next();
+        boolean hours = tokens.in(at, SigVocabulary.HOUR_WORDS) || tokens.is(at, "hourly", "hrly");
+        int halves = number < 1 && hours ? count.min().times(2).wholeValue() : 0;
+        if (halves > 2) {
+            Schedule every = Schedule.everyHalfHours(halves);                      // "every 1.5-3 hours"
+            boolean range = count.whole() * 2 > halves;
+            return new PhraseMatch<>(asTyped(range ? every.named(every.code().replace("H", "-" + count.whole() + "H"))
+                    : every, i, at), at + 1);
+        }
         if (number < 1) {
             return null;
         }
-        if (tokens.in(at, SigVocabulary.HOUR_WORDS) || tokens.is(at, "hourly", "hrly")) {
+        if (hours) {
             return new PhraseMatch<>(hours(i, number, count, at), at + 1);
         }
         if (tokens.is(at, "weekly")) {
@@ -594,7 +602,8 @@ final class ScheduleParser {
     private PhraseMatch<Schedule> daysOfTheWeek(int i) {
         boolean except = tokens.is(i, "except");
         int at = except ? i + 1 : i;
-        at = tokens.is(at, "on", "every", "each", "for") ? at + 1 : at;
+        at = tokens.is(at, "on", "every", "each", "for", "q") ? at + 1 : at;
+        at = except ? tokens.skip(at, "the") : at;
         Set<DayOfWeek> days = EnumSet.noneOf(DayOfWeek.class);
         int next = at + 1;
         if (tokens.is(at, "weekend", "weekends")) {
@@ -605,7 +614,7 @@ final class ScheduleParser {
         } else if (SigVocabulary.WEEKDAYS.containsKey(tokens.at(at).word())) {
             next = namedDays(at, days);
         } else {
-            return tokens.is(i, "every", "each") ? null : otherDays(at);
+            return tokens.is(i, "every", "each", "q") ? null : otherDays(at);
         }
         if (except) {
             days = EnumSet.complementOf(EnumSet.copyOf(days));
@@ -624,6 +633,8 @@ final class ScheduleParser {
             int at = tokens.skip(next, ",", "/", "&", "and", "+", ".");            // "Mon. Wed. Fri."
             boolean through = !list && tokens.is(at, "-", "to", "through");
             at = through || list && tokens.is(at, "-") ? at + 1 : at;
+            // "on Monday and on Thursday"
+            at = at > next && tokens.is(at, "on", "every", "each", "the") && weekday(at + 1) != null ? at + 1 : at;
             DayOfWeek day = weekday(at);
             if (day == null) {
                 return next;

@@ -238,7 +238,7 @@ directions	quantity	reason	dose	frequency	length	question
 0.02 MG/KG, UNK	none	NO_DOSE				
 0.02 mg	none	NO_FREQUENCY	1			
 0.02 milligram/kilogram	none	NO_FREQUENCY	1			
-0.02-0.005	none	TWO_READINGS	0.02-0.005			(REVERSED_BOUNDS)
+0.02-0.005	none	TWO_READINGS				(REVERSED_BOUNDS)
 0.020 ?G/KG, CONTINUING	none	UNREAD_TEXT: 0.020				
 0.020 ?G/KG/MIN, CONTINUING	none	UNREAD_TEXT: 0.020				
 0.020 ?g/kg, continuing	none	UNREAD_TEXT: 0.020				
@@ -282,8 +282,8 @@ directions	quantity	reason	dose	frequency	length	question
 0.03 milligram, tid	none	NO_LENGTH	1	tid		
 0.03 percent	none	UNREAD_TEXT: 0.03 percent				
 0.03%	none	NO_DOSE				
-0.03/SPRAY	none	NO_FREQUENCY	0.03			
-0.03/spray	none	NO_FREQUENCY	0.03			
+0.03/SPRAY	none	TWO_READINGS				
+0.03/spray	none	TWO_READINGS				
 0.030 ?G/KG, CONTINUING	none	UNREAD_TEXT: 0.030				
 0.030 ?G/KG/MIN, CONTINUING	none	UNREAD_TEXT: 0.030				
 0.030 ?g/kg, continuing	none	UNREAD_TEXT: 0.030				
@@ -334,7 +334,7 @@ directions	quantity	reason	dose	frequency	length	question
 0.048 ?G/KG, CONTINUING	none	UNREAD_TEXT: 0.048				
 0.048 ?g/kg, continuing	none	UNREAD_TEXT: 0.048				
 0.049 ?G/KG, CONTINUING	none	UNREAD_TEXT: 0.049				
-0.05	none	NO_FREQUENCY	0.05			
+0.05	none	TWO_READINGS				
 0.05 %	none	NO_DOSE				
 0.05 %, BID	none	NO_DOSE		BID		
 0.05 %, QD	none	NO_DOSE		OD		
@@ -516,7 +516,7 @@ directions	quantity	reason	dose	frequency	length	question
 0.097 ?G/KG, CONTINUING	none	UNREAD_TEXT: 0.097				
 0.098 ?G/KG, CONTINUING	none	UNREAD_TEXT: 0.098				
 0.099 ?G/KG, CONTINUING	none	UNREAD_TEXT: 0.099				
-0.1	none	NO_FREQUENCY	0.1			
+0.1	none	TWO_READINGS				
 0.1 %	none	NO_DOSE				
 0.1 %, BID	none	NO_DOSE		BID		
 0.1 %, QD	none	NO_DOSE		OD		
@@ -689,7 +689,7 @@ directions	quantity	reason	dose	frequency	length	question
 0.195 milliliter, qd	none	NO_LENGTH	0.195	OD		
 0.1MG	none	NO_FREQUENCY	1			
 0.1mg	none	NO_FREQUENCY	1			
-0.2	none	NO_FREQUENCY	0.2			
+0.2	none	TWO_READINGS				
 0.2 %	none	NO_DOSE				
 0.2 %, QD	none	NO_DOSE		OD		
 0.2 %, UNK	none	NO_DOSE				
@@ -913,7 +913,7 @@ directions	quantity	reason	dose	frequency	length	question
 0.29 milligram, qd	none	NO_LENGTH	1	OD		
 0.29 milliliter, qd	none	NO_LENGTH	0.29	OD		
 0.297 milliliter, qd	none	NO_LENGTH	0.297	OD		
-0.3	none	NO_FREQUENCY	0.3			
+0.3	none	TWO_READINGS				
 0.3 %	none	NO_DOSE				
 0.3 %, UNK	none	NO_DOSE				
 0.3 %-0.1%	none	NO_DOSE				
@@ -1025,7 +1025,7 @@ directions	quantity	reason	dose	frequency	length	question
 0.38 ml, 1x/day:qd	none	NO_LENGTH	0.38	OD		
 0.39 milliliter, qd	none	NO_LENGTH	0.39	OD		
 0.3MG/0.3ML	none	NO_DOSE				
-0.4	none	NO_FREQUENCY	0.4			
+0.4	none	TWO_READINGS				
 0.4 DF, qd	none	UNREAD_TEXT: 0.4 DF		OD		
 0.4 G, 1X/DAY	none	NO_LENGTH	1	OD		
 0.4 G, QD	none	NO_LENGTH	1	OD		
@@ -1461,7 +1461,7 @@ directions	quantity	reason	dose	frequency	length	question
 0.5mg UNKNOWN	none	NO_FREQUENCY	1			
 0.5mg once weekly	none	NO_LENGTH	1	Q1Week		
 0.5mg/5ml	none	NO_DOSE				
-0.6	none	NO_FREQUENCY	0.6			
+0.6	none	TWO_READINGS				
 0.6 %, TID	none	NO_DOSE		TID		
 0.6 DF, qd	none	UNREAD_TEXT: 0.6 DF		OD		
 0.6 G PER M2 BODY SURFACE AREA ON DAYS 0, 14 AND 28	none	NO_DOSE				
@@ -2417,7 +2417,7 @@ directions	quantity	reason	dose	frequency	length	question
 1 IN MORNING	none	NO_LENGTH	1	QAM		
 1 IN THE MORNING	none	NO_LENGTH	1	QAM		
 1 INHALATION	none	NO_FREQUENCY	1			
-1 INJECTION	none	UNREAD_TEXT: 1				
+1 INJECTION	none	NO_FREQUENCY	1			
 1 IU	none	DOSE_IN_UNITS				
 1 IU (INTERNATIONAL UNIT)	none	DOSE_IN_UNITS				
 1 IU (International Unit) Daily;	none	UNREAD_TEXT: International Unit		OD		
@@ -2700,7 +2700,7 @@ directions	quantity	reason	dose	frequency	length	question
 1 ROD/THREE YEARS	none	UNREAD_TEXT: 1 ROD				
 1 Ring	none	NO_FREQUENCY	1			
 1 SACHET	none	NO_FREQUENCY	1			
-1 SHOT	none	UNREAD_TEXT: 1 SHOT				
+1 SHOT	none	NO_FREQUENCY	1			
 1 SINGLE ROD	none	UNREAD_TEXT: 1				
 1 SPRAY	none	NO_FREQUENCY	1			
 1 SPRAY DAILY	none	NO_LENGTH	1	OD		
@@ -3486,7 +3486,7 @@ directions	quantity	reason	dose	frequency	length	question
 1 inhalation	none	NO_FREQUENCY	1			
 1 inhalation daily	none	NO_LENGTH	1	OD		
 1 inhalation twice daily	none	NO_LENGTH	1	BID		
-1 injection	none	UNREAD_TEXT: 1				
+1 injection	none	NO_FREQUENCY	1			
 1 international unit	none	DOSE_IN_UNITS				
 1 international unit, 1 dose per 1 D	none	DOSE_IN_UNITS		OD		
 1 international unit, 1 every 1 Days	none	NO_LENGTH	1	OD		
@@ -4394,7 +4394,7 @@ directions	quantity	reason	dose	frequency	length	question
 1.75 milligram, qd	none	NO_LENGTH	1	OD		
 1.77 milligram, qd	none	NO_LENGTH	1	OD		
 1.7mg	none	NO_FREQUENCY	1			
-1.8	none	NO_FREQUENCY	1.8			
+1.8	none	TWO_READINGS				
 1.8 G, QD	none	STRENGTH_UNKNOWN		OD		
 1.8 G, UNK	none	STRENGTH_UNKNOWN				
 1.8 G/M2/DAY FOR DAYS -4 TO -3	none	NO_DOSE				
@@ -4435,7 +4435,7 @@ directions	quantity	reason	dose	frequency	length	question
 1.8 milliliter, 2x/Day (bid)	none	NO_LENGTH	1.8	BID		
 1.8 milliliter, bid	none	NO_LENGTH	1.8	bid		
 1.8 ml, bid (2/day)	none	NO_LENGTH	1.8	bid		
-1.8,MG,QD	none	NO_LENGTH	1.8	OD		
+1.8,MG,QD	none	TWO_READINGS		OD		
 1.85 milligram, qd	none	NO_LENGTH	1	OD		
 1.855 milligram, qd	none	NO_LENGTH	1	OD		
 1.87 Milligram Daily;	none	NO_LENGTH	1	OD		
@@ -5479,7 +5479,7 @@ directions	quantity	reason	dose	frequency	length	question
 10-100 milligram	none	STRENGTH_UNKNOWN				
 10-100MG	none	STRENGTH_UNKNOWN				
 10-100mg	none	STRENGTH_UNKNOWN				
-10-12.5	none	NO_FREQUENCY	10-12.5			
+10-12.5	none	TWO_READINGS				
 10-12.5 MG	none	STRENGTH_UNKNOWN				
 10-12.5MG	none	STRENGTH_UNKNOWN				
 10-12TH CYCLE	none	UNREAD_TEXT: 10				
@@ -6021,7 +6021,7 @@ directions	quantity	reason	dose	frequency	length	question
 100 mg dose every 1 Day	none	NO_LENGTH	1	OD		
 100 mg every 12 hours	none	NO_LENGTH	1	Q12H		
 100 mg in the morning	none	NO_LENGTH	1	QAM		
-100 mg on day 1, 200 mg on day 2 and from day 3 on the target dose of 400 mg	none	STRENGTH_UNKNOWN		OD	2 D	
+100 mg on day 1, 200 mg on day 2 and from day 3 on the target dose of 400 mg	none	STRENGTH_UNKNOWN			2 D	
 100 mg once a day	none	NO_LENGTH	1	OD		
 100 mg once daily	none	NO_LENGTH	1	OD		
 100 mg per day	none	NO_LENGTH	1	OD		
@@ -6280,7 +6280,7 @@ directions	quantity	reason	dose	frequency	length	question
 100 milligram, qd (once a day)	none	NO_LENGTH	1	OD		
 100 milligram, qd (once daily)	none	NO_LENGTH	1	OD		
 100 milligram, qd (per day)	none	NO_LENGTH	1	OD		
-100 milligram, qd From day 4 of treatment	none	DAYS_OFF	1	OD		
+100 milligram, qd From day 4 of treatment	none	NO_LENGTH	1	OD		
 100 milligram, qd(daily)	none	NO_LENGTH	1	OD		
 100 milligram, qd, in the morning	none	NO_LENGTH	1	OD		
 100 milligram, qhs	none	NO_LENGTH	1	qhs		
@@ -7189,7 +7189,7 @@ directions	quantity	reason	dose	frequency	length	question
 11.25 milligram, q3months	none	NO_LENGTH	1	Q3Month		
 11.6 MILLIGRAM, QW	none	NO_LENGTH	1	Q1Week		
 11.6 mg, QW	none	NO_LENGTH	1	Q1Week		
-11.80	none	NO_FREQUENCY	11.8			
+11.80	none	TWO_READINGS				
 110 MCG	none	NO_FREQUENCY	1			
 110 MG	none	NO_FREQUENCY	1			
 110 MG, 1-0-1-0	none	UNREAD_TEXT: 1	1			
@@ -7487,7 +7487,7 @@ directions	quantity	reason	dose	frequency	length	question
 12.000[iU] Internation Unit(s) QD	none	UNREAD_TEXT: 12.000		OD		
 12.000mg	none	NO_FREQUENCY	1			
 12.0mg UNKNOWN	none	NO_FREQUENCY	1			
-12.5	none	NO_FREQUENCY	12.5			
+12.5	none	TWO_READINGS				
 12.5 ?G, QH, CHANGE Q72H	none	UNREAD_TEXT: 12.5		Q1H		
 12.5 ?G, QH, CHANGED Q72H	none	UNREAD_TEXT: 12.5				
 12.5 MG	none	NO_FREQUENCY	1			
@@ -9161,7 +9161,7 @@ directions	quantity	reason	dose	frequency	length	question
 150 MG, TWICE DAILY	none	NO_LENGTH	1	BID		
 150 MG, TWO TIMES A DAY	none	NO_LENGTH	1	BID		
 150 MG, UNK	none	NO_FREQUENCY	1			
-150 MG, UNK (1 INJ EVERY 14 DAYS)	none	UNREAD_TEXT: 1 INJ	1	Q2Week		
+150 MG, UNK (1 INJ EVERY 14 DAYS)	none	NO_LENGTH	1	Q2Week		
 150 MG, UNK (ONCE)	1		1			
 150 MG, UNK PER APPLICATION	none	NO_FREQUENCY	1			
 150 MG, UNKNOWN	none	NO_FREQUENCY	1			
@@ -10336,7 +10336,7 @@ directions	quantity	reason	dose	frequency	length	question
 18 mg, Q24H	none	NO_LENGTH	1	OD		
 18 mg, QD	none	NO_LENGTH	1	OD		
 18 mg, QW	none	NO_LENGTH	1	Q1Week		
-18 mg, QW (UNK UNK, weekly (at 17.5, weekly)	none	NO_LENGTH	17.5	Q1Week		
+18 mg, QW (UNK UNK, weekly (at 17.5, weekly)	none	TWO_READINGS		Q1Week		
 18 mg, UNK	none	NO_FREQUENCY	1			
 18 mg, daily	none	NO_LENGTH	1	OD		
 18 mg, qd	none	NO_LENGTH	1	OD		
@@ -10873,7 +10873,7 @@ directions	quantity	reason	dose	frequency	length	question
 2 INHALATIONS TWICE A DAY	none	NO_LENGTH	2	BID		
 2 INHALATIONS TWICE DAILY	none	NO_LENGTH	2	BID		
 2 INHALATIONS, ONCE DAILY	none	NO_LENGTH	2	OD		
-2 INJECTIONS	none	UNREAD_TEXT: 2 INJECTIONS				
+2 INJECTIONS	none	NO_FREQUENCY	2			
 2 IU	none	DOSE_IN_UNITS				
 2 IU (INTERNATIONAL UNIT)	none	DOSE_IN_UNITS				
 2 IU, QD	none	DOSE_IN_UNITS		OD		
@@ -11078,7 +11078,7 @@ directions	quantity	reason	dose	frequency	length	question
 2 Puffs Daily	none	NO_LENGTH	2	OD		
 2 SACHET	none	NO_FREQUENCY	2			
 2 SEPARATED DOSES	none	UNREAD_TEXT: 2 SEPARATED				
-2 SHOTS	none	UNREAD_TEXT: 2 SHOTS				
+2 SHOTS	none	NO_FREQUENCY	2			
 2 SPRAY	none	NO_FREQUENCY	2			
 2 SPRAY, QD	none	NO_LENGTH	2	OD		
 2 SPRAYS	none	NO_FREQUENCY	2			
@@ -11351,7 +11351,7 @@ directions	quantity	reason	dose	frequency	length	question
 2 inhalations	none	NO_FREQUENCY	2			
 2 inhalations daily	none	NO_LENGTH	2	OD		
 2 inhalations twice daily	none	NO_LENGTH	2	BID		
-2 injections	none	UNREAD_TEXT: 2 injections				
+2 injections	none	NO_FREQUENCY	2			
 2 international unit	none	DOSE_IN_UNITS				
 2 liter	none	NO_DOSE				
 2 mL	none	NO_FREQUENCY	2			
@@ -12876,7 +12876,7 @@ directions	quantity	reason	dose	frequency	length	question
 20-10 mg	none	TWO_READINGS				
 20-100	none	IMPLAUSIBLE				
 20-10MG	none	TWO_READINGS				
-20-12.5	none	TWO_READINGS	20-12.5			(REVERSED_BOUNDS)
+20-12.5	none	TWO_READINGS				(REVERSED_BOUNDS)
 20-12.5 MG	none	TWO_READINGS				
 20-12.5 MG , QD	none	TWO_READINGS		OD		
 20-12.5 MG, QD	none	TWO_READINGS		OD		
@@ -13353,7 +13353,7 @@ directions	quantity	reason	dose	frequency	length	question
 200 mg/day, unknown freq.	none	NO_LENGTH	1	OD		
 200 mg/kg	none	NO_DOSE				
 200 mg/m2	none	NO_DOSE				
-200 mg/m2 from day 5 to day 2	none	NO_DOSE			1 D	
+200 mg/m2 from day 5 to day 2	none	NO_DOSE				
 200 mg/m2, Q3W	none	NO_DOSE		every 21 days		
 200 mg/m2, QD	none	NO_DOSE		OD		
 200 mg/m2, every 3 weeks	none	NO_DOSE		every 21 days		
@@ -15620,7 +15620,7 @@ directions	quantity	reason	dose	frequency	length	question
 3 GTT, UNK	none	NO_FREQUENCY	3			
 3 Gram	none	STRENGTH_UNKNOWN				
 3 Gram Daily;	none	STRENGTH_UNKNOWN		OD		
-3 INJECTIONS	none	UNREAD_TEXT: 3 INJECTIONS				
+3 INJECTIONS	none	NO_FREQUENCY	3			
 3 L	none	NO_DOSE				
 3 L, UNK	none	NO_DOSE				
 3 L/MIN	none	NO_DOSE				
@@ -18125,7 +18125,7 @@ directions	quantity	reason	dose	frequency	length	question
 37 NG/KG, PER MIN	none	UNREAD_TEXT: 37 NG				
 37 UNITS, SINGLE	none	DOSE_IN_UNITS				
 37 milligram	none	NO_FREQUENCY	1			
-37.5	none	IMPLAUSIBLE				
+37.5	none	TWO_READINGS				
 37.5 MG	none	NO_FREQUENCY	1			
 37.5 MG, 1X/DAY	none	NO_LENGTH	1	OD		
 37.5 MG, 1X/DAY:QD	none	NO_LENGTH	1	OD		
@@ -18441,7 +18441,7 @@ directions	quantity	reason	dose	frequency	length	question
 4 Gram	none	STRENGTH_UNKNOWN				
 4 Gram Daily;	none	STRENGTH_UNKNOWN		OD		
 4 INFUSIONS	none	UNREAD_TEXT: 4 INFUSIONS				
-4 INJECTIONS	none	UNREAD_TEXT: 4 INJECTIONS				
+4 INJECTIONS	none	NO_FREQUENCY	4			
 4 IU	none	DOSE_IN_UNITS				
 4 IU (INTERNATIONAL UNIT)	none	DOSE_IN_UNITS				
 4 IU, BID	none	DOSE_IN_UNITS		BID		
@@ -20810,7 +20810,7 @@ directions	quantity	reason	dose	frequency	length	question
 48 milligram, qd	none	NO_LENGTH	1	OD		
 48 milligram, weekly	none	NO_LENGTH	1	Q1Week		
 48 ug, qid	none	NO_LENGTH	1	qid		
-48.75-195	none	IMPLAUSIBLE				
+48.75-195	none	TWO_READINGS				
 48.75-195MG	none	STRENGTH_UNKNOWN				
 48.75/195 MG, ONE CAPSULE, FOUR TIMES A DAY	none	NO_LENGTH	1	QID		
 48.75/195 MG, ONE CAPSULE, THREE TIMES A DAY	none	NO_LENGTH	1	TID		
@@ -21631,9 +21631,9 @@ directions	quantity	reason	dose	frequency	length	question
 5 microgram, qd	none	NO_LENGTH	1	OD		
 5 microgram, qwk	none	NO_LENGTH	1	Q1Week		
 5 microgram/kilogram	none	NO_FREQUENCY	1			
-5 microgram/kilogram (From day 12 after transplant until engraftment)	1		1	OD	1 D	
-5 microgram/kilogram (From day 5 after transplant until engraftment)	1		1	OD	1 D	
-5 microgram/kilogram, From day 12 after transplant until engraftment	1		1	OD	1 D	
+5 microgram/kilogram (From day 12 after transplant until engraftment)	none	NO_FREQUENCY	1			
+5 microgram/kilogram (From day 5 after transplant until engraftment)	none	NO_FREQUENCY	1			
+5 microgram/kilogram, From day 12 after transplant until engraftment	none	NO_FREQUENCY	1			
 5 microgram/kilogram, qd	none	NO_LENGTH	1	OD		
 5 microgram/sq. meter, qd	none	NO_FREQUENCY	1			
 5 milligram	none	NO_FREQUENCY	1			
@@ -23977,7 +23977,7 @@ directions	quantity	reason	dose	frequency	length	question
 6.0 milligram	none	NO_FREQUENCY	1			
 6.000mg QD	none	NO_LENGTH	1	OD		
 6.0mg UNKNOWN	none	NO_FREQUENCY	1			
-6.25	none	NO_FREQUENCY	6.25			
+6.25	none	TWO_READINGS				
 6.25 MG	none	NO_FREQUENCY	1			
 6.25 MG, 1X/DAY	none	NO_LENGTH	1	OD		
 6.25 MG, 2X/DAY	none	NO_LENGTH	1	BID		
@@ -24002,7 +24002,7 @@ directions	quantity	reason	dose	frequency	length	question
 6.25 milligram	none	NO_FREQUENCY	1			
 6.25 milligram, bid	none	NO_LENGTH	1	bid		
 6.25 milligram, qd	none	NO_LENGTH	1	OD		
-6.25-10	none	NO_FREQUENCY	6.25-10			
+6.25-10	none	TWO_READINGS				
 6.25mg UNKNOWN	none	NO_FREQUENCY	1			
 6.3 milligram, Weekly	none	NO_LENGTH	1	Q1Week		
 6.4 MG/KG	none	NO_DOSE				
@@ -25146,7 +25146,7 @@ directions	quantity	reason	dose	frequency	length	question
 7.1429 MILLIGRAM	none	NO_FREQUENCY	1			
 7.1429 MILLIGRAM DAILY;	none	NO_LENGTH	1	OD		
 7.4 GBq	none	UNREAD_TEXT: 7.4 GBq				
-7.5	none	NO_FREQUENCY	7.5			
+7.5	none	TWO_READINGS				
 7.5 G	none	STRENGTH_UNKNOWN				
 7.5 G, QD	none	STRENGTH_UNKNOWN		OD		
 7.5 G, UNK	none	STRENGTH_UNKNOWN				
@@ -25281,8 +25281,8 @@ directions	quantity	reason	dose	frequency	length	question
 7.5 ml daily	none	NO_LENGTH	7.5	OD		
 7.5 ml once a day	none	NO_LENGTH	7.5	OD		
 7.5 ml, ONCE	8		7.5			
-7.5, PM	none	NO_LENGTH	7.5	QPM		
-7.5-325	none	IMPLAUSIBLE				
+7.5, PM	none	TWO_READINGS		QPM		
+7.5-325	none	TWO_READINGS				
 7.5-325 M	none	UNREAD_TEXT: 7.5				
 7.5-325 MG	none	STRENGTH_UNKNOWN				
 7.5-325 mg	none	STRENGTH_UNKNOWN				
@@ -25290,7 +25290,7 @@ directions	quantity	reason	dose	frequency	length	question
 7.5-325M	none	UNREAD_TEXT: 7.5				
 7.5-325MG	none	STRENGTH_UNKNOWN				
 7.5-325mg	none	STRENGTH_UNKNOWN				
-7.5-500	none	IMPLAUSIBLE				
+7.5-500	none	TWO_READINGS				
 7.5-500 mg	none	STRENGTH_UNKNOWN				
 7.5/325	none	NO_DOSE				
 7.5/325 MG	none	NO_FREQUENCY	1			
@@ -29254,7 +29254,7 @@ EVERY MORNING.	none	NO_DOSE		QAM
 EVERY NIGHT	none	NO_DOSE		QHS		
 EVERY NIGHT AT BEDTIME	none	NO_DOSE		QHS		
 EVERY OTHER DAY	none	NO_DOSE		every 2 days		
-EVERY OTHER DAY; FOR AT LEAST 6 MONTHS	none	NO_DOSE		every 2 days	6 M	
+EVERY OTHER DAY; FOR AT LEAST 6 MONTHS	none	LENGTH_UNCLEAR		every 2 days	6 M	
 EVERY OTHER MONTH	none	NO_DOSE		every 60 days		
 EVERY OTHER WEEK	none	NO_DOSE		Q2Week		
 EVERY SIX HOURS	none	NO_DOSE		Q6H		
@@ -29524,7 +29524,7 @@ FROM 0.04 TO 0.15 MG/KG, DAILY	none	NO_DOSE		OD
 FROM DAY 1 TO DAY 14	none	NO_DOSE			14 D	
 FROM DAY 1 TO DAY 4	none	NO_DOSE			4 D	
 FROM DAY 1 TO DAY 5	none	NO_DOSE			5 D	
-FROM DAY 6 TO TIME OF APHERESIS	none	NO_DOSE			1 D	
+FROM DAY 6 TO TIME OF APHERESIS	none	NO_DOSE				
 FROM EARLY PREGNANCY	none	NO_DOSE				
 FROM GESTATIONAL WEEK 0-14	none	NO_DOSE				
 FROM GESTATIONAL WEEK 0-5	none	NO_DOSE				
@@ -30343,7 +30343,7 @@ Maintenance - 120mg - SC (Subcutaneous) Every 2 weeks	none	NO_LENGTH	1	Q2Week
 Maintenance - 150 mg - SC (Subcutaneous) Every 4 weeks	none	NO_LENGTH	1	every 28 days		
 Maintenance - 225 mg - SC (Subcutaneous) Every 2 weeks	none	NO_LENGTH	1	Q2Week		
 Maintenance - 240 mg - SC (Subcutaneous) Every 2 weeks	none	NO_LENGTH	1	Q2Week		
-Maintenance - 300 mg - Auto Injector Pen Every 4 weeks	none	UNREAD_TEXT: Auto	1	every 28 days		
+Maintenance - 300 mg - Auto Injector Pen Every 4 weeks	none	UNREAD_TEXT: Auto Injector	1	every 28 days		
 Maintenance - 300 mg - Every 4 weeks	none	NO_LENGTH	1	every 28 days		
 Maintenance - 300 mg - Every 6 weeks	none	NO_LENGTH	1	every 42 days		
 Maintenance - 300 mg - IV (Intravenous) Every 4 weeks	none	NO_LENGTH	1	every 28 days		
@@ -30705,7 +30705,7 @@ ONE IMPLANT EVERY 3 YEARS	none	UNREAD_TEXT: ONE IMPLANT		every 1095 days
 ONE IN THE MORNING	none	NO_LENGTH	1	QAM		
 ONE IN THE MORNING AND ONE AT NIGHT	none	NO_LENGTH	1	BID		
 ONE IN THE MORNING AND ONE IN THE EVENING	none	NO_LENGTH	1	BID		
-ONE INJECTION	none	UNREAD_TEXT: ONE				
+ONE INJECTION	none	NO_FREQUENCY	1			
 ONE PEN	none	NO_FREQUENCY	1			
 ONE PER DAY	none	NO_LENGTH	1	OD		
 ONE PILL	none	NO_FREQUENCY	1			
@@ -31117,7 +31117,7 @@ PREDNISONE ACETATE	none	NO_DOSE
 PREFILLED SYRINGE	none	NO_DOSE				
 PREMEDICATION	none	NO_DOSE				
 PREPHASE	none	NO_DOSE				
-PRESCRIBED DURATION OF TREATMENT -6 CYCLES,TOTAL DURATION OF TREATMENT-8 DAYS, TOTAL NUMBER OF DOSES	none	NO_DOSE				
+PRESCRIBED DURATION OF TREATMENT -6 CYCLES,TOTAL DURATION OF TREATMENT-8 DAYS, TOTAL NUMBER OF DOSES	none	NO_DOSE			8 D	
 PRESENT	none	NO_DOSE				
 PREVENT ALLERGY	none	NO_DOSE				
 PREVENT NAUSEA AND VOMITING	none	NO_DOSE				
@@ -32003,7 +32003,7 @@ THERAPY DURATION: 8 MONTHS	none	NO_DOSE			8 M
 THERAPY DURATION: 8 YEARS	none	NO_DOSE				
 THERAPY DURATION: 9 MONTHS	none	NO_DOSE			9 M	
 THERAPY DURATION: 9 YEARS	none	NO_DOSE				
-THERAPY DURATION:- 5.0 MONTH	none	NO_DOSE				
+THERAPY DURATION:- 5.0 MONTH	none	NO_DOSE			5 M	
 THERAPY RESTARTED	none	NO_DOSE				
 THERAPY START DATE AND END DATE: ASKED BUT UNKNOWN	none	NO_DOSE				
 THEREAFTER 600MG EVERY 6 MONTHS	none	NO_LENGTH	1	every 180 days		
@@ -32073,7 +32073,7 @@ TWO COURSES OF INDUCTION CHEMOTHERAPY	none	UNREAD_TEXT: TWO COURSES
 TWO CYCLES	none	NO_DOSE				
 TWO DOSES	none	UNREAD_TEXT: TWO				
 TWO HIGH UNSPECIFIED DOSES	none	UNREAD_TEXT: TWO HIGH				
-TWO INJECTIONS	none	UNREAD_TEXT: TWO INJECTIONS				
+TWO INJECTIONS	none	NO_FREQUENCY	2			
 TWO NOW THEN ONE DAILY	none	STEP_INCOMPLETE	2		1 D	
 TWO PENS	none	NO_FREQUENCY	2			
 TWO PINK AND ONE BEIGE IN THE MORNING AND ONE BEIGE IN THE EVENING	none	UNREAD_TEXT: TWO		BID		
@@ -32800,7 +32800,7 @@ UNK DF, PRN	none	NO_DOSE
 UNK DF, QD	none	NO_DOSE				
 UNK DF, UNK	none	NO_DOSE				
 UNK DOSAGE FORM: UNSPECIFIED	none	NO_DOSE				
-UNK DOSAGE, 1 INJ EVERY 4-6 WEEKS	none	NO_DOSE				
+UNK DOSAGE, 1 INJ EVERY 4-6 WEEKS	none	NO_LENGTH	1	every 28 days		
 UNK DOSE	none	NO_DOSE				
 UNK Frequency : 1	none	NO_FREQUENCY	1			
 UNK Frequency-other	none	NO_DOSE				
@@ -35123,8 +35123,8 @@ frequency: other	none	UNREAD_TEXT: other
 from 1 day before transplant through transplant	none	NO_DOSE				
 from 10 to 2 days before transplant; and CsA 3 mg/kg/d	none	NO_DOSE				
 from day -1	none	NO_DOSE				
-from day 5 to day 2	none	NO_DOSE			1 D	
-from day 7	none	NO_DOSE			1 D	
+from day 5 to day 2	none	NO_DOSE				
+from day 7	none	NO_DOSE				
 from gestational week 0-14	none	NO_DOSE				
 full dose	none	NO_DOSE				
 gastric	none	NO_DOSE				
@@ -35341,7 +35341,7 @@ one in once	none	UNREAD_TEXT: one
 one in one day	none	NO_DOSE		OD		
 one in the morning	none	NO_LENGTH	1	QAM		
 one inhalation	none	NO_FREQUENCY	1			
-one injection one week before starting therapy with PemetrexedUNK	none	UNREAD_TEXT: one				
+one injection one week before starting therapy with PemetrexedUNK	none	NO_FREQUENCY	1			
 one puff as needed	none	NO_FREQUENCY	1			
 one puff daily	none	NO_LENGTH	1	OD		
 one puff twice daily	none	NO_LENGTH	1	BID		

@@ -270,6 +270,52 @@ class SigParserUnitTest {
         assertThat(SigParser.parse(directions, product).suggestedQuantity()).isEqualTo(quantity);
     }
 
+    /** {@code /day divided BID} says that the amount is for the whole day. Without {@code /day} nobody knows. */
+    @ParameterizedTest(name = "{0}, {1} {2} -> {3}")
+    @CsvSource(delimiter = '|', value = {
+        "300 mg/day divided BID x 10 days                   | TABLET     | 150mg         | 20",
+        "300 mg/day divided BID x 10 days                   | TABLET     | 300mg         | 10",
+        "300 mg/day divided BID x 10 days                   | CAPSULE    | 300mg         | 0",
+        "300 mg/day divided q12h x 10 days                  | SUSPENSION | 125 mg / 5 mL | 120",
+        "300 mg/day in 3 divided doses x 10 days            | TABLET     | 100mg         | 30",
+        "80 mg/kg/day (400 mg/day) divided BID x 10 days    | SUSPENSION | 200 mg / 5 mL | 100",
+        "300 mg divided BID x 10 days                       | TABLET     | 150mg         | 0",
+        "300 mg BID divided x 10 days                       | TABLET     | 100mg         | 0"})
+    void shouldShareOutTheAmountOfADay_amongItsDoses(String directions, String form, String strength, int quantity) {
+        ProductContext product = new ProductContext(form, strength, "", "", false, "");
+
+        assertThat(SigParser.parse(directions, product).suggestedQuantity()).isEqualTo(quantity);
+    }
+
+    /** A vial or a pen holds the whole volume of the strength; one written per millilitre says nothing about it. */
+    @ParameterizedTest(name = "{0}, {1} -> {2}")
+    @CsvSource(delimiter = '|', value = {
+        "1 ampoule (300 mg) BID x 28 days                   | 300 mg / 5 mL  | 56",
+        "1 nebule (5 mg) QID x 7 days                       | 2 mg / 1 mL    | 28",
+        "1 nebule (5 mg) QID x 7 days                       | 2mg            | 28",
+        "1 nebule (5 mg) QID x 7 days                       | 2.5 mg / 2.5 mL | 0",
+        "2 pens (80 mg) SC every 2 weeks x 12 weeks         | 40 mg / 0.4 mL | 12",
+        "2 pens (40 mg each) SC every 2 weeks x 12 weeks    | 40 mg / 0.4 mL | 12",
+        "1 pen (80 mg) SC every 2 weeks x 12 weeks          | 40 mg / 0.4 mL | 0",
+        "40 mg (1 pen) SC every 2 weeks x 12 weeks          | 40 mg / 0.4 mL | 6"})
+    void shouldCountVialsAndPens_unlessTheirContentsDiffer(String directions, String strength, int quantity) {
+        ProductContext product = new ProductContext("SOLUTION", strength, "", "", false, "");
+
+        assertThat(SigParser.parse(directions, product).suggestedQuantity()).isEqualTo(quantity);
+    }
+
+    /** Labels name the salt or the element, so an amount of the element alone is not compared with the strength. */
+    @ParameterizedTest(name = "{0}, {1} -> {2}")
+    @CsvSource(delimiter = '|', value = {
+        "1 tab (65 mg elemental iron) daily x 30 days       | 300mg | 30",
+        "150 mg elemental iron daily x 30 days              | 150mg | 0",
+        "500 mg elemental calcium daily x 30 days           | 500mg | 0"})
+    void shouldNotCompareAnElement_withTheStrength(String directions, String strength, int quantity) {
+        ProductContext product = new ProductContext("TABLET", strength, "", "", false, "");
+
+        assertThat(SigParser.parse(directions, product).suggestedQuantity()).isEqualTo(quantity);
+    }
+
     /** A hand-typed drug has no strength on file; the one in its name counts, and its own numbers are no dose. */
     @ParameterizedTest(name = "{0}, {1} -> {2}")
     @CsvSource(delimiter = '|', value = {
@@ -282,6 +328,73 @@ class SigParserUnitTest {
         ProductContext product = new ProductContext("", "", "", "", false, name);
 
         assertThat(SigParser.parse(directions, product).suggestedQuantity()).isEqualTo(quantity);
+    }
+
+    /** A change that needs a new prescription leaves this one as it is written. */
+    @ParameterizedTest(name = "{0} -> {1}")
+    @CsvSource(delimiter = '|', value = {
+        "Take 1 tab daily x 30 days. Follow up in 2 weeks to titrate         | 30",
+        "Take 1 tab daily x 30 days. Review in 2 weeks to increase dose      | 30",
+        "Take 1 tab daily x 30 days. INR clinic will adjust dose             | 30",
+        "Take 1 tab daily x 30 days. Will increase dose at next visit        | 30",
+        "Take 1 tab daily x 30 days. Dose may be increased if needed         | 0",
+        "Take 1 tab daily x 30 days. Follow up in 2 weeks, may increase dose | 0",
+        "Take 1 tab daily x 30 days. Plan to increase dose in 2 weeks        | 0"})
+    void shouldCountAsWritten_whenThePrescriberChangesTheDoseLater(String directions, int quantity) {
+        assertThat(tablets(directions).suggestedQuantity()).isEqualTo(quantity);
+    }
+
+    /** A change that is allowed or planned leaves the number of doses open. Advice to take less does not. */
+    @ParameterizedTest(name = "{0} -> {1}")
+    @CsvSource(delimiter = '|', value = {
+        "Take 1 tab BID x 30 days, may increase as tolerated          | 0",
+        "Take 1 tab BID x 30 days. May double the dose if needed      | 0",
+        "Take 1 tab BID x 30 days, increase after 1 week              | 0",
+        "Take 1 tab BID x 30 days, may reduce if drowsy               | 60",
+        "Take 1 tab BID x 30 days. Increase fluids                    | 60",
+        "Take 1 tab BID x 30 days. Do not increase the dose           | 60",
+        "Dose increase. Take 1 tab BID x 30 days                      | 60",
+        "Increase to 2 tabs daily x 30 days                           | 60",
+        "Take 1 to 3 tabs daily depending on pain x 10 days           | 30",
+        "Take 1 to 3 tabs daily depending on blood sugar x 10 days    | 0"})
+    void shouldNotCount_whenTheDoseMayGoUp(String directions, int quantity) {
+        assertThat(tablets(directions).suggestedQuantity()).isEqualTo(quantity);
+    }
+
+    /** In French every word after the dose has to be known. In front of it stands the name of the drug. */
+    @ParameterizedTest(name = "{0}, {1} -> {2} {3}")
+    @CsvSource(delimiter = '|', value = {
+        "1 co BID x 7 jours                                     | TABLET  | 14  | ''",
+        "Zyxolan 5 mg 1 co BID x 7 jours                        | TABLET  | 14  | ''",
+        "1 co BID x 7 jours selon avis                          | TABLET  | 14  | ''",
+        "1 co die x 1 an                                        | TABLET  | 365 | ''",
+        "1 co BID x 7 jours, commencer demain                   | TABLET  | 0   | commencer",
+        "1 co BID x 7 jours, augmenter à 2 co                   | TABLET  | 0   | augmenter",
+        "Commencer par 1 co die x 30 jours                      | TABLET  | 0   | Commencer",
+        "1 bouffée BID, rincer la bouche, x 30 jours            | INHALER | 0   | rincer",
+        "1 co BID x 7 jours ou plus                             | TABLET  | 0   | ''",
+        "1 co au 4 heures x 5 jours                             | TABLET  | 0   | au"})
+    void shouldCountAFrenchDirection_onlyWhenEveryWordIsKnown(String directions, String form, int quantity,
+            String unread) {
+        ParsedSig answer = SigParser.parse(directions, ProductContext.ofForm(form));
+
+        assertThat(answer.suggestedQuantity()).isEqualTo(quantity);
+        assertThat(answer.unreadText()).isEqualTo(unread);
+    }
+
+    /** {@code OU} and {@code AU} look like French words, and the side stands behind the eye. */
+    @ParameterizedTest(name = "{0}, {1} -> {2}")
+    @CsvSource(delimiter = '|', value = {
+        "1 goutte OU BID x 7 jours                              | EYE DROPS | 28",
+        "1 goutte BID OU x 7 jours                              | EYE DROPS | 28",
+        "1 goutte ou 2 gouttes BID x 7 jours                    | EYE DROPS | 28",
+        "1 goutte dans l'oeil gauche BID x 7 jours              | EYE DROPS | 14",
+        "1 goutte dans l'oeil gauche ou droit BID x 7 jours     | EYE DROPS | 0",
+        "1 drop in eye left BID x 7 days                        | EYE DROPS | 14",
+        "4 gouttes AU BID x 7 jours                             | EAR DROPS | 112",
+        "4 gouttes au coucher x 7 jours                         | EAR DROPS | 28"})
+    void shouldReadThePlace_inAFrenchDirection(String directions, String form, int quantity) {
+        assertThat(SigParser.parse(directions, ProductContext.ofForm(form)).suggestedQuantity()).isEqualTo(quantity);
     }
 
     private static ParsedSig tablets(String directions) {

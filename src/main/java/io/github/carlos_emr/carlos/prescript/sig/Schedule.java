@@ -142,6 +142,22 @@ record Schedule(String code, Basis basis, int times, int days, int timesADay, Se
     }
 
     /**
+     * One administration every so many half hours, for {@code every 1.5 hours}.
+     *
+     * @param halves int interval in half hours, above one
+     * @return Schedule the schedule
+     */
+    static Schedule everyHalfHours(int halves) {
+        if (halves % 2 == 0) {
+            return everyHours(halves / 2);
+        }
+        int common = commonDivisor(2 * 24, halves);
+        int times = 2 * 24 / common;
+        return new Schedule("Q" + halves / 2 + ".5H", Basis.HOURS, times, halves / common, times, Set.of(), Set.of(),
+                null);
+    }
+
+    /**
      * One administration every so many minutes. Nobody keeps that up for a day, so only a number of doses or hours says
      * how many there are.
      *

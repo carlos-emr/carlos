@@ -86,11 +86,10 @@ final class WrittenNumbers {
      * Joins the tokens of every written number into one.
      *
      * @param tokens SigTokens tokens after abbreviations were read
-     * @param french boolean whether a comma is the decimal sign, as in French directions
      * @return SigTokens the tokens with each number as one token
      */
-    static SigTokens read(SigTokens tokens, boolean french) {
-        return tokens.join((all, i) -> digits(all, i, french))
+    static SigTokens read(SigTokens tokens) {
+        return tokens.join(WrittenNumbers::digits)
                 .join(WrittenNumbers::word)
                 .join(WrittenNumbers::part)
                 .join(WrittenNumbers::saidTwice)
@@ -109,7 +108,7 @@ final class WrittenNumbers {
 
     // ---- digits and the signs between them
 
-    private static SigTokens.Joined digits(SigTokens tokens, int i, boolean french) {
+    private static SigTokens.Joined digits(SigTokens tokens, int i) {
         SigToken first = tokens.at(i);
         if (!isDigits(first)) {
             return null;
@@ -126,11 +125,11 @@ final class WrittenNumbers {
                 case "/" -> slashes(tokens, i);
                 case "-" -> dashedDate(tokens, i);
                 case ":" -> clockTime(tokens, i);
-                case "," -> commas(tokens, i, french);
+                case "," -> commas(tokens, i);
                 default -> null;
             };
         }
-        return spacedThousands(tokens, i, french);
+        return spacedThousands(tokens, i);
     }
 
     private static SigTokens.Joined slashes(SigTokens tokens, int i) {
@@ -177,7 +176,7 @@ final class WrittenNumbers {
         return time ? joined(tokens, i, i + 2, SigToken.Kind.CLOCK_TIME, ExactAmount.of(hour * 60L + minute)) : null;
     }
 
-    private static SigTokens.Joined commas(SigTokens tokens, int i, boolean french) {
+    private static SigTokens.Joined commas(SigTokens tokens, int i) {
         if (!allAttached(tokens, i + 1, i + 2)) {
             return null;
         }
@@ -188,13 +187,14 @@ final class WrittenNumbers {
             thousands &= isGroupOfThree(tokens.at(k));
             digits.append(tokens.at(k).text());
         }
-        if (thousands && !french) {
+        if (thousands && !tokens.isFrench()) {
             return number(tokens, i, last, digits.toString());
         }
         DoseUnit.Written unit = DoseUnit.of(tokens.at(last + 1).word());
         // "2,5 mL" can only be two and a half; "2,5 tabs" may be a slip for "2.5" or for "2-5"
         boolean measured = unit != null && (unit.unit() == DoseUnit.MILLILITRE || unit.unit().isStrength());
-        boolean decimal = (french || measured) && last == i + 2 && !thousands && tokens.at(i).wholeValue() >= 0
+        boolean decimal = (tokens.isFrench() || measured) && last == i + 2 && !thousands
+                && tokens.at(i).wholeValue() >= 0
                 && tokens.at(last).wholeValue() >= 0;
         return decimal ? number(tokens, i, last, tokens.at(i).text() + "." + tokens.at(last).text())
                 : unreadable(tokens, i, last);
@@ -204,10 +204,11 @@ final class WrittenNumbers {
      * {@code 1 000}. A bare {@code 1 500 mg} stays two numbers, because it may be one 500 mg tablet. In French it may
      * as well be 1500 mg, so it has no value there.
      */
-    private static SigTokens.Joined spacedThousands(SigTokens tokens, int i, boolean french) {
+    private static SigTokens.Joined spacedThousands(SigTokens tokens, int i) {
         DoseUnit.Written unit = DoseUnit.of(tokens.at(i + 2).word());
-        if (french && startsThousands(tokens.at(i)) && isGroupOfThree(tokens.at(i + 1)) && !tokens.at(i + 1).attached()
-                && !tokens.at(i + 1).text().startsWith("0") && unit != null && unit.unit().isStrength()) {
+        if (tokens.isFrench() && startsThousands(tokens.at(i)) && isGroupOfThree(tokens.at(i + 1))
+                && !tokens.at(i + 1).attached() && !tokens.at(i + 1).text().startsWith("0") && unit != null
+                && unit.unit().isStrength()) {
             return unreadable(tokens, i, i + 1);
         }
         int last = i;

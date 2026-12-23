@@ -33,9 +33,9 @@ import java.util.Set;
 final class CourseParser {
 
     /** Words that may stand between {@code for} and the length: {@code for the next 7 days}. */
-    private static final String[] BEFORE_LENGTH = {"the", "next", "first", "total", "of", "up", "to",
-            "about", "another", "max",
-            "maximum", "only", "at", "least", "approximately", "a"};
+    private static final String[] BEFORE_LENGTH = {"the", "next", "following", "first", "total", "of", "up", "to",
+            "about", "around", "another", "max", "maximum", "min", "minimum", "only", "at", "least", "approximately",
+            "a"};
 
     /** What may follow a length that is written without {@code x} or {@code for}. */
     private static final Set<String> AFTER_BARE_LENGTH = Set.of(".", ",", ";", ":", "\n", ")", "(", "#",
@@ -72,6 +72,16 @@ final class CourseParser {
 
     // ---- lengths
 
+    /** {@code duration of treatment: 10 days}, {@code treatment length 4 months}: the position of the length itself. */
+    private int nameOfLength(int i) {
+        int at = tokens.skip(i, "total", "treatment", "therapy", "course");
+        if (!tokens.is(at, "duration", "length")) {
+            return i;
+        }
+        int of = tokens.skip(at + 1, "of", "the", "treatment", "therapy", "course");
+        return tokens.skip(of, ":", "=", "is", "-");
+    }
+
     /**
      * Reads a length: {@code x 7 days}, {@code for two weeks}, {@code x 10/7}, or {@code 7 days} on its own.
      *
@@ -80,14 +90,20 @@ final class CourseParser {
      * @return PhraseMatch the length, or {@code null}
      */
     PhraseMatch<Course> course(int i, boolean mayBare) {
-        boolean introduced = tokens.is(i, "x", "for", "over", "during");
+        boolean next = tokens.is(tokens.skip(i, "the"), "next", "following")
+                && tokens.isNumber(tokens.skip(i, "the") + 1);                     // "1 tab daily the next 4 days"
+        boolean introduced = next || tokens.is(i, "x", "for", "over", "during");
+        int named = nameOfLength(i);
+        if (named > i) {
+            return length(named, true);
+        }
         if (!introduced) {
             PhraseMatch<Course> numbered = cycles.numberedDays(i);
             // "BID another 6 days"
             int count = tokens.is(i, "another", "further") && tokens.isNumber(i + 1) ? i + 1 : i;
             return numbered != null ? numbered : mayBare ? length(count, false) : null;
         }
-        int at = tokens.is(i, "for") && tokens.is(i + 1, "x") ? i + 2 : i + 1;
+        int at = next ? i : tokens.is(i, "for") && tokens.is(i + 1, "x") ? i + 2 : i + 1;
         while (tokens.is(at, BEFORE_LENGTH) && !isOneUnit(at)) {
             at++;
         }
@@ -97,6 +113,40 @@ final class CourseParser {
         PhraseMatch<Course> found = cycles.numberedDays(at);
         found = found == null ? shortForm(at) : found;
         return found == null ? length(at, true) : found;
+    }
+
+    /**
+     * Reads the words after a length that leave its end open: {@code or longer}, {@code and more}, {@code minimum},
+     * {@code at least}, and the sign of {@code 30 days+}.
+     *
+     * @param i int position after the length
+     * @return int the position after them, or {@code i} when there are none
+     */
+    int afterOrMore(int i) {
+        if (tokens.is(i, "or", "and") && tokens.is(i + 1, "more", "longer", "greater", "beyond")) {
+            return i + 2;
+        }
+        int at = tokens.skip(i, "at", "a", "as", "the");
+        int next = tokens.is(at, "minimum", "min", "least") || tokens.is(i, "+") && tokens.at(i).attached() ? at + 1 : i;
+        next = tokens.is(i, "+") && next > i ? i + 1 : next;
+        boolean ends = tokens.isEnd(next) || tokens.endsSentence(next) || tokens.is(next, ",", ")", "then");
+        return ends ? next : i;
+    }
+
+    /**
+     * Whether a length is only the least one: {@code for at least 7 days}, {@code x min 30 days}, {@code x 30+ days}.
+     *
+     * @param first int position where the length begins
+     * @param next  int position after it
+     * @return boolean {@code true} when the treatment may go on
+     */
+    boolean isTheLeast(int first, int next) {
+        for (int i = first; i < next; i++) {
+            if (tokens.is(i, "least", "minimum", "min", "+")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** {@code for a week}: here {@code a} is the number. */
@@ -222,7 +272,9 @@ final class CourseParser {
         if (count == null || count.max().isZero()) {
             return null;
         }
-        int unit = tokens.is(count.next(), "-") ? count.next() + 1 : count.next();
+        boolean sign = tokens.is(count.next(), "-")
+                || tokens.is(count.next(), "+") && tokens.at(count.next()).attached();  // "30+ days"
+        int unit = sign ? count.next() + 1 : count.next();
         unit = tokens.is(unit, "more", "consecutive", "full", "additional") ? unit + 1 : unit;
         boolean nights = introduced && tokens.is(unit, "night", "nights");
         Integer days = nights ? Integer.valueOf(1) : SigVocabulary.DAYS_IN.get(tokens.at(unit).word());
@@ -327,7 +379,7 @@ final class CourseParser {
     // ---- counts of doses and cycles
 
     /**
-     * Reads a length written as a number of doses: {@code x 3 doses}, {@code x 1}.
+     * Reads a length written as a number of doses: {@code x 3 doses}, {@code x 3 injections}, {@code x 1}.
      *
      * @param i    int position
      * @param bare boolean whether any number without a unit is a count of doses here, as in {@code every 5 min x 4}
@@ -338,7 +390,7 @@ final class CourseParser {
         if (count < 1 || !tokens.isNumber(i + 1) || shortForm(i + 1) != null) {
             return null;
         }
-        if (tokens.is(i + 2, "dose", "doses", "treatments", "applications")) {
+        if (tokens.is(i + 2, "dose", "doses", "treatments", "applications", "injection", "injections", "shots")) {
             return new PhraseMatch<>(new SigPhrase.DoseCount(count), tokens.is(i + 3, "only") ? i + 4 : i + 3);
         }
         if (count == 1 && tokens.is(i, "x") && tokens.is(i + 2, "time") && isOnceOnly(i + 3)) {

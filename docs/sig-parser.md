@@ -62,6 +62,7 @@ The quantity is the dose, times the number of doses, times the number of eyes, e
 | Take 1 tab TID with meals x 7 days | 21 | the meals are the three times |
 | Take 1 tab TID and at bedtime x 7 days | 28 | the bedtime dose comes on top |
 | Take 1 tab BID (8 am and 8 pm) x 7 days | 14 | the times repeat the BID |
+| Take 1 tab BID with food every day x 7 days | 14 | “every day” belongs to the BID |
 
 #### Ranges
 
@@ -72,6 +73,7 @@ A range counts at its highest use, so that the supply lasts.
 | Take 1-2 tabs q4-6h x 5 days | 60 | 2 tablets, 6 times a day |
 | Take 1 or 2 tabs BID x 7-10 days | 40 | 2 tablets, 10 days |
 | Take 1 tab 2 to 3 times a day x 7 days | 21 | 3 times a day |
+| Take 1 to 3 tabs daily depending on pain x 10 days | 30 | 3 tablets a day |
 
 #### Days without a dose
 
@@ -80,10 +82,26 @@ A range counts at its highest use, so that the supply lasts.
 | Take 1 tab every other day x 14 days | 7 | every second day |
 | Take 1 tab on Mon, Wed and Fri x 4 weeks | 12 | 3 days a week |
 | Take 1 tab daily, 5 days a week, x 4 weeks | 20 | 5 days a week |
+| Take 1 tab q Mon and Thu x 4 weeks | 8 | 2 days a week |
+| Take 1 tab weekly, same day each week, x 4 weeks | 4 | once a week |
+| Take 1 tab daily, same day each week, x 4 weeks | none | every day, or once a week? |
 | Take 1 tab once a week x 12 weeks | 12 | once a week |
 | Take 1 tab daily, 21 days on, 7 days off, x 12 weeks | 63 | 21 of every 28 days |
 | Take 1 tab BID x 14 days every 21 days for 6 cycles | 168 | 28 tablets in each of 6 cycles |
 | Take 1 tab daily x 7 days. Skip on weekends | 5 | 5 of the 7 days |
+
+#### Courses tied to a cycle or an event
+
+A day of the cycle says when to start. The length of the course has to be written too.
+
+| Directions | Quantity | Working |
+| --- | ---: | --- |
+| Take 1 tab daily x 5 days starting on day 3 of the cycle | 5 | one course |
+| Take 1 tab daily on days 3 to 7 of the cycle | 5 | days 3, 4, 5, 6 and 7 |
+| Take 1 tab daily x 5 days starting on day 3 of the cycle, for 3 cycles | 15 | 5 in each of 3 cycles |
+| Take 1 tab daily starting on day 3 of each cycle x 3 months | none | for how many days in each cycle? |
+| Take 1 tab BID for 3 days before surgery | 6 | 2 a day for 3 days |
+| Take 1 tab BID x 5 days before and 2 days after surgery | none | and on the day itself? |
 
 #### Tapers and courses with several steps
 
@@ -145,6 +163,8 @@ CARLOS turns an amount of drug into tablets or millilitres with the strength of 
 | Take 5 mL TID x 10 days | suspension, 250 mg/5 mL | 150 mL | |
 | Take 1 tsp TID x 10 days | syrup | 150 mL | a teaspoon is 5 mL |
 | Take 500 mg (1 tablet) BID x 7 days | tablet | 14 | the tablets are counted |
+| Take 1 tab (65 mg elemental iron) daily x 30 days | tablet, 300 mg | 30 | the same |
+| Take 150 mg elemental iron daily x 30 days | capsule, 150 mg | none | is 150 mg on the label the iron or its salt? |
 | Take 17 g daily x 30 days | powder, 100 % | 510 g | |
 | Apply 2 g BID x 14 days | gel | 56 g | |
 | Take 500 mg BID x 7 days | tablet | 14 | no strength on file: see below |
@@ -161,6 +181,17 @@ Always write the unit. A number without one counts tablets, unless it may as wel
 
 If no strength is on file, or in the name of a drug you typed in, one ordinary amount counts as one tablet. An amount that one tablet cannot hold (2 g), or a range (“100-200 mg”), gives no quantity.
 
+#### A daily amount in divided doses
+
+Write “a day” or “/day” when the amount is for the whole day.
+
+| Directions | Product | Quantity | Working |
+| --- | --- | ---: | --- |
+| Take 300 mg/day divided BID x 10 days | capsule, 150 mg | 20 | 150 mg, twice a day |
+| Take 300 mg/day in 3 divided doses x 10 days | tablet, 100 mg | 30 | 3 tablets a day |
+| Take 6 tabs daily in divided doses BID x 10 days | tablet | 60 | 3 tablets, twice a day |
+| Take 300 mg divided BID x 10 days | capsule, 150 mg | none | 300 mg a day, or each time? |
+
 #### Creams, patches, inhalers and suppositories
 
 A cream has no countable dose unless you write one. Write the size of the tube for the pharmacy, and that is the quantity.
@@ -175,11 +206,23 @@ A cream has no countable dose unless you write one. Write the size of the tube f
 | 2 puffs BID x 30 days | inhaler | 120 | puffs, not inhalers |
 | Insert 1 supp PR qhs x 6 days | suppository | 6 | |
 
+#### Injections, ampoules and pens
+
+Ampoules, vials, syringes, pens and injections are counted as they are written, not as packages or millilitres.
+
+| Directions | Product | Quantity | Working |
+| --- | --- | ---: | --- |
+| Inject 1 syringe SC every 2 weeks x 12 weeks | solution | 6 | |
+| 1 injection IM monthly x 3 months | solution | 3 | |
+| 1 ampoule (300 mg) BID x 28 days | solution, 300 mg/5 mL | 56 | one ampoule holds 300 mg |
+| 1 pen (80 mg) SC every 2 weeks x 12 weeks | solution, 40 mg/0.4 mL | none | one pen holds 40 mg |
+
 #### Single doses
 
 | Directions | Quantity | Working |
 | --- | ---: | --- |
 | Take 1 tab now | 1 | one dose |
+| Take 1 tab once within 72 hours of unprotected intercourse | 1 | one dose |
 | Take 4 tabs 1 hour before the dental appointment | 4 | one dose |
 
 #### An amount you write for the pharmacy
@@ -204,6 +247,8 @@ Reasons, warnings, monitoring and appointments do not change the quantity.
 | Take 1 tab daily x 7 days. Check blood pressure 2-3 times daily | 7 | the 2-3 times are about blood pressure |
 | Take 1 tab daily x 30 days. Hold if HR < 60 | 30 | counted as written |
 | Take 1 tab BID x 30 days. Reduce to 1/2 tab BID if drowsy | 60 | counted as written |
+| Take 1 tab BID x 30 days, may increase as tolerated | none | it may take more tablets |
+| Take 1 tab BID x 30 days. Follow up in 2 weeks to titrate | 60 | another dose needs another prescription |
 | Take 1 tab BID x 7 days, repeat x 2 | 14 | the repeats are refills |
 | Take 1 tab daily 30 minutes before breakfast and other medications x 30 days | 30 | the other drugs are not counted |
 
@@ -218,6 +263,8 @@ A misspelt dosing word is read when only one word can be meant. A misspelt numbe
 
 #### French
 
+CARLOS knows the common French dosing words. It gives a quantity only when it knows every word after the dose, so that a change of dose (“augmenter”) or a condition is never missed. The name of the drug in front of the dose may be anything.
+
 | Directions | Product | Quantity | Working |
 | --- | --- | ---: | --- |
 | Prendre 1 comprimé 2 fois par jour pendant 7 jours | tablet | 14 | |
@@ -225,6 +272,9 @@ A misspelt dosing word is read when only one word can be meant. A misspelt numbe
 | Prendre 2 comprimés le matin et 1 au coucher pendant 10 jours | tablet | 30 | 3 a day |
 | 1 co au besoin, max 4 par jour, x 5 jours | tablet | 20 | the most in 5 days |
 | Instiller 1 goutte dans chaque œil 4 fois par jour pendant 7 jours | eye drops | 56 | both eyes |
+| 1 goutte dans l'œil gauche BID x 7 jours | eye drops | 14 | one eye |
+| 1 co BID x 7 jours, augmenter à 2 co | tablet | none | “augmenter” is not known |
+| 1 bouffée BID x 30 jours, rincer la bouche | inhaler | none | “rincer” is not known |
 
 ### When there is no quantity
 
@@ -270,6 +320,7 @@ Some directions look countable and still have two reasonable meanings, or a tota
 | Take 1 tab BID, increase as tolerated x 30 days | none | nobody knows when or by how much |
 | Take 1 tab BID x 30 days. Reduce to daily when better | none | the length at the lower dose is open |
 | Take 1 tab BID x 7 days or longer | none | the length is open |
+| Take 1 tab daily for at least 30 days | none | the same |
 | Take 1 tab BID x 7 days, 2 tabs daily x 7 days | none | a second week, or the same week said again? |
 | Take 1 tab BID x 7 days, then 2 tabs daily x 7 days | 28 | clear: “then” makes it a second week |
 | Take 1 tab BID or 2 tabs daily x 7 days | none | one or the other |
@@ -464,8 +515,8 @@ One direction on its way through the stages:
 A `SigToken` has a kind, the word in its agreed spelling, the text as typed, and a value if it is a number.
 
 - **Every way of writing a number gives one token:** `1,000`, `0.5`, `½`, `1 1/2`, `one and a half`, `2 (two)`, `2 fois`. A number with digits that make no sense (`1 3/0`) becomes an `UNREADABLE_NUMBER`, and the direction has no quantity.
-- **Abbreviations get one spelling:** `b.i.d.`, `B I D` and `bid` are the same word. What a word means is decided once, here, and not again in later stages.
-- **French words become the English words** that the grammar knows, if the directions as a whole are French.
+- **Abbreviations get one spelling:** `b.i.d.`, `B I D` and `bid` are the same word, and so are `÷` and `divided`. What a word means is decided once, here, and not again in later stages.
+- **French words become the English words** that the grammar knows, if the directions as a whole are French. `SigTokens.isFrench` keeps this in mind for the later stages.
 - **Misspelt dosing words** are mended if exactly one dosing word is a single slip away. Units and periods are mended only behind a number.
 - **The product's own name is taken out**, with its strength, so that “Metformin 500 mg: take 1 tab BID” has one dose.
 - The text as typed is kept, because the message on the card quotes it.
@@ -582,7 +633,7 @@ A question stops the save only for eye directions, for a reversed range and for 
 | Take 25 mg daily x 30 days | tablet, 50 mg/25 mg | none | one tablet by one ingredient, half a tablet by the other |
 | 2 puffs (125/25) BID x 30 days | inhaler, 250 mcg/25 mcg | none | another strength |
 
-**Amounts of drug.** The strength comes from the product's record, or from the name of a drug that was typed in by hand. Without a strength, one fixed amount counts as one unit, as in earlier releases, if one unit can hold it: up to 1.5 g by mouth, up to 4.5 g by injection or rectally, and any amount of a form that is known not to be a tablet or capsule, such as a sachet. A range, two different amounts, and an amount to inhale, inject, insert or use give no quantity. An amount in brackets that is repeated in tablets is one dose; an amount before a bracket that holds the dose is the size of the package.
+**Amounts of drug.** The strength comes from the product's record, or from the name of a drug that was typed in by hand. Without a strength, one fixed amount counts as one unit, as in earlier releases, if one unit can hold it: up to 1.5 g by mouth, up to 4.5 g by injection or rectally, and any amount of a form that is known not to be a tablet or capsule, such as a sachet. A range, two different amounts, and an amount to inhale, inject, insert or use give no quantity. An amount in brackets that is repeated in tablets is one dose; an amount before a bracket that holds the dose is the size of the package. An amount of the element (“150 mg elemental iron”) is not converted, because the strength on file may be that of the salt.
 
 | Directions | Product | Quantity | Working |
 | --- | --- | ---: | --- |
@@ -592,6 +643,10 @@ A question stops the save only for eye directions, for a reversed range and for 
 | Take 50 units (0.5 mL) SC QHS x 10 days | no product | 5 | 0.5 mL × 10 |
 | Take 500 mg (1 tablet BID) x 7 days | tablet | 14 | the tablets are the dose |
 | Apply 30 g (1 pump BID) x 7 days | gel | none | 30 g is the size of the tube |
+
+**Containers.** If the strength has a volume (`300 mg/5 mL`), it is what one vial, ampoule, syringe or pen holds, and an amount written beside the containers has to agree with it. A strength per 1 mL, or without a volume, says nothing about the container, so the count is used as it is.
+
+**Divided doses.** `300 mg/day divided BID` is 150 mg each time, and that is the saved dose. For `300 mg/day in 2 divided doses` the saved dose is the amount of the day, once daily, because no schedule is written.
 
 **Routes.** The saved route is a written code. If there are several, it is the first of `PO`, `SL`, `IM`, `SC`, `PATCH`, `TOP.`, `INH`, `SUPP`, then the eye, and not the first written.
 

@@ -88,7 +88,7 @@ final class CombinedStrengths {
                     strength.ingredients().getFirst().unit().symbol(), null, end, end, true));
             i = group.next();
         }
-        return new SigTokens(tokens.text(), read);
+        return tokens.with(read);
     }
 
     /** The numbers at a position with their units, or {@code null} when they are no group or are read as one anyway. */

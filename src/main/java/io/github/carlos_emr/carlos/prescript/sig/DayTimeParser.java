@@ -167,7 +167,7 @@ final class DayTimeParser {
 
     /** {@code on waking}, {@code when you wake up}. */
     private int waking(int i) {
-        if (!tokens.is(i, "on", "upon", "after", "when")) {
+        if (!tokens.is(i, "on", "upon", "after", "when", "at")) {
             return -1;
         }
         int at = tokens.skip(i + 1, "you", "patient", "first");

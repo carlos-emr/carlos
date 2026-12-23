@@ -53,6 +53,8 @@ final class NoteRules {
     private static final Set<String> OTHER_MEDICINES = Set.of("med", "meds", "medication", "medications", "medicine",
             "medicines", "drugs", "vitamins", "supplements", "prescriptions");
     private static final int LONGEST_LIST_OF_FOOD = 8;
+    /** A menstrual cycle, a month and many cycles of chemotherapy last four weeks. */
+    private static final ExactAmount USUAL_CYCLE = ExactAmount.of(28);
 
     /** Verbs that say how to take a dose and, without an amount, open a remark. */
     private static final Set<String> HANDLING = Set.of("drink", "swallow", "suck", "chew", "dissolve", "place",
@@ -122,15 +124,17 @@ final class NoteRules {
     }
 
     /**
-     * {@code if tolerated increase to 2 tabs}: a change of dose inside a note. {@code See doctor to titrate} comes
-     * later.
+     * {@code if tolerated increase to 2 tabs}, {@code may increase as tolerated}: a change of dose inside a note.
+     * {@code See doctor to titrate} comes later, and after {@code may reduce} what is written is the most that is used.
      */
     static int changeInsideNote(SigPhraseScan scan, int i) {
         SigTokens tokens = scan.tokens;
         boolean ofTheDose = tokens.is(i + 1, "to", "by", "dose") || tokens.is(i + 1, "the")
                 && tokens.is(i + 2, "dose", "dosage") || scan.doses.dose(i + 1) != null;
+        boolean open = !tokens.is(i, "decrease", "reduce") && scan.conditions.isOpenChange(i);
         boolean change = scan.hasStarted() && !scan.conditions.isDenied(i)
-                && (tokens.is(i, "increase", "double") && ofTheDose
+                && !scan.conditions.isLeftToThePrescriber(i)
+                && (tokens.is(i, "increase", "double") && ofTheDose || open
                         || tokens.is(i, "titrate", "uptitrate") && !tokens.is(i + 1, "at") && !tokens.is(i - 1, "to"));
         if (!change) {
             return NOT_MINE;
@@ -333,14 +337,20 @@ final class NoteRules {
         return second ? NOT_MINE : next;
     }
 
-    /** {@code BID starting in the morning}, {@code daily, start tomorrow at 8 am}: when the first dose is taken. */
+    /**
+     * {@code BID starting in the morning}, {@code daily, start tomorrow at 8 am}, {@code x 5 days starting on day 3 of
+     * the cycle}: when the first dose is taken.
+     */
     private static int startingTime(SigPhraseScan scan, int i) {
         SigTokens tokens = scan.tokens;
-        if (!scan.isScheduled() || !tokens.is(i, "starting", "start", "beginning", "begin", "commencing", "commence")) {
+        boolean starts = tokens.is(i, "starting", "start", "beginning", "begin", "commencing", "commence");
+        if (!scan.isScheduled() || !starts && !tokens.is(i, "from")) {
             return NOT_MINE;
         }
+        boolean brief = scan.lastBeforeJoint() instanceof Course course && USUAL_CYCLE.isAbove(course.days());
+        int day = scan.cycles.firstDay(tokens.skip(i + 1, "on", "from"), brief);
         int at = tokens.skip(i + 1, "on", "from", "date", ":", "tomorrow", "today", "tonight");
-        return oneTime(scan, at);
+        return day > 0 ? day : starts ? oneTime(scan, at) : NOT_MINE;
     }
 
     /** The position after a single time of day, or {@link SigPhraseScan#NOT_MINE}. */
@@ -947,7 +957,8 @@ final class NoteRules {
         int next = scan.notes.timing(i);
         // "1 tab 8 hours x 7 days" lacks a word that may be "every"; a patch is worn for so many hours.
         boolean bareHours = next > 0 && scan.mode() == Mode.DOSING && scan.tokens.isNumber(i)
-                && scan.tokens.in(next - 1, SigVocabulary.HOUR_WORDS) && !scan.tokens.is(next, "before", "after")
+                && scan.tokens.in(next - 1, SigVocabulary.HOUR_WORDS)
+                && !scan.tokens.is(next, "before", "after", "ac", "pc")
                 && !scan.product.is(ProductForm.Trait.PATCH);
         if (next < 0 || bareHours) {
             return NOT_MINE;
@@ -1212,7 +1223,9 @@ final class NoteRules {
         }
         boolean packed = scan.tokens.in(often.next(), SigVocabulary.PACKING_WORDS)
                 && scan.supplies.dispensed(often.next()) == null;
-        return packed || scan.notes.isMeasured(i) ? scan.note(often.next() - 1) : NOT_MINE;
+        boolean checked = scan.tokens.is(often.next(), "pregnancy", "urine", "dressing", "dressings", "visit", "visits",
+                "counselling", "counseling", "assessment", "assessments");
+        return packed || checked || scan.notes.isMeasured(i) ? scan.note(often.next() - 1) : NOT_MINE;
     }
 
     /** {@code for pain}, {@code to the scalp}: a preposition opens a remark. */

@@ -94,12 +94,18 @@ final class SigPhraseText {
     }
 
     private static String dose(Dose dose) {
-        String amount = dose.min().sameValue(dose.max()) ? dose.min().toString() : dose.min() + "-" + dose.max();
+        String amount = number(dose.min());
+        amount = dose.min().sameValue(dose.max()) ? amount : amount + "-" + number(dose.max());
         String unit = dose.unit() == DoseUnit.UNSTATED ? "" : " " + name(dose.unit());
         String second = dose.second() == null ? "" : "/" + dose.second();
         String strength = dose.strength() == null ? "" : " of " + dose.strength().amount() + " "
                 + name(dose.strength().unit()) + " (" + name(dose.strength().scope()) + ")";
         return amount + second + unit + strength + (dose.reversed() ? " reversed" : "");
+    }
+
+    /** An amount keeps the fraction it came from: 1500 mg in three doses is {@code 1500/3}, printed as 500. */
+    private static String number(ExactAmount amount) {
+        return amount.wholeValue() < 0 ? amount.toString() : String.valueOf(amount.wholeValue());
     }
 
     private static String schedule(Schedule schedule) {

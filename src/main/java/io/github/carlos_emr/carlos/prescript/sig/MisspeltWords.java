@@ -41,9 +41,10 @@ final class MisspeltWords {
     /** Shorter words have too many neighbours that mean something else. */
     private static final int SHORTEST = 4;
 
-    /** Words that are mended wherever they stand: times, places of a spray and the supply. */
+    /** Words that are mended wherever they stand: times, meals, places of a spray and the supply. */
     private static final Set<String> ANYWHERE = Set.of("daily", "every", "twice", "once", "morning", "evening",
-            "bedtime", "nightly", "weekly", "monthly", "hourly", "nostril", "nostrils", "supply", "dispense");
+            "bedtime", "nightly", "weekly", "monthly", "hourly", "nostril", "nostrils", "supply", "dispense", "before",
+            "after", "needed", "directed", "maximum", "breakfast", "supper", "dinner", "swallow", "regularly");
     /** Short spellings that are usual on prescriptions. */
     private static final Map<String, String> SHORT = Map.of("nite", "night", "nites", "nights", "nitely", "nightly",
             "tonite", "tonight", "bkfst", "breakfast", "bfast", "breakfast", "brkfst", "breakfast",
@@ -55,7 +56,7 @@ final class MisspeltWords {
             "sachets", "days", "weeks", "months", "hours");
     /** Words of their own that differ from one of the others by a letter. */
     private static final Set<String> ORDINARY = Set.of("dairy", "doily", "ever", "emery", "moaning", "mourning",
-            "weakly", "trice", "twine", "supple");
+            "weakly", "trice", "twine", "supple", "alter", "aster", "super", "needled");
 
     private MisspeltWords() {
     }

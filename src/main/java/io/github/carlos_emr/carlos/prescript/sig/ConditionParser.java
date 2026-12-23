@@ -34,6 +34,15 @@ import java.util.Set;
  */
 final class ConditionParser {
 
+    /** Words of a visit, a call or a test after which a new prescription is written. */
+    private static final String[] VISITS = {"visit", "appointment", "appt", "follow", "followup", "follow-up", "fu",
+            "rtc", "rv", "return", "review", "reassess", "re-assess", "reevaluate", "re-evaluate", "recheck", "call",
+            "book", "lab", "labs", "bloodwork", "bw"};
+
+    /** Who writes it. */
+    private static final String[] PRESCRIBERS = {"i", "we", "clinic", "office", "doctor", "dr", "md", "np", "gp",
+            "physician", "prescriber", "specialist", "nurse", "pharmacist"};
+
     /** What a verb such as {@code increase} does where it stands. */
     enum Change {
         /** It is about something else: {@code reduce sun exposure}. */
@@ -185,10 +194,13 @@ final class ConditionParser {
      * @return Change what it does
      */
     Change change(int i, boolean afterThen, boolean started) {
+        if (!afterThen && isLeftToThePrescriber(i)) {
+            return Change.REMARK;
+        }
         int at = tokens.skip(i + 1, "dose", "the", "your", "dosage", "gradually", "slowly", "back", "down", "as",
                 "tolerated");
         boolean ofTheDose = tokens.is(at, "to", "by", "every", "weekly", "daily", "until", "if", "when", "once",
-                "after");
+                "after") || started && isOpenChange(i);
         for (int k = i + 1; k < at; k++) {
             ofTheDose |= tokens.is(k, "dose", "dosage", "as");
         }
@@ -211,11 +223,57 @@ final class ConditionParser {
             advised |= tokens.is(k, "if");
             planned |= tokens.is(k, "when", "once", "after", "unless", "as");
         }
-        if (tokens.is(at, "to") && amount && !advised && !planned && (afterThen || started)) {
-            return Change.STEP;
+        boolean first = !started && tokens.is(i, "increase", "decrease", "reduce", "change");
+        if (tokens.is(at, "to") && amount && !advised && !planned && (afterThen || started || first)) {
+            return Change.STEP;                                                    // "increase to 2 tabs daily x 30 days"
         }
         // "if drowsy" is an exception. "When better" is part of the plan, and nobody knows when that is.
         return advised && tokens.in(i, CHANGES_DOWN) ? Change.REMARK : Change.OPEN;
+    }
+
+    /**
+     * Whether a verb changes the dose without saying to what: {@code may increase as tolerated}, {@code increase
+     * slowly}, {@code may adjust the dose}. {@code Increase fluids} and {@code drowsiness may increase} are about
+     * something else.
+     *
+     * @param i int position of the verb
+     * @return boolean {@code true} when it is the dose that changes
+     */
+    boolean isOpenChange(int i) {
+        boolean allowed = tokens.is(i, "increased", "doubled", "adjusted", "titrated") && tokens.is(i - 1, "be")
+                && tokens.is(i - 2, "may", "can") && tokens.is(i - 3, "dose", "dosage");
+        if (allowed || isOpenAdjustment(i)) {
+            return true;
+        }
+        int subject = tokens.is(i - 1, "may", "can", "should", "will") ? i - 2 : i - 1;
+        boolean ofSomethingElse = tokens.isWord(subject) && !tokens.is(subject, "and", "then", "or", "but", "also",
+                "you", "dose", "dosage", "please", "patient", "pt", "day", "days", "week", "weeks", "month", "months",
+                "gradually", "slowly");
+        int at = tokens.skip(i + 1, "slowly", "gradually", "up", "further", "as", "tolerated", "accordingly");
+        boolean open = tokens.isEnd(at) || tokens.endsSentence(at) || tokens.is(at, ",", ")", "if", "when", "weekly",
+                "daily", "every", "after", "once", "until", "per", "based", "depending", "according")
+                || at > i + 1 && tokens.is(at - 1, "as", "tolerated")
+                || tokens.is(at, "in", "over", "q") && tokens.isNumber(at + 1);
+        return tokens.is(i, "increase", "decrease", "reduce", "double") && !ofSomethingElse && open;
+    }
+
+    /**
+     * Whether somebody else changes the dose, or the next visit does: {@code follow up in 2 weeks to titrate},
+     * {@code INR clinic will adjust dose}, {@code increase dose at next visit}. That takes a new prescription, and
+     * until then the course is as written.
+     *
+     * @param i int position of the verb
+     * @return boolean {@code true} when the patient does not change the dose
+     */
+    boolean isLeftToThePrescriber(int i) {
+        int start = tokens.clauseStart(i);
+        boolean purpose = tokens.is(i - 1, "to") && (tokens.is(start, VISITS)
+                || tokens.is(start, "see") && tokens.is(start + 1, "me", "us", "doctor", "dr", "md"));
+        boolean byThem = tokens.is(i - 1, "to", "will", "may", "can", "should") && tokens.is(i - 2, PRESCRIBERS)
+                || tokens.is(i + 1, "by", "per") && tokens.is(tokens.skip(i + 2, "the", "your", "inr"), PRESCRIBERS);
+        int at = tokens.skip(i + 1, "the", "your", "dose", "dosage");
+        int visit = tokens.is(at, "at", "on") ? tokens.skip(at + 1, "the", "your", "next") : at;
+        return purpose || byThem || visit > at && tokens.is(visit, VISITS);
     }
 
     /** {@code adjust as needed}, {@code adjust up or down}, {@code change dose as needed}, but {@code change patch}. */
