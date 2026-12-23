@@ -365,6 +365,8 @@ function startCalendar(options = {}) {
     keyboard: (used) => { focused.keyboard = used; },
     /** The element an appointment is drawn in. */
     visit: (id) => calendar.drawn.find((entry) => entry.event.id === id).el,
+    /** The elements whose size the page has asked to be told of. */
+    watched: () => sizeWatchers.flatMap((watcher) => Array.from(watcher.watched)),
     /** What a ResizeObserver tells the page once an element it watches has its size. */
     sized: (node) => sizeWatchers.filter((watcher) => watcher.watched.has(node))
       .forEach((watcher) => watcher.callback([{target: node}])),

@@ -20,9 +20,9 @@ import java.util.Map;
  * @param colours         each active site's colour by name (validated CSS colours only)
  * @param shortNames      each active site's short name by name
  * @param providerNos     providers to list in the group selector: those of the selected site, or
- *                        those of the login's sites under access privacy; empty for no filter
- * @param groupNos        groups to list in the group selector, filtered the same way; empty for no
- *                        filter
+ *                        those of the login's sites under access privacy. Under either, an empty list
+ *                        names nobody and nobody is shown; with neither, the list is not used
+ * @param groupNos        groups to list in the group selector, by the same rule
  * @since 2026-12-21
  */
 public record ScheduleSiteScope(boolean multisites, List<String> offered, String selected,

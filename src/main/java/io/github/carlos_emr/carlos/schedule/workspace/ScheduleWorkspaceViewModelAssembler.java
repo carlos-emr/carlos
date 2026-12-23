@@ -120,6 +120,7 @@ public class ScheduleWorkspaceViewModelAssembler {
             {"clinicMessagesFailed", "schedule.workspace.clinicMessagesFailed", "Clinic messages could not be loaded."},
             {"critical", "schedule.workspace.critical", "Critical appointment"},
             {"birthday", "schedule.workspace.birthday", "Patient's birthday"},
+            {"goTo", "schedule.workspace.goTo", "Go to $0"},
             {"bookTime", "schedule.workspace.bookTime", "Book"},
             {"bookingBlocked", "schedule.workspace.bookingBlocked", "The browser blocked the appointment form."},
             {"openBooking", "schedule.workspace.openBooking", "Open the appointment form"},

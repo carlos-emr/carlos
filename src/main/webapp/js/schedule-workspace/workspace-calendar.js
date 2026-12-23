@@ -1390,7 +1390,12 @@
     // Marks each visit whose one line has no room for all of it: "…" at its end offers the rest.
     var lineSizes = new root.ResizeObserver(function (entries) {
       entries.forEach(function (entry) {
-        entry.target.classList.toggle('sw-appt-cut', entry.target.scrollWidth > entry.target.clientWidth);
+        if (host.contains(entry.target)) {
+          entry.target.classList.toggle('sw-appt-cut', entry.target.scrollWidth > entry.target.clientWidth);
+        } else {
+          // A drag drew the visit's content again: this is the line it had before.
+          lineSizes.unobserve(entry.target);
+        }
       });
     });
 
@@ -2690,6 +2695,8 @@
         dayGridMonth: {weekNumbers: true, navLinks: !!config.canDay}
       },
       weekNumberCalculation: monthRow,
+      // Not every language of FullCalendar's has it.
+      navLinkHint: label('goTo', 'Go to $0'),
       navLinkWeekClick: openWeek,
       navLinkDayClick: openDay,
       dayMaxEvents: false,
@@ -2887,6 +2894,10 @@
         if (drawn[arg.event.id] === arg.el) {
           delete drawn[arg.event.id];
         }
+        // Here, because a page in a background tab is refreshed too and measures nothing.
+        Array.prototype.forEach.call(arg.el.querySelectorAll('[data-sw-appointment]'), function (cell) {
+          lineSizes.unobserve(cell);
+        });
       },
       // FullCalendar calls the Stop before the Drop or Resize, which counts its move before any
       // load that the Stop let through can answer (answers are handled later, never inside it).

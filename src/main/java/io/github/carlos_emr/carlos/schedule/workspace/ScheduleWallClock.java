@@ -22,7 +22,8 @@ import io.github.carlos_emr.carlos.util.ConversionUtils;
  * {@code 09:00:00} to {@code 09:14:00}. The calendar works with an exclusive end, so a read adds a
  * minute ({@code 09:15}) and a write takes it off again. A visit ending at {@code 23:59} therefore
  * ends at midnight, the start of the next day. All times are wall-clock times with no zone, as the
- * legacy schedule shows them; the browser is told {@code timeZone: 'local'}.</p>
+ * legacy schedule shows them. The page keeps each in the UTC fields of a date and tells the calendar
+ * {@code timeZone: 'UTC'}, so no time is read on the browser's own clock.</p>
  *
  * @since 2026-12-21
  */

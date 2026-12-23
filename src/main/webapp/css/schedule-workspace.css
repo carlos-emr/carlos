@@ -667,7 +667,7 @@ body.sw-page {
     cursor: pointer;
 }
 
-.sw-event-line .sw-appt-more:hover {
+.sw-event-line .sw-appt-cut:not(.sw-appt-open) .sw-appt-more:hover {
     background-color: #00283c;
     color: #ffffff;
 }

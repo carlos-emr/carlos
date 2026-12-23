@@ -1901,6 +1901,30 @@ test('a visit whose content a drag drew again still offers the rest of its line'
   assert.ok(!shows('sw-appt-open'));
 });
 
+test('a line that is no longer on the page is measured no more', async () => {
+  const page = await shown();
+  const line = () => all(page.visit('aa-1'), (node) => node.className.split(' ').includes('sw-appt'))[0];
+  assert.deepEqual(page.watched(), [line()]);
+
+  const old = line();
+  page.calendar.redrawContent('aa-1');
+  // The browser says so once the line it had measured is gone.
+  page.sized(old);
+  assert.deepEqual(page.watched(), [line()], 'only the line now shown');
+
+  const redrawn = line();
+  page.controller.refresh();
+  await page.answer(rangeAnswer({appointments: [appointment()]}));
+  assert.notEqual(line(), redrawn);
+  assert.deepEqual(page.watched(), [line()], 'nor one of a schedule that a refresh has replaced, measured or not');
+});
+
+test('the link of a day and of a week is announced in the language of the page', async () => {
+  const french = await shown({config: {labels: {goTo: 'FAKE vers $0'}}});
+  assert.equal(french.calendar.options.navLinkHint, 'FAKE vers $0');
+  assert.equal((await shown()).calendar.options.navLinkHint, 'Go to $0');
+});
+
 test('the copy of a visit that follows the pointer is not measured', async () => {
   const page = await shown();
   const copy = page.calendar.options.eventContent({event: page.calendar.drawn[0].event, isMirror: true}).domNodes[0];
