@@ -15,6 +15,7 @@ import java.util.regex.Pattern;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
@@ -138,7 +139,7 @@ public class ScheduleWorkspaceRequestValidator {
         }
         LoggedInInfo loggedInInfo = requireLogin(request);
         if (ScheduleViewRoute.erClerk(securityInfoManager, loggedInInfo)) {
-            response.sendRedirect(request.getContextPath() + ScheduleViewRoute.ER_CLERK_PATH);
+            redirectErClerk(request, response);
             return Optional.empty();
         }
         requireAppointmentReader(loggedInInfo);
@@ -178,6 +179,14 @@ public class ScheduleWorkspaceRequestValidator {
         if (!securityInfoManager.hasPrivilegeOrThrow(loggedInInfo, object, SecurityInfoManager.READ, null)) {
             throw new SecurityException("missing required sec object (" + object + ")");
         }
+    }
+
+    // FindSecBugs UNVALIDATED_REDIRECT: the target is the container's own context path and a constant
+    // application route, and nothing the request sends takes part in it.
+    @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT",
+            justification = "container context path and a constant application route; no request parameter takes part")
+    private static void redirectErClerk(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        response.sendRedirect(request.getContextPath() + ScheduleViewRoute.ER_CLERK_PATH);
     }
 
     private static LoggedInInfo requireLogin(HttpServletRequest request) {
