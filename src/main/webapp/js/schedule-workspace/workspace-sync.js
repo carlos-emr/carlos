@@ -145,14 +145,15 @@
    * Installs the opener contract and the popup helpers.
    *
    * options: config (the page settings), refresh() (reload the schedule data in place),
-   *          reloadPage() (reload the page), notify(kind) (show a notice)
+   *          reloadPage() (reload the page), notify(kind) (show a notice), clear(kind) (take it away)
    */
   function install(options) {
     var config = options.config;
     var contextPath = config.contextPath || '';
     var mode = normalizeMode(config.navigationMode);
     var doc = root.document;
-    var tabAlertFailureShown = false;
+    // The menu slots whose latest refresh failed: one notice for as long as any of them does.
+    var failingTabAlerts = {};
 
     function inTab(url) {
       return mode === 'tab' && !forcedWindow(url);
@@ -269,12 +270,21 @@
           }
           if (request === tabAlertRequests[id]) {
             replaceSlot(doc, slot, text, contextPath);
+            if (failingTabAlerts[id]) {
+              delete failingTabAlerts[id];
+              if (!Object.keys(failingTabAlerts).length) {
+                options.clear('tabAlertsFailed');
+              }
+            }
           }
         });
       }).catch(function () {
-        if (request === tabAlertRequests[id] && !tabAlertFailureShown) {
-          tabAlertFailureShown = true;
-          options.notify('tabAlertsFailed');
+        if (request === tabAlertRequests[id]) {
+          var known = Object.keys(failingTabAlerts).length > 0;
+          failingTabAlerts[id] = true;
+          if (!known) {
+            options.notify('tabAlertsFailed');
+          }
         }
       });
     }

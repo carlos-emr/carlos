@@ -269,11 +269,11 @@
     </c:when>
 </c:choose>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-api.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-l2u4qEbMoBWF2InCkjyTg2efnitS08e0asQbbUjWaI+YjPNGWMH9brjtZQ4Pg9nr"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-renderers.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-yjifBc05dhllYu3j0EODnTFKXzpaeDZ+NfDmFRsaC2v+yGMXlGXLfHMxRNbX+o2A"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-sync.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-TCapXIBLTnz66QvMCQwyILirGVPYI9JdjjPdYPOMW6t/XWpvhQnqSPLCipTnBo3s"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-toolbar.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-gEDGSL51gVxTz7Ra5J395Y53SISNOMHrCWlBnV2aa1X/e/xcTbD5glp5/OencDpt"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-renderers.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-4EAv33Zbtf0W2QoByYOb8zioWbm+bhvyDQcmGGg4HVl2YE0hVZi6ttyA8bzTgJgb"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-sync.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-f+zZqWFgreaMXmBklBx349ayGJgMybhP0bGDlCiaBe0TViQgu50P3SJo5M7QFgMz"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-toolbar.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-iEj47xmZjk3+tMD7CcB6LPnlYK7YhudWATrbzYGDkr8EvZWEq2i0umZjX1wAHRy5"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-quicksearch.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-mz/7PzztJZffaRnDMov7WFS6vdVlGsyq61zMC1uE4rl9POzv3PsA9W7GEkKg3nvx"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-shortcuts.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-k7E7SHCYdI403tI/jdLfJ+XOynMHUwsF1j6I3X/8qT1O17G8968w8RzGoxVwtqgO"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-calendar.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-02m7ssMIXmQO0IvDn45UF3ELRbRMZQXZDHY+ELDfyNLOOPdkG8Dvgg6DMVrwallN"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-calendar.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-FqA/MVpEmPXUng1Ut+j2BHbI2woD2Q94Zc9vBskNDTjpK5Av7xLdF6LG1uZD7/Xr"></script>
 </body>
 </html>

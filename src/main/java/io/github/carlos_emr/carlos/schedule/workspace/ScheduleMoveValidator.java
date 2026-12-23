@@ -65,7 +65,8 @@ public class ScheduleMoveValidator {
 
     private static final Pattern APPOINTMENT_NO = Pattern.compile("[1-9]\\d{0,9}");
     private static final Pattern PROVIDER_NO = Pattern.compile("[A-Za-z0-9._-]{1,32}");
-    private static final Pattern VERSION = Pattern.compile("[A-Za-z0-9:._+-]{1,64}");
+    /** The version of an appointment a page drew ({@code Appointment.getEditVersion}), as a change sends it back. */
+    static final Pattern VERSION = Pattern.compile("[A-Za-z0-9:._+-]{1,64}");
     private static final Pattern LOCAL_DATE_TIME = Pattern.compile("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2})?");
     static final int PRECONDITION_REQUIRED = 428;
     /** The midnight that ends 2999, the last year a visit may be in. */

@@ -250,6 +250,7 @@ test('a status click is sent once while the first is unanswered', async () => {
   assert.equal(page.calendar.options.eventAllow({}, dragged), false, 'nor is it dragged before the answer');
   button.fire('click');
   assert.equal(page.posts.length, 1, 'a double click sends one change');
+  assert.equal(page.posts[0].fields.editVersion, dto.editVersion, 'for the visit as it was drawn, its time included');
   page.posts[0].resolve({providerNo: '999998', status: 'H'});
   await page.settle();
   button.fire('click');
@@ -1671,6 +1672,24 @@ test('unbilling opens its window inside the click, a new tab for a login that op
   assert.match(tab.opened[0].name, /^unbilled-\d+$/, 'a tab of its own, never one already open');
   assert.equal(tab.opened[0].features, undefined);
   assert.equal(tab.submitted[0].target, tab.opened[0].name);
+});
+
+test('an unbilling whose window the browser blocks is said, not sent, and offered again', async () => {
+  const page = await shown({config: {labels: {retry: 'FAKE try again'}}});
+  const button = () => all(page.byId('sw-notices'), (node) => node.textContent === 'FAKE try again')[0];
+  const open = page.sandbox.open;
+  page.sandbox.open = () => null;
+  unbill(page);
+  await page.settle();
+  assert.deepEqual(page.submitted, [], 'a form sent to a name that opens no window is lost without a word');
+  assert.deepEqual(noticesShown(page), ['unbillBlocked']);
+  button().fire('click');
+  assert.deepEqual(noticesShown(page), ['unbillBlocked'], 'blocked again: still offered');
+  page.sandbox.open = open;
+  button().fire('click');
+  await page.settle();
+  assert.deepEqual(page.submitted.map((form) => form.target), ['unbilled']);
+  assert.deepEqual(noticesShown(page), []);
 });
 
 test('unbilling without a token closes the window it opened and says why', async () => {

@@ -24,6 +24,8 @@
  *     provider chosen is marked, and a pointer's click on the shared time column books nothing;
  *   - the status icon stores the next status (the row in MariaDB matches the answer), and the
  *     appointment is repainted in the new status's colour;
+ *   - that click on an appointment moved to another time since it was drawn is answered 409: the status
+ *     stays, and the schedule is read again and shows the new time with a notice;
  *   - dragging onto the other appointment is answered 428, the page asks, and declining leaves the
  *     row where it was; confirming sends back exactly the code the server asked about
  *     (acknowledged=overlap) and stores the move; dragging to a free slot stores the new time;
@@ -93,6 +95,7 @@ const STEP = {
   document: 'a document opens in a session that has only seen the workspace, naming its linked provider',
   keyboard: 'Enter opens the link or books the time that has the focus',
   status: 'the status icon stores the next status',
+  elsewhere: 'a status click on a visit a colleague has moved since stores nothing, and the schedule shows the new time',
   conflict: 'a drag onto a booked slot asks first, and declining leaves the appointment where it was',
   confirmed: 'confirming the overlap sends back the code that was asked about and stores the move',
   crowded: 'pointing at one of two visits side by side never covers the other; its hidden links open from "..."',
@@ -370,6 +373,40 @@ async function workflow(s) {
       const colour = await painted(seeded.first);
       h.assert(colour === statusColour(answer.status),
         `After the status change the appointment is painted ${colour}, not ${statusColour(answer.status)}`);
+    });
+
+    await s.step(STEP.elsewhere, async () => {
+      const mark = { responses: recorder.badResponses.length, console: recorder.consoleIssues.length };
+      const [, start, end, status] = row(seeded.first);
+      // Another time in the same column: the provider and the status stay what this page still shows.
+      const colleagueMoves = (from, to) => sql.execute(`UPDATE appointment SET start_time=${h.sqlString(`${from}:00`)},
+        end_time=${h.sqlString(`${to}:00`)},updatedatetime=updatedatetime + INTERVAL 60 SECOND
+        WHERE appointment_no=${h.sqlString(seeded.first)}`);
+      const top = async () => (await event(seeded.first).boundingBox()).y;
+      const drawnAt = await top();
+      colleagueMoves('10:30', '10:44');
+      const reload = awaitedLater(page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET')));
+      const [response] = await Promise.all([
+        page.waitForResponse(r => isApi(r, '/schedule/workspace/status', 'POST')),
+        cell(seeded.first).locator('.sw-status').click(),
+      ]);
+      h.assert(response.status() === 409, `The status of a visit moved meanwhile was answered ${response.status()}, not 409`);
+      h.assert(row(seeded.first)[3] === status, 'The click changed the status of a visit no longer at the time it showed');
+      await reload;
+      await settled(page);
+      await page.locator('#sw-notices .sw-notice').first().waitFor({ state: 'visible' });
+      // The console names the refusal only some time after the answer is in.
+      excuse(recorder, response, 409, mark);
+      h.assert(await top() > drawnAt, 'The visit is still drawn at the time it was moved from');
+      await h.screenshot(page, config.screenshotDir, 'schedule-workspace-changed-elsewhere');
+
+      colleagueMoves(start, end);
+      const back = awaitedLater(page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET')));
+      await page.evaluate(() => window.refresh());
+      await back;
+      await settled(page);
+      h.assert(await top() === drawnAt, 'The visit is not back where the steps after this one expect it');
+      await page.locator('#sw-notices .sw-notice-close').first().click();
     });
 
     await s.step(STEP.conflict, async () => {

@@ -469,7 +469,8 @@
       },
       notify: function (kind) {
         notice(kind, {level: 'warning'});
-      }
+      },
+      clear: clearNotice
     });
 
     /**
@@ -523,10 +524,18 @@
      * has been waited for, a browser may no longer count an opening as the user's and block it.
      */
     function postToWindow(url, windowName, height, width) {
+      clearNotice('unbillBlocked');
       var tab = sync.mode() === 'tab';
       var target = tab ? windowName + '-' + Date.now() : windowName;
       var opened = tab ? root.open('', target)
         : root.open('', target, syncModule.features(height || 700, width || 720));
+      if (!opened) {
+        // The question before it may have been open for longer than the browser counts a click.
+        notice('unbillBlocked', {actions: [{label: label('retry', 'Retry'), run: function () {
+          postToWindow(url, windowName, height, width);
+        }}]});
+        return;
+      }
       api.csrfToken().then(function (token) {
         var parts = url.split('?');
         var form = doc.createElement('form');
@@ -550,11 +559,16 @@
         doc.body.removeChild(form);
       }).catch(function (failure) {
         // Nothing was sent: do not leave the empty window behind.
-        if (opened && !opened.closed) {
+        if (!opened.closed) {
           opened.close();
         }
         report(failure, 'link');
       });
+    }
+
+    /** Whether a visit's link names a time or a provider that a move not yet read back may have changed. */
+    function heldLink(link, appointment) {
+      return (moving[appointment.id] || staleMovedLinks[appointment.id] || []).indexOf(link.kind) >= 0;
     }
 
     /** Opens a link from a cell or a header the way the legacy page opens it. */
@@ -562,7 +576,7 @@
       if (!render.openable(link, ctx, root.location.href)) {
         return;
       }
-      if (appointment && (moving[appointment.id] || staleMovedLinks[appointment.id] || []).indexOf(link.kind) >= 0) {
+      if (appointment && heldLink(link, appointment)) {
         if (unconfirmed[appointment.id]) {
           // A read does not bring these back: they wait for the move's outcome to be looked at.
           moveUnknown();
@@ -892,6 +906,7 @@
       statusPending[key] = true;
       api.postForm(ctx + '/schedule/workspace/status', {
         appointmentNo: appointment.appointmentNo,
+        editVersion: appointment.editVersion,
         providerNo: appointment.resourceId,
         currentStatus: appointment.status,
         nextStatus: appointment.nextStatus
@@ -2413,6 +2428,9 @@
         label: label,
         open: function (link) {
           openLink(link, dto);
+        },
+        held: function (link) {
+          return heldLink(link, dto);
         },
         changeStatus: changeStatus
       });

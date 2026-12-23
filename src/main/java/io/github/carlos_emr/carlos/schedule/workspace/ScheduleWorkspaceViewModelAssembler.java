@@ -123,6 +123,8 @@ public class ScheduleWorkspaceViewModelAssembler {
             {"bookTime", "schedule.workspace.bookTime", "Book"},
             {"bookingBlocked", "schedule.workspace.bookingBlocked", "The browser blocked the appointment form."},
             {"openBooking", "schedule.workspace.openBooking", "Open the appointment form"},
+            {"unbillBlocked", "schedule.workspace.unbillBlocked",
+                    "The browser blocked the window. The appointment has not been unbilled."},
             {"networkError", "schedule.workspace.networkError",
                     "CARLOS could not be reached. Check the connection and try again."},
             {"warning.patientAlerts", "schedule.workspace.warning.patientAlerts",
@@ -450,7 +452,7 @@ public class ScheduleWorkspaceViewModelAssembler {
     }
 
     private boolean has(LoggedInInfo loggedInInfo, String object, String privilege) {
-        return securityInfoManager.hasPrivilege(loggedInInfo, object, privilege, null);
+        return securityInfoManager.hasPrivilegeOrThrow(loggedInInfo, object, privilege, null);
     }
 
     /**

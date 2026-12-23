@@ -31,7 +31,9 @@ guide is [README.md](README.md). The original plan, with the reasons for each de
 4. **The page enforces its own Content Security Policy** and loads nothing from another origin.
 5. **Writes go through the existing services.** A move uses `ScheduleManager.updateAppointment`,
    the same locked, versioned, archived and audited edit as the Edit Appointment form. A status
-   change uses `AppointmentStatusTransitionService`, as the legacy status icon does.
+   change uses `AppointmentStatusTransitionService`, as the legacy status icon does, and also sends
+   the version the page drew: a visit moved to another time in the same column keeps its provider
+   and its status, and the click was meant for the time shown.
 
 ## Routing
 
@@ -80,7 +82,10 @@ All routes are in `struts-scheduling.xml`. Each action is a Spring prototype bea
 
 The view's object is `_day` for the day, week and timeline views and `_month` for the month view
 (`ScheduleWorkspaceMode`). A failed privilege check throws
-`SecurityException("missing required sec object (_x)")`. The write actions refuse anything but
+`SecurityException("missing required sec object (_x)")`. A right that could not be read is neither
+granted nor refused: the workspace asks with `hasPrivilegeOrThrow`, and the request fails. That
+matters most for `_team_schedule_only`, `_site_access_privacy` and `_team_access_privacy`, which take
+something away: "no" would show more. The write actions refuse anything but
 POST with 405 and `Allow: POST`, and are registered in
 `MutatorActionGetRejectionContractUnitTest`. Every JSON answer is `no-store` and `nosniff`, and
 each action returns `NONE` after writing it.
@@ -238,7 +243,8 @@ The appointment table stores the last minute (`09:14`); the calendar uses an exc
    booking is drawn by dragging: `Day` and `Wk` codes refuse a date outside their window (422),
    and a `Yes` code, or an on-call `Onc` code on another day, needs confirmation (428);
 9. an overlap with another active appointment of that provider, including the morning part of
-   an overnight appointment from the day before, needs confirmation (428). A deleted (`D`),
+   an overnight appointment from the day before, needs confirmation (428). An appointment stored
+   without a start or an end counts as its whole day, as when booking. A deleted (`D`),
    cancelled or no-show appointment is not active: no schedule draws the first, and the legacy
    booking check skips the others.
 
@@ -400,7 +406,8 @@ BASE_URL=http://127.0.0.1:8080/carlos node scripts/schedule-workspace-playwright
 ```
 
 The browser check turns the workspace on for the test user, adds FAKE appointments, and checks every
-view, a status change, a move onto another appointment declined and then confirmed, a move, what
+view, a status change, one refused because the visit has been moved since, a move onto another
+appointment declined and then confirmed, a move, what
 waits while the button is held down (a refresh and a late question), a click whose pointer slips, a
 drag over free time that opens the booking form for the minutes selected, the reason toggle, the
 address of a link while the reasons are hidden, the menu in a narrow window, a move whose answer is

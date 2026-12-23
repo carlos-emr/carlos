@@ -6,9 +6,10 @@
  *
  * Previous and next, the calendar popup, the M-/W-/multiplier/W+/M+ and 2W/4W/3M/6M jumps, the
  * cancelled-appointment toggle, "All" providers, the view buttons, the group and site selectors,
- * "Find a Provider", the clinic messages and the link back to the legacy schedule. The jumps keep
- * the legacy arithmetic (JavaScript Date: a month from 31 January is 3 March) and the legacy
- * storage keys (dateMultiplier, hideCancelled), so the two schedules behave alike side by side.
+ * "Find a Provider", the clinic messages and the link back to the legacy schedule. A jump by months
+ * stops at the last day of the month asked for: a month from 31 January is 28 or 29 February, where the
+ * legacy schedule goes on to March. The storage keys are the legacy ones (dateMultiplier,
+ * hideCancelled), so a choice made on one schedule holds on the other.
  */
 (function (root, factory) {
   'use strict';

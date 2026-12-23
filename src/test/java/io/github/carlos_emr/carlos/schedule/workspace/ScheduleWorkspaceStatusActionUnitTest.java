@@ -64,6 +64,9 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 @DisplayName("ScheduleWorkspaceStatusAction")
 class ScheduleWorkspaceStatusActionUnitTest {
 
+    /** The version the page drew the appointment at. */
+    private static final String VERSION = "1766300000000";
+
     private SecurityInfoManager security;
     private AppointmentStatusTransitionService transitions;
     private ScheduleWorkspaceSettingsLoader settingsLoader;
@@ -108,6 +111,7 @@ class ScheduleWorkspaceStatusActionUnitTest {
     private MockHttpServletRequest post() {
         MockHttpServletRequest post = ScheduleWorkspaceFixtures.request("POST", info);
         post.setParameter("appointmentNo", "42");
+        post.setParameter("editVersion", VERSION);
         post.setParameter("providerNo", SELF);
         post.setParameter("currentStatus", "t");
         post.setParameter("nextStatus", "T");
@@ -116,7 +120,7 @@ class ScheduleWorkspaceStatusActionUnitTest {
 
     private void refuseWith(RuntimeException failure) {
         grant(security, "_appointment", "w");
-        when(transitions.transition(anyInt(), anyString(), anyString(), anyString(), anyString(), any(), any()))
+        when(transitions.transition(anyInt(), anyString(), anyString(), anyString(), anyString(), any(), any(), any()))
                 .thenThrow(failure);
     }
 
@@ -159,6 +163,7 @@ class ScheduleWorkspaceStatusActionUnitTest {
             "appointmentNo,null", "appointmentNo,0", "appointmentNo,FAKE", "appointmentNo,12345678901",
             "appointmentNo,9999999999", "providerNo,null", "providerNo,'999998 '", "providerNo,'<b>'",
             "currentStatus,null", "currentStatus,''", "currentStatus,1", "currentStatus,FAKE",
+            "editVersion,null", "editVersion,''", "editVersion,'<b>'",
             "nextStatus,null", "nextStatus,1", "nextStatus,TTT", "nextStatus,''"})
     @DisplayName("a malformed field is 400 badRequest and the transition is never tried")
     void shouldAnswerBadRequest_forMalformedField(String name, String value) throws Exception {
@@ -179,7 +184,7 @@ class ScheduleWorkspaceStatusActionUnitTest {
     @DisplayName("a transition answers 200 with the stored provider and status, never cached or sniffed")
     void shouldAnswerStoredStatus_whenTransitionSucceeds() throws Exception {
         grant(security, "_appointment", "w");
-        when(transitions.transition(eq(42), eq(SELF), eq("t"), eq("T"), eq(SELF), eq(info), any()))
+        when(transitions.transition(eq(42), eq(SELF), eq("t"), eq("T"), eq(SELF), eq(info), eq(VERSION), any()))
                 .thenReturn(new TransitionResult(SELF, "T"));
 
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
@@ -189,14 +194,14 @@ class ScheduleWorkspaceStatusActionUnitTest {
         assertThat(response.getContentType()).startsWith("application/json");
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
         assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
-        verify(transitions).transition(eq(42), eq(SELF), eq("t"), eq("T"), eq(SELF), eq(info), any());
+        verify(transitions).transition(eq(42), eq(SELF), eq("t"), eq("T"), eq(SELF), eq(info), eq(VERSION), any());
     }
 
     @Test
     @DisplayName("a change the database ended for a colleague's save stored nothing, so it is stored again, once")
     void shouldStoreAgain_whenDatabaseEndsTransaction() throws Exception {
         grant(security, "_appointment", "w");
-        when(transitions.transition(anyInt(), anyString(), anyString(), anyString(), anyString(), any(), any()))
+        when(transitions.transition(anyInt(), anyString(), anyString(), anyString(), anyString(), any(), any(), any()))
                 .thenThrow(new CannotAcquireLockException("FAKE record has changed since last read"))
                 .thenReturn(new TransitionResult(SELF, "T"));
 
@@ -204,14 +209,15 @@ class ScheduleWorkspaceStatusActionUnitTest {
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(json(response)).isEqualTo(Map.of("providerNo", SELF, "status", "T"));
-        verify(transitions, times(2)).transition(eq(42), eq(SELF), eq("t"), eq("T"), eq(SELF), eq(info), any());
+        verify(transitions, times(2)).transition(eq(42), eq(SELF), eq("t"), eq("T"), eq(SELF), eq(info),
+                eq(VERSION), any());
     }
 
     @Test
     @DisplayName("the second try answers what it finds: a status a colleague's save changed is stale")
     void shouldAnswerStale_whenTheOtherSaveChangedTheStatus() throws Exception {
         grant(security, "_appointment", "w");
-        when(transitions.transition(anyInt(), anyString(), anyString(), anyString(), anyString(), any(), any()))
+        when(transitions.transition(anyInt(), anyString(), anyString(), anyString(), anyString(), any(), any(), any()))
                 .thenThrow(new CannotAcquireLockException("FAKE record has changed since last read"))
                 .thenThrow(new AppointmentStatusTransitionException(
                         AppointmentStatusTransitionException.Reason.STALE_STATUS, "FAKE stale"));
@@ -232,7 +238,7 @@ class ScheduleWorkspaceStatusActionUnitTest {
 
         assertThatThrownBy(() -> action.execute()).isSameAs(failure);
         verify(transitions, times(tries)).transition(anyInt(), anyString(), anyString(), anyString(), anyString(),
-                any(), any());
+                any(), any(), any());
     }
 
     @Test
@@ -255,7 +261,7 @@ class ScheduleWorkspaceStatusActionUnitTest {
         grant(security, "_appointment", "w");
         request.getSession().setAttribute("site_selected", "FAKE North");
         request.getSession().setAttribute(ScheduleRangeComposer.ViewContext.SESSION_GROUP, "FAKE Group");
-        when(transitions.transition(anyInt(), anyString(), anyString(), anyString(), anyString(), any(), any()))
+        when(transitions.transition(anyInt(), anyString(), anyString(), anyString(), anyString(), any(), any(), any()))
                 .thenReturn(new TransitionResult(SELF, "T"));
 
         action.execute();
@@ -274,13 +280,14 @@ class ScheduleWorkspaceStatusActionUnitTest {
         grant(security, "_appointment", "w");
         when(resourceResolver.siteScope(any(), any(), anyBoolean())).thenReturn(new ScheduleSiteScope(true,
                 List.of("FAKE North"), null, Map.of(), Map.of(), List.of(), List.of()));
-        when(transitions.transition(anyInt(), anyString(), anyString(), anyString(), anyString(), any(), any()))
+        when(transitions.transition(anyInt(), anyString(), anyString(), anyString(), anyString(), any(), any(), any()))
                 .thenReturn(new TransitionResult(SELF, "T"));
 
         action.execute();
 
         ArgumentCaptor<Predicate<Appointment>> inScope = ArgumentCaptor.forClass(Predicate.class);
-        verify(transitions).transition(eq(42), eq(SELF), eq("t"), eq("T"), eq(SELF), eq(info), inScope.capture());
+        verify(transitions).transition(eq(42), eq(SELF), eq("t"), eq("T"), eq(SELF), eq(info), eq(VERSION),
+                inScope.capture());
         assertThat(inScope.getValue().test(at("FAKE North"))).isTrue();
         assertThat(inScope.getValue().test(at("FAKE South"))).isFalse();
         assertThat(inScope.getValue().test(at(null))).isFalse();
@@ -327,7 +334,8 @@ class ScheduleWorkspaceStatusActionUnitTest {
     }
 
     @ParameterizedTest(name = "{0} -> {1} {2}")
-    @CsvSource({"APPOINTMENT_NOT_FOUND,404,notFound", "STALE_STATUS,409,stale", "PROVIDER_MISMATCH,409,stale",
+    @CsvSource({"APPOINTMENT_NOT_FOUND,404,notFound", "STALE_STATUS,409,stale", "STALE_VERSION,409,stale",
+            "PROVIDER_MISMATCH,409,stale",
             "INVALID_TRANSITION,422,invalidTransition"})
     @DisplayName("each refusal of the transition maps to its status and token, without the service's message")
     void shouldMapRefusal_toStatusAndToken(AppointmentStatusTransitionException.Reason reason, int status,

@@ -244,7 +244,7 @@ test('an alert count overtaken by a newer one for the same slot is dropped', asy
   });
   const notices = [];
   sync.install({config: {contextPath: '/carlos', navigationMode: 'popup'},
-    refresh() {}, reloadPage() {}, notify: kind => notices.push(kind)});
+    refresh() {}, reloadPage() {}, notify: kind => notices.push(kind), clear: kind => notices.push('-' + kind)});
 
   const older = globalThis.refreshTabAlerts('oscar_new_msg');
   const newer = globalThis.refreshTabAlerts('oscar_new_msg');
@@ -266,6 +266,23 @@ test('an alert count overtaken by a newer one for the same slot is dropped', asy
   await failing;
   assert.equal(slots.oscar_new_msg.shown, '3');
   assert.deepEqual(notices, [], 'a failure already made good by a newer answer is not reported');
+
+  const refreshed = async (id, body) => {
+    const done = globalThis.refreshTabAlerts(id);
+    if (body === undefined) requests.at(-1).reject(new Error('FAKE network failure'));
+    else requests.at(-1).answer(body);
+    await done;
+  };
+  await refreshed('oscar_new_msg');
+  await refreshed('oscar_new_msg');
+  await refreshed('oscar_new_lab');
+  assert.deepEqual(notices, ['tabAlertsFailed'], 'one outage is said once, however many counts it stops');
+  await refreshed('oscar_new_msg', '5');
+  assert.deepEqual(notices, ['tabAlertsFailed'], 'the labs count is still an old one');
+  await refreshed('oscar_new_lab', '6');
+  assert.deepEqual(notices, ['tabAlertsFailed', '-tabAlertsFailed'], 'every count is current again');
+  await refreshed('oscar_new_lab');
+  assert.deepEqual(notices, ['tabAlertsFailed', '-tabAlertsFailed', 'tabAlertsFailed'], 'a second outage is said too');
 });
 
 test('install gives the top menu the saved mode and keeps it in step with later changes', (t) => {

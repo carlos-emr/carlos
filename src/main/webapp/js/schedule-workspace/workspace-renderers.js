@@ -157,12 +157,22 @@
         anchor.href = shown;
       }
     });
-    if (shownAddress(link, false) !== link.url) {
+    var whole = shownAddress(link, false) === link.url;
+    if (!whole || opts.held) {
       // Opened by hand, with the middle button or from the right one's menu, it is the whole address: the
-      // browser reads it right after these events.
+      // browser reads it right after these events. A link the page holds back opens neither way: it answers
+      // as its click does.
       ['auxclick', 'contextmenu'].forEach(function (type) {
-        anchor.addEventListener(type, function () {
+        anchor.addEventListener(type, function (event) {
           if (anchor.getAttribute('aria-disabled') === 'true') {
+            return;
+          }
+          if (opts.held && opts.held(link)) {
+            event.preventDefault();
+            opts.open(link);
+            return;
+          }
+          if (whole) {
             return;
           }
           anchor.href = link.url;

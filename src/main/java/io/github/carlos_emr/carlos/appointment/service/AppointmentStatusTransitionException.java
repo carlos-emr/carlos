@@ -18,6 +18,7 @@ public final class AppointmentStatusTransitionException extends RuntimeException
     public enum Reason {
         APPOINTMENT_NOT_FOUND,
         STALE_STATUS,
+        STALE_VERSION,
         INVALID_TRANSITION,
         PROVIDER_MISMATCH
     }

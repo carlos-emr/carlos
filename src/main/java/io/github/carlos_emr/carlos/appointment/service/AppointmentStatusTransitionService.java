@@ -74,13 +74,15 @@ public class AppointmentStatusTransitionService {
             String updatedBy,
             LoggedInInfo actor) {
         return transition(appointmentNo, submittedProviderNo, submittedCurrentStatus, requestedStatus, updatedBy,
-                actor, appointment -> true);
+                actor, null, appointment -> true);
     }
 
     /**
      * The same transition, for a caller whose page draws only part of the schedule: {@code inScope}
      * is asked about the locked row, before anything else is checked or changed, so an appointment
-     * moved out of the caller's view since the page drew it cannot be changed from there.
+     * moved out of the caller's view since the page drew it cannot be changed from there. Such a page
+     * also sends the version it drew: a visit moved to another time keeps its provider and status, and
+     * the click was meant for the time shown.
      *
      * @param appointmentNo appointment primary key
      * @param submittedProviderNo provider rendered into the schedule link
@@ -88,6 +90,8 @@ public class AppointmentStatusTransitionService {
      * @param requestedStatus requested next status
      * @param updatedBy authenticated provider applying the transition
      * @param actor the authenticated operator whose chart access is checked under lock
+     * @param submittedVersion the {@link Appointment#getEditVersion() version} the page drew, or
+     *                         {@code null} for a page that does not send it, which is not checked
      * @param inScope whether the caller's schedule draws the locked appointment (its provider and
      *                site, for example)
      * @return authoritative provider and updated status
@@ -102,6 +106,7 @@ public class AppointmentStatusTransitionService {
             String requestedStatus,
             String updatedBy,
             LoggedInInfo actor,
+            String submittedVersion,
             Predicate<Appointment> inScope) {
         if (actor == null || updatedBy == null || !updatedBy.equals(actor.getLoggedInProviderNo())
                 || !security.hasPrivilege(actor, "_appointment", "w", null)) {
@@ -118,6 +123,11 @@ public class AppointmentStatusTransitionService {
         }
 
         AppointmentPatientAccess.require(actor, security, appointment.getDemographicNo(), "w");
+        if (submittedVersion != null && !submittedVersion.equals(appointment.getEditVersion())) {
+            throw failure(
+                    AppointmentStatusTransitionException.Reason.STALE_VERSION,
+                    "Appointment " + appointmentNo + " changed before this transition");
+        }
         if (!ProviderAddStatusValidator.matchesCurrentStatus(
                 appointment.getStatus(), submittedCurrentStatus)) {
             throw failure(

@@ -279,7 +279,7 @@ class AppointmentStatusTransitionServiceUnitTest {
         TransactionSynchronizationManager.initSynchronization();
 
         // The page drew the appointment at FAKE North; it has been moved to FAKE South since.
-        assertThatThrownBy(() -> service.transition(42, "7", "T", "H", "9", actor,
+        assertThatThrownBy(() -> service.transition(42, "7", "T", "H", "9", actor, null,
                 locked -> "FAKE North".equals(locked.getLocation())))
                 .isInstanceOf(SecurityException.class);
 
@@ -297,7 +297,7 @@ class AppointmentStatusTransitionServiceUnitTest {
         TransactionSynchronizationManager.initSynchronization();
         List<Appointment> asked = new java.util.ArrayList<>();
 
-        AppointmentStatusTransitionService.TransitionResult result = service.transition(42, "7", "T", "H", "9", actor,
+        AppointmentStatusTransitionService.TransitionResult result = service.transition(42, "7", "T", "H", "9", actor, null,
                 locked -> asked.add(locked) && "FAKE North".equals(locked.getLocation()));
 
         assertThat(asked).containsExactly(appointment);
@@ -306,11 +306,43 @@ class AppointmentStatusTransitionServiceUnitTest {
     }
 
     @Test
+    void shouldRefuseBeforeAnyChange_whenTheVisitChangedSinceThePageDrewIt() {
+        // Moved from 9:00 to 14:00 in the same column: the provider and the status are still what the page drew.
+        Appointment appointment = appointment("T", "7");
+        String drawn = appointment.getEditVersion();
+        appointment.setUpdateDateTime(new java.util.Date(1_766_300_060_000L));
+        when(appointmentDao.findForUpdate(42)).thenReturn(appointment);
+        TransactionSynchronizationManager.initSynchronization();
+        assertThat(drawn).isNotEqualTo(appointment.getEditVersion());
+
+        assertThatThrownBy(() -> service.transition(42, "7", "T", "H", "9", actor, drawn, locked -> true))
+                .isInstanceOf(AppointmentStatusTransitionException.class)
+                .extracting("reason")
+                .isEqualTo(AppointmentStatusTransitionException.Reason.STALE_VERSION);
+
+        assertThat(appointment.getStatus()).isEqualTo("T");
+        verify(appointmentArchiveDao, never()).archiveAppointment(appointment);
+        verify(appointmentDao, never()).merge(appointment);
+        assertThat(TransactionSynchronizationManager.getSynchronizations()).isEmpty();
+    }
+
+    @Test
+    void shouldAdvanceStatus_whenTheVisitIsStillTheVersionThePageDrew() {
+        Appointment appointment = appointment("T", "7");
+        when(appointmentDao.findForUpdate(42)).thenReturn(appointment);
+        TransactionSynchronizationManager.initSynchronization();
+
+        assertThat(service.transition(42, "7", "T", "H", "9", actor, appointment.getEditVersion(), locked -> true)
+                .appointmentStatus()).isEqualTo("H");
+        verify(appointmentDao).merge(appointment);
+    }
+
+    @Test
     void shouldDeclareTransactionBoundary_onTheScopedStatusTransition() throws Exception {
         // The workspace status route calls this overload through the Spring proxy.
         Method transition = AppointmentStatusTransitionService.class.getMethod(
                 "transition", int.class, String.class, String.class, String.class, String.class,
-                LoggedInInfo.class, java.util.function.Predicate.class);
+                LoggedInInfo.class, String.class, java.util.function.Predicate.class);
 
         assertThat(transition.getAnnotation(Transactional.class)).isNotNull();
     }

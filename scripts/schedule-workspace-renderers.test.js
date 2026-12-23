@@ -258,6 +258,30 @@ test('showReasons hides and shows in place all that the reason setting decides, 
   assert.equal(byClass(cell, 'sw-prevention-icon')[0].alt, 'FAKE vaccine is overdue');
 });
 
+test('a link the page holds back opens neither by hand nor from the menu, and one it lets go does', () => {
+  const doc = fakeDocument();
+  let held = true;
+  const setting = options({held: (link) => held && link.kind === 'encounter'});
+  const cell = render.appointmentNodes(doc, appointment({links: [
+    {kind: 'encounter', label: 'E', url: '/carlos/encounter/IncomingEncounter?demographicNo=7'},
+    {kind: 'rx', label: 'Rx', url: '/carlos/oscarRx/choosePatient?demographicNo=7'}]}), setting.opts);
+  const opens = (kind, type) => {
+    let kept = true;
+    byClass(cell, 'sw-link-' + kind)[0].fire(type, {button: 1, preventDefault: () => { kept = false; }});
+    return kept;
+  };
+  for (const type of ['auxclick', 'contextmenu']) {
+    held = true;
+    const before = setting.calls.open.length;
+    assert.equal(opens('encounter', type), false, type);
+    assert.equal(setting.calls.open.length, before + 1, 'and it says why, as its click does');
+    assert.equal(opens('rx', type), true, 'a link to the patient does not name the time');
+    held = false;
+    assert.equal(opens('encounter', type), true);
+    assert.equal(setting.calls.open.length, before + 1);
+  }
+});
+
 test('the site label shows the site even when it has no colour', () => {
   const doc = fakeDocument();
   const site = byClass(render.appointmentNodes(doc, appointment({siteColour: null}), options().opts), 'sw-appt-site')[0];

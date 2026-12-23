@@ -31,9 +31,10 @@ import jakarta.servlet.http.HttpServletResponse;
  * Advances an appointment's status from the Schedule Workspace ({@code POST
  * /schedule/workspace/status}, #7452): the click on a cell's status icon, as on the legacy day sheet.
  *
- * <p>The page sends what it drew: the appointment, its provider column, the status it showed and
- * the next status it offered. {@link AppointmentStatusTransitionService} locks the row and refuses
- * the change unless all of those still hold, so a stale page never overwrites a newer status; it
+ * <p>The page sends what it drew: the appointment and its version, its provider column, the status it
+ * showed and the next status it offered. {@link AppointmentStatusTransitionService} locks the row and
+ * refuses the change unless all of those still hold, so a stale page never overwrites a newer status,
+ * nor changes a visit that has been moved to another time since; it
  * archives the old row, checks the caller's write access to the patient, and publishes the change
  * after the commit.</p>
  *
@@ -110,12 +111,13 @@ public class ScheduleWorkspaceStatusAction extends ActionSupport {
         if (loggedInInfo == null || loggedInInfo.getLoggedInProviderNo() == null) {
             throw new SecurityException("missing session");
         }
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_appointment", SecurityInfoManager.WRITE, null)) {
+        if (!securityInfoManager.hasPrivilegeOrThrow(loggedInInfo, "_appointment", SecurityInfoManager.WRITE, null)) {
             throw new SecurityException("missing required sec object (_appointment)");
         }
 
         String appointmentNo = request.getParameter("appointmentNo");
         String providerNo = request.getParameter("providerNo");
+        String version = request.getParameter("editVersion");
         String currentStatus = ProviderAddStatusValidator.buildValidatedAppointmentStatus("",
                 request.getParameter("currentStatus"));
         String nextStatus = ProviderAddStatusValidator.buildValidatedAppointmentStatus("",
@@ -125,6 +127,7 @@ public class ScheduleWorkspaceStatusAction extends ActionSupport {
         if (appointmentNo == null || !APPOINTMENT_NO.matcher(appointmentNo).matches()
                 || Long.parseLong(appointmentNo) > Integer.MAX_VALUE
                 || providerNo == null || !PROVIDER_NO.matcher(providerNo).matches()
+                || version == null || !ScheduleMoveValidator.VERSION.matcher(version).matches()
                 || currentStatus == null || nextStatus == null) {
             ScheduleJson.error(response, HttpServletResponse.SC_BAD_REQUEST, "badRequest");
             return NONE;
@@ -145,7 +148,7 @@ public class ScheduleWorkspaceStatusAction extends ActionSupport {
         TransitionResult result;
         try {
             result = store(() -> transitions.transition(Integer.parseInt(appointmentNo), providerNo, currentStatus,
-                    nextStatus, loggedInInfo.getLoggedInProviderNo(), loggedInInfo,
+                    nextStatus, loggedInInfo.getLoggedInProviderNo(), loggedInInfo, version,
                     appointment -> ScheduleRangeComposer.drawsProgram(appointment) && sites.shows(appointment.getLocation())));
         } catch (SecurityException | jakarta.ws.rs.ForbiddenException denied) {
             ScheduleJson.error(response, HttpServletResponse.SC_FORBIDDEN, "forbidden");
@@ -153,7 +156,7 @@ public class ScheduleWorkspaceStatusAction extends ActionSupport {
         } catch (AppointmentStatusTransitionException refused) {
             switch (refused.getReason()) {
                 case APPOINTMENT_NOT_FOUND -> ScheduleJson.error(response, HttpServletResponse.SC_NOT_FOUND, "notFound");
-                case STALE_STATUS, PROVIDER_MISMATCH -> ScheduleJson.error(response, HttpServletResponse.SC_CONFLICT, "stale");
+                case STALE_VERSION, STALE_STATUS, PROVIDER_MISMATCH -> ScheduleJson.error(response, HttpServletResponse.SC_CONFLICT, "stale");
                 default -> ScheduleJson.error(response, 422, "invalidTransition");
             }
             return NONE;
