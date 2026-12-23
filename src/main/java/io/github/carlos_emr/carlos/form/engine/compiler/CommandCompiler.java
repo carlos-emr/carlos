@@ -101,6 +101,7 @@ final class CommandCompiler {
             group(with.at("group"), scope, !name.equals("rowAdd"));
         } else if (command.exists()) {
             used.add(name);
+            check.use(command);
             start(at, with, command, scope, place);
         } else {
             throw at.error(Code.REFERENCE, "Unknown command \"" + name + '"');
@@ -153,15 +154,23 @@ final class CommandCompiler {
      */
     void finish(NodeCompiler pages, Map<String, OperationUse> operations) throws SpecException {
         this.pages = pages;
+        // A command can have its only button in the help window of another one. So the used ones come first, then those that nothing uses.
+        checkWaiting(operations);
         for (var command : commands.entries()) {
-            if (used.contains(command.key())) continue;
+            var arguments = command.at("arguments").entries();
+            if (used.contains(command.key()) || arguments.stream().anyMatch(argument -> argument.text().equals("item"))) continue;
             var variables = new HashMap<String, Variable>();
-            for (var argument : command.at("arguments").entries()) {
-                if (argument.text().equals("item")) throw command.error(Code.REFERENCE, "\"" + command.key() + "\" is never used, so its arguments cannot be checked");
-                variables.put(argument.key(), Variable.of(type(argument), false));
-            }
+            for (var argument : arguments) variables.put(argument.key(), Variable.of(type(argument), false));
             waiting.add(new Use(command, command, new PackageScope(check.scope().names(), null, variables)));
         }
+        checkWaiting(operations);
+        for (var command : commands.entries()) {
+            if (used.contains(command.key()) || command.at("arguments").entries().stream().noneMatch(argument -> argument.text().equals("item"))) continue;
+            throw command.error(Code.REFERENCE, "\"" + command.key() + "\" is never used, so its arguments cannot be checked");
+        }
+    }
+
+    private void checkWaiting(Map<String, OperationUse> operations) throws SpecException {
         while (!waiting.isEmpty()) {
             var use = waiting.remove();
             check.attempt(use.place == use.command ? null : use.place, () -> {
@@ -297,7 +306,9 @@ final class CommandCompiler {
             case "enter" -> { return enter(step, scope); }
             case "invoke" -> { return invoke(step, scope, canWrite); }
             case "open" -> {
-                if (!parts.links.at(step.text("link", null)).exists()) throw step.at("link").unknown("link");
+                var link = parts.links.at(step.text("link", null));
+                if (!link.exists()) throw step.at("link").unknown("link");
+                check.use(link);
                 return Variable.row(_ -> ValueType.TEXT, _ -> false);
             }
             case "submit" -> {
@@ -424,6 +435,7 @@ final class CommandCompiler {
             if (step.at("input").exists()) throw step.at("input").error(Code.SCHEMA, "needs \"operation\"");
             return entered;
         }
+        scope.names().read().use(step.text("operation", null));
         if (operation.kind() != Kind.WRITE) throw step.at("operation").error(Code.REFERENCE, "changes nothing, so it belongs in a step after the window");
         requireInputs(step, operation, inside);
         return entered;

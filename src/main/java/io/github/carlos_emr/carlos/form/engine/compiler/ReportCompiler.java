@@ -83,7 +83,10 @@ final class ReportCompiler {
             check.shown(line.at("value"), scope);
         }
         check.message(report.at("continuation").at("title"), scope);
-        for (var name : report.at("requires").entries()) if (!scope.names().operations().containsKey(name.text())) throw name.unknown("operation");
+        for (var name : report.at("requires").entries()) {
+            if (!scope.names().operations().containsKey(name.text())) throw name.unknown("operation");
+            scope.names().read().use(name.text());
+        }
         var paper = new OnPaper(new HashSet<>(), new HashSet<>(), new HashSet<>(), new ArrayList<>());
         var sheets = new HashSet<String>();
         for (var sheet : report.at("sheets").entries()) {

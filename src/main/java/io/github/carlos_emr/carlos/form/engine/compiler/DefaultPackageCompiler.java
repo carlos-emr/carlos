@@ -136,6 +136,9 @@ public final class DefaultPackageCompiler implements PackageCompiler {
             findings.stop();
             Stream.concat(Stream.of(primary), alternates.values().stream()).flatMap(source -> source.locales.values().stream()).distinct()
                     .forEach(locale -> findings.hintWordings(locale.at("messages"), primary.definition.language()));
+            // Presentations can share one file, and what one of them uses is used.
+            Stream.concat(Stream.of(primary), alternates.values().stream()).map(Source::behaviour)
+                    .forEach(behaviour -> Stream.of("commands", "operations", "links").forEach(part -> findings.hintUnused(behaviour.at(part))));
             return plan;
         }
 
@@ -251,6 +254,7 @@ public final class DefaultPackageCompiler implements PackageCompiler {
             behaviour.requireExplained(rules.operations());
             findings.stop();
             hintNames(definition, layoutCheck);
+            names.read().operations().forEach(operation -> findings.use(source.behaviour.at("operations").at(operation)));
             return new FormPlan(manifest.text("id", null), manifest.text("edition", null), manifest.text("release", null), manifest.text("specification", null),
                     definition.title(), definition.language(), manifest.text("region", null), files.digest(), Collections.unmodifiableMap(definition.questions()),
                     Collections.unmodifiableMap(definition.groups()), pages, source.layout.node(), fromLayout(layoutCheck.compiled()), registration, rules.with(commands.lookups(rules)),
