@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleShortcutComposer.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 62,
+    "executableLines": 60,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 96.43,
-    "sourceBlob": "b1b207e7067f89063da7d74e757a6e4c4379bebc"
+    "sourceBlob": "e1aacc31f61aa5147d2b74c253e0041e680ae979"
   },
-  "evidenceSha256": "5dd09b475340ba5d8f8b815f422068e20f40fc6c4e755f9e1de8c01bfd9d5c5a"
+  "evidenceSha256": "5c184eeacf668198fe1bd510949f363dca0590efb093a02bdf1ebaa97bf02aa1"
 }

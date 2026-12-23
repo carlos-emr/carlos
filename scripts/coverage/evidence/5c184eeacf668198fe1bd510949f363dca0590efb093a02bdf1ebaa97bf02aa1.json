@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "35605a783fec9d765af6640af05962a4a5d33603",
+  "comparisonSha256": "251e5858bd2dcaba970260f4fd804e84185cd011e612a3689b64bdb225110a7b",
+  "baselineCommit": "e881cc04cf8907a458840c6edae4fa59837fb737",
+  "baselineSourceTree": "35605a783fec9d765af6640af05962a4a5d33603",
+  "baselineReportSha256": "4c781eeb0ce052e271108f19be7f358d5f2cfc54d8ae5bbab9545e8cfe72f583",
+  "baselineLane": "Focused schedule workspace unit and integration tests on H2",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleShortcutComposer.java": {
+      "executableLines": 60,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 96.43,
+      "sourceBlob": "e1aacc31f61aa5147d2b74c253e0041e680ae979"
+    }
+  }
+}
