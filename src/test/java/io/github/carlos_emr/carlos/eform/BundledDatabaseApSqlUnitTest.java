@@ -253,7 +253,7 @@ class BundledDatabaseApSqlUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    @ParameterizedTest(name = "{0} finds the next visit, which has no status, and no cancelled, missed, deleted or later one")
+    @ParameterizedTest(name = "{0} finds the next visit, which has no status, and no cancelled, missed, deleted or later one, nor another of its time")
     @ValueSource(strings = {"next_appt_date", "next_appt_time", "nextf_appt_date", "next_appt_provider_id",
             "next_appt_provider_name"})
     void shouldFindNextAppointment_whenItHasNoStatus(String name) throws Exception {
@@ -264,7 +264,7 @@ class BundledDatabaseApSqlUnitTest extends CarlosUnitTestBase {
              var schema = connection.createStatement()) {
             schema.execute("CREATE ALIAS DATE_FORMAT FOR '" + MySqlFunctions.class.getName() + ".dateFormat'");
             schema.execute("CREATE TABLE appointment (demographic_no INT, appointment_date DATE, start_time TIME, "
-                    + "`status` CHAR(2), provider_no VARCHAR(6))");
+                    + "`status` CHAR(2), provider_no VARCHAR(6), appointment_no INT)");
             schema.execute("CREATE TABLE provider (provider_no VARCHAR(6), last_name VARCHAR(30), first_name VARCHAR(30), "
                     + "`status` CHAR(1))");
             for (String provider : List.of("101", "102", "103")) {
@@ -272,13 +272,15 @@ class BundledDatabaseApSqlUnitTest extends CarlosUnitTestBase {
             }
             // The patient number the unset form asks with, so that the shipped query runs as it is.
             Object patient = query.getParams().getFirst();
-            // The later visit of the day comes first: the lookup is for the earlier one.
-            for (String row : List.of("1, '09:00:00', 'C', '101'", "1, '09:15:00', 'CS', '101'",
-                    "1, '09:30:00', 'NV', '101'", "1, '09:45:00', 'D', '101'", "2, '15:00:00', 't', '103'",
-                    "2, '10:00:00', NULL, '102'", "3, '11:00:00', 't', '103'")) {
+            // The later visit of the day comes first: the lookup is for the earlier one. Of the two at
+            // 10:00 it is for the lower number, so every lookup names the same one. The visit of the
+            // third day is the earliest by the clock alone.
+            for (String row : List.of("1, '09:00:00', 'C', '101', 1", "1, '09:15:00', 'CS', '101', 2",
+                    "1, '09:30:00', 'NV', '101', 3", "1, '09:45:00', 'D', '101', 4", "2, '15:00:00', 't', '103', 5",
+                    "2, '10:00:00', 't', '103', 8", "2, '10:00:00', NULL, '102', 6", "3, '08:00:00', 't', '103', 7")) {
                 String[] visit = row.split(", ");
                 try (var insert = connection.prepareStatement("INSERT INTO appointment VALUES (?, ?, "
-                        + visit[1] + ", " + visit[2] + ", " + visit[3] + ")")) {
+                        + String.join(", ", List.of(visit).subList(1, visit.length)) + ")")) {
                     insert.setObject(1, patient == null || patient.toString().isBlank() ? 0 : patient);
                     insert.setObject(2, today.plusDays(Long.parseLong(visit[0])));
                     insert.executeUpdate();
