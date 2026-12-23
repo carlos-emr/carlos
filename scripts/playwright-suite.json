@@ -5390,8 +5390,14 @@
       ],
       "timeoutSec": 300,
       "env": [],
+      "mutates": [
+        "provider",
+        "security",
+        "secUserRole",
+        "mygroup"
+      ],
       "notes": "The opt-in Schedule Workspace (#7452): the shared test login keeps the legacy schedule; a throwaway login that chose the workspace lands on /schedule/workspace at login under the page's own Content-Security-Policy, and on two owned appointments for today checks the day view, a document opened in a session that has only seen the workspace, Enter on a link and on a time, a status change (stored row matches the answer), a drag onto a booked slot (428, a confirm, declined: nothing moved), two visits side by side with no room for their links (the pointer is always on the one under it; '...' opens the rest), a drag to a free slot (stored), a drag during which a notice goes (stored on the row it was let go on), a refresh and a 428 that both wait while the button is down on the calendar, the details shown for the keyboard and its focus after a refresh, a click whose pointer slips (one booking form), the * button and * key reason toggle, the address of the encounter link while reasons are hidden (no reason in it, but a tab opened with the middle button has it), Logout within reach in a 700-pixel window, the week, timeline and month views (Alt+N), the month of a provider whose week view leaves weekends out, the day, the timeline and the week on paper (a table with every appointment, and a note for a day not read yet), the main menu's Tickler popup, and Open legacy schedule (scheduleView=legacy), which also keeps the legacy next day until the bare schedule address is opened, and the three choices of the setting in Preferences, which an older Preferences page does not undo. Fails on any policy violation, console error, failed request or request to another origin. SCREENSHOT_DIR receives one screenshot per view.",
-      "fixtures": "The throwaway login (lib/gap-provider-fixture.js, a number owning no appointment rows) with its schedule_open_workspace property, the owned FAKE- patient and its two appointments for today, and one document routed to the throwaway, seeded by SQL. Cleanup deletes the document with its routing, the appointment and archive rows by the throwaway's number, then the throwaway with its property rows, and asserts they are gone."
+      "fixtures": "The throwaway login (lib/gap-provider-fixture.js, a number owning no appointment rows) with its schedule_open_workspace property, the owned FAKE- patient and its two appointments for today, and one document routed to the throwaway, seeded by SQL; and for one step a FAKE group (mygroup). Cleanup deletes the document with its routing, the appointment and archive rows by the throwaway's number, then the throwaway with its property rows, and asserts they are gone. This check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1)."
     },
     {
       "name": "schedule-month-week-links",
