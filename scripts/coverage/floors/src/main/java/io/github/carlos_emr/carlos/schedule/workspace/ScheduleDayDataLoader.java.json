@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleDayDataLoader.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 136,
-    "lines": 93.38235294117646,
-    "instructions": 93.68088467614534,
-    "branches": 80.48780487804878,
-    "sourceBlob": "080f1e3b354482c742ea9dc191186c36bf25dd98"
+    "executableLines": 112,
+    "lines": 99.10714285714286,
+    "instructions": 99.62825278810409,
+    "branches": 88.23529411764706,
+    "sourceBlob": "e20c60545def943737c2ba32eb14f6e5ea719c57"
   },
-  "evidenceSha256": "c88e49c47a38f4c763b41a1702fac492f9b146357e3b929488c08b0896059da1"
+  "evidenceSha256": "01098c34801b883bb1acb47ed7c4a76bd969cdb0322b560cf946899a7c82ae0d"
 }

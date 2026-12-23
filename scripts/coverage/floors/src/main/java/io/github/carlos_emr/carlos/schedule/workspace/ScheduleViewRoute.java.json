@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleViewRoute.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 93,
+    "executableLines": 94,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 96.80851063829788,
-    "sourceBlob": "4c43dce32c2e22d92d5ba832688a1f0833c34ca4"
+    "sourceBlob": "32e719605d3df90c692adabb21e3a7bc04bedc84"
   },
-  "evidenceSha256": "c88e49c47a38f4c763b41a1702fac492f9b146357e3b929488c08b0896059da1"
+  "evidenceSha256": "01098c34801b883bb1acb47ed7c4a76bd969cdb0322b560cf946899a7c82ae0d"
 }
