@@ -83,6 +83,12 @@ class LabResultsOperation extends ClinicalOperation {
             return Arrays.asList(code.toUpperCase(Locale.ROOT), laboratoryCode == null ? "" : laboratoryCode.toUpperCase(Locale.ROOT), time);
         }
 
+        /** A value that nobody may see here is also not repeated in the reason of another result. */
+        ResultVersions.Version version() {
+            return new ResultVersions.Version(id, code.toUpperCase(Locale.ROOT), laboratoryCode, time, "unverified".equals(issue) || "blocked".equals(issue) ? null : Row.blankToNull(value),
+                    Row.blankToNull(unit), status, labId);
+        }
+
         Result doubtful(String issue) {
             return doubtful(issue, null);
         }
@@ -151,10 +157,8 @@ class LabResultsOperation extends ClinicalOperation {
         return results.subList(more ? results.size() - limit : 0, results.size()).stream().map(one -> one.row(more)).toList();
     }
 
-    /** A value that nobody may see here is also not repeated in the reason of another result. */
     private static List<Result> compared(List<Result> results, Function<Set<String>, Map<String, LocalDateTime>> sent) {
-        var objections = ResultVersions.objections(results.stream().map(one -> new ResultVersions.Version(one.id(), one.code().toUpperCase(Locale.ROOT), one.laboratoryCode(), one.time(),
-                "unverified".equals(one.issue()) || "blocked".equals(one.issue()) ? null : Row.blankToNull(one.value()), Row.blankToNull(one.unit()), one.status(), one.labId())).toList(), sent);
+        var objections = ResultVersions.objections(results.stream().map(Result::version).toList(), sent);
         var given = results.stream().filter(one -> one.time() != null && !one.status().isUnfinished() && !one.status().isWithdrawn()).collect(Collectors.groupingBy(Result::test));
         return results.stream().filter(one -> !one.status().isUnfinished() && !(one.status().isWithdrawn() && isToldBy(given.getOrDefault(one.test(), List.of()), one)))
                 .map(one -> one.compared(objections.get(one.id()))).collect(Collectors.toCollection(ArrayList::new));
@@ -202,7 +206,7 @@ class LabResultsOperation extends ClinicalOperation {
         var days = new LinkedHashMap<List<Object>, List<Result>>();
         for (var one : all) {
             boolean dated = one.day() != null && !Set.of("unverified", "blocked", "date").contains(Objects.requireNonNullElse(one.issue(), ""));
-            days.computeIfAbsent(dated ? List.of(one.code(), one.day()) : List.of(one.origin(), one.id()), _ -> new ArrayList<>()).add(one);
+            days.computeIfAbsent(dated ? List.of(one.code().toUpperCase(Locale.ROOT), one.day()) : List.of(one.origin(), one.id()), _ -> new ArrayList<>()).add(one);
         }
         return days.values().stream().map(LabResultsOperation::ofOneDay).toList();
     }
@@ -218,7 +222,7 @@ class LabResultsOperation extends ClinicalOperation {
         // A doubtful result speaks for its own time only. One of another time is another result, also when it is valid.
         if (!others.stream().allMatch(one -> Objects.equals(one.time(), first.time()))) return first.doubtful("several").beside(withdrawn);
         var shown = others.stream().filter(one -> one.issue() != null).findFirst()
-                .orElseGet(() -> others.stream().allMatch(one -> one.value().strip().equals(first.value().strip())) ? first : first.doubtful("several"));
+                .orElseGet(() -> others.stream().allMatch(one -> others.stream().allMatch(other -> one.version().isLike(other.version()))) ? first : first.doubtful("several"));
         return shown.beside(withdrawn);
     }
 

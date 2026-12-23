@@ -105,7 +105,8 @@ class FormEarlierOperation extends ClinicalOperation {
         var all = history.records(context.user(), context.demographicNo(), input.needed("form"));
         int open = context.record() == null ? -1 : all.stream().map(HistoryEntry::ref).toList().indexOf(context.record());
         if (input.flag("changes", false)) return changes(all.subList(Math.max(open, 0), all.size()), fields, limit);
-        // When a saved record is open, those that were saved before it.
+        // When a saved record of this form is open, those that were saved before it. Of another form all count, also later ones: the open
+        // record is none of them, and a row has its dates.
         var entries = all.subList(open + 1, all.size());
 
         var wanted = distinctBy == null ? entries.subList(0, Math.min(limit, entries.size())) : newestOfEach(entries, distinctBy, limit);

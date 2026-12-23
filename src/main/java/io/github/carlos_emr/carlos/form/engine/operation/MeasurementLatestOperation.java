@@ -56,24 +56,31 @@ class MeasurementLatestOperation extends MeasurementRead {
         var limit = input.date("onOrBefore");
         var wanted = wanted(input);
         var newest = readings(context, wanted, true).stream()
-                // A result of a laboratory without a day stays: nobody knows that it is later, and the clinician hears of it.
-                .filter(reading -> limit == null || (reading.day() == null ? reading.objection() != null : !reading.day().isAfter(limit)))
+                .filter(reading -> limit == null || !isUndated(reading) && (reading.day() == null || !reading.day().isAfter(limit)))
                 .sorted(newestBy(entered ? MeasurementRead::entered : ChartReading::observed)).toList();
         var latest = new LinkedHashMap<Integer, ChartReading>();
         for (var one : wanted) latest(newest.stream().filter(reading -> one.fits(reading.measurement())).toList()).ifPresent(reading -> latest.putIfAbsent(reading.measurement().getId(), reading));
         return rows(wanted, List.copyOf(latest.values()), false);
     }
 
-    /** The latest one that nothing speaks against. It names the others of its day and of later days, and those whose day nobody knows. */
+    /** A result of a laboratory without a day is not one of them: nobody knows that it is later, so the clinician hears of it. */
+    private static boolean isUndated(ChartReading reading) {
+        return reading.day() == null && reading.objection() == null;
+    }
+
+    /** The latest one that nothing speaks against, or else the one that tells why there is none. */
     private static Optional<ChartReading> latest(List<ChartReading> newest) {
-        var offered = newest.stream().filter(reading -> reading.objection() == null).findFirst();
-        if (offered.isEmpty()) return doubtful(newest);
-        int at = newest.indexOf(offered.get());
-        var others = IntStream.range(0, newest.size()).filter(other -> newest.get(other).isMissedBeside(offered.get(), other < at))
+        return newest.stream().filter(reading -> reading.objection() == null).findFirst().or(() -> doubtful(newest)).map(shown -> withOthers(shown, newest));
+    }
+
+    /** It names the others of its day and of later days, and those whose day nobody knows. */
+    private static ChartReading withOthers(ChartReading shown, List<ChartReading> newest) {
+        int at = newest.indexOf(shown);
+        var others = IntStream.range(0, newest.size()).filter(other -> newest.get(other).isMissedBeside(shown, other < at))
                 .mapToObj(other -> newest.get(other).leftOut()).distinct().toList();
-        if (others.isEmpty()) return offered;
-        return Optional.of(offered.get().remarking(others.size() <= MOST_TOLD ? OperationResult.Remark.of("result.others", others)
-                : OperationResult.Remark.of("result.othersMore", others.subList(0, MOST_TOLD), others.size() - MOST_TOLD)));
+        if (others.isEmpty()) return shown;
+        return shown.remarking(others.size() <= MOST_TOLD ? OperationResult.Remark.of("result.others", others)
+                : OperationResult.Remark.of("result.othersMore", others.subList(0, MOST_TOLD), others.size() - MOST_TOLD));
     }
 
     /**
@@ -93,6 +100,8 @@ class MeasurementLatestOperation extends MeasurementRead {
         var units = wanted(input).stream().filter(Wanted::takesAny).collect(Collectors.toMap(Wanted::type, Wanted::unit, (first, _) -> first));
         var others = rows.stream().filter(row -> row.containsKey(OTHER_UNIT) && units.containsKey((String) row.get("type")))
                 .map(row -> OperationResult.Remark.of("measurementOtherUnit", row.get("type"), row.get(OTHER_UNIT), units.get((String) row.get("type"))));
-        return Stream.concat(super.unshown(context, input, rows).stream(), others).toList();
+        var told = Stream.concat(super.unshown(context, input, rows).stream(), others).toList();
+        if (input.date("onOrBefore") == null) return told;
+        return withUndated(told, readings(context, wanted(input), true).stream().filter(MeasurementLatestOperation::isUndated).count());
     }
 }

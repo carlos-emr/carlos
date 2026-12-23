@@ -27,7 +27,6 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
 
 /**
@@ -75,8 +74,6 @@ class MeasurementHistoryOperation extends MeasurementRead {
     List<OperationResult.Remark> unshown(OperationContext context, Input input, List<Map<String, Object>> rows) throws OperationFailure {
         var told = super.unshown(context, input, rows);
         if (input.date("since") == null && input.date("until") == null) return told;
-        long undated = undated(context, wanted(input));
-        if (undated == 0) return told;
-        return Stream.concat(told.stream(), Stream.of(undated == 1 ? OperationResult.Remark.of("readingUndated") : OperationResult.Remark.of("readingsUndated", undated))).toList();
+        return withUndated(told, undated(context, wanted(input)));
     }
 }

@@ -178,6 +178,7 @@ When CARLOS recognises a second report as a version of the first, the chart only
 | corrected `3.1`, then final `2.9` | none | `This result is not offered, because a report has "3.1" for the same time, marked as "corrected", and it is not clear which one counts.` |
 | corrected `3.1`, corrected `2.9`, corrected `3.1` | none | The same, with the other value |
 | the order is not known | none | The same |
+| `4.1`, final or without a status, then wrong, then preliminary `2.5` | `2.5` | `This result is not offered, because the laboratory later marked it as "wrong".` |
 | preliminary `2.9` and final `4.1`, in any order | `4.1` | `This result is not offered, because a report has the final result "4.1" for the same time.` |
 
 The order is the date and time in the messages of the laboratory, never the order in which they arrived. It is not known when a message has no such time, or two have the same.
@@ -194,7 +195,9 @@ The same is true of two numbers for one test, one unit and one time in two repor
 
 Whether a result of another time is the same one is for the clinician to decide. `measurement.latest@1` gives the latest result that nothing speaks against, and names the others of that day and of later days: `Also in the chart, but not offered: 4.1 from 2026-02-03 (the laboratory later marked it as "wrong").` It also names one without a time whose report arrived on that day or later, also when `onOrBefore` is an earlier day, and does not name a preliminary result of the same test that has become final.
 
-When nothing can be offered, the row has no `value`, and its `remark` says why. It is the latest reading that is not itself withdrawn. Of several results of one time it is a finished one, because a preliminary one knows only that a finished one exists, and not that nobody can tell whether it counts.
+When nothing can be offered, the row has no `value`, and its `remark` says why. It is the latest reading that is not itself withdrawn. Of several results of one time it is a finished one, because a preliminary one knows only that a finished one exists, and not that nobody can tell whether it counts. Two results without a time are not of one time, so of these it is the one that was entered last. The row then names the others by the same rule as beside an offered result: `This result is not offered, because the laboratory later marked it as "wrong". Also in the chart, but not offered: 6.9 (the report that arrived on 2026-02-10 has no readable date for it).` A result that the first sentence has already quoted is not named again.
+
+With `onOrBefore`, a reading of the clinic without a date is left out, because nobody knows whether it was taken by that day. The clinician reads how many there are: `2 readings without a date are not listed.`
 
 `remark` has everything that the clinician has to know beside a reading, in whole sentences. The page also shows it as a notice, with the type, the value and the day. The number of a withdrawn result is not in the notice, because it can be the one of another patient.
 
@@ -220,7 +223,7 @@ The readings of these types. `types`, `instructions`, `units` and `wordings` are
 In: `=codes: texts`, `since?: date`, `until?: date`, `=origin?: text`, `=numeric?: boolean`, `=onePerDay?: boolean`, `=limit?: decimal`.
 Rows: text `id` `code` `value` `unit` `range` `abnormal` `status` `statusText` `labId` `origin` `issue` `reason` `reported`; date `date`; boolean `more`.
 
-Finished results of the named tests, oldest first. `status` is `final`, `corrected`, `unknown` or `withdrawn`. Results that are pending, preliminary, not verified or partial are left out. Several laboratories file no status: the value is then given with `unknown`. `origin` restricts to `reports` or `measurements`. `limit` is 1 to 1000, by default 200. A result that somebody has to look up in the report has an `issue` and no value: `unverified` (the report is also in another chart), `blocked`, `status` (its status is not known, `statusText` has the stored text), `date` (the report has no readable time for the test, or one that cannot be right), `value` (not a number although `numeric` is asked for) or `several` (one day has results of different times or with different values, see `onePerDay`).
+Finished results of the named tests, oldest first. `status` is `final`, `corrected`, `unknown` or `withdrawn`. Results that are pending, preliminary, not verified or partial are left out. Several laboratories file no status beside a measurement: its value is then given with `unknown`. In a report, a missing status has to be looked up: the result has the `issue` `status`, without `statusText`. `origin` restricts to `reports` or `measurements`. `limit` is 1 to 1000, by default 200. A result that somebody has to look up in the report has an `issue` and no value: `unverified` (the report is also in another chart), `blocked`, `status` (its status is not known, `statusText` has the stored text), `date` (the report has no readable time for the test, or one that cannot be right), `value` (not a number although `numeric` is asked for) or `several` (one day has results of different times, or with different values or units, see `onePerDay`).
 
 A laboratory can correct a result or take it back in another report. Then the last word of the laboratory counts, by the same rules as for `measurement.latest@1`, among the results of one code and one time. For the same results, all three operations give the same reasons. The others have no value, but an `issue`:
 
@@ -234,7 +237,7 @@ The report that takes a result back has a row of its own only when no other row 
 
 These rows have the number as it was `reported`, only to be shown: `The INR of 2026-02-03 (2.4) is not on the sheet, because the laboratory has corrected it to "3.1".` Only a result that is itself marked as deleted, wrong or not obtainable has none, because its number can be the one of another patient. A package that reads `reported` also has to read `reason`.
 
-With `onePerDay`, there is one row for a code and a day, and one for each result that is `unverified` or `blocked`, or whose date is missing or cannot be right. A replaced result gives way to the one that replaced it, and a withdrawn one to any other result of the day. When the rest have different times or different values, the row is `several`, also when one of them has an `issue` of its own: a doubtful result of the morning does not hide one of the afternoon. When they are all of one time and one of them has an `issue`, the row has that `issue`.
+With `onePerDay`, there is one row for a code, in capital or small letters, and a day, and one for each result that is `unverified` or `blocked`, or whose date is missing or cannot be right. A replaced result gives way to the one that replaced it, and a withdrawn one to any other result of the day. When the rest have different times, the row is `several`, also when one of them has an `issue` of its own: a doubtful result of the morning does not hide one of the afternoon. When they are all of one time and one of them has an `issue`, the row has that `issue`, and nothing in it names the other results of this time. When none has an `issue`, different values or units are `several`. A result without a unit does not differ from one that has a unit.
 
 A row beside a withdrawn result of the day names it in its `reason`: `another result of that day does not count, because the laboratory marked it as "not obtainable"`. When the row has a `value`, the page shows this as a notice.
 
@@ -284,7 +287,7 @@ The vaccine catalogue can have no unique code for the name under which a vaccine
 In: `=form: text`, `=fields: texts`, `=group?: text`, `=distinctBy?: text`, `=changes?: boolean`, `=limit?: decimal`.
 Rows: text `id` `row` `author` `origin` `answer.*`; date `created` `edited`; boolean `withheld` `more`.
 
-Answers of records that the patient already has, of this form or of another installed one, newest first. In a saved record, only those before it. With `group`, one row for each entry of this repeating group. `limit` is 1 to 50 records, by default 1. When older records are left at that point, every row says `more`.
+Answers of records that the patient already has, of this form or of another installed one, newest first. In a saved record of this form, only those before it. Of another form all records count, also those that were saved after the open one, so the first row is its newest record. A form that needs to tell this shows `created` or `edited`. With `group`, one row for each entry of this repeating group. A record without an entry gives no row, so the list can be empty although an older record has some. `limit` is 1 to 50 records, by default 1. When older records are left at that point, every row says `more`.
 
 When one of the questions has no readable place at this site, for example because its table is missing or not granted, the operation fails as soon as there is a record to read. Such a question is never given as unanswered.
 

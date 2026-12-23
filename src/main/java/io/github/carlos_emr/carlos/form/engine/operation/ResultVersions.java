@@ -51,7 +51,7 @@ final class ResultVersions {
      * @param report number of the report, or null
      */
     record Version(String id, String test, String code, Object time, String value, String unit, ResultStatus status, String report) {
-        private boolean isLike(Version other) {
+        boolean isLike(Version other) {
             return value != null && value.equals(other.value) && (unit == null || other.unit == null || MeasurementRead.isSame(unit, other.unit));
         }
 
@@ -79,8 +79,9 @@ final class ResultVersions {
      *
      * @param issue for a package, one of the names below
      * @param reason for the clinician, part of a sentence
+     * @param quoted identifiers of the other results that the reason is about
      */
-    record Objection(String issue, Remark reason) {
+    record Objection(String issue, Remark reason, Set<String> quoted) {
         /** The laboratory took it back. */
         static final String WITHDRAWN = "withdrawn";
         /** Another result counts instead. */
@@ -91,6 +92,16 @@ final class ResultVersions {
         static final String UNCLEAR = "unclear";
         /** Nobody knows when the test was done. */
         static final String DATE = "date";
+
+        Objection(String issue, Remark reason) {
+            this(issue, reason, Set.of());
+        }
+
+        /** @param same the results of the same test and time. A copy of the other one is quoted with it */
+        private static Objection quoting(Version other, Collection<Version> same, String issue, Remark reason) {
+            return new Objection(issue, reason, same.stream().filter(one -> one == other || (other.status().isWithdrawn() ? one.status().equals(other.status()) : !one.status().isWithdrawn() && one.isLike(other)))
+                    .map(Version::id).collect(Collectors.toSet()));
+        }
 
         @Override
         public String toString() {
@@ -103,15 +114,15 @@ final class ResultVersions {
      *
      * @param counting the results of the last report that said something new, none when it took them back. When that is not clear,
      *                 all those that contradict each other, or none when the order of the reports is not known
-     * @param withdrawal how the laboratory marked the last one that it took back, or null
+     * @param withdrawal the last one that the laboratory took back, or null
      * @param isClear false when nobody can tell which result counts
      */
-    private record LastWord(List<Version> counting, ResultStatus withdrawal, boolean isClear) {
+    private record LastWord(List<Version> counting, Version withdrawal, boolean isClear) {
         /** @param said every result of the reports before */
         LastWord followedBy(List<Version> report, List<Version> said) {
             var results = results(report);
             // Only a report without any result takes one back: with one, its laboratory stands by it. That is so each time it is said.
-            if (results.isEmpty()) return new LastWord(List.of(), report.getLast().status(), true);
+            if (results.isEmpty()) return new LastWord(List.of(), report.getLast(), true);
             boolean corrects = results.getFirst().status().isCorrected();
             boolean contradicts = !counting.isEmpty() && results.stream().anyMatch(one -> counting.stream().noneMatch(one::isLike));
             // A final result that comes again is a late copy. A corrected one can also be the next correction, back to the first.
@@ -156,18 +167,18 @@ final class ResultVersions {
     private static void compare(List<Version> same, Map<String, LocalDateTime> sent, Map<String, Objection> objections) {
         if (!needComparison(same)) return;
         var finished = same.stream().filter(one -> !one.status().isUnfinished()).toList();
-        var word = lastWord(inOrder(finished, sent));
+        var last = lastWord(inOrder(finished, sent));
         // A result that is not finished gives way to a finished one, whenever it was sent. After a withdrawal it counts again.
-        var instead = word.isTakenBack() ? null : (word.isClear() ? word.counting() : finished).stream().filter(one -> one.status().isFinished())
+        var instead = last.isTakenBack() ? null : (last.isClear() ? last.counting() : finished).stream().filter(one -> one.status().isFinished())
                 .min(Comparator.comparing(one -> !one.status().isCorrected())).orElse(null);
         var compared = instead == null ? same : finished;
-        if (instead == null) word = lastWord(inOrder(same, sent));
+        var word = instead == null ? lastWord(inOrder(same, sent)) : last;
         for (var one : same) {
             Objection objection;
             if (one.status().isWithdrawn()) objection = null;
-            else if (one.status().isUnfinished() && instead != null) objection = new Objection(Objection.UNFINISHED, finished(instead));
+            else if (one.status().isUnfinished() && instead != null) objection = Objection.quoting(instead, same, Objection.UNFINISHED, finished(instead));
             else if (!needComparison(compared)) objection = null;
-            else objection = word.isClear() ? objection(one, word) : doubt(one, word.counting().isEmpty() ? compared : word.counting());
+            else objection = word.isClear() ? objection(one, word, last.isTakenBack(), same) : doubt(one, word.counting().isEmpty() ? compared : word.counting(), same);
             if (objection != null) objections.put(one.id(), objection);
         }
     }
@@ -192,7 +203,7 @@ final class ResultVersions {
             for (var one : same) {
                 same.stream().filter(other -> !one.isLike(other) && !(one.status().isFinished() && other.status().isUnfinished()))
                         .min(Comparator.comparing(other -> !other.status().isFinished()))
-                        .ifPresent(other -> objections.put(one.id(), one.status().isUnfinished() && other.status().isFinished() ? new Objection(Objection.UNCLEAR, finished(other)) : unclear(other)));
+                        .ifPresent(other -> objections.put(one.id(), one.status().isUnfinished() && other.status().isFinished() ? Objection.quoting(other, same, Objection.UNCLEAR, finished(other)) : unclear(other, same)));
             }
         }
         return objections;
@@ -224,21 +235,22 @@ final class ResultVersions {
         return results.stream().anyMatch(one -> one.status().isFinished()) ? results.stream().filter(one -> !one.status().isUnfinished()).toList() : results;
     }
 
-    private static Objection objection(Version one, LastWord word) {
-        // Something that is not finished only counts after a withdrawal, and that is what speaks against the finished ones.
-        if (word.counting().isEmpty() || one.status().isFinished() && word.counting().getFirst().status().isUnfinished()) {
-            return new Objection(Objection.WITHDRAWN, Remark.of("result.laterMarked", word.withdrawal().quoted()));
+    /** @param isTakenBack whether nothing is left without the results that are not finished */
+    private static Objection objection(Version one, LastWord word, boolean isTakenBack, List<Version> same) {
+        // Something that is not finished only counts after a withdrawal, and that is what speaks against the others, with or without a status.
+        if (word.counting().isEmpty() || isTakenBack && !one.status().isUnfinished() && word.counting().getFirst().status().isUnfinished()) {
+            return Objection.quoting(word.withdrawal(), same, Objection.WITHDRAWN, Remark.of("result.laterMarked", word.withdrawal().status().quoted()));
         }
         if (word.counting().stream().anyMatch(other -> other == one || one.isLike(other))) return null;
-        var other = word.counting().getFirst();
-        if (!other.status().isCorrected()) return new Objection(Objection.REPLACED, Remark.of("result.later", other.named()));
-        return new Objection(Objection.REPLACED, other.value() == null ? Remark.of("result.corrected") : Remark.of("result.correctedTo", other.named()));
+        var other = word.counting().stream().min(Comparator.comparing(counting -> counting.status().isUnfinished())).orElseThrow();
+        if (!other.status().isCorrected()) return Objection.quoting(other, same, Objection.REPLACED, Remark.of("result.later", other.named()));
+        return Objection.quoting(other, same, Objection.REPLACED, other.value() == null ? Remark.of("result.corrected") : Remark.of("result.correctedTo", other.named()));
     }
 
     /** Equal values leave no doubt, whichever report counts. */
-    private static Objection doubt(Version one, List<Version> same) {
-        return same.stream().filter(other -> other != one && (other.status().isWithdrawn() ? isTakenBack(other, same) : !one.isLike(other)))
-                .min(Comparator.comparing((Version other) -> !other.status().isWithdrawn()).thenComparing(other -> !other.status().isCorrected())).map(ResultVersions::unclear).orElse(null);
+    private static Objection doubt(Version one, List<Version> possible, List<Version> same) {
+        return possible.stream().filter(other -> other != one && (other.status().isWithdrawn() ? isTakenBack(other, possible) : !one.isLike(other)))
+                .min(Comparator.comparing((Version other) -> !other.status().isWithdrawn()).thenComparing(other -> !other.status().isCorrected())).map(other -> unclear(other, same)).orElse(null);
     }
 
     /** Within one report a withdrawn result says nothing about the other one. */
@@ -246,9 +258,9 @@ final class ResultVersions {
         return same.stream().noneMatch(other -> !other.status().isWithdrawn() && Objects.equals(other.report(), withdrawn.report()));
     }
 
-    private static Objection unclear(Version other) {
-        if (other.status().isWithdrawn()) return new Objection(Objection.UNCLEAR, Remark.of("result.alsoMarked", other.status().quoted()));
-        return new Objection(Objection.UNCLEAR, other.status().isCorrected() ? Remark.of("result.unclearCorrected", other.named()) : Remark.of("result.unclear", other.named()));
+    private static Objection unclear(Version other, Collection<Version> same) {
+        if (other.status().isWithdrawn()) return Objection.quoting(other, same, Objection.UNCLEAR, Remark.of("result.alsoMarked", other.status().quoted()));
+        return Objection.quoting(other, same, Objection.UNCLEAR, other.status().isCorrected() ? Remark.of("result.unclearCorrected", other.named()) : Remark.of("result.unclear", other.named()));
     }
 
     /**
@@ -259,10 +271,11 @@ final class ResultVersions {
         var counting = tests.stream().map(test -> test.stream().filter(one -> !one.status().isWithdrawn() && !objections.containsKey(one.id())).toList()).toList();
         for (int i = 0; i < tests.size(); i++) {
             for (int j = 0; j < tests.size(); j++) {
-                if (i == j || !Collections.disjoint(reports(tests.get(i)), reports(tests.get(j)))) continue;
+                var test = tests.get(j);
+                if (i == j || !Collections.disjoint(reports(tests.get(i)), reports(test))) continue;
                 for (var one : counting.get(i)) {
                     counting.get(j).stream().filter(other -> (one.status().isCorrected() || other.status().isCorrected()) && !other.status().isUnfinished() && !one.isLike(other)).findFirst()
-                            .ifPresent(other -> objections.putIfAbsent(one.id(), unclear(other)));
+                            .ifPresent(other -> objections.putIfAbsent(one.id(), unclear(other, test)));
                 }
             }
         }
