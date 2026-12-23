@@ -266,7 +266,8 @@ public class ScheduleDayDataLoader {
      *
      * @param demographics      readable patients by number
      * @param custom            their alerts and notes by number
-     * @param ticklers          active tickler messages due by each appointment date, newest first
+     * @param ticklers          messages of the active ticklers due by each appointment date, newest first: an
+     *                          empty list when none of a patient's ticklers has one, and no entry without ticklers
      * @param preventions       raw prevention warning text by patient
      * @param doctorColours     MRP colours by provider number
      * @param warnings          tokens of the sources that could not be read
@@ -274,5 +275,17 @@ public class ScheduleDayDataLoader {
     public record ScheduleDayData(Map<Integer, Demographic> demographics, Map<Integer, DemographicCust> custom,
                                   Map<TicklerKey, List<String>> ticklers, Map<Integer, String> preventions,
                                   Map<String, String> doctorColours, List<String> warnings) {
+
+        /**
+         * Whether a patient has an active tickler due by a date. One without a message counts, as it does
+         * for the "!" of the legacy day sheet.
+         *
+         * @param patient the patient number
+         * @param date    the appointment date
+         * @return {@code true} when there is one that could be read
+         */
+        public boolean hasTicklers(int patient, LocalDate date) {
+            return ticklers.containsKey(new TicklerKey(patient, date));
+        }
     }
 }

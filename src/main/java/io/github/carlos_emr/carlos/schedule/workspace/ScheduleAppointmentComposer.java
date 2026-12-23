@@ -112,9 +112,8 @@ public class ScheduleAppointmentComposer {
         // The page's today, as every other date of the range, rather than the server's clock again.
         String age = demographic == null ? null : age(demographic, context);
         String timeRange = range(startTime, endTime);
-        List<String> ticklers = demographicNo == 0 ? List.of()
-                : data.ticklers().getOrDefault(new TicklerKey(demographicNo, date), List.of());
-        String ticklerNote = String.join("\n", ticklers);
+        boolean hasTicklers = demographicNo != 0 && data.hasTicklers(demographicNo, date);
+        String ticklerNote = hasTicklers ? String.join("\n", data.ticklers().get(new TicklerKey(demographicNo, date))) : "";
         String alert = custom == null || custom.getAlert() == null ? "" : custom.getAlert();
         String patientNotes = custom == null || custom.getNotes() == null ? ""
                 : DemographicCust.patientNotesText(custom.getNotes());
@@ -153,7 +152,7 @@ public class ScheduleAppointmentComposer {
         String urgency = appointment.getUrgency();
 
         List<BadgeDto> badges = new ArrayList<>();
-        if (!ticklers.isEmpty()) {
+        if (hasTicklers) {
             badges.add(new BadgeDto("tickler", "!",
                     messages.get("provider.appointmentProviderAdminDay.ticklerMsg", "Tickler Msg") + ": " + ticklerNote));
         }
@@ -227,7 +226,7 @@ public class ScheduleAppointmentComposer {
         if (demographicNo == 0) {
             return links;
         }
-        if (!context.data().ticklers().getOrDefault(new TicklerKey(demographicNo, date), List.of()).isEmpty()) {
+        if (context.data().hasTicklers(demographicNo, date)) {
             // The "!" marker is the link, as on the legacy day sheet: the page draws no word for it.
             links.add(new LinkDto("tickler", null, null, new ScheduleUrl(contextPath, "/tickler/ViewTicklerMain")
                     .param("demoview", String.valueOf(demographicNo)).toString(), null, 1200, 800, null));

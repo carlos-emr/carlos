@@ -731,6 +731,20 @@ class ScheduleAppointmentComposerUnitTest {
     }
 
     @Test
+    @DisplayName("a tickler without a message has the marker and its link too, as on the legacy day sheet")
+    void shouldMarkTickler_withoutMessage() {
+        ScheduleDayData data = new ScheduleDayData(Map.of(PATIENT, patient()), Map.of(),
+                Map.of(new TicklerKey(PATIENT, TODAY), List.of()), Map.of(), Map.of(), List.of());
+
+        AppointmentEventDto event = composer.compose(appointment(PATIENT, "t"), false,
+                dayContext(settings().build(), NO_RIGHTS, data));
+
+        assertThat(event.badges()).extracting(BadgeDto::kind).containsExactly("tickler");
+        assertThat(kinds(event.links())).contains("tickler");
+        assertThat(event.tooltip()).extracting(TooltipLineDto::kind).doesNotContain("tickler");
+    }
+
+    @Test
     @DisplayName("a visit whose patient's stored birth date is not a date is still drawn, without age or birthday")
     void shouldComposeWithoutAge_whenBirthDateMalformed() {
         Demographic patient = patient();
