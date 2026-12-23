@@ -17,6 +17,7 @@
 // Left as they are, because they print no typed text:
 //   - a bare expression inside a tag on a checkbox or radio input: FrmRecordHelp loads a boolean column
 //     as the fixed attribute text checked='checked' (or ""), which the box needs unencoded;
+//   - a number or a picture that a function of the page makes of the value (PAGE_FUNCTIONS below);
 //   - a ternary whose branches are string literals (selected="", print-URL fragments): a constant;
 //   - the same state printed by <carlos:encode> bare in the tag of a checkbox or radio input;
 //   - expressions inside a JSP custom tag's attribute (<carlos:encode value='<%= ... %>'/>), which the
@@ -48,6 +49,20 @@ const BC_LEGACY_FORM_PAGES = [
 /** The pages of the Rourke records 2006 and 2009, corrected in the same way afterwards. */
 const ROURKE_FORM_PAGES = [
   ...[1, 2, 3, 4].flatMap(guide => [`formrourke2006p${guide}.jsp`, `formrourke2009p${guide}.jsp`]), 'formrourke2009complete.jsp',
+];
+
+/** Every other form page that printed typed text without an encoder (#3050): 44 pages and prints. */
+const REMAINING_FORM_PAGES = [
+  'formadfv2.jsp', 'formannualfemale.jsp', 'formannualfemaleV2.jsp', 'formannualmale.jsp',
+  'formannualmaleV2.jsp', 'formBCAR2020Attachments.jsp', 'formBCAR2020pg1.jsp', 'formBCAR2020pg2.jsp', 'formBCAR2020pg3.jsp',
+  'formBCAR2020pg4.jsp', 'formBCAR2020pg5.jsp', 'formcaregiver.jsp', 'formCESD.jsp', 'formchf.jsp', 'formcostquestionnaire.jsp',
+  'formcounsellorassessment.jsp', 'formDischargeSummary.jsp', 'formDischargeSummaryPrint.jsp', 'formfalls.jsp',
+  'formgripstrength.jsp', 'formhomefalls.jsp', 'formimmunallergy.jsp', 'formintakeinfo.jsp', 'formlabreqprint.jsp',
+  'formlatelifeFDIdisability.jsp', 'formlatelifeFDIfunction.jsp', 'formmmse.jsp', 'formperimenopausal.jsp',
+  'formPositionHazard.jsp', 'formreceptionassessment.jsp', 'formrourke2017complete.jsp', 'formrourke2017p3.jsp',
+  'formrourke2017p4.jsp', 'formrourke2020complete.jsp', 'formRourke2020p3.jsp', 'formRourke2020p4.jsp',
+  'formSatisfactionScale.jsp', 'formselfadministered.jsp', 'formSelfAssessment.jsp', 'formselfefficacy.jsp',
+  'formselfmanagement.jsp', 'formtreatmentpref.jsp', 'graphHeadCirc.jsp', 'graphLengthWeight.jsp',
 ];
 
 const ENCODER_FOR = {
@@ -238,6 +253,24 @@ function encoderOf(expr) {
   return /\b(?:SafeEncode|Encode|UtilMisc)\.(\w+)\(/.exec(expr)[1];
 }
 
+/**
+ * Functions of the growth charts and of the women's annual print that take saved values and give no typed text back:
+ * a number, or one of two pictures of the page itself. An encoder would show the picture's tag as text.
+ * Each counts only in a page that declares it exactly like this.
+ */
+const PAGE_FUNCTIONS = [
+  { call: /^age\(props\.getProperty\("birthDate"\),\s*props\.getProperty\("\w+"\)\)$/, declared: /<%!\s*double age\(String dob, String today\) \{/, reason: 'number' },
+  {
+    call: /^checkMarks\(request\.getContextPath\(\), props\.getProperty\("\w+", ""\)\)$/,
+    declared: /String checkMarks\(String contextPath, String val\) \{\s*String ret = "<img src='" \+ contextPath \+ "\/form\/graphics\/notChecked\.gif'>";\s*if \(val\.equalsIgnoreCase\("checked='checked'"\)\) \{\s*ret = "<img src='" \+ contextPath \+ "\/form\/graphics\/checkmark\.gif'>";\s*\}\s*return ret;\s*\}/,
+    reason: 'picture',
+  },
+];
+
+function pageFunction(src, expr) {
+  return PAGE_FUNCTIONS.find(f => f.call.test(expr) && f.declared.test(src));
+}
+
 /** Splits "cond ? a : b" at its top-level ? and :, or returns null. */
 function splitTernary(expr) {
   let depth = 0;
@@ -323,6 +356,12 @@ function classify(src) {
       continue;
     }
     if (isConstantTernary(o.expr)) { kept.push({ ...o, reason: 'constant' }); continue; }
+    const own = pageFunction(src, o.expr);
+    if (own) { kept.push({ ...o, reason: own.reason }); continue; }
+    if (/\b(?:SafeEncode|UtilMisc)\.(?:for[A-Z]|htmlEscape)/.test(o.expr)) {
+      unhandled.push({ ...o, reason: 'a part of the value is already encoded' });
+      continue;
+    }
     if (o.ctx === 'TAG_BARE') {
       if (/\btype\s*=\s*["']?(checkbox|radio)\b/i.test(tagText(src, o))) kept.push({ ...o, reason: 'checkbox state' });
       else unhandled.push({ ...o, reason: 'bare value inside a tag that is not a checkbox or radio' });
@@ -364,6 +403,6 @@ function lineOf(src, index) {
 }
 
 module.exports = {
-  BC_LEGACY_FORM_PAGES, FORM_DIR, ROURKE_FORM_PAGES, SAFE_ENCODE_IMPORT,
+  BC_LEGACY_FORM_PAGES, FORM_DIR, REMAINING_FORM_PAGES, ROURKE_FORM_PAGES, SAFE_ENCODE_IMPORT,
   classify, ensureImport, isConstantTernary, lineOf, rewrite, scanOutputs,
 };

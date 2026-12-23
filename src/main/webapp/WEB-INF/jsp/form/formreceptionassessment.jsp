@@ -54,6 +54,7 @@
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecord" %>
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecordFactory" %>
 <%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 
 <html>
     <head>
@@ -354,13 +355,13 @@
 
     <form action="${pageContext.request.contextPath}/form/formname" method="post">
         <input type="hidden" name="demographic_no"
-               value="<%= props.getProperty("demographic_no", "0") %>"/>
+               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("demographic_no", "0")) %>"/>
         <input type="hidden" name="ID"
-               value="<%= props.getProperty("ID", "0") %>"/>
+               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ID", "0")) %>"/>
         <input type="hidden" name="provider_no"
                value="<carlos:encode value='<%= StringUtils.noNull(request.getParameter("provNo")) %>' context="htmlAttribute"/>"/>
         <input type="hidden" name="formCreated"
-               value="<%= props.getProperty("formCreated", "") %>"/>
+               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("formCreated", "")) %>"/>
         <input type="hidden" name="form_class" value="<%=formClass%>"/>
         <input type="hidden" name="form_link" value="<%=formLink%>"/>
         <input type="hidden" name="provNo"
@@ -384,10 +385,10 @@
                         <tr>
                             <td class="style76">Assessment Date (YYYY/MM/DD): <br>
                                 <input type="text" name="assessDate"
-                                       value="<%=props.getProperty("assessDate", "")%>"></td>
+                                       value="<%=SafeEncode.forHtmlAttribute(props.getProperty("assessDate", ""))%>"></td>
                             <td class="style76">Assessment start time: <br>
                                 <input type="text" name="assessStartTime"
-                                       value="<%=props.getProperty("assessStartTime", "")%>"> am
+                                       value="<%=SafeEncode.forHtmlAttribute(props.getProperty("assessStartTime", ""))%>"> am
                                 / pm</br>
                             </td>
                             <td class="style76">&nbsp;</td>
@@ -396,7 +397,7 @@
                             <td class="style76">Date client entered Seaton House
                                 (YYYY/MM/DD)<br>
                                 <input type="text" name="enterSeatonDate"
-                                       value="<%=props.getProperty("enterSeatonDate", "")%>"></td>
+                                       value="<%=SafeEncode.forHtmlAttribute(props.getProperty("enterSeatonDate", ""))%>"></td>
                             <td class="style76"><input type="checkbox"
                                                        name="cbox_newClient" value="Y"
                                     <%=(props.getProperty("cbox_newClient", "")).equalsIgnoreCase("Y")?"checked":""%>>
@@ -410,7 +411,7 @@
                                         onClick="javascript:clickCheckBox(document.forms[0].cbox_dateOfReadmission);">Re-admission.
 					Give date of last admission (YYYY/MM/DD).</span> <input type="text"
                                                                             name="dateOfReadmission"
-                                                                            value="<%=props.getProperty("dateOfReadmission", "")%>">
+                                                                            value="<%=SafeEncode.forHtmlAttribute(props.getProperty("dateOfReadmission", ""))%>">
                             </td>
                         </tr>
                     </table>
@@ -451,10 +452,10 @@
                         <tr>
                             <td align="left" class="style76">Client's Surname <input
                                     type="text" name="clientSurname"
-                                    value="<%=props.getProperty("clientSurname", "")%>"></td>
+                                    value="<%=SafeEncode.forHtmlAttribute(props.getProperty("clientSurname", ""))%>"></td>
                             <td align="left" class="style76">Client's First Name <input
                                     type="text" name="clientFirstName"
-                                    value="<%=props.getProperty("clientFirstName", "")%>"></td>
+                                    value="<%=SafeEncode.forHtmlAttribute(props.getProperty("clientFirstName", ""))%>"></td>
                             <td align="left" class="style76">Date of Birth<br>
                                 (MM/DD/YYYY)<br>
                                 <select name="month">
@@ -593,7 +594,7 @@
                                             <%=props.getProperty("day", "").equals("31") ? "selected" : ""%>>31
                                     </option>
                                 </select> <input type="text" name="year" size="7" maxlength="4"
-                                                 value="<%=props.getProperty("year", "")%>"></td>
+                                                 value="<%=SafeEncode.forHtmlAttribute(props.getProperty("year", ""))%>"></td>
                         </tr>
                     </table>
                     <table width="95%" border="1">
@@ -617,7 +618,7 @@
                                 <span
                                         onClick="javascript:clickCheckBox(document.forms[0].cbox_speakOther);">Other:
 					</span> <input type="text" name="speakOther"
-                                   value="<%=props.getProperty("speakOther", "")%>"></td>
+                                   value="<%=SafeEncode.forHtmlAttribute(props.getProperty("speakOther", ""))%>"></td>
                         </tr>
                     </table>
 
@@ -634,14 +635,14 @@
                         <tr>
                             <td align="left" class="style76"><textArea
                                     name="reasonToSeaton"
-                                    cols="75"><%=props.getProperty("reasonToSeaton", "")%></textArea>
+                                    cols="75"><%=SafeEncode.forHtmlContent(props.getProperty("reasonToSeaton", ""))%></textArea>
                             </td>
                         </tr>
                         <tr>
                             <td align="left" class="style76">Have you ever stayed at
                                 Seaton House before? (give dates) <input type="text"
                                                                          name="datesAtSeaton" size="55"
-                                                                         value="<%=props.getProperty("datesAtSeaton", "")%>">
+                                                                         value="<%=SafeEncode.forHtmlAttribute(props.getProperty("datesAtSeaton", ""))%>">
                             </td>
                         </tr>
                     </table>
@@ -764,7 +765,7 @@
                                         onClick="javascript:clickCheckBox(document.forms[0].cbox_healthCard);">Ontario
 					Health Card#</span> <br>
                                 <input type="text" name="healthCardNum"
-                                       value="<%=props.getProperty("healthCardNum", "")%>"></td>
+                                       value="<%=SafeEncode.forHtmlAttribute(props.getProperty("healthCardNum", ""))%>"></td>
                             <td align="left" class="style76"><input type="checkbox"
                                                                     name="cbox_birthCertificate" value="Y"
                                     <%=(props.getProperty("cbox_birthCertificate", "")).equalsIgnoreCase("Y")?"checked":""%>>
@@ -798,7 +799,7 @@
                                 <span
                                         onClick="javascript:clickCheckBox(document.forms[0].cbox_otherID);">Other
 					(specify)</span> <input type="text" name="otherIdentification" size="35"
-                                            value="<%=props.getProperty("otherIdentification", "")%>">
+                                            value="<%=SafeEncode.forHtmlAttribute(props.getProperty("otherIdentification", ""))%>">
 
                             </td>
 
@@ -825,7 +826,7 @@
                             <td colspan="4" align="left" valign="top" class="style76">
                                 Comments:<br>
                                 <textArea name="commentsOnID"
-                                          cols="75"><%=props.getProperty("commentsOnID", "")%></textArea>
+                                          cols="75"><%=SafeEncode.forHtmlContent(props.getProperty("commentsOnID", ""))%></textArea>
 
                             </td>
                         </tr>
@@ -935,17 +936,17 @@
                         <tr>
                             <td colspan="2" align="left" class="style76">Last issuance
                                 date (YYYY/MM/DD): <input type="text" name="lastIssueDate"
-                                                          value="<%=props.getProperty("lastIssueDate", "")%>"></td>
+                                                          value="<%=SafeEncode.forHtmlAttribute(props.getProperty("lastIssueDate", ""))%>"></td>
                             <td colspan="3" align="left" class="style76">Office: <input
                                     type="text" name="office"
-                                    value="<%=props.getProperty("office", "")%>"></td>
+                                    value="<%=SafeEncode.forHtmlAttribute(props.getProperty("office", ""))%>"></td>
                             <td colspan="2" align="left" class="style76">Worker#: <input
                                     type="text" name="workerNum"
-                                    value="<%=props.getProperty("workerNum", "")%>"></td>
+                                    value="<%=SafeEncode.forHtmlAttribute(props.getProperty("workerNum", ""))%>"></td>
                             <td colspan="2" align="left" class="style76">Amount Received:
                                 <br>
                                 $ <input type="text" name="amtReceived" maxlength="9"
-                                         value="<%=props.getProperty("amtReceived", "")%>" size="10">
+                                         value="<%=SafeEncode.forHtmlAttribute(props.getProperty("amtReceived", ""))%>" size="10">
                             </td>
 
                         </tr>
@@ -990,19 +991,19 @@
                         <tr>
                             <td colspan="4" align="left" class="style76">Name: <input
                                     type="text" name="doctorName"
-                                    value="<%=props.getProperty("doctorName", "")%>"></td>
+                                    value="<%=SafeEncode.forHtmlAttribute(props.getProperty("doctorName", ""))%>"></td>
                             <td colspan="5" align="left" class="style76">Phone #: <input
                                     type="text" name="doctorPhone"
-                                    value="<%=props.getProperty("doctorPhone", "")%>">
+                                    value="<%=SafeEncode.forHtmlAttribute(props.getProperty("doctorPhone", ""))%>">
                                 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp; Ext. <input type="text"
                                                                            name="doctorPhoneExt"
-                                                                           value="<%=props.getProperty("doctorPhoneExt", "")%>">
+                                                                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("doctorPhoneExt", ""))%>">
                             </td>
                         </tr>
                         <tr>
                             <td colspan="9" align="left" class="style76">Address: <input
                                     type="text" name="doctorAddress" size="70" maxlength="150"
-                                    value="<%=props.getProperty("doctorAddress", "")%>"></td>
+                                    value="<%=SafeEncode.forHtmlAttribute(props.getProperty("doctorAddress", ""))%>"></td>
                         </tr>
 
                         <tr>
@@ -1045,7 +1046,7 @@
                             <td colspan="9" class="style76">If yes, give details <br>
                                 <br>
                                 <textArea name="healthIssueDetails"
-                                          cols="75"><%=props.getProperty("healthIssueDetails", "")%></textArea>
+                                          cols="75"><%=SafeEncode.forHtmlContent(props.getProperty("healthIssueDetails", ""))%></textArea>
                             </td>
                         </tr>
                         <tr>
@@ -1100,7 +1101,7 @@
                                         onClick="javascript:clickCheckBox(document.forms[0].cbox_mobilityImpair);">Mobility
 					impairment. Give details: </span> <input type="text" name="mobilityImpair"
                                                              size="35"
-                                                             value="<%=props.getProperty("mobilityImpair", "")%>">
+                                                             value="<%=SafeEncode.forHtmlAttribute(props.getProperty("mobilityImpair", ""))%>">
 
                             </td>
                         </tr>
@@ -1128,7 +1129,7 @@
                                 (include over the counter meds), outcome, etc <br>
                                 <br>
                                 <textArea name="otherHealthConerns"
-                                          cols="75"><%=props.getProperty("otherHealthConerns", "")%></textArea>
+                                          cols="75"><%=SafeEncode.forHtmlContent(props.getProperty("otherHealthConerns", ""))%></textArea>
                             </td>
                         </tr>
                         <tr>
@@ -1155,7 +1156,7 @@
                         <tr>
                             <td colspan="9" align="left" class="style76">Name(s) of
                                 Medication(s) <input type="text" name="namesOfMedication" size="70"
-                                                     value="<%=props.getProperty("namesOfMedication", "")%>"></td>
+                                                     value="<%=SafeEncode.forHtmlAttribute(props.getProperty("namesOfMedication", ""))%>"></td>
                         </tr>
                         <tr>
                             <td colspan="5" align="left" class="style76">2. Do you need
@@ -1180,7 +1181,7 @@
                                 details <br>
                                 <br>
                                 <textArea name="helpObtainMedication"
-                                          cols="75"><%=props.getProperty("helpObtainMedication", "")%></textArea>
+                                          cols="75"><%=SafeEncode.forHtmlContent(props.getProperty("helpObtainMedication", ""))%></textArea>
 
                             </td>
                         </tr>
@@ -1208,13 +1209,13 @@
                                 medication names:<br>
                                 <br>
                                 <input type="text" name="allergicToMedicationName" size="75"
-                                       value="<%=props.getProperty("allergicToMedicationName", "")%>">
+                                       value="<%=SafeEncode.forHtmlAttribute(props.getProperty("allergicToMedicationName", ""))%>">
                                 <br>
                                 <br>
                                 If yes, give reaction (hives, rash, anaphylaxis=breathing problems,
                                 shortness of breath, itching swelling of mouth and throat) <textArea
                                         name="reactionToMedication"
-                                        cols="75"><%=props.getProperty("reactionToMedication", "")%></textArea>
+                                        cols="75"><%=SafeEncode.forHtmlContent(props.getProperty("reactionToMedication", ""))%></textArea>
 
                             </td>
                         </tr>
@@ -1245,7 +1246,7 @@
                                 diagnosis (schizophrenia, depression etc, and date diagnosed)<br>
                                 <br>
                                 <textArea name="mentalHealthConcerns"
-                                          cols="75"><%=props.getProperty("mentalHealthConcerns", "")%></textArea>
+                                          cols="75"><%=SafeEncode.forHtmlContent(props.getProperty("mentalHealthConcerns", ""))%></textArea>
 
                             </td>
                         </tr>
@@ -1269,7 +1270,7 @@
                                 times have you seen a general practitioner or family physician
                                 about your physical, emotional or mental health? <input type="text"
                                                                                         name="frequencyOfSeeingDoctor"
-                                                                                        value="<%=props.getProperty("frequencyOfSeeingDoctor", "")%>">
+                                                                                        value="<%=SafeEncode.forHtmlAttribute(props.getProperty("frequencyOfSeeingDoctor", ""))%>">
                             </td>
                         </tr>
                         <tr>
@@ -1333,7 +1334,7 @@
                                 months, how many times have you seen a physician in a hospital
                                 Emergency room? <input type="text"
                                                        name="frequencyOfSeeingEmergencyRoomDoctor" size="15"
-                                                       value="<%=props.getProperty("frequencyOfSeeingEmergencyRoomDoctor", "")%>">
+                                                       value="<%=SafeEncode.forHtmlAttribute(props.getProperty("frequencyOfSeeingEmergencyRoomDoctor", ""))%>">
                             </td>
                         </tr>
 
@@ -1404,7 +1405,7 @@
                                         onClick="javascript:clickCheckBox(document.forms[0].cbox_treatOtherReasons);">Any
 					other reason (specify)</span><br>
                                 <input type="text" name="treatOtherReasons" size="35"
-                                       value="<%=props.getProperty("treatOtherReasons", "")%>"></td>
+                                       value="<%=SafeEncode.forHtmlAttribute(props.getProperty("treatOtherReasons", ""))%>"></td>
                             <td colspan="2" align="left" valign="top" class="style76"><input
                                     type="checkbox" name="cbox_treatInjury" value="Y"
                                     <%=(props.getProperty("cbox_treatInjury", "")).equalsIgnoreCase("Y")?"checked":""%>>
@@ -1443,7 +1444,7 @@
                                         onClick="javascript:clickCheckBox(document.forms[0].cbox_goToOthers);">Other
 					(specify)</span><br>
                                 <input type="text" name="goToOthers" size="35"
-                                       value="<%=props.getProperty("goToOthers", "")%>"></td>
+                                       value="<%=SafeEncode.forHtmlAttribute(props.getProperty("goToOthers", ""))%>"></td>
                             <td colspan="2" align="left" valign="top" class="style76"><input
                                     type="checkbox" name="cbox_HealthOffice" value="Y"
                                     <%=(props.getProperty("cbox_HealthOffice", "")).equalsIgnoreCase("Y")?"checked":""%>>
@@ -1576,22 +1577,22 @@
                         <tr>
                             <td colspan="2" align="left" class="style76">Name: <input
                                     type="text" name="contactName"
-                                    value="<%=props.getProperty("contactName", "")%>"></td>
+                                    value="<%=SafeEncode.forHtmlAttribute(props.getProperty("contactName", ""))%>"></td>
                             <td colspan="2" width="50%" align="left" class="style76">
                                 Phone #: <input type="text" name="contactPhone"
-                                                value="<%=props.getProperty("contactPhone", "")%>"></td>
+                                                value="<%=SafeEncode.forHtmlAttribute(props.getProperty("contactPhone", ""))%>"></td>
 
                         </tr>
                         <tr>
                             <td colspan="4" align="left" class="style76">Address: <input
                                     type="text" name="contactAddress"
-                                    value="<%=props.getProperty("contactAddress", "")%>"></td>
+                                    value="<%=SafeEncode.forHtmlAttribute(props.getProperty("contactAddress", ""))%>"></td>
                         </tr>
                         <tr>
                             <td colspan="4" align="left" class="style76">What relationship
                                 is this person to you? (friend, sister, next-of-kin, etc.) <input
                                         type="text" name="contactRelationship"
-                                        value="<%=props.getProperty("contactRelationship", "")%>">
+                                        value="<%=SafeEncode.forHtmlAttribute(props.getProperty("contactRelationship", ""))%>">
                             </td>
                         </tr>
                     </table>
@@ -1859,7 +1860,7 @@
                                 <span
                                         onClick="javascript:clickRadio(document.forms[0].radio_seatonTour[1]);">No
 					(If no, give reason)</span> <input type="text" name="seatonNotToured"
-                                                       size="55" value="<%=props.getProperty("seatonNotToured", "")%>">
+                                                       size="55" value="<%=SafeEncode.forHtmlAttribute(props.getProperty("seatonNotToured", ""))%>">
                             </td>
                         </tr>
                         <tr>
@@ -1880,7 +1881,7 @@
                                         onClick="javascript:clickRadio(document.forms[0].radio_pamphletIssued[1]);">No
 					(If no, give reason)</span> <input type="text" name="pamphletNotIssued"
                                                        size="55"
-                                                       value="<%=props.getProperty("pamphletNotIssued", "")%>">
+                                                       value="<%=SafeEncode.forHtmlAttribute(props.getProperty("pamphletNotIssued", ""))%>">
                             </td>
                         </tr>
 
@@ -1893,7 +1894,7 @@
                         </tr>
                         <tr>
                             <td colspan="6" align="center" class="style76"><textArea
-                                    name="summary" cols="95" rows="7"><%=props.getProperty("summary", "")%></textArea>
+                                    name="summary" cols="95" rows="7"><%=SafeEncode.forHtmlContent(props.getProperty("summary", ""))%></textArea>
                             </td>
                         </tr>
 
@@ -1907,14 +1908,14 @@
                                 (sign and print name)<br>
                                 <br>
                                 <input type="text" name="completedBy" size="45"
-                                       value="<%=props.getProperty("completedBy", "")%>"></td>
+                                       value="<%=SafeEncode.forHtmlAttribute(props.getProperty("completedBy", ""))%>"></td>
                             <td width="28%" colspan="1" align="center" class="style76">
                                 Time Assessment Completed:
                             </td>
                             <td width="22%" colspan="1" align="left" valign="middle"
                                 STYLE="text-align: right" class="style76"><input type="text"
                                                                                  name="assessCompleteTime" size="15"
-                                                                                 value="<%=props.getProperty("assessCompleteTime", "")%>">
+                                                                                 value="<%=SafeEncode.forHtmlAttribute(props.getProperty("assessCompleteTime", ""))%>">
                                 am/pm
                             </td>
                         </tr>

@@ -138,6 +138,18 @@ public final class LegacyLabOrder {
     }
 
     /**
+     * The year, month and day of the birth date for the hidden fields of an original page. A chart without a complete
+     * birth date hands over an empty text: the requisition then opens with three empty parts, and the page says so.
+     *
+     * @param birth the birth date of the record, such as {@code 1980/05/01}, or {@code null}
+     * @return three texts, all of them empty when the date is missing or incomplete
+     */
+    public static String[] birthDateParts(String birth) {
+        String date = birth == null ? "" : birth.strip();
+        return date.matches("\\d{4}([/-])\\d{1,2}\\1\\d{1,2}") ? date.split("[/-]") : new String[] {"", "", ""};
+    }
+
+    /**
      * Only project a single revision's date fields. Missing print components may come from its
      * own date, but a contradiction cannot be resolved by choosing either value automatically.
      */

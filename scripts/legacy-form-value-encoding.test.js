@@ -17,7 +17,7 @@ test('every BC form page the issue names exists', () => {
   for (const page of lib.BC_LEGACY_FORM_PAGES) assert.ok(fs.existsSync(path.join(lib.FORM_DIR, page)), page);
 });
 
-const CORRECTED_PAGES = [...lib.BC_LEGACY_FORM_PAGES, ...lib.ROURKE_FORM_PAGES];
+const CORRECTED_PAGES = [...lib.BC_LEGACY_FORM_PAGES, ...lib.ROURKE_FORM_PAGES, ...lib.REMAINING_FORM_PAGES];
 
 /** The boxes whose tag is still open when the next box begins. A browser takes that box for attributes of the first one. */
 function swallowing(src) {
@@ -63,6 +63,48 @@ test('a script text that a custom tag encodes is not encoded twice', () => {
   const reasons = (value, context) => lib.classify(script(value, context)).unhandled.map(o => o.reason);
   assert.deepEqual(reasons(saved, ''), ['carlos:encode inside a script without a script context']);
   assert.deepEqual(reasons(`SafeEncode.forJavaScript(${saved})`, ' context="javaScript"'), ['carlos:encode encodes an already encoded value']);
+});
+
+test('no original form page prints a saved value without the encoder of its place', () => {
+  const pages = fs.readdirSync(lib.FORM_DIR).filter(name => name.endsWith('.jsp'));
+  assert.ok(pages.length > 100, `${pages.length} pages`);
+  const open = pages.map((page) => {
+    const { encode, unhandled } = lib.classify(read(page));
+    return [page, encode.length + unhandled.length];
+  }).filter(([, count]) => count);
+  assert.deepEqual(open, []);
+});
+
+test('a picture or a number that a function of the page makes of a value stays as it is', () => {
+  const print = read('formannualfemaleprint.jsp');
+  const kept = src => lib.classify(src).kept.map(o => o.reason);
+  assert.equal(kept(print).filter(reason => reason === 'picture').length, 64);
+  // An encoder would show the tag of the picture as text on paper.
+  assert.doesNotMatch(print, /SafeEncode\.for\w+\(\s*checkMarks/);
+  const changed = print.replace("graphics/notChecked.gif'>\"", "graphics/notChecked.gif'>\" + val");
+  assert.notEqual(changed, print);
+  assert.equal(lib.classify(changed).encode.length, 64, 'a function that gives the value back is not a picture');
+  for (const chart of ['graphHeadCirc.jsp', 'graphLengthWeight.jsp']) {
+    assert.ok(kept(read(chart)).includes('number'), chart);
+    assert.ok(!kept(read(chart).replace('double age(String dob, String today)', 'String age(String dob, String today)')).includes('number'), chart);
+  }
+});
+
+test('a value that is encoded only in part is reported', () => {
+  const title = '<title><%= "Record for " + SafeEncode.forHtmlAttribute(props.getProperty("c_pName", "")) + " DOB: " + props.getProperty("dob", "")%></title>';
+  assert.deepEqual(lib.classify(title).unhandled.map(o => o.reason), ['a part of the value is already encoded']);
+});
+
+test('the growth charts write the name and the values of the record as text, and their dots as pictures', () => {
+  for (const [page, writers] of [['graphHeadCirc.jsp', ['fPercent']], ['graphLengthWeight.jsp', ['fPercent', 'fData']]]) {
+    const src = read(page);
+    const body = name => src.slice(src.indexOf(`function ${name}(`), src.indexOf('\n        }\n', src.indexOf(`function ${name}(`)) + 11);
+    const asHtml = new Function(`${body('asHtml')}; return asHtml;`)();
+    assert.equal(asHtml('FAKE <b>"A" & \'B\'</b>'), 'FAKE &lt;b&gt;"A" &amp; \'B\'&lt;/b&gt;');
+    const functions = [...src.matchAll(/function (f[A-Z]\w*)\(/g)].map(found => found[1]);
+    assert.deepEqual(functions.filter(name => body(name).includes('+ asHtml(name)')).sort(), [...writers].sort(), page);
+    assert.ok(functions.filter(name => /\+ name\b/.test(body(name))).length > 0, `${page} draws its dots`);
+  }
 });
 
 test('scanner: a value that is encoded twice, or for another place, is reported', () => {

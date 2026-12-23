@@ -198,8 +198,8 @@ class ChartCopyColumnsIntegrationTest {
     }
 
     /**
-     * The real tables with their columns as they were. A row in which every text is full still has to fit into a page of the server
-     * afterwards, also in a table whose format is older than the one of a new installation.
+     * The real tables with their columns as they were. A row as full as the table takes, with the copies of the chart whole, still has to
+     * fit into a page of the server afterwards, also in a table whose format is older than the one of a new installation.
      */
     @Test
     void shouldTakeAFullRow_inEveryRowFormat() throws Exception {
@@ -211,7 +211,17 @@ class ChartCopyColumnsIntegrationTest {
                 database.sql("ALTER TABLE " + FAKE + " CONVERT TO CHARACTER SET " + format.characters() + ", ENGINE=" + format.engine() + " ROW_FORMAT=" + format.rows());
                 database.sql("SET SESSION innodb_strict_mode = ON");
                 try {
-                    int before = fullRow(table, format.text());
+                    int before = 0;
+                    int part = 0;
+                    while (before == 0) {
+                        // Some tables of British Columbia never had room for a row with every text full.
+                        assertThat(++part).as(table + " " + format).isLessThan(5);
+                        try {
+                            before = row(table, format.text(), part);
+                        } catch (IllegalStateException refused) {
+                            assertThat(refused).rootCause().hasMessageContaining("Row size too large");
+                        }
+                    }
                     var kept = columns(FAKE, "CONCAT_WS('|', " + KEPT + ")");
                     var types = columns(FAKE, "COLUMN_TYPE");
                     var row = database.bytes(FAKE, "ID = " + before);
@@ -225,7 +235,7 @@ class ChartCopyColumnsIntegrationTest {
                     assertThat(columns(FAKE, "CONCAT_WS('|', " + KEPT + ")")).isEqualTo(kept);
                     assertThat(database.bytes(FAKE, "ID = " + before)).isEqualTo(row);
                     assertThat(database.one("SELECT CONCAT(ENGINE, ' ', ROW_FORMAT) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?", FAKE)).isEqualToIgnoringCase(format.engine() + " " + format.rows());
-                    int after = fullRow(table, format.text());
+                    int after = row(table, format.text(), part);
                     for (var column : COPIES.get(table).entrySet()) {
                         assertThat(database.one("SELECT CHAR_LENGTH(" + column.getKey() + ") FROM " + FAKE + " WHERE ID = ?", after)).isEqualTo("" + length(column.getValue()));
                     }
@@ -238,7 +248,7 @@ class ChartCopyColumnsIntegrationTest {
 
     /**
      * A strict InnoDB refuses to rebuild a table whose full row does not fit into a page, whatever is changed. The migration needs the
-     * other setting for its own statement; the session has the value it began with afterwards, also when the server refuses the change.
+     * other setting while it runs; the session has the value it began with afterwards, also when the server refuses the change.
      */
     @Test
     void shouldKeepStrictModeOfTheSession_afterSuccessAndFailure() throws Exception {
@@ -279,13 +289,15 @@ class ChartCopyColumnsIntegrationTest {
         database.tables.forget();
     }
 
-    private int fullRow(String table, String character) {
+    /** The copies of the chart are full, every other text has this part of its length: all of it, a half, a third, a quarter. */
+    private int row(String table, String character, int part) {
         var lengths = columns(FAKE, "IF(DATA_TYPE IN ('char', 'varchar'), CHARACTER_MAXIMUM_LENGTH, 0)");
         var texts = lengths.keySet().stream().filter(column -> !lengths.get(column).equals("0")).toList();
         assertThat(texts).as(table).containsAll(COPIES.get(table).keySet());
         boolean hasAuthor = "0".equals(lengths.get("provider_no"));
         return database.sql("INSERT INTO " + FAKE + " (demographic_no, " + (hasAuthor ? "provider_no, " : "") + "`" + String.join("`, `", texts) + "`) SELECT ?, " + (hasAuthor ? StoreDatabase.PROVIDER + ", " : "")
-                + String.join(", ", texts.stream().map(column -> "REPEAT('" + character + "', " + lengths.get(column) + ")").toList()), PATIENT);
+                + String.join(", ", texts.stream().map(column -> "REPEAT('" + character + "', "
+                + (COPIES.get(table).containsKey(column) ? lengths.get(column) : "CEIL(" + lengths.get(column) + " / " + part + ")") + ")").toList()), PATIENT);
     }
 
     /** With the store itself: an old record keeps its cut texts, also when it is continued, and a new one has all of the chart. */

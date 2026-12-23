@@ -32,7 +32,8 @@ public interface Expression {
 
     /**
      * What has to be recorded for a value: a reference for each that an operator reads, and {@link Some} where the operator leaves
-     * missing values out. The fields of rows of an operation that the expression goes through itself are not among them.
+     * missing values out or chooses one, as {@code if} and {@code cases} do. What their conditions read is not among them, and neither
+     * are the fields of rows of an operation that the expression goes through itself.
      */
     List<Need> needs();
 
@@ -67,9 +68,12 @@ public interface Expression {
     /**
      * Arguments of which one is enough.
      *
-     * @param isFirst whether the value is the first one that is there; otherwise it is made of all that are there
+     * @param taken what the value is made of when more than one is there
      */
-    record Some(List<List<Need>> alternatives, boolean isFirst) implements Need { }
+    record Some(List<List<Need>> alternatives, Taken taken) implements Need {
+        /** The first one that is there, all that are there, or the one that a condition chooses, so that nobody knows which it is without the condition. */
+        public enum Taken { FIRST, ALL, CHOSEN }
+    }
 
     /** Kind and name of a reference; {@code field} is null unless an output field is read. */
     record Reference(Kind kind, String name, String field) implements Need {

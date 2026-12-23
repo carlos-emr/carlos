@@ -49,6 +49,7 @@
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecord" %>
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRourkeRecord" %>
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecordFactory" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 
 
 <html>
@@ -110,9 +111,14 @@
             anchor.innerHTML = anchor.innerHTML + controlString;
         }
 
+        /** The text of the record as HTML, because the labels are written into the page as HTML. */
+        function asHtml(text) {
+            return String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+        }
+
         function fPercent(x, y, name) {
             var s = '<div ID="top" style="position:absolute; z-index:2; visibility:visible; left:' + x + '%; top:' + y + '%;">'
-                + name
+                + asHtml(name)
                 + '</div>';
             addControl(s);
         }
@@ -185,31 +191,31 @@
         }
 
         function graphChart() {
-            fPercent(65, 7.9, "<%=props.getProperty("pName", "")%>");
+            fPercent(65, 7.9, "<%=SafeEncode.forJavaScript(props.getProperty("pName", ""))%>");
 
-            graphHC(<%=age(props.getProperty("birthDate"),props.getProperty("birthDate"))%>, "<%=props.getProperty("headCirc", "")%>");
-            graphHC(<%=age(props.getProperty("birthDate"),props.getProperty("date1w"))%>, "<%=props.getProperty("hc1w", "")%>");
-            graphHC(<%=age(props.getProperty("birthDate"),props.getProperty("date2w"))%>, "<%=props.getProperty("hc2w", "")%>");
-            graphHC(<%=age(props.getProperty("birthDate"),props.getProperty("date1m"))%>, "<%=props.getProperty("hc1m", "")%>");
-            graphHC(<%=age(props.getProperty("birthDate"),props.getProperty("date2m"))%>, "<%=props.getProperty("hc2m", "")%>");
-            graphHC(<%=age(props.getProperty("birthDate"),props.getProperty("date4m"))%>, "<%=props.getProperty("hc4m", "")%>");
-            graphHC(<%=age(props.getProperty("birthDate"),props.getProperty("date6m"))%>, "<%=props.getProperty("hc6m", "")%>");
-            graphHC(<%=age(props.getProperty("birthDate"),props.getProperty("date9m"))%>, "<%=props.getProperty("hc9m", "")%>");
-            graphHC(<%=age(props.getProperty("birthDate"),props.getProperty("date12m"))%>, "<%=props.getProperty("hc12m", "")%>");
-            graphHC(<%=age(props.getProperty("birthDate"),props.getProperty("date18m"))%>, "<%=props.getProperty("hc18m", "")%>");
-            graphHC(<%=age(props.getProperty("birthDate"),props.getProperty("date2y"))%>, "<%=props.getProperty("hc2y", "")%>");
+            graphHC(<%=age(props.getProperty("birthDate"),props.getProperty("birthDate"))%>, "<%=SafeEncode.forJavaScript(props.getProperty("headCirc", ""))%>");
+            graphHC(<%=age(props.getProperty("birthDate"),props.getProperty("date1w"))%>, "<%=SafeEncode.forJavaScript(props.getProperty("hc1w", ""))%>");
+            graphHC(<%=age(props.getProperty("birthDate"),props.getProperty("date2w"))%>, "<%=SafeEncode.forJavaScript(props.getProperty("hc2w", ""))%>");
+            graphHC(<%=age(props.getProperty("birthDate"),props.getProperty("date1m"))%>, "<%=SafeEncode.forJavaScript(props.getProperty("hc1m", ""))%>");
+            graphHC(<%=age(props.getProperty("birthDate"),props.getProperty("date2m"))%>, "<%=SafeEncode.forJavaScript(props.getProperty("hc2m", ""))%>");
+            graphHC(<%=age(props.getProperty("birthDate"),props.getProperty("date4m"))%>, "<%=SafeEncode.forJavaScript(props.getProperty("hc4m", ""))%>");
+            graphHC(<%=age(props.getProperty("birthDate"),props.getProperty("date6m"))%>, "<%=SafeEncode.forJavaScript(props.getProperty("hc6m", ""))%>");
+            graphHC(<%=age(props.getProperty("birthDate"),props.getProperty("date9m"))%>, "<%=SafeEncode.forJavaScript(props.getProperty("hc9m", ""))%>");
+            graphHC(<%=age(props.getProperty("birthDate"),props.getProperty("date12m"))%>, "<%=SafeEncode.forJavaScript(props.getProperty("hc12m", ""))%>");
+            graphHC(<%=age(props.getProperty("birthDate"),props.getProperty("date18m"))%>, "<%=SafeEncode.forJavaScript(props.getProperty("hc18m", ""))%>");
+            graphHC(<%=age(props.getProperty("birthDate"),props.getProperty("date2y"))%>, "<%=SafeEncode.forJavaScript(props.getProperty("hc2y", ""))%>");
 
-            graphWeight("<%=props.getProperty("length", "")%>", "<%=props.getProperty("birthWeight", "")%>");
-            graphWeight("<%=props.getProperty("ht1w", "")%>", "<%=props.getProperty("wt1w", "")%>");
-            graphWeight("<%=props.getProperty("ht2w", "")%>", "<%=props.getProperty("wt2w", "")%>");
-            graphWeight("<%=props.getProperty("ht1m", "")%>", "<%=props.getProperty("wt1m", "")%>");
-            graphWeight("<%=props.getProperty("ht2m", "")%>", "<%=props.getProperty("wt2m", "")%>");
-            graphWeight("<%=props.getProperty("ht4m", "")%>", "<%=props.getProperty("wt4m", "")%>");
-            graphWeight("<%=props.getProperty("ht6m", "")%>", "<%=props.getProperty("wt6m", "")%>");
-            graphWeight("<%=props.getProperty("ht9m", "")%>", "<%=props.getProperty("wt9m", "")%>");
-            graphWeight("<%=props.getProperty("ht12m", "")%>", "<%=props.getProperty("wt12m", "")%>");
-            graphWeight("<%=props.getProperty("ht18m", "")%>", "<%=props.getProperty("wt18m", "")%>");
-            graphWeight("<%=props.getProperty("ht2y", "")%>", "<%=props.getProperty("wt2y", "")%>");
+            graphWeight("<%=SafeEncode.forJavaScript(props.getProperty("length", ""))%>", "<%=SafeEncode.forJavaScript(props.getProperty("birthWeight", ""))%>");
+            graphWeight("<%=SafeEncode.forJavaScript(props.getProperty("ht1w", ""))%>", "<%=SafeEncode.forJavaScript(props.getProperty("wt1w", ""))%>");
+            graphWeight("<%=SafeEncode.forJavaScript(props.getProperty("ht2w", ""))%>", "<%=SafeEncode.forJavaScript(props.getProperty("wt2w", ""))%>");
+            graphWeight("<%=SafeEncode.forJavaScript(props.getProperty("ht1m", ""))%>", "<%=SafeEncode.forJavaScript(props.getProperty("wt1m", ""))%>");
+            graphWeight("<%=SafeEncode.forJavaScript(props.getProperty("ht2m", ""))%>", "<%=SafeEncode.forJavaScript(props.getProperty("wt2m", ""))%>");
+            graphWeight("<%=SafeEncode.forJavaScript(props.getProperty("ht4m", ""))%>", "<%=SafeEncode.forJavaScript(props.getProperty("wt4m", ""))%>");
+            graphWeight("<%=SafeEncode.forJavaScript(props.getProperty("ht6m", ""))%>", "<%=SafeEncode.forJavaScript(props.getProperty("wt6m", ""))%>");
+            graphWeight("<%=SafeEncode.forJavaScript(props.getProperty("ht9m", ""))%>", "<%=SafeEncode.forJavaScript(props.getProperty("wt9m", ""))%>");
+            graphWeight("<%=SafeEncode.forJavaScript(props.getProperty("ht12m", ""))%>", "<%=SafeEncode.forJavaScript(props.getProperty("wt12m", ""))%>");
+            graphWeight("<%=SafeEncode.forJavaScript(props.getProperty("ht18m", ""))%>", "<%=SafeEncode.forJavaScript(props.getProperty("wt18m", ""))%>");
+            graphWeight("<%=SafeEncode.forJavaScript(props.getProperty("ht2y", ""))%>", "<%=SafeEncode.forJavaScript(props.getProperty("wt2y", ""))%>");
         }
 
         //-->

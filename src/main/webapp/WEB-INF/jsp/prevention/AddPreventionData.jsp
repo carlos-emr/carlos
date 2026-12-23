@@ -830,7 +830,7 @@
                             <legend><fmt:message key="oscarprevention.addpreventiondata.prevention"/> <carlos:encode value='<%= displayName %>' context="html"/>
                             </legend>
                             <div>
-                                <input name="given" type="radio" class="form-check-input" value="given"      <%=firstChoice(completed)%>
+                                <input name="given" type="radio" class="form-check-input" value="given"      <%=checked(completed,"0")%>
                                        onclick="document.getElementById('providerDrop').value='<%=LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo() %>';hideExtraName(document.getElementById('providerDrop'))"><fmt:message key="oscarprevention.addpreventiondata.completed"/></input>
                                 <br/>
                                 <input name="given" type="radio" class="form-check-input" value="given_ext"  <%=checked(completed,"3")%>
@@ -1194,7 +1194,7 @@
                             <legend><fmt:message key="oscarprevention.addpreventiondata.prevention"/> <carlos:encode value='<%= displayName %>' context="html"/>
                             </legend>
                             <div>
-                                <input name="given" type="radio" class="form-check-input" value="given"      <%=firstChoice(completed)%>
+                                <input name="given" type="radio" class="form-check-input" value="given"      <%=checked(completed,"0")%>
                                        onclick="document.getElementById('providerDrop').value='<%=LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo() %>';hideExtraName(document.getElementById('providerDrop'))"><fmt:message key="oscarprevention.addpreventiondata.completed"/></input>
                                 <br/>
                                 <input name="given" type="radio" class="form-check-input" value="given_ext"  <%=checked(completed,"3")%>
@@ -1447,7 +1447,7 @@
                             <legend><fmt:message key="oscarprevention.addpreventiondata.prevention"/> <carlos:encode value='<%= displayName %>' context="html"/>
                             </legend>
                             <div>
-                                <input name="given" type="radio" class="form-check-input" value="given"      <%=firstChoice(completed)%>
+                                <input name="given" type="radio" class="form-check-input" value="given"      <%=checked(completed,"0")%>
                                        onclick="document.getElementById('providerDrop').value='<%=LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo() %>';hideExtraName(document.getElementById('providerDrop'))"><fmt:message key="oscarprevention.addpreventiondata.completed"/></input>
                                 <br/>
                                 <input name="given" type="radio" class="form-check-input" value="given_ext"  <%=checked(completed,"3")%>
@@ -1534,7 +1534,7 @@
                             </legend>
                             <div>
                                 <input name="given" type="radio" class="form-check-input"
-                                       value="yes"      <%=firstChoice(completed)%>><fmt:message key="oscarprevention.addpreventiondata.yes"/></input><br/>
+                                       value="yes"      <%=checked(completed,"0")%>><fmt:message key="oscarprevention.addpreventiondata.yes"/></input><br/>
                                 <input name="given" type="radio" class="form-check-input"
                                        value="never"    <%=checked(completed,"1")%>><fmt:message key="oscarprevention.addpreventiondata.history.never"/></input><br/>
                                 <input name="given" type="radio" class="form-check-input"
@@ -1634,7 +1634,7 @@
                     <% }
                     } %>
                     <% if (id != null) { %>
-                    <input type="submit" class="btn btn-danger btn-sm" name="delete" formnovalidate value="${msgBtnDelete}"/>
+                    <input type="submit" class="btn btn-danger btn-sm" name="delete" value="${msgBtnDelete}"/>
                     <% } %>
                     </div><!-- end col-12 -->
                     </div><!-- end row g-2 mt-1 -->
@@ -1682,11 +1682,6 @@
             ret = second;
         }
         return SafeEncode.forHtml(ret);
-    }
-
-    /** The record does not say what became of the prevention: the clinician has to choose, because an unanswered question is stored as given. */
-    String firstChoice(String completed) {
-        return "".equals(completed) ? "required" : checked(completed, "0");
     }
 
     String checked(String first, String second) {

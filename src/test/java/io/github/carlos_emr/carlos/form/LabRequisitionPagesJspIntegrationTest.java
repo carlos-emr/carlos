@@ -22,6 +22,9 @@ package io.github.carlos_emr.carlos.form;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Properties;
+import java.util.UUID;
+import java.util.stream.Stream;
+import javax.sql.DataSource;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
@@ -34,6 +37,7 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import jakarta.servlet.http.HttpServletRequest;
 import org.jsoup.nodes.Document;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
@@ -41,14 +45,17 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 /**
- * The original pages of the two current Ontario laboratory requisitions, opened with an order that the antenatal record
- * hands over in the session, so that no database is needed.
+ * The original pages of the Ontario laboratory requisitions. The two current ones are opened with an order that the antenatal
+ * record hands over in the session, the oldest one with the chart of a small database.
  *
  * @since 2026-12-22
  */
@@ -57,14 +64,21 @@ import static org.mockito.Mockito.mock;
 class LabRequisitionPagesJspIntegrationTest {
     private static final String PATIENT = "1001";
     private static final String CLINIC_CODE = "clinic_code";
+    private static final String BIRTH_DATE = "birthDate";
 
     @TempDir
     static Path directory;
     private static JspRenderServer server;
+    private static SingleConnectionDataSource chart;
 
     @BeforeAll
     static void startServer() throws Exception {
-        server = JspRenderServer.builder(directory).jsp(page("07"), page("10")).grantRole("doctor", "x")
+        chart = new SingleConnectionDataSource("jdbc:h2:mem:lab_pages_" + UUID.randomUUID() + ";MODE=MySQL;DATABASE_TO_UPPER=false", "sa", "", true);
+        new JdbcTemplate(chart).execute("""
+                CREATE TABLE demographic (demographic_no INT, last_name VARCHAR(30), first_name VARCHAR(30), sex CHAR(1), address VARCHAR(60),
+                  city VARCHAR(50), province VARCHAR(20), postal VARCHAR(9), hin VARCHAR(20), ver CHAR(3), phone VARCHAR(20),
+                  year_of_birth CHAR(4), month_of_birth CHAR(2), date_of_birth CHAR(2), provider_no VARCHAR(6))""");
+        server = JspRenderServer.builder(directory).jsp(page("07"), page("10"), page("")).grantRole("doctor", "x").bean(DataSource.class, chart)
                 .bean(FrmLabReqPreSetDao.class, mock(FrmLabReqPreSetDao.class)).bean(ClinicDAO.class, mock(ClinicDAO.class))
                 .bean(ProviderDao.class, mock(ProviderDao.class)).bean(UserPropertyDAO.class, mock(UserPropertyDAO.class))
                 .bean(ProgramDao.class, mock(ProgramDao.class))
@@ -74,6 +88,7 @@ class LabRequisitionPagesJspIntegrationTest {
     @AfterAll
     static void stopServer() throws Exception {
         if (server != null) server.close();
+        if (chart != null) chart.destroy(); // Closing the only connection drops the database.
     }
 
     @AfterEach
@@ -87,17 +102,27 @@ class LabRequisitionPagesJspIntegrationTest {
 
     private static Document open(String edition, String preset, String... answers) throws Exception {
         var order = new Properties();
+        order.setProperty(BIRTH_DATE, "1992/03/14");
         for (int i = 0; i < answers.length; i += 2) order.setProperty(answers[i], answers[i + 1]);
         var request = server.request(page(edition)).parameter("demographic_no", PATIENT).parameter("formId", "0").parameter("fromSession", "true");
         if (preset != null) request.parameter("labType", preset);
         return request.render(page -> {
-            page.getSession().setAttribute("userrole", "doctor");
-            page.getSession().setAttribute("user", "999998");
+            signIn(page);
             page.getSession().setAttribute("labReq" + edition + PATIENT, order);
-            var login = new LoggedInInfo();
-            login.setLoggedInProvider(new Provider("999998"));
-            LoggedInInfo.setLoggedInInfoIntoSession(page.getSession(), login);
         }).assertOk().document();
+    }
+
+    private static void signIn(HttpServletRequest page) {
+        page.getSession().setAttribute("userrole", "doctor");
+        page.getSession().setAttribute("user", "999998");
+        var login = new LoggedInInfo();
+        login.setLoggedInProvider(new Provider("999998"));
+        LoggedInInfo.setLoggedInInfoIntoSession(page.getSession(), login);
+    }
+
+    private static List<String> birthDate(Document page) {
+        return Stream.of(BIRTH_DATE, "patientBirthYear", "patientBirthMth", "patientBirthDay")
+                .map(name -> page.selectFirst("input[name=" + name + "]").val()).toList();
     }
 
     /** What the box holds in a browser, which leaves out the first line break. jsoup keeps it, so the page must have written one of its own. */
@@ -116,6 +141,37 @@ class LabRequisitionPagesJspIntegrationTest {
         assertThat(notice).hasSize(1);
         assertThat(notice.select("strong").text()).isEqualTo("Review the requested tests before signing.");
         assertThat(notice.select("li").eachText()).isEqualTo(List.of("A preset cannot replace tests from a prenatal order."));
+    }
+
+    /** These pages answered with an error page for a chart without a complete birth date. */
+    @ParameterizedTest
+    @CsvSource({"07, ''", "10, ''", "07, 1992/03", "10, 1992/03"})
+    void shouldOpenWithAWarning_whenTheBirthDateIsNotComplete(String edition, String birth) throws Exception {
+        var page = open(edition, null, BIRTH_DATE, birth);
+
+        assertThat(birthDate(page)).containsExactly(birth, "", "", "");
+        assertThat(page.select("[role=alert]").eachText()).singleElement().asString().startsWith("The birth date is missing or incomplete");
+
+        var complete = open(edition, null);
+        assertThat(birthDate(complete)).containsExactly("1992/03/14", "1992", "03", "14");
+        assertThat(complete.select("[role=alert]")).isEmpty();
+    }
+
+    /** The oldest edition always reads the chart. */
+    @ParameterizedTest
+    @CsvSource(value = {"1992,03,14,1992/03/14", "1992,03,'',''", "'','','',''", "NULL,NULL,NULL,''"}, nullValues = "NULL")
+    void shouldOpenTheOldestEdition_forEveryBirthDateOfAChart(String year, String month, String day, String shown) throws Exception {
+        var database = new JdbcTemplate(chart);
+        database.update("DELETE FROM demographic");
+        database.update("INSERT INTO demographic (demographic_no, last_name, first_name, year_of_birth, month_of_birth, date_of_birth) VALUES (?, 'FAKE-LAB', 'FAKE', ?, ?, ?)",
+                Integer.valueOf(PATIENT), year, month, day);
+
+        var page = server.request(page("")).parameter("demographic_no", PATIENT).parameter("formId", "0")
+                .render(LabRequisitionPagesJspIntegrationTest::signIn).assertOk().document();
+
+        assertThat(birthDate(page)).containsExactly(shown, shown.isEmpty() ? "" : "1992", shown.isEmpty() ? "" : "03", shown.isEmpty() ? "" : "14");
+        assertThat(page.selectFirst("input[name=patientLastName]").val()).isEqualTo("FAKE-LAB");
+        assertThat(page.select("[role=alert]")).hasSize(shown.isEmpty() ? 1 : 0);
     }
 
     /** A browser leaves out the first line break of a box, and every save would then take one more line away. */

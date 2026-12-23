@@ -715,8 +715,15 @@ export class Session {
     }
 
     #refreshChartWindow() {
-        const failed = () => this.view.notice('chart-window', {severity: 'info', text: say('encounter.refresh')});
-        if (window.refreshEncounterForms?.(window, this.data.chart?.demographicNo, failed) === false) failed();
+        const told = {severity: 'info', text: say('encounter.refresh')};
+        const failed = () => this.view.notice('chart-window', told);
+        this.view.notice('chart-window');
+        // Without the shared script nobody has told the window behind this one.
+        const isMissing = !window.refreshEncounterForms && window.opener && !window.opener.closed;
+        if (isMissing || window.refreshEncounterForms?.(window, this.data.chart?.demographicNo, failed) === false) {
+            failed();
+            this.#unread.set('chart-window', told);
+        }
         this.#tellOpener();
     }
 
@@ -726,13 +733,18 @@ export class Session {
     #finish(isComplete) {
         const {view, lifecycle: {encounterText}} = this;
         const text = isComplete && encounterText !== undefined ? view.wording(encounterText, {}) : '';
-        if (!text || !window.completeEncounterForm) return this.#leave();
+        if (!text) return this.#leave();
         const note = el('textarea', {id: 'encounterFormReference', class: 'form-control form-control-sm', rows: 3, readonly: true, 'aria-label': say('encounter.copy')});
         const recovery = el('div', {id: 'encounterFormRecovery', class: 'nf-notice alert alert-warning', role: 'alert', hidden: true}, el('p', {text: say('encounter.copy')}), note);
         view.notices.append(recovery);
         // The note gets the text at once, also when this window has a reason to stay: it can be closed in more ways than one.
         const own = {opener: window.opener, document, close: () => this.#leave()};
-        window.completeEncounterForm(own, this.data.chart?.demographicNo, text, this.encounter);
+        if (window.completeEncounterForm) window.completeEncounterForm(own, this.data.chart?.demographicNo, text, this.encounter);
+        else {
+            // The shared script did not load, so that nobody else keeps the text.
+            note.value = text;
+            recovery.hidden = false;
+        }
         if (!recovery.hidden && this.#unread.size) this.#hold();
         return true;
     }

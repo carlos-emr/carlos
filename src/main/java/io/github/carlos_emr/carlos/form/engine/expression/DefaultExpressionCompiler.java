@@ -22,6 +22,7 @@ package io.github.carlos_emr.carlos.form.engine.expression;
 import com.fasterxml.jackson.databind.JsonNode;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression.Reference;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression.Reference.Kind;
+import io.github.carlos_emr.carlos.form.engine.expression.Expression.Some.Taken;
 import io.github.carlos_emr.carlos.form.engine.expression.Operators.Operator;
 import io.github.carlos_emr.carlos.form.engine.expression.Operators.Parameter;
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException;
@@ -56,7 +57,7 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
     private static final Set<String> COMPARISONS = Set.of("eq", "ne", "lt", "le", "gt", "ge");
     /** Operators that count something in a text and do not give any of it. */
     private static final Set<String> ABOUT_TEXT = Set.of("length", "count");
-    /** Operators that leave missing arguments out, so that one of them is enough for a value. */
+    /** Operators that leave missing arguments out, so that one of them is enough for a value. The results of if and cases are alternatives too. */
     private static final Set<String> CONTENT_WITH_ONE = Set.of("first", "concat", "join", "sum", "mean", "min", "max");
     private static final String FIELD = "field";
     private static final String RELEASE = "release";
@@ -364,17 +365,19 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
             var nodes = new ArrayList<Node>();
             var around = needs;
             var alternatives = new ArrayList<List<Expression.Need>>();
-            boolean isOneEnough = CONTENT_WITH_ONE.contains(name);
+            // A value can be recorded in a result of if whatever its condition finds, so the condition does not count.
+            boolean isChoice = name.equals("if");
+            boolean isOneEnough = CONTENT_WITH_ONE.contains(name) || isChoice;
             for (int i = 0; i < sources.size(); i++) {
                 var parameter = parameters.get(Math.min(i, parameters.size() - 1));
                 if (isOneEnough) needs = new ArrayList<>();
                 nodes.add(argument(name, parameter, sources.get(i), generic, site, depth));
                 // Every answer of a list of answers is an alternative of its own.
                 if (isOneEnough && sources.get(i).source.has("items")) needs.forEach(need -> alternatives.add(List.of(need)));
-                else if (isOneEnough) alternatives.add(List.copyOf(needs));
+                else if (isOneEnough && !(isChoice && i == 0)) alternatives.add(List.copyOf(needs));
             }
             needs = around;
-            if (isOneEnough) needs.add(new Expression.Some(List.copyOf(alternatives), name.equals("first")));
+            if (isOneEnough) needs.add(new Expression.Some(List.copyOf(alternatives), isChoice ? Taken.CHOSEN : name.equals("first") ? Taken.FIRST : Taken.ALL));
             var type = result(operator.result(), generic);
             return new Typed(type, switch (name) {
                 case "and" -> decide(nodes, false);
@@ -580,19 +583,26 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
             var generic = new Unifier();
             var conditions = new ArrayList<Node>();
             var results = new ArrayList<Node>();
+            var around = needs;
+            var alternatives = new ArrayList<List<Expression.Need>>();
             for (var source : sources) {
+                needs = new ArrayList<>();
                 if (source.source.isArray()) {
                     if (source.source.size() != 2) throw error(Code.SCHEMA, source.pointer, "A case is a condition and a result");
                     var condition = plain("cases", new Argument(source.source.get(0), source.pointer + "/0"), site, depth);
                     require(condition, ValueType.BOOLEAN, source.pointer + "/0", "cases");
                     conditions.add(condition.node);
+                    needs = new ArrayList<>();
                     results.add(result("cases", new Argument(source.source.get(1), source.pointer + "/1"), generic, site, depth));
                 } else if (source == sources.getLast() && !conditions.isEmpty()) {
                     results.add(result("cases", source, generic, site, depth));
                 } else {
                     throw error(Code.SCHEMA, source.pointer, "A case is a condition and a result");
                 }
+                alternatives.add(List.copyOf(needs));
             }
+            needs = around;
+            needs.add(new Expression.Some(List.copyOf(alternatives), Taken.CHOSEN));
             return new Typed(generic.type, frame -> {
                 frame.work.spend();
                 for (int i = 0; i < conditions.size(); i++)

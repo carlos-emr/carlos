@@ -118,7 +118,7 @@
     <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/forms/form-revision-autosave.js?v=6" integrity="sha384-OiPt3/0PjWKXApMZciAh1cpNJhpuyxDHoxNjvcYknO9TcABN3QFYbihMLOMPqT9O"></script>
     <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/forms/form-choice-history.js?v=3" integrity="sha384-rxxQXgLSLkFuosgP7BYCGucOv1Z2RRlbNAnVZbwaZYeE3yg4+QdnNlakxZTOLFbp"></script>
     <guides:legacyRourkeAge birthDate="${frmProperties.c_birthDate}" chooseByAge="true"/>
-    <title><%= "Rourke2020 Record for " + SafeEncode.forHtmlAttribute(props.getProperty("c_pName", "")) + " DOB: " + props.getProperty("c_birthDate", "")%>
+    <title><%= SafeEncode.forHtmlContent("Rourke2020 Record for " + props.getProperty("c_pName", "") + " DOB: " + props.getProperty("c_birthDate", ""))%>
     </title>
 
     <link rel="stylesheet" type="text/css" href="rourkeStyle.css">
@@ -638,7 +638,7 @@
             // The opening state includes the hints assigned above.
             if (formsTimedAutosaver) formsTimedAutosaver.matchesSaved = formsTimedAutosaver.captureControls();
 
-            var updated = "<%=props.getProperty("updated","")%>";
+            var updated = "<%=SafeEncode.forJavaScript(props.getProperty("updated",""))%>";
             if (updated == "true") {
                 alert("Synchronizing demographic information\nRemember to save changes");
             }

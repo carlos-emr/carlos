@@ -53,6 +53,7 @@
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecord" %>
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecordFactory" %>
 <%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 
 <html>
     <head>
@@ -107,13 +108,13 @@
     <form action="${pageContext.request.contextPath}/form/formname" method="post">
 
         <input type="hidden" name="demographic_no"
-               value="<%= props.getProperty("demographic_no", "0") %>"/>
+               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("demographic_no", "0")) %>"/>
         <input type="hidden" name="ID"
-               value="<%= props.getProperty("ID", "0") %>"/>
+               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ID", "0")) %>"/>
         <input type="hidden" name="provider_no"
                value="<carlos:encode value='<%= StringUtils.noNull(request.getParameter("provNo")) %>' context="htmlAttribute"/>"/>
         <input type="hidden" name="formCreated"
-               value="<%= props.getProperty("formCreated", "") %>"/>
+               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("formCreated", "")) %>"/>
         <input type="hidden" name="form_class" value="<%=formClass%>"/>
         <input type="hidden" name="form_link" value="<%=formLink%>"/>
         <input type="hidden" name="provNo"
@@ -147,13 +148,13 @@
                                              value="<carlos:encode value='<%= props.getProperty("pName", "") %>' context="htmlAttribute"/>"/> <carlos:encode value='<%= props.getProperty("pName", "") %>' context="html"/>
                             </td>
                             <td><fmt:message key="form.mmse.label.age"/>: <input type="hidden" name="age"
-                                            value="<%=props.getProperty("age", "")%>"/> <%=props.getProperty("age", "")%>
+                                            value="<%=SafeEncode.forHtmlAttribute(props.getProperty("age", ""))%>"/> <%=SafeEncode.forHtmlContent(props.getProperty("age", ""))%>
                             </td>
                             <td><fmt:message key="form.mmse.label.sex"/>: <input type="hidden" name="sex"
-                                            value="<%=props.getProperty("sex", "")%>"/> <%=props.getProperty("sex", "")%>
+                                            value="<%=SafeEncode.forHtmlAttribute(props.getProperty("sex", ""))%>"/> <%=SafeEncode.forHtmlContent(props.getProperty("sex", ""))%>
                             </td>
                             <td><fmt:message key="form.mmse.label.date"/>: <input type="hidden" size="10" name="formDate"
-                                             value="<%=props.getProperty("formDate", "")%>"/> <%=props.getProperty("formDate", "")%>
+                                             value="<%=SafeEncode.forHtmlAttribute(props.getProperty("formDate", ""))%>"/> <%=SafeEncode.forHtmlContent(props.getProperty("formDate", ""))%>
                             </td>
                         </tr>
                     </table>
@@ -165,10 +166,10 @@
             </tr>
             <tr>
                 <td align="center"><textarea name="diagnosis"
-                                             style="height: 75px; width: 95%"><%=props.getProperty("diagnosis", "")%></textarea>
+                                             style="height: 75px; width: 95%"><%=SafeEncode.forHtmlContent(props.getProperty("diagnosis", ""))%></textarea>
                 </td>
                 <td align="center"><textarea name="meds"
-                                             style="height: 75px; width: 95%"><%=props.getProperty("meds", "")%></textarea>
+                                             style="height: 75px; width: 95%"><%=SafeEncode.forHtmlContent(props.getProperty("meds", ""))%></textarea>
                 </td>
             </tr>
             <tr>
@@ -184,14 +185,14 @@
                                     </tr>
                                     <tr>
                                         <td class="score"><input type="text" size="1" name="o_date"
-                                                                 value="<%=props.getProperty("o_date", "")%>"/></td>
+                                                                 value="<%=SafeEncode.forHtmlAttribute(props.getProperty("o_date", ""))%>"/></td>
                                         <td class="score">5</td>
                                         <td><fmt:message key="form.mmse.label.name"/>: year, season, month, date, day<br>
                                             <i>("What is the year...?")</i></td>
                                     </tr>
                                     <tr>
                                         <td class="score"><input type="text" size="1" name="o_place"
-                                                                 value="<%=props.getProperty("o_place", "")%>"/></td>
+                                                                 value="<%=SafeEncode.forHtmlAttribute(props.getProperty("o_place", ""))%>"/></td>
                                         <td class="score">5</td>
                                         <td><fmt:message key="form.mmse.label.name"/>: country, province, city, hospital, floor<br>
                                             <i>("Where are we? What country...?")</i></td>
@@ -204,7 +205,7 @@
                                     <tr>
                                         <td class="score"><input type="text" size="1"
                                                                  name="r_objects"
-                                                                 value="<%=props.getProperty("r_objects", "")%>"/></td>
+                                                                 value="<%=SafeEncode.forHtmlAttribute(props.getProperty("r_objects", ""))%>"/></td>
                                         <td class="score">3</td>
                                         <td><fmt:message key="form.mmse.nameThreeObjects"/><br>
                                             <fmt:message key="form.mmse.registrationInstructions"/><br>
@@ -220,7 +221,7 @@
                                     <tr>
                                         <td class="score"><input type="text" size="1"
                                                                  name="a_serial"
-                                                                 value="<%=props.getProperty("a_serial", "")%>"/></td>
+                                                                 value="<%=SafeEncode.forHtmlAttribute(props.getProperty("a_serial", ""))%>"/></td>
                             </td>
                             <td class="score">5</td>
                             <td><fmt:message key="form.mmse.serial7s"/><br>
@@ -237,7 +238,7 @@
                         </tr>
                         <tr>
                             <td class="score"><input type="text" size="1" name="re_name"
-                                                     value="<%=props.getProperty("re_name", "")%>"/></td>
+                                                     value="<%=SafeEncode.forHtmlAttribute(props.getProperty("re_name", ""))%>"/></td>
                             <td class="score">3</td>
                             <td><fmt:message key="form.mmse.recallThreeObjects"/><br>
                                 Score 1 pt. for each right answer.
@@ -250,20 +251,20 @@
                         </tr>
                         <tr>
                             <td class="score"><input type="text" size="1" name="l_name"
-                                                     value="<%=props.getProperty("l_name", "")%>"/></td>
+                                                     value="<%=SafeEncode.forHtmlAttribute(props.getProperty("l_name", ""))%>"/></td>
                             <td class="score">2</td>
                             <td><fmt:message key="form.mmse.label.name"/>: PENCIL, WATCH</td>
                         </tr>
                         <tr>
                             <td class="score"><input type="text" size="1"
-                                                     name="l_repeat" value="<%=props.getProperty("l_repeat", "")%>"/>
+                                                     name="l_repeat" value="<%=SafeEncode.forHtmlAttribute(props.getProperty("l_repeat", ""))%>"/>
                             </td>
                             <td class="score">1</td>
                             <td>Repeat: <i>"NO IFS AND OR BUTS"</i></td>
                         </tr>
                         <tr>
                             <td class="score"><input type="text" size="1"
-                                                     name="l_follow" value="<%=props.getProperty("l_follow", "")%>"/>
+                                                     name="l_follow" value="<%=SafeEncode.forHtmlAttribute(props.getProperty("l_follow", ""))%>"/>
                             </td>
                             <td class="score">3</td>
                             <td><fmt:message key="form.mmse.threeStageCommand"/><br>
@@ -272,25 +273,25 @@
                         </tr>
                         <tr>
                             <td class="score"><input type="text" size="1" name="l_read"
-                                                     value="<%=props.getProperty("l_read", "")%>"/></td>
+                                                     value="<%=SafeEncode.forHtmlAttribute(props.getProperty("l_read", ""))%>"/></td>
                             <td class="score">1</td>
                             <td><fmt:message key="form.mmse.closeYourEyes"/></td>
                         </tr>
                         <tr>
                             <td class="score"><input type="text" size="1" name="l_write"
-                                                     value="<%=props.getProperty("l_write", "")%>"/></td>
+                                                     value="<%=SafeEncode.forHtmlAttribute(props.getProperty("l_write", ""))%>"/></td>
                             <td class="score">1</td>
                             <td><fmt:message key="form.mmse.writeSentence"/></td>
                         </tr>
                         <tr>
                             <td class="score"><input type="text" size="1" name="l_copy"
-                                                     value="<%=props.getProperty("l_copy", "")%>"/></td>
+                                                     value="<%=SafeEncode.forHtmlAttribute(props.getProperty("l_copy", ""))%>"/></td>
                             <td class="score">1</td>
                             <td><fmt:message key="form.mmse.copyDesign"/></td>
                         </tr>
                         <tr>
                             <td class="score"><input type="text" size="1" name="total"
-                                                     value="<%=props.getProperty("total", "")%>"/></td>
+                                                     value="<%=SafeEncode.forHtmlAttribute(props.getProperty("total", ""))%>"/></td>
                             <td class="score"><b>30</b></td>
                             <td><b>TOTAL</b></td>
                         </tr>

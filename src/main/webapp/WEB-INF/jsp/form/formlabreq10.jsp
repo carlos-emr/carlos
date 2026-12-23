@@ -123,7 +123,7 @@
         String patientName = props.getProperty("patientName", " , ");
         String[] patientNames = patientName.split(",");
 
-        String[] patientDOB = props.getProperty("birthDate", " / / ").split("/");
+        String[] patientDOB = LegacyLabOrder.birthDateParts(props.getProperty("birthDate"));
         request.removeAttribute("submit");
     %>
 
@@ -400,6 +400,9 @@
                 <% } %>
             </ul>
         </div>
+    <% } %>
+    <% if (patientDOB[0].isEmpty()) { %>
+        <div role="alert" class="alert alert-warning"><strong><fmt:message key="encounter.form.labreq.birthDateMissing"/></strong></div>
     <% } %>
     <form action="${pageContext.request.contextPath}/form/formname" method="post">
 

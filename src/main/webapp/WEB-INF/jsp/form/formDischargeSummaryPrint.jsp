@@ -56,6 +56,7 @@
 
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecord" %>
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecordFactory" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%
     String formClass = "DischargeSummary";
     String formLink = "formDischargeSummary.jsp";
@@ -346,21 +347,21 @@
 
     <table width="100%" border="0" cellspacing="0" cellpadding="0">
         <tr width="100%">
-            <td align="left"><b><fmt:message key="form.dischargeSummaryPrint.clientName"/>:</b> <%= props.getProperty("clientName", "") %>
+            <td align="left"><b><fmt:message key="form.dischargeSummaryPrint.clientName"/>:</b> <%= SafeEncode.forHtmlContent(props.getProperty("clientName", "")) %>
             </td>
-            <td align="left"><b><fmt:message key="form.dischargeSummaryPrint.dob"/> <small>(yyyy/mm/dd)</small>: </b> <%= props.getProperty("birthDate", "") %>
+            <td align="left"><b><fmt:message key="form.dischargeSummaryPrint.dob"/> <small>(yyyy/mm/dd)</small>: </b> <%= SafeEncode.forHtmlContent(props.getProperty("birthDate", "")) %>
             </td>
-            <td align="left"><b><fmt:message key="form.dischargeSummaryPrint.ohip"/>: </b> <%= props.getProperty("ohip", "") %>
+            <td align="left"><b><fmt:message key="form.dischargeSummaryPrint.ohip"/>: </b> <%= SafeEncode.forHtmlContent(props.getProperty("ohip", "")) %>
             </td>
         </tr>
 
         <tr width="100%">
-            <td align="left"><b><fmt:message key="form.dischargeSummaryPrint.admitDate"/>:</b> <%= props.getProperty("admitDate", "") %>
+            <td align="left"><b><fmt:message key="form.dischargeSummaryPrint.admitDate"/>:</b> <%= SafeEncode.forHtmlContent(props.getProperty("admitDate", "")) %>
             </td>
             <td align="left"><b><fmt:message key="form.dischargeSummaryPrint.dischargeDate"/> <small>(yyyy/mm/dd):</small>
-            </b> <%= props.getProperty("dischargeDate", "") %>
+            </b> <%= SafeEncode.forHtmlContent(props.getProperty("dischargeDate", "")) %>
             </td>
-            <td align="left"><b><fmt:message key="form.dischargeSummaryPrint.allergies"/>: </b> <%= props.getProperty("allergies", "") %>
+            <td align="left"><b><fmt:message key="form.dischargeSummaryPrint.allergies"/>: </b> <%= SafeEncode.forHtmlContent(props.getProperty("allergies", "")) %>
             </td>
     </table>
     <br>
@@ -369,7 +370,7 @@
             <th align="left"><fmt:message key="form.dischargeSummaryPrint.admittingDiagnosis"/>:</th>
         </tr>
         <tr>
-            <td><%= props.getProperty("admissionNotes", "") %>
+            <td><%= SafeEncode.forHtmlContent(props.getProperty("admissionNotes", "")) %>
             </td>
         </tr>
         <tr>
@@ -379,7 +380,7 @@
             <th align="left"><fmt:message key="form.dischargeSummaryPrint.problemList"/>:</th>
         </tr>
         <tr>
-            <td><%= props.getProperty("currentIssues", "") %>
+            <td><%= SafeEncode.forHtmlContent(props.getProperty("currentIssues", "")) %>
             </td>
         </tr>
         <tr>
@@ -390,7 +391,7 @@
             </th>
         </tr>
         <tr>
-            <td><%= props.getProperty("briefSummary", "") %>
+            <td><%= SafeEncode.forHtmlContent(props.getProperty("briefSummary", "")) %>
             </td>
         </tr>
         <tr>
@@ -401,7 +402,7 @@
             </th>
         </tr>
         <tr>
-            <td><%= props.getProperty("dischargePlan", "") %>
+            <td><%= SafeEncode.forHtmlContent(props.getProperty("dischargePlan", "")) %>
             </td>
         </tr>
         <tr>
@@ -422,28 +423,28 @@
             <th><fmt:message key="form.dischargeSummaryPrint.location"/></th>
         </tr>
         <tr>
-            <td><%= props.getProperty("doctor1", "") %>&nbsp;</td>
-            <td><%= props.getProperty("phoneNumber1", "") %> &nbsp;</td>
-            <td><%= props.getProperty("date1", "") %>&nbsp;</td>
-            <td><%= props.getProperty("location1", "") %>&nbsp;</td>
+            <td><%= SafeEncode.forHtmlContent(props.getProperty("doctor1", "")) %>&nbsp;</td>
+            <td><%= SafeEncode.forHtmlContent(props.getProperty("phoneNumber1", "")) %> &nbsp;</td>
+            <td><%= SafeEncode.forHtmlContent(props.getProperty("date1", "")) %>&nbsp;</td>
+            <td><%= SafeEncode.forHtmlContent(props.getProperty("location1", "")) %>&nbsp;</td>
         </tr>
         <tr>
-            <td><%= props.getProperty("doctor2", "") %>&nbsp;</td>
-            <td><%= props.getProperty("phoneNumber2", "") %>&nbsp;</td>
-            <td><%= props.getProperty("date2", "") %>&nbsp;</td>
-            <td><%= props.getProperty("location2", "") %>&nbsp;</td>
+            <td><%= SafeEncode.forHtmlContent(props.getProperty("doctor2", "")) %>&nbsp;</td>
+            <td><%= SafeEncode.forHtmlContent(props.getProperty("phoneNumber2", "")) %>&nbsp;</td>
+            <td><%= SafeEncode.forHtmlContent(props.getProperty("date2", "")) %>&nbsp;</td>
+            <td><%= SafeEncode.forHtmlContent(props.getProperty("location2", "")) %>&nbsp;</td>
         </tr>
         <tr>
-            <td><%= props.getProperty("doctor3", "") %>&nbsp;</td>
-            <td><%= props.getProperty("phoneNumber3", "") %>&nbsp;</td>
-            <td><%= props.getProperty("date3", "") %>&nbsp;</td>
-            <td><%= props.getProperty("location3", "") %>&nbsp;</td>
+            <td><%= SafeEncode.forHtmlContent(props.getProperty("doctor3", "")) %>&nbsp;</td>
+            <td><%= SafeEncode.forHtmlContent(props.getProperty("phoneNumber3", "")) %>&nbsp;</td>
+            <td><%= SafeEncode.forHtmlContent(props.getProperty("date3", "")) %>&nbsp;</td>
+            <td><%= SafeEncode.forHtmlContent(props.getProperty("location3", "")) %>&nbsp;</td>
         </tr>
         <tr>
-            <td><%= props.getProperty("doctor4", "") %>&nbsp;</td>
-            <td><%= props.getProperty("phoneNumber4", "") %>&nbsp;</td>
-            <td><%= props.getProperty("date4", "") %>&nbsp;</td>
-            <td><%= props.getProperty("location4", "") %>&nbsp;</td>
+            <td><%= SafeEncode.forHtmlContent(props.getProperty("doctor4", "")) %>&nbsp;</td>
+            <td><%= SafeEncode.forHtmlContent(props.getProperty("phoneNumber4", "")) %>&nbsp;</td>
+            <td><%= SafeEncode.forHtmlContent(props.getProperty("date4", "")) %>&nbsp;</td>
+            <td><%= SafeEncode.forHtmlContent(props.getProperty("location4", "")) %>&nbsp;</td>
         </tr>
     </table>
     <br>
@@ -490,7 +491,7 @@
                         </td>
                     </tr>
                     <tr>
-                        <td colspan="3"><%= props.getProperty("changeMedications", "") %>
+                        <td colspan="3"><%= SafeEncode.forHtmlContent(props.getProperty("changeMedications", "")) %>
                         <td>
                     </tr>
                 </table>
@@ -511,29 +512,29 @@
             <th><fmt:message key="form.dischargeSummaryPrint.outcome"/></th>
         </tr>
         <tr>
-            <td><%= props.getProperty("referralProgram1", "") %>&nbsp;</td>
-            <td><%= props.getProperty("referralMade1", "") %>&nbsp;</td>
-            <td><%= props.getProperty("referralOutcome1", "") %>&nbsp;</td>
+            <td><%= SafeEncode.forHtmlContent(props.getProperty("referralProgram1", "")) %>&nbsp;</td>
+            <td><%= SafeEncode.forHtmlContent(props.getProperty("referralMade1", "")) %>&nbsp;</td>
+            <td><%= SafeEncode.forHtmlContent(props.getProperty("referralOutcome1", "")) %>&nbsp;</td>
         </tr>
         <tr>
-            <td><%= props.getProperty("referralProgram2", "") %>&nbsp;</td>
-            <td><%= props.getProperty("referralMade2", "") %>&nbsp;</td>
-            <td><%= props.getProperty("referralOutcome2", "") %>&nbsp;</td>
+            <td><%= SafeEncode.forHtmlContent(props.getProperty("referralProgram2", "")) %>&nbsp;</td>
+            <td><%= SafeEncode.forHtmlContent(props.getProperty("referralMade2", "")) %>&nbsp;</td>
+            <td><%= SafeEncode.forHtmlContent(props.getProperty("referralOutcome2", "")) %>&nbsp;</td>
         </tr>
         <tr>
-            <td><%= props.getProperty("referralProgram3", "") %>&nbsp;</td>
-            <td><%= props.getProperty("referralMade3", "") %>&nbsp;</td>
-            <td><%= props.getProperty("referralOutcome3", "") %>&nbsp;</td>
+            <td><%= SafeEncode.forHtmlContent(props.getProperty("referralProgram3", "")) %>&nbsp;</td>
+            <td><%= SafeEncode.forHtmlContent(props.getProperty("referralMade3", "")) %>&nbsp;</td>
+            <td><%= SafeEncode.forHtmlContent(props.getProperty("referralOutcome3", "")) %>&nbsp;</td>
         </tr>
         <tr>
-            <td><%= props.getProperty("referralProgram4", "") %>&nbsp;</td>
-            <td><%= props.getProperty("referralMade4", "") %>&nbsp;</td>
-            <td><%= props.getProperty("referralOutcome4", "") %>&nbsp;</td>
+            <td><%= SafeEncode.forHtmlContent(props.getProperty("referralProgram4", "")) %>&nbsp;</td>
+            <td><%= SafeEncode.forHtmlContent(props.getProperty("referralMade4", "")) %>&nbsp;</td>
+            <td><%= SafeEncode.forHtmlContent(props.getProperty("referralOutcome4", "")) %>&nbsp;</td>
         </tr>
         <tr>
-            <td><%= props.getProperty("referralProgram5", "") %>&nbsp;</td>
-            <td><%= props.getProperty("referralMade5", "") %>&nbsp;</td>
-            <td><%= props.getProperty("referralOutcome5", "") %>&nbsp;</td>
+            <td><%= SafeEncode.forHtmlContent(props.getProperty("referralProgram5", "")) %>&nbsp;</td>
+            <td><%= SafeEncode.forHtmlContent(props.getProperty("referralMade5", "")) %>&nbsp;</td>
+            <td><%= SafeEncode.forHtmlContent(props.getProperty("referralOutcome5", "")) %>&nbsp;</td>
         </tr>
     </table>
 
@@ -544,7 +545,7 @@
             <th align="left"><fmt:message key="form.dischargeSummaryPrint.notes"/>:</th>
         </tr>
         <tr>
-            <td><%= props.getProperty("notes", "") %>
+            <td><%= SafeEncode.forHtmlContent(props.getProperty("notes", "")) %>
             </td>
         </tr>
     </table>
@@ -552,15 +553,15 @@
     <table>
         <tr>
             <th align="left"><fmt:message key="form.dischargeSummaryPrint.infirmaryProvider"/>:</th>
-            <td><%= props.getProperty("providerName", "") %>&nbsp;</td>
+            <td><%= SafeEncode.forHtmlContent(props.getProperty("providerName", "")) %>&nbsp;</td>
         </tr>
         <tr>
             <th align="left"><fmt:message key="form.dischargeSummaryPrint.providerSignature"/>:</th>
-            <td><%= props.getProperty("signature", "") %>&nbsp;</td>
+            <td><%= SafeEncode.forHtmlContent(props.getProperty("signature", "")) %>&nbsp;</td>
         </tr>
         <tr>
             <th align="left"><fmt:message key="form.dischargeSummaryPrint.date"/> (yyyy/mm/dd):</th>
-            <td><%= props.getProperty("signatureDate", "") %>&nbsp;</td>
+            <td><%= SafeEncode.forHtmlContent(props.getProperty("signatureDate", "")) %>&nbsp;</td>
         </tr>
     </table>
     <br>

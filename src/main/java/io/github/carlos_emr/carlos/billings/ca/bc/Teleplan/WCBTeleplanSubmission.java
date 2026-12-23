@@ -217,9 +217,10 @@ public class WCBTeleplanSubmission {
         return this.Claim(logNo, "0", "19333", "N", bm, wcb);
     }
 
+    // A report that CARLOS saved with line breaks would send "??" in the place of each one, so a blank stands there (COR-207).
     private String Note2(String logNo, Billingmaster bm, WCB wcb) {
         return this.Note(logNo,
-                Misc.backwardSpace(((wcb.getW_problem().compareTo("") == 0) ? "Intentionally left blank" : wcb.getW_problem()), 160), Misc.backwardSpace(wcb.getW_capreason(), 240), bm, wcb);
+                Misc.backwardSpace(((wcb.getW_problem().compareTo("") == 0) ? "Intentionally left blank" : Misc.stripLineBreaks(wcb.getW_problem())), 160), Misc.backwardSpace(Misc.stripLineBreaks(wcb.getW_capreason()), 240), bm, wcb);
     }
 
     private String Claim3(String logNo, Billingmaster bm, WCB wcb) {
@@ -227,7 +228,7 @@ public class WCBTeleplanSubmission {
     }
 
     private String Note3(String logNo, Billingmaster bm, WCB wcb) {
-        return this.Note(logNo, Misc.backwardSpace(wcb.getW_clinicinfo(), 400), bm, wcb);
+        return this.Note(logNo, Misc.backwardSpace(Misc.stripLineBreaks(wcb.getW_clinicinfo()), 400), bm, wcb);
     }
 
     private String Claim4(String logNo, Billingmaster bm, WCB wcb) {
@@ -235,8 +236,10 @@ public class WCBTeleplanSubmission {
     }
 
     private String Note4(String logNo, Billingmaster bm, WCB wcb) {
-        int length = wcb.getW_clinicinfo().length();
-        return this.Note(logNo, Misc.backwardSpace(((length >= 400) ? wcb.getW_clinicinfo().substring(400, length) : "Clinical Information Complete"), 400), bm, wcb);
+        // Without its line breaks first, or the second part would begin a few letters too late.
+        String clinicInfo = Misc.stripLineBreaks(wcb.getW_clinicinfo());
+        int length = clinicInfo.length();
+        return this.Note(logNo, Misc.backwardSpace(((length >= 400) ? clinicInfo.substring(400, length) : "Clinical Information Complete"), 400), bm, wcb);
     }
 
     private String Claim5(String logNo, Billingmaster bm, WCB wcb) {

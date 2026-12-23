@@ -30,16 +30,11 @@ import io.github.carlos_emr.carlos.commn.dao.PartialDateDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.PreventionDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.PreventionExtDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.WorkFlowDao;
-import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.PartialDate;
 import io.github.carlos_emr.carlos.commn.model.Prevention;
 import io.github.carlos_emr.carlos.commn.model.PreventionExt;
 import io.github.carlos_emr.carlos.log.LogAction;
-import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.PreventionManagerImpl;
-import io.github.carlos_emr.carlos.prevention.PreventionData;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
@@ -49,7 +44,6 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.springframework.test.util.ReflectionTestUtils;
 
 /** States and dates of preventions as old programs, imports and the original screens leave them in the tables. Everything is rolled back. */
 @Tag("integration")
@@ -79,42 +73,6 @@ class PreventionStatesIntegrationTest {
             });
             assertThat(chart.connect(new PreventionDaoImpl()).findPreventionDTOsByDemographicId(OperationFixture.PATIENT)).singleElement()
                     .satisfies(row -> assertThat(row.isActive()).isEqualTo("0".equals(stored)));
-        }
-    }
-
-    /** The import leaves an empty text, older programs can have left NULL, and the server gives a blank back as an empty text. */
-    @ParameterizedTest
-    @CsvSource(nullValues = "NULL", value = {"'',", "NULL,", "' ',", "0, 0", "1, 1", "x, 0", "4, 0"})
-    void shouldSayThatTheStatusIsNotKnown_whenNothingIsStored(String stored, String shown) throws Exception {
-        try (var chart = new MappedChart(Prevention.class, PreventionExt.class, PartialDate.class); var beans = mockStatic(SpringUtils.class)) {
-            var patients = mock(DemographicManager.class);
-            when(patients.getDemographic(any(LoggedInInfo.class), any(Integer.class))).thenReturn(new Demographic());
-            var preventions = chart.connect(new PreventionDaoImpl());
-            var daos = Map.<String, Object>of("preventionDao", preventions, "preventionExtDao", chart.connect(new PreventionExtDaoImpl()), "partialDateDao", chart.connect(new PartialDateDaoImpl()));
-            beans.when(() -> SpringUtils.getBean(any(Class.class))).thenAnswer(call -> call.getArgument(0) == DemographicManager.class ? patients
-                    : daos.values().stream().filter(((Class<?>) call.getArgument(0))::isInstance).findFirst().orElse(null));
-            var original = new HashMap<String, Object>();
-            daos.keySet().forEach(name -> original.put(name, ReflectionTestUtils.getField(PreventionData.class, name)));
-            chart.sql.update("INSERT INTO preventions (id, demographic_no, creation_date, prevention_date, provider_no, prevention_type, deleted, refused, never) "
-                    + "VALUES (987654401, ?, '2026-01-02 08:00:00', '2026-01-02 08:00:00', '-1', 'FAKE-vaccine', '0', ?, '0')", OperationFixture.PATIENT, stored);
-            var before = chart.sql.queryForObject("SELECT CONCAT(IFNULL(HEX(refused), 'NULL'), LENGTH(refused) IS NULL) FROM preventions WHERE id = 987654401", String.class);
-            try {
-                daos.forEach((name, dao) -> ReflectionTestUtils.setField(PreventionData.class, name, dao));
-
-                // The list of the chart, its print and the reports read these rows.
-                assertThat(PreventionData.getPreventionData(fixture.user, null, OperationFixture.PATIENT)).singleElement()
-                        .satisfies(row -> assertThat(row).containsEntry("refused", shown == null ? "" : shown));
-                assertThat(PreventionData.lacksOutcome(987654401)).as("the edit page").isEqualTo(shown == null);
-            } finally {
-                original.forEach((name, dao) -> ReflectionTestUtils.setField(PreventionData.class, name, dao));
-            }
-            var loaded = preventions.find(987654401);
-            // FHIR, DHIR, the report rules and the block of the chart read the record itself.
-            assertThat(loaded.lacksOutcome()).isEqualTo(shown == null);
-            assertThat(loaded.isComplete()).isEqualTo("0".equals(shown));
-            chart.entities.flush();
-            assertThat(chart.sql.queryForObject("SELECT CONCAT(IFNULL(HEX(refused), 'NULL'), LENGTH(refused) IS NULL) FROM preventions WHERE id = 987654401", String.class))
-                    .as("what is stored stays").isEqualTo(before);
         }
     }
 

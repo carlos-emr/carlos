@@ -45,6 +45,7 @@
 %>
 
 <%@ page import="java.util.*, io.github.carlos_emr.carlos.form.*, io.github.carlos_emr.CarlosProperties" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 
 
@@ -113,17 +114,17 @@
                             <td colspan="3" nowrap="true">Requisitioning
                                 Physician/Practioner:<br>
                                 <input type="hidden" style="width: 100%" name="provName"
-                                       value="<%=props.getProperty("provName", "")%>"/> <%=props.getProperty("reqProvName", "").compareTo("") == 0 ? props.getProperty("provName", "") : props.getProperty("reqProvName", "")%>&nbsp;<br>
+                                       value="<%=SafeEncode.forHtmlAttribute(props.getProperty("provName", ""))%>"/> <%=SafeEncode.forHtmlContent(props.getProperty("reqProvName", "").compareTo("") == 0 ? props.getProperty("provName", "") : props.getProperty("reqProvName", ""))%>&nbsp;<br>
                                     <%-- Dr. Hunter wants the form to say "Physician" instead of "Family Physician".  This is a quick and dirty hack to make it work.  This
                          should really be rewritten more elegantly at some later point in time. --%>
                                 <br><%=oscarProps.getProperty("clinic_no", "").startsWith("1022") ? "Physician:" : "Family Physician:"%>
-                                <br><%=props.getProperty("provName", "") == null ? "" : props.getProperty("provName", "")%>&nbsp;<br>
+                                <br><%=SafeEncode.forHtmlContent(props.getProperty("provName", "") == null ? "" : props.getProperty("provName", ""))%>&nbsp;<br>
                                 <input type="hidden" style="width: 100%" name="clinicAddress"
-                                       value="<%=props.getProperty("clinicAddress", "")%>"/> <%=props.getProperty("clinicAddress", "")%>&nbsp;<br>
+                                       value="<%=SafeEncode.forHtmlAttribute(props.getProperty("clinicAddress", ""))%>"/> <%=SafeEncode.forHtmlContent(props.getProperty("clinicAddress", ""))%>&nbsp;<br>
                                 <input type="hidden" style="width: 100%" name="clinicCity"
-                                       value="<%=props.getProperty("clinicCity", "")%>"/> <%=props.getProperty("clinicCity", "")%>&nbsp;<br>
+                                       value="<%=SafeEncode.forHtmlAttribute(props.getProperty("clinicCity", ""))%>"/> <%=SafeEncode.forHtmlContent(props.getProperty("clinicCity", ""))%>&nbsp;<br>
                                 <input type="hidden" style="width: 100%" name="clinicPC"
-                                       value="<%=props.getProperty("clinicPC", "")%>"/> <%=props.getProperty("clinicPC", "")%>&nbsp;<br>
+                                       value="<%=SafeEncode.forHtmlAttribute(props.getProperty("clinicPC", ""))%>"/> <%=SafeEncode.forHtmlContent(props.getProperty("clinicPC", ""))%>&nbsp;<br>
                             </td>
                         </tr>
                         <tr>
@@ -133,7 +134,7 @@
                                     <tr>
                                         <td colspan="3">Physician/Practitioner Number<br>
                                             <input type="hidden" name="practitionerNo"
-                                                   value="<%=props.getProperty("practitionerNo", "")%>"/> <%=props.getProperty("practitionerNo", "")%>&nbsp;
+                                                   value="<%=SafeEncode.forHtmlAttribute(props.getProperty("practitionerNo", ""))%>"/> <%=SafeEncode.forHtmlContent(props.getProperty("practitionerNo", ""))%>&nbsp;
                                         </td>
                                     </tr>
                                     <tr>
@@ -159,7 +160,7 @@
                                     <tr>
                                         <td colspan="3">Additional Clinical Information<br>
                                             <textarea name="aci"
-                                                      style="width: 100%; height: 59px;"><%=props.getProperty("aci", "")%></textarea>
+                                                      style="width: 100%; height: 59px;"><%=SafeEncode.forHtmlContent(props.getProperty("aci", ""))%></textarea>
                                         </td>
                                     </tr>
                                 </table>
@@ -202,51 +203,51 @@
                                     <tr>
                                         <td nowrap="true"><input type="hidden" style="width: 90%"
                                                                  name="patientName"
-                                                                 value="<%=props.getProperty("patientName", "")%>"/> <%=props.getProperty("patientName", "")%>&nbsp;
+                                                                 value="<%=SafeEncode.forHtmlAttribute(props.getProperty("patientName", ""))%>"/> <%=SafeEncode.forHtmlContent(props.getProperty("patientName", ""))%>&nbsp;
                                         </td>
                                         <td>Health Number:</td>
                                         <td><input type="hidden" name="healthNumber"
-                                                   value="<%=props.getProperty("healthNumber", "")%>"/> <%=props.getProperty("healthNumber", "")%>&nbsp;
+                                                   value="<%=SafeEncode.forHtmlAttribute(props.getProperty("healthNumber", ""))%>"/> <%=SafeEncode.forHtmlContent(props.getProperty("healthNumber", ""))%>&nbsp;
                                         </td>
                                         <td>Province:</td>
                                         <td><input type="hidden" name="province"
-                                                   value="<%=props.getProperty("province", "")%>"/> <%=props.getProperty("province", "")%>&nbsp;
+                                                   value="<%=SafeEncode.forHtmlAttribute(props.getProperty("province", ""))%>"/> <%=SafeEncode.forHtmlContent(props.getProperty("province", ""))%>&nbsp;
                                         </td>
                                     </tr>
                                     <tr>
                                         <td nowrap="true"><input type="hidden" style="width: 90%"
                                                                  name="patientAddress"
-                                                                 value="<%=props.getProperty("patientAddress", "")%>"/> <%=props.getProperty("patientAddress", "")%>
+                                                                 value="<%=SafeEncode.forHtmlAttribute(props.getProperty("patientAddress", ""))%>"/> <%=SafeEncode.forHtmlContent(props.getProperty("patientAddress", ""))%>
                                         </td>
                                         <td>Version:</td>
                                         <td><input type="hidden" name="version"
-                                                   value="<%=props.getProperty("version", "")%>"/> <%=props.getProperty("version", "")%>
+                                                   value="<%=SafeEncode.forHtmlAttribute(props.getProperty("version", ""))%>"/> <%=SafeEncode.forHtmlContent(props.getProperty("version", ""))%>
                                         </td>
                                         <td>Other Registration Number:</td>
                                         <td><input type="text" name="orn" size="12"
-                                                   value="<%=props.getProperty("orn", "")%>"/></td>
+                                                   value="<%=SafeEncode.forHtmlAttribute(props.getProperty("orn", ""))%>"/></td>
                                     </tr>
                                     <td><input type="hidden" style="width: 90%" name="patientCity"
-                                               value="<%=props.getProperty("patientCity", "")%>"/> <%=props.getProperty("patientCity", "")%>
+                                               value="<%=SafeEncode.forHtmlAttribute(props.getProperty("patientCity", ""))%>"/> <%=SafeEncode.forHtmlContent(props.getProperty("patientCity", ""))%>
                                     </td>
                                     <td>Date of Birth:</td>
                                     <td><input type="hidden" name="birthDate"
-                                               value="<%=props.getProperty("birthDate", "")%>"/> <%=props.getProperty("birthDate", "")%>
+                                               value="<%=SafeEncode.forHtmlAttribute(props.getProperty("birthDate", ""))%>"/> <%=SafeEncode.forHtmlContent(props.getProperty("birthDate", ""))%>
                                     </td>
                                     <td>Phone Number:</td>
                                     <td><input type="hidden" name="phoneNumber"
-                                               value="<%=props.getProperty("phoneNumber", "")%>"/> <%=props.getProperty("phoneNumber", "")%>
+                                               value="<%=SafeEncode.forHtmlAttribute(props.getProperty("phoneNumber", ""))%>"/> <%=SafeEncode.forHtmlContent(props.getProperty("phoneNumber", ""))%>
                                     </td>
                         </tr>
                         <td><input type="hidden" style="width: 90%" name="patientPC"
-                                   value="<%=props.getProperty("patientPC", "")%>"/> <%=props.getProperty("patientPC", "")%>
+                                   value="<%=SafeEncode.forHtmlAttribute(props.getProperty("patientPC", ""))%>"/> <%=SafeEncode.forHtmlContent(props.getProperty("patientPC", ""))%>
                         </td>
                         <td>Payment Program:</td>
                         <td><input type="text" name="paymentProgram" size="10"
-                                   value="<%=props.getProperty("paymentProgram", "")%>"/></td>
+                                   value="<%=SafeEncode.forHtmlAttribute(props.getProperty("paymentProgram", ""))%>"/></td>
                         <td>Sex:</td>
                         <td><input type="hidden" name="sex"
-                                   value="<%=props.getProperty("sex", "")%>"/> <%=props.getProperty("sex", "")%>
+                                   value="<%=SafeEncode.forHtmlAttribute(props.getProperty("sex", ""))%>"/> <%=SafeEncode.forHtmlContent(props.getProperty("sex", ""))%>
                         </td>
             </tr>
         </table>
@@ -383,7 +384,7 @@
                                         </tr>
                                         <tr>
                                             <td>&nbsp;</td>
-                                            <td><%=props.getProperty("v_hepA", "")%>&nbsp;</td>
+                                            <td><%=SafeEncode.forHtmlContent(props.getProperty("v_hepA", ""))%>&nbsp;</td>
                                         </tr>
                                         <tr>
                                             <td>&nbsp;</td>
@@ -391,7 +392,7 @@
                                         </tr>
                             </tr>
                             <td>&nbsp;</td>
-                            <td><%=props.getProperty("v_hepB", "")%>&nbsp;</td>
+                            <td><%=SafeEncode.forHtmlContent(props.getProperty("v_hepB", ""))%>&nbsp;</td>
                 </tr>
             </table>
         </td>
@@ -411,7 +412,7 @@
                 </tr>
                 <tr>
                     <td>&nbsp;</td>
-                    <td><%=props.getProperty("formDate", "")%>&nbsp;</td>
+                    <td><%=SafeEncode.forHtmlContent(props.getProperty("formDate", ""))%>&nbsp;</td>
                 </tr>
             </table>
         </td>
@@ -466,7 +467,7 @@
             <tr>
                 <td><input type="checkbox" name="h_otherC"
                         <%=props.getProperty("h_otherC", "").equals("") ? "" : "checked"%> /></td>
-                <td style="padding-bottom: 1px"><%=props.getProperty("h_other", "")%>&nbsp;</td>
+                <td style="padding-bottom: 1px"><%=SafeEncode.forHtmlContent(props.getProperty("h_other", ""))%>&nbsp;</td>
                 <td>&nbsp;</td>
                 <td>&nbsp;</td>
             </tr>
@@ -528,7 +529,7 @@
             <tr>
                 <td><input type="checkbox" name="i_otherC"
                         <%=props.getProperty("i_otherC", "").equals("") ? "" : "checked"%> /></td>
-                <td style="padding-bottom: 1px"><%=props.getProperty("i_other", "")%>&nbsp;</td>
+                <td style="padding-bottom: 1px"><%=SafeEncode.forHtmlContent(props.getProperty("i_other", ""))%>&nbsp;</td>
                 <td>&nbsp;</td>
                 <td>&nbsp;</td>
             </tr>
@@ -577,7 +578,7 @@
             <tr>
                 <td valign="top"><input type="checkbox" name="m_otherSwabs"
                         <%=props.getProperty("m_otherSwabs", "").equals("") ? "" : "checked"%> /></td>
-                <td nowrap="true" style="padding-bottom: 2px"><%=props.getProperty("m_other", "")%>&nbsp;
+                <td nowrap="true" style="padding-bottom: 2px"><%=SafeEncode.forHtmlContent(props.getProperty("m_other", ""))%>&nbsp;
                 </td>
                 <td>&nbsp;</td>
                 <td>&nbsp;</td>
@@ -598,7 +599,7 @@
             </tr>
             <tr>
                 <td rowspan="9"><textarea name="otherTest"
-                                          style="width: 100%; height: 159px; overflow: auto;"><%=props.getProperty("otherTest", "")%></textarea>
+                                          style="width: 100%; height: 159px; overflow: auto;"><%=SafeEncode.forHtmlContent(props.getProperty("otherTest", ""))%></textarea>
                 </td>
                 <td>&nbsp;</td>
                 <td>&nbsp;</td>

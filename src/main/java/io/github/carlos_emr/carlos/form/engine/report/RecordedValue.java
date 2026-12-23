@@ -38,6 +38,9 @@ import java.util.stream.Stream;
  * @param row the occurrence of a repeating group that the point belongs to, null when it belongs to none
  */
 record RecordedValue(ReportValues values, PrintedAnswers printed, ReportContext scope, Row row) {
+    /** Reads nothing, so that it has no text. */
+    private static final Reference UNDECIDED = new Reference(Kind.VARIABLE, "", null);
+
     /**
      * Whether what a value needs is recorded, though it may give no value. The answers of this form decide when there are any;
      * otherwise what comes from the chart or from another form does. A derived value counts when it could be calculated, or when what it
@@ -66,10 +69,17 @@ record RecordedValue(ReportValues values, PrintedAnswers printed, ReportContext 
         return reads.size() == 1 ? field(reads.getFirst()) : "";
     }
 
-    /** The references behind a value: of alternatives those that are recorded. */
+    /** The references behind a value: of alternatives those that are recorded. Where a condition chooses between recorded ones, none of them is named for another. */
     private Stream<Reference> taken(List<Need> needs) {
         return needs.stream().flatMap(need -> switch (need) {
-            case Some some -> some.alternatives().stream().filter(this::isKnown).limit(some.isFirst() ? 1 : Integer.MAX_VALUE).flatMap(this::taken);
+            case Some some -> {
+                var known = some.alternatives().stream().filter(this::isKnown).toList();
+                yield switch (some.taken()) {
+                    case FIRST -> known.stream().limit(1).flatMap(this::taken);
+                    case ALL -> known.stream().flatMap(this::taken);
+                    case CHOSEN -> known.size() > 1 ? Stream.of(UNDECIDED) : known.stream().flatMap(this::taken);
+                };
+            }
             case Reference read -> Stream.of(read);
         });
     }

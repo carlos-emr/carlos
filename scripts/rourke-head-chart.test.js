@@ -53,5 +53,5 @@ test('draws nothing without an age, without a value or outside of the chart', ()
 test('gives the age to the chart as a number', () => {
     const calls = page.match(/^ *graphHC\(.*$/gm);
     assert.equal(calls.length, 11);
-    for (const call of calls) assert.match(call, /^ *graphHC\(<%=age\(props\.getProperty\("birthDate"\),props\.getProperty\("\w+"\)\)%>, "<%=props\.getProperty\("\w+", ""\)%>"\);$/);
+    for (const call of calls) assert.match(call, /^ *graphHC\(<%=age\(props\.getProperty\("birthDate"\),props\.getProperty\("\w+"\)\)%>, "<%=SafeEncode\.forJavaScript\(props\.getProperty\("\w+", ""\)\)%>"\);$/);
 });
