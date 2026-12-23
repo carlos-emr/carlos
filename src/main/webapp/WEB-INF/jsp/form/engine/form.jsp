@@ -42,7 +42,7 @@
     <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
     <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/css/native-form/form.css" integrity="sha384-umnTK1WuOqEIelwZUglB64Ykxtcvwil/NOtzUM0V9GDkLfV/ZvGI1iuLgzEK+Kqk">
     <script defer src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/form/form-completion.js?v=3" integrity="sha384-vU0vntY7QfcnOlPBu5SXKj/K3ERd1w+gde/tcIlsWRuB1IJmFPKYNXUkgLKaRDrg"></script>
-    <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/appearance.js" integrity="sha384-CU/NCtRFdr4BXK5OCrsrhviOYhKWmK9+HX4mkOO1iMFLBU99Lum+cAVeNkq5+hlw">
+    <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/appearance.js" integrity="sha384-A6nqOTTuftLEhkGy3HabUtbcOV6s/yc4c8YwD2NgiSHljS7kat/BdncEYAn7HID/">
     <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/commands.js" integrity="sha384-PtaEvuk83dKUGCumKKfV12eCVsBj2PzB+c2rlmmR7BQRe2QtdDNUffSsr2WoV4Wh">
     <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/controls.js" integrity="sha384-dWcE38vZG7uVN2UDOBrklTjEEkvmLkwnTnSsLQWZyLrDnbypXmF5thLrB3XJaUSq">
     <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/date-picker.js" integrity="sha384-X4msJHkFjg2TTPZWYI2MwHd9S8vjV9CnwPBXC2M4N4O6MVnesUdsqq6G1p9REQsJ">

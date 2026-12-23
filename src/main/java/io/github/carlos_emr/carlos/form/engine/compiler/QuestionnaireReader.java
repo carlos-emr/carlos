@@ -301,6 +301,9 @@ final class QuestionnaireReader {
         if (source.text("newline", "").equals("blank") && (!control.equals("textarea") || Stream.of("date", "number", "time").anyMatch(node::has))) {
             throw source.at("newline").error(Code.TYPE, "\"blank\" belongs to a text in a textarea");
         }
+        var counter = source.at("counter");
+        if (counter.exists() && !(text && List.of("text", "textarea").contains(control))) throw counter.error(Code.TYPE, "belongs to a text in a field or a textarea");
+        if (counter.exists() && !counter.at("characters").exists() && !counter.at("lines").exists()) throw counter.error(Code.SCHEMA, "needs \"characters\" or \"lines\"");
         if (type == Type.DATE && !source.at("date").text("accept", "date").equals("date")) {
             throw source.at("date").at("accept").error(Code.TYPE, "A question of type date holds a full date. Use type string for anything else");
         }

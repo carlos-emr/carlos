@@ -121,6 +121,25 @@ class HostilePackageUnitTest {
         assertThat(refusal().toString()).isEqualTo("DIGEST assets/grid.png: is listed in the manifest but missing");
     }
 
+    /** The manifest is right about the files that are there, and the definition is not one of them. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            questionnaire.json | UNREADABLE assets/questionnaire.json: is missing
+            registration.json  | DIGEST assets/questionnaire.json!native-layout#/companions/registration: does not bind a file of the manifest with its digest
+            behaviour.json     | DIGEST assets/questionnaire.json!native-layout#/companions/behaviour: does not bind a file of the manifest with its digest
+            storage.json       | DIGEST assets/questionnaire.json!native-layout#/companions/storage: does not bind a file of the manifest with its digest
+            reports.json       | DIGEST assets/questionnaire.json!native-layout#/companions/reports: does not bind a file of the manifest with its digest
+            locale/fr.json     | DIGEST assets/questionnaire.json!native-layout#/companions/locales/fr: does not bind a file of the manifest with its digest
+            """)
+    @DisplayName("should refuse a package without one of its definitions, also when the manifest does not list it")
+    void shouldRefuse_forMissingDefinition(String file, String message) throws IOException {
+        SamplePackage.of("visit-check").writeAsIs(directory);
+        Files.delete(directory.resolve("assets/" + file));
+        assertThat(refusal().toString()).isEqualTo("DIGEST assets/" + file + ": is listed in the manifest but missing");
+        SamplePackage.of("visit-check").remove("assets/" + file).writeWithManifest(directory);
+        assertThat(refusal().toString()).isEqualTo(message);
+    }
+
     @Test
     @DisplayName("should refuse a listed file that nothing uses")
     void shouldRefuse_forUnusedFile() {

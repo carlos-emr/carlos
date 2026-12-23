@@ -181,7 +181,9 @@ class Schemas:
         for part in schema.get('allOf', ()):
             yield from self._check(part, home, value, file, at)
         if 'not' in schema and not any(self._check(schema['not'], home, value, file, at)):
-            yield Refused(file, at, 'contains something that is not allowed')
+            # Such a rule can say in words what it forbids. Its pattern would tell an author nothing.
+            words = schema['not'].get('description')
+            yield Refused(file, at, 'contains something that is not allowed' + (f': {words}' if words else ''))
         if 'oneOf' in schema:
             yield from self._one_of(schema['oneOf'], home, value, file, at)
 
