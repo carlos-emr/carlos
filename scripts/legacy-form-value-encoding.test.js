@@ -65,6 +65,24 @@ test('a script text that a custom tag encodes is not encoded twice', () => {
   assert.deepEqual(reasons(`SafeEncode.forJavaScript(${saved})`, ' context="javaScript"'), ['carlos:encode encodes an already encoded value']);
 });
 
+test('scanner: a value that is encoded twice, or for another place, is reported', () => {
+  const value = 'props.getProperty("a", "")';
+  const page = body => `<%@ page import="java.util.*" %>\n${body}`;
+  const reasons = body => {
+    const { encode, unhandled } = lib.classify(page(body));
+    return [...encode.map(o => `encode ${o.ctx}`), ...unhandled.map(o => o.reason)];
+  };
+  assert.deepEqual(reasons(`<textarea name="a"><carlos:encode value='<%= SafeEncode.forHtmlContent(${value}) %>' context="html"/></textarea>`),
+    ['a custom tag encodes an already encoded value']);
+  // forHtmlContent leaves a double quote as it is, and the browser would end the value there.
+  assert.deepEqual(reasons(`<input type="text" name="a" value="<%= SafeEncode.forHtmlContent(${value}) %>">`), ['forHtmlContent does not fit ATTR']);
+  assert.deepEqual(reasons(`<script>var a = "<%= SafeEncode.forHtmlAttribute(${value}) %>";</script>`), ['forHtmlAttribute does not fit JS_STRING']);
+  assert.deepEqual(reasons(`<input type="text" name="a" value=<%= SafeEncode.forHtmlAttribute(${value}) %>>`), ['forHtmlAttribute does not fit ATTR_UNQUOTED']);
+  for (const encoder of ['SafeEncode.forHtmlAttribute', 'UtilMisc.htmlEscape']) {
+    assert.deepEqual(reasons(`<input type="text" name="a" value="<%= ${encoder}(${value}) %>">`), []);
+  }
+});
+
 for (const page of CORRECTED_PAGES) {
   test(`${page}: every saved value is encoded for where it is printed`, () => {
     const src = read(page);

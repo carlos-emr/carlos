@@ -58,6 +58,16 @@ const ENCODER_FOR = {
   JS_COMMENT: 'forJavaScript',
 };
 
+// What a value may already be encoded with at each place. An encoder of another place leaves characters that end the value there.
+const FITTING_ENCODERS = {
+  ATTR: ['forHtmlAttribute', 'forHtml', 'htmlEscape', 'forUriComponent', 'forUri'],
+  ATTR_UNQUOTED: ['forHtmlUnquotedAttribute'],
+  ATTR_EVENT: ['forJavaScriptAttribute', 'forJavaScript'],
+  TEXT: ['forHtmlContent', 'forHtml', 'forHtmlAttribute', 'htmlEscape'],
+  JS_STRING: ['forJavaScript', 'forJavaScriptBlock', 'forUriComponent'],
+  JS_COMMENT: ['forJavaScript'],
+};
+
 const SAFE_ENCODE_IMPORT = '<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>';
 
 /**
@@ -223,6 +233,11 @@ function isEncoded(expr) {
   return /^SafeEncode\.for[A-Za-z]+\(/.test(expr) || /\bEncode\.for[A-Za-z]+\(/.test(expr) || /^UtilMisc\.htmlEscape\(/.test(expr);
 }
 
+/** The encoder that an already encoded expression begins with, without its class. */
+function encoderOf(expr) {
+  return /\b(?:SafeEncode|Encode|UtilMisc)\.(\w+)\(/.exec(expr)[1];
+}
+
 /** Splits "cond ? a : b" at its top-level ? and :, or returns null. */
 function splitTernary(expr) {
   let depth = 0;
@@ -297,8 +312,16 @@ function classify(src) {
       else unhandled.push({ ...o, reason: `${o.tagName} bare inside a tag that is not a checkbox or radio` });
       continue;
     }
-    if (isEncoded(o.expr)) { kept.push({ ...o, reason: 'encoded' }); continue; }
-    if (o.ctx === 'CUSTOM_TAG') { kept.push({ ...o, reason: 'custom tag attribute' }); continue; }
+    if (o.ctx === 'CUSTOM_TAG') {
+      if (isEncoded(o.expr)) unhandled.push({ ...o, reason: 'a custom tag encodes an already encoded value' });
+      else kept.push({ ...o, reason: 'custom tag attribute' });
+      continue;
+    }
+    if (isEncoded(o.expr)) {
+      const fits = FITTING_ENCODERS[o.ctx]?.includes(encoderOf(o.expr));
+      (fits ? kept : unhandled).push({ ...o, reason: fits ? 'encoded' : `${encoderOf(o.expr)} does not fit ${o.ctx}` });
+      continue;
+    }
     if (isConstantTernary(o.expr)) { kept.push({ ...o, reason: 'constant' }); continue; }
     if (o.ctx === 'TAG_BARE') {
       if (/\btype\s*=\s*["']?(checkbox|radio)\b/i.test(tagText(src, o))) kept.push({ ...o, reason: 'checkbox state' });
