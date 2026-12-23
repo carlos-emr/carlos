@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "05b8f324c477ba556e00a277f60682fc9a46c799",
+  "comparisonSha256": "00f72cd5e955e8928e1146a9aaf2fb4a806404f164e9e6663060ff0131c4e181",
+  "baselineCommit": "903158d4a0dceb0dd4c9f19037940c1702cffdfc",
+  "baselineSourceTree": "05b8f324c477ba556e00a277f60682fc9a46c799",
+  "baselineReportSha256": "504aafb2c3cf520ee9d65fd3c0447d1ce40d2220a8b066687198976dbc58a622",
+  "baselineLane": "Focused schedule workspace unit and integration tests on H2",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/appointment/service/AppointmentStatusTransitionException.java": {
+      "executableLines": 10,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "26981ec3adbcc50730c9476b6e2303cc9f159223"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/appointment/service/AppointmentStatusTransitionService.java": {
+      "executableLines": 66,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "f66a4e3547e84574851dd68eed07eaa0d6b6fe4d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/SiteChoice.java": {
+      "executableLines": 16,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "93a00759c7006013d768d270aefd3b6cb2577644"
+    }
+  }
+}

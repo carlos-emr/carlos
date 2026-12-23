@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/appointment/service/AppointmentStatusTransitionException.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 10,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "26981ec3adbcc50730c9476b6e2303cc9f159223"
+  },
+  "evidenceSha256": "ae4231a6a27738c6c1c2f9c0e185da88066ca946b027c9dc4b1e4733ff55c859"
+}
