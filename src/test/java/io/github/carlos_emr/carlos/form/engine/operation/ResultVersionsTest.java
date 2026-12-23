@@ -29,7 +29,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.StringJoiner;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -103,6 +105,10 @@ class ResultVersionsTest {
             "wrong, then one without a status and one not yet final|W - 500 3, P 2.5 501 5, - 4.1 501 5|2 3|none",
             "wrong, then one not yet final, then the same without a status|W - 499 2, P 4.1 500 3, - 4.1 501 5|2 3|none",
             "without a status, then the same not yet final beside one that was not obtainable|- 4.1 500 3, X - 501 5, P 4.1 501 5|1 3|none",
+            "preliminary, final, then the preliminary one again beside one that was not obtainable|P 4.1 500 3, F 4.1 501 5, X - 502 7, P 4.1 502 7|1 2 4|none",
+            "wrong, preliminary, final, then the preliminary one again beside a wrong one|W - 500 3, P 4.1 501 5, F 4.1 502 7, W - 503 9, P 4.1 503 9|2 3 5|none",
+            "without a status, then wrong, then the same beside one not yet final|- 4.1 500 3, W - 501 5, P 4.1 502 7, - 4.1 502 7|3 4|the laboratory later marked it as \"wrong\"",
+            "without a status, then wrong, then one not yet final, then a copy of the first|- 4.1 500 3, W - 501 5, P 4.1 502 7, - 4.1 503 9|3|the laboratory later marked it as \"wrong\"",
             "final, then wrong, then one without a status and one not yet final|F 4.3 500 3, W - 501 5, P 2.5 502 6, - 4.1 502 6|3 4|a later report has \"4.1\" for the same time",
             "preliminary beside one without a status|P 2.9 500 2, - 3.4 501 3|1 2|none",
             "two tests of one report|F 5.1 500 3 FAST, C 9.4 500 3 RAND|1 2|none",
@@ -121,6 +127,53 @@ class ResultVersionsTest {
         assertThat(results.stream().filter(one -> !one.status().isWithdrawn() && !objections.containsKey(one.id())).map(Version::id).collect(Collectors.joining(" ")))
                 .as(name).isEqualTo(Objects.toString(counting, ""));
         assertThat(objections.entrySet().stream().sorted(Map.Entry.comparingByKey()).map(Map.Entry::getValue).map(one -> said(one.reason())).findFirst().orElse(null)).as(name).isEqualTo(reason);
+    }
+
+    /** Every sequence of up to three reports that have one result each, perhaps beside a withdrawn one. */
+    @Test
+    void shouldFollowTheRules_forEverySequenceOfReports() {
+        var said = Stream.of("P", "F", "C", "-").flatMap(status -> Stream.of(status + " 4.1", status + " 2.5")).toList();
+        var reports = Stream.concat(Stream.of("W -", "X -"), Stream.concat(said.stream(), said.stream().flatMap(one -> Stream.of(one + ", W -", one + ", X -")))).toList();
+        var sequences = reports.stream().map(List::of).toList();
+        for (int length = 1; length <= 3; length++) {
+            for (var sequence : sequences) checkRules(sequence);
+            sequences = sequences.stream().flatMap(before -> reports.stream().map(next -> Stream.concat(before.stream(), Stream.of(next)).toList())).toList();
+        }
+    }
+
+    private static Map<String, String> issues(Map<String, ResultVersions.Objection> objections) {
+        return objections.entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, one -> one.getValue().issue()));
+    }
+
+    private void checkRules(List<String> sequence) {
+        var written = new StringJoiner(", ");
+        for (int i = 0; i < sequence.size(); i++) {
+            for (var one : sequence.get(i).split(", ")) written.add(one + " " + (500 + i) + " " + (i + 1));
+        }
+        var results = results(written.toString());
+        var objections = ResultVersions.objections(results, _ -> sent);
+        assertThat(issues(ResultVersions.objections(results.reversed(), _ -> sent))).as(written + ", rows the other way round").isEqualTo(issues(objections));
+        var given = results.stream().filter(one -> !one.status().isWithdrawn()).toList();
+        var counting = given.stream().filter(one -> !objections.containsKey(one.id())).toList();
+        var last = sequence.getLast();
+        if (last.startsWith("W") || last.startsWith("X")) assertThat(counting).as(written + ": the last report takes everything back").isEmpty();
+        if (last.startsWith("C") && sequence.stream().filter(one -> one.startsWith(last.substring(0, 5))).count() == 1) {
+            assertThat(counting).as(written + ": a new correction counts").isNotEmpty().allMatch(given.getLast()::isLike);
+        }
+        if (given.stream().anyMatch(one -> one.status().isCorrected())) {
+            assertThat(counting.stream().map(Version::value).distinct()).as(written + ": beside a correction, two numbers never count").hasSizeLessThan(2);
+        }
+        for (var one : counting) {
+            assertThat(one.status().isUnfinished() && counting.stream().anyMatch(other -> other.status().isFinished() && !one.isLike(other))).as(written + ": a finished one counts instead").isFalse();
+        }
+        for (var one : given) {
+            var objection = objections.get(one.id());
+            boolean takenBack = sequence.subList(Integer.parseInt(one.report()) - 500, sequence.size()).stream().anyMatch(report -> report.startsWith("W") || report.startsWith("X"));
+            if (objection != null && objection.issue().equals(ResultVersions.Objection.WITHDRAWN) && !takenBack) {
+                assertThat(results.stream().filter(earlier -> earlier.status().equals(one.status()) && one.isLike(earlier)).map(Version::report)).as(written + ": only a copy is taken back by an earlier report")
+                        .anyMatch(report -> report.compareTo(one.report()) < 0);
+            }
+        }
     }
 
     @Test
