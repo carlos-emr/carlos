@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * With onBillingSingleClick=yes, one click on a service code's checkbox in the Ontario bill form's
  * code grid adds that code to the bill exactly once (#7154 A14, moved out of billing-on-7154-claims

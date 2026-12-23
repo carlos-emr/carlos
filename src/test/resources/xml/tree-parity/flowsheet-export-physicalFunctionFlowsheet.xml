@@ -1,0 +1,35 @@
+<flowsheet name="physFunction" display_name="Physical Function Flowsheet" warning_colour="#FF6160" recommendation_colour="yellow" top_HTML="physicalFunction.html" ds_rules="diab.drl" dxcode_triggers="icd9:847,icd9:427,icd9:428,icd9:491,icd9:436,icd9:300,icd9:250,icd9:492,icd9:428,icd9:401,icd9:724,icd9:340,icd9:715,icd9:733,icd9:332,icd9:714,icd9:436" program_triggers="">
+  <indicator key="HIGH 1" colour="#E00000" />
+  <indicator key="HIGH" colour="orange" />
+  <indicator key="LOW" colour="#9999FF" />
+  <item measurement_type="Exer" display_name="# minutes of Exercise per Week" guideline="Target &gt; 150 mins per Week" graphable="yes" value_name="# of Mins">
+    <rules>
+      <recommendation strength="warning" monthrange="&gt;6" />
+      <recommendation strength="warning" monthrange="-1" />
+    </rules>
+  </item>
+  <item measurement_type="FAHS" display_name="Risk Of Falling" guideline="Has Fallen or has risk factors for Falling" graphable="no" value_name="Risk of Falling">
+    <rules>
+      <recommendation strength="warning" monthrange="&gt;6" />
+      <recommendation strength="warning" monthrange="-1" />
+    </rules>
+  </item>
+  <item measurement_type="TUG" display_name="Timed Up and Go" guideline="Time to stand up, walk 3m, turn around, walk back to chair,sit down" graphable="yes" value_name="# of Seconds">
+    <rules>
+      <recommendation strength="warning" monthrange="&gt;6" />
+      <recommendation strength="warning" monthrange="-1" />
+    </rules>
+  </item>
+  <item measurement_type="RPHR" display_name="Personal Health Record reviewed" guideline="Personal Health Record reviewed" graphable="no" value_name="PHR Reviewed">
+    <rules>
+      <recommendation strength="warning" monthrange="&gt;6" />
+      <recommendation strength="warning" monthrange="-1" />
+    </rules>
+  </item>
+  <item measurement_type="CDMP" display_name="Attended CDM Self Management Program" guideline="Attend Chronic Disease Self-Management Program" graphable="no" value_name="Attend CDSMP">
+    <rules>
+      <recommendation strength="warning" monthrange="&gt;24" />
+      <recommendation strength="warning" monthrange="-1" />
+    </rules>
+  </item>
+</flowsheet>

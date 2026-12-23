@@ -44,10 +44,10 @@ import java.util.stream.Collectors;
 
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import org.apache.logging.log4j.Logger;
-import org.jdom2.Attribute;
-import org.jdom2.Document;
-import org.jdom2.Element;
-import org.jdom2.input.SAXBuilder;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlAttribute;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlDocument;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlTreeParser;
 import io.github.carlos_emr.carlos.commn.dao.CVCImmunizationDao;
 import io.github.carlos_emr.carlos.commn.dao.CVCMappingDao;
 import io.github.carlos_emr.carlos.commn.dao.CVCMedicationDao;
@@ -174,16 +174,16 @@ public class PreventionDisplayConfig {
                 is = this.getClass().getClassLoader().getResourceAsStream("oscar/prevention/PreventionItems.xml");
             }
 
-            SAXBuilder parser = XmlUtils.createSecureSAXBuilder();
-            Document doc = parser.build(is);
-            Element root = doc.getRootElement();
+            XmlTreeParser parser = XmlUtils.createSecureXmlTreeParser();
+            XmlDocument doc = parser.parse(is);
+            XmlElement root = doc.getRootElement();
             List items = root.getChildren("item");
             for (int i = 0; i < items.size(); i++) {
-                Element e = (Element) items.get(i);
+                XmlElement e = (XmlElement) items.get(i);
                 List attr = e.getAttributes();
                 HashMap<String, String> h = new HashMap<String, String>();
                 for (int j = 0; j < attr.size(); j++) {
-                    Attribute att = (Attribute) attr.get(j);
+                    XmlAttribute att = (XmlAttribute) attr.get(j);
                     h.put(att.getName(), att.getValue());
                 }
 
@@ -296,10 +296,10 @@ public class PreventionDisplayConfig {
                 is = this.getClass().getClassLoader().getResourceAsStream("oscar/prevention/PreventionConfigSets.xml");
             }
 
-            SAXBuilder parser = XmlUtils.createSecureSAXBuilder();
-            Document doc = parser.build(is);
-            Element root = doc.getRootElement();
-            for (Element set : root.getChildren("set")) {
+            XmlTreeParser parser = XmlUtils.createSecureXmlTreeParser();
+            XmlDocument doc = parser.parse(is);
+            XmlElement root = doc.getRootElement();
+            for (XmlElement set : root.getChildren("set")) {
                 Map<String, Object> h = configurationSet(set);
                 configList.add(h);
                 configHash.put((String) h.get("title"), h);
@@ -326,9 +326,9 @@ public class PreventionDisplayConfig {
     }
 
 
-    private Map<String, Object> configurationSet(Element set) {
+    private Map<String, Object> configurationSet(XmlElement set) {
         Map<String, Object> values = new HashMap<>();
-        for (Attribute attribute : set.getAttributes()) {
+        for (XmlAttribute attribute : set.getAttributes()) {
             if ("prevList".equals(attribute.getName())) {
                 // Classic view starts from XML sets. Keep each stored history key once.
                 var names = new LinkedHashSet<String>();

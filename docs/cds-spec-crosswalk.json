@@ -37461,7 +37461,7 @@
     "fields": 407,
     "fixtures": 4,
     "manifest": "src/test/resources/cds-spec/coverage.json",
-    "sha256": "302160e81d38038a1adf407f7cc8fc3dd231f41d62972545d0857c73aed7d884"
+    "sha256": "c013b1986582decca53db7889c638bc2193e6b0b1d3c85ee3e0d5ae04634f873"
   },
   "formatVersion": 1,
   "globalTypes": [
@@ -40199,7 +40199,7 @@
       }
     },
     "scope": "Reachable leaf/attribute/choice contract of the two pinned wire XSDs, shared by explicitly selected PCON-2024-02 and OntarioMD-5.2 logical profiles; documentary review is not certification of all CDS-S logical requirements. Reviewed path groups distinguish native projections from protected generic source preservation. Native projection eligibility can be conditional, as described. On 2026-11-05, Codex independently reviewed the FrmSetupForm2Action reader update for PR #5602: the ongoing-concerns prefill changed, while the reviewed medication dose, pharmacy-instruction and timing mappings and their getDrugList/medicationLine reader behavior remain unchanged. On 2026-11-10, the shared CPP archive and authored PersonalHistory residual contract, sealed-payload defaults and receiving importer were reviewed together with native export round-trip evidence. This documents conditional CARLOS extensions, not standard receiver support for those extensions.",
-    "sha256": "cf9b0d8760987e3f137afab8afe60a1aa2dddaa9f872efd5240346a2b9c2e861"
+    "sha256": "e98ea7247af45922174d179df40b1c02af7a6dd6741c61c76606ed4faa18b6bd"
   },
   "root": "cds:OmdCds",
   "schemas": [

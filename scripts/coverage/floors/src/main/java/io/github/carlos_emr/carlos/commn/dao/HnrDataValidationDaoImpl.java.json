@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/HnrDataValidationDaoImpl.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 8,
-    "lines": 25.0,
-    "instructions": 11.76,
+    "executableLines": 2,
+    "lines": 100.0,
+    "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "0af28c8f5aedd6bc6f3adfb35f775e018097023c"
+    "sourceBlob": "6e685ea50058c82fc23157e46f97d05cfa8049eb"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "7ab2295f0933eae426272258060315faba1cc92780398032b4d6a3ed5ecf415d"
 }

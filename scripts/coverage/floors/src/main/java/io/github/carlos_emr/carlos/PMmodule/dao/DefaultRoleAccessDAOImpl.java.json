@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/PMmodule/dao/DefaultRoleAccessDAOImpl.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 16,
-    "lines": 18.75,
-    "instructions": 21.52,
+    "executableLines": 11,
+    "lines": 27.27,
+    "instructions": 32.69,
     "branches": 0.0,
-    "sourceBlob": "ac5f8264937d3d2e0029ca5aec18ddaa84d03522"
+    "sourceBlob": "eeb27122178ee332cb2237f5decc66c674674ea9"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "7ab2295f0933eae426272258060315faba1cc92780398032b4d6a3ed5ecf415d"
 }

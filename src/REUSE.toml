@@ -1,0 +1,20 @@
+version = 1
+
+# Images made for CARLOS in 2026, which cannot carry a notice of their own.
+# Oscar.ico and oscar_logo_small.png keep their old names but hold the CARLOS logo.
+# This file stays outside src/main/webapp, which is served and packaged as it is.
+# Every other image under src/ is older or third-party work and is deliberately not listed.
+[[annotations]]
+path = [
+  "main/webapp/favicon.ico",
+  "main/webapp/images/Oscar.ico",
+  "main/webapp/images/carlos-logo.png",
+  "main/webapp/images/favicon.ico",
+  "main/webapp/images/oscar_logo_small.png",
+  "main/webapp/images/rx.gif",
+  "main/webapp/rx/img/rx.gif",
+  "test/resources/htmlpdf/images/exif-orientation-6.jpg",
+  "test/resources/htmlpdf/images/opaque-4x4.webp",
+]
+SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "GPL-3.0-or-later"

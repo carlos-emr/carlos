@@ -1221,6 +1221,20 @@ again; see [dependency convergence](dependency-convergence.md). The jsr310 jar i
 the CDS ruleset fingerprint, so finish or cancel CDS imports before upgrading, as for any
 upgrade.
 
+JDOM is no longer in the WAR (#5482, #7426). CARLOS reads and writes XML through its own
+ordered tree, built on the JDK's SAX parser; see [the XML tree](xml-tree.md). Every XML text
+CARLOS stores, displays, downloads or sends is unchanged byte for byte: flowsheets, report
+templates, archived rows, exports and the OntarioMD request. A site-local JSP, eForm
+scriptlet or plugin that imports `org.jdom2` no longer compiles or loads, so change it before
+upgrading; the removed APIs are listed in the [Java API migration](upgrade-2026.08-java-api.md).
+`db.ResultSetBuilder` is gone. The JDOM jar was part of the CDS ruleset fingerprint, so finish
+or cancel CDS imports before upgrading, as for any upgrade. Server log lines about unreadable
+XML now name `SAXParseException` or `IllegalArgumentException` instead of JDOM's exception
+classes; log searches for `JDOMParseException` should look for `SAXParseException`. The
+`org.jdom2.output.LineSeparator` system property no longer has an effect, and TrAX
+`javax.xml.transform.disable-output-escaping` / `enable-output-escaping` processing
+instructions are written verbatim and never disable XML escaping.
+
 ### Fixed in the promotion to `main`
 
 These were found while promoting the release candidate to `main`.

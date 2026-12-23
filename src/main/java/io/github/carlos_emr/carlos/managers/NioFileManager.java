@@ -63,22 +63,13 @@ public interface NioFileManager {
     public Path createCacheVersion2(LoggedInInfo loggedInInfo, String sourceDirectory, String filename, Integer pageNum);
 
     /**
-     * Remove the given file from the cache directory.
-     * This is highly recommended function for temporary document preview images.
-     *
-     * @param loggedInInfo
-     * @param fileName
-     */
-    public boolean removeCacheVersion(LoggedInInfo loggedInInfo, final String fileName);
-
-    /**
      * Remove every cached page image produced by {@link #createCacheVersion2} for one source PDF.
      * Page images are named {@code <boundedFilename>_<sourceKey>_<page>.png}, so callers that only hold
-     * the PDF's path (e.g. the fax-preview flush) cannot clear them with the single-file
-     * {@link #removeCacheVersion}; this rebuilds the same source-scoped prefix and removes all pages.
+     * the PDF path, such as the fax-preview flush, can use this method. It rebuilds
+     * the source-scoped prefix to identify and remove all cached page images.
      *
-     * @param loggedInInfo caller identity, logged at DEBUG only; unlike {@link #removeCacheVersion}
-     *                     this method applies no privilege gate of its own — the caller's
+     * @param loggedInInfo caller identity, logged at DEBUG only.
+     *                     This method applies no privilege gate of its own. The caller’s
      *                     {@code _fax} READ check is the authorization boundary
      * @param sourceDirectory the directory the PDF was previewed from (its parent directory)
      * @param filename        the PDF filename

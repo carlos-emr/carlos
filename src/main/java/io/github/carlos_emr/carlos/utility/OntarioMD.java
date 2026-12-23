@@ -41,12 +41,11 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.List;
-import org.jdom2.Document;
-import org.jdom2.Namespace;
-import org.jdom2.JDOMException;
-import org.jdom2.output.XMLOutputter;
-import org.jdom2.Element;
-import org.jdom2.filter.ElementFilter;
+import org.xml.sax.SAXException;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlDocument;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlFormat;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlNamespace;
 
 import io.github.carlos_emr.CarlosProperties;
 
@@ -80,13 +79,13 @@ public class OntarioMD {
     }
 
     static String envelope(String username, String password, String requestor) {
-        Namespace soap = Namespace.getNamespace("soap", "http://schemas.xmlsoap.org/soap/envelope/");
-        Element session = new Element("getSession", "ns1", "urn:OMDAutomatedAuthentication")
-                .addContent(new Element("username").setText(username))
-                .addContent(new Element("password").setText(password))
-                .addContent(new Element("incomingRequestor").setText(requestor));
-        Element root = new Element("Envelope", soap).addContent(new Element("Body", soap).addContent(session));
-        return new XMLOutputter().outputString(new Document(root));
+        XmlNamespace soap = XmlNamespace.of("soap", "http://schemas.xmlsoap.org/soap/envelope/");
+        XmlElement session = new XmlElement("getSession", "ns1", "urn:OMDAutomatedAuthentication")
+                .addContent(new XmlElement("username").setText(username))
+                .addContent(new XmlElement("password").setText(password))
+                .addContent(new XmlElement("incomingRequestor").setText(requestor));
+        XmlElement root = new XmlElement("Envelope", soap).addContent(new XmlElement("Body", soap).addContent(session));
+        return new XmlDocument(root).toXml(XmlFormat.raw());
     }
 
     static Hashtable<String, String> authenticate(HttpClient client, String username, String password, String requestor) {
@@ -100,12 +99,12 @@ public class OntarioMD {
             HttpResponse<byte[]> response = client.send(request,
                     HttpResponse.BodyHandlers.limiting(HttpResponse.BodyHandlers.ofByteArray(), 65536));
             if (response.statusCode() != 200 || response.body() == null || response.body().length == 0) return null;
-            Element root = XmlUtils.createSecureSAXBuilder().build(new ByteArrayInputStream(response.body())).getRootElement();
+            XmlElement root = XmlUtils.createSecureXmlTreeParser().parse(new ByteArrayInputStream(response.body())).getRootElement();
             Hashtable<String, String> result = new Hashtable<>();
             for (String key : List.of("returnCode", "ptLoginToken", "jsessionID")) {
-                var values = root.getDescendants(new ElementFilter(key));
-                if (values.hasNext()) {
-                    String value = values.next().getValue();
+                var values = root.getDescendants(key);
+                if (!values.isEmpty()) {
+                    String value = values.getFirst().getValue();
                     if (!value.isBlank()) result.put(key, value);
                 }
             }
@@ -114,7 +113,7 @@ public class OntarioMD {
             return code != null && result.size() == 3 ? result : null;
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
-        } catch (IOException | JDOMException | IllegalArgumentException failure) {
+        } catch (IOException | SAXException | IllegalArgumentException failure) {
             MiscUtils.getLogger().warn("OntarioMD authentication unavailable ({})", failure.getClass().getSimpleName());
         }
         return null;

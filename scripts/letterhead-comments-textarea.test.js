@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Static regression for finding 233 (#4592): the Letterhead Comments textarea must not wrap its value in
 // whitespace, because the browser drops only the first newline after <textarea> and posts everything else back,
 // so each redisplay + Save would lengthen the letter. The live round-trip is pinned by the Playwright entry

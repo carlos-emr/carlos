@@ -34,10 +34,10 @@ import java.io.InputStream;
 import java.util.List;
 
 import org.apache.logging.log4j.Logger;
-import org.jdom2.Document;
-import org.jdom2.Element;
-import org.jdom2.input.SAXBuilder;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlDocument;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlTreeParser;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
 
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypesBean;
@@ -59,14 +59,14 @@ public class ImportMeasurementTypes {
 
 
     public void importMeasurements(InputStream is) throws Exception {
-        SAXBuilder parser = XmlUtils.createSecureSAXBuilder();
-        Document doc = parser.build(is);
-        Element root = doc.getRootElement();
+        XmlTreeParser parser = XmlUtils.createSecureXmlTreeParser();
+        XmlDocument doc = parser.parse(is);
+        XmlElement root = doc.getRootElement();
         importMeasurements(root);
 
     }
 
-    public void importMeasurements(Element root) {
+    public void importMeasurements(XmlElement root) {
 
         boolean measurementReInitNeeded = false;
         //MAKE SURE ALL MEASUREMENTS HAVE BEEN INITIALIZED
@@ -74,13 +74,13 @@ public class ImportMeasurementTypes {
 
         log.debug("measurement size " + meas.size());
         for (int i = 0; i < meas.size(); i++) {
-            Element e = (Element) meas.get(i);
+            XmlElement e = (XmlElement) meas.get(i);
             EctMeasurementTypesBean mtb = new EctMeasurementTypesBean();
             mtb.setType(e.getAttributeValue("type"));
             mtb.setTypeDesc(e.getAttributeValue("typeDesc"));
             mtb.setTypeDisplayName(e.getAttributeValue("typeDisplayName"));
             mtb.setMeasuringInstrc(e.getAttributeValue("measuringInstrc"));
-            Element v = e.getChild("validationRule");
+            XmlElement v = e.getChild("validationRule");
             EctValidationsBean vb = new EctValidationsBean();
             vb.setName(v.getAttributeValue("name"));
             vb.setMaxValue(v.getAttributeValue("maxValue"));

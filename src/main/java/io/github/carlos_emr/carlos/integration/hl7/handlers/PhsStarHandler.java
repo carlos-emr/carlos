@@ -42,9 +42,9 @@ import java.util.List;
 import java.util.Map;
 
 import org.apache.logging.log4j.Logger;
-import org.jdom2.Document;
-import org.jdom2.Element;
-import org.jdom2.input.SAXBuilder;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlDocument;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlTreeParser;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.model.Program;
@@ -1299,20 +1299,20 @@ public class PhsStarHandler extends BasePhsStarHandler {
             is = new FileInputStream(PathValidationUtils.resolveTrustedPath(new File(filename)));
 
             if (is != null) {
-                SAXBuilder parser = XmlUtils.createSecureSAXBuilder();
-                Document doc = null;
+                XmlTreeParser parser = XmlUtils.createSecureXmlTreeParser();
+                XmlDocument doc = null;
                 try {
-                    doc = parser.build(is);
+                    doc = parser.parse(is);
                 } catch (Exception e) {
                     logger.error("Error: {}", LogSafe.exceptionTrace(e));
                     return null;
                 }
 
-                Element root = doc.getRootElement();
+                XmlElement root = doc.getRootElement();
                 @SuppressWarnings("unchecked")
-                List<Element> items = root.getChildren();
+                List<XmlElement> items = root.getChildren();
                 for (int i = 0; i < items.size(); i++) {
-                    Element e = items.get(i);
+                    XmlElement e = items.get(i);
                     if (e.getName().equals("mapping")) {
                         String service1 = e.getAttributeValue("service");
                         String patientType1 = e.getAttributeValue("patientType");

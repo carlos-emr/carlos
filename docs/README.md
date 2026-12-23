@@ -16,7 +16,7 @@ This directory contains technical documentation for CARLOS EMR (Clinical Assisti
 | **CDS Import** | [CDS documentation index](cds-import.md)<br>[Architecture and framework integration](cds-import-architecture.md)<br>[Operator guide](cds-import-operator-guide.md)<br>[Recovery runbook](cds-import-recovery-runbook.md)<br>[JDK XML providers and schema metadata](cds-xml-providers.md) | Shared web/CLI import, clinical normalization, CARLOS DAO composition, durable jobs, reporting, recovery, bounded-resource design and verification gates |
 | **Testing** | [Release verification guide (testing/)](testing/release-2026.08-verification.md)<br> [📂 test/](test/)<br>[📂 ui-tests/](ui-tests/)<br>[eForm PDF Render Smoke Test](ui-tests/eform-pdf-render-smoke-test.md) | Modern test framework docs, browser-backed UI testing, and the eForm PDF smoke runbook |
 | **Architecture** | [Struts Actions Summary](struts-actions-summary.md)<br>[Struts Actions Detailed](struts-actions-detailed.md)<br>[Struts Web Endpoints](struts-web-endpoints.md)<br>[Integrator System Architecture](integrator-system-architecture.md)<br>[Raw JDBC Accessor Retirement](architecture/raw-jdbc-retirement.md)<br>[Report Persistence Boundaries](report-query-boundaries.md) | System architecture, action mappings, and current endpoint/JSP routing rules |
-| **Security** | [Password System](Password_System.md)<br>[Safe object diagnostics](security-object-diagnostics.md)<br>[JDOM2 Maintenance Decision](jdom2-maintenance.md) | Authentication, safe diagnostic strings, secure XML parsing, and dependency maintenance safeguards |
+| **Security** | [Password System](Password_System.md)<br>[Safe object diagnostics](security-object-diagnostics.md)<br>[CARLOS XML tree](xml-tree.md)<br>[JDOM2 removal](jdom2-maintenance.md) | Authentication, safe diagnostic strings, secure XML parsing and the XML tree, and dependency maintenance safeguards |
 | **APIs** | [API Collections Index](api-collections-index.md) | REST API documentation and collections |
 | **Development** | [Release Process](release-process.md)<br>[DS Guideline](dsGuideline.md)<br>[Copyright Header (Magenta)](copyright-header-magenta.md) | Branching, releases, and development standards |
 
@@ -133,6 +133,12 @@ For questions about documentation:
 1. Check the main project file: [CLAUDE.md](../CLAUDE.md)
 2. Review related documentation in this directory
 3. Consult the test framework guides in [test/](test/)
+
+## Licence
+
+Documentation added since February 2026 is under [CC BY 4.0](../LICENSES/CC-BY-4.0.txt), copyright
+CARLOS Contributors. Code samples keep the licence of the code they come from. Older documents and
+material from other organizations keep their own terms. [`REUSE.toml`](REUSE.toml) lists what is covered.
 
 ---
 

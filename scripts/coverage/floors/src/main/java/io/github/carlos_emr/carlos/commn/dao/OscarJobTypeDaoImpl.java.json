@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/OscarJobTypeDaoImpl.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 5,
-    "lines": 40.0,
-    "instructions": 23.53,
+    "executableLines": 2,
+    "lines": 100.0,
+    "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "6155629b42262b6c025b8dceea836e31bcbd4eb5"
+    "sourceBlob": "ef2501225e373470af8e32be05f7e2bf0930e9ae"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "7ab2295f0933eae426272258060315faba1cc92780398032b4d6a3ed5ecf415d"
 }

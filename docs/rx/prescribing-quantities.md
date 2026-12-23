@@ -1,4 +1,6 @@
-<!-- Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+<!-- Copyright (c) 2026 CARLOS Contributors -->
+
 # Checking prescription quantities
 
 For prescribers using the CARLOS prescription card or full-page editor in release 2026.08.

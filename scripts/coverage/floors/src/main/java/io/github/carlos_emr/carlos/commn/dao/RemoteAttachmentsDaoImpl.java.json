@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/RemoteAttachmentsDaoImpl.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 9,
-    "lines": 22.22,
-    "instructions": 11.43,
+    "executableLines": 5,
+    "lines": 40.0,
+    "instructions": 23.53,
     "branches": 100.0,
-    "sourceBlob": "e12e47b64f9afa8684e72a1c7c1f0dfda1408050"
+    "sourceBlob": "eba2ce148825b4d3967ee2b343e4576b888011a2"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "7ab2295f0933eae426272258060315faba1cc92780398032b4d6a3ed5ecf415d"
 }
