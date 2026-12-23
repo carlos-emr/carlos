@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "a6f5da6f44785d7d22e1ab1228f5ab95035ce9c5",
+  "comparisonSha256": "166c618c78565f073b6722c189a307381f9e4453cb0f43065f5a8963186dae05",
+  "baselineCommit": "ab87b885be72d0b0b3a406fef2e9c0fc89817ea6",
+  "baselineSourceTree": "a6f5da6f44785d7d22e1ab1228f5ab95035ce9c5",
+  "baselineReportSha256": "6a9f24c848e18e7003670a03f586c9915c9edc64dbb64b105e66ed549192fa12",
+  "baselineLane": "response defaults filter unit and Tomcat tests",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/utility/ResponseDefaultsFilter.java": {
+      "executableLines": 122,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "dd54b00956e7ddb10196a9897c0b88591293f7db"
+    }
+  }
+}
