@@ -179,6 +179,38 @@ class ApptStatusDataNextStatusUnitTest {
         assertThat(shortLetterColourOf("red")).isNull();
     }
 
+    @Test
+    void shouldReadTheFixedList_whenStatusEditingIsOff() {
+        ApptStatusData signed = fixed("tS");
+
+        assertThat(signed.getNextStatus()).isEqualTo("TS");
+        assertThat(signed.getImageName()).isEqualTo("lts.gif");
+        assertThat(signed.getTitle()).isEqualTo("oscar.appt.ApptStatusData.msgSignedTodo");
+        assertThat(signed.getBgColor()).isEqualTo("#FDFEC7");
+        assertThat(fixed("t").getTitleString(Locale.ENGLISH)).isEqualTo("To Do");
+        assertThat(fixed("CV").getNextStatus()).as("the cycle starts again").isEqualTo("tV");
+        assertThat(fixed("B").getNextStatus()).as("a billed visit goes no further").isEmpty();
+        assertThat(fixed("h").getNextStatus()).isEqualTo("H");
+    }
+
+    @Test
+    void shouldDrawAnUnknownStatus_whenStatusEditingIsOff() {
+        // A status a clinic added while editing was on is not on the fixed list.
+        ApptStatusData unknown = fixed("x");
+
+        assertThat(unknown.getNextStatus()).isNull();
+        assertThat(unknown.getImageName()).isNull();
+        assertThat(unknown.getTitleString(Locale.ENGLISH)).isEmpty();
+        assertThat(unknown.getBgColor()).isEqualTo("#FFFFFF");
+    }
+
+    private static ApptStatusData fixed(String status) {
+        ApptStatusData data = new ApptStatusData();
+        data.statusEditable = false;
+        data.setApptStatus(status);
+        return data;
+    }
+
     private String shortLetterColourOf(String stored) {
         AppointmentStatus status = row("t", 1);
         status.setShortLetters("TD");
