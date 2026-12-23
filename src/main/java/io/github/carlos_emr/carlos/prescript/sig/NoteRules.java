@@ -663,6 +663,38 @@ final class NoteRules {
         return scan.note(i);
     }
 
+    /**
+     * {@code with a 25 mg tab to equal 75 mg}, {@code with metformin 500 mg}, {@code + 37.5 mg cap = 112.5 mg}: another
+     * product is taken with this one. Which of the two is prescribed here is checked with the product's strength.
+     */
+    static int withAnotherProduct(SigPhraseScan scan, int i) {
+        SigTokens tokens = scan.tokens;
+        boolean with = tokens.is(i, "with", "alongside");
+        Dose dose = (with || tokens.is(i, "+", "plus")) && scan.hasOneDose() && !scan.isAfterThen()
+                ? scan.last(Dose.class) : null;
+        int at = tokens.skip(i + 1, "a", "the", "your", "another");
+        boolean named = dose != null && tokens.isNumber(at + 1) && scan.isUnknownWord(at)
+                && !SigVocabulary.isNearlyDosing(tokens.at(at).word());
+        boolean scheduled = scan.isScheduled();
+        DoseSumParser.Sum sum = dose == null ? null : scan.sums.withOther(dose, named ? at + 1 : at, scheduled);
+        // "10 mg BID with 10 mg on Mon" is a second dose, and "1 tab + 25 mg" may be one
+        boolean second = sum == null || !with && !sum.total() || scan.sites.site(sum.next()) != null
+                || !sum.total() && scheduled && scan.schedules.schedule(sum.next()) != null;
+        if (second) {
+            return NOT_MINE;
+        }
+        if (sum.dose() == null) {
+            scan.doubt(SigDoubt.TWO_DOSES, i);
+        } else if (!named || sum.total()) {
+            scan.replace(dose, sum.dose());
+        }
+        ScheduleParser.Period period = sum.total() && scheduled ? scan.schedules.period(sum.next()) : null;
+        int name = tokens.skip(sum.next(), "of");                                  // "with 1000 mg acetaminophen"
+        boolean behind = !named && !sum.total() && scan.isUnknownWord(name)
+                && !SigVocabulary.isNearlyDosing(tokens.at(name).word());
+        return period != null ? period.next() : behind ? name + 1 : sum.next();
+    }
+
     /** {@code take with metformin}, {@code on top of your insulin}, {@code with the other 3 tablets}: another drug. */
     static int withAnotherDrug(SigPhraseScan scan, int i) {
         SigTokens tokens = scan.tokens;

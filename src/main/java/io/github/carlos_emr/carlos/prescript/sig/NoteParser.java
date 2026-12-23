@@ -187,7 +187,7 @@ final class NoteParser {
         return tokens.in(next, SigVocabulary.DRINKS) ? next + 1 : next;
     }
 
-    /** {@code with a full glass of juice}, {@code in 8 oz}, {@code with 75 mg tablet}. */
+    /** {@code with a full glass of juice}, {@code in 8 oz}, {@code with 1 tab} of another drug. */
     private int takenWith(int i) {
         int measured = tokens.is(i, "in", "with", "into") ? afterMeasure(i + 1) : NONE;
         if (measured > 0) {
@@ -200,7 +200,7 @@ final class NoteParser {
 
     /** {@code total daily dose 1000 mg}: a strength that sums up what was written before. */
     private int statedTotal(int i) {
-        if (!tokens.is(i, "total", "totalling", "totaling")) {
+        if (!tokens.is(i, "total", "=")) {
             return NONE;
         }
         AmountParser.Range amount = amounts.range(tokens.skip(i + 1, "daily", "dose", "of", "=", ":"));
@@ -209,7 +209,7 @@ final class NoteParser {
             return NONE;
         }
         ScheduleParser.Period period = schedules.period(unit.next());
-        return period == null ? unit.next() : period.next();
+        return period != null ? period.next() : tokens.is(i, "=") ? NONE : unit.next();
     }
 
     /** {@code 12 hours on, 12 hours off}: how long a patch stays on. */

@@ -50,7 +50,11 @@ record Dose(ExactAmount min, ExactAmount max, DoseUnit unit, ExactAmount second,
          * strength confirms that both sentences are about the same dose.
          */
         RESTATED,
-        /** {@code 2 tabs (500 mg)}: either; the product's own strength decides. */
+        /** {@code 1 tab (total dose 75 mg)}: to everything that is taken, which may be more than these units. */
+        IN_ALL,
+        /** {@code 1 tab with a 25 mg tab}: to another product that is taken with this one. */
+        BESIDE,
+        /** {@code 2 tabs (500 mg)}: to one unit or to all; the product's own strength decides. */
         UNSAID
     }
 
@@ -125,6 +129,15 @@ record Dose(ExactAmount min, ExactAmount max, DoseUnit unit, ExactAmount second,
      */
     Dose withStrengthOf(Dose drug, Scope scope) {
         return new Dose(min, max, unit, second, new Strength(drug.max, drug.second, drug.unit, scope), reversed);
+    }
+
+    /**
+     * Returns the dose without what stands beside it.
+     *
+     * @return Dose the amount and its unit
+     */
+    Dose alone() {
+        return new Dose(min, max, unit, second, null, reversed);
     }
 
     /**
@@ -216,22 +229,6 @@ record Dose(ExactAmount min, ExactAmount max, DoseUnit unit, ExactAmount second,
      */
     boolean isFixed() {
         return min.sameValue(max);
-    }
-
-    /**
-     * Whether this count of units with their strength comes to an amount of drug: {@code 2 x 500 mg tabs} to
-     * {@code 1000 mg}.
-     *
-     * @param whole Dose the amount of drug
-     * @return boolean {@code true} when it does
-     */
-    boolean isMadeOf(Dose whole) {
-        if (unit.isStrength()) {
-            return holdsAsMuchAs(whole);
-        }
-        boolean each = strength != null && strength.scope() == Scope.EACH;
-        return each && of(min.times(strength.amount()), max.times(strength.amount()), strength.unit(), false)
-                .holdsAsMuchAs(whole);
     }
 
     /**

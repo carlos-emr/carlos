@@ -38,6 +38,8 @@ import java.util.Set;
 final class RemarkRules {
 
     private static final int NOT_MINE = SigPhraseScan.NOT_MINE;
+    private static final int WEEK = 7;
+    private static final int FOUR_WEEKS = 28;
 
     /** Words before a number that says something about the patient or the claim. */
     private static final String[] FACTS = {"age", "aged", "wt", "weight", "ht", "height", "bmi",
@@ -234,8 +236,11 @@ final class RemarkRules {
         }
         int period = tokens.skip(at + 2, "of", "the", "each", "every");
         boolean named = tokens.is(period, "day", "days", "daily", "morning", "evening", "night", "week", "wk", "month");
-        if (day && tokens.is(period, "week", "wk", "month") && scan.last(Schedule.class).isDailyRate()) {
-            scan.doubt(SigDoubt.SCHEDULES_DIFFER, i);                              // "daily, on the same day each week"
+        // "daily, on the same day each week", "weekly, same date each month"
+        int days = tokens.is(period, "month") ? FOUR_WEEKS : tokens.is(period, "week", "wk") ? WEEK : 0;
+        int known = scan.daysBetweenDoses();
+        if (day && known > 0 && known < days) {
+            scan.doubt(SigDoubt.SCHEDULES_DIFFER, i);
         }
         return named ? period + 1 : day ? NOT_MINE : at + 2;
     }
@@ -243,7 +248,7 @@ final class RemarkRules {
     /**
      * {@code 1-2 tabs BID depending on pain}, {@code according to need}: which of the written amounts is taken. The
      * quantity is that of the highest use, so this changes nothing. {@code Depending on blood sugar} is a scale that the
-     * direction does not give.
+     * direction does not give, and the weight of the patient decides on one of the amounts.
      */
     static int choiceByNeed(SigPhraseScan scan, int i) {
         SigTokens tokens = scan.tokens;
@@ -252,7 +257,7 @@ final class RemarkRules {
         int need = tokens.skip(i + 2, "the", "your", "severity", "intensity", "level", "degree", "of");
         boolean named = ComplaintWords.contains(tokens.at(need).word())
                 || tokens.is(need, "need", "needs", "symptom", "tolerance", "comfort");
-        return words && named && scan.hasStarted() ? need + 1 : NOT_MINE;
+        return words && named && !tokens.is(need, "weight") && scan.hasStarted() ? need + 1 : NOT_MINE;
     }
 
     /**

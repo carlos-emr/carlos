@@ -41,9 +41,6 @@ final class SeparatorRules {
     /** A larger number before a bracket or a full stop is not the number of an item in a list. */
     private static final ExactAmount LONGEST_LIST = ExactAmount.of(9);
 
-    /** Tablets are broken into quarters at most. */
-    private static final int QUARTERS = 4;
-
     private SeparatorRules() {
     }
 
@@ -234,16 +231,19 @@ final class SeparatorRules {
     }
 
     /**
-     * {@code 2 tablets QID (80 mg per day)}, {@code 1 tab BID (20 mg/day total)}: the amount of drug in a day. Each
-     * dose holds its share, which the product's strength is checked against.
+     * {@code 2 tablets QID (80 mg per day)}, {@code 1 tab BID = 20 mg daily}: the amount of drug in a day. Each dose
+     * holds its share, which the product's strength is checked against.
      */
     static int dailyTotal(SigPhraseScan scan, int i) {
         SigTokens tokens = scan.tokens;
-        Schedule often = tokens.is(i, "(") && scan.last() instanceof Schedule known && known.isDailyRate()
+        boolean bracket = tokens.is(i, "(");
+        int start = tokens.skip(i, "(", "=");
+        boolean equals = tokens.is(start - 1, "=");
+        Schedule often = (bracket || equals) && scan.last() instanceof Schedule known && known.isDailyRate()
                 && known.times() > 1 ? known : null;
         Dose dose = often == null ? null : scan.last(Dose.class);
         boolean open = dose != null && dose.unit().isCounted() && dose.isFixed() && dose.strength() == null;
-        AmountParser.Amount amount = open ? scan.amounts.amount(i + 1) : null;
+        AmountParser.Amount amount = open ? scan.amounts.amount(start) : null;
         AmountParser.Unit unit = amount == null ? null : scan.amounts.unit(amount.next());
         if (unit == null || !unit.unit().isStrength()) {
             return NOT_MINE;
@@ -252,39 +252,36 @@ final class SeparatorRules {
         int end = tokens.is(day, "/", "per", "a") && tokens.is(day + 1, "day", "d") ? day + 2
                 : tokens.is(day, "daily") ? day + 1 : day;
         int close = tokens.skip(end, "total", "dose");
-        boolean total = day > unit.next() || close > end || end == day + 2;        // "(20 mg daily)" may be a mistake
-        if (end == day || !total || !tokens.is(close, ")")) {
+        // "(20 mg daily)" may be a mistake
+        boolean total = equals || day > unit.next() || close > end || end == day + 2;
+        if (end == day || !total || bracket && !tokens.is(close, ")")) {
             return NOT_MINE;
         }
         ExactAmount each = amount.value().times(unit.scale()).dividedBy(ExactAmount.of(often.times()));
         scan.replace(dose, dose.withStrength(each, unit.unit(), Dose.Scope.TOTAL));
-        return close + 1;
+        return bracket ? close + 1 : close;
     }
 
     /**
-     * {@code 3 mg BID (1 mg tablet)}, {@code 7.5 mg daily (2.5 mg tabs)}: what one tablet holds. No tablet is broken
-     * into smaller parts than quarters.
+     * {@code 2 tabs po (250 mg x 2)}, {@code 3 mg BID (1 mg tablets)}: how the dose is made up. A sum that does not
+     * add up leaves the dose open.
      */
-    static int strengthOfUnit(SigPhraseScan scan, int i) {
-        SigTokens tokens = scan.tokens;
-        Dose drug = tokens.is(i, "(") && scan.mode() != Mode.NOTE ? scan.last(Dose.class) : null;
-        boolean open = drug != null && drug.unit().isStrength() && drug.isFixed() && drug.strength() == null
-                && drug.second() == null && scan.hasOneDose() && !scan.isAfterThen();
-        AmountParser.Amount amount = open ? scan.amounts.amount(i + 1) : null;
-        AmountParser.Unit unit = amount == null ? null : scan.amounts.unit(amount.next());
-        DoseUnit.Written solid = unit == null ? null : DoseUnit.of(tokens.at(unit.next()).word());
-        boolean tablet = solid != null && (solid.unit() == DoseUnit.TABLET || solid.unit() == DoseUnit.CAPSULE);
-        if (!tablet || !unit.unit().isStrength() || !unit.unit().measuresSameAs(drug.unit())
-                || !tokens.is(unit.next() + 1, ")")) {
+    static int sumOfDose(SigPhraseScan scan, int i) {
+        boolean opens = scan.tokens.is(i, "(") || scan.last() instanceof Dose && scan.tokens.is(i, "=")
+                || scan.tokens.is(i, "total") && !scan.isScheduled();
+        Dose dose = opens && scan.mode() != Mode.NOTE && scan.hasOneDose() && !scan.isAfterThen()
+                ? scan.last(Dose.class) : null;
+        int times = scan.last(Schedule.class) instanceof Schedule often && often.isDailyRate() ? often.times() : 1;
+        DoseSumParser.Sum sum = dose == null ? null : scan.sums.sum(dose, i, times);
+        if (sum == null) {
             return NOT_MINE;
         }
-        ExactAmount each = unit.unit().inBaseUnits(amount.value().times(unit.scale()))
-                .dividedBy(drug.unit().inBaseUnits(ExactAmount.ONE));
-        if (each.isZero() || drug.max().dividedBy(each).times(QUARTERS).wholeValue() < 1) {
-            return NOT_MINE;
+        if (sum.dose() == null) {
+            scan.doubt(SigDoubt.TWO_DOSES, i);
+        } else {
+            scan.replace(dose, sum.dose());
         }
-        scan.replace(drug, drug.withStrength(each, drug.unit(), Dose.Scope.EACH));
-        return unit.next() + 2;
+        return sum.next();
     }
 
     /** An opening bracket: advice in it is a note, anything else usually repeats what came before. */
@@ -360,6 +357,7 @@ final class SeparatorRules {
                 || token.is("=") && token.kind() == SigToken.Kind.COMPARISON;
         boolean opensRate = token.is("/") && scan.mode() != Mode.NOTE
                 && (scan.schedules.schedule(i) != null || scan.sites.site(i) != null);
-        return symbol && !opensRate ? i + 1 : NOT_MINE;
+        boolean total = token.is("=") && scan.has(Schedule.class) && scan.notes.aside(i) > 0;
+        return symbol && !opensRate && !total ? i + 1 : NOT_MINE;                  // "= 150 mg/day"
     }
 }

@@ -418,6 +418,10 @@ final class SigStepComposer {
             current.schedule = Schedule.rate(1, 1);                                // "in the morning or at bedtime"
             return;
         }
+        if (known != null && isTimeWithoutDose(known, stated)) {
+            doubt(SigDoubt.TIMES_UNCLEAR);
+            return;
+        }
         Schedule often = known == null ? null : known.often();
         boolean timed = often != null && (often.isMoments() || often.isOnceADayAtANamedTime());
         if (timed && stated.isMoments() && isDecidedByTimes(often, stated)
@@ -448,6 +452,15 @@ final class SigStepComposer {
         } else {
             combine(known, schedule);
         }
+    }
+
+    /**
+     * {@code AM 1 tab, PM x 30 days}: the times stand in front of the doses, and the dose of the second time is
+     * missing. {@code Every morning 1 tab and at bedtime} is one dose taken at both times.
+     */
+    private boolean isTimeWithoutDose(Schedule known, Schedule stated) {
+        return link == Link.COMMA && before instanceof Dose && known.isMoments() && stated.isMoments()
+                && !(known.times() == 1 && known.namesTimesOf(stated));
     }
 
     /**

@@ -56,13 +56,13 @@ final class SigPhraseParser {
 
     private static final List<Rule> IN_A_DIRECTION = List.of(
             SeparatorRules::sentenceEnd, SeparatorRules::listNumber, PharmacyRules::registrationNumber,
-            NoteRules::onAndOff, SeparatorRules::listInRemark, NoteRules::otherIntake, RemarkRules::fact,
-            RemarkRules::strengthLabel,
+            NoteRules::onAndOff, SeparatorRules::listInRemark, NoteRules::otherIntake,
+            NoteRules::withAnotherProduct, RemarkRules::fact, RemarkRules::strengthLabel,
             RemarkRules::sickDayRules, RemarkRules::history, RemarkRules::previousDose, RemarkRules::changedDose,
             RemarkRules::describedDose, RemarkRules::sameTime, RemarkRules::choiceByNeed, RemarkRules::dayOfTreatment,
             SeparatorRules::then,
             PharmacyRules::totalCount, DosingRules::lengthOfAllSteps, SeparatorRules::comma, SeparatorRules::and,
-            SeparatorRules::countAfterStrength, SeparatorRules::dailyTotal, SeparatorRules::strengthOfUnit,
+            SeparatorRules::countAfterStrength, SeparatorRules::dailyTotal, SeparatorRules::sumOfDose,
             SeparatorRules::openingBracket, SeparatorRules::closingBracket, SeparatorRules::slashBetweenDoses,
             SeparatorRules::straySymbol, PharmacyRules::dispensed, PharmacyRules::amountAtTheEnd,
             PharmacyRules::packing,

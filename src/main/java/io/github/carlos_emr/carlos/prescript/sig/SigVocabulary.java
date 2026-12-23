@@ -159,7 +159,7 @@ final class SigVocabulary {
             + " round oval prefilled");
 
     /** Words that may stand between an amount and its unit: {@code 1 chewable tablet}. */
-    static final Set<String> UNIT_ADJECTIVES = joined(LOOKS, words("chewable whole full sublingual coated vaginal"
+    static final Set<String> UNIT_ADJECTIVES = joined(LOOKS, words("chewable whole full entire sublingual coated vaginal"
             + " rectal nasal oral heaping heaped rounded scored dissolvable dispersible orodispersible metered level"
             + " of the transdermal effervescent er xr sr cr la xl ec ds micro soft medicated single",
             "extended-release", "enteric-coated", "delayed-release"));

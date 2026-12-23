@@ -61,6 +61,8 @@ final class ProductDoseResolver {
     private static final ExactAmount MOST_GRAMS_IN_A_TABLET = ExactAmount.fraction(3, 2);
     /** The largest vials for one dose, of piperacillin with tazobactam. An enema holds up to 4 g. */
     private static final ExactAmount MOST_GRAMS_IN_A_VIAL = ExactAmount.fraction(9, 2);
+    /** Amounts of drug between 5 and 20 mg are mostly multiples of this. */
+    private static final ExactAmount USUAL_STEP = ExactAmount.of(5);
     /** A number without a unit is counted from the strength up to this many units. */
     private static final ExactAmount MOST_NAMED_UNITS = ExactAmount.of(4);
     /** What a sachet holds at least. A bottle of powder holds milligrams in each spoonful. */
@@ -164,6 +166,13 @@ final class ProductDoseResolver {
         if (form.is(Trait.EXTERNAL) && (injected || swallowed) || form.is(Trait.ORAL_SOLID) && injected
                 || form.is(Trait.SPLITTABLE) && inhaled) {
             return doubt(SigDoubt.UNIT_OF_ANOTHER_FORM);                           // "inject" a tablet
+        }
+        Dose.Strength beside = dose.strength();
+        if (beside != null && beside.scope() == Dose.Scope.BESIDE) {
+            // "100 mcg with 25 mcg tab" of a 25 mcg tablet: that tablet is the one prescribed here
+            boolean one = !dose.unit().isStrength() && dose.isFixed() && dose.max().sameValue(ExactAmount.ONE);
+            boolean own = !one && strength.isHeldBy(beside.amount(), beside.unit(), ExactAmount.ONE);
+            return own ? doubt(SigDoubt.TWO_DOSES) : resolve(dose.alone());
         }
         return dose.unit().isStrength() ? ofStrength(dose) : ofCount(dose);
     }
@@ -349,7 +358,10 @@ final class ProductDoseResolver {
                 return doubt(SigDoubt.STRENGTH_UNKNOWN);
             }
         }
-        if (dose.unit() == DoseUnit.UNSTATED && (mayBeAnAmountOfDrug(dose.min()) || mayBeAnAmountOfDrug(dose.max()))) {
+        boolean confirmed = beside != null && beside.unit().isStrength()           // "2.5 (12.5 mg) daily"
+                && (beside.scope() != Dose.Scope.IN_ALL || isHeldBy(beside, dose.max()));
+        if (dose.unit() == DoseUnit.UNSTATED && !confirmed
+                && (mayBeAnAmountOfDrug(dose.min()) || mayBeAnAmountOfDrug(dose.max()))) {
             return doubt(SigDoubt.UNIT_MISSING);                                   // "0.125 daily" of a 0.125 mg tablet
         }
         ExactAmount named = unitsNamedByStrength(dose);
@@ -376,18 +388,32 @@ final class ProductDoseResolver {
     }
 
     /**
-     * Whether a number without a unit that is no whole number may be an amount of drug. {@code 0.125}, {@code 1/5} and
-     * {@code 12.5} are no parts of a tablet that anyone takes. {@code 2.5 daily} of a 5 mg tablet may be half a tablet
-     * or two and a half. {@code 1/2 daily} is half a tablet, whatever it holds.
+     * Whether a number without a unit may be an amount of drug. Up to four whole tablets are written like that every
+     * day, and {@code 1/2 daily} is half a tablet, whatever it holds. {@code 0.125}, {@code 1/5} and {@code 12.5} are no
+     * parts of a tablet that anyone takes. {@code 2.5 daily} of a 5 mg tablet may be half a tablet or two and a half.
      */
     private boolean mayBeAnAmountOfDrug(ExactAmount number) {
         if (number.wholeValue() >= 0) {
-            return false;
+            return number.isAbove(MOST_NAMED_UNITS) && !number.isAbove(MOST_UNITS) && mayBeMilligrams(number);
         }
         boolean part = number.times(4).wholeValue() > 0 || number.times(3).wholeValue() > 0;
         boolean decimal = number.toString().indexOf('/') < 0;
         return !part || number.isAbove(MOST_NAMED_UNITS)
                 || decimal && strength.ingredients().stream().anyMatch(each -> isDose(number, each));
+    }
+
+    /**
+     * Whether a whole number above four may be milligrams: {@code 10 daily} is half of a 20 mg tablet, or ten of them. 5,
+     * 10, 15 and 20 are usual amounts of drug, whatever the tablet holds. Of a 1 mg tablet both readings are the same.
+     */
+    private boolean mayBeMilligrams(ExactAmount number) {
+        boolean dropped = form.is(Trait.LIQUID) || strength.volume() != null;      // "10 BID in the left ear"
+        List<ExactAmount> units = strength.ingredients().stream().map(each -> number.dividedBy(each.amount())).toList();
+        if (dropped || units.isEmpty() && applied || !units.isEmpty() && units.stream().allMatch(number::sameValue)) {
+            return false;
+        }
+        return number.dividedBy(USUAL_STEP).wholeValue() > 0
+                || units.stream().anyMatch(held -> number.isAbove(held) && held.times(4).wholeValue() > 0);
     }
 
     /** Whether so many milligrams, or so much in the unit of the strength, come to another number of units. */
@@ -439,6 +465,10 @@ final class ProductDoseResolver {
             case EACH -> each;
             case TOTAL, RESTATED -> total;
             case UNSAID -> each || total;
+            case BESIDE -> true;
+            // "1 tab (total dose 75 mg)" of a 25 mg tablet: the rest comes from another one
+            case IN_ALL -> total || strength.ingredients().size() > 1
+                    || !dose.max().times(one).isAbove(strength.holding(beside.amount(), beside.unit()));
         };
     }
 
@@ -481,7 +511,7 @@ final class ProductDoseResolver {
             return null;
         }
         ExactAmount amount = beside.unit().inBaseUnits(beside.amount());
-        boolean whole = beside.scope() == Dose.Scope.TOTAL || beside.scope() == Dose.Scope.RESTATED;
-        return whole ? amount : amount.times(dose.max());
+        boolean each = beside.scope() == Dose.Scope.EACH || beside.scope() == Dose.Scope.UNSAID;
+        return !each ? amount : amount.times(dose.max());
     }
 }
