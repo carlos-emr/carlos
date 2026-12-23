@@ -36,6 +36,9 @@ import java.util.List;
  */
 final class CombinedStrengths {
 
+    /** More numbers than any product has ingredients: such a list is not looked at any further. */
+    private static final int MOST_AMOUNTS = 8;
+
     /** Parts of a milligram that are written as a fraction. */
     private static final List<String> COMMON_FRACTIONS = List.of("1/2", "1/3", "2/3", "1/4", "3/4");
 
@@ -118,7 +121,8 @@ final class CombinedStrengths {
             each = each && own != null;
             unit = own == null ? unit : own;
             next = own == null ? next + 1 : next + 2;
-            more = tokens.is(next, "/", "-") && isPlainNumber(next + 1) && isSameUnit(unit, unitAt(next + 2));
+            more = tokens.is(next, "/", "-") && isPlainNumber(next + 1) && isSameUnit(unit, unitAt(next + 2))
+                    && amounts.size() < MOST_AMOUNTS;
             slashes = slashes && (!more || tokens.is(next, "/"));
             next = more ? next + 1 : next;
         }

@@ -225,8 +225,8 @@ final class SiteParser {
             if ((side.isCertain() || side.isPair()) && place && isEndOfPlace(at)) {
                 return sideOfNamedOrgan(side, at);
             }
-        } else if (tokens.at(at).wholeValue() == 2 && ORGANS.containsKey(tokens.at(at + 1).word())) {
-            side = Side.BOTH;                                                      // "in the 2 eyes"
+        } else if (tokens.is(at, "1", "2") && ORGANS.containsKey(tokens.at(at + 1).word())) {
+            side = tokens.is(at, "1") ? Side.ONE : Side.BOTH;                      // "in 1 eye", "in the 2 eyes"
             at++;
         } else if (tokens.is(i, "per", "/") && ORGANS.containsKey(tokens.at(i + 1).word())) {
             side = Side.EACH;
@@ -248,7 +248,8 @@ final class SiteParser {
 
     private PhraseMatch<Site> organ(Side side, int at) {
         SigToken token = tokens.at(at);
-        Organ organ = ORGANS.get(token.word());
+        Organ organ = side != null && tokens.is(at, "eyelid", "eyelids", "lid", "lids")
+                ? Organ.EYE : ORGANS.get(token.word());                            // "left lower lid"
         if (organ == null) {
             return side != null && SigVocabulary.LIMBS.contains(token.word())
                     ? new PhraseMatch<>(new Site(Organ.ELSEWHERE, limbs(side, token.word()), side), at + 1) : null;
@@ -401,10 +402,10 @@ final class SiteParser {
             return Od.OTHER_WORD;
         }
         PartClues clues = partOf(i);
-        boolean swallowed = product.is(ProductForm.Trait.ORAL_SOLID) && firstDrop >= i;
-        Site eye = swallowed ? null : eyeOfDose(i, clues);
+        boolean tablet = product.is(ProductForm.Trait.ORAL_SOLID) && firstDrop >= i;
+        Site eye = tablet ? null : eyeOfDose(i, clues);
         boolean forEyes = product.is(ProductForm.Trait.EYE) || firstDrop < i || eye != null
-                || product.is(ProductForm.Trait.DROPS) && !clues.measured() || !swallowed && isNamedEyeBefore(clues);
+                || product.is(ProductForm.Trait.DROPS) && !clues.measured() || !tablet && isNamedEyeBefore(clues);
         if (!forEyes || product.is(ProductForm.Trait.EAR) || clues.elsewhere() && eye == null) {
             return Od.ONCE_DAILY;
         }

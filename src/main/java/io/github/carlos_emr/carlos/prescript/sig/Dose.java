@@ -103,9 +103,13 @@ record Dose(ExactAmount min, ExactAmount max, DoseUnit unit, ExactAmount second,
      * @return Dose the dose with that unit, or this dose
      */
     Dose inUnitOf(Dose before) {
-        boolean measured = before.unit == DoseUnit.MILLILITRE || before.unit.isStrength() && min.isAbove(FEW);
+        // "1 sachet BID x 3 days, then 1 daily"; after "2 tabs" a bare number may be a strength
+        boolean counted = before.unit.isCounted() && before.unit != DoseUnit.TABLET && before.unit != DoseUnit.CAPSULE
+                && min.wholeValue() > 0 && !max.isAbove(FEW);
+        boolean shared = before.unit == DoseUnit.MILLILITRE || counted
+                || before.unit.isStrength() && min.isAbove(FEW);
         boolean alike = !max.isAbove(before.max.times(FEW)) && !before.max.isAbove(max.times(FEW));
-        return unit == DoseUnit.UNSTATED && measured && alike ? of(min, max, before.unit, reversed) : this;
+        return unit == DoseUnit.UNSTATED && shared && alike ? of(min, max, before.unit, reversed) : this;
     }
 
     /**
@@ -200,15 +204,6 @@ record Dose(ExactAmount min, ExactAmount max, DoseUnit unit, ExactAmount second,
      */
     boolean isPairOrRange() {
         return reversed && second != null;
-    }
-
-    /**
-     * Reads {@link #isPairOrRange() such an amount} as a range.
-     *
-     * @return Dose the range from low to high
-     */
-    Dose asRange() {
-        return of(second, max, unit, false);
     }
 
     /**

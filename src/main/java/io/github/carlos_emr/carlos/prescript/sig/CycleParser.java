@@ -264,6 +264,18 @@ final class CycleParser {
     }
 
     /**
+     * Whether {@code day 1} or {@code day 3} is one of the days of a course that starts on day 1.
+     *
+     * @param i    int position
+     * @param days ExactAmount the length of the course
+     * @return boolean {@code true} for {@code day 5} of a course of 7 days
+     */
+    boolean isDayWithin(int i, ExactAmount days) {
+        NumberedDays named = daysAt(i);
+        return named != null && !named.coded() && !ExactAmount.of(named.first()).isAbove(days);
+    }
+
+    /**
      * Reads the day on which a course starts, after a word such as {@code starting}: {@code on day 3 of the cycle},
      * {@code day 5 of chemo}, {@code on the 14th day of each month}.
      *

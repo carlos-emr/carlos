@@ -128,7 +128,7 @@ class SigParserGuideUnitTest {
         String layers = String.join("\n", lines.stream().filter(line -> line.startsWith("| ")).toList());
         try (Stream<Path> files = Files.list(PACKAGE)) {
             assertThat(files.map(file -> file.getFileName().toString().replace(".java", ""))
-                    .filter(name -> !name.equals("package-info"))).allSatisfy(name ->
+                    .filter(name -> !name.equals("package-info"))).isNotEmpty().allSatisfy(name ->
                     assertThat(layers).contains("`" + name + "`"));
         }
     }

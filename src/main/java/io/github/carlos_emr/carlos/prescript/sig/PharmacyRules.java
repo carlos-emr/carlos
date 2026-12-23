@@ -50,7 +50,6 @@ final class PharmacyRules {
     private static final ExactAmount MOST_HANDED_OUT = ExactAmount.of(10_000);
 
     /** Beside a dose with its schedule, an amount for at least this many days is not that of one day. */
-    private static final int LEAST_DAYS = 5;
     private static final ExactAmount LEAST_HANDED_OUT = ExactAmount.of(10);
     /** More tablets, strips or patches than one dose. */
     private static final ExactAmount MOST_AT_ONCE = ExactAmount.of(20);
@@ -90,7 +89,7 @@ final class PharmacyRules {
             // A bottle of drops lasts as long as it lasts, and "renew x 1 year" is about later supplies.
             boolean one = scan.hasStarted() && !scan.tokens.is(i, "renew")
                     && (containers < 0 || scan.product.is(ProductForm.Trait.ORAL_SOLID));
-            int all = one ? DosingRules.lengthOfSupply(scan, length) : NOT_MINE;
+            int all = one ? CourseRules.lengthOfSupply(scan, length) : NOT_MINE;
             if (all > 0) {
                 scan.openNote(false, true);
                 return all;
@@ -156,17 +155,37 @@ final class PharmacyRules {
         }
         int end = bracket ? amount.next() + 1 : amount.next();
         boolean ends = tokens.isEnd(end) || tokens.endsSentence(end) || tokens.is(end, ",");
-        return ends && isMoreThanADose(scan, amount.phrase()) ? scan.dosing(amount) : NOT_MINE;
+        return ends && isMoreThanADose(scan, amount.phrase(), false) ? scan.dosing(amount) : NOT_MINE;
     }
 
-    private static boolean isMoreThanADose(SigPhraseScan scan, SigPhrase.Dispensed count) {
+    /** {@code 1 tab q6h prn pain, 10 tabs only}, {@code only 10 tabs}: the prescriber limits what is handed out. */
+    static int amountOnly(SigPhraseScan scan, int i) {
+        SigTokens tokens = scan.tokens;
+        boolean open = scan.has(Schedule.class) && !scan.has(SigPhrase.Dispensed.class) && !tokens.isNumber(i - 2);
+        boolean first = tokens.is(i, "only");
+        PhraseMatch<SigPhrase.Dispensed> amount = open ? scan.supplies.amountInAll(first ? i + 1 : i) : null;
+        if (amount == null || !first && !tokens.is(amount.next(), "only")) {
+            return NOT_MINE;
+        }
+        int end = first ? amount.next() : amount.next() + 1;
+        boolean ends = tokens.isEnd(end) || tokens.endsSentence(end) || tokens.is(end, ")");
+        return ends && isMoreThanADose(scan, amount.phrase(), true)
+                ? scan.dosing(new PhraseMatch<>(amount.phrase(), end)) : NOT_MINE;
+    }
+
+    /**
+     * Whether an amount is too large for a dose and for the doses of one day, which {@code 10 mL TID, 30 mL} may name.
+     *
+     * @param limited boolean whether the text says that it is all there is: {@code 5 tabs only}
+     */
+    private static boolean isMoreThanADose(SigPhraseScan scan, SigPhrase.Dispensed count, boolean limited) {
         Dose dose = scan.last(Dose.class);
         Schedule often = scan.last(Schedule.class);
         boolean sameThings = dose != null && (dose.unit() == count.unit() || count.unit() == DoseUnit.UNSTATED);
         if (sameThings && often != null && scan.hasOneDose()) {
-            // "1 tab BID, 14 tabs", but "10 mL TID, 30 mL" may be the amount of one day
             ExactAmount daily = dose.max().times(often.times()).dividedBy(ExactAmount.of(often.days()));
-            return !LEAST_HANDED_OUT.isAbove(count.amount()) && !daily.times(LEAST_DAYS).isAbove(count.amount());
+            return (limited || !LEAST_HANDED_OUT.isAbove(count.amount())) && count.amount().isAbove(daily)
+                    && count.amount().isAbove(dose.max());
         }
         SigPhrase.Method method = scan.last(SigPhrase.Method.class);
         return switch (count.unit()) {

@@ -120,7 +120,7 @@ final class LeftoverRules {
     static int extraWithoutAmount(SigPhraseScan scan, int i) {
         boolean note = scan.tokens.is(i, "extra", "additional", "double") && !scan.tokens.is(i + 1, "dose", "doses")
                 && DoseUnit.of(scan.tokens.at(i + 1).word()) == null && scan.amounts.amount(i + 1) == null;
-        if (note && !scan.tokens.is(i, "double") && NoteRules.isAddedToSchedule(scan, i)) {
+        if (note && !scan.tokens.is(i, "double") && OccasionRules.isAddedToSchedule(scan, i)) {
             scan.doubt(SigDoubt.EXTRA_DOSE, i);                                    // "BID and extra for pain"
         }
         return note ? scan.note(i) : NOT_MINE;
@@ -147,7 +147,8 @@ final class LeftoverRules {
         String next = scan.tokens.at(i + 1).word();
         // "for cyclic vomiting"
         boolean complaint = scan.tokens.is(i - 1, "for") && scan.isUnknownWord(i + 1);
-        boolean otherDrug = scan.tokens.is(i, "other") && scan.isAfterPreposition() && scan.tokens.isWord(i + 1)
+        boolean otherDrug = scan.tokens.is(i, "other", "another") && scan.isAfterPreposition()
+                && scan.tokens.isWord(i + 1)
                 // "with other drops"
                 && !SigVocabulary.DAYS_IN.containsKey(next) && !SigVocabulary.DAY_PARTS.containsKey(next);
         if (!complaint && !otherDrug) {

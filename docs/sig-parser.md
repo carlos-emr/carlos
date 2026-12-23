@@ -74,12 +74,14 @@ A range counts at its highest use, so that the supply lasts.
 | Take 1 or 2 tabs BID x 7-10 days | 40 | 2 tablets, 10 days |
 | Take 1 tab 2 to 3 times a day x 7 days | 21 | 3 times a day |
 | Take 1 to 3 tabs daily depending on pain x 10 days | 30 | 3 tablets a day |
+| Take 1-2 tabs daily x 30 days, start with 1 tab | 60 | still 2 tablets a day at the most |
 
 #### Days without a dose
 
 | Directions | Quantity | Working |
 | --- | ---: | --- |
 | Take 1 tab every other day x 14 days | 7 | every second day |
+| Take 1 tab every 3rd night x 30 days | 10 | every third day |
 | Take 1 tab on Mon, Wed and Fri x 4 weeks | 12 | 3 days a week |
 | Take 1 tab daily, 5 days a week, x 4 weeks | 20 | 5 days a week |
 | Take 1 tab q Mon and Thu x 4 weeks | 8 | 2 days a week |
@@ -115,6 +117,12 @@ Write the dose, the frequency and the length of each step. A step takes over wha
 | Week 1: 1 tab daily, week 2: 2 tabs daily | tablet | 21 | 7 + 14 |
 | Take 2 tabs today, then 1 tab daily for 4 days | tablet | 6 | 2 + 4 |
 | Take 2 tabs stat, then 1 tab BID x 7 days | tablet | 16 | 2 + 14 |
+| Start with 2 tabs daily x 7 days, then 1 tab daily x 7 days | tablet | 21 | 14 + 7 |
+| Take 3 tabs daily x 5 days, then decrease by 1 tab every 5 days until finished | tablet | 30 | (3+2+1) × 5 |
+| Take 1 tab TID x 7 days, then decrease by 1 tab every 7 days until finished | tablet | none | one tablet less a day, or at each dose? |
+| Take 15 mL BID x 7 days, then 10 daily x 7 days | syrup | 280 mL | 210 + 70 |
+| Take 4 mg daily x 7 days, then 2 daily x 7 days | tablet, 4 mg | none | 2 mg, or two tablets? |
+| Take 2 tabs daily x 30 days, start with 1 tab daily x 7 days | tablet | none | in the 30 days, or before them? |
 
 #### Doses that change from day to day
 
@@ -147,9 +155,11 @@ Write the dose, the frequency and the length of each step. A step takes over wha
 | 1 drop in the right eye and 2 drops in the left eye BID x 7 days | eye drops | 42 | 3 drops, twice a day |
 | 1 drop in the affected eye QID x 7 days | eye drops | 28 | one eye |
 | 1 drop BID x 7 days | eye drops | 14 | no eye is named: counted as one |
+| 1 drop BID 7 days left eye | eye drops | 14 | the length is read without “x” or “for” |
 | 1 drop in the affected eye(s) QID x 7 days | eye drops | none | one eye or two |
 | 4 drops in the left ear QID x 7 days | ear drops | 112 | one ear |
 | 2 sprays in each nostril daily x 30 days | nasal spray | 120 | 2 sprays in 2 nostrils |
+| 1 cm ribbon in the lower lid of both eyes QID x 5 days | eye ointment | 40 | ribbons, not centimetres |
 
 #### Doses in milligrams, millilitres and grams
 
@@ -218,6 +228,7 @@ A cream has no countable dose unless you write one. Write the size of the tube f
 | --- | --- | ---: | --- |
 | Apply thin layer BID x 14 days | cream | none | how much is a thin layer? |
 | Apply thin layer BID x 14 days, 30 g | cream | 30 g | the size of the tube |
+| Apply BID x 2 weeks then daily x 2 weeks, 60 g | cream | 60 g | the same |
 | Apply 1 pump to each arm daily x 30 days | gel | 60 | pumps |
 | Apply 1 patch q72h x 30 days | patch | 10 | |
 | Apply patch daily, on at 8 am, off at 8 pm, x 30 days | patch | 30 | one patch a day |
@@ -235,13 +246,36 @@ Ampoules, vials, syringes, pens and injections are counted as they are written, 
 | 1 ampoule (300 mg) BID x 28 days | solution, 300 mg/5 mL | 56 | one ampoule holds 300 mg |
 | 1 pen (80 mg) SC every 2 weeks x 12 weeks | solution, 40 mg/0.4 mL | none | one pen holds 40 mg |
 
-#### Single doses
+#### Single doses, doses around a procedure, and dose series
+
+Each moment that the directions name is one dose. Such a dose is not taken every day, so CARLOS leaves the frequency empty.
+
+| Directions | Product | Quantity | Working |
+| --- | --- | ---: | --- |
+| Take 1 tab now | tablet | 1 | one dose |
+| Take 1 tab once within 72 hours of unprotected intercourse | tablet | 1 | one dose |
+| Take 4 tabs 1 hour before the dental appointment | tablet | 4 | one dose |
+| Take 1 tab the night before and the morning of surgery | tablet | 2 | two doses |
+| Take 1 tab 13, 7 and 1 hours before the CT scan | tablet | 3 | three doses |
+| Take 1 tab BID x 5 days, then 1 tab the morning of surgery | tablet | 11 | 10 + 1 |
+| Take 1 tab BID x 5 days, 1 tab the morning of surgery | tablet | none | one of the ten, or one more? |
+| Take 1 tab 1 hour before each flight | tablet | none | how many flights? |
+| Take 1 tab 1 hour before chemo | tablet | none | how many treatments? |
+| 1 mL IM at 0, 2 and 6 months | suspension | 3 mL | three doses |
+| 1 mL IM now, then at 1 and 6 months | suspension | 3 mL | three doses |
+| Take 4 tabs at 0, 8, 24, 36, 48 and 60 hours | tablet | 24 | six doses |
+
+A dose with a time of its own is counted. A dose that is taken only when it is needed leaves the total open.
 
 | Directions | Quantity | Working |
 | --- | ---: | --- |
-| Take 1 tab now | 1 | one dose |
-| Take 1 tab once within 72 hours of unprotected intercourse | 1 | one dose |
-| Take 4 tabs 1 hour before the dental appointment | 4 | one dose |
+| Take 1 tab now, another in 12 hours | 2 | two doses |
+| Take 1 tab now, repeat in 12 hours | 2 | the same |
+| Take 1 tab now, take another tab if needed | none | one tablet or two? |
+| Take 1 tab now, repeat q4h prn | none | nobody knows how many |
+| Take 1 tab BID x 7 days. If pain persists, take another tab | none | nobody knows how often |
+| Take 1 tab at bedtime x 14 days, may repeat once | none | on how many nights? |
+| Take 1 tab BID x 7 days, second dose at 2 pm | 14 | one of the two daily doses |
 
 #### An amount you write for the pharmacy
 
@@ -252,6 +286,7 @@ Ampoules, vials, syringes, pens and injections are counted as they are written, 
 | Take 1 tab BID. Mitte 60 | 60 | as written |
 | Take 1 tab BID. QS 30 days | 60 | enough for 30 days |
 | As directed. Disp 30 | 30 | as written |
+| Take 1 tab at bedtime prn, 10 tabs only | 10 | as written |
 | Take 1 tab at onset, may repeat in 2 hours, max 2 per day. Disp 9 | 9 | how often is open, the count is not |
 | Take 1 tab BID x 7 days. Mitte 14 | 14 | both agree |
 | Take 1 tab BID x 7 days. Dispense 20 tablets | none | 14 or 20? Correct one of them |
@@ -266,6 +301,8 @@ Reasons, warnings, monitoring and appointments do not change the quantity.
 | Take 1 tab daily x 7 days. Check blood pressure 2-3 times daily | 7 | the 2-3 times are about blood pressure |
 | Take 1 tab daily x 30 days. Hold if HR < 60 | 30 | counted as written |
 | Take 1 tab BID x 30 days. Reduce to 1/2 tab BID if drowsy | 60 | counted as written |
+| Take 2 tabs BID (may decrease to 1 tab BID) x 30 days | 120 | counted at the larger dose |
+| Take 1 tab daily x 7 days, including weekends | 7 | every day |
 | Take 1 tab BID x 30 days, may increase as tolerated | none | it may take more tablets |
 | Take 1 tab BID x 30 days. Follow up in 2 weeks to titrate | 60 | another dose needs another prescription |
 | Take 1 tab BID x 7 days, repeat x 2 | 14 | the repeats are refills |
@@ -471,7 +508,7 @@ The same words can mean different quantities for different products, so the pars
 | --- | --- |
 | `minDose`, `maxDose` | `ExactAmount`, in units of the product, for one place; zero when unknown or when the doses differ |
 | `method`, `route` | as saved with the prescription (`Take`, `PO`) |
-| `frequencyCode` | as saved (`BID`, `q8h`, `every 2 days`, `21 days of 28`); empty when there is no single schedule |
+| `frequencyCode` | as saved (`BID`, `q8h`, `every 2 days`, `21 days of 28`); empty when there is no single schedule, for doses around one event, and when the directions name a second one, such as “increase to BID” |
 | `duration`, `durationUnit` | `"7"` and `D`, `W` or `M`; `"0"` when no length is written |
 | `durationSpecifiedByUser` | whether the length is written, not derived |
 | `prn` | whether the drug is taken as needed |
@@ -492,6 +529,9 @@ The saved dose, frequency and length for a few directions:
 | Take 1 tab in the morning and 2 at bedtime x 7 days | tablet | | | 7D | 21 |
 | Take 2 tabs daily x 3 days, then 1 tab daily x 4 days | tablet | 2 | OD | 7D | 10 |
 | Take 500 mg BID x 7 days | tablet, 250 mg | 2 | BID | 7D | 28 |
+| Take 1 tab daily x 30 days, may increase to 2 tabs daily | tablet | 1 | OD | 30D | none |
+| Take 1 tab daily x 30 days, may increase to 1 tab BID | tablet | 1 | | 30D | none |
+| Apply BID x 2 weeks | cream | | BID | 2W | none |
 | Inject 12 units SC QHS x 30 days | no product | | QHS | 30D | none |
 
 ### How the rest of CARLOS uses it
@@ -574,7 +614,7 @@ A `SigDoubt` is one exact way in which a quantity could be wrong. The prescriber
 | --- | --- | --- | --- | --- |
 | `UNREAD_TEXT` | `UNKNOWN_WORD`, `UNREAD_NUMBER`, `NOT_A_NUMBER`, `UNREAD_AMOUNT`, `UNREAD_SCHEDULING_WORD`, `UNREAD_STEP`, `UNFINISHED` | Take 1 tab BID xyzzy x 7 days | tablet | none |
 | `TWO_READINGS` | `REVERSED_RANGE`, `ALTERNATIVE_DOSE`, `ALTERNATIVE_SCHEDULE`, `TWO_DOSES`, `TWO_AMOUNTS`, `PACKAGE_SIZE`, `TWO_SCHEDULES`, `SCHEDULES_DIFFER`, `TIMES_DIFFER`, `TIMES_UNCLEAR`, `COUNT_OPEN`, `NUMBER_UNCLEAR`, `SAME_TIME_TWICE`, `SAME_DAY_TWICE`, `BIWEEKLY`, `SCHEDULE_WITHOUT_DOSE`, `OTHER_DAYS`, `RIGHT_EYE_OR_DAILY`, `UNIT_MISSING` | Take 1 tab or 5 mL BID x 7 days | tablet | none |
-| `MAY_CHANGE` | `CONDITIONAL_DOSE`, `DOSE_CHANGE`, `EXTRA_DOSE`, `MAY_REPEAT`, `LIMITED_USE`, `HOURLY_WHILE_AWAKE` | Take 1 tab BID x 7 days. May take an extra tablet if needed | tablet | none |
+| `MAY_CHANGE` | `CONDITIONAL_DOSE`, `DOSE_CHANGE`, `FREQUENCY_CHANGE`, `DOSE_LEFT_OUT`, `EXTRA_DOSE`, `EXTRA_DOSE_AT_A_TIME`, `MAY_REPEAT`, `LIMITED_USE`, `HOURLY_WHILE_AWAKE` | Take 1 tab BID x 7 days. May take an extra tablet if needed | tablet | none |
 | `LENGTH_UNCLEAR` | `LENGTHS_DIFFER`, `LENGTH_OPEN` | Take 1 tab daily x 7 days for 2 weeks | tablet | none |
 | `TOO_SHORT` | `COURSE_TOO_SHORT` | Take 1 tab every 2 weeks x 7 days | tablet | none |
 | `DAYS_OFF` | `DAYS_OFF`, `DAYS_OF_A_PERIOD` | Take 1 tab daily on dialysis days x 4 weeks | tablet | none |
@@ -652,6 +692,20 @@ A question stops the save only for eye directions, for a reversed range and for 
 | Take 500 BID x 7 days | tablet, 500 mg | 14 | 500 mg |
 | Take 5 (50 mg) daily x 30 days | tablet, 10 mg | 150 | five tablets hold 50 mg |
 
+**The unit of the step before.** In a later step, or after “now”, a number without a unit takes the unit of the dose before it, if it is about as large (at most four times larger or smaller). This holds for millilitres, for amounts of drug above 4, and for counted units other than tablets and capsules. After tablets, 5 or 10 may be the strength. A small number after an amount of drug has a quantity only if both readings agree.
+
+| Directions | Product | Quantity | Working |
+| --- | --- | ---: | --- |
+| Take 40 mg daily x 5 days then 20 daily x 5 days | tablet, 10 mg | 30 | 4 and 2 tablets a day |
+| Take 1 sachet BID x 3 days then 1 daily x 7 days | powder | 13 | sachets |
+| Take 2 tabs daily x 7 days then 5 daily x 7 days | tablet, 5 mg | none | five tablets, or 5 mg? |
+
+**Even reductions.** “Decrease by 5 mg every 5 days until finished” is written out step by step in `ImpliedPartResolver`, if the dose is taken once a day and the steps come out at nothing. With several doses a day it is open which of them goes down, and there is no quantity.
+
+**Doses around one event.** `EventDoseParser` reads the moments before and after an operation, a scan, a flight and so on, and `EventRules` counts each of them once. “Each flight”, and events that usually come back (chemotherapy, treatment, injection, travel), leave the total open. After a regular course such a dose is added only if “and”, “plus” or “then” joins it. A list of ascending times that ends in months, weeks, days or hours (`at 0, 2 and 6 months`) is a dose series, not a list of clock times.
+
+**One more dose.** “Another”, “one more”, “an extra” and “a second dose” are read in `RepeatRules`. With a time of its own the dose is counted. If the schedule already has a second dose, the words are about that one. In all other cases, and always after “if” or “prn”, there is no quantity.
+
 **Sums and totals.** `DoseSumParser` reads what is written beside a dose to show how it is made up, and every part has to agree with the others and with the strength. A *total* may be larger than the tablets hold, because the patient may take another strength as well. It may not be smaller. A total for the day that also gives the only schedule has to be exact. An amount taken *with* the dose is another product. If a total is written, what the other product leaves of it has to be what this one holds.
 
 | Directions | Product | Quantity | Working |
@@ -699,8 +753,9 @@ A question stops the save only for eye directions, for a reversed range and for 
 | Take 1 tab BID every other week x 4 weeks | BID alternate weeks | 28 |
 | Take 1 tab 2 or 3 times a day x 7 days | TID | 21 |
 | Take 1 tab BID/TID x 7 days | BID-TID | 21 |
+| Take 1 tab the night before surgery | | 1 |
 
-**Notes.** Other people's schedules are not the patient's: “Check blood pressure twice weekly”, “Discard bottle 28 days after opening” and “Follow up in 2 weeks” supply neither a frequency nor a length. A hold or a smaller dose on a condition (“Hold if HR < 60”) leaves the course as written. A planned reduction (“reduce when better”) leaves it open.
+**Notes.** Other people's schedules are not the patient's: “Check blood pressure twice weekly”, “Discard bottle 28 days after opening” and “Follow up in 2 weeks” supply neither a frequency nor a length. A hold or a smaller dose on a condition (“Hold if HR < 60”, “may decrease to 1 tab”) leaves the course as written. A planned reduction (“reduce when better”) and a possible increase leave it open. The dose up to then is still saved, and so is the frequency, unless the change names another one (“increase to BID”) or a dose depends on a condition (“2 tabs if BP is high”).
 
 ### Teaching it a new wording
 
@@ -710,7 +765,7 @@ A question stops the save only for eye directions, for a reversed range and for 
    - Another spelling of a known word: the reader that owns the word, or the word lists of `SigVocabulary` and `FrenchWords`.
    - A word that never changes a dose, such as a complaint: `ComplaintWords`, or a group of `SigVocabulary` for remarks.
    - A new way to write a number: `WrittenNumbers`.
-   - A new way to say how much, how often, where or how long: `DoseParser`, `ScheduleParser`, `DayTimeParser`, `SiteParser`, `CourseParser` or `CycleParser`.
+   - A new way to say how much, how often, where or how long: `DoseParser`, `ScheduleParser`, `DayTimeParser`, `SiteParser`, `CourseParser`, `CycleParser` or `EventDoseParser`.
    - A phrase that is read correctly but in the wrong place: the rule in the `*Rules` classes, or its position in the lists of `SigPhraseParser`.
    - Phrases that are right and add up wrongly: `SigStepComposer` and its helpers.
 4. **Think of the neighbours.** Most mistakes come from a new rule that also reads something else. Add key rows for wordings that must not change: the same words with `daily` behind them, after `then`, in brackets, in a note.
@@ -749,8 +804,8 @@ A class uses the classes of its own layer and of the layers above it in this tab
 | Values | `ExactAmount`, `Spelling`, `SigToken`, `SigTokens`, `DoseUnit`, `DayMoment`, `Course`, `Site`, `Dose`, `Schedule`, `SigPhrase`, `PhraseMatch`, `SigDoubt`, `SigClarification`, `NoQuantityReason`, `ParsedSig`, `SigText`, `ProductContext` |
 | Words | `SigVocabulary`, `ComplaintWords`, `FrenchWords`, `WrittenNumbers`, `SigLexer`, `MisspeltWords` |
 | Product | `UnitCount`, `ProductForm`, `ProductStrength`, `ProductNames`, `CombinedStrengths` |
-| Readers | `AmountParser`, `DoseParser`, `DoseSumParser`, `DayTimeParser`, `CourseParser`, `EventLengthParser`, `CycleParser`, `ScheduleParser`, `SiteParser`, `SupplyParser`, `ConditionParser`, `NoteParser`, `NumberedWeekParser`, `AlternatingDoseParser` |
-| Rules | `SigPhraseScan`, `SeparatorRules`, `PharmacyRules`, `RemarkRules`, `DosingRules`, `NoteRules`, `MixtureRules`, `LeftoverRules`, `SigPhraseParser` |
+| Readers | `AmountParser`, `DoseParser`, `DoseSumParser`, `DayTimeParser`, `CourseParser`, `EventLengthParser`, `EventDoseParser`, `CycleParser`, `ScheduleParser`, `SiteParser`, `SupplyParser`, `ConditionParser`, `NoteParser`, `NumberedWeekParser`, `AlternatingDoseParser` |
+| Rules | `SigPhraseScan`, `SeparatorRules`, `PharmacyRules`, `RemarkRules`, `DoseRules`, `ScheduleRules`, `CourseRules`, `PlaceRules`, `EventRules`, `RepeatRules`, `ChangeRules`, `OccasionRules`, `NoteRules`, `BesideDoseRules`, `MixtureRules`, `LeftoverRules`, `SigPhraseParser` |
 | Reading | `SigReading`, `StepDraft`, `ImpliedPartResolver`, `RepeatedDoseResolver`, `SigStepComposer` |
 | Answer | `CombinationDoseResolver`, `ProductDoseResolver`, `MaximumDoseValidator`, `CourseCalculator`, `QuestionResolver`, `RouteResolver`, `SigAnswerComposer`, `DispenseCalculator`, `DispenseCountParser`, `SigParser` |
 

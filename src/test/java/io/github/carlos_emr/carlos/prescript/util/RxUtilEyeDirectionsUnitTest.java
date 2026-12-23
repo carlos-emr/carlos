@@ -337,22 +337,22 @@ class RxUtilEyeDirectionsUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    // A dose change withholds the frequency and the quantity, but the dose and the eye written before it stay.
+    // A dose change withholds the quantity, but the dose, the frequency and the eye written before it stay.
     // Milliequivalents are no count of a product, and a tablet does not go into an eye, so those stay open.
-    @ParameterizedTest(name = "{0} [{1}] keeps the dose {3} and the route {4}")
+    @ParameterizedTest(name = "{0} [{1}] keeps the dose {3}, the route {4} and the frequency {5}")
     @CsvSource(delimiter = '|', value = {
-            "Inhale 1 every 6 hours in the left eye. Increase to 2 tabs if needed | SOLUTION | 100.0unit/ml | 1.0 | OS",
-            "Rub well in 2 mEq in each eye 3x/day x 1.5 weeks. Increase to 2 tabs if needed | TABLET | 1000.0iu | 0.0 | ''"
+            "Inhale 1 every 6 hours in the left eye. Increase to 2 tabs if needed | SOLUTION | 100.0unit/ml | 1.0 | OS | Q6H",
+            "Rub well in 2 mEq in each eye 3x/day x 1.5 weeks. Increase to 2 tabs if needed | TABLET | 1000.0iu | 0.0 | '' | TID"
     })
-    void shouldKeepTheWrittenDose_whenADoseChangeWithholdsAnEyeSchedule(
-            String sig, String form, String dosage, float dose, String route) {
+    void shouldKeepWhatWasWritten_whenADoseChangeWithholdsAnEyeQuantity(
+            String sig, String form, String dosage, float dose, String route, String frequency) {
         Prescription rx = prescription(sig, form, dosage);
         RxUtil.instrucParser(rx);
 
         assertThat(rx.getTakeMin()).isEqualTo(dose);
         assertThat(rx.getTakeMax()).isEqualTo(dose);
         assertThat(rx.getRoute()).isEqualTo(route);
-        assertThat(rx.getFrequencyCode()).isEmpty();
+        assertThat(rx.getFrequencyCode()).isEqualTo(frequency);
         assertThat(rx.getQuantity()).isEqualTo("0");
         assertThat(rx.getPolicyViolations()).containsExactly(STEP_QUESTION);
     }

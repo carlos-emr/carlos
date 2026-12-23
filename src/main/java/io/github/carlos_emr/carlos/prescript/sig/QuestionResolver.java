@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.prescript.sig;
 import io.github.carlos_emr.carlos.prescript.sig.SigPhrase.Doubtful;
 
 import java.util.Collection;
+import java.util.Objects;
 
 /**
  * Decides which question the prescriber has to answer about a direction that is in doubt.
@@ -79,7 +80,7 @@ final class QuestionResolver {
             // "1 drop OU BID x 7 days (30 drops total)", "1 drop OU QID x 7 days, maximum 2 drops daily"
             return SigClarification.COURSE;
         }
-        return doubts.stream().map(doubt -> doubt.why().eyeQuestion()).filter(question -> question != null)
+        return doubts.stream().map(doubt -> doubt.why().eyeQuestion()).filter(Objects::nonNull)
                 .findFirst().orElse(null);
     }
 

@@ -182,7 +182,9 @@ class RxUtilComprehensiveParserUnitTest extends CarlosUnitTestBase {
          * caps the cost.
          */
         @ParameterizedTest(name = "{0}")
-        @ValueSource(strings = {"1 tab. ", "a.b.", "on ", "if SBP 100-110 or ", "(", "1,", "Take 1 tab BID. ", "then ", "hold ", "x 7 days "})
+        @ValueSource(strings = {
+                "1 tab. ", "a.b.", "on ", "if SBP 100-110 or ", "(", "1,", "Take 1 tab BID. ", "then ", "hold ", "x 7 days ",
+                "1-", "60, r: ", "am, 2.5 ", "1 pm ", "10 mg qhs, may ", "increase if needed "})
         void shouldParseWithinTheBudget_forEachFamilyAtTheLengthBound(String unit) {
             String sig = unit.repeat(8_000 / unit.length());
             assertTimeoutPreemptively(Duration.ofSeconds(2), () -> read(sig));
@@ -354,20 +356,11 @@ class RxUtilComprehensiveParserUnitTest extends CarlosUnitTestBase {
 
         @ParameterizedTest(name = "{0}")
         @ValueSource(strings = {
-                "Take 1 tablet daily for 7 days. Check BP weekly. Increase dose to 2 tablets if BP > 140.",
-                "Take 1 tablet daily for 7 days. Increase to 2 tablets after 3 days.",
-                "Take 1 tablet daily for 7 days. Titrate to 2 tablets if tolerated.",
-                "Take 1 tablet daily for 7 days. Increase by 1 tablet if needed.",
-                "Take 1 tablet daily for 7 days. Double the dose if symptoms worsen.",
                 "Take 1 tablet daily for 7 days. Take 2 tablets if pain is severe.",
                 "Take 1 tablet daily for 7 days. Take an extra tablet at bedtime if needed.",
                 "Take 1 tablet daily for 7 days. Take an extra half tablet at bedtime.",
-                "Take 1 tablet daily for 7 days. Take an extra 5 mg before exercise.",
                 "Take 1 tablet daily for 7 days. Take an extra one at bedtime.",
-                "Take 1 tablet daily for 7 days. Take an extra if pain persists.",
-                "Take 1 tablet daily for 7 days. Take an extra.",
                 "Take 1 tablet daily for 7 days, plus 1 tablet at bedtime.",
-                "Take 1 tablet PO TID for 7 days with 5 additional tablets for breakthrough pain",
                 "Take 1 tablet daily for 7 days. Check BP daily. BP at home >100, BID",
                 "Take 1 tablet daily for 7 days. Check BP daily. BP at home > 100, daily for 14 days",
                 "Take 1 tablet daily for 7 days. Check BP weekly. BP at home is greater than 140, BID",
@@ -386,8 +379,29 @@ class RxUtilComprehensiveParserUnitTest extends CarlosUnitTestBase {
 
         /** A direction whose dose is held, skipped, modified or conditional yields no schedule and no supply. */
         private void assertNoFrequencyOrQuantity(String directions) {
+            assertNoQuantity(directions, "");
+        }
+
+        /** The directions hold one frequency only, and it is right whether or not the dose changes. */
+        @ParameterizedTest(name = "{0} -> {1}")
+        @CsvSource(delimiter = '|', value = {
+                "Take 1 tablet daily for 7 days. Check BP weekly. Increase dose to 2 tablets if BP > 140. | OD",
+                "Take 1 tablet daily for 7 days. Increase to 2 tablets after 3 days. | OD",
+                "Take 1 tablet daily for 7 days. Titrate to 2 tablets if tolerated. | OD",
+                "Take 1 tablet daily for 7 days. Increase by 1 tablet if needed. | OD",
+                "Take 1 tablet daily for 7 days. Double the dose if symptoms worsen. | OD",
+                "Take 1 tablet daily for 7 days. Take an extra 5 mg before exercise. | OD",
+                "Take 1 tablet daily for 7 days. Take an extra if pain persists. | OD",
+                "Take 1 tablet daily for 7 days. Take an extra. | OD",
+                "Take 1 tablet PO TID for 7 days with 5 additional tablets for breakthrough pain | TID"
+        })
+        void shouldKeepTheFrequency_whenOnlyTheDoseMayChange(String directions, String frequency) {
+            assertNoQuantity(directions, frequency);
+        }
+
+        private void assertNoQuantity(String directions, String frequency) {
             var rx = parse(directions);
-            assertThat(rx.getFrequencyCode()).isEmpty();
+            assertThat(rx.getFrequencyCode()).isEqualTo(frequency);
             assertThat(rx.getQuantity()).isEqualTo("0");
             assertThat(RxUtil.quantitySuggestionSites(rx)).isZero();
         }

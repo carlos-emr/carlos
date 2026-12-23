@@ -192,7 +192,7 @@ final class RemarkRules {
         boolean same = (dose == null || known.sameAmount(dose.phrase()))
                 && (often == null || knownOften != null && knownOften.with(often.phrase()) != null);
         if (!same) {
-            scan.doubt(SigDoubt.DOSE_CHANGE, i);
+            scan.doubtChange(i);
         }
         return often == null ? dose.next() : often.next();
     }
@@ -216,7 +216,7 @@ final class RemarkRules {
 
     // ---- when
 
-    /** {@code BID, same time each day}, {@code weekly, same day each week}: when, for a dose whose schedule is known. */
+    /** {@code BID, same time each day}, {@code weekly, same day each week}: when, for a schedule that is known. */
     static int sameTime(SigPhraseScan scan, int i) {
         SigTokens tokens = scan.tokens;
         boolean renewed = scan.product.is(ProductForm.Trait.PATCH) && scan.untimedDose() != null && tokens.is(i, "new")
@@ -247,8 +247,8 @@ final class RemarkRules {
 
     /**
      * {@code 1-2 tabs BID depending on pain}, {@code according to need}: which of the written amounts is taken. The
-     * quantity is that of the highest use, so this changes nothing. {@code Depending on blood sugar} is a scale that the
-     * direction does not give, and the weight of the patient decides on one of the amounts.
+     * quantity is that of the highest use, so this changes nothing. {@code Depending on blood sugar} is a scale that
+     * the direction does not give, and the weight of the patient decides on one of the amounts.
      */
     static int choiceByNeed(SigPhraseScan scan, int i) {
         SigTokens tokens = scan.tokens;

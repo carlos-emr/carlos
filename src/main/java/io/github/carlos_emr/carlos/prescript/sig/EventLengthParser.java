@@ -104,8 +104,8 @@ final class EventLengthParser {
         for (int at = until + 1; until >= 0 && at < i; at++) {
             lasting |= tokens.is(at, LASTING_STATES) || tokens.at(at).kind() == SigToken.Kind.MEASUREMENT;
         }
-        AmountParser.Range length = !lasting ? null : amounts.range(tokens.skip(i + 1, "at", "least", "about", "a",
-                "minimum", "of", "more", "than", "over", "the", "last"));
+        int from = tokens.skip(i + 1, "at", "least", "about", "a", "minimum", "of", "more", "than", "over", "the", "last");
+        AmountParser.Range length = lasting ? amounts.range(from) : null;
         int unit = length == null ? 0 : tokens.is(length.next(), "-") ? length.next() + 1 : length.next();
         boolean time = tokens.in(unit, SigVocabulary.HOUR_WORDS)
                 || SigVocabulary.DAYS_IN.containsKey(tokens.at(unit).word());

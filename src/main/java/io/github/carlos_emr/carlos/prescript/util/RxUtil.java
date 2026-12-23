@@ -837,7 +837,7 @@ public class RxUtil {
         if (rx == null) {
             return;
         }
-        String written = StringUtils.defaultString(rx.getSpecial());
+        String written = rx.getSpecial() == null ? "" : rx.getSpecial();
         ProductContext ctx = productContextOf(rx);
         ParsedSig parsed = SigParser.parse(written, ctx);
 
@@ -1549,9 +1549,9 @@ public class RxUtil {
     @SuppressFBWarnings(value = "REDOS", justification = "every quantifier is possessive and the alternatives of the amount begin with different characters, so no position is rescanned and matching is linear")
     private static List<Pattern> legacyDispensingTokens() {
         return List.of(
-                Pattern.compile("Repeats:\\s*+(?:[0-9]++(?:\\.[0-9]*+)?|\\.[0-9]*+)?\\s*+"),
-                Pattern.compile("Qty:\\s*+(?:[0-9]++(?:\\.[0-9]*+)?|\\.[0-9]*+)?\\s*+\\w*+"),
-                Pattern.compile("Mitte:\\s*+(?:[0-9]++(?:\\.[0-9]*+)?|\\.[0-9]*+)?\\s*+\\w*+"));
+                Pattern.compile("Repeats:\\s*+(?:\\d++(?:\\.\\d*+)?|\\.\\d*+)?\\s*+"),
+                Pattern.compile("Qty:\\s*+(?:\\d++(?:\\.\\d*+)?|\\.\\d*+)?\\s*+\\w*+"),
+                Pattern.compile("Mitte:\\s*+(?:\\d++(?:\\.\\d*+)?|\\.\\d*+)?\\s*+\\w*+"));
     }
 
     private static String removeQuantityMitteRepeat(String s) {

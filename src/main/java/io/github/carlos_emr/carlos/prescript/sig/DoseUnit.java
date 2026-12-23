@@ -43,7 +43,7 @@ enum DoseUnit {
     APPLICATOR,
     /** One use of a cream, a ribbon of ointment or the like, whatever its size. */
     APPLICATION,
-    /** Any other thing that is handed out by number: test strip, ring, enema, bottle. */
+    /** Any other thing that is handed out by number: test strip, ring, enema, bottle, can. */
     PIECE,
     /** A press of the pump of a gel or a lotion. */
     PUMP,
@@ -84,7 +84,8 @@ enum DoseUnit {
         words(APPLICATOR, 1, "applicator applicators applicatorful");
         words(APPLICATION, 1, "application applications");
         words(PIECE, 1, "strip strips lancet lancets film films wafer wafers gummy gummies ring rings insert inserts"
-                + " pessary pessaries ovule ovules enema enemas tampon tampons bottle bottles tube tubes piece pieces");
+                + " pessary pessaries ovule ovules enema enemas fleet tampon tampons bottle bottles tube tubes cans"
+                + " piece pieces");
         words(PUMP, 1, "pump pumps");
         words(SCOOP, 1, "scoop scoops scoopful scoopfuls capful capfuls");
         words(MILLILITRE, 1, "ml mls cc milliliter milliliters millilitre millilitres");

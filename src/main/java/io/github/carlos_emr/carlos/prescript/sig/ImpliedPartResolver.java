@@ -153,19 +153,21 @@ final class ImpliedPartResolver {
 
     /**
      * Writes out an even reduction: {@code 50 mg daily, decrease by 5 mg every 3 days until off} has
-     * one more step for every reduction.
+     * one more step for every reduction. If there are several doses a day, nobody knows whether each of them is
+     * reduced or one of them: {@code 1 tab TID, decrease by 1 tab every week until off}.
      *
      * @param reduction SigPhrase.StepDown the reduction
      */
     void resolveStepDown(SigPhrase.StepDown reduction) {
         StepDraft first = steps.getLast();
         StepDraft.TimedDose start = first.onlyDose();
-        boolean usable = start != null && start.dose != null && start.schedule != null && start.schedule.isDailyRate()
+        boolean several = start != null && start.schedule != null && !start.schedule.isOnceADay();
+        boolean usable = start != null && start.dose != null && start.schedule != null && !several
                 && first.doseCount == 0 && start.dose.unit() == reduction.unit() && start.dose.isFixed()
                 && !reduction.by().isZero();
         int reductions = usable ? start.dose.max().dividedBy(reduction.by()).wholeValue() : 0;
         if (reductions < 1 || reductions > MOST_REDUCTIONS) {
-            doubts.accept(SigDoubt.DOSE_CHANGE);
+            doubts.accept(several ? SigDoubt.NUMBER_UNCLEAR : SigDoubt.DOSE_CHANGE);
             return;
         }
         Course each = Course.of(ExactAmount.of(reduction.everyDays()), 1);

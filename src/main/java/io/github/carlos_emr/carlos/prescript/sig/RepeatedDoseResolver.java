@@ -29,6 +29,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
 
@@ -47,12 +48,13 @@ final class RepeatedDoseResolver {
      * Resolves the doses of a step.
      *
      * @param step   StepDraft the step, changed in place
+     * @param before StepDraft the step before it, or {@code null}
      * @param doubts Consumer of SigDoubt receives what stands in the way of a quantity
      */
-    static void resolve(StepDraft step, Consumer<SigDoubt> doubts) {
+    static void resolve(StepDraft step, StepDraft before, Consumer<SigDoubt> doubts) {
         checkLengths(step, doubts);
         nameTimes(step);
-        shareUnits(step);
+        shareUnits(step, before);
         dropRestatedRate(step);
         dropRestatedTimes(step, doubts);
         joinOtherWordings(step);
@@ -76,12 +78,18 @@ final class RepeatedDoseResolver {
         }
     }
 
-    /** {@code 5 mL in the morning, 5 at noon and 10 at bedtime}: the bare numbers are millilitres too. */
-    private static void shareUnits(StepDraft step) {
-        Dose before = null;
+    /**
+     * {@code 5 mL in the morning, 5 at noon and 10 at bedtime}, {@code 15 mL BID x 7 days, then 10 daily x 7 days}: the
+     * bare numbers are millilitres too.
+     */
+    private static void shareUnits(StepDraft step, StepDraft previous) {
+        Dose before = previous == null ? null : previous.doses.stream().map(dose -> dose.dose)
+                .filter(Objects::nonNull).reduce((first, last) -> last).orElse(null);
         for (StepDraft.TimedDose dose : step.doses) {
-            boolean listed = dose.link == Link.AND || dose.link == Link.COMMA || dose.link == Link.NONE;
-            if (dose.dose != null && before != null && listed && dose.schedule != null && dose.schedule.isMoments()) {
+            boolean first = dose == step.doses.getFirst();
+            boolean listed = first || (dose.link == Link.AND || dose.link == Link.COMMA || dose.link == Link.NONE)
+                    && dose.schedule != null && (dose.schedule.isMoments() || dose.schedule.isOnce());
+            if (dose.dose != null && before != null && listed) {
                 dose.dose = dose.dose.inUnitOf(before);
             }
             before = dose.dose == null ? before : dose.dose;
@@ -123,9 +131,12 @@ final class RepeatedDoseResolver {
      * how many units, there are in a period.
      */
     private static void dropRestatedRate(StepDraft step) {
-        StepDraft.TimedDose whole = step.doses.isEmpty() ? null : step.doses.getFirst();
-        StepDraft.TimedDose again = step.doses.size() == 2 ? step.doses.getLast() : null;
-        boolean restated = again != null && again.link == Link.BRACKET && again.site == null
+        if (step.doses.size() != 2) {
+            return;
+        }
+        StepDraft.TimedDose whole = step.doses.getFirst();
+        StepDraft.TimedDose again = step.doses.getLast();
+        boolean restated = again.link == Link.BRACKET && again.site == null
                 && whole.dose != null && whole.schedule != null && whole.schedule.isRate()
                 && again.dose != null && again.dose.unit() == DoseUnit.UNSTATED && again.dose.isFixed()
                 && again.schedule != null && again.schedule.isRate() && again.schedule.times() == 1

@@ -48,10 +48,12 @@ final class ComplaintWords {
             + " insufficiency flare flares exacerbation exacerbations relapse recurrence symptoms attack attacks"
             + " reaction reactions cold colds flu influenza covid cough coughing sneezing congestion mucus phlegm"
             + " sputum wheeze wheezing asthma copd aecopd pna strep croup tb ltbi throat fever fevers chills sweats"
-            + " sweating nausea nauseated nauseous vomiting vomit diarrhea diarrhoea constipation gas bloating indigestion heartburn"
+            + " sweating nausea nauseated nauseous vomiting vomit diarrhea diarrhoea constipation gas bloating"
+            + " indigestion heartburn"
             + " reflux gerd ibs ibd crohn's crohns uc pud pylori diff cdiff hemorrhoid hemorrhoids fissure fissures"
             + " anxiety anxious panic depression depressed mood bipolar agitation ptsd ocd adhd add mdd gad insomnia"
-            + " sleep sleeplessness restless agitated nightmares craving cravings withdrawal dependence addiction diabetes diabetic dm"
+            + " sleep sleeplessness restless agitated nightmares craving cravings withdrawal dependence addiction"
+            + " diabetes diabetic dm"
             + " dm1 dm2 t1dm t2dm niddm iddm htn hypertension hypotension cholesterol lipids lipid cad chf hf hfref"
             + " hfpef afib fib fibrillation flutter angina mi ihd pad pvd dvt dvts pe vte cva svt pvcs palpitations"
             + " thyroid hypothyroid hyperthyroid graves goiter goitre gout ra oa pmr sle lupus fms sciatica uti utis"
@@ -80,7 +82,8 @@ final class ComplaintWords {
     private static final int SHORTEST_TERM = 6;
 
     /** Parts of the body, for a place that is where it hurts and not where the dose goes. */
-    private static final Set<String> BODY = words("eye eyes eyelid eyelids ear ears nostril nostrils nose sinus"
+    private static final Set<String> BODY = words("eye eyes eyelid eyelids lid lids margins ear ears nostril"
+            + " nostrils nose sinus"
             + " sinuses throat mouth gum gums tooth teeth tongue lip lips jaw cheek cheeks face head scalp neck chest"
             + " breast breasts nipple nipples back spine tailbone shoulder shoulders arm arms forearm forearms elbow"
             + " elbows wrist wrists hand hands finger fingers thumb thumbs nail nails toenail toenails side sides"

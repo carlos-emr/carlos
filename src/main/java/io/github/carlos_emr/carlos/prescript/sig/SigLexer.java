@@ -52,6 +52,8 @@ final class SigLexer {
     private static final Set<String> SHORT_WITH_DOT = Set.of("tab", "tabs", "cap", "caps", "supp",
             "max", "approx", "top");
 
+    private static final Map<String, String> EYELIDS =
+            Map.of("lid", "eyelid", "lids", "eyelids", "eyelid", "eyelid", "eyelids", "eyelids");
     /** Two words that name one thing; the first word leads to the second and the word both are read as. */
     private static final Map<String, Map<String, String>> PAIRS = Map.ofEntries(
             Map.entry("followed", Map.of("by", "then")),
@@ -73,7 +75,11 @@ final class SigLexer {
             Map.entry("pre", Map.of("filled", "prefilled")),
             Map.entry("auto", Map.of("injector", "autoinjector", "injectors", "autoinjectors")),
             Map.entry("every", Map.of("single", "every")),
+            Map.entry("take", Map.of("off", "remove")),
+            Map.entry("lower", EYELIDS), Map.entry("upper", EYELIDS),
+            Map.entry("calendar", Map.of("day", "day", "days", "days", "month", "month", "months", "months")),
             Map.entry("each", Map.of("single", "each")),
+            Map.entry("fleet", Map.of("enema", "enema", "enemas", "enemas")),
             Map.entry("c", Map.of("diff", "cdiff", "difficile", "cdiff")),
             Map.entry("hep", Map.of("a", "hepatitis", "b", "hepatitis", "c", "hepatitis")));
 
@@ -542,6 +548,12 @@ final class SigLexer {
         int salt = afterCheckedSalt(tokens, i);
         if (salt > i) {
             return tokens.joined(i, salt - 1, SigToken.Kind.MEASUREMENT, token.word(), null);
+        }
+        boolean tin = token.is("can") && tokens.isNumber(i - 1) && !tokens.in(i + 1, SigVocabulary.METHODS)
+                && !tokens.in(i + 1, SigVocabulary.CHANGES) && !tokens.in(i + 1, SigVocabulary.ADVICE)
+                && !tokens.is(i + 1, "be", "also", "have", "not", "start", "begin", "add", "go", "resume");
+        if (tin) {
+            return tokens.joined(i, i, SigToken.Kind.WORD, "cans", null);          // "1 can TID", not "day 1 can take"
         }
         if (token.is("hr")) {
             boolean hour = tokens.isNumber(i - 1) || tokens.in(i - 1, BEFORE_AN_HOUR);

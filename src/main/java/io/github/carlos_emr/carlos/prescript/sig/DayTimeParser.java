@@ -57,6 +57,9 @@ final class DayTimeParser {
     private static final int HOURS_A_DAY = 24;
     /** Larger numbers before {@code am} are never a count of tablets. */
     private static final int MOST_COUNTED = 4;
+
+    /** More times than a day has hours: such a list is not read any further. */
+    private static final int MOST_LISTED = 24;
     private static final Set<String> COMPLAINTS_OF_A_TIME = Set.of("sickness", "stiffness", "sweats", "terrors",
             "blindness", "sleepiness", "drowsiness", "shift");
 
@@ -185,8 +188,17 @@ final class DayTimeParser {
         Set<DayMoment> times = new LinkedHashSet<>();
         times.add(first.clock());
         int next = addListed(times, first.next(), first.certain(), between);
+        if (!first.certain() && (first.clock().minutes() == 0 || isPartOfALength(next))) {
+            return null;                                                           // "at 0, 2 and 6 months"
+        }
         next = times.size() == 1 ? dashedTimes(next, times) : next;
         return new PhraseMatch<>(Schedule.at(times), next);
+    }
+
+    /** The numbers before {@code months} in {@code at 2 months} and {@code at 2, 4 and 6 months} are no hours. */
+    private boolean isPartOfALength(int i) {
+        return SigVocabulary.DAYS_IN.containsKey(tokens.at(i).word()) || tokens.is(i, "and", "&")
+                && tokens.isNumber(i + 1) && SigVocabulary.DAYS_IN.containsKey(tokens.at(i + 2).word());
     }
 
     /**
@@ -202,7 +214,7 @@ final class DayTimeParser {
         DayMoment first = times.iterator().next();
         int last = first.usualMinute();
         int next = i;
-        while (tokens.is(next, "and", ",", "&", "+")) {
+        for (int k = 0; k < MOST_LISTED && tokens.is(next, "and", ",", "&", "+"); k++) {
             boolean comma = tokens.is(next, ",") && !tokens.is(next + 1, "and", "&");
             int at = tokens.is(next, ",") && !comma ? next + 2 : next + 1;
             TimeOfDay span = between ? span(at, true) : null;                      // "and 8 and 9 pm"

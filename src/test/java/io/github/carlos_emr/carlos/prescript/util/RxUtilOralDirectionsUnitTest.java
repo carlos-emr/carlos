@@ -179,16 +179,20 @@ class RxUtilOralDirectionsUnitTest extends CarlosUnitTestBase {
         assertThat(rx.getQuantity()).isEqualTo(quantity);
     }
 
-    // A dose change in a later sentence keeps the first sentence's dose, as before.
-    @Test
-    void shouldSaveTheFirstDose_whenALaterSentenceChangesTheDose() {
-        Prescription rx = prescriptionOfProduct(
-                "1 tab BID x 7 days. Increase to 2 tabs BID after 1 week", "TABLET", "");
+    // A dose change in a later sentence keeps the first sentence's dose, as before. The frequency stays as well, unless
+    // the change names another one.
+    @ParameterizedTest(name = "{0} keeps the frequency {1}")
+    @CsvSource(delimiter = '|', value = {
+            "1 tab BID x 7 days. Increase to 2 tabs BID after 1 week | BID",
+            "1 tab BID x 7 days. Increase to 1 tab TID after 1 week  | ''"
+    })
+    void shouldSaveTheFirstDose_whenALaterSentenceChangesTheDose(String sig, String frequency) {
+        Prescription rx = prescriptionOfProduct(sig, "TABLET", "");
         RxUtil.instrucParser(rx);
         assertThat(rx.getTakeMin()).isEqualTo(1.0f);
         assertThat(rx.getTakeMax()).isEqualTo(1.0f);
         assertThat(rx.getMethod()).isEmpty();
-        assertThat(rx.getFrequencyCode()).isEmpty();
+        assertThat(rx.getFrequencyCode()).isEqualTo(frequency);
         assertThat(rx.getDuration()).isEqualTo("7");
         assertThat(rx.getDurationUnit()).isEqualTo("D");
         assertThat(rx.getQuantity()).isEqualTo("0");

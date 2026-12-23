@@ -123,7 +123,8 @@ class SigParserUnitTest {
     @CsvSource(delimiter = '|', value = {
         "Take 1 tab BID xyzzy x 7 days                 | 1 | 1 | BID | 7D",
         "Take 1 tab BID and as needed x 7 days         | 1 | 1 | BID | 7D",
-        "Take 1 tab BID, increase as tolerated x 7 days | 1 | 1 | ''  | 7D",
+        "Take 1 tab BID, increase as tolerated x 7 days | 1 | 1 | BID | 7D",
+        "Take 1 tab BID, increase to TID if needed x 7 days | 1 | 1 | '' | 7D",
         "Take 1 tab daily x 7 days then 1 tab BID      | 1 | 1 | ''  | 7D",
         "Take 1 tab qam and 2 tabs qhs x 7 days        | 0 | 0 | ''  | 7D",
         "Take 2 tabs daily x 3 days then 1 tab daily x 4 days | 2 | 2 | OD | 7D",
@@ -438,6 +439,133 @@ class SigParserUnitTest {
         "4 gouttes AU BID x 7 jours                             | EAR DROPS | 112",
         "4 gouttes au coucher x 7 jours                         | EAR DROPS | 28"})
     void shouldReadThePlace_inAFrenchDirection(String directions, String form, int quantity) {
+        assertThat(SigParser.parse(directions, ProductContext.ofForm(form)).suggestedQuantity()).isEqualTo(quantity);
+    }
+
+    /** The first step may be announced, and the change to the next one has many names. */
+    @ParameterizedTest(name = "{0} -> {1}")
+    @CsvSource(delimiter = '|', value = {
+        "Start with 2 tabs daily x 7 days, then 1 tab daily x 7 days                      | 21",
+        "Begin with 2 tabs TID x 3 days, 1 tab TID x 3 days, then stop                    | 27",
+        "Take 2 tabs daily x 7 days then drop to 1 tab daily x 7 days                     | 21",
+        "Take 2 tabs daily x 7 days then go down to 1 tab once daily x 7 days             | 21",
+        "Take 3 tabs daily x 5 days, then decrease by 1 tab every 5 days until finished   | 30",
+        "Take 1 tab TID x 7 days, then decrease by 1 tab every 7 days until finished      | 0",
+        "Take 2 tabs daily x 30 days, start with 1 tab daily x 7 days                     | 0",
+        "Take 1 tab daily x 7 days, 2 tabs on day 1                                       | 0",
+        "Take 2 tabs then 1 tab daily x 4 days                                            | 0"})
+    void shouldAddUpTheSteps_whenEachIsWrittenInFull(String directions, int quantity) {
+        assertThat(tablets(directions).suggestedQuantity()).isEqualTo(quantity);
+    }
+
+    /** What is written is the most that is used, as long as nothing larger is allowed. */
+    @ParameterizedTest(name = "{0} -> {1}")
+    @CsvSource(delimiter = '|', value = {
+        "Take 1-2 tabs daily x 30 days, start with 1 tab                                  | 60",
+        "Take 1-2 tabs daily x 30 days, start with 1 tab, increase to 2 if needed         | 60",
+        "Take 1-2 tabs daily x 30 days, start with 1 tab, may increase to 3 tabs          | 0",
+        "Take 2 tabs BID (may decrease to 1 tab BID) x 30 days                            | 120",
+        "Take 2 tabs BID x 30 days, may decrease to 1 tab BID                             | 120",
+        "Take 2 tabs BID (may increase to 3 tabs BID) x 30 days                           | 0",
+        "Take 1 tab now, repeat in 12 hours                                               | 2",
+        "Take 1 tab now, repeat q4h prn                                                   | 0"})
+    void shouldCountTheMostThatIsUsed_whenTheDirectionsNameIt(String directions, int quantity) {
+        assertThat(tablets(directions).suggestedQuantity()).isEqualTo(quantity);
+    }
+
+    /** {@code 10 daily} after {@code 15 mL BID} is 10 mL. After milligrams a small number may count tablets. */
+    @ParameterizedTest(name = "{0}, {1} {2} -> {3}")
+    @CsvSource(delimiter = '|', value = {
+        "Take 15 mL BID x 7 days, then 10 daily x 7 days          | SYRUP  | ''    | 280",
+        "Take 1 sachet BID x 3 days, then 1 daily x 7 days        | POWDER | ''    | 13",
+        "Take 40 mg daily x 5 days, then 20 daily x 5 days        | TABLET | 20mg  | 15",
+        "Take 40 mg daily x 5 days, then 20 daily x 5 days        | TABLET | 10mg  | 30",
+        "Take 40 mg daily x 5 days, then 20 daily x 5 days        | TABLET | ''    | 0",
+        "Take 4 mg daily x 7 days, then 2 daily x 7 days          | TABLET | 4mg   | 0",
+        "Take 2 mg daily x 7 days, then 1 daily x 7 days          | TABLET | 1mg   | 21",
+        "Take 2 tabs daily x 7 days, then 5 daily x 7 days        | TABLET | 5mg   | 0"})
+    void shouldTakeTheUnitOfTheStepBefore_unlessItMayBeAnother(String directions, String form, String strength,
+            int quantity) {
+        ProductContext product = new ProductContext(form, strength, "", "", false, "");
+
+        assertThat(SigParser.parse(directions, product).suggestedQuantity()).isEqualTo(quantity);
+    }
+
+    /** The schedule and the length are right, whatever is missing for the quantity. */
+    @ParameterizedTest(name = "{0}, {1} -> {2} {3}")
+    @CsvSource(delimiter = '|', value = {
+        "Take 1 tab daily x 30 days, may increase to 2 tabs daily | TABLET | OD  | 30D | 0",
+        "Take 1 tab daily x 7 days, including weekends            | TABLET | OD  | 7D  | 7",
+        "Apply BID x 2 weeks then daily x 2 weeks                 | CREAM  | BID | 28D | 0",
+        "Apply BID x 2 weeks then daily x 2 weeks. Mitte 60 g     | CREAM  | BID | 28D | 60",
+        "Apply BID x 2 weeks then daily x 2 weeks, 60 g           | CREAM  | BID | 28D | 60",
+        "Dab on cold sore TID x 4 days                            | CREAM  | TID | 4D  | 0"})
+    void shouldKeepFrequencyAndLength_withoutACountableDose(String directions, String form, String frequency,
+            String length, int quantity) {
+        ParsedSig answer = SigParser.parse(directions, ProductContext.ofForm(form));
+
+        assertThat(answer.frequencyCode()).isEqualTo(frequency);
+        assertThat(answer.duration() + answer.durationUnit()).isEqualTo(length);
+        assertThat(answer.suggestedQuantity()).isEqualTo(quantity);
+    }
+
+    /** One more tablet that is only taken when it is needed: nobody knows how many times. */
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+        "Take 1 tab now, take another tab if needed",
+        "Take 1 tab now, a second tab in 2 hours if needed",
+        "Take 1 tab now. If no relief in 2 hours, take another",
+        "Take 1 tab now, repeat q4h prn",
+        "Take 1 tab daily x 7 days, take a second tab if needed",
+        "Take 1 tab daily x 7 days. A second tab can be taken if needed",
+        "Take 1 tab BID x 7 days. If pain persists, use another dose",
+        "Take 1 tab TID x 7 days. May take a 4th tab at bedtime",
+        "Take 1 tab at bedtime x 14 days, may repeat once if not asleep"})
+    void shouldNotCount_whenOneMoreDoseMayBeTaken(String directions) {
+        ParsedSig answer = tablets(directions);
+
+        assertThat(answer.suggestedQuantity()).isZero();
+        assertThat(answer.noQuantityReason()).isEqualTo(NoQuantityReason.MAY_CHANGE);
+        assertThat(answer.minDose()).as("the dose is saved").isEqualTo(ExactAmount.ONE);
+    }
+
+    /** {@code BID, second dose at 2 pm} is about one of the two; {@code another in 12 hours} is one more. */
+    @ParameterizedTest(name = "{0} -> {1}")
+    @CsvSource(delimiter = '|', value = {
+        "Take 1 tab BID x 7 days, second dose at 2 pm               | 14",
+        "Take 1 tab TID x 7 days, 3rd dose at bedtime               | 21",
+        "Take 1-2 tabs at bedtime x 7 days, second tab if needed    | 14",
+        "Take 1 tab daily x 7 days. Do not take a second dose       | 7",
+        "Take 1 tab daily x 7 days with another antibiotic          | 7",
+        "Take 1 tab now and take a second tab in 2 hours            | 2",
+        "Take 2 tabs now, another 2 tabs in 12 hours                | 4",
+        "Take 1 tab in the morning and another at bedtime x 7 days  | 14",
+        "Take 1 tab BID x 7 days, repeat x 1                        | 14",
+        "Take 1 tab now, another in 2 hours if needed. Disp 6       | 6"})
+    void shouldTellOneMoreDose_fromOneThatIsCounted(String directions, int quantity) {
+        assertThat(tablets(directions).suggestedQuantity()).isEqualTo(quantity);
+    }
+
+    /** An amount at the end that no single day needs is what the pharmacy gives. */
+    @ParameterizedTest(name = "{0} -> {1}")
+    @CsvSource(delimiter = '|', value = {
+        "Take 1 tab at bedtime prn, 10 tabs only                  | 10",
+        "Take 1 tab at bedtime prn, 5 tabs only                   | 5",
+        "Take 1 tab at bedtime prn, only 5 tabs                   | 5",
+        "Take 1 tab q6h prn pain, 12 tabs                         | 12",
+        "Take 1 tab BID prn, 2 tabs                               | 0"})
+    void shouldTakeTheAmountAtTheEnd_forTheAmountToDispense(String directions, int quantity) {
+        assertThat(tablets(directions).suggestedQuantity()).isEqualTo(quantity);
+    }
+
+    @ParameterizedTest(name = "{0}, {1} -> {2}")
+    @CsvSource(delimiter = '|', value = {
+        "1 drop BID 7 days left eye                               | OPHTHALMIC SOLUTION | 14",
+        "1 drop in 1 eye BID x 7 days                             | OPHTHALMIC SOLUTION | 14",
+        "1 cm ribbon to lower lid OU QID x 5 days                 | OPHTHALMIC OINTMENT | 40",
+        "Take 1 tab every 3rd night x 30 days                     | TABLET              | 10",
+        "Drink 1 can TID x 30 days                                | LIQUID              | 90"})
+    void shouldReadOtherWordings_ofPlaceIntervalAndUnit(String directions, String form, int quantity) {
         assertThat(SigParser.parse(directions, ProductContext.ofForm(form)).suggestedQuantity()).isEqualTo(quantity);
     }
 
