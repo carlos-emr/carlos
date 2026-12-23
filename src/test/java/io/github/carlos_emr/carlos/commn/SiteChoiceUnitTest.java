@@ -122,14 +122,14 @@ class SiteChoiceUnitTest {
     }
 
     @Test
-    void shouldSkipTheSitePrivilegeLookup_forAnAbsentLogin() {
+    void shouldAskForNoRight_forAnAbsentLogin() {
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         try (var settings = mockStatic(IsPropertiesOn.class)) {
             settings.when(IsPropertiesOn::isMultisitesEnable).thenReturn(true);
             assertThat(SiteChoice.isSiteAccessRestricted(security, null)).isFalse();
-            verifyNoInteractions(security);
             assertThat(SiteChoice.hasAccessPrivacy(security, null)).isFalse();
-            verify(security, never()).hasPrivilegeOrThrow(null, "_site_access_privacy", "r", null);
+            // The manager has no identity to read a right for, and throws.
+            verifyNoInteractions(security);
         }
     }
 

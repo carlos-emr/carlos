@@ -139,7 +139,7 @@ public class ScheduleAppointmentComposer {
 
         ApptStatusData statusData = new ApptStatusData();
         statusData.setApptStatus(status);
-        String nextStatus = statusData.getNextStatus();
+        String nextStatus = context.rights().edit() ? statusData.getNextStatus() : null;
         String statusTitle = statusData.getTitleString(locale(context));
         if (statusTitle == null || statusTitle.isEmpty()) {
             statusTitle = statusData.getTitle();
@@ -501,7 +501,8 @@ public class ScheduleAppointmentComposer {
     /**
      * What a cell may show.
      *
-     * @param edit         {@code _appointment w}: moves and status changes
+     * @param edit         {@code _appointment w}, in general and for the cell's patient: moves and
+     *                     status changes
      * @param billing      {@code _billing r}: the billing link
      * @param doctorLink   {@code _appointment.doctorLink r}: Rx, version and roster markers, MRP colour
      * @param masterLink   {@code _masterLink r}: the master record link
@@ -531,5 +532,15 @@ public class ScheduleAppointmentComposer {
                               ScheduleWorkspaceSettings settings, ScheduleSiteScope sites, LocalDate today,
                               ScheduleMessages messages, CellRights rights, Map<Integer, String> reasonLabels,
                               ScheduleDayData data, int nameLength) {
+
+        /**
+         * @return the same range for a patient whose appointments the caller may read and not change:
+         *         without the controls that the move and status actions would refuse
+         */
+        public CellContext withoutEdit() {
+            return new CellContext(contextPath, loggedInInfo, request, settings, sites, today, messages,
+                    new CellRights(false, rights.billing(), rights.doctorLink(), rights.masterLink(),
+                            rights.programWrite()), reasonLabels, data, nameLength);
+        }
     }
 }

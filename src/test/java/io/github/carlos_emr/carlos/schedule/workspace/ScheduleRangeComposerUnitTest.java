@@ -105,6 +105,7 @@ class ScheduleRangeComposerUnitTest {
     private final List<Appointment> appointments = new ArrayList<>();
     private final Map<Column, ScheduleDate> scheduled = new HashMap<>();
     private final Set<Integer> denied = new HashSet<>();
+    private final Set<Integer> readOnly = new HashSet<>();
     private List<String> dataWarnings = List.of();
 
     @BeforeEach
@@ -152,6 +153,8 @@ class ScheduleRangeComposerUnitTest {
         when(security.hasPrivilegeReadOnly(any(), eq("_demographic"), eq("r"), anyString()))
                 .thenAnswer(call -> !denied.contains(Integer.valueOf(call.<String>getArgument(3))));
         when(security.hasPrivilegeReadOnly(any(), eq("_appointment"), eq("r"), anyString())).thenReturn(true);
+        when(security.hasPrivilegeReadOnly(any(), eq("_appointment"), eq("w"), anyString()))
+                .thenAnswer(call -> !readOnly.contains(Integer.valueOf(call.<String>getArgument(3))));
         when(security.isAllowedAccessToPatientRecord(any(), any())).thenReturn(true);
         when(dayDataLoader.load(any(), any(), any(), anyBoolean())).thenAnswer(call -> {
             Map<Integer, Demographic> demographics = new HashMap<>();
@@ -622,6 +625,30 @@ class ScheduleRangeComposerUnitTest {
     }
 
     @Test
+    @DisplayName("a patient whose own rule allows reading alone is shown in full, without a drag or a status to store")
+    void shouldNotAllowEdit_forPatientTheCallerMayOnlyRead() {
+        grant(security, "_appointment", "w");
+        readOnly.add(HIDDEN);
+        book(1, OTHER, READABLE, "t");
+        book(2, OTHER, HIDDEN, "t");
+        book(3, OTHER, 0, "t");
+
+        ScheduleRangeDto range = composer.compose(day(true), VIEW);
+
+        assertThat(range.canEdit()).as("free time can still be booked").isTrue();
+        AppointmentEventDto shown = event(range, "2");
+        assertThat(shown.restricted()).isFalse();
+        assertThat(shown.name()).isNotBlank();
+        assertThat(shown.status()).isEqualTo("t");
+        assertThat(shown.editable()).isFalse();
+        assertThat(shown.nextStatus()).isEmpty();
+        assertThat(List.of(event(range, "1"), event(range, "3"))).allSatisfy(event -> {
+            assertThat(event.editable()).isTrue();
+            assertThat(event.nextStatus()).isNotEmpty();
+        });
+    }
+
+    @Test
     @DisplayName("without the appointment write right nothing can be dragged")
     void shouldNotAllowEdit_withoutWriteRight() {
         book(1, OTHER, READABLE, "t");
@@ -630,6 +657,7 @@ class ScheduleRangeComposerUnitTest {
 
         assertThat(range.canEdit()).isFalse();
         assertThat(event(range, "1").editable()).isFalse();
+        assertThat(event(range, "1").nextStatus()).isEmpty();
     }
 
     @Test

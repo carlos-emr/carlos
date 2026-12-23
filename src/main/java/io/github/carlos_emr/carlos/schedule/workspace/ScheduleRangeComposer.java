@@ -196,6 +196,7 @@ public class ScheduleRangeComposer {
         CellContext context = new CellContext(view.contextPath(), loggedInInfo, request, settings, sites, today,
                 ScheduleMessages.of(request.locale()), rights, referenceLoader.reasonLabels(), data,
                 ScheduleAppointmentComposer.nameLength(settings));
+        CellContext readOnly = context.withoutEdit();
         List<AppointmentEventDto> events = new ArrayList<>();
         for (Appointment appointment : drawn) {
             boolean restricted = appointment.getDemographicNo() > 0 && !readable.contains(appointment.getDemographicNo());
@@ -204,7 +205,8 @@ public class ScheduleRangeComposer {
                 // nothing true left for it to say.
                 continue;
             }
-            events.add(appointmentComposer.compose(appointment, restricted, context));
+            events.add(appointmentComposer.compose(appointment, restricted,
+                    changeable(access, appointment) ? context : readOnly));
         }
 
         Map<Column, String> timecodes = templateComposer.timecodes(scheduled, providerNos, dates);
@@ -370,6 +372,17 @@ public class ScheduleRangeComposer {
             }
         }
         return readable;
+    }
+
+    /**
+     * Whether the patient's own appointment rule leaves the caller the write right that the move and
+     * status actions ask for. It can take away what the caller has in general; an unassigned booking
+     * has no patient and no rule of its own.
+     */
+    private static boolean changeable(SecurityInfoManager.PrivilegeSnapshot access, Appointment appointment) {
+        int patient = appointment.getDemographicNo();
+        return patient <= 0 || access.hasPrivilegeOrThrow("_appointment", SecurityInfoManager.WRITE,
+                String.valueOf(patient));
     }
 
     /** The header buttons that open another page: the day sheet report, appointment search, flip view. */

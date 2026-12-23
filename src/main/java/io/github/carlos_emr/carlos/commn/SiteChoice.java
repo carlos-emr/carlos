@@ -49,11 +49,15 @@ public final class SiteChoice {
      * restrictions: a policy read that failed is thrown, because "no" would show the login every site.
      *
      * @param securityInfoManager the privilege lookup
-     * @param loggedInInfo the login
+     * @param loggedInInfo the login; an absent one is not restricted
      * @return true when the login is site-restricted or holds {@code _team_access_privacy} read
      */
     public static boolean hasAccessPrivacy(SecurityInfoManager securityInfoManager, LoggedInInfo loggedInInfo) {
-        boolean ownSites = loggedInInfo != null && IsPropertiesOn.isMultisitesEnable()
+        if (loggedInInfo == null) {
+            // Nobody to restrict, and no identity to read a right for: the lookup would throw.
+            return false;
+        }
+        boolean ownSites = IsPropertiesOn.isMultisitesEnable()
                 && securityInfoManager.hasPrivilegeOrThrow(loggedInInfo, "_site_access_privacy", SecurityInfoManager.READ, null);
         return ownSites
                 || securityInfoManager.hasPrivilegeOrThrow(loggedInInfo, "_team_access_privacy", SecurityInfoManager.READ, null);
