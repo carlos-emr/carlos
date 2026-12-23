@@ -251,7 +251,7 @@ class BundledDatabaseApSqlUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    @ParameterizedTest(name = "{0} finds the next visit, which has no status, and no cancelled or later one")
+    @ParameterizedTest(name = "{0} finds the next visit, which has no status, and no cancelled, missed, deleted or later one")
     @ValueSource(strings = {"next_appt_date", "next_appt_time", "nextf_appt_date", "next_appt_provider_id",
             "next_appt_provider_name"})
     void shouldFindNextAppointment_whenItHasNoStatus(String name) throws Exception {
@@ -269,7 +269,8 @@ class BundledDatabaseApSqlUnitTest extends CarlosUnitTestBase {
             // The patient number the unset form asks with, so that the shipped query runs as it is.
             Object patient = query.getParams().getFirst();
             // The later visit of the day comes first: the lookup is for the earlier one.
-            for (String row : List.of("1, '09:00:00', 'C', '101'", "2, '15:00:00', 't', '103'",
+            for (String row : List.of("1, '09:00:00', 'C', '101'", "1, '09:15:00', 'CS', '101'",
+                    "1, '09:30:00', 'NV', '101'", "1, '09:45:00', 'D', '101'", "2, '15:00:00', 't', '103'",
                     "2, '10:00:00', NULL, '102'", "3, '11:00:00', 't', '103'")) {
                 String[] visit = row.split(", ");
                 try (var insert = connection.prepareStatement("INSERT INTO appointment VALUES (?, DATEADD('DAY', "
