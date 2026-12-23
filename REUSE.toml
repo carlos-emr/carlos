@@ -1,0 +1,42 @@
+version = 1
+
+# Repository settings and AI instructions written for CARLOS in 2026. This file records them so
+# that .github/, which only the repository owner edits, does not have to change. The two other
+# entries are JSON and a generated lock file. src/, docs/, scripts/ and database/mysql/ have
+# their own REUSE.toml. Files that are not listed here have not been reviewed.
+[[annotations]]
+path = [
+  ".claude/hooks/test-sql-safety-fixtures.json",
+  "codeql/customizations/codeql-pack.lock.yml",
+  ".github/actionlint.yaml",
+  ".github/agents/carlos-database.agent.md",
+  ".github/agents/carlos-frontend.agent.md",
+  ".github/agents/carlos-security.agent.md",
+  ".github/agents/carlos-testing.agent.md",
+  ".github/codeql/extensions/carlos-java-models/models/owasp-encoder-sanitizers.yml",
+  ".github/codeql/extensions/carlos-java-models/models/path-validation-sanitizers.yml",
+  ".github/codeql/extensions/carlos-java-models/qlpack.yml",
+  ".github/dependabot.yml",
+  ".github/instructions/action-security.instructions.md",
+  ".github/instructions/database-rules.instructions.md",
+  ".github/instructions/jsp-security.instructions.md",
+  ".github/instructions/test-rules.instructions.md",
+  ".github/release.yml",
+  ".github/workflows/db-schema-verify.yml",
+  ".github/workflows/jrxml-converter-tests.yml",
+  ".github/workflows/opencode-notice.yml",
+  ".github/workflows/opencode-report.yml",
+  ".github/workflows/opencode-validation.yml",
+  ".github/workflows/publish-release.yml",
+]
+SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+# This page has a heading that the REUSE tool would take for a copyright holder.
+[[annotations]]
+path = [
+  ".github/agents/carlos-backend.agent.md",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "AGPL-3.0-or-later"

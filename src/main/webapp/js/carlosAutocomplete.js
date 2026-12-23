@@ -1,3 +1,7 @@
+/*
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
 /**
  * Reusable jQuery UI Autocomplete wrappers for provider and demographic search,
  * consolidating inline setup code previously duplicated across JSPs.

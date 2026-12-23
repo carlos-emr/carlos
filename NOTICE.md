@@ -67,6 +67,14 @@ cannot hold a notice of their own.
 such as the logo and the prescription symbol, as GPL-3.0-or-later. Images it does
 not list are older or come from other projects, and keep their original terms.
 
+## Files That Cannot Hold a Notice
+
+[`src/REUSE.toml`](src/REUSE.toml) also records the application files
+(GPL-3.0-or-later) and test data (AGPL-3.0-or-later) made for CARLOS in 2026 that
+cannot hold a notice of their own. The top-level [`REUSE.toml`](REUSE.toml) does
+the same for repository settings and AI instructions, under AGPL-3.0-or-later.
+A file that is not listed keeps its original terms.
+
 ## Documentation
 
 Pages, screenshots and result tables added to `docs/` since February 2026 are

@@ -1,4 +1,7 @@
 # syntax=docker/dockerfile:1
+# SPDX-License-Identifier: CC-BY-4.0
+# Copyright (C) 2026 CARLOS Contributors
+#
 # Build from the repository root, passing the session CA as a BuildKit secret.
 # Record the resulting immutable image ID in the private lifecycle configuration.
 # Before running cells, run npm ci in the source checkout mounted at /source.
