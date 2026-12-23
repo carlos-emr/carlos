@@ -2938,7 +2938,8 @@ describe('saving', () => {
             await page.keyboard.press('Enter');
             await asked('7');
             await saved(page);
-            assert.deepEqual(backend.bodies('nativeSave').map(({set}) => set), [{line1: 'FAKE', line2: 'FAKE stamped', gust: '7'}]);
+            // The result that the clinician may type over is sent as the page shows it, also an empty one.
+            assert.deepEqual(backend.bodies('nativeSave').map(({set}) => set), [{line1: 'FAKE', line2: 'FAKE stamped', gust: '7', force: null}]);
             assert.deepEqual(await caret(page), [true, 4, 4]);
             await field(page, 'line2').focus();
             await page.waitForTimeout(300);
