@@ -251,16 +251,6 @@ async function workflow(s) {
   registerAppointmentCleanup(s, fixture);
   const owner = h.sqlString(fixture.providerNo);
   sql.execute(`INSERT INTO property (name,value,provider_no) VALUES ('schedule_open_workspace','true',${owner})`);
-  // The schedule opens on the server's today, which can differ from the runner's clock around midnight.
-  const today = sql.value("SELECT DATE_FORMAT(CURDATE(),'%Y-%m-%d')");
-  const seeded = {};
-  for (const [label, start, end] of [['first', '09:00:00', '09:14:00'], ['second', '09:30:00', '09:44:00']]) {
-    seeded[label] = h.insertId(sql, `INSERT INTO appointment (provider_no,appointment_date,start_time,end_time,name,
-        demographic_no,reason,notes,status,createdatetime,updatedatetime,creator,lastupdateuser)
-      VALUES (${owner},${h.sqlString(today)},${h.sqlString(start)},${h.sqlString(end)},${h.sqlString(`${marker},Workflow`)},
-        ${patient},${h.sqlString(`${marker} ${label}`)},'','t',NOW(),NOW(),${h.sqlString(s.provider)},${h.sqlString(s.provider)})`,
-    `${label} appointment`);
-  }
   const row = id => sql.rows(`SELECT DATE_FORMAT(appointment_date,'%Y-%m-%d'),TIME_FORMAT(start_time,'%H:%i'),
       TIME_FORMAT(end_time,'%H:%i'),status FROM appointment WHERE appointment_no=${h.sqlString(id)}`)[0];
   // The colour the legacy day sheet paints a status in, as the browser reports a computed colour.
@@ -274,6 +264,18 @@ async function workflow(s) {
   context.on('page', page => h.wireStrictPage(page, 'workspace', recorder));
   await context.addInitScript(collectViolations);
   const page = await h.login(context, { ...config, testUser: fixture.username }, recorder, { label: 'workspace-login' });
+  // The schedule opens on the application's today. Around midnight that can differ from the runner's and
+  // from the database's CURDATE(), whose time zones need not be the application's.
+  const { today } = await page.evaluate(() => JSON.parse(document.body.getAttribute('data-sw-config') || '{}'));
+  h.assert(/^\d{4}-\d{2}-\d{2}$/.test(today), `The workspace says today is "${today}"`);
+  const seeded = {};
+  for (const [label, start, end] of [['first', '09:00:00', '09:14:00'], ['second', '09:30:00', '09:44:00']]) {
+    seeded[label] = h.insertId(sql, `INSERT INTO appointment (provider_no,appointment_date,start_time,end_time,name,
+        demographic_no,reason,notes,status,createdatetime,updatedatetime,creator,lastupdateuser)
+      VALUES (${owner},${h.sqlString(today)},${h.sqlString(start)},${h.sqlString(end)},${h.sqlString(`${marker},Workflow`)},
+        ${patient},${h.sqlString(`${marker} ${label}`)},'','t',NOW(),NOW(),${h.sqlString(s.provider)},${h.sqlString(s.provider)})`,
+    `${label} appointment`);
+  }
   await page.setViewportSize(VIEWPORT);
   const cell = id => page.locator(`[data-sw-appointment="${id}"]`);
   const event = id => page.locator('.sw-event').filter({ has: cell(id) });
@@ -793,7 +795,7 @@ async function workflow(s) {
       'The throwaway provider already has this template');
       s.cleanup(() => sql.execute(`DELETE FROM scheduledate WHERE provider_no=${owner} AND hour=${template};
           DELETE FROM scheduletemplate WHERE provider_no=${owner} AND name=${template}`));
-      const [year, month, day] = sql.value("SELECT DATE_FORMAT(CURDATE() + INTERVAL 10 DAY,'%Y-%m-%d')").split('-');
+      const [year, month, day] = sql.value(`SELECT DATE_FORMAT(${h.sqlString(today)} + INTERVAL 10 DAY,'%Y-%m-%d')`).split('-');
       sql.execute(`INSERT INTO scheduletemplate (provider_no,name,summary,timecode)
           VALUES (${owner},${template},'FAKE week',${h.sqlString(timecode)});
         INSERT INTO scheduledate (sdate,provider_no,available,priority,hour,creator,status)
