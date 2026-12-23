@@ -77,6 +77,11 @@ same file. This replaces the GPL-2.0-or-later statement in that folder's
 `oneid-6440/README.md`, which cannot be edited because the clean-room check
 protects it.
 
+The Schedule Workspace's documentation is also under AGPL-3.0-or-later. The
+pages in `docs/schedule-workspace/` say so themselves, and `docs/REUSE.toml`
+records it for the screenshots in `docs/images/schedule-workspace/` and for the
+plan in `docs/superpowers/plans/`.
+
 Code samples keep the licence of the code they come from. Older documents keep
 their original terms, and material from other organizations, such as the Ministry
 of Health manuals in `docs/billing/`, stays under its owner's terms.
