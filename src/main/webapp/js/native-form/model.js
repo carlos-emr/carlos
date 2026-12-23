@@ -421,9 +421,10 @@ export class FormModel {
     }
 
     /** Value of an expression of the package at one place of the form; see {@link Context}. */
-    value(json, scope) {
-        return evaluate(expression(json).code, new (scope?.isUntouched ? UntouchedContext : Context)(this, scope));
-    }
+    value(json, scope) { return this.valueOfCode(expression(json).code, scope); }
+
+    /** The same for a compiled expression or a part of one. */
+    valueOfCode(code, scope) { return evaluate(code, new (scope?.isUntouched ? UntouchedContext : Context)(this, scope)); }
 
     /** An absent condition is true, a condition whose value is missing is false. */
     isTrue(json, scope) {

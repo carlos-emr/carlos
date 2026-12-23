@@ -97,45 +97,70 @@ function answersOf(model, {kind, name, field}, {row, variables}) {
     return (own ? [own] : model.cells(name)).map(({answer}) => answer.text).filter(isAnswer);
 }
 
-const readsAnswer = (model, need, place) => need.some ? need.some.flat().some(each => readsAnswer(model, each, place)) : answersOf(model, need, place) !== null;
+const readsAnswer = (model, need, place) => need.some ? need.some.some(({needs: each}) => each.some(one => readsAnswer(model, one, place))) : answersOf(model, need, place) !== null;
 /** Text of a field of an operation or of its row, empty without one. */
 const fieldText = (model, {kind, name, field}, {variables}) => show((kind === 'result' ? model.results.get(name)?.rows[0] : variables?.[name])?.[field]).trim();
 /** Facts of the patient and what else every form has say nothing about whether this value is recorded. */
-const counts = need => need.some ? need.some.flat().some(counts) : need.kind === 'derived' || need.field !== null;
+const counts = need => need.some ? need.some.some(({needs: each}) => each.some(counts)) : need.kind === 'derived' || need.field !== null;
+
+/** What stands behind a value, by its number. An operator that needs something missing gives none; nobody recorded a literal or a fact, but its value is given. */
+const [MISSING, GIVEN, RECORDED] = [0, 1, 2];
 
 /**
  * Whether what a value needs is recorded, though it may give no value, such as a word in a question for a weight. The answers of
  * this form decide when there are any; otherwise what comes from the chart or from another form does. A derived value counts when
  * it could be calculated, or when what it needs is recorded.
  */
-function isKnown(model, needed, place) {
+function behind(model, needed, place) {
     const answers = needed.filter(need => readsAnswer(model, need, place));
-    const counted = answers.length ? answers : needed.filter(counts);
-    return counted.length > 0 && counted.every(need => {
-        if (need.some) return need.some.some(alternative => isKnown(model, alternative, place));
-        if (need.kind !== 'derived') return (answersOf(model, need, place) ?? [fieldText(model, need, place)]).some(text => text !== '');
-        return (model.derived.get(need.name) ?? null) !== null || isKnown(model, needs(expression(model.derivedNodes.get(need.name).value).code), {});
+    const states = (answers.length ? answers : needed.filter(counts)).map(need => {
+        if (need.some) return Math.max(MISSING, ...candidates(model, need, place).map(each => behindOne(model, each, place)));
+        if (need.kind !== 'derived') return (answersOf(model, need, place) ?? [fieldText(model, need, place)]).some(text => text !== '') ? RECORDED : MISSING;
+        return (model.derived.get(need.name) ?? null) !== null ? RECORDED : behind(model, needs(expression(model.derivedNodes.get(need.name).value).code), {});
     });
+    return states.includes(MISSING) ? MISSING : Math.max(GIVEN, ...states);
 }
+
+/** The same for one alternative, whose value can be there although nothing is recorded. */
+function behindOne(model, alternative, place) {
+    const state = behind(model, alternative.needs, place);
+    if (state === RECORDED || !alternative.run) return state;
+    return hasValue(model, alternative, place) ? GIVEN : MISSING;
+}
+
+const hasValue = (model, alternative, place) => Boolean(alternative?.run) && show(model.valueOfCode(alternative, place)).trim() !== '';
+
+/** Null when nobody can tell which result a condition chose: it cannot be decided, and what the expression takes then has no value either. */
+function chosen(model, {some, choice}, place) {
+    if (!choice) return null;
+    const {position, isCertain} = model.valueOfCode({run: choice}, place);
+    return isCertain || hasValue(model, some[position], place) ? some.slice(position, position + 1) : null;
+}
+
+/** Alternatives that can be behind the value: of the results of a condition only the chosen one. */
+const candidates = (model, need, place) => need.taken === 'chosen' ? chosen(model, need, place) ?? need.some : need.some;
 
 /** Reads nothing, so that it has no text. */
 const UNDECIDED = {kind: 'var', name: '', field: null};
+const NO_RECORD = new Set(['fact', 'parameter', 'record', 'submission']);
 
-/** The references behind a value: of alternatives those that are recorded. Where a condition chooses between recorded ones, none of them is named for another. */
+/** The references behind a value: of alternatives those that are recorded and that it is made of. */
 const taken = (model, needed, place) => needed.flatMap(need => {
-    if (!need.some) return [need];
-    const known = need.some.filter(each => isKnown(model, each, place));
-    if (need.taken === 'chosen' && known.length > 1) return [UNDECIDED];
-    return (need.taken === 'first' ? known.slice(0, 1) : known).flatMap(each => taken(model, each, place));
+    if (!need.some) return NO_RECORD.has(need.kind) ? [] : [need];
+    if (need.taken === 'chosen' && !chosen(model, need, place)) return [UNDECIDED];
+    const known = candidates(model, need, place).filter(each => behindOne(model, each, place) === RECORDED);
+    // A literal or a fact that has the value stands in front of what is recorded after it.
+    const first = need.taken === 'first' ? need.some.find(each => hasValue(model, each, place)) ?? known[0] : null;
+    return known.filter(each => first === null || each === first).flatMap(each => taken(model, each.needs, place));
 });
 
 /** What is recorded behind a coordinate without a value, empty when nothing is. Of more than answers or one field nobody can tell which text is the value. */
 function recordedText(model, json, place) {
     const needed = needs(expression(json).code);
-    if (!isKnown(model, needed, place)) return '';
+    if (behind(model, needed, place) !== RECORDED) return '';
     const reads = [...new Set(taken(model, needed, place))];
     const answers = reads.map(read => answersOf(model, read, place));
-    if (!answers.includes(null)) return answers.flat().join(', ');
+    if (!answers.includes(null)) return answers.flat().join(', ') || say('plot.unusable');
     return reads.length === 1 && reads[0].field !== null ? fieldText(model, reads[0], place) : say('plot.unusable');
 }
 

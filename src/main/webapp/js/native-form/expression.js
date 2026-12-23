@@ -450,11 +450,12 @@ const TABLE = new Map();
  * Adds one operator. Signature: T is any one plain type, O one that has an order (text, decimal, date), [] a list,
  * + one or more values and lists of that type in any mix, ? an optional parameter; digits, size, character, order, unit,
  * pattern and language are literals. An operator without a body is implemented in the compiler below.
- * open: the body wants to see missing arguments, otherwise one of them makes the result missing.
+ * open: the body wants to see missing arguments, otherwise one of them makes the result missing. In a strict frame, which tells
+ * whether a condition can be decided, only the operators that ask for presence see them: a comparison is missing there and not false.
  */
 function define(name, signature, body, open = false) {
     const [parameters, result] = signature.split(' -> ');
-    TABLE.set(name, {signature, result, body, open, parameters: parameters.split(', ').map(source => ({
+    TABLE.set(name, {signature, result, body, open, isOfPresence: name === 'answered' || name === 'missing', parameters: parameters.split(', ').map(source => ({
         type: source.replace(/[+?]|\[\]/g, ''), list: source.endsWith('[]'), many: source.endsWith('+'), optional: source.endsWith('?')
     }))});
 }
@@ -801,7 +802,7 @@ class Compilation {
         this.amount(name, sources, parameters.length - (last.optional ? 1 : 0), last.many ? MAXIMUM_ARGUMENTS : parameters.length, at);
         const generic = new Unifier();
         const argument = (source, i) => this.argument(name, parameters[Math.min(i, parameters.length - 1)], source, generic, site, depth);
-        const runs = CONTENT_WITH_ONE.has(name) || name === 'if' ? this.oneOf(name, sources, argument) : sources.map(argument);
+        const runs = CONTENT_WITH_ONE.has(name) || name === 'if' ? this.oneOf(name, sources, argument, site) : sources.map(argument);
         const type = {T: generic.type, O: generic.type, 'T[]': generic.type && generic.type + '[]'};
         return {type: Object.hasOwn(type, result) ? type[result] : result, run: this.body(name, operator, runs)};
     }
@@ -810,17 +811,20 @@ class Compilation {
      * Every argument is an alternative, and so is every answer of a list of answers. The condition of if is none: a value can be
      * recorded in a result whatever the condition finds.
      */
-    oneOf(name, sources, argument) {
+    oneOf(name, sources, argument, site) {
         const around = this.needs;
         const some = [];
         const runs = sources.map((source, i) => {
             this.needs = [];
             const run = argument(source, i);
-            if (name !== 'if' || i > 0) some.push(...isObject(source.source) && Object.hasOwn(source.source, 'items') ? this.needs.map(need => [need]) : [this.needs]);
+            if (name === 'if' && i === 0) return run;
+            if (isObject(source.source) && Object.hasOwn(source.source, 'items')) this.needs.forEach((need, at) => some.push({needs: [need], run: alone(frame => run(frame)[at], site)}));
+            else some.push({needs: this.needs, run: alone(run, site)});
             return run;
         });
         this.needs = around;
-        around.push({some, taken: {first: 'first', if: 'chosen'}[name] ?? 'all'});
+        const choice = name === 'if' ? {choice: alone(choiceOf(runs.slice(0, 1)), site)} : {};
+        around.push({some, taken: {first: 'first', if: 'chosen'}[name] ?? 'all', ...choice});
         return runs;
     }
 
@@ -830,7 +834,8 @@ class Compilation {
             case 'or': return decide(runs, true);
             case 'if': return frame => {
                 spend(frame);
-                return runs[runs[0](frame) === true ? 1 : 2](frame);
+                if (frame.isStrict && !canBeDecided(runs.slice(0, 1), frame)) return null;
+                return runs[1 + choose(runs.slice(0, 1), frame)](frame);
             };
             default: return apply(operator, runs);
         }
@@ -887,6 +892,7 @@ class Compilation {
         return {type: 'boolean', run: frame => {
             spend(frame);
             const wanted = value.run(frame);
+            if (wanted === null && frame.isStrict) return null;
             return wanted !== null && (list(frame)?.some(entry => entry !== null && equal(entry, wanted)) ?? false);
         }};
     }
@@ -947,8 +953,10 @@ class Compilation {
         const some = [];
         // As for the condition of if, nobody has to record what a condition reads.
         const alternative = argument => {
-            some.push(this.needs = []);
-            return this.outcome('cases', argument, generic, site, depth);
+            this.needs = [];
+            const run = this.outcome('cases', argument, generic, site, depth);
+            some.push({needs: this.needs, run: alone(run, site)});
+            return run;
         };
         const results = sources.map(({source, pointer}, i) => {
             const pair = Array.isArray(source);
@@ -961,11 +969,11 @@ class Compilation {
             return alternative({source: source[1], pointer: pointer + '/1'});
         });
         this.needs = around;
-        around.push({some, taken: 'chosen'});
+        around.push({some, taken: 'chosen', choice: alone(choiceOf(conditions), site)});
         return {type: generic.type, run: frame => {
             spend(frame);
-            const hit = conditions.findIndex(condition => condition(frame) === true);
-            return (results[hit < 0 ? conditions.length : hit] ?? (() => null))(frame);
+            if (frame.isStrict && !canBeDecided(conditions, frame)) return null;
+            return (results[choose(conditions, frame)] ?? (() => null))(frame);
         }};
     }
 
@@ -1007,7 +1015,7 @@ class Compilation {
         const body = sources.length > 1 ? this.plain(name, sources[1], inside, depth) : {type: 'boolean', run: () => true};
         const entries = frame => {
             spend(frame);
-            return (rows.run(frame) ?? []).map(row => ({row, frame: {context: overGroup ? frame.context.at(row) : frame.context, row, work: frame.work}}));
+            return (rows.run(frame) ?? []).map(row => ({row, frame: {...frame, context: overGroup ? frame.context.at(row) : frame.context, row}}));
         };
         if (name === 'each') {
             check(body.type !== MISSING, null, sources[1].pointer, 'each: a value is expected');
@@ -1030,6 +1038,20 @@ function canonical(code, type) {
     return type !== 'decimal' || (decimal !== null && String(plain(decimal)) === code);
 }
 
+/** Position of the first condition that holds, or the place behind the last one. */
+function choose(conditions, frame) {
+    const position = conditions.findIndex(condition => condition(frame) === true);
+    return position < 0 ? conditions.length : position;
+}
+
+/** Whether every condition that was asked can be decided. One that has no value, or that compares something missing, counts as not true, though nobody knows it. */
+const canBeDecided = (conditions, frame) => conditions.slice(0, choose(conditions, frame) + 1).every(condition => condition({...frame, isStrict: true}) !== null);
+
+const choiceOf = conditions => frame => ({position: choose(conditions, frame), isCertain: canBeDecided(conditions, frame)});
+
+/** A part of an expression without the rest. Inside of a loop every row gives another value, so there is no single one. */
+const alone = (run, site) => site.row === null ? run : null;
+
 /** and, or: the deciding value wins, otherwise a missing entry makes the result missing. */
 function decide(runs, deciding) {
     return frame => {
@@ -1046,7 +1068,7 @@ function decide(runs, deciding) {
     };
 }
 
-function apply({parameters, open, body}, runs) {
+function apply({parameters, open, isOfPresence, body}, runs) {
     const many = parameters.at(-1).many;
     const single = parameters.length - (many ? 1 : 0);
     return frame => {
@@ -1054,7 +1076,7 @@ function apply({parameters, open, body}, runs) {
         const values = new Array(parameters.length + 1).fill(null);
         for (let i = 0; i < single && i < runs.length; i++) {
             values[i] = runs[i](frame);
-            if (values[i] === null && !open) return null;
+            if (values[i] === null && (!open || frame.isStrict && !isOfPresence)) return null;
         }
         if (many) values[single] = valuesOf(runs.slice(single), frame);
         values[parameters.length] = frame;
@@ -1091,9 +1113,11 @@ export const evaluate = (compiled, context) => compiled.run({context, row: null,
 export const references = compiled => compiled.references;
 
 /**
- * What has to be recorded for a value: a reference for each that an operator reads, and {some, taken} where the operator leaves
- * missing values out or chooses one, as if and cases do: some are alternatives, each of them a list like this one, and the value is
- * made of the first one that is there, of all that are there, or of the one that a condition has chosen. What the conditions of if and
- * cases read is not among them, and neither are the fields of rows of an operation that the expression goes through itself.
+ * What has to be recorded for a value: a reference for each that an operator reads, and {some, taken, choice} where the operator leaves
+ * missing values out or chooses one, as if and cases do. The value is made of the first of some that is there, of all that are there, or
+ * of the one that a condition has chosen: choice gives {position, isCertain}, without a result there for no result, and isCertain is
+ * false when a condition that was asked cannot be decided: it has no value or compares something missing. Each of some is {needs, run}: a list like this one, and its value alone, which can
+ * be there although nothing is recorded. Inside of a loop run and choice are null. What the conditions of if and cases read is not among
+ * the needs, and neither are the fields of rows of an operation that the expression goes through itself.
  */
 export const needs = compiled => compiled.needs;

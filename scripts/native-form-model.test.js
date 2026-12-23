@@ -1763,16 +1763,18 @@ describe('the points of a plot', () => {
         return plot.pointsOf(view, {title: 'FAKE', x, y, series, outside}, {});
     }
 
-    for (const {name, x = shared.x, y = shared.y, series, outside, answers, results = {}, derived, places, notDrawn} of cases) it('are the ones of the paper: ' + name, () => {
+    for (const {name, x = shared.x, y = shared.y, series, outside, answers, results = {}, facts = {}, derived, places, notDrawn, words} of cases) it('are the ones of the paper: ' + name, () => {
         const single = Object.entries(questions).filter(([, {group}]) => !group);
         const items = Object.fromEntries(Object.entries(questions).filter(([, {group}]) => group).map(([id, {type, text}]) => [id, {type, text}]));
         const {visits = [], ...values} = answers;
         const form = open({questions: Object.fromEntries(single), groups: {visits: {items, max: 9}}, values: texts(values), rows: {visits: visits.map((row, index) => ({key: String(index), values: texts(row)}))},
-            results: Object.fromEntries(Object.entries(results).map(([id, rows]) => [id, {state: 'ok', rows}])), behaviour: {derived}});
+            results: Object.fromEntries(Object.entries(results).map(([id, rows]) => [id, {state: 'ok', rows}])), behaviour: {derived}, facts, types: {facts: Object.fromEntries(Object.keys(facts).map(fact => [fact, 'date']))}});
         const points = pointsOf(form, x, y, series, outside);
         const round = place => place && place.map(value => Math.round(value * 1000) / 1000);
         assert.deepEqual(series.map((_, index) => points.filter(point => point.series === index).map(({at}) => round(at))), places);
-        assert.equal(points.filter(({at, words}) => !at && words !== null).length, notDrawn);
+        const named = points.filter(point => !point.at && point.words !== null).map(point => point.words);
+        assert.equal(named.length, notDrawn);
+        if (words) assert.deepEqual(named, words.map(both => both.map(text => text === null ? 'Not answered' : text === '?' ? 'not usable here' : text).join(', ')));
     });
 
     it('that cannot be drawn are named with what is recorded', () => {
@@ -1799,7 +1801,7 @@ describe('the points of a plot', () => {
         assert.deepEqual(given(3, {number: {concat: [{item: 'note'}, {result: 'list', field: 'weight'}]}}), [[null, 'Age 3, not usable here']], 'neither of the two is the value');
         const choice = (chosen, other) => ({number: {if: [{answered: [{item: 'note'}]}, chosen, other]}});
         assert.deepEqual(given(3, choice({result: 'list', field: 'weight'}, {result: 'list', field: 'none'})), [[null, 'Age 3, 12 lb']]);
-        assert.deepEqual(given(3, choice({result: 'list', field: 'weight'}, {result: 'list', field: 'more'})), [[null, 'Age 3, not usable here']], 'nobody can tell which of the two it was');
+        assert.deepEqual(given(3, choice({result: 'list', field: 'weight'}, {result: 'list', field: 'more'})), [[null, 'Age 3, 12 lb']], 'the condition did not choose the other one');
         assert.deepEqual(given(3, read('none')), [[null, null]]);
     });
 

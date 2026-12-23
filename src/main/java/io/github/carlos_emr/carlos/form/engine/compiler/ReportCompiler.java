@@ -293,10 +293,8 @@ final class ReportCompiler {
     private PackageScope row(Cursor from, PackageScope scope) throws SpecException {
         var rows = check.rows(from, scope);
         var inside = scope.with("row", scope.rowOf(rows));
-        for (var reference : rows.references()) {
-            if (reference.kind() == io.github.carlos_emr.carlos.form.engine.expression.Expression.Reference.Kind.GROUP) return inside.inside(reference.name());
-        }
-        return inside;
+        var source = rows.source();
+        return source.kind() == io.github.carlos_emr.carlos.form.engine.expression.Expression.Reference.Kind.GROUP ? inside.inside(source.name()) : inside;
     }
 
     private void plot(Cursor plot) throws SpecException {

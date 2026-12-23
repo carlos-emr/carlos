@@ -215,8 +215,26 @@ class ExpressionFixtureUnitTest {
     private static String names(List<Expression.Need> needs) {
         return needs.stream().map(need -> switch (need) {
             case Expression.Reference read -> read.name();
-            case Expression.Some some -> some.taken().name().toLowerCase(Locale.ROOT) + some.alternatives().stream().map(ExpressionFixtureUnitTest::names).toList();
+            case Expression.Some some -> some.taken().name().toLowerCase(Locale.ROOT) + some.alternatives().stream().map(Expression.Alternative::needs).map(ExpressionFixtureUnitTest::names).toList();
         }).toList().toString();
+    }
+
+    @Test
+    void shouldTellWhichResult_aConditionChooses() throws Exception {
+        var context = new Context(FIXTURES.path("types"), FIXTURES.path("contexts").path(0));
+        assertThat(FIXTURES.path("choices")).isNotEmpty();
+        for (var vector : FIXTURES.path("choices")) {
+            var some = (Expression.Some) compile(vector.path("expression")).needs().getFirst();
+            assertThat(some.choice().apply(context)).as(vector.toString()).isEqualTo(new Expression.Choice(vector.path("position").intValue(), vector.path("isCertain").booleanValue()));
+        }
+    }
+
+    /** What the condition of a selection reads can be other rows. */
+    @Test
+    void shouldNameSource_ofSelectedRows() throws Exception {
+        assertThat(compile(JSON.readTree("{\"where\": [{\"result\": \"history\"}, {\"gt\": [{\"countRows\": [\"visits\"]}, 0]}]}")).source()).hasToString("Reference[kind=RESULT, name=history, field=null]");
+        assertThat(compile(JSON.readTree("{\"where\": [\"visits\", {\"gt\": [{\"countRows\": [{\"result\": \"history\"}]}, 0]}]}")).source()).hasToString("Reference[kind=GROUP, name=visits, field=null]");
+        assertThat(compile(JSON.readTree("{\"where\": [{\"var\": \"list\"}, {\"gt\": [{\"countRows\": [\"visits\"]}, 0]}]}")).source()).hasToString("Reference[kind=VARIABLE, name=list, field=null]");
     }
 
     private Expression compile(JsonNode source) throws SpecException {

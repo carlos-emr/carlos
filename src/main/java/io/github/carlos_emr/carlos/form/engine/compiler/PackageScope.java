@@ -168,21 +168,18 @@ record PackageScope(Names names, String group, Map<String, Variable> variables) 
 
     /** One row of an expression of type {@link ValueType#ROWS}. */
     Variable rowOf(Expression rows) {
-        for (var reference : rows.references()) {
-            switch (reference.kind()) {
-                case RESULT -> { return rowOf(reference.name()); }
-                case VARIABLE -> {
-                    var rowsOfStep = variables.get(reference.name());
-                    return Variable.row(rowsOfStep.fields(), rowsOfStep.numbers());
-                }
-                case GROUP -> {
-                    var row = inside(reference.name());
-                    return Variable.row(field -> column(field) == null ? null : row.item(field), names.numbers::contains);
-                }
-                default -> { }
+        var source = rows.source();
+        return switch (source.kind()) {
+            case VARIABLE -> {
+                var rowsOfStep = variables.get(source.name());
+                yield Variable.row(rowsOfStep.fields(), rowsOfStep.numbers());
             }
-        }
-        throw new IllegalStateException("Rows without a source");
+            case GROUP -> {
+                var row = inside(source.name());
+                yield Variable.row(field -> column(field) == null ? null : row.item(field), names.numbers::contains);
+            }
+            default -> rowOf(source.name());
+        };
     }
 
     @Override

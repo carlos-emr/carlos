@@ -1104,6 +1104,15 @@ class PdfReportRendererUnitTest {
             assertThat(pages.getLast()).contains("Drug (row 3) FAKE-C");
         }
 
+        /** The condition reads the rows of a group, but the lines are those of the list. */
+        @Test
+        void shouldPrintRowsOfAnOperation_whoseConditionReadsAGroup() throws Exception {
+            var form = sheet("{kind: 'rows', from: {where: [{result: 'list'}, {gt: [{countRows: [{rows: 'drugs'}]}, 0]}]}, step: -20, marks: [{kind: 'text', value: {'var': 'row', field: 'name'}, x: 50, y: 700}]}, "
+                    + "{kind: 'rows', from: {where: [{rows: 'drugs'}, {gt: [{countRows: [{result: 'list'}]}, 0]}]}, step: -20, marks: [{kind: 'text', value: {item: 'drug'}, x: 50, y: 500}]}");
+            form.results.put("list", List.of(Map.of("name", "FAKE-1"), Map.of("name", "FAKE-2")));
+            assertThat(PrintedPdf.pages(print(form, Map.of("drugs", List.of(Map.of("drug", "FAKE-A")))))).singleElement().asString().contains("FAKE-1", "FAKE-2", "FAKE-A");
+        }
+
         /** A vaccine that was refused must not read like one that was given. */
         @Test
         void shouldContinueCaptionsOfARow_withItsTexts() throws Exception {
@@ -2283,7 +2292,8 @@ class PdfReportRendererUnitTest {
             "{x: 5, y: {number: {first: [{item: 'name'}, {result: 'list', field: 'weight'}]}}} | Week 5, Height 12 lb (not usable here)",
             "{x: 5, y: {first: [{item: 'weight'}, {derived: 'read'}]}} | Week 5, Height not usable here",
             "{x: 5, y: {number: {if: [{answered: [{item: 'name'}]}, {item: 'name'}, {result: 'list', field: 'weight'}]}}} | Week 5, Height 12 lb (not usable here)",
-            "{x: 5, y: {number: {cases: [[{answered: [{item: 'name'}]}, {result: 'list', field: 'more'}], {result: 'list', field: 'weight'}]}}} | Week 5, Height not usable here"})
+            "{x: 5, y: {number: {cases: [[{answered: [{item: 'name'}]}, {result: 'list', field: 'more'}], {result: 'list', field: 'weight'}]}}} | Week 5, Height 12 lb (not usable here)",
+            "{x: 5, y: {number: {if: [{eq: [{item: 'name'}, 'FAKE']}, {result: 'list', field: 'weight'}, {result: 'list', field: 'none'}]}}} | Week 5, Height not usable here"})
         void shouldNamePoint_whenATextOfAnOperationIsNoNumber(String point, String named) throws Exception {
             var form = new ReportFixture(QUESTIONS, "{reports: {r: {title: 'FAKE report', sheets: [{id: 'a', size: [600, 800], marks: [{kind: 'plot', plot: 'p'}]}]}}, derived: {read: {value: {number: {result: 'list', field: 'weight'}}}}, plots: {p: {title: 'FAKE chart', "
                     + AXES + ", series: [{points: [" + point + "]}]}}}", Map.of(), folder);

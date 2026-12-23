@@ -20,14 +20,19 @@
 package io.github.carlos_emr.carlos.form.engine.report;
 
 import io.github.carlos_emr.carlos.form.engine.expression.Expression;
+import io.github.carlos_emr.carlos.form.engine.expression.Expression.Alternative;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression.Need;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression.Reference;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression.Reference.Kind;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression.Some;
+import io.github.carlos_emr.carlos.form.engine.expression.Expression.Some.Taken;
 import io.github.carlos_emr.carlos.form.engine.report.PrintedAnswers.Row;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -40,6 +45,10 @@ import java.util.stream.Stream;
 record RecordedValue(ReportValues values, PrintedAnswers printed, ReportContext scope, Row row) {
     /** Reads nothing, so that it has no text. */
     private static final Reference UNDECIDED = new Reference(Kind.VARIABLE, "", null);
+    private static final Set<Kind> NO_RECORD = Set.of(Kind.FACT, Kind.PARAMETER, Kind.RECORD, Kind.SUBMISSION);
+
+    /** What stands behind a value. An operator that needs something missing gives none; nobody recorded a literal or a fact, but its value is given. */
+    private enum Behind { MISSING, GIVEN, RECORDED }
 
     /**
      * Whether what a value needs is recorded, though it may give no value. The answers of this form decide when there are any;
@@ -47,19 +56,52 @@ record RecordedValue(ReportValues values, PrintedAnswers printed, ReportContext 
      * needs is recorded.
      */
     boolean isKnown(Expression expression) {
-        return isKnown(expression.needs());
+        return behind(expression.needs()) == Behind.RECORDED;
     }
 
-    private boolean isKnown(List<Need> needs) {
+    private Behind behind(List<Need> needs) {
         var answers = needs.stream().filter(this::readsAnswer).toList();
-        var counted = answers.isEmpty() ? needs.stream().filter(RecordedValue::counts).toList() : answers;
-        return !counted.isEmpty() && counted.stream().allMatch(need -> switch (need) {
-            case Some some -> some.alternatives().stream().anyMatch(this::isKnown);
-            case Reference read when isAnswer(read) -> !answers(read).isEmpty();
-            case Reference read when read.kind() == Kind.DERIVED -> scope.derived(read.name()) != null
-                    || new RecordedValue(values, printed, values.context(), null).isKnown(values.plan().behaviour().derived().get(read.name()));
-            case Reference read -> !field(read).isEmpty();
-        });
+        var states = (answers.isEmpty() ? needs.stream().filter(RecordedValue::counts).toList() : answers).stream().map(this::behind).toList();
+        return states.contains(Behind.MISSING) ? Behind.MISSING : states.contains(Behind.RECORDED) ? Behind.RECORDED : Behind.GIVEN;
+    }
+
+    private Behind behind(Need need) {
+        return switch (need) {
+            case Some some -> candidates(some).stream().map(this::behind).max(Comparator.naturalOrder()).orElse(Behind.MISSING);
+            case Reference read -> isRecorded(read) ? Behind.RECORDED : Behind.MISSING;
+        };
+    }
+
+    /** The value of an alternative can be there although nothing is recorded. */
+    private Behind behind(Alternative alternative) {
+        Behind state = behind(alternative.needs());
+        if (state == Behind.RECORDED || alternative.value() == null) return state;
+        return hasValue(alternative) ? Behind.GIVEN : Behind.MISSING;
+    }
+
+    private boolean isRecorded(Reference read) {
+        if (isAnswer(read)) return !answers(read).isEmpty();
+        if (read.kind() != Kind.DERIVED) return !field(read).isEmpty();
+        return scope.derived(read.name()) != null || new RecordedValue(values, printed, values.context(), null).isKnown(values.plan().behaviour().derived().get(read.name()));
+    }
+
+    private boolean hasValue(Alternative alternative) {
+        return alternative.value() != null && !ReportValues.trimmed(values.text(alternative.value().apply(scope))).isEmpty();
+    }
+
+    /** Alternatives that can be behind the value: of the results of a condition only the chosen one, or none without a result. */
+    private List<Alternative> candidates(Some some) {
+        return some.taken() != Taken.CHOSEN || isUndecided(some) ? some.alternatives() : chosen(some).stream().toList();
+    }
+
+    private Optional<Alternative> chosen(Some some) {
+        int position = some.choice().apply(scope).position();
+        return position < 0 ? Optional.empty() : Optional.of(some.alternatives().get(position));
+    }
+
+    /** Whether nobody can tell which result a condition chose: it cannot be decided, and what the expression takes then has no value either. */
+    private boolean isUndecided(Some some) {
+        return some.choice() == null || !some.choice().apply(scope).isCertain() && chosen(some).filter(this::hasValue).isEmpty();
     }
 
     /** The recorded text, or an empty one where nobody can tell which text is the value: that of more than answers or one field. */
@@ -69,24 +111,28 @@ record RecordedValue(ReportValues values, PrintedAnswers printed, ReportContext 
         return reads.size() == 1 ? field(reads.getFirst()) : "";
     }
 
-    /** The references behind a value: of alternatives those that are recorded. Where a condition chooses between recorded ones, none of them is named for another. */
+    /** The references behind a value: of alternatives those that are recorded and that it is made of. */
     private Stream<Reference> taken(List<Need> needs) {
         return needs.stream().flatMap(need -> switch (need) {
-            case Some some -> {
-                var known = some.alternatives().stream().filter(this::isKnown).toList();
-                yield switch (some.taken()) {
-                    case FIRST -> known.stream().limit(1).flatMap(this::taken);
-                    case ALL -> known.stream().flatMap(this::taken);
-                    case CHOSEN -> known.size() > 1 ? Stream.of(UNDECIDED) : known.stream().flatMap(this::taken);
-                };
-            }
-            case Reference read -> Stream.of(read);
+            case Some some -> taken(some);
+            case Reference read -> NO_RECORD.contains(read.kind()) ? Stream.empty() : Stream.of(read);
         });
+    }
+
+    private Stream<Reference> taken(Some some) {
+        if (some.taken() == Taken.CHOSEN && isUndecided(some)) return Stream.of(UNDECIDED);
+        List<Alternative> known = candidates(some).stream().filter(each -> behind(each) == Behind.RECORDED).toList();
+        if (some.taken() == Taken.FIRST) {
+            // A literal or a fact that has the value stands in front of what is recorded after it.
+            var first = some.alternatives().stream().filter(this::hasValue).findFirst().or(() -> known.stream().findFirst());
+            return first.filter(each -> behind(each) == Behind.RECORDED).stream().flatMap(each -> taken(each.needs()));
+        }
+        return known.stream().flatMap(each -> taken(each.needs()));
     }
 
     private boolean readsAnswer(Need need) {
         return switch (need) {
-            case Some some -> some.alternatives().stream().flatMap(List::stream).anyMatch(this::readsAnswer);
+            case Some some -> some.alternatives().stream().flatMap(each -> each.needs().stream()).anyMatch(this::readsAnswer);
             case Reference read -> isAnswer(read);
         };
     }
@@ -94,7 +140,7 @@ record RecordedValue(ReportValues values, PrintedAnswers printed, ReportContext 
     /** Facts of the patient and what else every form has say nothing about whether this value is recorded. */
     private static boolean counts(Need need) {
         return switch (need) {
-            case Some some -> some.alternatives().stream().flatMap(List::stream).anyMatch(RecordedValue::counts);
+            case Some some -> some.alternatives().stream().flatMap(each -> each.needs().stream()).anyMatch(RecordedValue::counts);
             case Reference read -> read.kind() == Kind.DERIVED || read.field() != null;
         };
     }
