@@ -227,6 +227,17 @@
       "locked": ["total"]
     },
     {
+      "name": "a result is not made while the answer that another branch would have given cannot be read",
+      "items": [{"id": "use", "type": "boolean"}, {"id": "a", "type": "decimal"}, {"id": "b", "type": "decimal"}, {"id": "dose", "type": "decimal"}],
+      "behaviour": {"calculations": [{"item": "dose", "value": {"if": [{"item": "use"}, {"item": "a"}, {"item": "b"}]}}]},
+      "stored": {"use": "true", "a": "5", "b": ["UNREPRESENTED", "FAKE 12"], "dose": "5"},
+      "edits": [{"a": "6"}],
+      "sent": {"a": "6"},
+      "asks": ["calculation:dose"],
+      "answers": {"use": "true", "a": "6", "b": "FAKE 12", "dose": "5"},
+      "locked": ["dose"]
+    },
+    {
       "name": "an answer that cannot be read changes nothing while the other inputs are the opened ones",
       "items": [{"id": "one", "type": "boolean"}, {"id": "score", "type": "decimal"}, {"id": "note", "type": "string"}],
       "behaviour": {"calculations": [{"item": "score", "value": {"if": [{"item": "one"}, 50, 0]}}]},

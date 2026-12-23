@@ -195,6 +195,30 @@ class RecordOpenerUnitTest {
         assertThat(site.open(FORM, "2").initial()).isEmpty();
     }
 
+    /**
+     * A date of zeros is what an earlier release stored. It is the only answer of the record, and today's date must not stand in its
+     * place, also when the date can be a copy, which says nothing about whether somebody has filled in the page.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldSuggestNothing_whereAStoredAnswerCannotBeRead(boolean isCopied) throws FormRefusal {
+        FormPlan plan = site.install("""
+                {"id": "fake-visit", "pages": [{"items": [{"id": "seen", "type": "date", "text": "FAKE seen on"}, {"id": "place", "type": "string", "text": "FAKE place"},
+                   {"id": "planned", "type": "date", "text": "FAKE planned for"}]}],
+                 "behaviour": {"copies": [%s],
+                   "prefill": [{"item": "seen", "value": {"fact": "today"}, "record": "page"}, {"item": "place", "value": "FAKE clinic", "record": "page"}]}}
+                """.formatted(isCopied ? "{\"from\": \"planned\", \"to\": \"seen\"}" : ""));
+        var zeros = new Answer(Answer.State.UNREPRESENTED, "0000-00-00");
+        site.existing(plan, Map.of("seen", zeros), Map.of());
+
+        OpenedForm opened = site.open("fake-visit", "1");
+
+        assertThat(opened.initial()).isEqualTo(isCopied ? values("place", "FAKE clinic") : Map.of());
+        assertThat(opened.waiting().keySet()).isEqualTo(opened.initial().keySet());
+        assertThat(opened.record().answers().values()).containsEntry("seen", zeros);
+        assertThat(site.save(edit(opened.token()).set("place", "FAKE")).record().answers().values()).containsEntry("seen", zeros);
+    }
+
     /** Height is on the first page and its weight on the second: 80 / (2 * 2) = 20, and 100 / (2 * 2) = 25. */
     @Test
     void shouldSaveAResult_togetherWithThePrefilledAnswerBehindIt() throws FormRefusal {
