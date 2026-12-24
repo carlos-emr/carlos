@@ -373,8 +373,11 @@ public class ManageDocument2Action extends ActionSupport {
             IncomingDocumentCapacityResponse.requireStoredDocumentWriteAccess(securityInfoManager, info, sourceId);
             CtlDocument primary = ctlDocumentDao.getCtrlDocument(Integer.parseInt(sourceId));
             if (filedPatient != null) {
-                String current = primary != null && primary.isDemographicDocument()
-                        ? String.valueOf(primary.getId().getModuleId()) : "0";
+                // Uploads and received faxes without a patient are stored with module_id -1,
+                // the viewer posts "no patient yet" as 0.
+                Integer owner = primary != null && primary.isDemographicDocument()
+                        ? primary.getId().getModuleId() : null;
+                String current = owner != null && owner > 0 ? String.valueOf(owner) : "0";
                 if (!current.equals(filedPatient) && !current.equals(requestedPatient)) {
                     throw new jakarta.persistence.OptimisticLockException("The document's patient has changed");
                 }

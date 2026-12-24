@@ -364,6 +364,68 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
         assertThat(response.getStatus()).isEqualTo(200);
     }
 
+    /** Uploads and received faxes are stored with patient -1; the viewer posts "no patient yet" as 0. */
+    @ParameterizedTest @CsvSource({"ajax,-1", "legacy,-1", "ajax,0", "legacy,0"})
+    void shouldAssignTheChosenPatient_whenDocumentHasNoPatientYet(String entry, int storedOwner) {
+        Document document = prepareMetadata();
+        var history = createAndRegisterMock(io.github.carlos_emr.carlos.documentManager.DocumentAssignmentHistory.class);
+        var ownership = storedOwnership(storedOwner);
+
+        request.setParameter("filedPatient", "0");
+        request.setParameter("demog", "20");
+        metadata(entry);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(ownership).singleElement().satisfies(link -> assertThat(link.getId().getModuleId()).isEqualTo(20));
+        verify(history).record(any(), eq(document), eq(java.util.Set.of()), eq(20), eq(true));
+        assertThat(metadataTransactions.commits).isOne();
+    }
+
+    @ParameterizedTest @CsvSource({"ajax,-1", "legacy,-1", "ajax,0", "legacy,0"})
+    void shouldSaveMetadataOnly_whenNoPatientIsChosenForAnUnassignedDocument(String entry, String chosen) {
+        prepareMetadata();
+        var ownership = storedOwnership(-1);
+
+        request.setParameter("filedPatient", "0");
+        request.setParameter("demog", chosen);
+        metadata(entry);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(ownership).singleElement().satisfies(link -> assertThat(link.getId().getModuleId()).isEqualTo(-1));
+    }
+
+    @ParameterizedTest @ValueSource(strings = {"ajax", "legacy"})
+    void shouldRefuseTheAssignment_whenAnotherUserAssignedTheDocumentFirst(String entry) {
+        prepareMetadata();
+        var ownership = storedOwnership(-1);
+        // The other user's save commits while this one waits for the document row.
+        Document document = documentDao.find(42);
+        when(documentDao.findForPageMutation(42)).thenAnswer(call -> {
+            ownership.set(0, patientLink(10));
+            return document;
+        });
+
+        request.setParameter("filedPatient", "0");
+        request.setParameter("demog", "20");
+        metadata(entry);
+
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(ownership).singleElement().satisfies(link -> assertThat(link.getId().getModuleId()).isEqualTo(10));
+        assertThat(metadataTransactions.rollbacks).isOne();
+        assertNoMetadataWrites();
+    }
+
+    /** Keeps the document's one patient link in a list that persist and remove really change. */
+    private List<CtlDocument> storedOwnership(int owner) {
+        var ownership = new java.util.ArrayList<>(List.of(patientLink(owner)));
+        when(ctlDocumentDao.findByDocumentNoAndModule(42, "demographic")).thenAnswer(call -> List.copyOf(ownership));
+        when(ctlDocumentDao.getCtrlDocument(42)).thenAnswer(call -> ownership.getFirst());
+        Mockito.doAnswer(call -> { ownership.add(call.getArgument(0)); return null; }).when(ctlDocumentDao).persist(any());
+        when(ctlDocumentDao.remove(any(CtlDocumentPK.class))).thenAnswer(call ->
+                ownership.removeIf(link -> link.getId().equals(call.getArgument(0))));
+        return ownership;
+    }
+
     @ParameterizedTest @CsvSource({"ajax,missing", "legacy,missing", "ajax,merged", "legacy,merged"})
     void unavailableDestinationPreservesTheFormerChartRoutingAndHistory(String entry, String reason) {
         Document document = prepareMetadata();
