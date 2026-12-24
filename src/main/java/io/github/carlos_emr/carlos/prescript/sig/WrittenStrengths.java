@@ -118,6 +118,9 @@ final class WrittenStrengths {
             return false;
         }
         ExactAmount volume = (number ? tokens.at(i).value() : ExactAmount.ONE).times(per.scale());
+        if (amounts.getFirst().isZero()) {
+            return true;
+        }
         return strength.ingredients().stream().noneMatch(each -> {
             ExactAmount own = each.unit().inBaseUnits(each.amount());
             ExactAmount held = volume.times(own.dividedBy(amounts.getFirst()));     // so many mL hold what the card says
@@ -127,6 +130,9 @@ final class WrittenStrengths {
     }
 
     private static boolean isAbout(ExactAmount amount, ExactAmount other) {
+        if (other.isZero()) {
+            return amount.isZero();
+        }
         ExactAmount ratio = amount.dividedBy(other);
         return !ratio.isAbove(ExactAmount.ONE.plus(TOLERANCE)) && !ExactAmount.ONE.isAbove(ratio.plus(TOLERANCE));
     }

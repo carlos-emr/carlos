@@ -118,18 +118,21 @@ final class CycleParser {
         AmountParser.Range on = amounts.range(amountAt);
         boolean implicitOne = on == null && tokens.is(amountAt, "day", "week", "month")
                 && tokens.is(amountAt + 1, "on");                                  // "week on week off"
-        if (on == null && !implicitOne || on != null && on.whole() < 1) {
+        if (on == null && !implicitOne || on != null && on.whole() < 0) {
             return null;
         }
         int count = implicitOne ? 1 : on.whole();
         int name = implicitOne ? amountAt : tokens.skip(on.next(), "consecutive", "straight");
         int unit = SigVocabulary.DAYS_IN.getOrDefault(tokens.at(name).word(), 0);
         if (unit == 0) {
-            return inEveryPeriod(count, 0, name);
+            return count < 1 ? null : inEveryPeriod(count, 0, name);
         }
         boolean after = tokens.is(name + 1, "on", "intake");
         if (after || intake) {
             return withRest(count * unit, unit, after ? name + 2 : name + 1);
+        }
+        if (count < 1) {
+            return null;
         }
         PhraseMatch<Schedule> worn = tokens.is(name + 1, "in") ? withRest(count * unit, unit, name + 2) : null;
         return worn == null ? inEveryPeriod(count, unit, name + 1) : worn;         // "3 weeks in, 1 week out"
@@ -167,16 +170,20 @@ final class CycleParser {
         AmountParser.Range off = amounts.range(offAt);
         boolean implicitOne = off == null && tokens.is(offAt, "day", "week", "month")
                 && tokens.is(offAt + 1, "off", "break", "pause", "rest", "out");   // "week on week off"
-        if (off == null && !implicitOne || off != null && off.whole() < 1) {
+        if (off == null && !implicitOne || off != null && off.whole() < 0) {
             return null;
         }
         int offCount = implicitOne ? 1 : off.whole();
         int unitAt = implicitOne ? offAt : off.next();
         Integer offUnit = SigVocabulary.DAYS_IN.get(tokens.at(unitAt).word());
         int rest = offUnit == null ? unitAt : unitAt + 1;
-        return tokens.is(rest, "off", "break", "pause", "rest", "out")
-                ? new PhraseMatch<>(Schedule.cycle(days, days + offCount * (offUnit == null ? unit : offUnit)), rest
-                        + 1) : null;
+        if (!tokens.is(rest, "off", "break", "pause", "rest", "out")) {
+            return null;
+        }
+        Schedule schedule = days < 1 || offCount < 1
+                ? Schedule.rate(1, 1).doubted(SigDoubt.IMPLAUSIBLE_RATE)
+                : Schedule.cycle(days, days + offCount * (offUnit == null ? unit : offUnit));
+        return new PhraseMatch<>(schedule, rest + 1);
     }
 
     /**
@@ -441,7 +448,7 @@ final class CycleParser {
             before--;
         }
         boolean first = days != null && days.count() == 1 && tokens.is(before, "start", "starting", "started", "begin",
-                "beginning", "commence", "commencing", "from");
+                "beginning", "commence", "commencing", "from", "after", "since", "following");
         return first ? null : days;
     }
 
@@ -470,7 +477,7 @@ final class CycleParser {
     /** The position of the next number of a list of days, or -1. */
     private int nextDay(int i, int last, boolean several) {
         int range = tokens.is(i, SigVocabulary.RANGE) ? i + 1 : i;
-        int at = tokens.skip(range, ",", "and", "&", "day", "then", "repeat", "again", "on");
+        int at = tokens.skip(range, ",", "and", "&", "+", "day", "then", "repeat", "again", "on");
         if (at == i || dayAt(at) <= last || dayAt(at) > MOST_DAYS_NUMBERED) {
             return -1;
         }
@@ -478,6 +485,7 @@ final class CycleParser {
         boolean dose = amounts.unit(at + 1) != null
                 || tokens.is(at + 1, "a", "per") && tokens.is(at + 2, "day")       // "days 1-3, 5 a day"
                 || tokens.is(at + 1, "x") && tokens.isNumber(at + 2) && amounts.unit(at + 3) != null
+                || tokens.is(i, "+") && tokens.is(at + 1, "on") && tokens.is(at + 2, "day", "days")
                 // "1 tab on day 1 and 2 BID", but "2 tabs on days 1 and 2 BID"
                 || !several && !tokens.is(i, SigVocabulary.RANGE) && often != null && often.phrase().days() == 1;
         return dose ? -1 : at;

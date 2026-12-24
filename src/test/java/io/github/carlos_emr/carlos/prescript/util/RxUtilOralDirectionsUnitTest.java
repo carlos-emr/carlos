@@ -78,7 +78,7 @@ class RxUtilOralDirectionsUnitTest extends CarlosUnitTestBase {
             "Take 2 tablets PO QID prn pain x 5 days. Max. 8 tablets/day     | PO | QID | 40",
             "Take 1 tablet PO BID x 7 days. Total: 14 tablets                | PO | BID | 14",
             "Take 1 tablet PO BID x 7 days. Strength: 500 mg                 | PO | BID | 14",
-            "Take 1 tablet PO Q6H prn x 5 days. Max. 2 tablets per 24 hours. | PO | Q6H | 0",
+            "Take 1 tablet PO Q6H prn x 5 days. Max. 2 tablets per 24 hours. | PO | Q6H | 10",
             "Take 1 tablet PO every 6 hours for 7 days. Max. 2 tablets per 24 hours. | PO | Q6H | 0",
             // A labelled note runs on after a comma unless what follows starts with an administration
             // verb: then it is a second dose.
@@ -95,24 +95,24 @@ class RxUtilOralDirectionsUnitTest extends CarlosUnitTestBase {
         assertThat(rx.getQuantity()).isEqualTo(quantity);
     }
 
-    // A later sentence with its own dose and no length withholds the frequency and the quantity. After
-    // a sentence with a length it is another step, and the saved dose is the first step's. Without any
-    // length the two doses are taken every day, and as they differ no dose is saved. The verb is the
-    // first dose's, or none: never the later sentence's. The last row is the control, whose first
-    // sentence has a verb.
+    // A later sentence with its own dose and no length withholds the frequency, partial duration (P28), and
+    // quantity so ongoing prescriptions do not expire after only the first step. After a sentence with a length
+    // it is another step, and the saved dose is the first step's. Without any length the two doses are taken
+    // every day, and as they differ no dose is saved. The verb is the first dose's, or none: never the later
+    // sentence's. The last row is the control, whose first sentence has a verb.
     @ParameterizedTest(name = "{0} ({1}) saves dose {2}-{3}")
     @CsvSource(delimiter = '|', value = {
             "1 cap TID. Take 2 caps at bedtime                                  | TABLET  | 0.0 | 0.0 | '' | 0  | ''",
             "1 cap TID. Take 2 caps at bedtime                                  | CAPSULE | 0.0 | 0.0 | '' | 0  | ''",
-            "1 tab daily x 30 days. Take 2 tabs at night                        | TABLET  | 1.0 | 1.0 | '' | 30 | D",
-            "1 tab daily x 30 days. Take 2 tabs at night                        | CAPSULE | 1.0 | 1.0 | '' | 30 | D",
+            "1 tab daily x 30 days. Take 2 tabs at night                        | TABLET  | 1.0 | 1.0 | '' | 0  | ''",
+            "1 tab daily x 30 days. Take 2 tabs at night                        | CAPSULE | 1.0 | 1.0 | '' | 0  | ''",
             "1 tab BID x 7 days. Use 2 puffs before exercise                    | TABLET  | 1.0 | 1.0 | '' | 7  | D",
             "1 tab BID x 7 days. Use 2 puffs before exercise                    | CAPSULE | 1.0 | 1.0 | '' | 7  | D",
             "1 1/2 cap q8h. Use 2 puffs before exercise                         | TABLET  | 0.0 | 0.0 | '' | 0  | ''",
             "1 1/2 cap q8h. Use 2 puffs before exercise                         | CAPSULE | 0.0 | 0.0 | '' | 0  | ''",
-            "1 tab BID x 7 days. Take 2 tabs at night. Take 3 tabs in the morning | TABLET | 1.0 | 1.0 | '' | 7 | D",
-            "1 tab BID x 7 days then 1 tab daily x 7 days. Take 2 tabs at night | TABLET | 1.0 | 1.0 | '' | 14 | D",
-            "Take 1 tab daily x 30 days. Take 2 tabs at night                   | TABLET  | 1.0 | 1.0 | Take | 30 | D"
+            "1 tab BID x 7 days. Take 2 tabs at night. Take 3 tabs in the morning | TABLET | 1.0 | 1.0 | '' | 0 | ''",
+            "1 tab BID x 7 days then 1 tab daily x 7 days. Take 2 tabs at night | TABLET | 1.0 | 1.0 | '' | 0  | ''",
+            "Take 1 tab daily x 30 days. Take 2 tabs at night                   | TABLET  | 1.0 | 1.0 | Take | 0 | ''"
     })
     void shouldSaveTheFirstDose_whenALaterSentenceAddsADose(String sig, String form, float takeMin, float takeMax,
             String method, String duration, String durationUnit) {
@@ -147,12 +147,13 @@ class RxUtilOralDirectionsUnitTest extends CarlosUnitTestBase {
     }
 
     // "30 g" is a package and "1 pump" the dose, so the mass is not the dose of the schedule in the
-    // bracket; and a fraction that is not below one, or has a zero in it, is not an amount.
+    // bracket; when two counted/weighed amounts stand before one schedule, frequency stays blank too (P28).
+    // A fraction that is not below one, or has a zero in it, is not an amount.
     @ParameterizedTest(name = "{0} [{1} {2}] suggests no quantity")
     @CsvSource(delimiter = '|', value = {
-            "Apply 30 g (1 pump BID) x 7 days            | CREAM    | '' | BID",
+            "Apply 30 g (1 pump BID) x 7 days            | CREAM    | '' | ''",
             "Apply 30 g (1 application BID) x 7 days     | OINTMENT | '' | BID",
-            "Apply 60 g (2 pumps daily) for 2 weeks      | GEL      | 1% | OD",
+            "Apply 60 g (2 pumps daily) for 2 weeks      | GEL      | 1% | ''",
             "Apply 500 mg (2 pumps BID) x 7 days         | CREAM    | '' | BID",
             "Apply 30 g (1 FTU BID) x 7 days             | CREAM    | 1% | BID",
             "Take 10 mg (1 1/0 tablet PO BID) x 7 days   | TABLET   | 10.0mg | BID",
@@ -405,8 +406,13 @@ class RxUtilOralDirectionsUnitTest extends CarlosUnitTestBase {
             assertThat(rx.getFrequencyCode()).as(directions).isEqualToIgnoringCase(course.frequency());
             assertThat(rx.getDuration()).as(directions).isEqualTo(course.duration());
             assertThat(rx.getDurationUnit()).as(directions).isEqualTo(course.unit());
-            int units = Math.ceilDiv(maximum * course.administrations(), denominator);
-            assertThat(rx.getQuantity()).as(directions).isEqualTo(Integer.toString(units));
+            String expectedQty = dose.toLowerCase(java.util.Locale.ROOT).contains("ml")
+                    && !dose.toLowerCase(java.util.Locale.ROOT).contains("sachet")
+                    ? java.math.BigDecimal.valueOf((long) maximum * course.administrations())
+                            .divide(java.math.BigDecimal.valueOf(denominator))
+                            .stripTrailingZeros().toPlainString()
+                    : Integer.toString(Math.ceilDiv(maximum * course.administrations(), denominator));
+            assertThat(rx.getQuantity()).as(directions).isEqualTo(expectedQty);
         }
     }
 
@@ -497,27 +503,27 @@ class RxUtilOralDirectionsUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
-            "Take 1 tablet PO every 4 hours as needed max 4 daily for 7 days | 0",
+            "Take 1 tablet PO every 4 hours as needed max 4 daily for 7 days | 28",
             "Take 1 tablet PO every 4 hours as needed maximum 6 tablets daily for 7 days | 42",
             "Take 1 tablet PO every 6 hours for 7 days (maximum 2 tablets per day) | 0",
             "Take 1 tablet PO every 6 hours for 7 days (maximum 2 tabs/day) | 0",
             "Take 1 tablet PO every 6 hours for 7 days (maximum 2 tablets in 24h) | 0",
             "Take 1 tablet PO every 6 hours for 7 days. Maximum 2 tablets per 24 hours. | 0",
             "Take 1 tablet PO every 6 hours for 7 days. Do not exceed 2 tablets per day. | 0",
-            "Take 1 tablet every 6 hours as needed for 7 days. Check blood pressure before each dose. Do not exceed 2 tablets per day. | 0",
+            "Take 1 tablet every 6 hours as needed for 7 days. Check blood pressure before each dose. Do not exceed 2 tablets per day. | 14",
             "Take 1 tablet PO every 8 hours for 7 days. Dispense 7 tablets total. | 0",
             "Take 1 tablet PO every 8 hours for 7 days. Dispense 7 tablets with no refills. | 0",
             "Take 1 tablet every 6 hours for 7 days. Dispense 14 tablets. Maximum 2 tablets daily. | 0",
             "Take 1 tablet every 6 hours for 7 days. Monitor pressure twice daily. Maximum 4 tablets daily. | 28",
             "Take 1 tablet every 6 hours for 7 days. Monitor pressure up to twice daily. Up to 2 tablets per day. | 0",
             "Take 1 tablet every 6 hours from 8 AM to 8 PM for 7 days | 0",
-            "Take 1 tablet every 6 hours as needed for 7 days. Do not take more than 2 tablets per day. | 0",
-            "Take 1 tablet every 6 hours as needed for 7 days. Not more than two tablets per day. | 0",
-            "Take 1 tablet every 6 hours as needed for 7 days. Limit 2 tablets per day. | 0",
-            "Take 1 tablet every 6 hours as needed for 7 days. Up to 2 tablets per day. | 0",
-            "Take 1 tablet every 6 hours as needed for 7 days. Never take more than two tablets per day. | 0",
+            "Take 1 tablet every 6 hours as needed for 7 days. Do not take more than 2 tablets per day. | 14",
+            "Take 1 tablet every 6 hours as needed for 7 days. Not more than two tablets per day. | 14",
+            "Take 1 tablet every 6 hours as needed for 7 days. Limit 2 tablets per day. | 14",
+            "Take 1 tablet every 6 hours as needed for 7 days. Up to 2 tablets per day. | 14",
+            "Take 1 tablet every 6 hours as needed for 7 days. Never take more than two tablets per day. | 14",
             "Take 1 tablet every 6 hours as needed for 7 days. Limit to 4 tablets a day. | 28",
-            "Take 1 tablet every 6 hours as needed for 7 days. Do not take more than 2 tablets in a day. | 0",
+            "Take 1 tablet every 6 hours as needed for 7 days. Do not take more than 2 tablets in a day. | 14",
             "Take 1 tablet every 6 hours as needed for 7 days. Do not take more than 2 tablets in total. | 0",
             "Take 1 tablet every 6 hours as needed for 7 days. Do not take more than 4 tablets per day. | 28",
             "Take 1 tablet PO every 6 hours for 7 days. Max 2 tabs/24h. | 0",

@@ -154,6 +154,9 @@ final class MaximumDoseValidator {
     }
 
     private static ExactAmount wholeDoses(ExactAmount limit, ExactAmount one) {
+        if (one.isZero()) {
+            return ExactAmount.ZERO;
+        }
         ExactAmount doses = limit.dividedBy(one);
         return ExactAmount.of(doses.wholeValue() >= 0 ? doses.wholeValue() : doses.ceilingUnits() - 1);
     }
@@ -220,7 +223,8 @@ final class MaximumDoseValidator {
             ExactAmount one = dose == null || maximum.unit() == DoseUnit.UNSTATED && !dose.unit().isCounted() ? null
                     : inUnitsOf(maximum, dose, units.get(i), 1, ingredient);
             // of a range, the smaller amount
-            ExactAmount least = one == null || dose.isFixed() ? one : one.times(dose.min()).dividedBy(dose.max());
+            ExactAmount least = one == null || dose.isFixed() || dose.max().isZero()
+                    ? one : one.times(dose.min()).dividedBy(dose.max());
             if (least != null && least.isAbove(maximum.unit().inBaseUnits(maximum.amount()))) {
                 return true;
             }

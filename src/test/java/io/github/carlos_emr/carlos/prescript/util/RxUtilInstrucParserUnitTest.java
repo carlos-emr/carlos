@@ -113,8 +113,8 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
     @DisplayName("strengths and dispense quantities (issue #3876)")
     class StrengthQuantities {
 
-        /** Product strengths must not multiply the administered unit count. */
-        @ParameterizedTest(name = "{0} gives 21 units")
+        /** Decision 5: strength doses with no known product strength withhold dose and quantity (STRENGTH_UNKNOWN). */
+        @ParameterizedTest(name = "{0} withholds dose and quantity without product strength")
         @ValueSource(strings = {
             "1000 mg po tid x 7 days", "Take 1000 mg po tid x 7 days",
             "1000mg po tid x 7 days", "Take 1000MG po tid x 7 days",
@@ -136,12 +136,13 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             RxPrescriptionData.Prescription rx = prescriptionWithSpecial(instructions);
             RxUtil.instrucParser(rx);
 
-            assertThat(rx.getTakeMin()).isEqualTo(1f);
-            assertThat(rx.getTakeMax()).isEqualTo(1f);
+            assertThat(rx.getTakeMin()).isZero();
+            assertThat(rx.getTakeMax()).isZero();
             assertThat(rx.getFrequencyCode()).isEqualToIgnoringCase("TID");
             assertThat(rx.getDuration()).isEqualTo("7");
             assertThat(rx.getDurationUnit()).isEqualTo("D");
-            assertThat(rx.getQuantity()).isEqualTo("21");
+            assertThat(rx.getQuantity()).isEqualTo("0");
+            assertThat(rx.getNoQuantityReason()).isEqualTo(NoQuantityReason.STRENGTH_UNKNOWN);
         }
 
         /**
@@ -256,7 +257,7 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             "20 mEq IV daily x 3 days | 0 | 0 | 0",
             "40 mEq IV OD x 3 days | 0 | 0 | 0",
             "20 mEq intravenously daily x 3 days | 0 | 0 | 0",
-            "20 mEq in 100 mL IV Q8H x 3 days | 1 | 1 | 9",
+            "20 mEq in 100 mL IV Q8H x 3 days | 0 | 0 | 0",
             "20 mmol IV daily x 3 days | 0 | 0 | 0",
             "20 mmol SC BID x 7 days | 0 | 0 | 0",
             "20 milliequivalents IV daily x 3 days | 0 | 0 | 0",
@@ -265,17 +266,17 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             "1 - 2 tabs po bid x 7 days | 1 | 2 | 28",
             "0IU SC BID x 7 days | 0 | 0 | 0",
             "100IU/mL SC 2 tid x 7 days | 0 | 0 | 0",
-            "Take 1 g per dose PO daily x 7 days | 1 | 1 | 7",
-            "Take 1 g/dose PO daily x 7 days | 1 | 1 | 7",
-            "Take 1g/dose PO daily x 7 days | 1 | 1 | 7",
-            "Take 1 gram per dose PO daily x 7 days | 1 | 1 | 7",
-            "1 g per dose PO daily x 7 days | 1 | 1 | 7",
-            "500 mg per dose PO BID x 7 days | 1 | 1 | 14",
-            "500mg/dose PO BID x 7 days | 1 | 1 | 14",
-            "1/2 g per dose PO BID x 8 days | 1 | 1 | 16",
-            "20 mEq per dose PO BID x 7 days | 1 | 1 | 14",
-            "250 mcg/dose INH BID x 7 days | 1 | 1 | 14",
-            "Take 0.2 mL po tid x 7 days | 0.2 | 0.2 | 5",
+            "Take 1 g per dose PO daily x 7 days | 0 | 0 | 0",
+            "Take 1 g/dose PO daily x 7 days | 0 | 0 | 0",
+            "Take 1g/dose PO daily x 7 days | 0 | 0 | 0",
+            "Take 1 gram per dose PO daily x 7 days | 0 | 0 | 0",
+            "1 g per dose PO daily x 7 days | 0 | 0 | 0",
+            "500 mg per dose PO BID x 7 days | 0 | 0 | 0",
+            "500mg/dose PO BID x 7 days | 0 | 0 | 0",
+            "1/2 g per dose PO BID x 8 days | 0 | 0 | 0",
+            "20 mEq per dose PO BID x 7 days | 0 | 0 | 0",
+            "250 mcg/dose INH BID x 7 days | 0 | 0 | 0",
+            "Take 0.2 mL po tid x 7 days | 0.2 | 0.2 | 4.2",
             "100 mg/5mL PO 10mL TID x 7 days | 10 | 10 | 210",
             "100 mg/5mL PO 10 mL TID x 7 days | 10 | 10 | 210",
             "250mg/5mL PO 5-10mL TID x 7 days | 5 | 10 | 210",
@@ -298,11 +299,11 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             "two tablets po with 250 mL tid x 7 days | 2 | 2 | 42",
             "Mix medication in 100 mL BID x 7 days | 0 | 0 | 0",
             "Dissolve in 100 mL BID x 7 days | 0 | 0 | 0",
-            "Take 0.5mL po OD x 7 days | 0.5 | 0.5 | 4",
-            "Take 1/2mL po OD x 7 days | 0.5 | 0.5 | 4",
+            "Take 0.5mL po OD x 7 days | 0.5 | 0.5 | 3.5",
+            "Take 1/2mL po OD x 7 days | 0.5 | 0.5 | 3.5",
             "Take 1/2 tab po OD x 7 days | 0.5 | 0.5 | 4",
-            "Apply 0.5g OD x 7 days | 0.5 | 0.5 | 4",
-            "1-1.5mL po OD x 7 days | 1 | 1.5 | 11",
+            "Apply 0.5g OD x 7 days | 0.5 | 0.5 | 3.5",
+            "1-1.5mL po OD x 7 days | 1 | 1.5 | 10.5",
             "0.1mL po tid x 10 days | 0.1 | 0.1 | 3",
             "1 tab po Q1Week x 7 days | 1 | 1 | 1",
             "1 tab po Q2Week x 14 days | 1 | 1 | 1",
@@ -553,30 +554,30 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             "1 tab po for 3/7 bid x 3 days | 1 | 1 | 6",
             "Take 6 tabs po 1/7 weekly x 12 weeks | 6 | 6 | 72",
             "Take 1 tab PO if SBP > 140/90 BID x 30 days | 1 | 1 | 60",
-            "1000 mg po starting 3/15 bid x 30 days | 1 | 1 | 60",
+            "1000 mg po starting 3/15 bid x 30 days | 0 | 0 | 0",
             // "1/4" is the first of April or a quarter of a tablet
-            "500 mg po on 1/4 bid x 30 days | 1 | 1 | 0",
-            "1000 mg po if BP > 90/140 bid x 30 days | 1 | 1 | 60",
-            "1000 mg starting 3/15 PO BID x 30 days | 1 | 1 | 60",
-            "Take 1000 mg starting 3/15 po bid x 30 days | 1 | 1 | 60",
-            "500 mg on 1/4 po bid x 30 days | 1 | 1 | 0",
-            "1000 mg if BP > 90/140 PO bid x 30 days | 1 | 1 | 60",
-            "500 mg on 1/4 by mouth bid x 30 days | 1 | 1 | 0",
-            "1000 mg starting 3-15 PO BID x 30 days | 1 | 1 | 60",
-            "Take 1000 mg starting 3-15 po bid x 30 days | 1 | 1 | 60",
-            "500 mg on 1-4 po bid x 30 days | 1 | 1 | 0",
-            "1000 mg if BP > 140-90 PO bid x 30 days | 1 | 1 | 60",
-            "1000 mg po starting 3-15 bid x 30 days | 1 | 1 | 60",
+            "500 mg po on 1/4 bid x 30 days | 0 | 0 | 0",
+            "1000 mg po if BP > 90/140 bid x 30 days | 0 | 0 | 0",
+            "1000 mg starting 3/15 PO BID x 30 days | 0 | 0 | 0",
+            "Take 1000 mg starting 3/15 po bid x 30 days | 0 | 0 | 0",
+            "500 mg on 1/4 po bid x 30 days | 0 | 0 | 0",
+            "1000 mg if BP > 90/140 PO bid x 30 days | 0 | 0 | 0",
+            "500 mg on 1/4 by mouth bid x 30 days | 0 | 0 | 0",
+            "1000 mg starting 3-15 PO BID x 30 days | 0 | 0 | 0",
+            "Take 1000 mg starting 3-15 po bid x 30 days | 0 | 0 | 0",
+            "500 mg on 1-4 po bid x 30 days | 0 | 0 | 0",
+            "1000 mg if BP > 140-90 PO bid x 30 days | 0 | 0 | 0",
+            "1000 mg po starting 3-15 bid x 30 days | 0 | 0 | 0",
             "Take 1 tab po starting 3-15 bid x 30 days | 1 | 1 | 60",
-            "1000 mg po if SBP > 140 bid x 30 days | 1 | 1 | 60",
+            "1000 mg po if SBP > 140 bid x 30 days | 0 | 0 | 0",
             "Take 1 tab po if SBP > 140 bid x 30 days | 1 | 1 | 60",
             "Take 1 tab po if SBP >= 140 BID x 30 days | 1 | 1 | 60",
-            "1000 mg po if SBP >= 140 bid x 30 days | 1 | 1 | 60",
-            "1000 mg if SBP <= 140 PO bid x 30 days | 1 | 1 | 60",
-            "1000 mg if BP >= 90/140 PO bid x 30 days | 1 | 1 | 60",
+            "1000 mg po if SBP >= 140 bid x 30 days | 0 | 0 | 0",
+            "1000 mg if SBP <= 140 PO bid x 30 days | 0 | 0 | 0",
+            "1000 mg if BP >= 90/140 PO bid x 30 days | 0 | 0 | 0",
             "Take 1 tab po if SBP greater than 140 bid x 30 days | 1 | 1 | 60",
-            "1000 mg po if BP over 140 bid x 30 days | 1 | 1 | 60",
-            "1000 mg if glucose above 10 PO bid x 30 days | 1 | 1 | 60",
+            "1000 mg po if BP over 140 bid x 30 days | 0 | 0 | 0",
+            "1000 mg if glucose above 10 PO bid x 30 days | 0 | 0 | 0",
             "Take 1 tab po if HR below 60 daily x 30 days | 1 | 1 | 30",
             // Twelve per day at the maximum would exceed the written limit of eight.
             "Take 1-2 tabs po q4h prn not to exceed 8 daily x 5 days | 1 | 2 | 0",
@@ -652,10 +653,10 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             "1000 mg 1 - 1 1/2 tabs po bid x 7 days | 1 | 1.5 | 21",
             "500 mg 1 1/2 - 2 tabs po bid x 7 days | 1.5 | 2 | 28",
             "Take 30 min before meals 1 - 2 tabs po bid x 7 days | 1 | 2 | 28",
-            "1000 mg #30 tabs po tid x 7 days | 1 | 1 | 0",
-            "1000 mg dispense 30 tabs po tid x 7 days | 1 | 1 | 0",
-            "1000 mg dispense 30 tabs po tid x 4 weeks; follow up in 7 days | 1 | 1 | 0",
-            "1000 mg po tid x 7 days (2 tabs) | 1 | 1 | 0",
+            "1000 mg #30 tabs po tid x 7 days | 0 | 0 | 0",
+            "1000 mg dispense 30 tabs po tid x 7 days | 0 | 0 | 0",
+            "1000 mg dispense 30 tabs po tid x 4 weeks; follow up in 7 days | 0 | 0 | 0",
+            "1000 mg po tid x 7 days (2 tabs) | 0 | 0 | 0",
             "1000 mg 1 tab or 2 tabs po tid x 7 days | 1 | 2 | 42"
         })
         void shouldUseExplicitCount_whenStrengthIsFollowedByCountedDoseForm(String instructions,
@@ -665,23 +666,23 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
 
         /**
          * A volume or count written as a vehicle, a ceiling or an amount to dispense is not the
-         * dose, even when it sits right before the frequency: "1 g IV in 100 mL Q8H" is one unit of
-         * the product per dose, not 100 mL, and "max 8 tabs daily" is a limit that lends the dose no
-         * frequency, so nothing is calculated.
+         * dose, even when it sits right before the frequency: "1 g IV in 100 mL Q8H" does not
+         * read 100 mL as the dose (and withholds dose/quantity without a product strength under
+         * Decision 5), and "max 8 tabs daily" is a limit that lends the dose no frequency.
          */
         @ParameterizedTest(name = "{0} keeps dose {1}-{2}")
         @CsvSource(delimiter = '|', value = {
-            "1 g IV in 100 mL Q8H x 7 days | 1 | 1 | 21",
-            "2 g IV in 50 mL TID x 7 days | 1 | 1 | 21",
-            "Take 1 g PO in 250 mL OD x 30 days | 1 | 1 | 30",
-            "Take 1 g PO dissolved in 100 mL TID x 7 days | 1 | 1 | 21",
-            "1 g mixed with 250 mL BID x 14 days | 1 | 1 | 28",
-            "Take 1 g po in 125-250 mL daily x 30 days | 1 | 1 | 30",
-            "Take 1 g po in 125 - 250 mL daily x 30 days | 1 | 1 | 30",
-            "1 g IM reconstituted in 3.5 mL daily x 3 days | 1 | 1 | 3",
-            "Take 500 mg with 250 mL BID x 7 days | 1 | 1 | 14",
-            "Take 1000 mg PO, max 8 tabs daily x 7 days | 1 | 1 | 0",
-            "Take 1 g PO, max 4 sachets daily x 7 days | 1 | 1 | 0",
+            "1 g IV in 100 mL Q8H x 7 days | 0 | 0 | 0",
+            "2 g IV in 50 mL TID x 7 days | 0 | 0 | 0",
+            "Take 1 g PO in 250 mL OD x 30 days | 0 | 0 | 0",
+            "Take 1 g PO dissolved in 100 mL TID x 7 days | 0 | 0 | 0",
+            "1 g mixed with 250 mL BID x 14 days | 0 | 0 | 0",
+            "Take 1 g po in 125-250 mL daily x 30 days | 0 | 0 | 0",
+            "Take 1 g po in 125 - 250 mL daily x 30 days | 0 | 0 | 0",
+            "1 g IM reconstituted in 3.5 mL daily x 3 days | 0 | 0 | 0",
+            "Take 500 mg with 250 mL BID x 7 days | 0 | 0 | 0",
+            "Take 1000 mg PO, max 8 tabs daily x 7 days | 0 | 0 | 0",
+            "Take 1 g PO, max 4 sachets daily x 7 days | 0 | 0 | 0",
             "100 mg/5mL PO 10mL TID x 7 days | 10 | 10 | 210"
         })
         void shouldNotReadVehicleOrCeilingAsDose_whenStrengthLeads(String instructions,
@@ -704,7 +705,7 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             "4 g qid to knees x 30 days | 4 | 4 | 0",
             "5 g PV qhs x 7 days | 5 | 5 | 35",
             "5 g intravaginally qhs x 7 days | 5 | 5 | 35",
-            "1 g po bid x 14 days | 1 | 1 | 28"
+            "1 g po bid x 14 days | 0 | 0 | 0"
         })
         void shouldKeepGramAmount_whenAppliedToSkinOrMucosa(String instructions,
                 float minimum, float maximum, String quantity) {
@@ -713,14 +714,14 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
 
         /**
          * A rectal gram amount is the strength of one suppository or enema (mesalamine 1 g,
-         * 4 g/60 mL), not grams of cream: one unit without a product strength, units of the
-         * selected suppository's strength, and one enema when the dose is what the label says one
-         * holds. A 4 g enema is never dispensed as 120, and part of an enema is not counted.
+         * 4 g/60 mL), not grams of cream: withheld without a product strength (Decision 5), units
+         * of the selected suppository's strength, and one enema when the dose is what the label
+         * says one holds. A 4 g enema is never dispensed as 120, and part of an enema is not counted.
          */
         @ParameterizedTest(name = "{0} with {1} {2} gives {3}-{4}, quantity {5}")
         @CsvSource(delimiter = '|', value = {
-            "4 g PR qhs x 30 days | | | 1 | 1 | 30",
-            "4 g rectally qhs x 30 days | | | 1 | 1 | 30",
+            "4 g PR qhs x 30 days | | | 0 | 0 | 0",
+            "4 g rectally qhs x 30 days | | | 0 | 0 | 0",
             "4 g PR qhs x 30 days | 4g/60ml | ENEMA | 1 | 1 | 30",
             "2 g PR qhs x 30 days | 4g/60ml | ENEMA | 0 | 0 | 0",
             "1 g PR qhs x 30 days | 500mg | SUPPOSITORY | 2 | 2 | 60"
@@ -904,9 +905,9 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             "Lipitor 20 | Take 20 mg daily x 30 days | 30",
             "Lipitor 20 | Take 40 mg daily x 30 days | 0",
             "Ramipril 10 mg | Take 5 mg daily x 30 days | 0",
-            "Amoxicillin | Take 500 mg TID x 7 days | 21",
+            "Amoxicillin | Take 500 mg TID x 7 days | 0",
             "Prednisone | Take 40 mg daily x 5 days then 20 mg daily x 5 days | 0",
-            "Tylenol #3 | Take 30 mg daily x 30 days | 30",
+            "Tylenol #3 | Take 30 mg daily x 30 days | 0",
             "Metformin 500 mg | Take 2 tabs BID x 7 days | 28",
             "Voltaren Emulgel 1.16% 100 g | Apply 2 g QID x 7 days | 56"
         })
@@ -944,15 +945,16 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
 
         /**
          * IU taken by mouth is a strength even when no PO/SL token is parsed ("by mouth", "orally",
-         * or the method Take with no other route), the vitamin D form of issue #3876. A smaller
-         * amount, as of insulin, is left to the prescriber.
+         * or the method Take with no other route). Without a product strength on file, Decision 5
+         * withholds both dose and quantity (STRENGTH_UNKNOWN); smaller injectable/unit amounts stay
+         * withheld as DOSE_IN_UNITS.
          */
         @ParameterizedTest(name = "{0} keeps dose {1}-{2}")
         @CsvSource(delimiter = '|', value = {
-            "Take 1000 IU daily x 30 days | 1 | 1 | 30",
-            "1000 IU by mouth daily x 30 days | 1 | 1 | 30",
-            "1000 IU orally daily x 30 days | 1 | 1 | 30",
-            "Take 50000 IU weekly x 8 weeks | 1 | 1 | 8",
+            "Take 1000 IU daily x 30 days | 0 | 0 | 0",
+            "1000 IU by mouth daily x 30 days | 0 | 0 | 0",
+            "1000 IU orally daily x 30 days | 0 | 0 | 0",
+            "Take 50000 IU weekly x 8 weeks | 0 | 0 | 0",
             "20 IU qhs x 30 days | 0 | 0 | 0",
             "10 IU subcut qhs x 30 days | 0 | 0 | 0"
         })
@@ -994,9 +996,9 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             "Take 17 g PO daily x 7 days | g | '' | 17 | 119",
             "Take 17 g per dose PO daily x 7 days | gm | '' | 17 | 119",
             "Take 17 g PO daily x 7 days | '' | '' | 0 | 0",
-            "Take 1 g PO daily x 7 days | '' | '' | 1 | 7",
+            "Take 1 g PO daily x 7 days | '' | '' | 0 | 0",
             "Take 17 g PO daily x 7 days | gm | 17.0g | 1 | 7",
-            "Take 500 mg PO BID x 7 days | mg | '' | 1 | 14"
+            "Take 500 mg PO BID x 7 days | mg | '' | 0 | 0"
         })
         void shouldKeepTypedGramDose_whenPrescriptionCarriesGramDoseUnit(String instructions, String unit,
                 String dosage, float dose, String quantity) {
@@ -2601,15 +2603,15 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
          * clamped to the integer range. Such a length is a mistake in typing, so it gives no quantity.
          */
         @Test
-        @DisplayName("should clamp the course duration when the taper days overflow the integer range")
+        @DisplayName("should clear implausible course duration when taper days exceed the maximum range")
         void shouldClampCourseDays_whenTaperDurationsOverflow() {
             RxPrescriptionData.Prescription rx = prescriptionWithSpecial(
                     "Take 2 tabs daily x 2000000000 days then 1 tab daily x 2000000000 days");
 
             RxUtil.instrucParser(rx);
 
-            assertThat(rx.getDuration()).isEqualTo(Integer.toString(Integer.MAX_VALUE));
-            assertThat(rx.getDurationUnit()).isEqualTo("D");
+            assertThat(rx.getDuration()).isEqualTo("0");
+            assertThat(rx.getNoQuantityReason()).isEqualTo(NoQuantityReason.IMPLAUSIBLE);
             assertThat(rx.getQuantity()).isEqualTo("0");
         }
 

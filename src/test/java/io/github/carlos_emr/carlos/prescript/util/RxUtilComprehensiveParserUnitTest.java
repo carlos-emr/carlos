@@ -287,7 +287,6 @@ class RxUtilComprehensiveParserUnitTest extends CarlosUnitTestBase {
                 "Take 1 tablet daily for 7 days. Hold therapy if bleeding occurs.",
                 "Take 1 tablet daily for 7 days. Skip tomorrow.",
                 "Take 1 tablet daily for 7 days. If dizzy, hold.",
-                "Take 1 tablet daily for 7 days. Hold at bedtime if sedated.",
                 "Take 1 tablet daily for 7 days. Hold in morning before labs.",
                 "Take 1 tablet daily for 7 days. Hold until INR < 3.0.",
                 "Take 1 tablet daily for 7 days. Hold for SBP < 90.",
@@ -371,7 +370,8 @@ class RxUtilComprehensiveParserUnitTest extends CarlosUnitTestBase {
                 "Take 1 tablet daily for 7 days. Check BP daily. SBP > 160, BID.",
                 "Take 1 tablet daily for 7 days, HR < 60, BID.",
                 "Take 1 tablet daily x 7 days (check BP, hold if dizzy, take 2 tablets)",
-                "Take 1 tablet daily x 7 days (check BP, take 2 tablets, hold if dizzy)"
+                "Take 1 tablet daily x 7 days (check BP, take 2 tablets, hold if dizzy)",
+                "Take 1 tablet daily for 7 days. Hold at bedtime if sedated."
         })
         void shouldWithholdQuantity_whenDirectionsContainModifiedOrConditionalDose(String directions) {
             assertNoFrequencyOrQuantity(directions);
@@ -504,10 +504,6 @@ class RxUtilComprehensiveParserUnitTest extends CarlosUnitTestBase {
 
         @ParameterizedTest(name = "{0}")
         @ValueSource(strings = {
-                "Instill 1 drop in each eye every 2 hours during the day for 7 days",
-                "Instill 1 drop OU Q2H during the day for 7 days",
-                "Instill 1 drop OU Q4H daytime only for 7 days",
-                "Instill 1 drop in each eye every 2 hours during daytime for 7 days",
                 "Instill 1 drop OU twice daily for 0 days on, 2 days off for 4 weeks",
                 "Instill 1 drop OU twice daily for 5 days on, 0 days off for 4 weeks"
         })
@@ -515,6 +511,22 @@ class RxUtilComprehensiveParserUnitTest extends CarlosUnitTestBase {
             var rx = parse(directions, null, OPHTHALMIC_FORM);
             assertThat(rx.getQuantity()).isEqualTo("0");
             assertThat(RxUtil.eyeDirectionClarification(directions, prescription(directions, OPHTHALMIC_FORM, ""))).isNotBlank();
+            assertThat(RxUtil.quantitySuggestionSites(rx)).isZero();
+        }
+
+        /** S20: valid daytime-only ophthalmic schedules withhold quantity without blocking save. */
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {
+                "Instill 1 drop in each eye every 2 hours during the day for 7 days",
+                "Instill 1 drop OU Q2H during the day for 7 days",
+                "Instill 1 drop OU Q4H daytime only for 7 days",
+                "Instill 1 drop in each eye every 2 hours during daytime for 7 days"
+        })
+        void shouldWithholdQuantityWithoutBlockingSave_forDaytimeOnlyOphthalmicSchedules(String directions) {
+            var rx = parse(directions, null, OPHTHALMIC_FORM);
+            assertThat(rx.getQuantity()).isEqualTo("0");
+            assertThat(rx.getNoQuantityReason()).isEqualTo(NoQuantityReason.MAY_CHANGE);
+            assertThat(RxUtil.eyeDirectionClarification(directions, prescription(directions, OPHTHALMIC_FORM, ""))).isNull();
             assertThat(RxUtil.quantitySuggestionSites(rx)).isZero();
         }
 
@@ -697,7 +709,7 @@ class RxUtilComprehensiveParserUnitTest extends CarlosUnitTestBase {
                 "Take 1 tablet PO daily x 1/12 | OD | 1 | 1 | 30",
                 // Liquids, inhalers, nebulizers, topicals, injectables
                 "Take 5 mL by mouth twice daily for 10 days | BID | 5 | 5 | 100",
-                "Take 2.5 mL by mouth every 8 hours for 7 days | Q8H | 2.5 | 2.5 | 53",
+                "Take 2.5 mL by mouth every 8 hours for 7 days | Q8H | 2.5 | 2.5 | 52.5",
                 "Inhale 2 puffs by mouth twice daily for 30 days | BID | 2 | 2 | 120",
                 "Inhale 1-2 puffs every 4 hours as needed for wheezing for 10 days | Q4H | 1 | 2 | 120",
                 "Use 1 vial via nebulizer every 6 hours as needed for shortness of breath for 5 days | Q6H | 1 | 1 | 20",
@@ -762,16 +774,16 @@ class RxUtilComprehensiveParserUnitTest extends CarlosUnitTestBase {
          */
         @ParameterizedTest(name = "{0}")
         @CsvSource(delimiter = '|', value = {
-                "10 units SC QHS x 7 days then 12 units SC QHS x 7 days | SC | QHS | 14",
-                "Inject 10 units SC QHS x 7 days then 12 units SC QHS x 7 days | SC | QHS | 14",
-                "Inject 10 units SC QHS x 7 days then inject 12 units SC QHS x 7 days | SC | QHS | 14",
-                "10 units SC QHS x 7 days, then 12 units SC QHS x 7 days, then 14 units SC QHS x 14 days | SC | QHS | 28",
-                "10 units SC QHS x 7 days then 12 units SC QHS | SC | '' | 7",
-                "10 units SC QHS then 12 units SC QHS x 7 days | SC | '' | 7",
-                "10 units SC QHS x 7 days then 12 units SC QHS x 7 days then stop | SC | QHS | 14"
+                "10 units SC QHS x 7 days then 12 units SC QHS x 7 days | SC | QHS | 14 | D",
+                "Inject 10 units SC QHS x 7 days then 12 units SC QHS x 7 days | SC | QHS | 14 | D",
+                "Inject 10 units SC QHS x 7 days then inject 12 units SC QHS x 7 days | SC | QHS | 14 | D",
+                "10 units SC QHS x 7 days, then 12 units SC QHS x 7 days, then 14 units SC QHS x 14 days | SC | QHS | 28 | D",
+                "10 units SC QHS x 7 days then 12 units SC QHS | SC | '' | 0 | ''",
+                "10 units SC QHS then 12 units SC QHS x 7 days | SC | '' | 7 | D",
+                "10 units SC QHS x 7 days then 12 units SC QHS x 7 days then stop | SC | QHS | 14 | D"
         })
         void shouldSaveSteppedUnitDosesAsWritten_withoutDoseOrQuantity(
-                String directions, String route, String frequency, String duration) {
+                String directions, String route, String frequency, String duration, String durationUnit) {
             var rx = parse(directions, "100.0unit/ml", "SOLUTION");
             assertThat(rx.getPolicyViolations()).as(directions).isEmpty();
             assertThat(rx.getTakeMin()).as(directions).isZero();
@@ -780,7 +792,7 @@ class RxUtilComprehensiveParserUnitTest extends CarlosUnitTestBase {
             assertThat(rx.getRoute()).as(directions).isEqualToIgnoringCase(route);
             assertThat(rx.getFrequencyCode()).as(directions).isEqualToIgnoringCase(frequency);
             assertThat(rx.getDuration()).as(directions).isEqualTo(duration);
-            assertThat(rx.getDurationUnit()).as(directions).isEqualTo("D");
+            assertThat(rx.getDurationUnit()).as(directions).isEqualTo(durationUnit);
         }
 
         /** The dose of the first step is saved, as for any other taper, and the units withhold the quantity. */
@@ -859,10 +871,20 @@ class RxUtilComprehensiveParserUnitTest extends CarlosUnitTestBase {
             assertThat(rx.getQuantity()).as(directions).isEqualTo(quantity);
         }
 
+        /** Decision 3: PRN doses with a written daily maximum count up to that cap (at most). */
+        @ParameterizedTest(name = "{0} -> at most {1}")
+        @CsvSource(delimiter = '|', value = {
+                "Take 1 tablet by mouth every 6 hours as needed maximum 2 tablets daily for 7 days | 14",
+                "Take 1-2 tablets by mouth every 4 hours as needed not to exceed 6 tablets per day for 7 days | 42"
+        })
+        void shouldCapAsNeededQuantityAtWrittenMaximum_forClinicalPrnSigs(String directions, String quantity) {
+            var rx = parse(directions);
+            assertThat(rx.getQuantity()).as(directions).isEqualTo(quantity);
+            assertThat(RxUtil.quantitySuggestionSites(rx)).as(directions).isZero();
+        }
+
         @ParameterizedTest(name = "{0}")
         @ValueSource(strings = {
-                "Take 1 tablet by mouth every 6 hours as needed maximum 2 tablets daily for 7 days",
-                "Take 1-2 tablets by mouth every 4 hours as needed not to exceed 6 tablets per day for 7 days",
                 "Take 1 tablet PO daily x 7 days then taper as directed"
         })
         void shouldWithholdAutoCalculatedQuantity_forComplexOrAmbiguousClinicalSigs(String directions) {

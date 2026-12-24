@@ -374,7 +374,7 @@ Now take 2 tabs BID x 30 days	TABLET			120		2	BID	30 D		2*2*30	same		same
 Take 1 tab BID for cough for 3 weeks	TABLET			42		1	BID	3 W		1*2*3*7	same		same		
 1 drop OU every 2 hours during the day x 7 days	SOLUTION (OPHTHALMIC)			none	MAY_CHANGE	1		7 D			same, unsure		168 (1, Q2H, 7 D)	hourly-by-day	
 Take 1 tab now and 1 tab in 12 hours	TABLET			2		1		2 D		1+1	same		none (1, -, -)	steps	
-Take 1 tab daily for 28 days on, 0 days off	TABLET			none	UNREAD_TEXT: 0	1	OD	28 D			1*1*28, unsure		28 (1, OD, 28 D)	word-not-understood	
+Take 1 tab daily for 28 days on, 0 days off	TABLET			none	IMPLAUSIBLE	1					1*1*28, unsure		28 (1, OD, 28 D)	impossible-number	
 Take 1 tab daily x 1 year	TABLET			365		1	OD	365 D		1*1*365	same		none (1, OD, -)	length-wording	
 CrCl 45 mL/min, take 1 tab BID x 30 days	TABLET			60		1	BID	30 D		1*2*30	same		same		
 Instill 1 drop OU BID, morning and evening x 30 days	OPHTHALMIC SOLUTION			120		1	BID	30 D		1*2*30*2	same		same		

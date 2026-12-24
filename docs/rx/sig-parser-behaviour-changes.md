@@ -9,12 +9,12 @@ A dash (`—`) means the parser withholds a suggested quantity so the prescriber
 | Comparison against release 2026.08 | Rows | Share |
 | --- | ---: | ---: |
 | Identical answer (quantity, fields and question unchanged) | 3,596 | 41.5% |
-| Same quantity, updated structured fields or save question | 896 | 10.4% |
-| Quantity changed — `2026.08` gave none, PR #7327 now counts | 2,749 | 31.8% |
+| Same quantity, updated structured fields or save question | 892 | 10.3% |
+| Quantity changed — `2026.08` gave none, PR #7327 now counts | 2,753 | 31.8% |
 | Quantity changed — `2026.08` guessed a quantity, PR #7327 now withholds (`—`) | 1,058 | 12.2% |
 | Quantity changed — both return a number, PR #7327 corrects it (or gives exact decimal volume/weight) | 358 | 4.1% |
 | **Total rows in answer key** (across 15 TSV sets) | **8,657** | **100.0%** |
-| Of which: conservative parser gaps (`gap=none`, key retains verified arithmetic) | 65 | 0.8% |
+| Of which: conservative parser gaps (`gap=none`, key retains verified arithmetic) | 61 | 0.7% |
 
 ## High-risk drugs spotlight
 
@@ -201,7 +201,7 @@ Every row in the 8,657-row answer key whose answer differs from release `2026.08
 | `strength-not-known` | 207 | An amount of drug on a product whose strength is not known on file or in its name gives no quantity (STRENGTH_UNKNOWN), unless the unit count is written explicitly (2 x 500 mg) or the typed product name carries a bare number (Lipitor 20). | Owner decision 5: without a known strength, guessing one unit per dose risks wrong quantities on typed drugs. |
 | `form-contradicts` | 178 | Puffs of a tablet, drops of a cream or a tablet to inject give no quantity. | Either the directions or the product is wrong. 2026.08 did not look at the product. |
 | `dose-may-change` | 119 | Directions that allow more doses than the regular ones, or plan another dose at an unknown time, give no quantity. If they name the most per day, or an amount to dispense, that is used. Advice that can only lower the use, such as `hold if HR < 60`, changes nothing. | 2026.08 counted the regular doses alone, which is too few when the extra ones are taken. |
-| `word-not-understood` | 91 | A word or number inside the directions that CARLOS does not understand gives no quantity, and the card quotes it. After a complete direction, between commas or in brackets an unknown word is taken as a remark. | It may change the dose. 2026.08 skipped such words and took some numbers for the dose: `Take 1 tab 9 BID x 7 days` came to 126. |
+| `word-not-understood` | 89 | A word or number inside the directions that CARLOS does not understand gives no quantity, and the card quotes it. After a complete direction, between commas or in brackets an unknown word is taken as a remark. | It may change the dose. 2026.08 skipped such words and took some numbers for the dose: `Take 1 tab 9 BID x 7 days` came to 126. |
 | `two-readings` | 84 | If the directions can reasonably be read in two ways that give different quantities, there is none, even if one reading is the usual one. Examples are a second dose "at bedtime" that may be one of the daily doses, two schedules that differ, and `biweekly`. | Project owner, 22 December 2026: vague directions are left blank. A guess that is usually right is still wrong for some patients. |
 | `units-not-counted` | 76 | A dose in units (insulin, heparin) gives no quantity and leaves the dose fields empty. A volume beside it is counted (`50 units (0.5 mL)`), and so is an amount that matches one tablet or capsule. | Issue #7335 is open. 2026.08 multiplied the units: `12 units SC QHS x 30 days` came to 360. |
 | `belongs-to-something-else` | 56 | The time of an appointment, a blood test, a period of rest or a maximum is not the length or the frequency of the treatment. If the directions name no other, there is no quantity. | 2026.08 borrowed them: `1 tab BID. Rest for 7 days` came to 14. |
@@ -213,7 +213,7 @@ Every row in the 8,657-row answer key whose answer differs from release `2026.08
 | `length-not-clear` | 26 | If two lengths differ, or it is open whether a second part repeats the first, there is no quantity. | 2026.08 used the first length. |
 | `no-number-of-units` | 21 | `1 dose` of an inhaler, `2 inches` of ointment, or a strength without a dose gives no quantity. | Nobody can tell how many puffs, grams or tablets that is. 2026.08 multiplied the number. |
 | `steps-do-not-add-up` | 18 | If one step of a course has no dose, frequency or length, or two steps are in units that cannot be converted, there is no quantity. | 2026.08 counted the steps it could read. |
-| `impossible-number` | 5 | More than a patient can take, such as `1 tab 100 times daily`, gives no quantity. | It is a typing mistake. |
+| `impossible-number` | 7 | More than a patient can take, such as `1 tab 100 times daily`, gives no quantity. | It is a typing mistake. |
 | `maximum-exceeded` | 2 | If the regular doses come to more than the written maximum, or the two cannot be compared, there is no quantity. | Only the prescriber knows which of the two is meant. |
 | `shorter-than-interval` | 0 | `Every 2 weeks for 1 week` gives no quantity. | The directions contradict themselves. 2026.08 counted one dose. |
 
@@ -362,7 +362,7 @@ Every row in the 8,657-row answer key whose answer differs from release `2026.08
 
 ## Conservative parser gaps (`gap=none`)
 
-In **65** of the 8,657 answer-key rows, the true quantity and arithmetic are retained in the answer key (`quantity` and `working`), while the `gap=none` column records that the current parser conservatively withholds a quantity (`UNREAD_TEXT`) because the direction contains unparsed clinical remarks, conditional clauses, or unfamiliar wording. Never lowering an answer key's true quantity keeps these 65 gaps visible for future parser improvements while preventing unsafe guesses today.
+In **61** of the 8,657 answer-key rows, the true quantity and arithmetic are retained in the answer key (`quantity` and `working`), while the `gap=none` column records that the current parser conservatively withholds a quantity (`UNREAD_TEXT`) because the direction contains unparsed clinical remarks, conditional clauses, or unfamiliar wording. Never lowering an answer key's true quantity keeps these 61 gaps visible for future parser improvements while preventing unsafe guesses today.
 
 | File | Product | Directions | Key quantity | Parser now |
 | --- | --- | --- | ---: | --- |
@@ -378,6 +378,6 @@ In **65** of the 8,657 answer-key rows, the true quantity and arithmetic are ret
 | `development.tsv` | TABLET | `Take 1 tab BID, may take an antacid if needed x 7 days` | 14 | — (`UNREAD_TEXT`) |
 | `development.tsv` | TABLET | `Take 1 tab BID, may have another drink x 7 days` | 14 | — (`UNREAD_TEXT`) |
 | `development.tsv` | TABLET | `1 tab BID x 28 days. Do not take ibuprofen for 7 days` | 56 | — (`UNREAD_TEXT`) |
-| … | *(53 additional conservative-gap rows across the answer key)* | | | |
+| … | *(49 additional conservative-gap rows across the answer key)* | | | |
 
 [How CARLOS reads prescription directions](../sig-parser.md) describes the architecture, every withholding reason, and how to add new rules or test directions.

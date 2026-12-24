@@ -42,9 +42,9 @@ final class PharmacyRules {
     private static final int NOT_MINE = SigPhraseScan.NOT_MINE;
 
     /** Words before a number that is the name of something: {@code Rx #445566}, {@code Step #2}. */
-    private static final Set<String> NUMBERED = Set.of("rx", "script", "prescription", "order", "file", "lot", "eap",
-            "id", "ref", "reference", "authorization", "approval", "claim", "case", "ext", "extension", "step", "line",
-            "room", "at");
+    private static final Set<String> NUMBERED = Set.of("rx", "script", "prescription", "order", "file", "lot", "batch",
+            "eap", "id", "ref", "reference", "authorization", "approval", "claim", "case", "ext", "extension", "step",
+            "line", "room", "at", "pharmacy", "cassette", "pump", "clinic", "ward", "bed", "port", "lumen");
 
     /** Things that are numbered one after the other: {@code dose #2}, {@code patch #1}, but not {@code 1 patch #30}. */
     private static final Set<String> ONE_OF_SEVERAL = Set.of("dose", "injection", "needle", "infusion", "shot",
@@ -201,6 +201,9 @@ final class PharmacyRules {
      */
     static int amountAtTheEnd(SigPhraseScan scan, int i) {
         SigTokens tokens = scan.tokens;
+        if (tokens.is(i - 1, "dose", "doses")) {
+            return NOT_MINE;                                                       // "morning dose 15 mL"
+        }
         int whole = amountForThePeriod(scan, i);
         if (whole > 0) {
             return whole;

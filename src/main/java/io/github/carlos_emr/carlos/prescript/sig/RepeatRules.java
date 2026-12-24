@@ -339,7 +339,9 @@ final class RepeatRules {
                 && isRepeatOfDose(scan, i, scan.tokens.is(i - 1, "may", "can"));
         boolean further = open && !(scan.last() instanceof SigPhrase.Doubtful)
                 && (scan.tokens.in(i - 1, SigVocabulary.METHODS) || scan.tokens.is(i - 1, ",", "then"))
-                && scan.notes.furtherDose(i) != null;
+                && (scan.notes.furtherDose(i) != null
+                        || scan.tokens.in(i - 1, SigVocabulary.METHODS) && scan.tokens.isNumber(i)
+                        && scan.tokens.is(i + 1, "dose", "doses"));
         if (!repeat && !further) {
             return NOT_MINE;
         }

@@ -782,6 +782,50 @@ class SigParserUnitTest {
                 .isEqualTo(14);
     }
 
+    @Test
+    void shouldHandleRound2FaersAuditEdgeCases_withoutCrashingOrMiscounting() {
+        ProductContext combo = new ProductContext("Film-coated tablet", "", "", "", false,
+                "COMBO 10 mg/2,5 mg, film-coated tablet", false);
+        assertThat(SigParser.parse("0 mg/2,5 mg", combo).noQuantityReason()).isEqualTo(NoQuantityReason.STRENGTH);
+        ProductContext liquid = new ProductContext("LIQUID", "250 mg / 5 mL", "", "", false, "", false);
+        assertThat(SigParser.parse("0 mg/5 mL daily x 7 days", liquid).suggestedQuantity()).isZero();
+        assertThat(SigParser.parse("0 tabs prn, max 4 tabs per day x 7 days", ProductContext.ofForm("TABLET"))
+                .suggestedQuantity()).isZero();
+        assertThat(SigParser.parse("Day 1 + 4", ProductContext.EMPTY).suggestedQuantity()).isZero();
+        assertThat(SigParser.parse("10 mg/kg, Day 1+8", ProductContext.EMPTY).suggestedQuantity()).isZero();
+        assertThat(SigParser.parse("1 and day 15 (day 1)", ProductContext.EMPTY).suggestedQuantity()).isZero();
+        assertThat(SigParser.parse("1 and on day 2", ProductContext.EMPTY).suggestedQuantity()).isZero();
+        assertThat(SigParser.parse("3 boxes of 100 mg", ProductContext.EMPTY).suggestedQuantity()).isZero();
+        assertThat(SigParser.parse("20 mg/kg/dose x 2 doses on DOL 1 and 2", ProductContext.EMPTY)
+                .suggestedQuantity()).isZero();
+        assertThat(SigParser.parse("10 mg/kg daily for 3 days from day -3 to -1", ProductContext.EMPTY)
+                .suggestedQuantity()).isZero();
+        assertThat(SigParser.parse("10 mg/kg, every 6 weeks, w 0, 2, 6 weeks", ProductContext.EMPTY)
+                .suggestedQuantity()).isZero();
+        assertThat(SigParser.parse(
+                "0.05% apply as directed topically once daily as needed for two weeks, 4 90 gm, 0 refills",
+                ProductContext.EMPTY).suggestedQuantity()).isZero();
+        assertThat(SigParser.parse(
+                "(pharmacy # 2 pre-filled with 3 ml per cassette at the pump rate of 35 mcl per hour)",
+                ProductContext.EMPTY).suggestedQuantity()).isZero();
+        assertThat(SigParser.parse(
+                "1,000 mg in sodium chloride 0.9 % 500 mL infusion, day 1 and day 15",
+                ProductContext.EMPTY).suggestedQuantity()).isZero();
+        assertThat(SigParser.parse(
+                "(morning dose 15 ml, continuous dose 3.8 ml, extra dose 4.5 ml",
+                ProductContext.ofForm("Intestinal gel")).suggestedQuantity()).isZero();
+        assertThat(tablets("Take 1 tablet (120 mg) by mouth once daily around the same time each day after the first day.")
+                .noQuantityReason()).isEqualTo(NoQuantityReason.NO_LENGTH);
+        assertThat(tablets("Take 1 tablet daily after day 1").suggestedQuantity()).isZero();
+        assertThat(SigParser.parse("2 puffs twice a day (200 dose)", ProductContext.EMPTY).suggestedQuantity()).isZero();
+        assertThat(tablets("1 tablet by mouth 30 mins before CT scans. If anxious take 1 dose 1 hour later")
+                .noQuantityReason()).isEqualTo(NoQuantityReason.MAY_CHANGE);
+        assertThat(SigParser.parse("1 capsule daily for 14 days, then 7 days off, then repeat cycle",
+                ProductContext.EMPTY).noQuantityReason()).isEqualTo(NoQuantityReason.MAY_CHANGE);
+        assertThat(SigParser.parse("Take 1 capsule by mouth every day for 21 days, rest for 1 week and repeat cycle",
+                ProductContext.EMPTY).noQuantityReason()).isEqualTo(NoQuantityReason.MAY_CHANGE);
+    }
+
     private static ParsedSig tablets(String directions) {
         return SigParser.parse(directions, ProductContext.ofForm("TABLET"));
     }

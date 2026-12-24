@@ -119,16 +119,20 @@ final class MixtureRules {
 
     private static Volume volume(SigPhraseScan scan, int i) {
         SigTokens tokens = scan.tokens;
-        AmountParser.Range amount = scan.amounts.range(tokens.skip(i, "a", "the", "at", "least", "about", "up", "to",
-                "no", "not", "more", "than"));
+        int at = tokens.skip(i, "a", "the", "at", "least", "about", "up", "to", "no", "not", "more", "than");
+        int afterCarrier = afterDiluentName(tokens, at);
+        boolean prefixed = afterCarrier > at;
+        AmountParser.Range amount = scan.amounts.range(prefixed ? afterCarrier : at);
         AmountParser.Unit unit = amount == null ? null : scan.amounts.unit(amount.next());
         if (unit == null || unit.unit() != DoseUnit.MILLILITRE) {
             return null;
         }
         ExactAmount most = amount.max().times(unit.scale());
         int of = tokens.is(unit.next(), "of") ? unit.next() + 1 : unit.next();
-        if (tokens.is(of, INFUSIONS)) {
-            return new Volume(most, true, tokens.skip(of, INFUSIONS));             // "in 100 mL NS"
+        if (tokens.is(of, INFUSIONS) || tokens.is(of, "infusion", "nacl", "sodium")) {
+            int end = tokens.skip(of, INFUSIONS);
+            end = tokens.skip(end, "infusion", "solution", "nacl", "sodium", "chloride");
+            return new Volume(most, true, end);                                    // "in 100 mL NS"
         }
         int next = tokens.skip(of, "cold", "warm", "cool", "clear");
         if (tokens.in(next, SigVocabulary.DRINKS)) {
@@ -142,6 +146,23 @@ final class MixtureRules {
         while (of > unit.next() && next < of + LONGEST_NAME && scan.isUnknownWord(next)) {
             next++;                                                                // "in 5 mL of apple sauce"
         }
-        return new Volume(most, next > of, next);
+        return new Volume(most, prefixed || next > of, next);
+    }
+
+    /** {@code sodium chloride 0.9 %}, {@code 0.9 % NaCl}, {@code normal saline}, {@code D5W} before a volume. */
+    private static int afterDiluentName(SigTokens tokens, int i) {
+        int at = tokens.isNumber(i) && tokens.is(i + 1, "%") ? i + 2 : i;
+        int end = at;
+        if (tokens.is(end, "sodium") && tokens.is(end + 1, "chloride")) {
+            end += 2;
+        } else if (tokens.is(end, "nacl", "ns", "d5w", "dextrose", "saline", "water")
+                || tokens.is(end, "normal", "sterile") && tokens.is(end + 1, "saline", "water", "dextrose")) {
+            end = tokens.skip(end, "normal", "sterile", "saline", "water", "dextrose", "nacl", "ns", "d5w");
+        }
+        if (end == at) {
+            return i;
+        }
+        end = tokens.isNumber(end) && tokens.is(end + 1, "%") ? end + 2 : end;
+        return tokens.skip(end, "solution", "iv", "infusion", ",", "(");
     }
 }

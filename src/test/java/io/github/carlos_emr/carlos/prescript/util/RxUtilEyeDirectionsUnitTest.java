@@ -176,7 +176,8 @@ class RxUtilEyeDirectionsUnitTest extends CarlosUnitTestBase {
         assertThat(rx.getNoQuantityReason()).isEqualTo(NoQuantityReason.DAYS_OFF);
         rx.setQuantity("16");
         rx.setUnitName("drops");
-        assertThat(RxUtil.eyeDirectionClarification(directions, rx)).isNotBlank();
+        // S20: incomplete-week eye schedule withholds auto-calculated quantity without blocking manual save.
+        assertThat(RxUtil.eyeDirectionClarification(directions, rx)).isNull();
         assertThat(RxUtil.quantitySuggestionSites(rx)).isZero();
     }
 
@@ -244,16 +245,6 @@ class RxUtilEyeDirectionsUnitTest extends CarlosUnitTestBase {
             "Instill 1 drop OS in the right eye BID for 7 days",
             "Instill 1 drop OU in the L eye BID for 7 days",
             "Instill 1 drop OD BID,TID x 7 days",
-            "Instill 1 drop OD every hour while awake x 7 days",
-            "Instill 1 drop in each eye every 2 hours from 8 AM to 8 PM for 7 days",
-            "Instill 1 drop OU Q2H between 8 a.m. and 8 p.m. for 7 days",
-            "Instill 1 drop OU Q2H between 8 AM & 8 PM for 7 days",
-            "Instill 1 drop OU Q2H from 8 to 20 for 7 days",
-            "Instill 1 drop OD every 2 hours 8am-8pm x 7 days",
-            "Instill 1 drop OU Q2H 08:00–20:00 for 7 days",
-            "Instill 1 drop in each eye every 2 hours from 8 to 8 pm for 7 days",
-            "Instill 1 drop in each eye every 2 hours from 0800 to 2000 for 7 days",
-            "Instill 1 drop in the right eye every 6 hours for 7 days during waking hours only",
             "Instill 1 drop OU for 7 days BID 5 days per week for 4 weeks",
             "Instill 1 drop OU BID 8 days per week for 4 weeks",
             "Instill 1 drop OU twice weekly 5 days per week for 4 weeks",
@@ -267,14 +258,36 @@ class RxUtilEyeDirectionsUnitTest extends CarlosUnitTestBase {
             "Instill 1 drop OU (3 drops total) BID for 7 days",
             "Instill 1 drop in each eye BID x 7 days. Do not use in OD",
             "Instill 1 drop in each eye BID,QID for 7 days",
-            "Instill 1 drop in each eye twice daily for 7 days (check pressure and instill 1 extra drop if high)",
-            "Instill 1 drop in both eyes (3 drops total) BID for 7 days",
-            "Instill 1 drop in each eye BID for 7 days then 1 drop in right only if worse daily for 7 days"
+            "Instill 1 drop OD every 2 hours 8am-8pm x 7 days",
+            "Instill 1 drop OU Q2H 08:00–20:00 for 7 days",
+            "Instill 1 drop in each eye BID for 7 days then 1 drop in right only if worse daily for 7 days",
+            "Instill 1 drop in both eyes (3 drops total) BID for 7 days"
     })
     void shouldAskForClarification_whenSitesOrSchedulesAreAmbiguous(String text) {
         var rx = parse(text);
         assertThat(rx.getQuantity()).isEqualTo("0");
         assertThat(RxUtil.eyeDirectionClarification(text, prescription(text, FORM, ""))).isNotBlank();
+        assertThat(RxUtil.quantitySuggestionSites(rx)).isZero();
+    }
+
+    /** S20: valid waking-hours and conditional eye schedules withhold quantity without blocking save. */
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "Instill 1 drop OD every hour while awake x 7 days",
+            "Instill 1 drop in each eye every 2 hours from 8 AM to 8 PM for 7 days",
+            "Instill 1 drop OU Q2H between 8 a.m. and 8 p.m. for 7 days",
+            "Instill 1 drop OU Q2H between 8 AM & 8 PM for 7 days",
+            "Instill 1 drop OU Q2H from 8 to 20 for 7 days",
+            "Instill 1 drop in each eye every 2 hours from 8 to 8 pm for 7 days",
+            "Instill 1 drop in each eye every 2 hours from 0800 to 2000 for 7 days",
+            "Instill 1 drop in the right eye every 6 hours for 7 days during waking hours only",
+            "Instill 1 drop in each eye twice daily for 7 days (check pressure and instill 1 extra drop if high)"
+    })
+    void shouldWithholdQuantityWithoutBlockingSave_whenEyeScheduleVariesByWakingHoursOrCondition(String text) {
+        var rx = parse(text);
+        assertThat(rx.getQuantity()).isEqualTo("0");
+        assertThat(rx.getNoQuantityReason()).isNotNull();
+        assertThat(RxUtil.eyeDirectionClarification(text, prescription(text, FORM, ""))).isNull();
         assertThat(RxUtil.quantitySuggestionSites(rx)).isZero();
     }
 
@@ -382,7 +395,8 @@ class RxUtilEyeDirectionsUnitTest extends CarlosUnitTestBase {
         assertThat(rx.getRoute()).isEqualTo(route);
         assertThat(rx.getFrequencyCode()).isEqualTo(frequency);
         assertThat(rx.getQuantity()).isEqualTo("0");
-        assertThat(rx.getPolicyViolations()).containsExactly(STEP_QUESTION);
+        assertThat(rx.getNoQuantityReason()).isEqualTo(NoQuantityReason.MAY_CHANGE);
+        assertThat(rx.getPolicyViolations()).isEmpty();
     }
 
     // One prescription cannot be for a tablet and for drops: the eye product asks for separate directions.

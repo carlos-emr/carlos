@@ -311,7 +311,8 @@ final class SupplyParser {
         boolean labelHash = tokens.is(i, "#") && tokens.is(i - 1, "regimen", "dose", "cycle", "step", "day", "week",
                 "month", "line", "option", "protocol", "lot", "batch", "stage", "phase", "arm", "item", "med",
                 "medication", "drug", "product", "course", "treatment", "series", "injection", "infusion", "visit",
-                "rx", "order", "number", "no");
+                "rx", "order", "number", "no", "pharmacy", "cassette", "pump", "clinic", "ward", "bed", "port",
+                "lumen");
         return !labelHash && (mitte || tokens.is(i, "disp", "dispense", "dispensed", "mitte", "qty", "quantity", "#",
                 "supply")) ? tokens.skip(i + 1, "/", "mitte", "qty", "quantity", ":", ".", "#", "=", "of") : -1;
     }
@@ -375,8 +376,11 @@ final class SupplyParser {
             return null;
         }
         AmountParser.Unit unit = amounts.unit(held.next());
+        if (unit != null && !isHandedOut(unit.unit())) {
+            return null;                                                           // "3 boxes of 100 mg" names strength
+        }
         int next = unit == null ? held.next() : unit.next();
-        ExactAmount all = held.max().times(packs.max());
+        ExactAmount all = held.max().times(packs.max()).times(unit == null ? 1 : unit.scale());
         boolean ends = tokens.isEnd(next) || tokens.endsSentence(next) || tokens.is(next, ",", ")");
         DoseUnit counted = unit == null ? DoseUnit.UNSTATED : unit.unit();
         return ends ? new PhraseMatch<>(new SigPhrase.Dispensed(all, all, counted, false), next) : null;

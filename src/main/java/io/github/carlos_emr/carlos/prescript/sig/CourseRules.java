@@ -186,8 +186,12 @@ final class CourseRules {
         return i + 2;
     }
 
-    /** {@code on the first day}. */
+    /** {@code on the first day}, but not {@code after the first day}. */
     static int firstDay(SigPhraseScan scan, int i) {
+        if (scan.tokens.is(i, "the") && scan.tokens.is(i - 1, "after", "before", "from", "since", "following",
+                "starting", "start", "beyond", "past")) {
+            return NOT_MINE;
+        }
         int next = scan.tokens.is(i, "on", "the", "for") ? scan.courses.firstDay(i) : NOT_MINE;
         return scan.dosing(Course.of(ExactAmount.ONE, 1).everyDay(), next);
     }
@@ -333,6 +337,12 @@ final class CourseRules {
         boolean ends = tokens.isEnd(after) || tokens.is(after, ")", ",", ".", ";", "\n", "only", "total");
         // "BID x 10 days (20 doses)": both are kept, and the calculator withholds the number when they differ
         boolean afterALength = scan.lastBeforeJoint() instanceof Course && scan.last(Schedule.class) != null;
+        Dose lastDose = scan.last(Dose.class);
+        boolean canisterSize = !afterALength && !injections && tokens.is(i - 1, "(") && count >= 30
+                && lastDose != null && (lastDose.unit() == DoseUnit.PUFF || lastDose.unit() == DoseUnit.SPRAY);
+        if (canisterSize) {
+            return NOT_MINE;                                                       // "2 puffs BID (200 dose)" canister
+        }
         if (ends && (afterALength || scan.lastBeforeJoint() instanceof Schedule)) {
             return scan.dosing(new SigPhrase.DoseCount(count), after);
         }

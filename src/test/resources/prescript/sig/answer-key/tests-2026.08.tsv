@@ -657,7 +657,7 @@ Take 1 tab po if SBP > 140 bid x 30 days				60		1	bid	30 D		1*2*30	same		same
 Take 1 tab BID for .5 days				1		1	BID	0.5 D		1*2*0.5	same, unsure		same		
 Take 1 tablet once only. INR 3 times weekly for 2 weeks.				1		1				1	same		none (1, -, -)	single-dose	
 Take 1 tablet BID (check BP now then daily) x 7 days				14		1	BID	7 D		1*2*7	same		same		
-Take 1 tablet once only. INR 2.0 - 3.0 twice weekly for 2 weeks				1		1				1	same	Conservative parser gap (D10): remark or clause contains unparsed dosing/numeric text.	none (1, -, -)	single-dose	none
+Take 1 tablet once only. INR 2.0 - 3.0 twice weekly for 2 weeks				1		1				1	same		none (1, -, -)	single-dose	
 Instill 2 drops, 1 in each eye BID x 7 days				28		1	BID	7 D		1*2*7*2	same		28 (2, BID, 7 D)	fields-changed	
 Take 6 tabs po 1/7 weekly x 12 weeks				72		6	Q1Week	12 W		6*1*12	same		same		
 1000 mg po 10mL tid x 7 days				210		10	tid	7 D		10*3*7	same		same		
@@ -760,7 +760,7 @@ Take 1 tablet BID (dispense twice weekly for 4 weeks)				56		1	BID	4 W		1*2*28	s
 Apply 1/2g BID x 7 days				7		0.5	BID	7 D		0.5*2*7	same		same		
 1000 mg (1 - 2 tabs) po bid x 7 days				28		1-2	bid	7 D		2*2*7	same, unsure		same		
 Take 1 tablet every morning for 7 days. BP x 5 times daily.				7		1	QAM	7 D		1*1*7	same		none (1, -, 7 D)	times-of-the-day	
-Take 1 tablet once only. BP sitting and standing twice daily for 7 days				1		1				1*1	same	Conservative parser gap (D10): remark or clause contains unparsed dosing/numeric text.	none (1, -, -)	single-dose	none
+Take 1 tablet once only. BP sitting and standing twice daily for 7 days				1		1				1*1	same		none (1, -, -)	single-dose	
 Take 1 tab po on alternate days x 10 days with food				5		1	every 2 days	10 D		1*5	same		none (1, -, 10 D)	interval-of-days	
 1 drop OD and 2 drops OS BID x 7 days				42			BID	7 D		(1+2)*2*7	same		none (1, -, 7 D) asks	different-doses	
 Take 17 g PO daily x 7 days				none	STRENGTH_UNKNOWN		OD	7 D			1*1*7, unsure		7 (1, OD, 7 D)	strength-not-known	
@@ -768,7 +768,7 @@ Take 17 g PO daily x 7 days				none	STRENGTH_UNKNOWN		OD	7 D			1*1*7, unsure		7 
 Take 1 tablet BID x 7 days. Follow up in 2 weeks unless otherwise instructed.				14		1	BID	7 D		1*2*7	same		same		
 Take 1 tablet BID and dispense twice weekly for 4 weeks				56		1	BID	4 W		1*2*28	same		same		
 Take 1 tablet once only, go for blood work twice weekly for 2 weeks.				1		1				1*1	same		none (1, -, -)	single-dose	
-Take 1 tablet once only. BP (sitting) twice daily for 7 days				1		1				1*1	same	Conservative parser gap (D10): remark or clause contains unparsed dosing/numeric text.	none (1, -, -)	single-dose	none
+Take 1 tablet once only. BP (sitting) twice daily for 7 days				1		1				1*1	same		none (1, -, -)	single-dose	
 Mometasone: apply 2 g to affected area daily x 14 days				28		2	OD	14 D		2*1*14	same		same		
 Take 1 tab po bid x 7 days, take with food				14		1	bid	7 D		1*2*7	same		same		
 Instill a total of 2 drops (1 in each eye) BID x 7 days				28		1	BID	7 D		2*2*7	same		28 (2, BID, 7 D)	fields-changed	

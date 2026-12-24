@@ -57,6 +57,7 @@ final class DoseParser {
     private final CourseParser courses;
     private final boolean patch;
     private final boolean topical;
+    private DoseUnit.Written[] unitBefore;
 
     /**
      * Reads doses of one direction.
@@ -249,10 +250,12 @@ final class DoseParser {
                     unit.next());
         }
         // "2 500 mg" leaves the word "tablets" out, so 500 mg has to be the product's strength. In "10 20 mg" the word
-        // "to" may be missing.
+        // "to" may be missing. Package weights like "4 90 g" are never tablets.
         boolean range = !times && !count.max().sameValue(ExactAmount.ONE) && each.value().isAbove(count.max())
                 && !each.value().isAbove(count.max().times(2));
-        if (bracket || range || isPerBodyOrTime(next) || !isPlainCount(count)) {
+        boolean bulkGrams = !times && strength.unit() == DoseUnit.GRAM
+                && (topical || amount.isAbove(ExactAmount.of(2)));
+        if (bracket || range || bulkGrams || isPerBodyOrTime(next) || !isPlainCount(count)) {
             return null;
         }
         return new PhraseMatch<>(times ? ofUnits(count, amount, strength.unit())
@@ -608,11 +611,12 @@ final class DoseParser {
      * @return PhraseMatch the dose, or {@code null}
      */
     PhraseMatch<Dose> bareDose(int i) {
-        if (tokens.is(i - 1, "cycle", "course", "regimen", "day", "days", "week", "weeks", "month", "months", "step",
-                "stage", "phase", "line", "arm", "lot", "batch", "?", "#")
+        if (tokens.is(i - 1, "cycle", "cycles", "course", "courses", "regimen", "day", "days", "week", "weeks",
+                "month", "months", "step", "stage", "phase", "line", "arm", "lot", "batch", "?", "#")
+                || tokens.is(i - 1, "-") && tokens.is(i - 2, "to", "day", "days", "week", "weeks", "from", ",")
                 || tokens.is(i - 1, "and") && tokens.isNumber(i - 2)
-                && tokens.is(i - 3, "day", "days", "week", "weeks", "month", "months")) {
-            return null;                                                           // "cycle 1", "days 1?2", "day 7 and 6"
+                        && (tokens.isWord(i - 3) || tokens.is(i - 3, ","))) {
+            return null;                                                           // "cycle 1", "day -3 to -1", "DOL 1 and 2"
         }
         AmountParser.Range count = courses.shortForm(i) != null ? null : amounts.range(i);
         List<ExactAmount> parts = count == null || !count.reversed() ? combinedStrengths(i)
@@ -622,6 +626,17 @@ final class DoseParser {
             return null;                                                           // "3/7" is three days
         }
         int at = count == null ? i + 1 : count.next();
+        if (tokens.is(i - 1, ",") && tokens.isNumber(i - 2)
+                && (tokens.at(i - 2).value().isZero()
+                        || tokens.is(i - 3, "course", "courses", "cycle", "cycles", "day", "days", "week", "weeks",
+                                "month", "months", "w"))) {
+            return null;                                                           // "w 0, 2, 6 weeks", "courses 1, 3 and 5"
+        }
+        int afterAnd = tokens.is(at, "and") ? tokens.skip(at + 1, "on") : -1;
+        if (afterAnd > 0 && !tokens.in(i - 1, SigVocabulary.METHODS)
+                && tokens.is(afterAnd, "day", "days") && tokens.isNumber(afterAnd + 1)) {
+            return null;                                                           // "1 and day 15", "1 and on day 2"
+        }
         at = tokens.is(at, "of") && tokens.is(at + 1, "these", "them") ? at + 2 : at;
         PhraseMatch<Dose> confirmed = count == null ? null : confirmedCount(of(count, DoseUnit.UNSTATED, 1), at);
         if (confirmed != null) {
@@ -655,14 +670,37 @@ final class DoseParser {
 
     /** {@code 1 tsp in the morning and 2 at bedtime}: a bare number counts spoons after a spoon. */
     private Dose inSpoons(AmountParser.Range count, int i) {
-        DoseUnit.Written before = null;
-        boolean aside = false;                                                     // "5 mL (1 tsp) and 10 at bedtime"
-        for (int at = i - 1; at > 0 && before == null; at--) {
-            aside = tokens.is(at, ")") || aside && !tokens.is(at, "(");
-            before = aside ? null : DoseUnit.of(tokens.at(at).word());
-        }
+        DoseUnit.Written before = previousUnit(i);
         boolean spoon = before != null && before.unit() == DoseUnit.MILLILITRE && before.scale() > 1;
         return spoon ? of(count, before.unit(), before.scale()) : of(count, DoseUnit.UNSTATED, 1);
+    }
+
+    /** Preceding non-parenthesized dose unit at each token position, computed lazily in O(N). */
+    private DoseUnit.Written previousUnit(int i) {
+        int size = tokens.size();
+        if (i <= 1 || i >= size) {
+            return null;
+        }
+        if (unitBefore == null) {
+            DoseUnit.Written[] index = new DoseUnit.Written[size];
+            DoseUnit.Written last = null;
+            int depth = 0;
+            for (int at = 0; at < size; at++) {
+                index[at] = last;
+                if (tokens.is(at, "(")) {
+                    depth++;
+                } else if (tokens.is(at, ")")) {
+                    depth = Math.max(0, depth - 1);
+                } else if (at > 0 && depth == 0) {
+                    DoseUnit.Written found = DoseUnit.of(tokens.at(at).word());
+                    if (found != null) {
+                        last = found;
+                    }
+                }
+            }
+            unitBefore = index;
+        }
+        return unitBefore[i];
     }
 
     /**

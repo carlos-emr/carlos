@@ -499,7 +499,10 @@ final class NoteRules {
                 ? tokens.skip(again + 1, "the", "this", "same", "cycle", "course") : again;
         boolean repeatsTimes = tokens.is(again, "repeat") && scan.has(SigPhrase.DaysOff.class)
                 && tokens.isNumber(cycleRepeat) && tokens.is(cycleRepeat + 1, "times", "time");
-        if (scan.hasStarted() && (repeatsTimes || RepeatRules.isRepeatOfDose(scan, may ? i + 1 : i, may)
+        boolean repeatsOpenCycle = tokens.is(again, "repeat") && scan.has(SigPhrase.DaysOff.class)
+                && cycleRepeat > again + 1 && tokens.is(cycleRepeat - 1, "cycle", "course");
+        if (scan.hasStarted() && (repeatsTimes || repeatsOpenCycle
+                || RepeatRules.isRepeatOfDose(scan, may ? i + 1 : i, may)
                 || may && tokens.is(i + 1, "take") && !hasRegularSchedule(scan))) {
             scan.doubt(SigDoubt.MAY_REPEAT, i);
         }

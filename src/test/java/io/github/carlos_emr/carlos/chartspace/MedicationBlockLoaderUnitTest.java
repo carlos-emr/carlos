@@ -190,7 +190,7 @@ class MedicationBlockLoaderUnitTest {
         MedicationBlockDto.Item item = MedicationBlockLoader.toItem(p, System.currentTimeMillis());
 
         assertThat(item.instructions())
-                .isEqualTo("FAKE CREAM 1%\nApply thinly BID")
+                .isEqualTo("FAKE CREAM 1%  Apply thinly BID")
                 .doesNotContain("Repeats:");
     }
 }

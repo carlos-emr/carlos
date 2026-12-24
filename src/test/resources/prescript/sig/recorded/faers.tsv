@@ -106,7 +106,7 @@ directions	quantity	reason	dose	frequency	length	question
 0 mg	none	STRENGTH_UNKNOWN				
 0 mg, QD	none	STRENGTH_UNKNOWN		OD		
 0 milligram	none	STRENGTH_UNKNOWN				
-0, 2, 6 weeks, then every 8 weeks	none	TWO_READINGS			6 W	
+0, 2, 6 weeks, then every 8 weeks	none	UNREAD_TEXT: 2		every 56 days	6 W	
 0-0-0-0.5	none	UNREAD_TEXT: 0				
 0-0-0-1	none	UNREAD_TEXT: 0				
 0-0-0-1.5	none	UNREAD_TEXT: 0				
@@ -3338,7 +3338,7 @@ directions	quantity	reason	dose	frequency	length	question
 1.4 MG, QD	none	STRENGTH_UNKNOWN		OD		
 1.4 MG, UNK	none	STRENGTH_UNKNOWN				
 1.4 MG/M2	none	NO_DOSE				
-1.4 MG/M2 (MAXIMUM 2.0 MG) (ON DAY 1 OF CYCLE ONE AND DAY 2 OF CYCLES TWO, THREE, AND SIX TO EIGHT)	none	UNREAD_TEXT: ONE	3	OD	1 D	
+1.4 MG/M2 (MAXIMUM 2.0 MG) (ON DAY 1 OF CYCLE ONE AND DAY 2 OF CYCLES TWO, THREE, AND SIX TO EIGHT)	none	UNREAD_TEXT: ONE			1 D	
 1.4 MG/M2, CYCLIC	none	UNREAD_TEXT: CYCLIC				
 1.4 MG/M2, ON DAY 8	none	NO_DOSE			1 D	
 1.4 MG/M2, QD ON DAYS 1-5 AND 8-12 OF EACH 28-DAY COURSE	none	NO_DOSE		10 days of 28		
@@ -3575,7 +3575,7 @@ directions	quantity	reason	dose	frequency	length	question
 1.8 MILLIGRAM	none	STRENGTH_UNKNOWN				
 1.8 MILLIGRAM/KILOGRAM	none	NO_DOSE				
 1.8 MILLIGRAM/KILOGRAM, Q3WEEKS	none	NO_DOSE		every 21 days		
-1.8 g/m2 per day IV on days -5 to -4	none	UNREAD_TEXT: 5	4			
+1.8 g/m2 per day IV on days -5 to -4	none	UNREAD_TEXT: 5				
 1.8 gram	none	STRENGTH_UNKNOWN				
 1.8 gram, qd	none	STRENGTH_UNKNOWN		OD		
 1.8 mL, bid (2/day)	none	NO_LENGTH	1.8	bid		
@@ -4249,7 +4249,7 @@ directions	quantity	reason	dose	frequency	length	question
 10 mg/kg every 4 weeks	none	NO_DOSE		every 28 days		
 10 mg/kg every 6 weeks	none	NO_DOSE		every 42 days		
 10 mg/kg every 8 weeks	none	NO_DOSE		every 56 days		
-10 mg/kg, 0, 2, 6 then every 8 weeks	none	TWO_READINGS				
+10 mg/kg, 0, 2, 6 then every 8 weeks	none	UNREAD_TEXT: 2		every 56 days		
 10 mg/kg, 1X	none	UNREAD_TEXT: 1				
 10 mg/kg, BIW	none	TWO_READINGS				
 10 mg/kg, Q4W	none	NO_DOSE		every 28 days		
@@ -10720,7 +10720,7 @@ directions	quantity	reason	dose	frequency	length	question
 200 MG/KG, UNK	none	NO_DOSE				
 200 MG/M2	none	NO_DOSE				
 200 MG/M2, CYCLIC	none	UNREAD_TEXT: CYCLIC				
-200 MG/M2, DAILY FROM DAYS -6 TO -4	none	UNREAD_TEXT: 6	4	OD		
+200 MG/M2, DAILY FROM DAYS -6 TO -4	none	UNREAD_TEXT: 6		OD		
 200 MG/M2, ON DAY 1 FOR A 21 DAY CYCLE	none	LENGTH_UNCLEAR				
 200 MG/M2, Q2WK	none	NO_DOSE		Q2Week		
 200 MG/M2, Q3W	none	NO_DOSE		every 21 days		
@@ -12337,7 +12337,7 @@ directions	quantity	reason	dose	frequency	length	question
 250 microgram, bid	none	STRENGTH_UNKNOWN		bid		
 250 microgram, qd	none	STRENGTH_UNKNOWN		OD		
 250 microgram, qwk	none	STRENGTH_UNKNOWN		Q1Week		
-250 microgram/sq. meter, qd, on 14 consecutive days during courses 1, 3 and 5	none	UNREAD_TEXT: 250				
+250 microgram/sq. meter, qd, on 14 consecutive days during courses 1, 3 and 5	none	UNREAD_TEXT: 250		OD		
 250 milligram	none	STRENGTH_UNKNOWN				
 250 milligram, 2x/Day (bid)	none	STRENGTH_UNKNOWN		BID		
 250 milligram, 3 Times a Day	none	STRENGTH_UNKNOWN		TID		
@@ -13525,7 +13525,7 @@ directions	quantity	reason	dose	frequency	length	question
 30 mg/m2	none	NO_DOSE				
 30 mg/m2, QD	none	NO_DOSE		OD		
 30 mg/m2, bid	none	NO_DOSE		bid		
-30 mg/m2, on days -5 to -3	none	UNREAD_TEXT: 5	3			
+30 mg/m2, on days -5 to -3	none	UNREAD_TEXT: 5				
 30 mg/m2, qd	none	NO_DOSE		OD		
 30 microgram	none	STRENGTH_UNKNOWN				
 30 microgram, qd	none	STRENGTH_UNKNOWN		OD		
@@ -15161,7 +15161,7 @@ directions	quantity	reason	dose	frequency	length	question
 4 g, qd	none	STRENGTH_UNKNOWN		OD		
 4 g, qw	none	STRENGTH_UNKNOWN		Q1Week		
 4 g, tid	none	STRENGTH_UNKNOWN		tid		
-4 g/m2/d, on days -10 to -9	none	UNREAD_TEXT: 10	9			
+4 g/m2/d, on days -10 to -9	none	UNREAD_TEXT: 10				
 4 gram	none	STRENGTH_UNKNOWN				
 4 gram per square metre	none	UNREAD_TEXT: 4				
 4 gram, 1/week	none	UNREAD_TEXT: 1				
@@ -15587,7 +15587,7 @@ directions	quantity	reason	dose	frequency	length	question
 40 MG/KG, UNK	none	NO_DOSE				
 40 MG/M2	none	NO_DOSE				
 40 MG/M2, CYCLIC (ON DAYS 1 THROUGH 5 OF EACH CYCLE AT 3-WEEK INTERVALS)	none	UNREAD_TEXT: CYCLIC				
-40 MG/M2, DAILY FROM DAYS -7 TO -3	none	UNREAD_TEXT: 7	3	OD		
+40 MG/M2, DAILY FROM DAYS -7 TO -3	none	UNREAD_TEXT: 7		OD		
 40 MG/M2, DAYS 1-14	none	NO_DOSE			14 D	
 40 MG/M2, QD	none	NO_DOSE		OD		
 40 MG/M2, QD (DAY 1-4)	none	NO_DOSE		OD	4 D	
@@ -17126,11 +17126,11 @@ directions	quantity	reason	dose	frequency	length	question
 5 MG/KG DAILY;	none	NO_DOSE		OD		
 5 MG/KG EVERY 6 WEEKS	none	NO_DOSE		every 42 days		
 5 MG/KG EVERY 8 WEEKS	none	NO_DOSE		every 56 days		
-5 MG/KG, 0, 2, 6 WEEKS, THEN EVERY 8 WEEKS	none	TWO_READINGS			6 W	
-5 MG/KG, 0, 2, 6, THEN EVERY 8 WEEKS	none	TWO_READINGS				
-5 MG/KG, 0,2,6 WEEKS, THEN EVERY 8 WEEKS	none	TWO_READINGS			6 W	
-5 MG/KG, AT 0, 2, 6 WEEKS, THEN EVERY 8 WEEKS	none	TWO_READINGS			6 W	
-5 MG/KG, AT 0, 2, 6, THEN EVERY 8 WEEKS	none	TWO_READINGS				
+5 MG/KG, 0, 2, 6 WEEKS, THEN EVERY 8 WEEKS	none	UNREAD_TEXT: 2		every 56 days	6 W	
+5 MG/KG, 0, 2, 6, THEN EVERY 8 WEEKS	none	UNREAD_TEXT: 2				
+5 MG/KG, 0,2,6 WEEKS, THEN EVERY 8 WEEKS	none	UNREAD_TEXT: 2		every 56 days	6 W	
+5 MG/KG, AT 0, 2, 6 WEEKS, THEN EVERY 8 WEEKS	none	UNREAD_TEXT: 2		every 56 days	6 W	
+5 MG/KG, AT 0, 2, 6, THEN EVERY 8 WEEKS	none	UNREAD_TEXT: 2				
 5 MG/KG, BID	none	NO_DOSE		BID		
 5 MG/KG, DAILY	none	NO_DOSE		OD		
 5 MG/KG, EVERY 0, 2, 6 WEEKS, THEN EVERY 8 WEEKS	none	UNREAD_TEXT: EVERY			6 W	
@@ -17406,7 +17406,7 @@ directions	quantity	reason	dose	frequency	length	question
 5 mg/day, unknown freq.	none	STRENGTH_UNKNOWN		OD		
 5 mg/hr, CO	none	UNREAD_TEXT: 5				
 5 mg/kg	none	NO_DOSE				
-5 mg/kg 0, 2, 6 weeks, then every 8 weeks	none	TWO_READINGS			6 W	
+5 mg/kg 0, 2, 6 weeks, then every 8 weeks	none	UNREAD_TEXT: 2		every 56 days	6 W	
 5 mg/kg Daily;	none	NO_DOSE		OD		
 5 mg/kg Induction doses at week 0, 2 and 6, then every 8 weeks	none	NO_DOSE		every 56 days		
 5 mg/kg every 4 weeks	none	NO_DOSE		every 28 days		
@@ -17414,18 +17414,18 @@ directions	quantity	reason	dose	frequency	length	question
 5 mg/kg every 8 week	none	NO_DOSE		every 56 days		
 5 mg/kg every 8 weeks	none	NO_DOSE		every 56 days		
 5 mg/kg on days -8 and -7	none	NO_DOSE				
-5 mg/kg, 0, 2, 6 then every 8 weeks	none	TWO_READINGS				
-5 mg/kg, 0, 2, 6 weeks then every 8 weeks	none	TWO_READINGS			6 W	
-5 mg/kg, 0, 2, 6 weeks, then every 8 weeks	none	TWO_READINGS			6 W	
-5 mg/kg, 0, 2, 6, then every 8 weeks	none	TWO_READINGS				
+5 mg/kg, 0, 2, 6 then every 8 weeks	none	UNREAD_TEXT: 2		every 56 days		
+5 mg/kg, 0, 2, 6 weeks then every 8 weeks	none	UNREAD_TEXT: 2		every 56 days	6 W	
+5 mg/kg, 0, 2, 6 weeks, then every 8 weeks	none	UNREAD_TEXT: 2		every 56 days	6 W	
+5 mg/kg, 0, 2, 6, then every 8 weeks	none	UNREAD_TEXT: 2				
 5 mg/kg, 1x/day	none	NO_DOSE		OD		
 5 mg/kg, Induction doses at week 0, 2 and 6, then every 8 weeks	none	UNREAD_TEXT: Induction		every 56 days		
 5 mg/kg, Q 0, 2, 6 weeks, then every 8 weeks	none	UNREAD_TEXT: Q			6 W	
 5 mg/kg, QD	none	NO_DOSE		OD		
 5 mg/kg, QMO	none	NO_DOSE				
 5 mg/kg, UNK	none	NO_DOSE				
-5 mg/kg, at 0, 2, 6 weeks, then every 8 weeks	none	TWO_READINGS			6 W	
-5 mg/kg, at 0, 2, 6, then every 8 weeks	none	TWO_READINGS				
+5 mg/kg, at 0, 2, 6 weeks, then every 8 weeks	none	UNREAD_TEXT: 2		every 56 days	6 W	
+5 mg/kg, at 0, 2, 6, then every 8 weeks	none	UNREAD_TEXT: 2				
 5 mg/kg, every 4 week	none	NO_DOSE		every 28 days		
 5 mg/kg, every 4 weeks	none	NO_DOSE		every 28 days		
 5 mg/kg, every 6 week	none	NO_DOSE		every 42 days		
@@ -17435,7 +17435,7 @@ directions	quantity	reason	dose	frequency	length	question
 5 mg/kg, every 8 weeks	none	NO_DOSE		every 56 days		
 5 mg/kg, q 0, 2, 6, then every 8 weeks	none	UNREAD_TEXT: q				
 5 mg/kg, qd	none	NO_DOSE		OD		
-5 mg/kg, w 0, 2, 6 weeks then every 8 weeks	none	UNREAD_TEXT: weeks	2	every 56 days	6 W	
+5 mg/kg, w 0, 2, 6 weeks then every 8 weeks	none	UNREAD_TEXT: 2		every 56 days	6 W	
 5 mg/kg, week 0, 2, 6 then every 8 weeks	none	DAYS_OFF		every 56 days		
 5 mg/kg, weeks 0,2,6 then every 8 weeks	none	DAYS_OFF		every 56 days		
 5 mg/kg/day	none	NO_DOSE				
@@ -17879,7 +17879,7 @@ directions	quantity	reason	dose	frequency	length	question
 50 MG/KG, QD	none	NO_DOSE		OD		
 50 MG/KG, UNK	none	NO_DOSE				
 50 MG/M2	none	NO_DOSE				
-50 MG/M2 (ON DAY 1 OF CYCLE ONE AND DAY 2 OF CYCLES TWO, THREE, AND SIX TO EIGHT)	none	UNREAD_TEXT: ONE	3	OD	1 D	
+50 MG/M2 (ON DAY 1 OF CYCLE ONE AND DAY 2 OF CYCLES TWO, THREE, AND SIX TO EIGHT)	none	UNREAD_TEXT: ONE			1 D	
 50 MG/M2, CYCLIC	none	UNREAD_TEXT: CYCLIC				
 50 MG/M2, CYCLIC (ON DAYS 1-3)	none	UNREAD_TEXT: CYCLIC			3 D	
 50 MG/M2, CYCLICAL	none	UNREAD_TEXT: CYCLICAL				
@@ -18637,7 +18637,7 @@ directions	quantity	reason	dose	frequency	length	question
 500 mg, weekly	none	STRENGTH_UNKNOWN		Q1Week		
 500 mg,BID	none	STRENGTH_UNKNOWN		BID		
 500 mg,QD	none	STRENGTH_UNKNOWN		OD		
-500 mg/ m2, on days -5 to -3	none	UNREAD_TEXT: 5	3			
+500 mg/ m2, on days -5 to -3	none	UNREAD_TEXT: 5				
 500 mg/100 mL/30 min	none	NO_DOSE				
 500 mg/100 ml/30 min	none	NO_DOSE				
 500 mg/d	none	STRENGTH_UNKNOWN		OD		
@@ -18956,7 +18956,7 @@ directions	quantity	reason	dose	frequency	length	question
 55 MG, QOW	none	STRENGTH_UNKNOWN		Q2Week		
 55 MG, QW	none	STRENGTH_UNKNOWN		Q1Week		
 55 MG, UNK	none	STRENGTH_UNKNOWN				
-55 MG/KG/DAY ON DAYS 9 AND 10, CYCLICAL (CYCLES 2 AND 4)	none	UNREAD_TEXT: CYCLICAL	2		2 D	
+55 MG/KG/DAY ON DAYS 9 AND 10, CYCLICAL (CYCLES 2 AND 4)	none	UNREAD_TEXT: CYCLICAL			2 D	
 55 MICROGRAM	none	STRENGTH_UNKNOWN				
 55 MILLIGRAM	none	STRENGTH_UNKNOWN				
 55 MILLIGRAM, QW	none	STRENGTH_UNKNOWN		Q1Week		
@@ -20935,7 +20935,7 @@ directions	quantity	reason	dose	frequency	length	question
 750 MG, UNKNOWN	none	STRENGTH_UNKNOWN				
 750 MG/DAY	none	STRENGTH_UNKNOWN		OD		
 750 MG/M2	none	NO_DOSE				
-750 MG/M2 (ON DAY 1 OF CYCLE ONE AND DAY 2 OF CYCLES TWO, THREE, AND SIX TO EIGHT)	none	UNREAD_TEXT: ONE	3	OD	1 D	
+750 MG/M2 (ON DAY 1 OF CYCLE ONE AND DAY 2 OF CYCLES TWO, THREE, AND SIX TO EIGHT)	none	UNREAD_TEXT: ONE			1 D	
 750 MG/M2, CYCLIC	none	UNREAD_TEXT: CYCLIC				
 750 MG/M2, UNK	none	NO_DOSE				
 750 MILLIGRAM	none	STRENGTH_UNKNOWN				
@@ -21608,7 +21608,7 @@ directions	quantity	reason	dose	frequency	length	question
 800 MG/DAY	none	STRENGTH_UNKNOWN		OD		
 800 MG/M2 DAILY; 800 MG/M2/DAY (DAYS 1 AND 4); IGEV REGIMEN	none	NO_DOSE		2 days of 4	4 D	
 800 MG/M2 ON DAYS 1 AND 12 OF EVERY CISPLATIN COURSE	none	DAYS_OFF				
-800 MG/M2, DAILY FROM DAYS -6 TO -4	none	UNREAD_TEXT: 6	4	OD		
+800 MG/M2, DAILY FROM DAYS -6 TO -4	none	UNREAD_TEXT: 6		OD		
 800 MG/M2, OVER 30 MINUTES ON DAYS 1 AND 8 FOR A 21 DAY CYCLE	none	LENGTH_UNCLEAR				
 800 MG/M2, UNK	none	NO_DOSE				
 800 MICROGRAM	none	STRENGTH_UNKNOWN				
@@ -22561,7 +22561,7 @@ AUTO-INJ	none	NO_DOSE
 AUTO-INJECTOR	none	NO_DOSE				
 AUTOINJECTOR	none	NO_DOSE				
 AVERAGE TOTAL DOSE 18.6U/KG (12.4U/KG)	none	NO_DOSE				
-AVMAPKI 3.2 mg on days 1 + 4 for 3 of 4 weeks, FAKZYNJA 200 mg twice daily for 3 of 4 weeks	none	UNREAD_TEXT: 3		OD	57 D	
+AVMAPKI 3.2 mg on days 1 + 4 for 3 of 4 weeks, FAKZYNJA 200 mg twice daily for 3 of 4 weeks	none	UNREAD_TEXT: 3		2 days of 4		
 Action taken: Therapy continued	none	NO_DOSE				
 Active	none	NO_DOSE				
 Aerosol, metered dose	none	NO_DOSE				
@@ -24386,7 +24386,7 @@ ON DAYS (-2) AND (-1).	none	NO_DOSE
 ON DAYS (-7) TO (-4).	none	NO_DOSE				
 ON DAYS (-8).	none	NO_DOSE				
 ON DAYS +3 AND +4	none	NO_DOSE				
-ON DAYS 0,+4	4		4	OD	1 D	
+ON DAYS 0,+4	none	NO_DOSE		2 days of 5	5 D	
 ON DAYS 1 AND 15	none	NO_DOSE		2 days of 15	15 D	
 ON DAYS 1 AND 2	none	NO_DOSE			2 D	
 ON DAYS 1 AND 4	none	NO_DOSE		2 days of 4	4 D	

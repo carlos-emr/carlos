@@ -107,8 +107,8 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
      */
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
-        "1000 mg po tid x 7 days | 1 | 21",
-        "Take 5mg po tid x 7 days | 1 | 21",
+        "1000 mg po tid x 7 days | 0 | 0",
+        "Take 5mg po tid x 7 days | 0 | 0",
         "Take 5mL po tid x 7 days | 5 | 105",
         "Apply 2 g BID x 7 days | 2 | 28",
         "Rub well in 2g BID x 7 days | 2 | 28",
@@ -127,7 +127,7 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
         "20IU/dose SL BID x 7 days | 0 | 0",
         "Take 17 g per dose PO daily x 7 days | 0 | 0",
         "Take 17g/dose PO daily x 7 days | 0 | 0",
-        "500 mg per dose PO BID x 7 days | 1 | 14",
+        "500 mg per dose PO BID x 7 days | 0 | 0",
         "100IU/mL SC tid x 7 days | 0 | 0",
         "100IU/5mL IM tid x 7 days | 0 | 0",
         "100units/mL SC tid x 7 days | 0 | 0",
@@ -140,14 +140,14 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
         "1000 mg po 10mL tid x 7 days | 10 | 210",
         "1000 mg PO 2 tablets TID x 7 days | 2 | 42",
         "Take 1 sachet in 125 mL BID x 7 days | 1 | 14",
-        "Take 0.5mL po OD x 7 days | 0.5 | 4",
+        "Take 0.5mL po OD x 7 days | 0.5 | 3.5",
         "0.5IU SC OD x 7 days | 0 | 0",
         "1000 mg po 2 tid x 7 days | 2 | 42",
         "1000 mg (2 tabs) po tid x 7 days | 2 | 42",
         "Take 1 1/2 TID x 10 days | 1.5 | 45",
-        "1 g IV in 100 mL Q8H x 7 days | 1 | 21",
-        "Take 1000 mg PO, max 8 tabs daily x 7 days | 1 | 0",
-        "Take 1000 IU by mouth daily x 30 days | 1 | 30",
+        "1 g IV in 100 mL Q8H x 7 days | 0 | 0",
+        "Take 1000 mg PO, max 8 tabs daily x 7 days | 0 | 0",
+        "Take 1000 IU by mouth daily x 30 days | 0 | 0",
         "2 g topically BID x 14 days | 2 | 56",
         "Take 10 mg/kg po tid x 7 days | 0 | 0"
     })

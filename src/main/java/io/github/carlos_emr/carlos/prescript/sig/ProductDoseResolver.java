@@ -324,7 +324,10 @@ final class ProductDoseResolver {
         boolean drawnUp = injected && (dose.unit() == DoseUnit.MILLIEQUIVALENT || dose.unit() == DoseUnit.MILLIMOLE);
         if (!drawnUp && !dose.min().isZero() && dose.saysWhatEachUnitHolds()) {
             ExactAmount each = dose.strength().amount();
-            return ofCount(Dose.of(dose.min().dividedBy(each), dose.max().dividedBy(each), DoseUnit.UNSTATED, false));
+            if (!each.isZero()) {
+                return ofCount(Dose.of(dose.min().dividedBy(each), dose.max().dividedBy(each),
+                        DoseUnit.UNSTATED, false));
+            }
         }
         return doubt(SigDoubt.STRENGTH_UNKNOWN);
     }
@@ -338,7 +341,10 @@ final class ProductDoseResolver {
         boolean drawnUp = injected && (dose.unit() == DoseUnit.MILLIEQUIVALENT || dose.unit() == DoseUnit.MILLIMOLE);
         if (!drawnUp && !dose.min().isZero() && dose.saysWhatEachUnitHolds()) {
             ExactAmount each = dose.strength().amount();
-            return ofCount(Dose.of(dose.min().dividedBy(each), dose.max().dividedBy(each), DoseUnit.UNSTATED, false));
+            if (!each.isZero()) {
+                return ofCount(Dose.of(dose.min().dividedBy(each), dose.max().dividedBy(each),
+                        DoseUnit.UNSTATED, false));
+            }
         }
         // "500 mg" of a powder and "apply 5 mg" of an unknown product say nothing about how much is handed out;
         // "1 g IV" of a powder is a vial, and "250 mcg/dose" of an inhaled one an inhalation

@@ -325,6 +325,28 @@ final class PassedText {
             at = partStart(Math.max(end - 1, 0));
             note = nameOf(at, end);
         }
+        if (note == null) {
+            int cur = start;
+            for (int steps = 0; note == null && cur > 0 && steps < 4; steps++) {
+                int end = cur;
+                boolean canCross = true;
+                while (end > 0 && isBetweenParts(end - 1)) {
+                    if (tokens.endsSentence(end - 1) || tokens.is(end - 1, ",", ":", "then", "+", "plus", "!", "?")) {
+                        canCross = false;
+                        break;
+                    }
+                    end--;
+                }
+                if (!canCross || end == 0) {
+                    break;
+                }
+                cur = partStart(end - 1);
+                Note earlier = nameOf(cur, end);
+                if (earlier == Note.MEASUREMENT) {
+                    note = earlier;
+                }
+            }
+        }
         cachedNotePart = start;
         cachedNote = note;
         return note;
@@ -389,7 +411,11 @@ final class PassedText {
         PhraseMatch<Schedule> often = scan.schedules.schedule(i);
         if (often != null && !often.phrase().isOnce()) {
             if (often.phrase().isMoments()) {
-                return isDenied(i) ? null : Said.MOMENT;                           // "not at bedtime"
+                boolean timing = tokens.is(i, "before", "after")
+                        && tokens.is(i - 1, "min", "mins", "minute", "minutes", "hr", "hrs", "hour", "hours")
+                        || tokens.is(i - 1, "before", "after")
+                        && tokens.is(i - 2, "min", "mins", "minute", "minutes", "hr", "hrs", "hour", "hours");
+                return isDenied(i) || timing ? null : Said.MOMENT;                           // "not at bedtime"
             }
             return often.phrase().isDayPattern() ? Said.DAY : tokens.is(i - 1, "not") ? null : Said.OFTEN;
         }
