@@ -99,7 +99,13 @@ final class DayTimeParser {
         }
         DayMoment.Part part = SigVocabulary.DAY_PARTS.get(tokens.at(name).word());
         if (part != null && (name == at || part == DayMoment.Part.NOON)) {
-            return withClockTimes(part, tokens.is(name + 1, "time", "meal") ? name + 2 : name + 1);
+            int next = tokens.is(name + 1, "time", "meal") ? name + 2 : name + 1;
+            int bed = tokens.is(next, "before", "at") ? tokens.skip(next + 1, "the") : -1;
+            if (part == DayMoment.Part.EVENING && bed > next
+                    && SigVocabulary.DAY_PARTS.get(tokens.at(bed).word()) == DayMoment.Part.BEDTIME) {
+                next = bed + 1;                                                    // "evening before bed"
+            }
+            return withClockTimes(part, next);
         }
         if (tokens.in(at, SigVocabulary.HOUR_WORDS) && tokens.is(at + 1, "of") && tokens.is(at + 2, "sleep")) {
             return new PhraseMatch<>(partOfDay(DayMoment.Part.BEDTIME), at + 3);

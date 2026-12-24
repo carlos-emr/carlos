@@ -552,6 +552,23 @@ class CdsExportMedicationMapperUnitTest {
                 .isEqualTo("REGIONAL_DRUG_IDENTIFIER_AUTHORITY_REQUIRES_REVIEW");
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "OD, QD",
+            "OD alternate weeks, QD alternate weeks",
+            "OD-BID, QD-BID",
+            "OD 3 days weekly, QD 3 days weekly",
+            "QOD, QOD",
+            "QOD alternate weeks, QOD alternate weeks",
+            "BID, BID"
+    })
+    void shouldRewriteStandaloneOdTokensToQd_inExportedFrequency(String stored, String expected) throws Exception {
+        var fields = baseline();
+        fields.put("freqcode", stored);
+        var mapped = mapper.map(27, medication(fields), List.of());
+        assertThat(mapped.value().fields().get(CdsExportMedicationDto.Field.Frequency)).isEqualTo(expected);
+    }
+
     static Map<String, String> baseline() {
         var fields = new LinkedHashMap<String, String>();
         CdsExportPatientTableReadSupport.Plan.DRUGS

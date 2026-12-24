@@ -147,10 +147,10 @@ The save and execution paths validate report criteria, including criteria loaded
   word has to be used or recognised as a remark. Never count a doubtful wording because it is usually meant so.
 - New wording goes into `SigLexer`, which decides a word's class, and into the reader of that phrase: no regular
   expressions and no second pass over the text (`SigArchitectureUnitTest` holds the layers).
-- `SigAnswerKeyUnitTest` holds the answers to the reviewed key in
-  `src/test/resources/prescript/sig/answer-key`: a new wording starts with a line there, and no answer is
-  edited to make the test pass. `recorded/` only shows what a change does to other people's directions;
-  `-Dcarlos.sig.record=true` rewrites it and the ledger `docs/rx/sig-parser-behaviour-changes.md`.
+- `SigAnswerKeyUnitTest` holds the answers to the key in `src/test/resources/prescript/sig/answer-key`, and
+  `SigGateDirectionsUnitTest` checks all regression gate sets in `gate-directions.tsv` (zero wrong quantities):
+  a new wording starts with a line in the key, and no answer is edited to make the test pass. `recorded/` only
+  shows what a change does to published directions; `-Dcarlos.sig.record=true` rewrites `recorded/` for diff review.
 - Outside data there needs an entry in the folder's `REUSE.toml` and a licence that fits AGPL-3.0-or-later.
 
 ## Chart Note Edit Locks

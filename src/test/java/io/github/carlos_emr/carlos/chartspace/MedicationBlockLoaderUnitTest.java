@@ -182,4 +182,15 @@ class MedicationBlockLoaderUnitTest {
 
         assertThat(loader.load(info, 2).items().get(0).instructions()).isEqualTo("<img src=x onerror=alert(1)>");
     }
+
+    @Test
+    @DisplayName("should drop bare Repeats footer when quantity is blank")
+    void shouldDropBareRepeatsFooter_whenQuantityIsBlank() {
+        Prescription p = drug("FAKE CREAM 1%\nApply thinly BID\nRepeats:0", 60);
+        MedicationBlockDto.Item item = MedicationBlockLoader.toItem(p, System.currentTimeMillis());
+
+        assertThat(item.instructions())
+                .isEqualTo("FAKE CREAM 1%\nApply thinly BID")
+                .doesNotContain("Repeats:");
+    }
 }

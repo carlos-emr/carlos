@@ -308,8 +308,12 @@ final class SupplyParser {
      */
     int afterSupplyWord(int i) {
         boolean mitte = tokens.is(i, "m") && tokens.is(i + 1, ":") && tokens.isNumber(tokens.skip(i + 2, "#"));
-        return mitte || tokens.is(i, "disp", "dispense", "dispensed", "mitte", "qty", "quantity", "#", "supply")
-                ? tokens.skip(i + 1, "/", "mitte", "qty", "quantity", ":", ".", "#", "=", "of") : -1;
+        boolean labelHash = tokens.is(i, "#") && tokens.is(i - 1, "regimen", "dose", "cycle", "step", "day", "week",
+                "month", "line", "option", "protocol", "lot", "batch", "stage", "phase", "arm", "item", "med",
+                "medication", "drug", "product", "course", "treatment", "series", "injection", "infusion", "visit",
+                "rx", "order", "number", "no");
+        return !labelHash && (mitte || tokens.is(i, "disp", "dispense", "dispensed", "mitte", "qty", "quantity", "#",
+                "supply")) ? tokens.skip(i + 1, "/", "mitte", "qty", "quantity", ":", ".", "#", "=", "of") : -1;
     }
 
     /**

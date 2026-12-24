@@ -2,7 +2,7 @@ directions	form	strength	name	quantity	reason	dose	frequency	length	question	wor
 take 2 tablets 4 times a day x 84 days				672		2	QID	84 D		672	same	length added to the published text	same	
 2 tabs qid x 84 days				672		2	qid	84 D		672	same	length added to the published text	same	
 a half to one tablet to 2 three times a day when required x 84 days				none	UNREAD_TEXT: 2	0.5-1	TID	84 D			504	length added to the published text	504 (2, TID, 84 D)	word-not-understood
-10 mg to be taken weekly x 84 days				12		1	Q1Week	84 D		12	same	length added to the published text	same	
+10 mg to be taken weekly x 84 days				none	STRENGTH_UNKNOWN		Q1Week	84 D			same	length added to the published text	12 (1, Q1Week, 84 D)	strength-not-known
 2 with each meal x 84 days				504		2	TID	84 D		504	same	length added to the published text	none (2, -, 84 D)	frequency-wording
 take 2.5 ml twice a day x 84 days				420		2.5	BID	84 D		420	same	length added to the published text	same	
 half a tablet twice a day when required x 84 days				84		0.5	BID	84 D		84	same	length added to the published text	same	

@@ -93,6 +93,7 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         drug.setTakeMax(1);
         drug.setFreqCode("OD");
         drug.setRoute("oral");
+        drug.setMethod("take");
         drug.setQuantity("30");
         drug.setRepeat(0);
         drug.setPosition(id);
@@ -298,6 +299,30 @@ class RxUniquePrescriptionsUnitTest extends CarlosUnitTestBase {
         Drug renewal = freeText(2, "Synthetic X\nApply thinly to rash twice daily\nMitte:2 tube Repeats:3");
         Drug other = freeText(3, "Synthetic X\nApply thickly to scalp at night\nQty:1 tube Repeats:0");
         assertThat(uniqueIds(first, renewal, other)).containsExactly(3, 2);
+    }
+
+    @Test
+    void shouldCollapseBlankQuantityBareRepeatsFooter_withPriorQuantityLine() {
+        Drug first = freeText(1, "Synthetic X\nApply thinly to rash twice daily\nQty:30 Repeats:0");
+        Drug renewal = freeText(2, "Synthetic X\nApply thinly to rash twice daily\nRepeats:0");
+        assertThat(uniqueIds(first, renewal)).containsExactly(2);
+    }
+
+    @Test
+    void shouldCollapseIdenticalDirections_whenParserUpgradeFillsPreviouslyEmptyStructuredColumns() {
+        Drug preUpgrade = drug(1, "Synthetic X");
+        preUpgrade.setSpecial("Synthetic X\nTake 1 tab at bedtime\nQty:30 Repeats:0");
+        preUpgrade.setFreqCode("");
+        preUpgrade.setRoute("");
+        preUpgrade.setMethod("");
+
+        Drug postUpgrade = drug(2, "Synthetic X");
+        postUpgrade.setSpecial("Synthetic X\nTake 1 tab at bedtime\nQty:90 Repeats:2");
+        postUpgrade.setFreqCode("QHS");
+        postUpgrade.setRoute("PO");
+        postUpgrade.setMethod("Take");
+
+        assertThat(uniqueIds(preUpgrade, postUpgrade)).containsExactly(2);
     }
 
     private Drug freeText(int id, String special) {

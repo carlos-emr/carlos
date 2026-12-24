@@ -127,7 +127,7 @@ public final class SigParser {
      * @return boolean {@code true} for tablets, puffs, drops and the like
      */
     public static boolean isCountedForm(String word) {
-        return word != null && DoseUnit.isFormInAStrength(word.toLowerCase(java.util.Locale.ROOT));
+        return word != null && DoseUnit.isFormInAStrength(SigText.asciiLower(word));
     }
 
     /**

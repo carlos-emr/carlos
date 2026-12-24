@@ -664,11 +664,11 @@ class RxUtilComprehensiveParserUnitTest extends CarlosUnitTestBase {
     }
 
     // -----------------------------------------------------------------------
-    // 5. Extensive Real-World Clinical SIG Corpus (from open-source SIG sets)
+    // 5. Synthetic Clinical SIG Corpus (CARLOS-authored everyday clinical wordings)
     // -----------------------------------------------------------------------
 
     @Nested
-    @DisplayName("real-world clinical prescription SIG corpus")
+    @DisplayName("synthetic clinical prescription SIG corpus")
     class ClinicalSigCorpus {
 
         @ParameterizedTest(name = "{0}")

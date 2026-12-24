@@ -2389,50 +2389,73 @@ public class RxPrescriptionData {
         @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
         public String getRxDisplay() {
             try {
-                String ret = getDrugName();
+                StringBuilder ret = new StringBuilder(getDrugName());
+                ret.append(DoseText.range(this.getTakeMin(), this.getTakeMax()));
 
-                ret += DoseText.range(this.getTakeMin(), this.getTakeMax());
-
-                ret += " " + this.getFrequencyCode();
+                String freq = StringUtils.trimToNull(this.getFrequencyCode());
+                if (freq != null && !"null".equalsIgnoreCase(freq)) {
+                    ret.append(' ').append(freq);
+                }
 
                 if (this.getPrn()) {
-                    ret += " PRN ";
-                }
-                ret += " " + this.getDuration() + " ";
-
-                if (getDurationUnit() != null && this.getDurationUnit().equals("D")) {
-                    ret += "Day";
-                }
-                if (getDurationUnit() != null && this.getDurationUnit().equals("W")) {
-                    ret += "Week";
-                }
-                if (getDurationUnit() != null && this.getDurationUnit().equals("M")) {
-                    ret += "Month";
+                    ret.append(" PRN ");
                 }
 
-                try {
-                    if (this.getDuration() != null && this.getDuration().trim().length() == 0) {
-                        this.setDuration("0");
+                String rawDuration = StringUtils.trimToNull(this.getDuration());
+                if (rawDuration != null && !"null".equalsIgnoreCase(rawDuration)) {
+                    BigDecimal parsedDuration = null;
+                    try {
+                        parsedDuration = new BigDecimal(rawDuration);
+                    } catch (Exception durationCalcException) {
+                        logger.error("Prescription duration could not be parsed ({})", durationCalcException.getClass().getSimpleName());
                     }
-                    if (this.getDuration() != null && !this.getDuration().equalsIgnoreCase("null") && new BigDecimal(this.getDuration()).compareTo(BigDecimal.ONE) > 0) {
-                        ret += "s";
+                    if (parsedDuration == null || parsedDuration.compareTo(BigDecimal.ZERO) > 0) {
+                        ret.append(' ').append(rawDuration);
+                        String unitLabel = durationUnitDisplayLabel(getDurationUnit());
+                        if (!unitLabel.isEmpty()) {
+                            ret.append(' ').append(unitLabel);
+                            if (parsedDuration != null && parsedDuration.compareTo(BigDecimal.ONE) > 0) {
+                                ret.append('s');
+                            }
+                        }
                     }
-                } catch (Exception durationCalcException) {
-                    logger.error("Prescription duration could not be parsed ({})", durationCalcException.getClass().getSimpleName());
                 }
-                ret += "  ";
-                ret += this.getQuantity();
-                ret += " Qty  Repeats: ";
-                ret += String.valueOf(this.getRepeat());
+
+                String rawQuantity = StringUtils.trimToNull(this.getQuantity());
+                if (rawQuantity != null && !"null".equalsIgnoreCase(rawQuantity) && !isZeroQuantityText(rawQuantity)) {
+                    ret.append("  ").append(rawQuantity).append(" Qty");
+                }
+                ret.append("  Repeats: ").append(this.getRepeat());
 
                 if (this.getNosubs()) {
-                    ret += " No subs ";
+                    ret.append(" No subs ");
                 }
 
-                return ret;
+                return ret.toString();
             } catch (Exception e) {
                 logger.error("Prescription operation failed ({})", e.getClass().getSimpleName());
                 return null;
+            }
+        }
+
+        private static String durationUnitDisplayLabel(String unit) {
+            if ("D".equals(unit)) {
+                return "Day";
+            }
+            if ("W".equals(unit)) {
+                return "Week";
+            }
+            if ("M".equals(unit)) {
+                return "Month";
+            }
+            return "";
+        }
+
+        private static boolean isZeroQuantityText(String rawQuantity) {
+            try {
+                return new BigDecimal(rawQuantity).compareTo(BigDecimal.ZERO) == 0;
+            } catch (NumberFormatException ignored) {
+                return false;
             }
         }
 
@@ -2442,8 +2465,10 @@ public class RxPrescriptionData {
 
         public String getFullFrequency() {
             String ret = DoseText.range(this.getTakeMin(), this.getTakeMax());
-
-            ret += " " + this.getFrequencyCode();
+            String freq = StringUtils.trimToNull(this.getFrequencyCode());
+            if (freq != null) {
+                ret += " " + freq;
+            }
             return ret;
         }
 

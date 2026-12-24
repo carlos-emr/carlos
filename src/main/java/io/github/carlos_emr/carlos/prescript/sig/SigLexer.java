@@ -24,7 +24,6 @@ package io.github.carlos_emr.carlos.prescript.sig;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -341,7 +340,7 @@ final class SigLexer {
     }
 
     private static String lower(String text, int start, int end) {
-        return text.substring(start, end).toLowerCase(Locale.ROOT).replace('\u2019', '\'');
+        return SigText.lowerLetters(text.substring(start, end)).replace('\u2019', '\'');
     }
 
     // ---- abbreviations

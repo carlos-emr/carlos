@@ -1615,6 +1615,41 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @Test
+    void shouldRequireProductReview_whenLegacyFullPageRenamesProductWithStaleHeadingOrCalculatedQuantity() throws Exception {
+        card.setBrandName("FAKE AMOXICILLIN 500MG");
+        card.setGCN_SEQNO("123");
+        card.setDosage("500mg");
+        card.setDrugForm("CAPSULE");
+        card.setSpecial("FAKE AMOXICILLIN 500MG\nTake 500 mg BID x 7 days\nQty:14 Repeats:0");
+        card.setTakeMin(1f);
+        card.setTakeMax(1f);
+        card.suggestQuantity("14");
+        card.setRepeat(0);
+
+        request.setParameter("randomId", "1");
+        request.setParameter("draftRevision", card.getDraftRevision());
+        request.setParameter("calculationAck_1", "0");
+        action = spy(action);
+        action.setAction("update");
+        action.setBrandName("");
+        action.setGCN_SEQNO("0");
+        action.setCustomName("FAKE CUSTOM DRUG");
+        action.setRxDate("2026-11-01");
+        action.setWrittenDate("2026-11-01");
+        action.setTakeMin("1");
+        action.setTakeMax("1");
+        action.setFrequencyCode("BID");
+        action.setQuantity("14");
+        action.setRepeat(0);
+        action.setSpecial("FAKE AMOXICILLIN 500MG\nTake 500 mg BID x 7 days\nQty:14 Repeats:0");
+
+        assertThat(action.execute()).isEqualTo(RxWriteScript2Action.NONE);
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(card.getBrandName()).isEqualTo("FAKE AMOXICILLIN 500MG");
+        verify(action, never()).persistStash(any(), any());
+    }
+
     @ParameterizedTest
     @CsvSource({"2,0,true", "2,4,false", "0,0,false"})
     void shouldCarryOnlyAnExistingUnknownMaximum_whenTheFullPageEditsTheMinimum(

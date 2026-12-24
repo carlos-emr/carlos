@@ -909,7 +909,8 @@ public class RxUtil {
         if (rx == null) {
             return;
         }
-        String written = rx.getSpecial() == null ? "" : rx.getSpecial();
+        String special = rx.getSpecial();
+        String written = special == null ? "" : special;
         ProductContext ctx = productContextOf(rx);
         ParsedSig parsed = readDirections(written, ctx);
 

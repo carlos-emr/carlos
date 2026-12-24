@@ -149,6 +149,9 @@ final class EventDoseParser {
             last = when.whole();
             unit = isLongUnit(when.next()) || tokens.in(when.next(), SigVocabulary.HOUR_WORDS) ? when.next() : -1;
             next = unit > 0 ? unit + 1 : when.next();
+            if (unit < 0 && tokens.is(next, "at", "in")) {
+                break;                                                             // "one in 3 days" is a dose, not 1 and 3 days
+            }
             int joint = tokens.skip(next, SERIES_JOINTS);
             n = joint > next ? joint : -1;
         }

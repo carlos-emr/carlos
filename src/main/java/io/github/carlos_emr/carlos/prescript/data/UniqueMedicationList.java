@@ -63,8 +63,8 @@ import java.util.stream.Collectors;
  */
 public final class UniqueMedicationList {
 
-    /** The quantity line that {@code RxWriteScript2Action} appends to every written instruction. */
-    private static final Pattern DISPENSE_LINE = Pattern.compile("^(?:qty|mitte)\\s*:.*$",
+    /** The quantity/repeats line that {@code RxWriteScript2Action} appends to written instructions. */
+    private static final Pattern DISPENSE_LINE = Pattern.compile("^(?:qty|mitte|repeats)\\s*:.*$",
             Pattern.CASE_INSENSITIVE);
 
     private UniqueMedicationList() {
@@ -80,7 +80,8 @@ public final class UniqueMedicationList {
         List<Drug> newestFirst = new ArrayList<>(drugs);
         newestFirst.sort(new Drug.ComparatorIdDesc());
 
-        Map<Object, Drug> chosen = new LinkedHashMap<>();
+        Map<List<Object>, List<Group>> byProduct = new LinkedHashMap<>();
+        List<Drug> unidentified = new ArrayList<>();
         for (Drug drug : newestFirst) {
             if (drug == null || drug.isDeleted()) {
                 continue;
@@ -92,16 +93,63 @@ public final class UniqueMedicationList {
                 continue;
             }
             // An unidentified product is its own entry: equal blanks do not make two drugs the same.
-            Object key = hasProductIdentity(drug) ? Entry.from(drug) : new Object();
-            Drug current = chosen.get(key);
-            if (current == null || (!isActive(current) && isActive(drug))) {
-                chosen.put(key, drug);
+            if (!hasProductIdentity(drug)) {
+                unidentified.add(drug);
+                continue;
+            }
+            Entry entry = Entry.from(drug);
+            List<Group> groups = byProduct.computeIfAbsent(entry.product(), ignored -> new ArrayList<>());
+            Group match = findMatchingGroup(groups, entry);
+            if (match == null) {
+                groups.add(new Group(drug, entry));
+            } else {
+                match.add(drug, entry);
             }
         }
 
-        List<Drug> result = new ArrayList<>(chosen.values());
+        List<Drug> result = new ArrayList<>(unidentified);
+        for (List<Group> groups : byProduct.values()) {
+            for (Group group : groups) {
+                result.add(group.chosen);
+            }
+        }
         result.sort(new Drug.ComparatorIdDesc());
         return result;
+    }
+
+    private static Group findMatchingGroup(List<Group> groups, Entry entry) {
+        for (Group group : groups) {
+            if (group.matches(entry)) {
+                return group;
+            }
+        }
+        return null;
+    }
+
+    private static final class Group {
+        private Drug chosen;
+        private final List<Entry> members = new ArrayList<>();
+
+        private Group(Drug drug, Entry entry) {
+            this.chosen = drug;
+            this.members.add(entry);
+        }
+
+        private boolean matches(Entry candidate) {
+            for (Entry member : members) {
+                if (member.sameRegimen(candidate)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private void add(Drug drug, Entry entry) {
+            members.add(entry);
+            if (!isActive(chosen) && isActive(drug)) {
+                chosen = drug;
+            }
+        }
     }
 
     private static boolean hasProductIdentity(Drug drug) {
@@ -130,27 +178,64 @@ public final class UniqueMedicationList {
      * The product and regimen of one row. Text is trimmed and blank text is treated as absent,
      * because legacy rows store the same "nothing" as null, empty or spaces.
      */
-    private record Entry(List<Object> product, List<Object> regimen) {
+    private record Entry(
+            List<Object> product,
+            float takeMin,
+            float takeMax,
+            String freqCode,
+            String route,
+            String method,
+            boolean prn,
+            String freeText,
+            String writtenDirections) {
+
         private static Entry from(Drug drug) {
+            String written = writtenDirections(drug);
+            String freq = text(drug.getFreqCode());
+            String freeText = (!drug.isCustomInstructions() && freq != null) ? null : written;
             return new Entry(
                     values(gcn(drug), text(drug.getBrandName()), text(drug.getCustomName()),
                             strengthText(drug.getGenericName()), text(drug.getAtc()), text(drug.getRegionalIdentifier()),
                             strengthText(drug.getDosage()), text(drug.getUnit()), text(drug.getDrugForm())),
                     // Not unitName: RxWriteScript2Action stores the quantity's unit (and the Mitte marker) there.
-                    values(drug.getTakeMin(), drug.getTakeMax(), text(drug.getFreqCode()), text(drug.getRoute()),
-                            text(drug.getMethod()), drug.isPrn(), freeTextRegimen(drug)));
+                    drug.getTakeMin(), drug.getTakeMax(), freq, text(drug.getRoute()),
+                    text(drug.getMethod()), drug.isPrn(), freeText, written);
+        }
+
+        private boolean sameRegimen(Entry other) {
+            if (Float.compare(takeMin, other.takeMin) == 0
+                    && Float.compare(takeMax, other.takeMax) == 0
+                    && java.util.Objects.equals(freqCode, other.freqCode)
+                    && java.util.Objects.equals(route, other.route)
+                    && java.util.Objects.equals(method, other.method)
+                    && prn == other.prn
+                    && java.util.Objects.equals(freeText, other.freeText)) {
+                return true;
+            }
+            // A renewal written with the exact same directions after a parser upgrade may fill
+            // structured columns that were empty before; collapse when none contradict each other.
+            return writtenDirections != null
+                    && writtenDirections.equals(other.writtenDirections)
+                    && prn == other.prn
+                    && compatibleDose(takeMin, other.takeMin)
+                    && compatibleDose(takeMax, other.takeMax)
+                    && compatibleText(freqCode, other.freqCode)
+                    && compatibleText(route, other.route)
+                    && compatibleText(method, other.method);
+        }
+
+        private static boolean compatibleDose(float first, float second) {
+            return Float.compare(first, second) == 0 || first == 0f || second == 0f;
+        }
+
+        private static boolean compatibleText(String first, String second) {
+            return first == null || second == null || first.equals(second);
         }
 
         /**
-         * The written instructions, when they are the only record of the regimen. Parsed
-         * instructions also hold free-text duration and the prescriber's wording, which change
-         * between renewals of one regimen, so they count only when nothing was parsed. The
-         * quantity line is dispensing detail and is dropped either way.
+         * The written instructions stripped of blank lines and the dispensing footer.
          */
-        private static String freeTextRegimen(Drug drug) {
-            if (!drug.isCustomInstructions() && StringUtils.isNotBlank(drug.getFreqCode())) {
-                return null;
-            }
+        private static String writtenDirections(Drug drug) {
             String special = StringUtils.defaultString(drug.getSpecial());
             String instructions = Arrays.stream(special.split("\\R"))
                     .map(String::trim)

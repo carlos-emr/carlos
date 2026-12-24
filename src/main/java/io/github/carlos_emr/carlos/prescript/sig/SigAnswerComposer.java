@@ -183,8 +183,10 @@ final class SigAnswerComposer {
         boolean taken = reading.method().verb().equals("take") || reading.routes().contains("PO");
         // "1 drop OU PO", "4 drops OU" on an otic product
         boolean eyeByMouth = dose.site().organ() == Site.Organ.EYE && reading.routes().contains("PO");
-        boolean wrongOrgan = dose.site().organ() == Site.Organ.EYE && form.is(ProductForm.Trait.EAR)
-                || dose.site().organ() == Site.Organ.EAR && form.is(ProductForm.Trait.EYE);
+        boolean wrongOrgan = dose.site().organ() == Site.Organ.EYE
+                && form.is(ProductForm.Trait.EAR) && !form.is(ProductForm.Trait.EYE)
+                || dose.site().organ() == Site.Organ.EAR
+                && form.is(ProductForm.Trait.EYE) && !form.is(ProductForm.Trait.EAR);
         return form.is(ProductForm.Trait.ORAL_SOLID) || unit == DoseUnit.TABLET || unit == DoseUnit.CAPSULE
                 || eyeByMouth || wrongOrgan || taken && (unit == DoseUnit.MILLILITRE || unit.isStrength());
     }

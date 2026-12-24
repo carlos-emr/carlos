@@ -26,7 +26,6 @@ import io.github.carlos_emr.carlos.prescript.sig.SigReading.TimedDose;
 
 import java.util.Collection;
 import java.util.List;
-import java.util.Locale;
 
 /**
  * Decides which route is saved with a prescription.
@@ -81,7 +80,7 @@ final class RouteResolver {
             case "patch" -> hasUnit(DoseUnit.PATCH);
             case "supp" -> hasUnit(DoseUnit.SUPPOSITORY);
             case "top" -> reading.routes().contains("TOP.");
-            default -> reading.routes().stream().anyMatch(route -> route.equalsIgnoreCase(code));
+            default -> reading.routes().stream().anyMatch(route -> SigText.sameAscii(route, code));
         };
     }
 
@@ -102,7 +101,7 @@ final class RouteResolver {
         if (code.equals("top")) {
             return text.endsWith(".") ? text : tokens.is(i + 1, ".") ? text + "." : "";
         }
-        return text.equalsIgnoreCase(code) ? text : code.toUpperCase(Locale.ROOT);  // "p.o."
+        return SigText.sameAscii(text, code) ? text : SigText.asciiUpper(code);    // "p.o."
     }
 
     private int positionOf(String word) {
@@ -143,7 +142,7 @@ final class RouteResolver {
     }
 
     private String typedOr(String code) {
-        String text = tokens.at(positionOf(code.toLowerCase(Locale.ROOT))).text();
+        String text = tokens.at(positionOf(SigText.asciiLower(code))).text();
         return text.isEmpty() ? code : text;
     }
 }

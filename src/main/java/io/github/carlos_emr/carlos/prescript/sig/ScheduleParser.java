@@ -208,7 +208,7 @@ final class ScheduleParser {
     private Schedule asTyped(Schedule schedule, int first, int last) {
         String typed = tokens.text().substring(tokens.at(first).start(), tokens.at(last).end());
         boolean abbreviation = !schedule.code().equals("OD") && schedule.code().indexOf(' ') < 0;
-        return abbreviation && typed.equalsIgnoreCase(schedule.code()) ? schedule.named(typed) : schedule;
+        return abbreviation && SigText.sameAscii(typed, schedule.code()) ? schedule.named(typed) : schedule;
     }
 
     /** {@code one time only}. */

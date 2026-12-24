@@ -554,7 +554,7 @@ The saved dose, frequency and length for a few directions:
 | `RxUtil.quantitySuggestionSites(rx)` | the multiplier for the arithmetic in the browser |
 | `RxUtil.wholeDurationUnits(…)`, `RxUtil.findDuration(…)` | the length that follows from a typed quantity |
 
-`DispenseCalculator` reads a saved frequency code back with the same grammar and converts between quantity and length. `DispenseCountParser` finds a count of tablets written for the pharmacy.
+`SigParser` reads a saved frequency code back with the same grammar and converts between quantity and length through `Timetable`. `DispenseCountParser` finds a count of tablets written for the pharmacy.
 
 ### From text to answer
 
@@ -757,7 +757,7 @@ A question stops the save only for eye directions, for a reversed range and for 
 
 **Routes.** The saved route is a written code. If there are several, it is the first of `PO`, `SL`, `IM`, `SC`, `PATCH`, `TOP.`, `INH`, `SUPP`, then the eye, and not the first written.
 
-**Saved frequencies.** A typed abbreviation keeps its letters (`bid`, `q6h`). A schedule without a common abbreviation gets a readable code of its own, which `DispenseCalculator` reads back.
+**Saved frequencies.** A typed abbreviation keeps its letters (`bid`, `q6h`). A schedule without a common abbreviation gets a readable code of its own, which `SigParser` reads back through `Timetable`.
 
 | Directions | Frequency | Quantity |
 | --- | --- | ---: |
@@ -785,7 +785,7 @@ A question stops the save only for eye directions, for a reversed range and for 
    - Phrases that are right and add up wrongly: `SigStepComposer` and its helpers.
 4. **Think of the neighbours.** Most mistakes come from a new rule that also reads something else. Add key rows for wordings that must not change: the same words with `daily` behind them, after `then`, in brackets, in a note.
 5. **Run the tests**, then look at what moved in the recorded answers (below). An answer that moved without being meant to is a mistake.
-6. **If the answer now differs from release 2026.08**, name the ledger entry that explains it in the key row. The ledger is written from the key, so nothing changes without being seen.
+6. **If the answer now differs from release 2026.08**, name the rule in `decisions.tsv` that explains it in the key row and refresh `docs/rx/sig-parser-behaviour-changes.md`.
 
 Never add a rule that turns a doubtful direction into a number because the number is usually right. If two prescribers could disagree about it, it stays blank.
 
@@ -794,14 +794,15 @@ Never add a rule that turns a doubtful direction into a number because the numbe
 ```sh
 # everything about directions
 mvn test -Dtest='Sig*UnitTest,RxUtil*UnitTest,RxCardQuantityResolverUnitTest'
-# after a change that is meant to change answers: rewrite the recorded answers and the ledger, then read the diff
-mvn test -Dtest='SigRecordedAnswersUnitTest,SigLedgerUnitTest' -Dcarlos.sig.record=true
-git diff src/test/resources/prescript/sig docs/rx/sig-parser-behaviour-changes.md
+# after a change that is meant to change answers: rewrite the recorded answers, then read the diff
+mvn test -Dtest='SigRecordedAnswersUnitTest' -Dcarlos.sig.record=true
+git diff src/test/resources/prescript/sig
 ```
 
 | Test | What it holds |
 | --- | --- |
 | `SigAnswerKeyUnitTest` | thousands of directions with their reviewed answers. The answers are never edited to make the test pass |
+| `SigGateDirectionsUnitTest` | regression gate sets (`gate-directions.tsv`); fails on any wrong quantity |
 | `SigRecordedAnswersUnitTest` | what the parser makes of published directions. Nobody reviewed these; they show what a change does |
 | `SigGeneratedDirectionsUnitTest` | directions built from parts with a known total, in many spellings and orders |
 | `SigRobustnessUnitTest` | random and very long texts: no exception, and time in proportion to the length |

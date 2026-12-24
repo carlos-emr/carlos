@@ -43,9 +43,9 @@ import java.util.Set;
  */
 final class CourseRules {
 
-    /** Names of a dose that is taken once, before the others. */
     /** More times of day than an amount is shared over. */
     private static final int MOST_PARTS = 6;
+    /** Names of a dose that is taken once, before the others. */
     private static final String[] LOADING = {"loading", "initial", "starting"};
 
     private CourseRules() {

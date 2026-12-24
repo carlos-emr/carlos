@@ -161,9 +161,9 @@ public class EctDisplayRx2Action extends EctDisplayAction {
         return "<span " + classColour + ">" + SafeEncode.forHtmlContent(storedText) + "</span>";
     }
 
-    private static String stripQtyRepeats(String text) {
+    static String stripQtyRepeats(String text) {
         if (text == null) return "";
-        return text.replaceFirst("Qty:.*", "").trim();
+        return text.replaceFirst("(?:Qty|Repeats):.*", "").trim();
     }
 
     String getClassColour(Prescription drug, long referenceTime, long durationToSoon) {

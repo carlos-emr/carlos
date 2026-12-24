@@ -152,7 +152,10 @@ public final class CdsExportMedicationMapper {
         text(source, values, "freqcode", Field.Frequency);
         // CARLOS's "OD" (once daily) is CT-024 "QD"; exported as "OD" it reads as "right eye".
         // Shared by the native and the reconciled paths so one value never exports two ways.
-        if ("OD".equals(values.get(Field.Frequency))) values.put(Field.Frequency, "QD");
+        String frequency = values.get(Field.Frequency);
+        if (frequency != null) {
+            values.put(Field.Frequency, replaceOdFrequencyWithQd(frequency));
+        }
         text(source, values, "quantity", Field.Quantity);
         text(source, values, "refill_quantity", Field.RefillQuantity);
         text(source, values, "refill_duration", Field.RefillDuration);
@@ -748,6 +751,35 @@ public final class CdsExportMedicationMapper {
             scope();
             return 0;
         }
+    }
+
+    /**
+     * Rewrites every standalone {@code OD} token in a CARLOS frequency string to CT-024 {@code QD}
+     * (for example {@code OD}, {@code OD alternate weeks}, {@code OD-BID}) without altering words
+     * that merely contain {@code OD} such as {@code QOD}.
+     */
+    static String replaceOdFrequencyWithQd(String frequency) {
+        int index = frequency.indexOf("OD");
+        if (index < 0) {
+            return frequency;
+        }
+        StringBuilder out = new StringBuilder(frequency.length());
+        int pos = 0;
+        while (index >= 0) {
+            boolean leftBoundary = index == 0 || !Character.isLetter(frequency.charAt(index - 1));
+            int end = index + 2;
+            boolean rightBoundary = end == frequency.length() || !Character.isLetter(frequency.charAt(end));
+            if (leftBoundary && rightBoundary) {
+                out.append(frequency, pos, index).append("QD");
+                pos = end;
+            }
+            index = frequency.indexOf("OD", end);
+        }
+        if (pos == 0) {
+            return frequency;
+        }
+        out.append(frequency, pos, frequency.length());
+        return out.toString();
     }
 
     private static void scope() throws IOException {

@@ -249,6 +249,17 @@ class BundledDatabaseApSqlUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @Test
+    void shouldCoalesceNullFreqcodeAndOmitZeroDose_inDruglistTags() throws Exception {
+        for (String name : List.of("druglist_generic", "druglist_line")) {
+            String sql = definition(name).getApSQL();
+            assertThat(sql)
+                    .as(name)
+                    .contains("COALESCE(CONCAT(' ', NULLIF(TRIM(d.freqcode), '')), '')")
+                    .containsIgnoringCase("if(d.takemax > 0, CONCAT(' ',d.takemin), '')");
+        }
+    }
+
     private static Stream<Arguments> newlineDefinitions() {
         Map<String, List<String>> definitions = new LinkedHashMap<>();
         definitions.put("bc_referral_address", List.of("\n", "\n"));

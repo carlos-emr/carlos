@@ -143,7 +143,7 @@ record Timetable(List<int[]> cycles, Set<DayOfWeek> weekdays, int some, int each
         if (durationUnit == null) {
             return 0;
         }
-        return switch (durationUnit.strip().toUpperCase(java.util.Locale.ROOT)) {
+        return switch (SigText.asciiUpper(durationUnit.strip())) {
             case "D" -> 1;
             case "W" -> 7;
             case "M" -> 30;

@@ -22,8 +22,6 @@
  */
 package io.github.carlos_emr.carlos.prescript.sig;
 
-import java.util.Locale;
-
 /**
  * Where a dose goes, and into how many places.
  *
@@ -51,7 +49,7 @@ record Site(Organ organ, int places, Side side) implements SigPhrase {
          * @return String such as {@code eye}; not meant for {@link #ELSEWHERE} and {@link #MIXED}
          */
         String word() {
-            return name().toLowerCase(Locale.ROOT);
+            return SigText.asciiLower(name());
         }
     }
 

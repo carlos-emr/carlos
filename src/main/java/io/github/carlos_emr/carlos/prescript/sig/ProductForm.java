@@ -26,7 +26,6 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -144,6 +143,9 @@ final class ProductForm {
             traits.remove(Trait.TOPICAL);                                          // a gel capsule
             traits.remove(Trait.LIQUID);                                           // a tablet for oral suspension
         }
+        if (words.contains("injection") || words.contains("injectable") || words.contains("infusion")) {
+            traits.remove(Trait.POWDER);                                           // powder for injection / infusion
+        }
     }
 
     /**
@@ -154,7 +156,7 @@ final class ProductForm {
      * @return ProductForm what it says
      */
     static ProductForm of(String form) {
-        List<String> words = wordsOf(form == null ? "" : form.toLowerCase(Locale.ROOT));
+        List<String> words = wordsOf(form == null ? "" : SigText.lowerLetters(form));
         return words.isEmpty() ? UNKNOWN : new ProductForm(words);
     }
 
@@ -169,7 +171,7 @@ final class ProductForm {
         if (!product.drugForm().isBlank()) {
             return of(product.drugForm());
         }
-        List<String> words = wordsOf(product.names().toLowerCase(Locale.ROOT)).stream()
+        List<String> words = wordsOf(SigText.lowerLetters(product.names())).stream()
                 .map(word -> SHORT_FORMS.getOrDefault(word, word)).filter(FORMS_IN_A_NAME::contains).toList();
         return words.isEmpty() ? UNKNOWN : new ProductForm(words);
     }

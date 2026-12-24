@@ -228,7 +228,7 @@ final class SeparatorRules {
         if (most && less > i) {
             return less;
         }
-        boolean andOr = scan.tokens.at(i).text().toLowerCase(java.util.Locale.ROOT).equals("and/or")
+        boolean andOr = SigText.sameAscii(scan.tokens.at(i).text(), "and/or")
                 && scan.last() instanceof Schedule && scan.schedules.schedule(i + 1) != null;
         scan.join(andOr ? Link.AND : Link.OR);
         scan.enter(Mode.CONTINUING);

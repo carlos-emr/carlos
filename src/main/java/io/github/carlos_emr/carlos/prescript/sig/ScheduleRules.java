@@ -261,6 +261,10 @@ final class ScheduleRules {
      */
     private static PhraseMatch<Schedule> dosesADay(SigPhraseScan scan, int i) {
         PhraseMatch<Schedule> often = scan.schedules.dosesADay(i);
+        if (often != null && scan.tokens.is(i - 1, "(") && scan.lastBeforeJoint() instanceof Schedule
+                && scan.tokens.is(often.next(), ")")) {
+            return often;                                                          // "bid (2/day)"
+        }
         Dose dose = often == null ? null : scan.untimedDose();
         boolean comma = scan.isAfterComma();
         boolean route = scan.lastBeforeJoint() instanceof SigPhrase.Route;

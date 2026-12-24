@@ -286,10 +286,14 @@ final class CourseParser {
     }
 
     private PhraseMatch<Course> length(int i, boolean introduced) {
-        boolean point = !introduced && (tokens.is(i - 1, "from", "at", "since", "until", "till", "til",
+        int before = i - 1;
+        while (tokens.is(before, "a", "an", "the", "further", "another")) {
+            before--;
+        }
+        boolean point = !introduced && (tokens.is(before, "from", "at", "since", "until", "till", "til",
                 "after", "before", "by") || tokens.is(i - 1, "of") && tokens.is(i + 1, "to", "-"));
         if (point) {
-            return null;                                                           // "from 14 weeks", "de 12 à 36 semaines"
+            return null;                                                           // "from 14 weeks", "after a further 9 days"
         }
         boolean one = introduced && tokens.is(i, "a", "another");
         AmountParser.Range count = one
@@ -310,6 +314,9 @@ final class CourseParser {
         Integer days = nights ? Integer.valueOf(1) : SigVocabulary.DAYS_IN.get(tokens.at(unit).word());
         if (days == null || !introduced && tokens.is(unit, "m") || !isLengthEnd(unit + 1, introduced)) {
             return null;
+        }
+        if (!introduced && days == 1 && ExactAmount.ONE.isAbove(count.max())) {
+            return null;                                                           // "0.33333333 days", "0.5 Day" interval
         }
         if (days == DAYS_A_YEAR && count.max().isAbove(MOST_YEARS)) {
             return null;                                                           // "on this for 10 years" is history

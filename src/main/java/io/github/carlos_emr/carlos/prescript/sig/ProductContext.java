@@ -22,8 +22,6 @@
  */
 package io.github.carlos_emr.carlos.prescript.sig;
 
-import java.util.Locale;
-
 /**
  * What the prescription card knows about the product the directions are for.
  *
@@ -85,7 +83,7 @@ public record ProductContext(String drugForm, String dosage, String unit, String
      * @return boolean {@code true} for a unit such as {@code g} or {@code gm}
      */
     boolean isMeasuredInGrams() {
-        DoseUnit.Written written = DoseUnit.of(unit.strip().toLowerCase(Locale.ROOT));
+        DoseUnit.Written written = DoseUnit.of(SigText.asciiLower(unit.strip()));
         return written != null && written.unit() == DoseUnit.GRAM;
     }
 }

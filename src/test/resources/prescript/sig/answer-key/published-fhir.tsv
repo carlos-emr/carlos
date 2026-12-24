@@ -8,16 +8,16 @@ Take 1 tablets daily for 7 days starting January 31, 2015				7		1	OD	7 D		7	same
 1 tablet every four hours as needed for pain x 84 days				504		1	Q4H	84 D		504	same	length added to the published text	same	
 Take 1-2 tablets once daily at bedtime as needed for restless legs x 84 days				168		1-2	OD	84 D		168	same	length added to the published text	same	
 100mg (4ml) three times daily x 84 days				1008		4	TID	84 D		1008	same	length added to the published text	same	
-500mg daily for 5 days				5		1	OD	5 D		1*5	10	The published example is about 250 mg tablets. Without a strength one unit is counted.	same	
-75mcg daily x 84 days				84		1	OD	84 D		84	same	length added to the published text	same	
-500mg IV q6h x 3 days				12		1	q6h	3 D		12	same		same	
-Insert one suppository rectally twice daily as needed for fever to a maximim of 3 per day x 84 days				none	UNREAD_TEXT: 3	1		84 D			168	length added to the published text	168 (1, BID, 84 D)	word-not-understood
+500mg daily for 5 days				none	STRENGTH_UNKNOWN		OD	5 D			10	The published example is about 250 mg tablets. Without a strength one unit is counted.	5 (1, OD, 5 D)	strength-not-known
+75mcg daily x 84 days				none	STRENGTH_UNKNOWN		OD	84 D			same	length added to the published text	84 (1, OD, 84 D)	strength-not-known
+500mg IV q6h x 3 days				none	STRENGTH_UNKNOWN		q6h	3 D			same	Owner decision 5: unknown strength withholds quantity.	12 (1, q6h, 3 D)	strength-not-known
+Insert one suppository rectally twice daily as needed for fever to a maximim of 3 per day x 84 days				168		1	BID	84 D		168	168	length added to the published text	168 (1, BID, 84 D)	word-not-understood
 apply one patch three times per week x 84 days				36		1	3 times weekly	84 D		36	same	length added to the published text	same	
 Use two sprays twice daily x 84 days				336		2	BID	84 D		336	same	length added to the published text	same	
 Use 1 spray twice daily x 84 days				168		1	BID	84 D		168	same	length added to the published text	same	
 Instil one drop in each eye twice daily x 84 days				336		1	BID	84 D		336	same	length added to the published text	none (-, BID, 84 D)	dose-wording
-7mg once daily x 84 days				84		1	OD	84 D		84	same	length added to the published text	same	
-Administer 500mg IM as a single dose				1		1				1	same		none (-, -, -)	single-dose
+7mg once daily x 84 days				none	STRENGTH_UNKNOWN		OD	84 D			same	length added to the published text	84 (1, OD, 84 D)	strength-not-known
+Administer 500mg IM as a single dose				none	STRENGTH_UNKNOWN						same	Owner decision 5: unknown strength withholds quantity.	none (-, -, -)	strength-not-known
 one tablet one time daily in the morning for rib pain x 84 days				84		1	OD	84 D		84	same	length added to the published text	same	
 Insert one suppository into the vagina daily at bedtime x 84 days				84		1	OD	84 D		84	same	length added to the published text	same	
 One tablet daily x 84 days				84		1	OD	84 D		84	same	length added to the published text	same	

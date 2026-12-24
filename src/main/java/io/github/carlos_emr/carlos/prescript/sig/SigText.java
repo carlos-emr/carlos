@@ -102,4 +102,112 @@ record SigText(String text) {
     private static boolean isApostrophe(char c) {
         return c == '\u2019' || c == '\u2018' || c == '\u02BC' || c == '\u2032';
     }
+
+    /**
+     * ASCII case-insensitive equality for short clinical codes and words.
+     *
+     * @param first  String first text; may be {@code null}
+     * @param second String second text; may be {@code null}
+     * @return boolean {@code true} when equal after folding ASCII {@code A-Z} to {@code a-z}
+     */
+    static boolean sameAscii(String first, String second) {
+        if (first == null || second == null || first.length() != second.length()) {
+            return first == second;
+        }
+        for (int i = 0; i < first.length(); i++) {
+            if (foldAsciiLower(first.charAt(i)) != foldAsciiLower(second.charAt(i))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Folds ASCII {@code A-Z} to {@code a-z}, leaving every other character as written.
+     *
+     * @param value String text to fold
+     * @return String folded text
+     */
+    static String asciiLower(String value) {
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (c >= 'A' && c <= 'Z') {
+                char[] out = value.toCharArray();
+                for (int j = i; j < out.length; j++) {
+                    out[j] = foldAsciiLower(out[j]);
+                }
+                return new String(out);
+            }
+        }
+        return value;
+    }
+
+    /**
+     * Folds ASCII {@code a-z} to {@code A-Z}, leaving every other character as written.
+     *
+     * @param value String text to fold
+     * @return String folded text
+     */
+    static String asciiUpper(String value) {
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (c >= 'a' && c <= 'z') {
+                char[] out = value.toCharArray();
+                for (int j = i; j < out.length; j++) {
+                    out[j] = foldAsciiUpper(out[j]);
+                }
+                return new String(out);
+            }
+        }
+        return value;
+    }
+
+    /**
+     * Whether {@code value} contains no lowercase ASCII letter {@code a-z}.
+     *
+     * @param value String text to inspect
+     * @return boolean {@code true} when every ASCII letter in {@code value} is uppercase
+     */
+    static boolean isAsciiUpper(String value) {
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (c >= 'a' && c <= 'z') {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Lowers letters code-point by code-point (including French accented capitals such as {@code \u00C9} to
+     * {@code \u00E9}) without locale-dependent string expansion.
+     *
+     * @param value String text to lower
+     * @return String lowered text
+     */
+    static String lowerLetters(String value) {
+        int length = value.length();
+        StringBuilder out = null;
+        for (int i = 0; i < length; ) {
+            int cp = value.codePointAt(i);
+            int lower = Character.toLowerCase(cp);
+            if (lower != cp && out == null) {
+                out = new StringBuilder(length);
+                out.append(value, 0, i);
+            }
+            if (out != null) {
+                out.appendCodePoint(lower);
+            }
+            i += Character.charCount(cp);
+        }
+        return out == null ? value : out.toString();
+    }
+
+    private static char foldAsciiLower(char c) {
+        return c >= 'A' && c <= 'Z' ? (char) (c + ('a' - 'A')) : c;
+    }
+
+    private static char foldAsciiUpper(char c) {
+        return c >= 'a' && c <= 'z' ? (char) (c - ('a' - 'A')) : c;
+    }
 }

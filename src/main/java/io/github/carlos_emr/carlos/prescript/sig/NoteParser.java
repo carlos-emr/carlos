@@ -131,12 +131,16 @@ final class NoteParser {
     private int perBodyWeight(int i) {
         AmountParser.Range amount = amounts.range(i);
         AmountParser.Unit unit = amount == null ? null : amounts.unit(amount.next());
-        boolean perBody = unit != null && tokens.is(unit.next(), "/", "per")
-                && (doses.isOfTheBody(unit.next() + 1) || !unit.unit().isCounted() && tokens.is(unit.next() + 1, "min"));
+        if (unit == null || !tokens.is(unit.next(), "/", "per")) {
+            return NONE;
+        }
+        int body = unit.next() + 1;
+        boolean perBody = !tokens.is(body, "square", "sq")
+                && (doses.isOfTheBody(body) || !unit.unit().isCounted() && tokens.is(body, "min"));
         if (!perBody) {
             return NONE;
         }
-        int next = tokens.isNumber(unit.next() + 1) ? unit.next() + 3 : unit.next() + 2;
+        int next = tokens.isNumber(body) ? body + 2 : body + 1;
         while (tokens.is(next, "/", "per")
                 && tokens.is(next + 1, "dose", "day", "d", "24h", "hr", "h", "hour", "min", "week")) {
             next += 2;

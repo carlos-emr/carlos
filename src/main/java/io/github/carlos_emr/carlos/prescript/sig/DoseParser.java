@@ -147,7 +147,11 @@ final class DoseParser {
         if (pair.isEmpty() || slip || bracket && !tokens.is(close, ")")) {
             return null;
         }
-        AmountParser.Unit counted = strength ? amounts.unit(bracket ? close + 1 : unit.next()) : unit;
+        AmountParser.Unit counted = unit;
+        if (strength) {
+            int countedAt = bracket ? close + 1 : unit.next();
+            counted = amounts.unit(countedAt);
+        }
         if (counted != null && counted.unit().isCounted()) {
             return new PhraseMatch<>(of(count, counted.unit(), 1), counted.next());
         }
@@ -297,6 +301,9 @@ final class DoseParser {
         if (unit == null || unit.unit() == DoseUnit.DOSE) {
             return null;
         }
+        if (!unit.unit().isStrength() && isPerBodyOrTime(unit.next())) {
+            return null;                                                           // "30 mL per square metre"
+        }
         int drink = tokens.is(unit.next(), "of") ? unit.next() + 1 : unit.next();
         if (unit.unit() == DoseUnit.MILLILITRE && tokens.is(drink, DRINKS)) {
             return null;
@@ -388,9 +395,14 @@ final class DoseParser {
         return area || time;
     }
 
-    /** {@code kg}, {@code 10 kg}, {@code m2}: what a dose per weight or area is for. */
+    /** {@code kg}, {@code 10 kg}, {@code m2}, {@code square metre}: what a dose per weight or area is for. */
     boolean isOfTheBody(int i) {
-        return tokens.is(tokens.isNumber(i) ? i + 1 : i, "m2", "m\u00b2", "kg", "kilogram", "kilograms", "kilo", "lb",
+        int at = tokens.isNumber(i) ? i + 1 : i;
+        if (tokens.is(at, "square", "sq")) {
+            int meter = tokens.is(at + 1, ".") ? at + 2 : at + 1;
+            return tokens.is(meter, "m", "meter", "meters", "metre", "metres");
+        }
+        return tokens.is(at, "m2", "m\u00b2", "kg", "kilogram", "kilograms", "kilo", "lb",
                 "lbs", "pound", "pounds");
     }
 
@@ -407,7 +419,10 @@ final class DoseParser {
                 && unit.unit() != DoseUnit.MILLILITRE;
         boolean product = unit != null && !unit.unit().isStrength() && !several;
         boolean hourly = tokens.is(i, "/") && tokens.in(i + 1, SigVocabulary.HOUR_WORDS);
-        return product ? at + 1 : hourly ? i + 2 : i;
+        if (product) {
+            return at + 1;
+        }
+        return hourly ? i + 2 : i;
     }
 
     private PhraseMatch<Dose> countInBrackets(int i) {
@@ -593,6 +608,12 @@ final class DoseParser {
      * @return PhraseMatch the dose, or {@code null}
      */
     PhraseMatch<Dose> bareDose(int i) {
+        if (tokens.is(i - 1, "cycle", "course", "regimen", "day", "days", "week", "weeks", "month", "months", "step",
+                "stage", "phase", "line", "arm", "lot", "batch", "?", "#")
+                || tokens.is(i - 1, "and") && tokens.isNumber(i - 2)
+                && tokens.is(i - 3, "day", "days", "week", "weeks", "month", "months")) {
+            return null;                                                           // "cycle 1", "days 1?2", "day 7 and 6"
+        }
         AmountParser.Range count = courses.shortForm(i) != null ? null : amounts.range(i);
         List<ExactAmount> parts = count == null || !count.reversed() ? combinedStrengths(i)
                 : List.of(count.max(), count.min());                               // "875-125 BID"
@@ -606,17 +627,30 @@ final class DoseParser {
         if (confirmed != null) {
             return confirmed;
         }
+        if (tokens.is(at, ",") && amounts.unit(at + 1) != null) {
+            return null;                                                           // "8,MG,ONCE" is a comma-separated strength
+        }
+        if (tokens.is(at, "/") && SigVocabulary.DAYS_IN.containsKey(tokens.at(at + 1).word())) {
+            return null;                                                           // "1/week" is a frequency, not a dose
+        }
         boolean ends = tokens.isEnd(at) || tokens.is(at, ".", ",", "\n", ";", "and", "with", "for", "per", "a", "/");
         boolean words = tokens.is(at, "at") && schedules.dayTimes.timesOfDay(at) != null || tokens.is(at, "to")
                 && (tokens.is(at + 1, "be") || tokens.in(at + 1, SigVocabulary.PURPOSES))
                 || tokens.is(at, "up") && tokens.is(at + 1, "to") && schedules.single(at + 2) != null
                 || tokens.is(at, "on", "under") && tokens.is(tokens.skip(at + 1, "the", "your"), "tongue")
                 || tokens.is(at, "each") && tokens.is(at + 1, "time")
-                || tokens.is(at, "at") && tokens.is(at + 1, "a") && tokens.is(at + 2, "time");
-        return ends || words || schedules.schedule(at) != null || sites.route(at) != null || asNeeded(at) > 0
-                || sites.site(at) != null || courses.course(at, false) != null
-                ? new PhraseMatch<>(combined ? Dose.ofCombination(parts.getFirst(), parts.getLast(), DoseUnit.MILLIGRAM)
-                : inSpoons(count, i), at) : null;
+                || tokens.is(at, "at") && tokens.is(at + 1, "a") && tokens.is(at + 2, "time")
+                || tokens.is(at, "in") && tokens.isNumber(at + 1)
+                && SigVocabulary.DAYS_IN.containsKey(tokens.at(at + 2).word());    // "one today and one in 3 days"
+        boolean valid = ends || words || schedules.schedule(at) != null || sites.route(at) != null || asNeeded(at) > 0
+                || sites.site(at) != null || courses.course(at, false) != null;
+        if (!valid) {
+            return null;
+        }
+        Dose dose = combined
+                ? Dose.ofCombination(parts.getFirst(), parts.getLast(), DoseUnit.MILLIGRAM)
+                : inSpoons(count, i);
+        return new PhraseMatch<>(dose, at);
     }
 
     /** {@code 1 tsp in the morning and 2 at bedtime}: a bare number counts spoons after a spoon. */

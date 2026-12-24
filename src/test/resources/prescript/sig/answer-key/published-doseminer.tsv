@@ -10,7 +10,7 @@ take 2 tablets every six hours max eight in twenty four hours x 84 days				672		
 take one twice daily x 84 days				168		1	BID	84 D		168	same, unsure	length added to the published text	same	
 1 q4h prn x 84 days				504		1	q4h	84 D		504	same, unsure	length added to the published text	same	
 take two every three days x 84 days				56		2	every 3 days	84 D		56	same, unsure	length added to the published text	none (2, -, 84 D)	interval-of-days
-five every week x 84 days				60		5	Q1Week	84 D		60	same, unsure	length added to the published text	same	
+five every week x 84 days				none	TWO_READINGS		Q1Week	84 D			same, unsure	length added to the published text	60 (5, Q1Week, 84 D)	two-readings
 three 5ml spoonsful to be taken four times a day after food x 84 days				5040		15	QID	84 D		5040	same, unsure	length added to the published text	1008 (3, QID, 84 D)	dose-wording
 5ml 3 hrly when required x 84 days				3360		5	Q3H	84 D		3360	same, unsure	length added to the published text	none (5, -, 84 D)	frequency-wording
 one every morning to reduce bp x 84 days				84		1	QAM	84 D		84	same, unsure	length added to the published text	none (1, -, 84 D)	times-of-the-day
@@ -20,7 +20,7 @@ take 1 or 2 4 times/day if needed for pain x 84 days				672		1-2	QID	84 D		672	s
 1-2 tablets up to four times daily x 84 days				672		1-2	QID	84 D		672	same, unsure	length added to the published text	none (1-2, QID, 84 D)	up-to-the-maximum
 one and a half tablets every three hours x 84 days				1008		1.5	Q3H	84 D		1008	same, unsure	length added to the published text	none (1.5, -, 84 D)	frequency-wording
 1 x 5 ml spoon 4 / day for 10 days				200		5	QID	10 D		200	same, unsure		none (1, -, 10 D)	dose-wording
-1 tab nocte twenty eight tablets				none	TWO_READINGS						28, unsure		none (1, -, -)	fields-emptied
+1 tab nocte twenty eight tablets				28		1	QHS			28	28, unsure	Resolved by Step 1 parser repair (matches verified arithmetic).	none (1, -, -)	dose-wording
 1-2 four times a day when required x 84 days	TABLET			672		1-2	QID	84 D		2*4*84	same	length added to the published text	same	
 1 x 5 ml spoon 4 / day for 10 days	SUSPENSION			200		5	QID	10 D		1*5*4*10	same		none (1, -, 10 D)	dose-wording
-1 tab nocte twenty eight tablets	TABLET			none	TWO_READINGS						28		none (1, -, -)	fields-emptied
+1 tab nocte twenty eight tablets	TABLET			28		1	QHS			28	28	Resolved by Step 1 parser repair (matches verified arithmetic).	none (1, -, -)	dose-wording

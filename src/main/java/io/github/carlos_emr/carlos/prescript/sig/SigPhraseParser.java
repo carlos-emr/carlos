@@ -183,6 +183,9 @@ final class SigPhraseParser {
         if (tokens.is(last, "then", "and", "or")) {
             scan.doubt(tokens.is(last, "then") ? SigDoubt.UNREAD_STEP : SigDoubt.UNFINISHED, last);
         }
+        if (tokens.text().contains("...") || tokens.text().indexOf('\u2026') >= 0) {
+            scan.doubt(SigDoubt.UNFINISHED, Math.max(0, last));
+        }
         addUnreadSteps(scan);
         passed.settle();
         passed.settleFront(started);
@@ -232,7 +235,7 @@ final class SigPhraseParser {
     private static void addUnknownWord(SigPhraseScan scan, int started) {
         for (int i = 0; !scan.tokens.isEnd(i); i++) {
             String word = scan.tokens.at(i).word();
-            boolean translated = !word.equals(scan.tokens.at(i).text().toLowerCase(java.util.Locale.ROOT));
+            boolean translated = !word.equals(SigText.lowerLetters(scan.tokens.at(i).text()));
             if (scan.tokens.isWord(i) && !translated && (i >= started || FrenchWords.isDosing(word))
                     && scan.isUnknownWord(i) && !ComplaintWords.contains(word)) {
                 scan.doubt(SigDoubt.UNKNOWN_WORD, i);

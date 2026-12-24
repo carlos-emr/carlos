@@ -732,6 +732,56 @@ class SigParserUnitTest {
         assertThat(plain.skippedWords()).isEmpty();
     }
 
+    @Test
+    void shouldAllowEyeAndEarSites_whenProductFormSupportsBothEyeAndEar() {
+        ProductContext eyeEar = ProductContext.ofForm("SUSPENSION (EYE/EAR DROPS)");
+        assertThat(SigParser.parse("4 drops R ear BID x 7 days", eyeEar).suggestedQuantity()).isEqualTo(56);
+        assertThat(SigParser.parse("3-4 gtts AU TID x 10 days", eyeEar).suggestedQuantity()).isEqualTo(240);
+        assertThat(SigParser.parse("1 drop OU BID x 7 days", eyeEar).suggestedQuantity()).isEqualTo(28);
+        assertThat(SigParser.parse("4 drops R ear BID x 7 days", ProductContext.ofForm("OPHTHALMIC SOLUTION"))
+                .suggestedQuantity()).isZero();
+        assertThat(SigParser.parse("1 drop OU BID x 7 days", ProductContext.ofForm("OTIC SOLUTION"))
+                .suggestedQuantity()).isZero();
+    }
+
+    @Test
+    void shouldHandleRealWorldFaersAuditEdgeCases_withoutCrashingOrMiscounting() {
+        assertThat(SigParser.parse("1x 125/62.5", ProductContext.EMPTY).suggestedQuantity()).isZero();
+        assertThat(SigParser.parse("On day 2 to 3 of cycle 1", ProductContext.EMPTY).suggestedQuantity()).isZero();
+        assertThat(SigParser.parse("375 mg/m2 on Day 0 of cycle 1", ProductContext.EMPTY).suggestedQuantity()).isZero();
+        assertThat(SigParser.parse("30 millilitre per square metre (day 1)", ProductContext.EMPTY).suggestedQuantity())
+                .isZero();
+        assertThat(SigParser.parse("10 mg/kg, 1/week for 4 weeks", ProductContext.EMPTY).suggestedQuantity()).isZero();
+        assertThat(SigParser.parse("5 mg/kg, qd day 7 and 6", ProductContext.EMPTY).suggestedQuantity()).isZero();
+        assertThat(SigParser.parse("300 mg/m2, Q12H on days 1?2", ProductContext.EMPTY).suggestedQuantity()).isZero();
+        assertThat(SigParser.parse("8,MG,ONCE", ProductContext.EMPTY).suggestedQuantity()).isZero();
+        assertThat(SigParser.parse("2x25 mg per day after a further 9 days", ProductContext.EMPTY).suggestedQuantity())
+                .isZero();
+        assertThat(SigParser.parse("one today and one in 3 days", ProductContext.EMPTY).suggestedQuantity()).isZero();
+        assertThat(SigParser.parse("Take 1 tab today and 1 tab in 3 days", ProductContext.EMPTY).suggestedQuantity())
+                .isEqualTo(2);
+        assertThat(SigParser.parse("Take ONE capsule DAILY for 4 weeks then once da...", ProductContext.EMPTY)
+                .suggestedQuantity()).isZero();
+        assertThat(SigParser.parse("Time Interval: 0.33333333 days: take one 3 times/day", ProductContext.EMPTY)
+                .suggestedQuantity()).isZero();
+        assertThat(SigParser.parse("Unknown dose, route unknown (Regimen #1)", ProductContext.EMPTY)
+                .suggestedQuantity()).isZero();
+        assertThat(SigParser.parse("0.5g,Single Dose",
+                new ProductContext("Powder for injection", "", "", "", false, "PEMETREXED DISODIUM", false))
+                .suggestedQuantity()).isZero();
+        assertThat(SigParser.parse("0.6 mL, bid (2/day), for 1 week", ProductContext.EMPTY).suggestedQuantityText())
+                .isEqualTo("8.4");
+        assertThat(SigParser.parse("0.3 milligram/sq. meter, qd (on days 1 and 8) (Course 3 and onward)",
+                ProductContext.EMPTY).suggestedQuantity()).isZero();
+        assertThat(SigParser.parse(
+                "1.3 milligram/sq. meter (four injections) (2 cycles) (within 2 weeks, at days 1, 4, 8, and 11)",
+                ProductContext.EMPTY).suggestedQuantity()).isZero();
+        assertThat(tablets("1 tab in the morning and evening before bed x 7 days").suggestedQuantity())
+                .isEqualTo(14);
+        assertThat(tablets("1 tab in the morning and evening at bedtime x 7 days").suggestedQuantity())
+                .isEqualTo(14);
+    }
+
     private static ParsedSig tablets(String directions) {
         return SigParser.parse(directions, ProductContext.ofForm("TABLET"));
     }

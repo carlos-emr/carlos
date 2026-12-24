@@ -108,8 +108,8 @@ public class MedicationBlockLoader implements ChartSpaceBlockLoader {
                 ? drug.getCustomName() : drug.getBrandName();
         String outline = drug.getFullOutLine() == null ? "" : drug.getFullOutLine().replace(';', ' ').trim();
         if (drug.getCdsCurrentness() == null) {
-            // As the legacy box: the refill quantity is not part of the summary line.
-            outline = outline.replaceFirst("Qty:.*", "").trim();
+            // As the legacy box: the refill quantity and repeats are not part of the summary line.
+            outline = outline.replaceFirst("(?:Qty|Repeats):.*", "").trim();
         }
         boolean longTerm = drug.isLongTerm();
         boolean current = drug.isCurrent();

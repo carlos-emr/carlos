@@ -98,13 +98,11 @@
  *       question.</li>
  *   <li><b>D4.</b> A dose in units of insulin and the like has no quantity and leaves the dose fields empty until issue
  *       #7335 is settled, because later screens read a saved dose as a count of tablets.</li>
- *   <li><b>D5, to be confirmed at sign-off.</b> One fixed amount of drug on a product whose strength is not known, on
- *       file or in its name, counts as one unit ({@code Take 500 mg BID x 7 days}: 14), as in the releases before. It
- *       has to be an amount that one unit can hold: 1.5 g by mouth, 4.5 g intravenously or rectally, and any amount of
- *       a form that is known not to be a tablet or capsule, such as a sachet. A range, two different amounts, and an
- *       amount to inhale, inject, insert or use give no quantity. If an edit removes a known strength, the staged
- *       product requires a strength for an inferred count. A known strength in mass cannot establish an equivalent
- *       dose in IU without verified ingredient information.</li>
+ *   <li><b>D5 (owner decision 5).</b> An amount of drug (such as {@code 500 mg}) on a product whose strength is not
+ *       known on file or in its name withholds the quantity ({@code NoQuantityReason.STRENGTH_UNKNOWN}), unless the
+ *       directions explicitly state the unit count ({@code 2 x 500 mg}) or the typed name carries a bare number
+ *       ({@code Lipitor 20}). A known strength in mass cannot establish an equivalent dose in IU without verified
+ *       ingredient information.</li>
  * </ul>
  *
  * @since 2026-12-20

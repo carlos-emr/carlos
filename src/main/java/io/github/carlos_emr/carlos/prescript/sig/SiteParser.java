@@ -28,7 +28,6 @@ import io.github.carlos_emr.carlos.prescript.sig.Site.Side;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -362,7 +361,7 @@ final class SiteParser {
             }
             // "RE" and "LE" in capitals on eye drops
             case "re", "le", "be" -> {
-                boolean eye = token.text().equals(token.text().toUpperCase(Locale.ROOT))
+                boolean eye = SigText.isAsciiUpper(token.text())
                         && !product.is(ProductForm.Trait.EAR)
                         && (isEyeOrDrops() || firstDrop < i) && isEndOfPlace(i + 1)
                         && !tokens.is(i - 1, "to", "may", "can", "should", "will", "must");
@@ -374,7 +373,7 @@ final class SiteParser {
                         ? place(Organ.EAR, 2, Side.BOTH, i) : null;
             }
             case "ad", "as" -> {
-                boolean capitals = token.text().equals(token.text().toUpperCase(Locale.ROOT));
+                boolean capitals = SigText.isAsciiUpper(token.text());
                 boolean word = token.is("as") ? tokens.in(i + 1, AFTER_AS) : tokens.is(i + 1, "lib", "libitum");
                 return capitals && isEarProduct(i) && !word
                         ? place(Organ.EAR, 1, token.is("as") ? Side.LEFT : Side.RIGHT, i) : null;

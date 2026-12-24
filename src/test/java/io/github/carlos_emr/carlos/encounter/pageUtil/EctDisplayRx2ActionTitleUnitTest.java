@@ -101,4 +101,13 @@ class EctDisplayRx2ActionTitleUnitTest extends CarlosUnitTestBase {
         assertThat(EctDisplayRx2Action.titleSpan("class=\"currentDrug\"", null))
                 .isEqualTo("<span class=\"currentDrug\"></span>");
     }
+
+    @Test
+    @DisplayName("should strip Qty and bare Repeats footers from the summary line")
+    void shouldStripQtyAndBareRepeats_fromSummaryLine() {
+        assertThat(EctDisplayRx2Action.stripQtyRepeats("FAKE CREAM Apply BID Qty:30 Repeats:0"))
+                .isEqualTo("FAKE CREAM Apply BID");
+        assertThat(EctDisplayRx2Action.stripQtyRepeats("FAKE CREAM Apply BID Repeats:0"))
+                .isEqualTo("FAKE CREAM Apply BID");
+    }
 }
