@@ -107,6 +107,17 @@ public class DemographicUpdate2Action extends ActionSupport {
      */
     private static final Set<String> CONFIGURED_SELECT_FIELDS = Set.of("HasPrimaryCarePhysician", "EmploymentStatus");
 
+    /**
+     * Controls of the two form sections a clinic can switch off: clinic status
+     * ({@code DEMOGRAPHIC_PATIENT_CLINIC_STATUS}) and rostering ({@code DEMOGRAPHIC_PATIENT_ROSTERING}).
+     * A shown section posts all of them, blank ones too, so a missing one was not there to be edited.
+     */
+    private static final Set<String> SWITCHABLE_SECTION_FIELDS = Set.of(
+            "provider_no", "nurse", "midwife", "resident", "r_doctor", "r_doctor_ohip",
+            "roster_status", "roster_enrolled_to", "roster_date_year", "roster_date_month", "roster_date_day",
+            "roster_termination_date_year", "roster_termination_date_month", "roster_termination_date_day",
+            "roster_termination_reason");
+
     private static final Logger logger = MiscUtils.getLogger();
     /** The form's waiting-list note field. */
     private static final String DEMO_NUMBER_ATTRIBUTE = "demographicNo";
@@ -357,7 +368,7 @@ public class DemographicUpdate2Action extends ActionSupport {
                     applyForm(current, proNo);
                     DemographicPhoneForm.applyNumbers(current, phones.toStore());
                     // The length check above ran on the copy read before the lock. A part the form
-                    // keeps from the locked row (a locked referral doctor control) can have changed
+                    // keeps from the locked row (a referral doctor control it left out) can have changed
                     // since when the form carries no version, and the column it is composed into
                     // can then overflow, so the row is checked again as it will be written, before
                     // anything is written.
@@ -535,7 +546,7 @@ public class DemographicUpdate2Action extends ActionSupport {
         applyControl("title", demographic::setTitle);
         applyControl("official_lang", demographic::setOfficialLanguage);
         applyControl("spoken_lang", demographic::setSpokenLanguage);
-        demographic.setRosterTerminationReason(request.getParameter("roster_termination_reason"));
+        applyControl("roster_termination_reason", demographic::setRosterTerminationReason);
         demographic.setLastUpdateUser(proNo);
         demographic.setLastUpdateDate(new Date());
         demographic.setGender(request.getParameter("gender"));
@@ -560,8 +571,8 @@ public class DemographicUpdate2Action extends ActionSupport {
         }
 
         // Each part of these two dates can be locked on its own; a date with a locked part is kept whole.
-        if (!isLockedAndOmitted("eff_date_year") && !isLockedAndOmitted("eff_date_month")
-                && !isLockedAndOmitted("eff_date_date")) {
+        if (!isLeftOutOfForm("eff_date_year") && !isLeftOutOfForm("eff_date_month")
+                && !isLeftOutOfForm("eff_date_date")) {
             yearTmp = org.apache.commons.lang3.StringUtils.trimToNull(request.getParameter("eff_date_year"));
             monthTmp = org.apache.commons.lang3.StringUtils.trimToNull(request.getParameter("eff_date_month"));
             dayTmp = org.apache.commons.lang3.StringUtils.trimToNull(request.getParameter("eff_date_date"));
@@ -572,8 +583,8 @@ public class DemographicUpdate2Action extends ActionSupport {
             }
         }
 
-        if (!isLockedAndOmitted("hc_renew_date_year") && !isLockedAndOmitted("hc_renew_date_month")
-                && !isLockedAndOmitted("hc_renew_date_date")) {
+        if (!isLeftOutOfForm("hc_renew_date_year") && !isLeftOutOfForm("hc_renew_date_month")
+                && !isLeftOutOfForm("hc_renew_date_date")) {
             yearTmp = org.apache.commons.lang3.StringUtils.trimToNull(request.getParameter("hc_renew_date_year"));
             monthTmp = org.apache.commons.lang3.StringUtils.trimToNull(request.getParameter("hc_renew_date_month"));
             dayTmp = org.apache.commons.lang3.StringUtils.trimToNull(request.getParameter("hc_renew_date_date"));
@@ -584,22 +595,28 @@ public class DemographicUpdate2Action extends ActionSupport {
             }
         }
 
-        yearTmp = org.apache.commons.lang3.StringUtils.trimToNull(request.getParameter("roster_date_year"));
-        monthTmp = org.apache.commons.lang3.StringUtils.trimToNull(request.getParameter("roster_date_month"));
-        dayTmp = org.apache.commons.lang3.StringUtils.trimToNull(request.getParameter("roster_date_day"));
-        if (yearTmp != null && monthTmp != null && dayTmp != null) {
-            demographic.setRosterDate(MyDateFormat.getSysDate(yearTmp + '-' + monthTmp + '-' + dayTmp));
-        } else {
-            demographic.setRosterDate(null);
+        if (!isLeftOutOfForm("roster_date_year") && !isLeftOutOfForm("roster_date_month")
+                && !isLeftOutOfForm("roster_date_day")) {
+            yearTmp = org.apache.commons.lang3.StringUtils.trimToNull(request.getParameter("roster_date_year"));
+            monthTmp = org.apache.commons.lang3.StringUtils.trimToNull(request.getParameter("roster_date_month"));
+            dayTmp = org.apache.commons.lang3.StringUtils.trimToNull(request.getParameter("roster_date_day"));
+            if (yearTmp != null && monthTmp != null && dayTmp != null) {
+                demographic.setRosterDate(MyDateFormat.getSysDate(yearTmp + '-' + monthTmp + '-' + dayTmp));
+            } else {
+                demographic.setRosterDate(null);
+            }
         }
 
-        yearTmp = org.apache.commons.lang3.StringUtils.trimToNull(request.getParameter("roster_termination_date_year"));
-        monthTmp = org.apache.commons.lang3.StringUtils.trimToNull(request.getParameter("roster_termination_date_month"));
-        dayTmp = org.apache.commons.lang3.StringUtils.trimToNull(request.getParameter("roster_termination_date_day"));
-        if (yearTmp != null && monthTmp != null && dayTmp != null) {
-            demographic.setRosterTerminationDate(MyDateFormat.getSysDate(yearTmp + '-' + monthTmp + '-' + dayTmp));
-        } else {
-            demographic.setRosterTerminationDate(null);
+        if (!isLeftOutOfForm("roster_termination_date_year") && !isLeftOutOfForm("roster_termination_date_month")
+                && !isLeftOutOfForm("roster_termination_date_day")) {
+            yearTmp = org.apache.commons.lang3.StringUtils.trimToNull(request.getParameter("roster_termination_date_year"));
+            monthTmp = org.apache.commons.lang3.StringUtils.trimToNull(request.getParameter("roster_termination_date_month"));
+            dayTmp = org.apache.commons.lang3.StringUtils.trimToNull(request.getParameter("roster_termination_date_day"));
+            if (yearTmp != null && monthTmp != null && dayTmp != null) {
+                demographic.setRosterTerminationDate(MyDateFormat.getSysDate(yearTmp + '-' + monthTmp + '-' + dayTmp));
+            } else {
+                demographic.setRosterTerminationDate(null);
+            }
         }
 
         yearTmp = org.apache.commons.lang3.StringUtils.trimToNull(request.getParameter("patientstatus_date_year"));
@@ -621,33 +638,35 @@ public class DemographicUpdate2Action extends ActionSupport {
     }
 
     /**
-     * Whether control {@code name} is locked and so missing from the post: a browser never submits
-     * a disabled control. Its field then keeps the stored value. Reading the missing value as a
-     * cleared one blanked every locked field on each save, and OSCAR 19 did the same (a locked name
-     * failed the save outright) (#6919). A value that is posted is applied as before.
+     * Whether control {@code name} was left out of the form the user filled in: it is locked (a
+     * browser never submits a disabled control), or the clinic switched off the section it is in
+     * ({@link #SWITCHABLE_SECTION_FIELDS}). Its field then keeps the stored value. Reading the
+     * missing value as a cleared one blanked every locked field on each save, and OSCAR 19 did the
+     * same (a locked name failed the save outright) (#6919). A value that is posted is applied as
+     * before, so a control that is shown and emptied still clears its field.
      */
-    private boolean isLockedAndOmitted(String name) {
-        return request.getParameter(name) == null && isLocked(name);
+    private boolean isLeftOutOfForm(String name) {
+        return request.getParameter(name) == null && (SWITCHABLE_SECTION_FIELDS.contains(name) || isLocked(name));
     }
 
-    /** Hands control {@code name}'s posted value to {@code field}, unless the control is locked and omitted. */
+    /** Hands control {@code name}'s posted value to {@code field}, unless the form left the control out. */
     private void applyControl(String name, Consumer<String> field) {
-        if (!isLockedAndOmitted(name)) {
+        if (!isLeftOutOfForm(name)) {
             field.accept(request.getParameter(name));
         }
     }
 
     /**
      * Writes the referral doctor, which the family doctor column holds as {@code <rdohip>} (number)
-     * and {@code <rd>} (name). A part whose control is locked and omitted keeps its stored text; with
+     * and {@code <rd>} (name). A part whose control the form left out keeps its stored text; with
      * both parts kept and no family doctor posted, the column is left as it is. The column's
      * {@code <family_doc>} element is kept unless the request posts a new one (see
      * {@link #familyDoctorElement}), which is written whether or not the referral doctor's controls
-     * are locked.
+     * are on the form.
      */
     private void applyReferralDoctor(Demographic demographic) {
-        boolean keepNumber = isLockedAndOmitted("r_doctor_ohip");
-        boolean keepName = isLockedAndOmitted("r_doctor");
+        boolean keepNumber = isLeftOutOfForm("r_doctor_ohip");
+        boolean keepName = isLeftOutOfForm("r_doctor");
         if (keepNumber && keepName && request.getParameter("family_doc") == null) {
             return;
         }
@@ -704,8 +723,8 @@ public class DemographicUpdate2Action extends ActionSupport {
     }
 
     /**
-     * The custom-row values the form posted, applied to {@code cust}. A locked and omitted care-team
-     * select (resident, nurse, midwife) leaves its value as it is (#6919).
+     * The custom-row values the form posted, applied to {@code cust}. A care-team select (resident,
+     * nurse, midwife) the form left out leaves its value as it is (#6919).
      */
     private void applyPostedCust(DemographicCust cust) {
         applyControl("resident", cust::setResident);
@@ -718,7 +737,7 @@ public class DemographicUpdate2Action extends ActionSupport {
     /**
      * A new custom row for patient {@code patientNo} holding the values the form posted.
      *
-     * @param stored the patient's stored custom row, whose care-team values a locked control keeps,
+     * @param stored the patient's stored custom row, whose care-team values a left-out control keeps,
      *        or {@code null} for a row that holds only what was posted
      */
     private DemographicCust postedCust(int patientNo, DemographicCust stored) {

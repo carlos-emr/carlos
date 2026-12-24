@@ -214,7 +214,8 @@ function updateEnrolledTo() {
     if (rosterSelect.value == 'RO') {
         var mrp = document.getElementById('mrp');
         var enrolledTo = document.getElementById('enrolledTo');
-        if (enrolledTo.value != mrp.value && confirm(i18n.msgConfirmEnrolledToMRP)) {
+        // The clinic can switch off the clinic status section, which has the MRP list.
+        if (mrp && enrolledTo.value != mrp.value && confirm(i18n.msgConfirmEnrolledToMRP)) {
             // The MRP list can offer a provider this list does not: one who is no longer
             // an active doctor and is listed only because the patient is assigned to them
             // (#7003). A select given a value none of its options has selects nothing, and

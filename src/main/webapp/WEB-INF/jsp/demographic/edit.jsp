@@ -161,7 +161,7 @@
         <script src="${carlos:forHtmlAttribute(ctx)}/share/javascript/menutility.js" integrity="sha384-jZ4kOU0+Bw6RLGU0DJQ9HpoI3t8ZzXpfPQVJ6zMMTA9J6hiY43V8zwrS41xC1QVi"
                 type="text/javascript"></script>
 
-        <script src="${pageContext.request.contextPath}/js/demographic/record-navigation.js" integrity="sha384-GWdieoCykdqtFWtIZXOeb6wBgrrNhM/IZbXOOdDw69RTEz7TTavVbbczD4FW8rBs"
+        <script src="${pageContext.request.contextPath}/js/demographic/record-navigation.js" integrity="sha384-SwpVZORcyOAGJXun8TW/yUfO/gnEhJMSqnDXD8v9+QMtKqHTrZRZR1tYCfauj2DP"
                 data-validate-postal="${recordScripts.validatePostal}"
                 data-msg-invalid-postal-code="<%= SafeEncode.forHtmlAttribute(oscarResources.getString("demographic.add.msgInvalidPostalCode")) %>"
                 data-open-encounter-in-tab="${recordScripts.openEncounterInTab}"
@@ -200,7 +200,7 @@
             <script src="${pageContext.request.contextPath}/js/demographic/record-appointments.js" integrity="sha384-POuY8kWNtoWX3dAlvamHBKGI76nuFy7LlK5XabPkDLUcKtOZfJIA3G05Eops6loc"></script>
             <% } %>
         </security:oscarSec>
-        <script src="${pageContext.request.contextPath}/js/demographic/record-details.js" integrity="sha384-ZaiPJk/DUVgNAKINfX7hdMr/ptd/Qji0DpNUwQy1osapbTKhB/m8dYZVuUA1iDCk"
+        <script src="${pageContext.request.contextPath}/js/demographic/record-details.js" integrity="sha384-Kg4QbsPpMqvKpSf0H47ORATAVHMtFoH2rbHWb4/75bst0GYh8c19ji9J2a/bBd8h"
                 data-patient="<carlos:encode value='<%= demographic_no %>' context="htmlAttribute"/>"
                 data-current-program="<%= SafeEncode.forHtmlAttribute(currentProgram) %>"
                 data-context-path="${pageContext.request.contextPath}"></script>
