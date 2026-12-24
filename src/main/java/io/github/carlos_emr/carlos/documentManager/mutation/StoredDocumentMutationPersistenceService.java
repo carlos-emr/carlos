@@ -61,7 +61,6 @@ import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.Date;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -367,7 +366,8 @@ public class StoredDocumentMutationPersistenceService {
                 : "-1";
 
         String actingProvider = command.loggedInInfo().getLoggedInProviderNo();
-        String obsDate = formatObservationDate(lockedDoc.getObservationdate());
+        // The new document is dated today, not with the source's date (FR-SPL-6).
+        String obsDate = LocalDate.now().toString();
 
         EDoc splitDoc = new EDoc(
                 "",
@@ -587,13 +587,6 @@ public class StoredDocumentMutationPersistenceService {
 
     private String generateSplitFileName() {
         return "split-" + UUID.randomUUID() + ".pdf";
-    }
-
-    private String formatObservationDate(Date observationDate) {
-        if (observationDate == null) {
-            return LocalDate.now().toString();
-        }
-        return observationDate.toInstant().atZone(ZoneId.systemDefault()).toLocalDate().toString();
     }
 
     @SuppressFBWarnings(
