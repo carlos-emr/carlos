@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 'use strict';
 // The Full/Quick chart reload (newCaseManagementView.js.jsp loadFullChart) rebuilds its request
 // from the chart's opening parameters (assembleMainChartParams, encounterLayout.js). A chart the
