@@ -23,6 +23,7 @@
  */
 package io.github.carlos_emr.carlos.hospitalReportManager;
 
+import io.github.carlos_emr.carlos.integration.hrm.service.HrmReportStatusBanner;
 import java.util.Comparator;
 import java.util.OptionalLong;
 
@@ -35,7 +36,7 @@ import java.util.OptionalLong;
  *   <li>Parsed numeric 6th caret-delimited field (index 5) of {@code MessageUniqueID}:
  *       present numeric timestamps precede absent/unparseable timestamps, and higher
  *       numeric timestamps precede lower ones.</li>
- *   <li>Non-cancelled status precedes cancelled ({@code "C"}) status.</li>
+ *   <li>Non-cancelled status precedes cancelled status, as told by {@link HrmReportStatusBanner#isCancelled}.</li>
  *   <li>Higher document ID precedes lower document ID (null-safe).</li>
  * </ol>
  *
@@ -53,7 +54,7 @@ public final class HrmVersionOrdering {
      *
      * @param documentId       Integer HRM document primary key
      * @param messageTimestamp OptionalLong parsed 6th caret field from {@code MessageUniqueID}
-     * @param cancelled        boolean {@code true} when report status is {@code "C"}
+     * @param cancelled        boolean {@code true} when {@link HrmReportStatusBanner#isCancelled} says so
      */
     public record VersionKey(Integer documentId, OptionalLong messageTimestamp, boolean cancelled) {
 
@@ -70,7 +71,7 @@ public final class HrmVersionOrdering {
             return new VersionKey(
                     documentId,
                     parseMessageTimestamp(messageUniqueId),
-                    "C".equalsIgnoreCase(status));
+                    HrmReportStatusBanner.isCancelled(status));
         }
     }
 

@@ -35,6 +35,7 @@ import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayVi
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayViewModel.RelatedReportRow;
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayViewModel.SubClassRow;
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayViewModel.VersionHistoryRow;
+import io.github.carlos_emr.carlos.integration.hrm.service.HrmReportStatusBanner;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import java.nio.file.Path;
 import java.util.List;
@@ -44,6 +45,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /**
  * Clean-room render tests for {@code /WEB-INF/jsp/hospitalReportManager/displayHRMReport.jsp}
@@ -235,6 +238,36 @@ class HrmBatch7DisplayAndNavbarCleanRoomUnitTest {
 
             assertThat(html.select("div.hrm-report-refused[role=alert]")).hasSize(1);
             assertThat(html.getElementById("hrmReportContent")).isNull();
+        }
+    }
+
+    @ParameterizedTest(name = "status {0}")
+    @CsvSource(delimiter = '|', value = {
+            "C | alert-danger | This HRM report has been cancelled by the sending facility.",
+            "D | alert-info | The sending facility gave this HRM report the status D. The HRM standard does not define this status. Check with the sending facility before you rely on this report.",
+            "S | | "})
+    void shouldTellTheReaderWhatTheStatusMeans_whenReportOpens(
+            String status, String alertClass, String expected, @TempDir Path tempDir) throws Exception {
+        HrmReportDisplayViewModel vm = sampleViewModel(false, true, BinaryPreviewKind.NONE, 1);
+
+        try (JspRenderServer server = JspRenderServer.builder(tempDir)
+                .jsp(DISPLAY_JSP)
+                .grantRole("doctor", "x")
+                .start()) {
+            Document html = server.render(DISPLAY_JSP, req -> {
+                req.getSession().setAttribute("userrole", "doctor");
+                req.getSession().setAttribute("user", "999998");
+                req.setAttribute(HrmReportDisplay2Action.VIEW_MODEL_ATTR, vm);
+                req.setAttribute("hrmStatusBanner", HrmReportStatusBanner.classify(status));
+            }).assertOk().document();
+
+            Element banner = html.getElementById("carlos-hrm-status-banner");
+            if (expected == null) {
+                assertThat(banner).isNull();
+            } else {
+                assertThat(banner.text()).isEqualTo(expected);
+                assertThat(banner.classNames()).contains(alertClass);
+            }
         }
     }
 

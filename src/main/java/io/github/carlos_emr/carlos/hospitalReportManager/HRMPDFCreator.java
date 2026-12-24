@@ -41,6 +41,7 @@ import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
 
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
+import io.github.carlos_emr.carlos.integration.hrm.service.HrmReportStatusBanner;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -303,8 +304,6 @@ public class HRMPDFCreator extends PdfPageEventHelper {
      * @throws IOException if font creation fails
      * @throws DocumentException if PDF document operations fail
      */
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     private void generateHRMReport(HRMReport hrmReport, Document document) throws IOException, DocumentException {
         BaseFont baseFont = PdfFonts.createFont(BaseFont.COURIER, BaseFont.CP1252, BaseFont.NOT_EMBEDDED);
         Font font = new Font(baseFont, 10, Font.NORMAL);
@@ -413,8 +412,7 @@ public class HRMPDFCreator extends PdfPageEventHelper {
         cell.setHorizontalAlignment(Element.ALIGN_RIGHT);
         metaDataBox.addCell(cell);
 
-        String resultStatus = hrmReport.getResultStatus() != null && hrmReport.getResultStatus().equalsIgnoreCase("C") ? "Cancelled" : "Signed by the responsible author and Released by health records";
-        cell.setPhrase(PdfFonts.phrase(resultStatus, font));
+        cell.setPhrase(PdfFonts.phrase(describeResultStatus(hrmReport.getResultStatus()), font));
         cell.setHorizontalAlignment(Element.ALIGN_LEFT);
         metaDataBox.addCell(cell);
 
@@ -426,5 +424,19 @@ public class HRMPDFCreator extends PdfPageEventHelper {
 
         //Adds the table to the document
         document.add(mainPage);
+    }
+
+    /** Only a report that was sent as signed may be printed as signed. */
+    private static String describeResultStatus(String resultStatus) {
+        HrmReportStatusBanner.Banner status = HrmReportStatusBanner.classify(resultStatus);
+        return switch (status.kind()) {
+            case CANCELLED -> "Cancelled";
+            case AMENDED -> "Corrected or amended";
+            case PRELIMINARY -> "Preliminary, subject to final revision";
+            case FINAL -> status.rawCode().startsWith("S")
+                    ? "Signed by the responsible author and Released by health records" : "Final";
+            case UNDEFINED -> status.rawCode() + " (not defined by the HRM standard, check with the sending facility)";
+            case UNKNOWN -> "Not stated by the sending facility";
+        };
     }
 }

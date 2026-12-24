@@ -222,16 +222,31 @@ class ReadHrmFileAndClinicalConformanceUnitTest {
 
     @Test
     void shouldClassifyResultStatusBanners_forCancelledAmendedPreliminaryAndFinal() {
+        // OntarioMD HRM 4.3, data element 77: S is signed, C is cancelled (null and void).
+        assertThat(HrmReportStatusBanner.classify("C").kind()).isEqualTo(StatusKind.CANCELLED);
+        assertThat(HrmReportStatusBanner.classify("C").bannerRequired()).isTrue();
+        assertThat(HrmReportStatusBanner.classify(" c ").kind()).isEqualTo(StatusKind.CANCELLED);
         assertThat(HrmReportStatusBanner.classify("X").kind()).isEqualTo(StatusKind.CANCELLED);
         assertThat(HrmReportStatusBanner.classify("X").bannerRequired()).isTrue();
-        assertThat(HrmReportStatusBanner.classify("D").kind()).isEqualTo(StatusKind.CANCELLED);
-        assertThat(HrmReportStatusBanner.classify("C").kind()).isEqualTo(StatusKind.AMENDED);
-        assertThat(HrmReportStatusBanner.classify("C").bannerRequired()).isTrue();
+        assertThat(HrmReportStatusBanner.classify("AMENDED").kind()).isEqualTo(StatusKind.AMENDED);
         assertThat(HrmReportStatusBanner.classify("P").kind()).isEqualTo(StatusKind.PRELIMINARY);
         assertThat(HrmReportStatusBanner.classify("F").kind()).isEqualTo(StatusKind.FINAL);
         assertThat(HrmReportStatusBanner.classify("F").bannerRequired()).isFalse();
         assertThat(HrmReportStatusBanner.classify("S").kind()).isEqualTo(StatusKind.FINAL);
         assertThat(HrmReportStatusBanner.classify("S").bannerRequired()).isFalse();
+    }
+
+    @Test
+    void shouldAskToCheckWithSender_forStatusTheSpecificationDoesNotDefine() {
+        HrmReportStatusBanner.Banner undefined = HrmReportStatusBanner.classify("D");
+        assertThat(undefined.kind()).isEqualTo(StatusKind.UNDEFINED);
+        assertThat(undefined.rawCode()).isEqualTo("D");
+        assertThat(undefined.bannerRequired()).isTrue();
+        assertThat(undefined.messageKey()).isEqualTo("hrm.status.banner.undefined");
+
+        // A report that states no status at all has nothing to explain.
+        assertThat(HrmReportStatusBanner.classify(null).kind()).isEqualTo(StatusKind.UNKNOWN);
+        assertThat(HrmReportStatusBanner.classify(" ").bannerRequired()).isFalse();
     }
 
     @Test

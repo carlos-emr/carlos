@@ -161,6 +161,14 @@
                                 <fmt:message key="hrm.status.banner.preliminary"/>
                             </div>
                         </c:when>
+                        <c:when test="${requestScope.hrmStatusBanner.kind().name() eq 'UNDEFINED'}">
+                            <fmt:message key="hrm.status.banner.undefined" var="undefinedStatusText">
+                                <fmt:param value="${requestScope.hrmStatusBanner.rawCode()}"/>
+                            </fmt:message>
+                            <div id="carlos-hrm-status-banner" class="alert alert-info mb-2" role="alert">
+                                ${carlos:forHtml(undefinedStatusText)}
+                            </div>
+                        </c:when>
                     </c:choose>
                 </c:if>
                 <c:if test="${vm.notLatestVersion()}">

@@ -37,6 +37,7 @@ import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProvid
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
+import io.github.carlos_emr.carlos.integration.hrm.service.HrmReportStatusBanner;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -348,7 +349,7 @@ public class HRMResultsData {
         row.resultStatus = normalizedStatus;
         row.finalRes = "S".equalsIgnoreCase(normalizedStatus);
         // Spec-Authorized Fix #7307 P1: cancelled HRM reports must never appear as Final.
-        row.cancelledReport = "C".equalsIgnoreCase(normalizedStatus);
+        row.cancelledReport = HrmReportStatusBanner.isCancelled(normalizedStatus);
 
         boolean signedOff = route.getSignedOff() != null && route.getSignedOff().intValue() == 1;
         row.acknowledgedStatus = signedOff ? "A" : "N";

@@ -217,7 +217,7 @@ class HrmConformanceHarnessUnitTest extends CarlosUnitTestBase {
         List<String> mrProviders = env.providerNosFor(mrDoc.getId());
         assertThat(mrProviders).containsExactlyInAnyOrder("999100", "999200");
 
-        // 3. Version chain (initial P -> amended C -> cancelled D) linked to initial root ID
+        // 3. Version chain (preliminary P -> changed and signed S -> cancelled C) linked to initial root ID
         List<HRMDocument> versionChain = env.documents.stream()
                 .filter(d -> "FAKE-VER-8001".equals(d.getSourceFacilityReportNo()))
                 .toList();
@@ -229,7 +229,7 @@ class HrmConformanceHarnessUnitTest extends CarlosUnitTestBase {
         assertThat(HrmReportStatusBanner.classify(versionChain.get(0).getReportStatus()).kind())
                 .isEqualTo(StatusKind.PRELIMINARY);
         assertThat(HrmReportStatusBanner.classify(versionChain.get(1).getReportStatus()).kind())
-                .isEqualTo(StatusKind.AMENDED);
+                .isEqualTo(StatusKind.FINAL);
         assertThat(HrmReportStatusBanner.classify(versionChain.get(2).getReportStatus()).kind())
                 .isEqualTo(StatusKind.CANCELLED);
 
