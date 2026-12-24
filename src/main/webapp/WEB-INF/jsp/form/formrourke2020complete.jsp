@@ -54,6 +54,7 @@
 <fmt:message key="encounter.formRourke2006.frmError" var="rourkeMeasurementError"/>
 <fmt:message key="form.rourke2020.saving" var="rourkeSavingMessage"/>
 <fmt:message key="form.rourke2020.preparingPrint" var="rourkePreparingPrintMessage"/>
+<fmt:message key="form.rourke2020.printNotSaved" var="rourkePrintNotSavedMessage"/>
 
 
 <%@ page import="io.github.carlos_emr.carlos.form.*" %>
@@ -291,7 +292,18 @@
             return onPrintAll();
         }
 
+        let printWaiting = false;
+
+        // The server makes the PDF from the stored record, so unsaved entries are stored first.
         function onPrintAll() {
+            if (printWaiting) {
+                return false;
+            }
+            const unsaved = formsTimedAutosaver.hasUnsavedEntries();
+            if (unsaved && !checkMeasures()) {
+                alert('${carlos:forJavaScript(rourkeMeasurementError)}');
+                return false;
+            }
             document.forms["frmP1"].action = "<%= request.getContextPath() %>/form/formname?__title=Rourke+Baby+Report&__cfgfile=Rourke2020printCfgPg1&__cfgfile=Rourke2020printCfgPg2&__cfgfile=Rourke2020printCfgPg3&__cfgfile=Rourke2020printCfgPg4&__template=Rourke2020";
             document.forms["frmP1"].action += "&submit=printAllJasperReport";
             const printTarget = 'rourke2020Print' + Date.now();
@@ -300,8 +312,22 @@
                 printWindow.document.body.textContent = '<carlos:encode value="${rourkePreparingPrintMessage}" context="javascript"/>';
             }
             document.forms["frmP1"].target = printWindow ? printTarget : '_blank';
+            if (!unsaved) {
+                return true;
+            }
 
-            return true;
+            printWaiting = true;
+            formsTimedAutosaver.saveThen(function () {
+                printWaiting = false;
+                document.forms["frmP1"].submit();
+            }, function () {
+                printWaiting = false;
+                if (printWindow) {
+                    printWindow.close();
+                }
+                alert('${carlos:forJavaScript(rourkePrintNotSavedMessage)}');
+            });
+            return false;
         }
 
         /*We have to check that measurements are numeric and an observation date has
@@ -718,6 +744,7 @@
             if (updated == "true") {
                 alert("Synchronizing demographic information\nRemember to save changes");
             }
+            formsTimedAutosaver.markStored();
         }
 
     </script>

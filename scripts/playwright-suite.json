@@ -1972,7 +1972,7 @@
       "env": [
         "ROURKE_PROVIDER_NO"
       ],
-      "fixtures": "Owned FAKE-PW patient (lib/owned-patient.js, created through the harness mysql client): the Rourke 2017 form rows it saves (the form autosaves), the 434 form_boolean_value rows each saved form keeps (keyed by form name and form id) and the patient are removed by key and asserted gone. It no longer saves for demo patient 1. No clinic-wide state is changed."
+      "fixtures": "Owned FAKE-PW patient (lib/owned-patient.js, created through the harness mysql client): the Rourke 2017 and 2020 form rows it saves (the forms autosave, and Print saves first), the 434 form_boolean_value rows each saved form keeps (keyed by form name and form id) and the patient are removed by key and asserted gone. It no longer saves for demo patient 1. No clinic-wide state is changed."
     },
     {
       "name": "inboxhub-filters",

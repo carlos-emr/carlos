@@ -141,3 +141,138 @@ test('mouse paste stays unsaved when a response arrives before the field blurs',
   f.requests[1].answer(200, f.success);
   assert.equal(f.warns(), false);
 });
+
+/*
+ * Print on the Rourke 2017 and 2020 pages. The server makes the PDF from the stored record named by the hidden formId, so
+ * these tests run the pages' own script with the autosaver and look at which record each Print asks for.
+ */
+function rourkePage(edition, { formId = '0' } = {}) {
+  const jsp = fs.readFileSync(path.join(__dirname, `../src/main/webapp/WEB-INF/jsp/form/formrourke${edition}complete.jsp`), 'utf8');
+  // A translated message reads as the name of its variable here.
+  const script = (from, to) => {
+    const start = jsp.indexOf(from);
+    assert.ok(start >= 0 && jsp.indexOf(to, start) > start, `formrourke${edition}complete.jsp: ${from}`);
+    return jsp.slice(start, jsp.indexOf(to, start)).replace(/<%=.*?%>/g, '/carlos')
+      .replace(/<fmt:message key=['"]([^'"]+)['"]\s*\/>/g, '$1')
+      .replace(/<carlos:encode value="\$\{(\w+)}"[^>]*\/>/g, '$1').replace(/\$\{carlos:forJavaScript\((\w+)\)}/g, '$1');
+  };
+  const listeners = {};
+  const fields = { formId: { value: formId }, p2_pConcern2m: { value: '' }, p1_ht1w: { value: '' }, 'CSRF-TOKEN': { value: 'FAKE-1' } };
+  const printed = [];
+  const alerts = [];
+  const popups = [];
+  const requests = [];
+  const form = {
+    elements: new Proxy(fields, { get: (all, name) => all[name] || { value: '' } }), action: '', target: '',
+    addEventListener(name, callback) { listeners[name] = callback; }, setAttribute() {},
+    submit() { printed.push({ formId: fields.formId.value, target: this.target, submit: new URLSearchParams(this.action.split('?')[1]).get('submit') }); },
+  };
+  class PageFormData extends FormData {
+    constructor() { super(); for (const [name, field] of Object.entries(fields)) this.append(name, field.value); }
+  }
+  class Request {
+    constructor() { this.listeners = {}; requests.push(this); }
+    addEventListener(name, callback) { this.listeners[name] = callback; }
+    open() {}
+    setRequestHeader() {}
+    send(body) { this.sent = new URLSearchParams(body); }
+    answer(newFormId) {
+      this.status = 200;
+      this.responseText = JSON.stringify({ success: true, newFormId, newNewUrl: `?formId=${newFormId}`, formAutosaveDate: '10:00 AM' });
+      this.listeners.load();
+    }
+    refuse() { this.status = 500; this.responseText = '<html>Error</html>'; this.listeners.load(); }
+  }
+  const context = vm.createContext({
+    document: { forms: Object.assign([form], { frmP1: form }), getElementById: id => (id === 'frmP1' ? form : { value: '', textContent: '' }),
+      getElementsByName: () => [{}], getElementsByClassName: () => [] },
+    window: { addEventListener() {}, history: { replaceState() {} },
+      open(_url, name) { const popup = { name, closed: false, document: { body: {} }, close() { this.closed = true; } }; popups.push(popup); return popup; } },
+    alert: message => alerts.push(message), confirm: () => true, setInterval() {}, Date, FormData: PageFormData, URLSearchParams, XMLHttpRequest: Request,
+  });
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/main/webapp/share/javascript/forms/forms-timed-autosave.js'), 'utf8'), context);
+  vm.runInContext(script('function showNotes()', '</script>'), context);
+  vm.runInContext(script('let validationFailedMessage', 'let limitRowsTextAreas'), context);
+  // The page marks unanswered items as "not discussed" by itself while it loads; that is not an edit.
+  Object.assign(context, { calcAge() {}, calcDefaultCurUnit() {}, adjustSizes() {},
+    setDefaultValues() { fields.p1_carSeatNotDiscussed = { value: 'on' }; } });
+  context.init();
+  return {
+    printed, alerts, popups, requests, fields,
+    type(name, value) { fields[name].value = value; listeners.input(); },
+    // The Print buttons are submit buttons whose onclick is "return onPrint();": the browser submits unless it answers false.
+    pressPrint() { if (context.onPrint() !== false) form.submit(); },
+    autosave() { vm.runInContext('formsTimedAutosaver.timerIncrement(); formsTimedAutosaver.timerIncrement()', context); },
+  };
+}
+
+for (const edition of ['2017', '2020']) {
+  test(`Rourke ${edition}: Print stores text typed just before it and asks for the record that holds it`, () => {
+    const page = rourkePage(edition);
+    page.type('p2_pConcern2m', 'FAKE concern typed last');
+    page.pressPrint();
+    assert.deepEqual(page.printed, [], 'nothing may print before the text is stored');
+    assert.equal(page.requests.length, 1);
+    assert.equal(page.requests[0].sent.get('p2_pConcern2m'), 'FAKE concern typed last');
+    page.pressPrint();
+    page.requests[0].answer(42);
+    assert.equal(page.requests.length, 1, 'a second press while storing must not store twice');
+    assert.equal(page.printed.length, 1, 'a second press while storing must not print twice');
+    assert.equal(page.printed[0].formId, '42');
+    assert.equal(page.printed[0].submit, 'printAllJasperReport');
+  });
+
+  test(`Rourke ${edition}: Print after an autosave asks for the autosaved record`, () => {
+    const page = rourkePage(edition, { formId: '8' });
+    page.type('p2_pConcern2m', 'FAKE autosaved concern');
+    page.autosave();
+    page.requests[0].answer(9);
+    page.pressPrint();
+    assert.equal(page.requests.length, 1, 'the autosaved record already holds everything');
+    assert.deepEqual(page.printed.map(print => print.formId), ['9']);
+  });
+
+  test(`Rourke ${edition}: Print during an autosave waits for it and stores what was typed since`, () => {
+    const page = rourkePage(edition, { formId: '8' });
+    page.type('p2_pConcern2m', 'FAKE first');
+    page.autosave();
+    page.type('p2_pConcern2m', 'FAKE first and second');
+    page.pressPrint();
+    page.requests[0].answer(9);
+    assert.deepEqual(page.printed, [], 'record 9 does not hold the second text');
+    assert.equal(page.requests.length, 2);
+    assert.equal(page.requests[1].sent.get('p2_pConcern2m'), 'FAKE first and second');
+    page.requests[1].answer(10);
+    assert.deepEqual(page.printed.map(print => print.formId), ['10']);
+  });
+
+  test(`Rourke ${edition}: Print of an unchanged record prints it without storing another version`, () => {
+    const page = rourkePage(edition, { formId: '8' });
+    page.fields['CSRF-TOKEN'].value = 'FAKE-2';
+    page.pressPrint();
+    assert.equal(page.requests.length, 0, 'printing an older version must not make it the newest one');
+    assert.deepEqual(page.printed.map(print => print.formId), ['8']);
+    assert.deepEqual(page.alerts, []);
+  });
+
+  test(`Rourke ${edition}: Print says so and prints nothing when the entries cannot be stored`, () => {
+    const page = rourkePage(edition, { formId: '8' });
+    page.type('p2_pConcern2m', 'FAKE concern');
+    page.pressPrint();
+    assert.deepEqual(page.printed, []);
+    page.requests[0].refuse();
+    assert.deepEqual(page.printed, []);
+    assert.deepEqual(page.alerts, ['rourkePrintNotSavedMessage']);
+    assert.ok(page.popups.every(popup => popup.closed), 'no empty print window may stay open');
+    page.pressPrint();
+    page.requests[1].answer(9);
+    assert.deepEqual(page.printed.map(print => print.formId), ['9'], 'a second try can still print');
+
+    const invalid = rourkePage(edition, { formId: '8' });
+    invalid.type('p1_ht1w', '50 cm');
+    invalid.pressPrint();
+    assert.equal(invalid.requests.length, 0);
+    assert.deepEqual(invalid.printed, []);
+    assert.deepEqual(invalid.alerts, ['rourkeMeasurementError']);
+  });
+}

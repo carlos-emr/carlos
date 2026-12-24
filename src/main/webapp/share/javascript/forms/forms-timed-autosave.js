@@ -65,6 +65,8 @@ class FormsTimedAutosave {
         this.changeVersion = 0;
         this.lastSavedTime = '';
         this.lastsavedDateString = '';
+        this.storedEntries = null;
+        this.afterRequest = null;
 
         this.intervalId = setInterval(() => this.timerIncrement(), autosaveInterval);
 
@@ -138,6 +140,7 @@ class FormsTimedAutosave {
         }
         this.saving = true;
         const sentVersion = this.changeVersion;
+        const sentEntries = this.entriesText();
 
         const formData = new FormData(this.formElement);
         formData.append('submit', 'autosaveAjax');
@@ -151,6 +154,7 @@ class FormsTimedAutosave {
             this.changed = true;
             const priorSaved = this.lastSavedTime ? ` Last autosaved at ${this.lastSavedTime}.` : '';
             this.setMessageDivs(`${prefix} Changes are still unsaved.${priorSaved}`);
+            this.requestFinished(false);
         };
 
         xhr.addEventListener('load', () => {
@@ -188,6 +192,13 @@ class FormsTimedAutosave {
                 window.history.replaceState({ formId: data.newFormId }, '', data.newNewUrl);
             }
 
+            // Every save writes a new record. Print sends this field, so it must name the newest one.
+            const recordNumber = this.formElement.elements && this.formElement.elements.formId;
+            if (recordNumber) {
+                recordNumber.value = String(data.newFormId);
+            }
+            this.storedEntries = sentEntries;
+
             this.lastSavedTime = data.formAutosaveDate;
             this.lastsavedDateString = data.formAutosaveDate;
             this.changed = this.changeVersion !== sentVersion;
@@ -197,6 +208,7 @@ class FormsTimedAutosave {
                 ? `Autosaved at ${data.formAutosaveDate}. New changes are still unsaved.`
                 : `Autosaved at ${data.formAutosaveDate}`;
             this.setMessageDivs(savedNotice);
+            this.requestFinished(true);
         });
 
         xhr.addEventListener('error', () => {
@@ -231,6 +243,80 @@ class FormsTimedAutosave {
             }
             xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded;charset=UTF-8');
             xhr.send(params.toString());
+        }
+    }
+
+    /**
+     * Returns the entries on the page as text, to compare them with the stored record. The record
+     * number and the CSRF token are left out because they change without an edit.
+     *
+     * @returns {string} URL-encoded form entries
+     */
+    entriesText() {
+        const entries = new URLSearchParams();
+        for (const [name, value] of new FormData(this.formElement)) {
+            if (name !== 'formId' && name !== 'CSRF-TOKEN') {
+                entries.append(name, value);
+            }
+        }
+        return entries.toString();
+    }
+
+    /**
+     * Notes that the stored record holds what the page shows. A page calls this after it has filled
+     * in its own default answers, which are not edits. Anything already edited stays unsaved.
+     */
+    markStored() {
+        if (!this.changed) {
+            this.storedEntries = this.entriesText();
+        }
+    }
+
+    /**
+     * Tells whether the page holds entries that the stored record does not. Unlike the changed flag,
+     * this ignores keys that alter nothing and notices values that a script filled in.
+     *
+     * @returns {boolean} true when reading the stored record would miss something
+     */
+    hasUnsavedEntries() {
+        return this.storedEntries === null ? this.changed : this.entriesText() !== this.storedEntries;
+    }
+
+    /**
+     * Stores unsaved entries before an action that reads the stored record, such as Print.
+     *
+     * @param {Function} onStored called once the stored record, named by the form's formId, is complete
+     * @param {Function} onFailure called when the entries could not be stored
+     */
+    saveThen(onStored, onFailure) {
+        if (!this.hasUnsavedEntries()) {
+            onStored();
+            return;
+        }
+        // A request that is already on its way may have left before the last edit, so look again.
+        const mayMissEdits = this.saving;
+        this.afterRequest = (stored) => {
+            if (!stored) {
+                onFailure();
+            } else if (mayMissEdits) {
+                this.saveThen(onStored, onFailure);
+            } else {
+                onStored();
+            }
+        };
+        this.sendRequest();
+    }
+
+    /**
+     * Runs the action that waits for the save request, if there is one.
+     *
+     * @param {boolean} stored whether the request stored the entries
+     */
+    requestFinished(stored) {
+        const next = this.afterRequest;
+        this.afterRequest = null;
+        if (next) {
+            next(stored);
         }
     }
 
