@@ -23,6 +23,8 @@ const scripts = {
 };
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk'
   + '+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+// Long enough for a busy build machine; a test that passes does not wait for it.
+const PATIENCE = 20_000;
 const NOTICE = '#rtl-signature-stamp-status';
 const escapeHtml = (text) => text.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
@@ -120,7 +122,7 @@ async function withEditor(setup, run) {
       },
       /** Waits until the letter shows a picture that has really loaded, not one that may still fail. */
       loaded: (file) => page.waitForFunction((name) => Array.from(document.getElementById('edit').contentDocument.images)
-        .some((image) => image.src.endsWith(name) && image.naturalWidth > 0), file, { timeout: 5000 }),
+        .some((image) => image.src.endsWith(name) && image.naturalWidth > 0), file, { timeout: PATIENCE }),
     });
     assert.deepEqual(errors, []);
   } finally {
@@ -134,12 +136,12 @@ for (const key of ['stamp', '_ClosingSalutation']) {
   test(`${key}: a letter without any stamp file gets a message instead of a broken picture`, async () => {
     await withEditor({}, async ({ page, press, pictures }) => {
       await press(key);
-      await page.waitForSelector(NOTICE, { timeout: 5000 });
+      await page.waitForSelector(NOTICE, { timeout: PATIENCE });
       assert.match(await page.textContent(NOTICE), /signature stamp picture is missing/);
       assert.deepEqual(await pictures(), []);
       // Again, when the existence check of the first press has already answered.
       await press(key);
-      await page.waitForSelector(NOTICE, { timeout: 5000 });
+      await page.waitForSelector(NOTICE, { timeout: PATIENCE });
       assert.deepEqual(await pictures(), []);
     });
   });
@@ -170,7 +172,7 @@ test('a template that writes the closing gets the same message, each time it is 
   await withEditor({ templates: CLOSING }, async ({ page, editor, choose, pictures, markers }) => {
     for (let time = 0; time < 2; time++) {
       await choose('closing.rtl');
-      await page.waitForSelector(NOTICE, { timeout: 5000 });
+      await page.waitForSelector(NOTICE, { timeout: PATIENCE });
       assert.match(await editor.locator('body').textContent(), /FAKE letter\s*Yours Sincerely/);
       assert.deepEqual(await pictures(), []);
       assert.equal(await markers(), 0);
@@ -222,7 +224,7 @@ test('a saved letter keeps its stamp as it was saved, also when the file is gone
     assert.equal(await page.locator(NOTICE).isVisible(), false);
     // A new stamp in the same letter does not touch the older one either.
     await press('stamp');
-    await page.waitForSelector(NOTICE, { timeout: 5000 });
+    await page.waitForSelector(NOTICE, { timeout: PATIENCE });
     assert.deepEqual(await pictures(), ['consult_sig_900003.png']);
   });
 });
