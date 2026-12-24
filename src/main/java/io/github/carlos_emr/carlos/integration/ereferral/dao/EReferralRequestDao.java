@@ -92,7 +92,7 @@ public class EReferralRequestDao extends AbstractDaoImpl<EReferralRequest> {
 
     /**
      * Reads work queue rows from the most recently changed to the oldest, either the open referrals
-     * or the closed (completed or revoked) ones. A referral with a correction that waits for a clinician is
+     * or the closed (completed, cancelled or revoked) ones. A referral with a correction that waits for a clinician is
      * open until the decision, unless it is revoked. The id settles the order of rows changed at the
      * same time, so the place of the last row read is enough to continue after it.
      *
@@ -110,7 +110,8 @@ public class EReferralRequestDao extends AbstractDaoImpl<EReferralRequest> {
                 "SELECT r FROM EReferralRequest r WHERE "
                         + (closed ? "" : "NOT ")
                         + "(r.revoked = TRUE OR (r.pendingCorrectionAt IS NULL"
-                        + " AND LOWER(r.status) IN ('completed', 'revoked')))"
+                        + " AND (LOWER(r.status) IN ('completed', 'revoked')"
+                        + " OR COALESCE(LOWER(r.taskStatus), '') = 'cancelled')))"
                         + (demographicNo != null ? " AND r.demographicNo = :demoNo" : "")
                         + (continued ? " AND (r.lastUpdateDate < :changed"
                                 + " OR (r.lastUpdateDate = :changed AND r.id < :afterId))" : "")

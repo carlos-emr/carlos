@@ -585,6 +585,49 @@ class EReferralMessageExchangeIntegrationTest {
         assertThat(stored().isRevoked()).as("nobody else can block a referral by its id").isFalse();
     }
 
+    // ---- the state the performer reports ---------------------------------------------------------------------------
+
+    @Test
+    void shouldKeepNewerStatus_whenOlderTaskArrivesLate() {
+        receiveReferral();
+        receive(taskOf("mh-a", Task.TaskStatus.COMPLETED, "2027-01-04T12:00:00Z", null));
+
+        String late = receive(taskOf("mh-b", Task.TaskStatus.INPROGRESS, "2027-01-04T11:00:00Z", null));
+
+        assertThat(stored().getTaskStatus()).isEqualTo("completed");
+        assertThat(stored().getStatus()).isEqualTo("completed");
+        assertThat(replyOf(late).getStatus()).isEqualTo(Task.TaskStatus.COMPLETED);
+        assertThat(messageLogDao.findRecent(100)).as("the late message is recorded").hasSize(3);
+
+        receive(taskOf("mh-c", Task.TaskStatus.INPROGRESS, "2027-01-04T13:00:00Z", null));
+        assertThat(stored().getTaskStatus()).as("a newer message may reopen").isEqualTo("in-progress");
+    }
+
+    @Test
+    void shouldOrderTasksByMessageTime_whenTheyCarryNoTimeOfTheirOwn() {
+        receiveReferral();
+        receive(taskOf("mh-a", Task.TaskStatus.COMPLETED, null, "2027-01-04T12:00:00Z"));
+
+        receive(taskOf("mh-b", Task.TaskStatus.INPROGRESS, null, "2027-01-04T11:00:00Z"));
+
+        assertThat(stored().getTaskStatus()).isEqualTo("completed");
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Task.TaskStatus.class, names = {"CANCELLED", "FAILED", "ENTEREDINERROR"})
+    void shouldLeaveRequestStatus_whenTaskEndsWithoutResult(Task.TaskStatus status) {
+        receiveReferral();
+        report("mh-hold", Task.TaskStatus.ONHOLD);
+
+        report("mh-end", status);
+
+        assertThat(stored().getTaskStatus()).isEqualTo(status.toCode());
+        assertThat(stored().getStatus()).as("the request itself is not revoked").isEqualTo("on-hold");
+        assertThat(stored().getPayloadJson()).isNotNull();
+        assertThat(requestDao.findForWorkqueue(null, false, null, null, 10))
+                .hasSize(status == Task.TaskStatus.CANCELLED ? 0 : 1);
+    }
+
     // ---- what the tests are written in -----------------------------------------------------------------------------
 
     private void chart(int demographicNo, String lastName, String firstName, String birthDate, String hcn) {

@@ -38,9 +38,10 @@ partner system sends one.
 
 ## What the workqueue shows
 
-- Open referrals, the last changed first, 50 to a page. A referral is open until it is completed
-  or revoked, so a rejected one stays on the list. A referral with the mark **Change waiting for a
-  decision** stays on the list until somebody decides, even when it is completed.
+- Open referrals, the last changed first, 50 to a page. A referral is open until it is completed,
+  cancelled by the specialist or revoked, so a rejected one stays on the list. A referral with the
+  mark **Change waiting for a decision** stays on the list until somebody decides, even when it is
+  completed.
 - The patient's name, date of birth and chart number, from the CARLOS chart, on every row. They are
   also at the top of the details page and in the question asked before a referral is revoked. A
   dash stands for a value the chart does not have. Revoking erases the referral, not the chart, so
@@ -99,6 +100,12 @@ arrive at `$process-message`.
   permission with `u`, `revoke-service-request` one with `u` or `d`. For all other events
   `ServiceRequest` with `c` or `u`, or `Bundle` with `c`, is enough. The clinician who opened the
   application must also have `_con` write, as on the pages of CARLOS.
+- **Order of status reports.** CARLOS applies Tasks in the order of `Task.lastModified`, or of
+  `Bundle.timestamp` when a Task has no time. An older one that arrives late is recorded and its
+  status is not applied.
+- **Task and referral status.** A Task with `cancelled`, `failed` or `entered-in-error` is shown as
+  the Task status. The status of the referral stays, and nothing is erased. Only
+  `revoke-service-request` withdraws a referral.
 
 ## How long a partner can report back
 

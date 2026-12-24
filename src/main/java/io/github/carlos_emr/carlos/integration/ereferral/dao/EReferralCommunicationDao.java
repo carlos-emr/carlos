@@ -121,6 +121,17 @@ public class EReferralCommunicationDao extends AbstractDaoImpl<EReferralCommunic
         rows.forEach(row -> answer(row, needed, actorUser, now));
     }
 
+    /** Whether the performer answered the question, with yes or with no. */
+    public boolean hasNeedsToBeSeenAnswer(Long ereferralRequestId) {
+        return entityManager.createQuery(
+                        "SELECT COUNT(c) FROM EReferralCommunication c "
+                                + "WHERE c.ereferralRequestId = :reqId AND c.senderRole = :answerRole",
+                        Long.class)
+                .setParameter("reqId", ereferralRequestId)
+                .setParameter("answerRole", ROLE_NEEDS_TO_BE_SEEN)
+                .getSingleResult() > 0;
+    }
+
     private static void answer(EReferralCommunication row, boolean needed, String actorUser, LocalDateTime now) {
         row.setSentAt(now);
         row.setMessageText(Boolean.toString(needed));

@@ -836,20 +836,31 @@ public class EReferralDirectMessagingService {
                     422, ISSUE_REQUIRED, "MISSING_TASK_FOCUS", "Task.focus must reference a ServiceRequest");
         }
 
-        EReferralRequest entity = requirePermittedReferral(carriesAppointment
-                ? requestDao.findByFhirServiceRequestIdForUpdate(srId)
-                : requestDao.findByFhirServiceRequestId(srId), caller);
+        EReferralRequest entity =
+                requirePermittedReferral(requestDao.findByFhirServiceRequestIdForUpdate(srId), caller);
         rejectIfRevoked(entity, "Cannot update Task for a revoked ServiceRequest");
+        LocalDateTime reportedAt = timeOf(task, bundle, now);
+        // Messages can overtake each other. An older report still brings what no newer one has answered.
+        boolean overtaken = reportedAt != null && entity.getTaskAppliedAt() != null
+                && reportedAt.isBefore(entity.getTaskAppliedAt());
         if (carriesAppointment) {
-            storeAppointments(bundle, entity);
+            storeAppointments(bundle, entity, overtaken);
         }
 
-        entity.setTaskStatus(truncate(task.getStatus().toCode(), MAX_STATUS_LEN));
-        // The Tasks of an eConsult keep their code after the consult became a referral; that must not undo it.
-        if (isEconsultTask(task) && !isConvertedToReferral(entity)) {
-            entity.setWorkflowKind(EReferralRequest.WORKFLOW_ECONSULT);
-        }
         Extension answer = findNeedToBeSeenAnswer(task);
+        if (overtaken) {
+            answer = communicationDao.hasNeedsToBeSeenAnswer(entity.getId()) ? null : answer;
+        } else {
+            entity.setTaskStatus(truncate(task.getStatus().toCode(), MAX_STATUS_LEN));
+            entity.setStatus(truncate(mapReferralStatusFromTask(task.getStatus(), entity.getStatus()), MAX_STATUS_LEN));
+            if (reportedAt != null) {
+                entity.setTaskAppliedAt(reportedAt);
+            }
+            // The Tasks of an eConsult keep their code after the consult became a referral; that must not undo it.
+            if (isEconsultTask(task) && !isConvertedToReferral(entity)) {
+                entity.setWorkflowKind(EReferralRequest.WORKFLOW_ECONSULT);
+            }
+        }
         boolean needToBeSeen = answer != null && isTrue(answer);
         if (answer != null) {
             communicationDao.saveNeedsToBeSeen(entity.getId(), needToBeSeen, actor, now);
@@ -859,7 +870,6 @@ public class EReferralDirectMessagingService {
             entity.setWorkflowKind(EReferralRequest.WORKFLOW_EREFERRAL);
             convertedFromEconsult = true;
         }
-        entity.setStatus(truncate(mapReferralStatusFromTask(task.getStatus(), entity.getStatus()), MAX_STATUS_LEN));
         entity.setLastUpdateUser(actor);
         entity.setLastUpdateDate(now);
         requestDao.merge(entity);
@@ -873,11 +883,29 @@ public class EReferralDirectMessagingService {
                 localEndpoint,
                 senderEndpoint,
                 srId,
-                task.getStatus(),
+                overtaken ? parseTaskStatusOrDefault(entity.getTaskStatus(), task.getStatus()) : task.getStatus(),
                 entity.getWorkflowKind(),
-                convertedFromEconsult ? "Converted eConsult to eReferral" : "Task status recorded",
+                convertedFromEconsult ? "Converted eConsult to eReferral"
+                        : overtaken ? "Task recorded; its status was not applied because a newer one is known"
+                        : "Task status recorded",
                 needToBeSeen ? answer.getUrl() : null);
-        return new DispatchOutcome(response, srId, entity.getDemographicNo());
+        return new DispatchOutcome(response, srId, entity.getDemographicNo(),
+                overtaken ? EReferralMessageLog.OUTCOME_OVERTAKEN : EReferralMessageLog.OUTCOME_PROCESSED);
+    }
+
+    /**
+     * When the reported state came about: {@code Task.lastModified}, else the time the message was put together. A
+     * sender whose clock is ahead must not keep later reports out, so the time is never after the arrival.
+     *
+     * @return LocalDateTime UTC time, or {@code null} when the message gives none to the second
+     */
+    private static LocalDateTime timeOf(Task task, Bundle bundle, LocalDateTime arrival) {
+        Date time = task.getLastModifiedElement().hasTime() ? task.getLastModified() : bundle.getTimestamp();
+        if (time == null) {
+            return null;
+        }
+        LocalDateTime reported = LocalDateTime.ofInstant(time.toInstant(), ZoneOffset.UTC);
+        return (reported.isAfter(arrival) ? arrival : reported).truncatedTo(ChronoUnit.MILLIS);
     }
 
     private DispatchOutcome handleAppointment(
@@ -899,7 +927,7 @@ public class EReferralDirectMessagingService {
         }
         EReferralRequest entity = requirePermittedReferral(requestDao.findByFhirServiceRequestIdForUpdate(srId), caller);
         rejectIfRevoked(entity, "Cannot attach Appointment to a revoked ServiceRequest");
-        storeAppointments(bundle, entity);
+        storeAppointments(bundle, entity, false);
 
         // Preserve ServiceRequest.status (e.g. "active") rather than overwriting it with Appointment.status.
         entity.setLastUpdateUser(actor);
@@ -924,9 +952,10 @@ public class EReferralDirectMessagingService {
 
     /**
      * Stores every appointment of a message with its referral, or refuses the message. The caller must hold the
-     * lock on the row: the stored appointments are read, completed and written back.
+     * lock on the row: the stored appointments are read, completed and written back. A message that a newer one has
+     * overtaken adds the appointments not known yet and changes none.
      */
-    private void storeAppointments(Bundle bundle, EReferralRequest entity) {
+    private void storeAppointments(Bundle bundle, EReferralRequest entity, boolean overtaken) {
         List<EReferralAppointments.Entry> reported = new ArrayList<>();
         List<Appointment> appointments = bundle.getEntry().stream()
                 .map(Bundle.BundleEntryComponent::getResource)
@@ -947,8 +976,14 @@ public class EReferralDirectMessagingService {
             }
             reported.add(EReferralAppointments.describe(appointment, bundle));
         }
+        if (overtaken) {
+            List<String> known = EReferralAppointments.read(entity.getAppointmentsJson()).stream()
+                    .map(EReferralAppointments.Entry::id).toList();
+            reported.removeIf(entry -> known.contains(entry.id()));
+        } else {
+            appointments.forEach(appointment -> syncConsultationAppointment(appointment, entity));
+        }
         entity.setAppointmentsJson(EReferralAppointments.merge(entity.getAppointmentsJson(), reported));
-        appointments.forEach(appointment -> syncConsultationAppointment(appointment, entity));
     }
 
     private void syncConsultationAppointment(Appointment appointment, EReferralRequest entity) {
@@ -1729,7 +1764,8 @@ public class EReferralDirectMessagingService {
         }
         return switch (taskStatus) {
             case COMPLETED -> "completed";
-            case CANCELLED -> "revoked";
+            // They say how the work ended, not whether the request still stands: the Task status shows them.
+            case CANCELLED, FAILED, ENTEREDINERROR -> currentStatus;
             case REJECTED -> "rejected";
             case ONHOLD -> "on-hold";
             default -> "active";
