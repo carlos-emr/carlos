@@ -293,6 +293,29 @@ test('an alert count overtaken by a newer one for the same slot is dropped', asy
   assert.deepEqual(notices, ['tabAlertsFailed', '-tabAlertsFailed', 'tabAlertsFailed'], 'a second outage is said too');
 });
 
+test('an alert count slower than the refresh interval is still shown', async (t) => {
+  const {slots, requests, notices} = alertMenu(t);
+  const waiting = [1, 2, 3].map(() => globalThis.refreshTabAlerts('oscar_new_msg'));
+
+  requests[0].answer('1');
+  await waiting[0];
+  assert.equal(slots.oscar_new_msg.shown, '1', 'later requests are on their way, and none has been answered');
+  requests[2].answer('3');
+  await waiting[2];
+  requests[1].answer('2');
+  await waiting[1];
+  assert.equal(slots.oscar_new_msg.shown, '3', 'the newest answer stays');
+
+  const older = globalThis.refreshTabAlerts('oscar_new_msg');
+  const failing = globalThis.refreshTabAlerts('oscar_new_msg');
+  requests[4].reject(new Error('FAKE network failure'));
+  await failing;
+  requests[3].answer('4');
+  await older;
+  assert.equal(slots.oscar_new_msg.shown, '4');
+  assert.deepEqual(notices, ['tabAlertsFailed'], 'the latest request failed all the same');
+});
+
 test('a menu count that never answers is given up and said, even while a newer one waits', async (t) => {
   t.mock.timers.enable({apis: ['setTimeout']});
   const {slots, requests, notices} = alertMenu(t);

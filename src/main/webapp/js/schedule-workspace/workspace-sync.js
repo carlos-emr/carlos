@@ -155,7 +155,7 @@
     var contextPath = config.contextPath || '';
     var mode = normalizeMode(config.navigationMode);
     var doc = root.document;
-    // The menu slots whose latest refresh failed: one notice for as long as any of them does.
+    // The menu slots whose latest refresh failed, each with that request: one notice for as long as any does.
     var failingTabAlerts = {};
 
     function inTab(url) {
@@ -248,9 +248,10 @@
       previousApply(mode);
     }
 
-    // The latest request per menu slot: an answer another request has overtaken is dropped, or an
-    // older count could replace the newer one. A failure is dropped only when a newer request has been
-    // answered: while that one still waits, the menu shows an old count.
+    // Per menu slot, the latest request sent and the latest one answered. An answer or a failure is
+    // dropped only when a newer request has been answered, or an older count could replace the newer
+    // one. One that a newer request has merely been sent after still counts: a server that takes longer
+    // than the refresh interval would otherwise never bring a count.
     var tabAlertRequests = {};
     var tabAlertsAnswered = {};
 
@@ -277,10 +278,10 @@
           if (!response.ok || response.redirected || !/text\/html/i.test(type)) {
             throw new Error('tab alerts unavailable');
           }
-          if (request === tabAlertRequests[id]) {
+          if (request > (tabAlertsAnswered[id] || 0)) {
             tabAlertsAnswered[id] = request;
             replaceSlot(doc, slot, text, contextPath);
-            if (failingTabAlerts[id]) {
+            if (failingTabAlerts[id] < request) {
               delete failingTabAlerts[id];
               if (!Object.keys(failingTabAlerts).length) {
                 options.clear('tabAlertsFailed');
@@ -291,7 +292,7 @@
       }).catch(function () {
         if (request > (tabAlertsAnswered[id] || 0)) {
           var known = Object.keys(failingTabAlerts).length > 0;
-          failingTabAlerts[id] = true;
+          failingTabAlerts[id] = Math.max(request, failingTabAlerts[id] || 0);
           if (!known) {
             options.notify('tabAlertsFailed');
           }
