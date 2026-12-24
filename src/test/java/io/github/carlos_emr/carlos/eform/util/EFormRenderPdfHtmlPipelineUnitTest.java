@@ -42,6 +42,8 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.Isolated;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Unit tests for the 9-stage Batch 4a HTML composition pipeline, RTL sanitizer, signature splicer,
@@ -87,6 +89,8 @@ class EFormRenderPdfHtmlPipelineUnitTest extends CarlosUnitTestBase {
                 + "&lt;img src=&quot;/imageRenderingServlet?source=signature_stored&amp;digitalSignatureId=5&quot;/&gt;"
                 + "&lt;img src=&quot;../imageRenderingServlet?source=signature_stored&amp;digitalSignatureId=7&quot;/&gt;"
                 + "&lt;img src=&quot;/otherapp/imageRenderingServlet?digitalSignatureId=6&quot;/&gt;"
+                + "&lt;img src=&quot;/otherapp/imageRenderingServlet?source=clinic_logo&quot;/&gt;"
+                + "&lt;img src=&quot;/other/app/imageRenderingServlet?digitalSignatureId=8&quot;/&gt;"
                 + "&lt;base href=&quot;https://evil.example/&quot;&gt;"
                 + "&lt;meta http-equiv=&quot;refresh&quot; content=&quot;0;url=https://evil.example&quot;&gt;"
                 + "&lt;iframe srcdoc=&quot;&lt;script&gt;x&lt;/script&gt;&quot;&gt;&lt;/iframe&gt;"
@@ -102,7 +106,10 @@ class EFormRenderPdfHtmlPipelineUnitTest extends CarlosUnitTestBase {
                 .contains("data:image/png;base64,AAAA")
                 .contains("/carlos/EFormSignatureViewForPdfGenerationServlet?source=signature_stored&amp;digitalSignatureId=5")
                 .contains("/carlos/EFormSignatureViewForPdfGenerationServlet?source=signature_stored&amp;digitalSignatureId=7")
-                .contains("/otherapp/imageRenderingServlet?digitalSignatureId=6")
+                // An imported letter keeps the application path it was signed under.
+                .contains("<img src=\"/carlos/EFormSignatureViewForPdfGenerationServlet?digitalSignatureId=6\">")
+                .contains("/otherapp/imageRenderingServlet?source=clinic_logo")
+                .contains("/other/app/imageRenderingServlet?digitalSignatureId=8")
                 .contains("window.keepSigInit=true;")
                 .doesNotContain("onclick")
                 .doesNotContain("javascript:")
@@ -153,6 +160,41 @@ class EFormRenderPdfHtmlPipelineUnitTest extends CarlosUnitTestBase {
         String missingGeometry = "<html><body><div id=\"signatureDisplay\"></div></body></html>";
         assertThatThrownBy(() -> EFormPdfSignatureSplicer.spliceSignatures(missingGeometry, List.of(sigVal), ""))
                 .isInstanceOf(IllegalStateException.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "/oscar/imageRenderingServlet?source=signature_stored&digitalSignatureId=77&r=1546300800000",
+            "/oscar_19/imageRenderingServlet?source=signature_stored&digitalSignatureId=77",
+            "/oscar/imageRenderingServlet?source=signature_stored&amp;digitalSignatureId=77&amp;r=15",
+            " /clinic+east/imageRenderingServlet?source=signature_stored&digitalSignatureId=77 "})
+    void shouldSpliceStoredSignature_whenSignedUnderAnotherApplicationPath(String saved) {
+        EFormValue sigVal = value("signatureValue", saved);
+        String html = "<html><body><div id=\"signatureDisplay\"></div>"
+                + "<script>signatureControl.initialize({left:20,top:30,width:200,height:50,eform:true});</script>"
+                + "</body></html>";
+
+        for (String contextPath : List.of("/carlos", "")) {
+            assertThat(EFormPdfSignatureSplicer.spliceSignatures(html, List.of(sigVal), contextPath))
+                    .contains("<div id=\"signatureDisplay\"><img src=\"" + contextPath
+                            + "/EFormSignatureViewForPdfGenerationServlet?digitalSignatureId=77\" ")
+                    .doesNotContain("carlos-signature-unrendered");
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "https://example.invalid/oscar/imageRenderingServlet?digitalSignatureId=77",
+            "//example.invalid/imageRenderingServlet?digitalSignatureId=77",
+            "///oscar/imageRenderingServlet?digitalSignatureId=77",
+            "/a/b/imageRenderingServlet?digitalSignatureId=77",
+            "/oscar/otherServlet?digitalSignatureId=77",
+            "/oscar/imageRenderingServlet/x?digitalSignatureId=77",
+            "/oscar/imageRenderingServlet?source=clinic_logo",
+            "/oscar/imageRenderingServlet?digitalSignatureId=77#top",
+            "/oscar/imageRenderingServlet?digitalSignatureId=seven"})
+    void shouldRefuseSignatureReference_whenNotAStoredSignatureOfThisServer(String saved) {
+        assertThat(EFormPdfSignatureSplicer.normalizePdfSignatureUrl(saved, "/carlos")).isNull();
     }
 
     @Test

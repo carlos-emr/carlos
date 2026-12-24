@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const {launchBrowser} = require('./lib/playwright-harness');
+const {renderSignatureControl} = require('./lib/signature-control-library');
 const web = path.resolve(__dirname,'../src/main/webapp');
 const assets = {
   'jquery.js': '/library/jquery/jquery-3.7.1.min.js',
@@ -611,4 +612,54 @@ async function run() {
     console.log('PASS: native Range insertion, request ordering, live caret/typing, serializer and legacy/toolbar print gates, marker cleanup, replaced template, literal measurement text. Chromium '+browser.version());
   } finally {await browser.close();}
 }
-run().catch(error=>{console.error(error);process.exitCode=1;});
+
+/** A saved letter opens with its stored signatures, whichever application path it was signed under. */
+async function runSavedSignatures() {
+  const browser = await launchBrowser({chromePath:process.env.CHROME_PATH || process.env.CHROMIUM_PATH || '',headless:true});
+  try {
+    const page = await browser.newPage(); const errors=[]; const images=[];
+    page.on('pageerror',error=>errors.push(error.message));
+    const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==','base64');
+    const letter='<p style="color: red">Dear FAKE colleague, 1 &lt; 2 &amp; 3</p>'
+      +'<img src="/oscar/imageRenderingServlet?source=signature_stored&amp;digitalSignatureId=41&amp;r=15">'
+      +'<img width="90" src="/oscar_19/imageRenderingServlet?source=signature_stored&amp;digitalSignatureId=42">'
+      +'<img src="/carlos/imageRenderingServlet?source=signature_stored&amp;digitalSignatureId=43">'
+      +'<img src="/a/b/imageRenderingServlet?source=signature_stored&amp;digitalSignatureId=44">'
+      +'<img src="/oscar/imageRenderingServlet?source=clinic_logo">';
+    const stored=letter.replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll("'",'&#39;');
+    const library=renderSignatureControl('/carlos',{notShown:'FAKE not shown',notAdded:'FAKE not added'});
+    const served={...assets,'signatureControl.js':null};
+    await page.route('**/*',async route=>{
+      const url=new URL(route.request().url()); const name=url.pathname.split('/').pop();
+      if (name==='imageRenderingServlet') {
+        images.push(url.pathname+url.search);
+        return url.pathname==='/carlos/imageRenderingServlet' ? route.fulfill({contentType:'image/png',body:png}) : route.fulfill({status:404,body:''});
+      }
+      if (name==='fixture') return route.fulfill({contentType:'text/html',body:`<!doctype html><html><head>
+<script src="jquery.js"></script><script src="purify.js"></script><script src="cache.js"></script><script src="image.js"></script><script src="signatureControl.js"></script></head>
+<body><form name="RichTextLetter" action="/carlos/eform/addEForm?demographic_no=17"><textarea id="Letter" name="Letter" hidden></textarea><select id="template"></select>
+<script src="editor.js"></script><script>cfg_layout='[edit-area]';cfg_filesrc='./';insertEditControl();window.updateAttached=()=>{};window.maximize=()=>{};</script></form></body></html>`});
+      if (name==='signatureControl.js') return route.fulfill({contentType:'text/javascript',body:library});
+      if (served[name]) return route.fulfill({contentType:name==='blank.rtl'?'text/html':'text/javascript',body:fs.readFileSync(web+served[name])});
+      if (name==='efmformrtl_templates') return route.fulfill({contentType:'text/html',body:'<option value="">Templates</option><option value="blank.rtl">Blank</option>'});
+      return route.abort();
+    });
+    await page.goto('http://127.0.0.1:2091/carlos/eform/fixture');
+    await page.evaluate(value=>{document.getElementById('Letter').value=value;Start();},stored); // nosemgrep: javascript.playwright.security.audit.playwright-evaluate-arg-injection.playwright-evaluate-arg-injection -- a fixed fixture letter, structured-cloned into a literal function
+    const read=()=>page.evaluate(()=>{
+      const body=document.getElementById('edit').contentDocument.body;
+      return {text:body.textContent,color:body.querySelector('p').style.color,width:body.querySelectorAll('img')[1].getAttribute('width'),
+        sources:Array.from(body.querySelectorAll('img')).map(image=>image.getAttribute('src').replace(/&r=\d+$/,'')),
+        shown:Array.from(body.querySelectorAll('img')).map(image=>image.complete&&image.naturalWidth>0)};
+    });
+    await page.waitForFunction(()=>Array.from(document.getElementById('edit').contentDocument.images).length===5&&Array.from(document.getElementById('edit').contentDocument.images).every(image=>image.complete));
+    const own='/carlos/imageRenderingServlet?source=signature_stored&digitalSignatureId=';
+    assert.deepEqual(await read(),{text:'Dear FAKE colleague, 1 < 2 & 3',color:'red',width:'90',
+      sources:[own+41,own+42,own+43,'/a/b/imageRenderingServlet?source=signature_stored&digitalSignatureId=44','/oscar/imageRenderingServlet?source=clinic_logo'],
+      shown:[true,true,true,false,false]});
+    assert.deepEqual(images.filter(address=>/^\/oscar[^/]*\/.*digitalSignatureId=/.test(address)),[],'the old address is not requested');
+    assert.deepEqual(errors,[]);
+    console.log('PASS: a saved letter shows its stored signatures signed under another application path.');
+  } finally {await browser.close();}
+}
+run().then(runSavedSignatures).catch(error=>{console.error(error);process.exitCode=1;});

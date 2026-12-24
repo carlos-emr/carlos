@@ -29,6 +29,7 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 /**
  * Stage 4 signature URL canonicalization, linear-time geometry extraction, and signature image
@@ -40,6 +41,13 @@ final class EFormPdfSignatureSplicer {
 
     private static final String LEGACY_IMAGE_RENDER_PATH = "/imageRenderingServlet";
     private static final String PDF_SIGNATURE_PATH = "/EFormSignatureViewForPdfGenerationServlet";
+    /**
+     * The stored-signature address of another application path on this server. A form signed in OSCAR 19,
+     * or before the clinic changed its own path, keeps the path it was signed under. Only the signature
+     * id is taken from it, and the signature servlet still checks that id against the form and patient.
+     */
+    private static final Pattern OTHER_APPLICATION_SIGNATURE_REFERENCE =
+            Pattern.compile("/[^/?#\\\\]+" + LEGACY_IMAGE_RENDER_PATH + "\\?.*");
     private static final String SIGNATURE_VALUE_KEY = "signatureValue";
     private static final String UNRENDERED_MARKER =
             "<div id=\"carlos-signature-unrendered\" style=\"display:none\"></div>";
@@ -52,9 +60,10 @@ final class EFormPdfSignatureSplicer {
      * Canonicalizes a stored signature URL onto the loopback signature servlet anchored on the
      * normalized effective context path.
      *
-     * @param rawUrl      raw stored {@code signatureValue} URL
+     * @param rawUrl      raw stored {@code signatureValue} URL, written without a context path, under
+     *                    this deployment's, or under another single-segment application path
      * @param contextPath servlet context path (possibly {@code ""} or {@code null})
-     * @return canonical signature URL, or {@code null} if invalid, unsafe, or foreign-context
+     * @return canonical signature URL, or {@code null} if invalid, unsafe, or on another server
      */
     static String normalizePdfSignatureUrl(String rawUrl, String contextPath) {
         if (rawUrl == null) {
@@ -81,7 +90,8 @@ final class EFormPdfSignatureSplicer {
 
         String effectiveContextPath = EFormRenderLoopbackSupport.resolveEffectiveContextPath(contextPath);
         String path = parsed.getPath();
-        if (!isAcceptedSignaturePath(path, effectiveContextPath)) {
+        if (!isAcceptedSignaturePath(path, effectiveContextPath)
+                && !OTHER_APPLICATION_SIGNATURE_REFERENCE.matcher(normalizedQuery).matches()) {
             return null;
         }
 

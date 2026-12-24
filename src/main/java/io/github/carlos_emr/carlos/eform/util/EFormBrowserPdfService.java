@@ -572,9 +572,10 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
      * (cost no pagination space), and some corpus forms overlay inputs onto pages from outside the
      * page divs.</p>
      *
-     * <p>Also reports {@code signatureBroken}: whether the composer-spliced signature image
-     * ({@code #signatureDisplay img}) is present but failed to load. This runs for every form,
-     * independent of the page-div marking, so a signed free-flow letter is covered too.</p>
+     * <p>Also reports {@code signatureBroken}: whether a stored signature image, spliced by the
+     * composer ({@code #signatureDisplay img}) or embedded in the text of a letter, is present but
+     * failed to load. This runs for every form, independent of the page-div marking, so a signed
+     * free-flow letter is covered too.</p>
      *
      * <p>Returns {@code {pages: [{id,width,height}, ...], excludedCount, excludedHeight,
      * signatureBroken}}; {@code pages} is empty for a free-flow form (e.g. the Rich Text Letter)
@@ -741,12 +742,11 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
             // failed-to-load signature reads complete===true with naturalWidth===0. Surface it so the
             // JVM can require informed approval instead of silently producing a
             // clinician-signed PDF with no signature. Runs for every form (a free-flow letter can be
-            // signed too), independent of the page-div marking above.
-            + "let signatureBroken = false;\n"
-            + "const signatureImage = document.querySelector('#signatureDisplay img');\n"
-            + "if (signatureImage && signatureImage.complete && signatureImage.naturalWidth === 0) {\n"
-            + "  signatureBroken = true;\n"
-            + "}\n"
+            // signed too), independent of the page-div marking above. A letter carries its signatures as
+            // images in the text, so those are found by the stored-signature id in their address.
+            + "let signatureBroken = Array.from(document.images).some((image) =>\n"
+            + "  (image.matches('#signatureDisplay img') || /[?&]digitalSignatureId=[0-9]/.test(image.src))\n"
+            + "  && image.complete && image.naturalWidth === 0);\n"
             // Composer marker: a non-blank stored signature whose placeholder was altered/removed, so
             // no signature <img> exists at all (the naturalWidth check above cannot see that case).
             + "if (document.querySelector('#carlos-signature-unrendered')) {\n"

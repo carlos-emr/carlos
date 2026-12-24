@@ -62,7 +62,16 @@
         }
     }
 
-    function validateSameOriginPath(rawUrl, expectedPath, allowLegacyJspSuffix) {
+    /**
+     * Whether a pathname is the image servlet of another application on this server. A form signed in
+     * OSCAR 19, or before the clinic changed its application path, keeps the path it was signed under.
+     */
+    function isOtherApplicationImagePath(pathname) {
+        return pathname.endsWith(IMAGE_RENDERING_PATH)
+            && /^\/[^\/]+$/.test(pathname.slice(0, -IMAGE_RENDERING_PATH.length));
+    }
+
+    function validateSameOriginPath(rawUrl, expectedPath, allowLegacyJspSuffix, allowOtherApplication) {
         if (typeof rawUrl !== "string") {
             return null;
         }
@@ -94,6 +103,9 @@
             if (parsed.pathname === legacyWithContext || parsed.pathname === LEGACY_TABLET_SIGNATURE_PATH) {
                 pathMatches = true;
             }
+        }
+        if (!pathMatches && allowOtherApplication && isOtherApplicationImagePath(parsed.pathname)) {
+            pathMatches = true;
         }
         if (!pathMatches) {
             return null;
@@ -127,7 +139,14 @@
             + (match[2] ? "&r=" + match[2] : "");
     }
 
-    function storedSignatureUrl(raw) {
+    /**
+     * This server's own address for a stored signature, or null when the text is not one.
+     *
+     * @param {string} raw the address as saved, or as the signature pad reports it
+     * @param {boolean} [isSavedValue] accept a saved form's address under another application path too;
+     *     only its signature id is used, and the server checks that id for the signed-in user
+     */
+    function storedSignatureUrl(raw, isSavedValue) {
         if (typeof raw !== "string") {
             return null;
         }
@@ -135,7 +154,7 @@
         if (normalizedRaw === null) {
             return null;
         }
-        var parsed = validateSameOriginPath(normalizedRaw, IMAGE_RENDERING_PATH, false);
+        var parsed = validateSameOriginPath(normalizedRaw, IMAGE_RENDERING_PATH, false, isSavedValue === true);
         if (!parsed) {
             return null;
         }
@@ -213,6 +232,13 @@
             return;
         }
         var img = global.document.createElement("img");
+        // Only the server knows whether the signature was imported and belongs to this patient, so a
+        // refusal arrives here. An image that a newer signature has replaced says nothing.
+        img.onerror = function () {
+            if (Array.prototype.indexOf.call(displayEl.children, img) !== -1) {
+                renderPlainNotice(displayEl, MSG_SAVED_NOT_SHOWN, false);
+            }
+        };
         img.src = validatedUrl;
         img.alt = "signature";
         if (widthAttr !== null) {
@@ -367,7 +393,7 @@
                 };
 
                 if (valueEl && valueEl.value && valueEl.value.trim() !== "") {
-                    var initialValidated = storedSignatureUrl(valueEl.value);
+                    var initialValidated = storedSignatureUrl(valueEl.value, true);
                     if (initialValidated) {
                         showAndStore(initialValidated);
                     } else {

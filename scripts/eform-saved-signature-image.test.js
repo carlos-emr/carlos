@@ -3,16 +3,14 @@
 // one after the signature pad saves. This runs the library's own initialize() against a small page
 // stand-in: a saved signature value is applied as an image source only, and only when it is a stored-
 // signature address of this CARLOS; the image and the form then hold that address in its canonical form.
-// Anything else shows no image, says so, and is left in the form as it was.
+// Anything else shows no image, says so, and is left in the form as it was. An image that the server does
+// not deliver is replaced by the same note.
 'use strict';
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
+const { renderSignatureControl } = require('./lib/signature-control-library');
 
-const jsp = fs.readFileSync(path.join(__dirname,
-  '../src/main/webapp/WEB-INF/jsp/library/eforms/signatureControl.jsp'), 'utf8');
 const ORIGIN = 'https://emr.example.invalid';
 const CONTEXT = '/carlos';
 const servlet = contextPath => `${contextPath}/imageRenderingServlet?source=signature_stored&digitalSignatureId=`;
@@ -20,36 +18,6 @@ const STORED = servlet(CONTEXT);
 /** The note's text in the rendered library; the server writes the translated note here. */
 const NOTE = 'FAKE note: the saved signature cannot be shown here.';
 const NOT_ADDED = 'FAKE note: the new signature could not be added to this form.';
-
-/** What the server's JavaScript-string encoder makes of text: a backslash, quotes, a slash and anything
- * outside printable ASCII are escaped, so a context path with a quote reaches the page as the same text.
- * The test renders through it so the encoding step is exercised, not bypassed. */
-function forJavaScript(text) {
-  return text.replace(/[\\'"\/&<>\u0000-\u001f\u007f-￿]/g, ch => {
-    if ('\\\'"/'.includes(ch)) return `\\${ch}`;
-    const code = ch.charCodeAt(0);
-    return code < 256 ? `\\x${code.toString(16).padStart(2, '0')}` : `\\u${code.toString(16).padStart(4, '0')}`;
-  });
-}
-
-/** The library as the server sends it, with eForm signatures on. */
-function render(contextPath) {
-  const script = jsp
-    .replace(/<%--[\s\S]*?--%>/g, '')
-    .replace(/<%@[\s\S]*?%>/g, '')
-    .replaceAll('${carlos:forJavaScript(pageContext.request.contextPath)}',
-      forJavaScript(contextPath))
-    .replace(/<%[\s\S]*?%>/g, '')
-    // Only the tags that print nothing: a message without var= would write text into the script.
-    .replace(/<fmt:(?:setLocale|setBundle)\b[^>]*\/>/g, '')
-    .replace(/<fmt:message\b[^>]*\bvar="[^"]+"[^>]*\/>/g, '')
-    .replace(/<c:if\s+test="\$\{(?:not empty requestScope\.bundleLocale|requestScope\.eformSignatureEnabled)\}">/g, '')
-    .replace(/<\/c:if>/g, '')
-    .replaceAll('${carlos:forJavaScript(signatureNotShownNote)}', NOTE)
-    .replaceAll('${carlos:forJavaScript(signatureNotAddedNote)}', NOT_ADDED);
-  assert.doesNotMatch(script, /<%|<fmt:|<c:|\$\{/, 'the library carries a server expression this test does not render');
-  return script;
-}
 
 /** One element of the stand-in page: its value, its attributes and its child nodes. */
 function element(tag) {
@@ -103,7 +71,7 @@ function page(savedValue, contextPath = CONTEXT) {
   const context = vm.createContext({ jQuery, document, location, alert() {}, URL, URLSearchParams });
   context.$ = jQuery;
   context.window = context;
-  vm.runInContext(`${render(contextPath)}\nthis.signatureControl = signatureControl;`, context);
+  vm.runInContext(`${renderSignatureControl(contextPath, { notShown: NOTE, notAdded: NOT_ADDED })}\nthis.signatureControl = signatureControl;`, context);
   return { context, nodes };
 }
 
@@ -116,6 +84,12 @@ function images(nodes) {
 /** The notes now in the signature display, as text. */
 function notes(nodes) {
   return nodes['#signatureDisplay'].children.filter(child => child.tag === 'span').map(child => child.textContent);
+}
+
+/** What the browser tells the image when the server refuses or does not find it. */
+function failToLoad(image) {
+  assert.equal(typeof image.onerror, 'function', 'the image has no error handler');
+  image.onerror({ type: 'error', target: image });
 }
 
 /** The one image shown, asserted to be the canonical address of that signature and the form's value too. */
@@ -160,7 +134,9 @@ for (const [label, saved] of [
   ['a repeated signature id', `${STORED}1&digitalSignatureId=2`],
   ['a fragment', `${STORED}1#top`],
   ['plain text', 'FAKE signature text'],
-  ['a reference under another context path', `/oscar/imageRenderingServlet?source=signature_stored&digitalSignatureId=1`],
+  ['a reference more than one path level away', `/clinic/oscar/imageRenderingServlet?source=signature_stored&digitalSignatureId=1`],
+  ['another image source under another application path', `/oscar/imageRenderingServlet?source=signature_preview&digitalSignatureId=1`],
+  ['another page under another application path', `/oscar/otherServlet?source=signature_stored&digitalSignatureId=1`],
   ['an escaped id after a plain separator mix', `${CONTEXT}/imageRenderingServlet?source=signature_stored&amp;digitalSignatureId=1&r=2`],
   ['an escaped address with markup after the id', `${CONTEXT}/imageRenderingServlet?source=signature_stored&amp;digitalSignatureId=1' data-extra='1`],
   ['a doubly escaped address', `${CONTEXT}/imageRenderingServlet?source=signature_stored&amp;amp;digitalSignatureId=1`],
@@ -193,6 +169,52 @@ for (const [label, saved] of [
     assert.deepEqual(notes(nodes), []);
   });
 }
+
+// A form signed in OSCAR 19, or before the clinic changed its application path, keeps the path it was
+// signed under. The signature id is what counts: this server's own address for it is shown and kept.
+for (const [label, saved] of [
+  ['/oscar', `${servlet('/oscar')}42&r=17`],
+  ['/oscar_19, without the refresh number', `${servlet('/oscar_19')}42`],
+  ['/oscar, in the older escaped form', `/oscar/imageRenderingServlet?source=signature_stored&amp;digitalSignatureId=42&amp;r=17`],
+  ['/clinic+east', `${servlet('/clinic+east')}42`],
+]) {
+  for (const contextPath of [CONTEXT, '']) {
+    test(`a signature saved under ${label} is shown at the address of ${contextPath || 'a root deployment'}`, () => {
+      const { context, nodes } = page(saved, contextPath);
+      context.signatureControl.initialize({ eform: true });
+      shownAndKept(nodes, 42, contextPath);
+      assert.deepEqual(notes(nodes), []);
+    });
+  }
+}
+
+// The address of a signature that was not imported, or that belongs to another patient, looks like any
+// other. Only the server's answer to the image request tells, and a broken picture says nothing to staff.
+for (const [label, saved] of [
+  ['under another application path', `${servlet('/oscar')}42&r=17`],
+  ['of this server', `${STORED}42&r=17`],
+]) {
+  test(`a saved signature ${label} whose image is refused shows the note in place of the image`, () => {
+    const { context, nodes } = page(saved);
+    context.signatureControl.initialize({ eform: true, width: 200, height: 60 });
+    const image = shownAndKept(nodes, 42);
+    failToLoad(nodes['#signatureDisplay'].children[0]);
+    assert.deepEqual(images(nodes), []);
+    assert.deepEqual(notes(nodes), [NOTE]);
+    // The form still names the signature, so saving it again loses nothing.
+    assert.equal(nodes['#signatureValue'].value, image.src);
+  });
+}
+
+test('a refused image that answers late does not remove the new signature', () => {
+  const { context, nodes } = page(`${servlet('/oscar')}42`);
+  context.signatureControl.initialize({ eform: true });
+  const [earlier] = nodes['#signatureDisplay'].children;
+  context.signatureHandler({ isDirty: false, isSave: true, storedImageUrl: `${STORED}99` });
+  failToLoad(earlier);
+  shownAndKept(nodes, 99);
+  assert.deepEqual(notes(nodes), []);
+});
 
 test('an empty saved value shows nothing, not even the note', () => {
   const { context, nodes } = page('');
@@ -284,10 +306,11 @@ for (const contextPath of ['', '/clinic+east', '/a%20b', '/c@l!n(i)c;x=y', '/cli
     assert.deepEqual(notes(nodes), []);
   });
 
-  test(`in ${label}, an address under another context, another source or a bad id is still refused`, () => {
+  test(`in ${label}, an address several levels away, another source or a bad id is still refused`, () => {
     for (const refused of [
-      `/other${stored}1`,
-      `${contextPath}/x/imageRenderingServlet?source=signature_stored&digitalSignatureId=1`,
+      // One level away from a deployment at the root is another application path, which is accepted.
+      `/other${contextPath || '/path'}/imageRenderingServlet?source=signature_stored&digitalSignatureId=1`,
+      `${contextPath || '/path'}/x/imageRenderingServlet?source=signature_stored&digitalSignatureId=1`,
       `${contextPath}/imageRenderingServlet?source=signature_preview&digitalSignatureId=1`,
       `${stored}1a`,
       `https://example.invalid${stored}1`,

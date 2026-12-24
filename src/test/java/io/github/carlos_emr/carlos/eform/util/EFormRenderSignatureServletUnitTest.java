@@ -153,6 +153,38 @@ class EFormRenderSignatureServletUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldServeImportedSignature_onlyForItsOwnFormAndPatient() throws Exception {
+        byte[] pngBytes = new byte[] {(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00};
+        when(eFormValueDao.findByFormDataId(302)).thenReturn(List.of(value(
+                "signatureValue", "/oscar/imageRenderingServlet?source=signature_stored&digitalSignatureId=91")));
+        when(eFormDataDao.findByFormDataId(302)).thenReturn(formDataWithDemographic(1001));
+        when(digitalSignatureManager.getDigitalSignature(91))
+                .thenReturn(signatureWithBytes(ModuleType.E_FORM, 1001, pngBytes));
+        when(digitalSignatureManager.getDigitalSignatureMetadata(91))
+                .thenReturn(signatureMetadata(ModuleType.E_FORM, 1001))
+                .thenReturn(signatureMetadata(ModuleType.E_FORM, 2002));
+
+        EFormRenderTokenService tokenService = EFormRenderTokenService.getInstance();
+        try (EFormRenderTokenService.RenderLease lease = tokenService.lease(302, "999998")) {
+            EFormRenderTokenService.RenderSession session = tokenService.exchange(lease.token(), null);
+
+            MockHttpServletResponse own = new MockHttpServletResponse();
+            servlet.doGet(requestWithCookie(session, "91"), own);
+            assertThat(own.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
+            assertThat(own.getContentAsByteArray()).isEqualTo(pngBytes);
+
+            MockHttpServletResponse otherPatient = new MockHttpServletResponse();
+            servlet.doGet(requestWithCookie(session, "91"), otherPatient);
+            assertThat(otherPatient.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
+
+            // The form names signature 91 only; the same render may not read another one.
+            MockHttpServletResponse otherSignature = new MockHttpServletResponse();
+            servlet.doGet(requestWithCookie(session, "92"), otherSignature);
+            assertThat(otherSignature.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
+        }
+    }
+
+    @Test
     void shouldDetectMagicByteMimeTypesAndFallbackToJpeg_forImagePayloads() {
         assertThat(EFormRenderSignatureServlet.detectImageMimeType(
                 new byte[] {(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A}))

@@ -238,29 +238,14 @@ public class AddEForm2Action extends ActionSupport {
     }
 
     /**
-     * An imported OSCAR 19 eForm keeps the pad reference it was signed with, written under OSCAR's own
-     * context path ({@code /oscar/imageRenderingServlet?...digitalSignatureId=N}). Re-saving such a form
-     * must not be refused: the reference is local, and every reader (the pad script, the PDF composer and
-     * the signature ownership lookup) checks it again before using it.
-     */
-    private static final Pattern OTHER_CONTEXT_SIGNATURE_REFERENCE =
-            Pattern.compile("/[A-Za-z0-9._~-]+(/imageRenderingServlet\\?.*)");
-
-    /**
-     * Whether a submitted {@code signatureValue} is a local reference to a stored signature: this
-     * deployment's own pad URL, or the same URL written under another deployment's context path. Any
-     * scheme, host, fragment, HTML metacharacter or non-numeric id is refused.
+     * Whether a submitted {@code signatureValue} is a local reference to a stored signature. It is
+     * accepted exactly when the PDF composer can use it: this deployment's own pad URL, or the same URL
+     * under another application path, which an imported OSCAR 19 eForm keeps
+     * ({@code /oscar/imageRenderingServlet?...digitalSignatureId=N}). Any scheme, host, fragment, HTML
+     * metacharacter or non-numeric id is refused.
      */
     static boolean isLocalSignatureReference(String value, String contextPath) {
-        if (value == null) {
-            return false;
-        }
-        if (EFormRenderPdfHtmlComposer.normalizePdfSignatureUrl(value, contextPath) != null) {
-            return true;
-        }
-        var otherContext = OTHER_CONTEXT_SIGNATURE_REFERENCE.matcher(value.trim());
-        return otherContext.matches() && EFormRenderPdfHtmlComposer
-                .normalizePdfSignatureUrl(otherContext.group(1), "") != null;
+        return EFormRenderPdfHtmlComposer.normalizePdfSignatureUrl(value, contextPath) != null;
     }
 
     // FindSecBugs XSS_SERVLET: only fixed resource-bundle messages, served as non-sniffable plain text.

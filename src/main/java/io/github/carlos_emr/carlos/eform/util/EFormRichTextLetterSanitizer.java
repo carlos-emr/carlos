@@ -326,7 +326,8 @@ final class EFormRichTextLetterSanitizer {
      * Anchors bare {@code /imageRenderingServlet}, relative {@code ../imageRenderingServlet},
      * and {@code <effectiveContextPath>/imageRenderingServlet} references onto
      * {@code <effectiveContextPath>/EFormSignatureViewForPdfGenerationServlet}
-     * without double-prefixing or widening foreign context prefixes.
+     * without double-prefixing. A stored-signature address under another application path, as an
+     * imported letter keeps it, is anchored too; any other image address there is left as it is.
      */
     private static String anchorSignatureReference(String rawUrl, String effectiveContextPath) {
         String trimmed = rawUrl.trim();
@@ -343,7 +344,9 @@ final class EFormRichTextLetterSanitizer {
                 return targetPrefix + trimmed.substring(ctxLegacy.length());
             }
         }
-        return rawUrl;
+        String storedSignature =
+                EFormPdfSignatureSplicer.normalizePdfSignatureUrl(trimmed, effectiveContextPath);
+        return storedSignature != null ? storedSignature : rawUrl;
     }
 
     private static boolean matchesPathBoundary(String value, String prefix) {

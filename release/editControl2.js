@@ -1385,6 +1385,30 @@ function submitFaxButton() {
 	}
 	
 	/**
+	 * Gives the stored signatures of a saved letter the address this server shows them at. A letter
+	 * signed in OSCAR 19, or before the clinic changed its application path, keeps the path it was
+	 * signed under. A letter without such a signature is returned exactly as it was saved.
+	 *
+	 * @param {string} html - Decoded HTML of the saved letter
+	 * @returns {string} The same letter with its signature addresses mapped
+	 */
+	function mapSavedSignatures(html) {
+		// The library is not loaded in a form without signatures, and is empty when they are switched off.
+		if (typeof storedSignatureUrl !== 'function') { return html; }
+		// A parsed document outside the page loads no image, so the old address is never requested.
+		var letter = new DOMParser().parseFromString(html, 'text/html');
+		var mapped = false;
+		Array.prototype.forEach.call(letter.querySelectorAll('img[src*="digitalSignatureId="]'), function(image) {
+			var address = storedSignatureUrl(image.getAttribute('src'), true);
+			if (address && !storedSignatureUrl(image.getAttribute('src'))) {
+				image.setAttribute('src', address);
+				mapped = true;
+			}
+		});
+		return mapped ? letter.head.innerHTML + letter.body.innerHTML : html;
+	}
+
+	/**
 	 * Initializes the Rich Text Letter editor on page load.
 	 * Called from <body onload="Start()"> in the DB-stored form_html.
 	 *
@@ -1479,6 +1503,7 @@ function submitFaxButton() {
 				contents = contents.replace(/&lt;/g, "<");
 				contents = contents.replace(/&quot;/g, '"');
 				contents = contents.replace(/&amp;/g, "&");
+				contents = mapSavedSignatures(contents);
 				// designMode MUST be enabled BEFORE the contents are written.
 				// seteditControlContents() only writes into the iframe when its document is
 				// already in designMode, and otherwise falls through to a branch that assigns
