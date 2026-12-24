@@ -859,7 +859,7 @@ class SigParserUnitTest {
         assertThat(SigParser.parse("Take 1 tab q4h prn, max 4 g/day x 5 days", combo).suggestedQuantity())
                 .isEqualTo(30);
         assertThat(SigParser.parse("Take 1-2 tabs q4h prn, max 3 g/day x 5 days", combo).noQuantityReason())
-                .isEqualTo(NoQuantityReason.OVER_MAXIMUM);
+                .isEqualTo(NoQuantityReason.MAXIMUM_UNCLEAR);
         assertThat(SigParser.parse("Take 1 tab q4h x 5 days, max 4 tabs/day", tab500).noQuantityReason())
                 .isEqualTo(NoQuantityReason.OVER_MAXIMUM);
         assertThat(SigParser.parse("1 drop OU q4h prn, max 4/day x 5 days",
