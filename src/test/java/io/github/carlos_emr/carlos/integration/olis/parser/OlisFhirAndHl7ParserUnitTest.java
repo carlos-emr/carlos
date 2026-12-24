@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.integration.olis.parser;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -671,25 +672,20 @@ class OlisFhirAndHl7ParserUnitTest {
         assertThat(parsed.reports()).hasSize(1);
 
         OlisNormalizedReport report = parsed.reports().get(0);
-        assertThat(report.containsBlockedData()).isTrue();
+        assertThat(report.consentWarnings()).extracting(w -> w.code()).containsExactly("320");
+        assertThat(report.containsBlockedData()).isFalse();
         assertThat(report.testRequests()).hasSize(2);
+        assertThat(report.testRequests()).allMatch(request -> !request.testRequestBlocked());
         assertThat(report.testRequests().get(0).requestCode()).isEqualTo("TR10001-1");
-        assertThat(report.testRequests().get(0).observations()).hasSize(1);
-        assertThat(report.testRequests().get(0).observations().get(0).observationCode()).isEqualTo("14749-6");
         assertThat(report.testRequests().get(1).requestCode()).isEqualTo("TR10002-2");
-        assertThat(report.testRequests().get(1).observations()).hasSize(1);
-        assertThat(report.testRequests().get(1).observations().get(0).observationCode()).isEqualTo("2823-3");
-
-        for (TestRequestRecord req : report.testRequests()) {
-            assertThat(req.testRequestBlocked()).isTrue();
-            for (ObservationRecord obs : req.observations()) {
-                assertThat(obs.blocked()).isTrue();
-                assertThat(obs.value()).isEqualTo(OlisNormalizedReport.BLOCKED_RESULT_PLACEHOLDER);
-                assertThat(obs.units()).isEmpty();
-                assertThat(obs.referenceRange()).isEmpty();
-                assertThat(obs.abnormalFlag()).isEmpty();
-            }
-        }
+        assertThat(report.testRequests().get(0).observations())
+                .extracting(ObservationRecord::observationCode, ObservationRecord::value, ObservationRecord::units,
+                        ObservationRecord::referenceRange, ObservationRecord::abnormalFlag, ObservationRecord::blocked)
+                .containsExactly(tuple("14749-6", "8.2", "mmol/L", "3.6 - 6.0", "H", false));
+        assertThat(report.testRequests().get(1).observations())
+                .extracting(ObservationRecord::observationCode, ObservationRecord::value, ObservationRecord::units,
+                        ObservationRecord::referenceRange, ObservationRecord::abnormalFlag, ObservationRecord::blocked)
+                .containsExactly(tuple("2823-3", "6.5", "mmol/L", "3.5 - 5.1", "HH", false));
     }
 
     /**

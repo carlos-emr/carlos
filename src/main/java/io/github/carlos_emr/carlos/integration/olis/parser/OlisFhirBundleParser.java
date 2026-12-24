@@ -382,8 +382,7 @@ public class OlisFhirBundleParser {
         Map<String, Resource> localIndex = buildLocalIndex(report, bundleIndex);
 
         Patient patientRes = resolve(report.getSubject(), Patient.class, localIndex);
-        PatientSnapshot patientSnapshot = buildPatientSnapshot(
-                patientRes, bundleConsent.blocked920(), extractReportNotes(report));
+        PatientSnapshot patientSnapshot = buildPatientSnapshot(patientRes, extractReportNotes(report));
 
         List<ServiceRequest> serviceRequests = collectServiceRequests(report, localIndex);
 
@@ -494,7 +493,10 @@ public class OlisFhirBundleParser {
             }
         }
 
-        boolean anyBlocked = bundleConsent.hasConsentBlock() || patientSnapshot.patientLevelBlocked();
+        // OLIS leaves out what it may not release and then warns with 320 or 920. What it does return was
+        // released to this practitioner, so a warning never hides a result; only the result's own mark does.
+        boolean patientBlockWarning = bundleConsent.blocked920();
+        boolean anyBlocked = false;
         Set<String> warningCodes = new LinkedHashSet<>();
         List<ConsentWarning> reportWarnings = new ArrayList<>(bundleWarnings);
         for (ConsentWarning w : bundleWarnings) {
@@ -516,7 +518,7 @@ public class OlisFhirBundleParser {
             Set<String> visited = new HashSet<>();
             ObservationRecord rec = parseObservation(
                     obs, localIndex, String.valueOf(obsSeq), visited, 0,
-                    bundleConsent.blocked920(), overrideApplied, subIds);
+                    false, overrideApplied, subIds);
             allObservations.add(rec);
             resolvedObservations.add(obs);
             observationsBySubId.put(rec.subId(), obs);
@@ -544,7 +546,6 @@ public class OlisFhirBundleParser {
             Map<ServiceRequest, Integer> srIndexByIdentity = new IdentityHashMap<>();
             Map<String, Integer> srIndexById = new HashMap<>();
             List<List<ObservationRecord>> obsBuckets = new ArrayList<>(serviceRequests.size());
-            boolean anyGranularSrBlockExtension = false;
             for (int idx = 0; idx < serviceRequests.size(); idx++) {
                 ServiceRequest sr = serviceRequests.get(idx);
                 srIndexByIdentity.put(sr, idx);
@@ -553,9 +554,6 @@ public class OlisFhirBundleParser {
                     srIndexById.putIfAbsent(srId, idx);
                 }
                 obsBuckets.add(new ArrayList<>());
-                if (hasGranularBlockExtension(sr)) {
-                    anyGranularSrBlockExtension = true;
-                }
             }
             for (int i = 0; i < resolvedObservations.size(); i++) {
                 Observation rawObs = resolvedObservations.get(i);
@@ -615,8 +613,7 @@ public class OlisFhirBundleParser {
                         orderingProvider = toPractitionerInfo(reqPrac);
                     }
                 }
-                boolean srBlocked = hasTestRequestLevelBlock(sr)
-                        || (bundleConsent.blocked320() && !anyGranularSrBlockExtension);
+                boolean srBlocked = hasTestRequestLevelBlock(sr);
                 if (srBlocked) {
                     anyBlocked = true;
                     if (warningCodes.add(PcoiConsentCodes.OLIS_TEST_REQUEST_BLOCK_CODE)) {
@@ -650,7 +647,7 @@ public class OlisFhirBundleParser {
                 reqNotes.addAll(extractAnnotations(sr.getNote()));
                 List<ObservationRecord> assignedObs = arrangeResults(
                         obsBuckets.get(idx), observationsBySubId, localIndex);
-                if ((srBlocked || patientSnapshot.patientLevelBlocked()) && !assignedObs.isEmpty()) {
+                if (srBlocked && !assignedObs.isEmpty()) {
                     assignedObs = markBlockedRecursive(assignedObs, overrideApplied);
                 }
                 testRequests.add(new TestRequestRecord(
@@ -669,11 +666,13 @@ public class OlisFhirBundleParser {
                         performingLab != null ? performingLab.displayLabel() : "",
                         collectingLab != null ? collectingLab.displayLabel() : "",
                         assignedObs,
-                        reqNotes));
+                        reqNotes,
+                        patientBlockWarning,
+                        null));
             }
             for (int idx = 0; idx < serviceRequests.size(); idx++) {
                 ParentResult parent = resolveParentResult(
-                        serviceRequests.get(idx), subIds, testRequests, localIndex, bundleConsent, overrideApplied);
+                        serviceRequests.get(idx), subIds, testRequests, localIndex, overrideApplied);
                 if (parent != null) {
                     testRequests.set(idx, testRequests.get(idx).withParentResult(parent));
                 }
@@ -685,11 +684,7 @@ public class OlisFhirBundleParser {
             String reqCode = extractCodingCode(report.getCode());
             String reqSystem = extractCodingSystem(report.getCode());
             String reqName = enrichRequestName(reqCode, extractConceptDisplay(report.getCode()));
-            boolean reqBlocked = bundleConsent.blocked320();
             List<ObservationRecord> obsList = arrangeResults(unassignedObservations, observationsBySubId, localIndex);
-            if (reqBlocked || patientSnapshot.patientLevelBlocked()) {
-                obsList = markBlockedRecursive(obsList, overrideApplied);
-            }
             testRequests.add(new TestRequestRecord(
                     reqCode,
                     reqName,
@@ -702,11 +697,13 @@ public class OlisFhirBundleParser {
                     extractSpecimenBodySite(primarySpecimen),
                     ReportStatus.fromFhirStatus(report.hasStatus() ? report.getStatus().toCode() : null).toHl7Code(),
                     "",
-                    reqBlocked,
+                    false,
                     performingLab != null ? performingLab.displayLabel() : "",
                     collectingLab != null ? collectingLab.displayLabel() : "",
                     obsList,
-                    collectorComments(primarySpecimen)));
+                    collectorComments(primarySpecimen),
+                    patientBlockWarning,
+                    null));
         }
 
         if (accessionNumber.isEmpty()) {
@@ -770,7 +767,6 @@ public class OlisFhirBundleParser {
             Map<Observation, String> subIds,
             List<TestRequestRecord> testRequests,
             Map<String, Resource> localIndex,
-            OlisFhirConsentDetector.ConsentDetectionResult bundleConsent,
             boolean overrideApplied) {
         for (Reference ref : sr.getReasonReference()) {
             Resource target = resolveAny(ref, localIndex);
@@ -787,8 +783,7 @@ public class OlisFhirBundleParser {
                         }
                     }
                 }
-                boolean blocked = bundleConsent.hasConsentBlock()
-                        || isBlockedByRequestOrGroup(obs, localIndex, new HashSet<>());
+                boolean blocked = isBlockedByRequestOrGroup(obs, localIndex, new HashSet<>());
                 return toParentResult(parseObservation(
                         obs, localIndex, "", new HashSet<>(), 0, blocked, overrideApplied, new IdentityHashMap<>()), "", "");
             }
@@ -808,16 +803,24 @@ public class OlisFhirBundleParser {
                 result.blocked(), result.sensitiveOverride());
     }
 
+    /** Tells whether any request the result names is marked, also when it is listed below another request. */
+    private static boolean isBlockedByOwnRequest(Observation obs, Map<String, Resource> localIndex) {
+        for (Reference ref : obs.getBasedOn()) {
+            if (hasTestRequestLevelBlock(resolve(ref, ServiceRequest.class, localIndex))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** Tells whether a result outside this report is blocked through its request or the result it is part of. */
     private static boolean isBlockedByRequestOrGroup(
             Observation obs, Map<String, Resource> localIndex, Set<Observation> visited) {
         if (!visited.add(obs)) {
             return false;
         }
-        for (Reference ref : obs.getBasedOn()) {
-            if (hasTestRequestLevelBlock(resolve(ref, ServiceRequest.class, localIndex))) {
-                return true;
-            }
+        if (isBlockedByOwnRequest(obs, localIndex)) {
+            return true;
         }
         for (Resource resource : localIndex.values()) {
             if (resource instanceof Observation group) {
@@ -891,7 +894,7 @@ public class OlisFhirBundleParser {
         String name = enrichResultName(code, extractConceptDisplay(obs.getCode()));
         String status = mapObservationStatus(obs.hasStatus() ? obs.getStatus().toCode() : null);
 
-        boolean blocked = parentBlocked || isObservationBlocked(obs);
+        boolean blocked = parentBlocked || isObservationBlocked(obs) || isBlockedByOwnRequest(obs, localIndex);
 
         String valueType = "ST";
         String value = "";
@@ -1064,10 +1067,9 @@ public class OlisFhirBundleParser {
                 .map(text -> OlisHl7EscapeCodec.unescape(text, false).trim()).toList();
     }
 
-    private PatientSnapshot buildPatientSnapshot(
-            Patient patient, boolean patientLevelBlocked, List<String> reportNotes) {
+    private PatientSnapshot buildPatientSnapshot(Patient patient, List<String> reportNotes) {
         if (patient == null) {
-            return new PatientSnapshot("", "", "", "", "", "", "", "", "", patientLevelBlocked, reportNotes);
+            return new PatientSnapshot("", "", "", "", "", "", "", "", "", false, reportNotes);
         }
         String hin = "";
         String hinVersion = "";
@@ -1118,7 +1120,7 @@ public class OlisFhirBundleParser {
 
         return new PatientSnapshot(
                 hin, hinVersion, mrn, mrnAuth, lastName, firstName, middleName, dob, sex,
-                patientLevelBlocked, reportNotes);
+                false, reportNotes);
     }
 
     private static String mapFhirGender(String code) {
@@ -1224,21 +1226,6 @@ public class OlisFhirBundleParser {
         for (ObservationRecord obs : list) {
             if (obs.blocked() || hasBlockedChild(obs.childObservations())) {
                 return true;
-            }
-        }
-        return false;
-    }
-
-    private static boolean hasGranularBlockExtension(ServiceRequest sr) {
-        if (sr == null || !sr.hasExtension()) {
-            return false;
-        }
-        for (Extension ext : sr.getExtension()) {
-            if (ext != null && ext.hasUrl()) {
-                String url = ext.getUrl().toLowerCase(Locale.ROOT);
-                if (url.contains("block") && ext.getValue() instanceof BooleanType) {
-                    return true;
-                }
             }
         }
         return false;

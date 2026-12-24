@@ -416,6 +416,31 @@ class OlisInboxIngestionServiceUnitTest {
         assertThat(again.labNumber()).isEqualTo(lab);
     }
 
+    @ParameterizedTest
+    @CsvSource({"320", "920"})
+    void shouldStoreAndFileTheReturnedResults_whenTheSearchCarriedAConsentWarning(String code) throws Exception {
+        String bundle = glucoseBundle("2026-12-17T21:15:00-05:00", "11.8").replace("\"entry\": [", """
+                "entry": [
+                    {"resource": {"resourceType": "OperationOutcome", "issue": [{"severity": "warning",
+                      "code": "suppressed", "details": {"coding": [{"code": "%s"}]}}]}},""".formatted(code));
+
+        OlisIngestionResult result =
+                service.ingestFhirBundle(bundle, false, 501, null, false, "999998").getFirst();
+
+        assertThat(result.measurementsFiled()).isEqualTo(1);
+        assertThat(storedMeasurements).singleElement()
+                .satisfies(filed -> assertThat(filed.getDataField()).isEqualTo("11.8"));
+        // The copy says that OLIS may have kept something back, so it never counts as complete.
+        assertThat(storedText(storedMessages.getFirst()))
+                .contains("|11.8|mmol/L|").contains("[OLIS " + code + "]")
+                .doesNotContain(OlisNormalizedReport.BLOCKED_RESULT_PLACEHOLDER);
+        // After a 920 the patient's block holds for every result of the answer: readable, and marked as blocked.
+        OlisHl7DisplayHandler chart = new OlisHl7DisplayHandler();
+        chart.init(storedText(storedMessages.getFirst()));
+        assertThat(chart.isTestResultBlocked(0, 0)).isEqualTo("920".equals(code));
+        assertThat(chart.getOBXResult(0, 0)).isEqualTo("11.8");
+    }
+
     private static String storedText(Hl7TextMessage message) {
         return new String(Base64.getDecoder().decode(message.getBase64EncodedeMessage()), StandardCharsets.UTF_8);
     }
