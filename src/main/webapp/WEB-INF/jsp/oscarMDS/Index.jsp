@@ -373,6 +373,7 @@
             loading: false,
             endReached: false,
             failed: false,
+            listLoaded: false,
             activeAbortController: null,
             activeRequestToken: 0,
             loadedScripts: new Set()
@@ -501,6 +502,26 @@
             }
         }
 
+        // Pages are read again after items left the inbox. An item on the screen stays as it is, with
+        // whatever the user typed or ticked, so its new copy and the scripts in it are left out.
+        function dropWhatIsShown(parsed, docViews) {
+            var items = "[data-lab-type][data-segment-id]";
+            var keyOf = function (item) {
+                return item.getAttribute("data-lab-type") + ":" + item.getAttribute("data-segment-id");
+            };
+            var shown = new Set(Array.prototype.map.call(docViews.querySelectorAll(items), keyOf));
+            Array.prototype.forEach.call(parsed.querySelectorAll(items), function (item) {
+                if (shown.has(keyOf(item))) {
+                    item.parentNode.removeChild(item);
+                }
+            });
+            if (docViews.querySelector('[data-inbox-incomplete="true"]')) {
+                Array.prototype.forEach.call(parsed.querySelectorAll('[data-inbox-incomplete="true"]'), function (notice) {
+                    notice.parentNode.removeChild(notice);
+                });
+            }
+        }
+
         function setLoaderVisible(visible) {
             var loader = document.getElementById("loader");
             if (loader) {
@@ -520,6 +541,7 @@
                 }
                 state.page = 0;
                 state.endReached = false;
+                state.listLoaded = false;
                 oldestLab = "";
                 // The rows belong to the previous selection; under the new one they would mislead.
                 document.getElementById("docViews").textContent = "";
@@ -555,6 +577,8 @@
                     // For example the sign-in page after the session ended.
                     throw new Error("The answer is not an inbox page");
                 }
+                var docViews = document.getElementById("docViews");
+                dropWhatIsShown(parsed, docViews);
                 var extractedScripts = Array.prototype.slice.call(parsed.querySelectorAll("script"));
                 extractedScripts.forEach(function (s) {
                     if (s.parentNode) {
@@ -562,7 +586,6 @@
                     }
                 });
 
-                var docViews = document.getElementById("docViews");
                 var hasEndMarker = parsed.querySelector('[data-carlos-inbox-end="true"]') !== null;
 
                 if (docViews) {
@@ -590,7 +613,7 @@
                                 }
                             }
                             var incomingIncomplete = parsed.querySelector('[data-inbox-incomplete="true"]');
-                            if (incomingIncomplete && !docViews.querySelector('[data-inbox-incomplete="true"]')) {
+                            if (incomingIncomplete) {
                                 docViews.insertBefore(document.importNode(incomingIncomplete, true), docViews.firstChild);
                             }
                             if (hasEndMarker) {
@@ -606,6 +629,7 @@
                 }
 
                 state.page = targetPage;
+                state.listLoaded = true;
                 if (hasEndMarker) {
                     state.endReached = true;
                 }
@@ -631,6 +655,30 @@
             if (docViews && docViews.scrollTop + docViews.clientHeight >= docViews.scrollHeight - 120) {
                 fetchPage(false);
             }
+        }
+
+        // The server counts pages over what is still in the inbox. When items leave it, the later ones move
+        // up and the next page number would skip as many, so the pages are read from the first one again.
+        function startPagesAgain() {
+            if (!state.listLoaded) {
+                if (state.loading) {
+                    fetchPage(true);
+                }
+                return;
+            }
+            if (state.activeAbortController) {
+                state.activeAbortController.abort();
+            }
+            state.activeRequestToken++;
+            state.loading = false;
+            setLoaderVisible(false);
+            state.page = 0;
+            state.endReached = false;
+            var endText = document.querySelector('#docViews [data-carlos-inbox-end="true"]');
+            if (endText) {
+                endText.parentNode.removeChild(endText);
+            }
+            loadNextPageNearEnd();
         }
 
         function clearPreviousBold() {
@@ -666,7 +714,9 @@
             fetchPage(true);
         }
 
+        // Called whenever an item was filed, acknowledged or given to someone else.
         window.updateCategoryList = function (force) {
+            startPagesAgain();
             var url = ctx + "/documentManager/inboxManage?" + buildIndexQuery().toString();
             return fetch(url, { credentials: "same-origin", cache: "no-store" })
                 .then(function (resp) {
@@ -757,13 +807,14 @@
             }
             document.getElementById("carlos-inbox-retry").addEventListener("click", function () {
                 setLoadFailed(false);
-                fetchPage(state.page === 0);
+                fetchPage(!state.listLoaded);
             });
             var docViews = document.getElementById("docViews");
             if (docViews) {
                 docViews.addEventListener("scroll", loadNextPageNearEnd);
+                // Also when the window is made larger, or when previews that were dealt with have folded away.
+                new ResizeObserver(loadNextPageNearEnd).observe(docViews);
             }
-            window.addEventListener("resize", loadNextPageNearEnd);
 
             if (typeof re_bold === "function" && state.activeBoldId) {
                 re_bold(state.activeBoldId);

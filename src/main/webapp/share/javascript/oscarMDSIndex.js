@@ -2114,6 +2114,7 @@ function confirmedDocumentMetadata(json, num, next) {
             const input = document.getElementById('autocompletedemo' + num);
             if (input) input.disabled = true;
         }
+        refreshClassicInbox();
     }
 }
 
@@ -2309,6 +2310,12 @@ function confirmedLabAcknowledgement(responseBody) {
     }
 }
 
+// An item handled in a preview of the classic inbox changes its counts and the pages still to be
+// loaded. The other pages that use this file have no such function.
+function refreshClassicInbox() {
+    if (typeof refreshCategoryList === 'function') refreshCategoryList();
+}
+
 function updateStatus(formid, requireConfirmation) {//acknowledge
     const num = formid.split("_");
     const doclabid = num[1];
@@ -2368,7 +2375,10 @@ function updateStatus(formid, requireConfirmation) {//acknowledge
                     //Hide document
                     labDocumentRows(doclabid, data.labType).slideUp();
                     if (data.labType === 'HL7' && !chain) refreshView();
-                    else updateGlobalDataAndSideNav(doclabid, null);
+                    else {
+                        updateGlobalDataAndSideNav(doclabid, null);
+                        refreshClassicInbox();
+                    }
                 }
             }
             if (data.labType === 'DOC') return window.CarlosDocumentMetadata.acknowledge(formid, acknowledged);
@@ -2394,7 +2404,10 @@ function fileDoc(docId) {
         if (typeof _in_window !== 'undefined' && _in_window) {
             if (self.opener && typeof self.opener.removeReport === 'function') self.opener.removeReport(docId, 'DOC');
             window.close();
-        } else labDocumentRows(docId, 'DOC').slideUp();
+        } else {
+            labDocumentRows(docId, 'DOC').slideUp();
+            refreshClassicInbox();
+        }
     });
 }
 

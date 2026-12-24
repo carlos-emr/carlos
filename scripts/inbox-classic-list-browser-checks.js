@@ -87,8 +87,9 @@ function contentHtml(rows, {page, listView, end}) {
         html += '</tbody></table>' + (page === 0 ? '</div>' : '');
     } else {
         for (const {id, type} of rows) {
+            // The document viewer brings its own labdoc_ element, which is what filing it hides.
             html += `<div id="${type === 'DOC' ? 'document_' : 'labdoc_'}${id}" data-lab-type="${type}" data-segment-id="${id}">`
-                + `<div style="height:120px">FAKE preview ${type} ${id} <input type="text" id="comment_${type}_${id}"/></div></div>`;
+                + `<div${type === 'DOC' ? ` id="labdoc_${id}"` : ''} style="height:120px">FAKE preview ${type} ${id} <input type="text" id="comment_${type}_${id}"/></div></div>`;
         }
     }
     if (end) {
@@ -176,7 +177,7 @@ async function withInbox({listView = true, docs = [], labs = [], height = 700, h
 }
 
 const shownItems = page => page.evaluate(() => Array.from(document.querySelectorAll('#docViews [data-segment-id]'))
-    .filter(el => el.style.display !== 'none').map(el => el.dataset.labType + ':' + el.dataset.segmentId));
+    .filter(el => el.offsetHeight > 0).map(el => el.dataset.labType + ':' + el.dataset.segmentId));
 const loadError = page => page.locator('#docViewsCell [role="alert"]');
 const retry = page => loadError(page).getByRole('button', {name: 'Retry loading'});
 const scrollToEnd = page => page.evaluate(() => { const list = document.getElementById('docViews'); list.scrollTop = list.scrollHeight; });
@@ -336,3 +337,131 @@ test('shouldSayThereAreNoReports_whenTheInboxIsEmpty', async () => withInbox({},
     await pause(page);
     assert.deepEqual(state.pages, [1]);
 }));
+
+/** Scrolls until the end of the inbox is reached; every page must arrive on the way. */
+async function readToTheEnd(page) {
+    for (let i = 0; i < 40 && await endText(page).count() === 0; i++) {
+        await scrollToEnd(page);
+        await page.waitForTimeout(50);
+        await settled(page);
+    }
+    assert.equal(await endText(page).count(), 1, 'the end of the inbox is reached');
+}
+const leave = (state, key) => { for (const source of ['docs', 'labs']) state[source] = state[source].filter(item => keyOf(item) !== key); };
+const sorted = list => list.slice().sort();
+
+test('shouldListEveryResult_afterFilingInBulk', async () => withInbox(
+    {docs: items('DOC', 100, 60), labs: items('HL7', 100, 50), height: 400}, async (page, state) => {
+        await settled(page);
+        await page.evaluate(() => { document.getElementById('docViews').scrollTop = 150; });
+        for (let i = 100; i < 115; i++) await page.locator(`input[value="${i}:DOC"]`).check();
+        await page.locator('input[value="103:HL7"]').check();
+        await page.locator('input[value="118:DOC"]').evaluate(box => { box.checked = false; });
+        await page.locator('#topFileBtn').click();
+        await page.waitForFunction(() => !document.querySelector('[data-lab-type="DOC"][data-segment-id="100"]'));
+        await page.locator('input[value="118:DOC"]').check();
+        await readToTheEnd(page);
+        const left = [...items('DOC', 115, 45), ...items('HL7', 100, 50).filter(item => item.id !== '103')].map(keyOf);
+        assert.deepEqual(sorted(await shownItems(page)), sorted(left), 'nothing is skipped and nothing is shown twice');
+        assert.equal(await page.locator('input[value="118:DOC"]').isChecked(), true, 'a tick set meanwhile stays');
+    }));
+
+test('shouldListEveryResult_afterReportsAreRemovedByTheirWindows', async () => withInbox(
+    {docs: items('DOC', 100, 60), height: 400}, async (page, state) => {
+        await settled(page);
+        await scrollToEnd(page);
+        await page.waitForSelector('[data-segment-id="139"]', {state: 'attached'});
+        for (const id of ['101', '105', '122']) {
+            leave(state, 'DOC:' + id);
+            await page.evaluate(number => window.removeReport(number, 'DOC'), id);
+        }
+        await readToTheEnd(page);
+        assert.deepEqual(sorted(await shownItems(page)), sorted(state.docs.map(keyOf)));
+    }));
+
+test('shouldFillAShortListAgain_afterFilingInBulk', async () => withInbox(
+    {docs: items('DOC', 100, 60), height: 500}, async page => {
+        await settled(page);
+        await page.locator('input[name="checkA"]').evaluate(box => box.click());
+        await page.locator('#topFileBtn').click();
+        await page.waitForSelector('[data-segment-id="120"]', {state: 'attached'});
+        await settled(page);
+        assert.deepEqual(await shownItems(page), items('DOC', 120, 20).map(keyOf));
+    }));
+
+test('shouldListEveryResult_afterADocumentIsFiledInItsPreview', async () => withInbox(
+    {listView: false, docs: items('DOC', 100, 60), height: 600}, async (page, state) => {
+        await settled(page);
+        await page.locator('#comment_DOC_103').fill('FAKE comment not saved yet');
+        await page.evaluate(() => {
+            window.confirm = () => true;
+            window.CarlosDocumentMetadata = {file: (id, done) => done()};
+        });
+        for (const id of ['100', '101', '102']) {
+            leave(state, 'DOC:' + id);
+            await page.evaluate(number => window.fileDoc(number), id);
+        }
+        await page.waitForFunction(() => document.getElementById('document_102').offsetHeight === 0);
+        await readToTheEnd(page);
+        assert.deepEqual(sorted(await shownItems(page)), sorted(items('DOC', 103, 57).map(keyOf)));
+        assert.equal(await page.locator('#comment_DOC_103').inputValue(), 'FAKE comment not saved yet');
+    }));
+
+test('shouldLoadOn_afterEveryPreviewOnTheScreenIsFiled', async () => withInbox(
+    {listView: false, docs: items('DOC', 100, 25), height: 600}, async (page, state) => {
+        await settled(page);
+        state.docs = items('DOC', 120, 5);
+        await page.evaluate(() => {
+            window.confirm = () => true;
+            window.CarlosDocumentMetadata = {file: (id, done) => done()};
+            const previews = Array.from(document.querySelectorAll('#docViews [data-segment-id]'));
+            // Tall previews: the list is short only once they have finished folding away.
+            previews.forEach(preview => { preview.firstElementChild.style.height = '900px'; });
+            previews.forEach(preview => window.fileDoc(preview.dataset.segmentId));
+        });
+        await endText(page).waitFor({state: 'visible'});
+        assert.deepEqual(await shownItems(page), items('DOC', 120, 5).map(keyOf));
+    }));
+
+test('shouldListEveryResult_whenAnItemIsRemovedWhileAPageLoads', async () => withInbox(
+    {docs: items('DOC', 100, 60), height: 400}, async (page, state) => {
+        await settled(page);
+        let late;
+        state.answer = ({normal}) => { late = normal; return true; };
+        await scrollToEnd(page);
+        await page.waitForFunction(() => window.carlosInboxState.loading);
+        for (let i = 0; !late && i < 250; i++) await page.waitForTimeout(20);
+        state.answer = null;
+        for (const id of ['100', '101']) {
+            leave(state, 'DOC:' + id);
+            await page.evaluate(number => window.removeReport(number, 'DOC'), id);
+        }
+        late();
+        await readToTheEnd(page);
+        assert.deepEqual(sorted(await shownItems(page)), sorted(items('DOC', 102, 58).map(keyOf)));
+    }));
+
+test('shouldListEveryResult_whenAnItemIsRemovedWhileTheListLoads', async () => withInbox(
+    {docs: items('DOC', 100, 60), height: 400, answer: () => true}, async (page, state) => {
+        await page.waitForFunction(() => window.carlosInboxState.loading);
+        state.answer = null;
+        leave(state, 'DOC:101');
+        await page.evaluate(() => window.removeReport('101', 'DOC'));
+        await readToTheEnd(page);
+        assert.deepEqual(sorted(await shownItems(page)), sorted(state.docs.map(keyOf)));
+    }));
+
+test('shouldKeepTheRowsAndOfferARetry_whenTheListCannotBeReadAgain', async () => withInbox(
+    {docs: items('DOC', 100, 60), height: 400}, async (page, state) => {
+        await settled(page);
+        leave(state, 'DOC:101');
+        await page.evaluate(() => window.removeReport('101', 'DOC'));
+        state.answer = ({send}) => { send('FAKE failure', 'text/plain', 500); return true; };
+        await scrollToEnd(page);
+        await loadError(page).waitFor({state: 'visible'});
+        assert.equal((await shownItems(page)).length, 19);
+        state.answer = null;
+        await retry(page).click();
+        await readToTheEnd(page);
+        assert.deepEqual(sorted(await shownItems(page)), sorted(state.docs.map(keyOf)));
+    }));
