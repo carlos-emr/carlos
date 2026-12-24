@@ -3,18 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/CombinationDoseResolver.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 37,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 93.54838709677419,
-    "missedLines": [],
-    "missedBranchLines": [
-      85,
-      100,
-      112,
-      113
-    ],
-    "executableLines": 35,
-    "sourceBlob": "496ef98edbefcb21240a2dc336059df8c8d34155"
+    "sourceBlob": "aa3610fea07125ff4e19a1c229ff0c8f27d62300"
   },
-  "evidenceSha256": "8f6765c63480d910a01e12cff93cb12ddc71c06427b7c353380ab2092d254063"
+  "evidenceSha256": "dc338fa63967e60a273c3140d438be327f6f8fc82b8086f2c8eba6b8a0cc3640"
 }

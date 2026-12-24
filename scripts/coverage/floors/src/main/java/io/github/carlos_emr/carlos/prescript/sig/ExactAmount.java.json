@@ -3,16 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/ExactAmount.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 77,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 94.73684210526316,
-    "missedLines": [],
-    "missedBranchLines": [
-      210,
-      235
-    ],
-    "executableLines": 49,
-    "sourceBlob": "64a8aba96c974aff90562ecd3cd5c44b8f96833e"
+    "sourceBlob": "fa3b844aa894e5f05fc61e082a147758b220e9d8"
   },
-  "evidenceSha256": "8f6765c63480d910a01e12cff93cb12ddc71c06427b7c353380ab2092d254063"
+  "evidenceSha256": "dc338fa63967e60a273c3140d438be327f6f8fc82b8086f2c8eba6b8a0cc3640"
 }
