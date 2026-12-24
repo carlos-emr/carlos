@@ -27,6 +27,7 @@ import ca.uhn.hl7v2.HL7Exception;
 import ca.uhn.hl7v2.model.Message;
 import ca.uhn.hl7v2.model.Segment;
 import ca.uhn.hl7v2.model.v23.message.ORU_R01;
+import ca.uhn.hl7v2.model.v23.segment.NTE;
 import ca.uhn.hl7v2.parser.Parser;
 import ca.uhn.hl7v2.parser.PipeParser;
 import ca.uhn.hl7v2.util.Terser;
@@ -77,7 +78,9 @@ public class CDLHandler extends DefaultGenericHandler {
     public void init(String hl7Body) throws HL7Exception {
         typedMsg = null;
 
-        String normalized = normalizeSegments(hl7Body == null ? "" : hl7Body);
+        // The comment keeps the character the laboratory typed, as if it had been escaped.
+        String normalized = rewriteText(normalizeSegments(hl7Body == null ? "" : hl7Body), "NTE", 3, 0,
+                text -> text.replace("^", "\\S\\").replace("&", "\\T\\"));
         Parser parser = new PipeParser();
         parser.setValidationContext(new NoValidation());
 
@@ -453,7 +456,7 @@ public class CDLHandler extends DefaultGenericHandler {
 
     /**
      * Returns the count of {@code NTE} segments attached to {@code ORDER_OBSERVATION(i).OBSERVATION(j)},
-     * returning {@code 0} if a single placeholder NTE has null {@code NTE-3(0)}.
+     * returning {@code 0} if a single placeholder NTE has no text in any part of {@code NTE-3}.
      *
      * @param i int zero-based OBR index
      * @param j int zero-based OBX index
@@ -466,14 +469,14 @@ public class CDLHandler extends DefaultGenericHandler {
         }
         var obs = typedMsg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j);
         int reps = obs.getNTEReps();
-        if (reps == 1 && getRawField(obs.getNTE(0), 3, 0, 1, 1) == null) {
+        if (reps == 1 && commentText(obs.getNTE(0)).isEmpty()) {
             return 0;
         }
         return reps;
     }
 
     /**
-     * Returns {@code NTE(k)-3(0)} for observation {@code (i, j)}.
+     * Returns the whole {@code NTE(k)-3} text for observation {@code (i, j)}, one line per repetition.
      *
      * @param i int zero-based OBR index
      * @param j int zero-based OBX index
@@ -485,8 +488,11 @@ public class CDLHandler extends DefaultGenericHandler {
         if (k < 0 || k >= getOBXCommentCount(i, j)) {
             return "";
         }
-        Segment nte = typedMsg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getNTE(k);
-        return getString(getRawField(nte, 3, 0, 1, 1));
+        return commentText(typedMsg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getNTE(k));
+    }
+
+    private static String commentText(NTE nte) {
+        return MessageHandler.commentText(nte.getComment()).trim();
     }
 
     /**

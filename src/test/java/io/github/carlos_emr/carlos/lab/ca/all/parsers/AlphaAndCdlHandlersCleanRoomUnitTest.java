@@ -28,6 +28,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /**
  * Clean-room unit tests for Batch 8b1 {@link AlphaHandler} (HL7 v2.2 & v2.3) and
@@ -176,5 +178,73 @@ class AlphaAndCdlHandlersCleanRoomUnitTest {
         assertThat(handler.getNteForOBX(0, 0)).isEmpty();
         assertThat(handler.getNteForPID()).isEmpty();
         assertThat(handler.isTestResultBlocked(0, 0)).isFalse();
+    }
+
+    @ParameterizedTest
+    @CsvSource(textBlock = """
+            Sample leaked~Recollect today~Call lab                       | Sample leaked~Recollect today~Call lab                       | Sample leaked~Recollect today~Call lab
+            Haemolysed ^ repeat sample ^ urgently                        | Haemolysed ^ repeat sample ^ urgently                        | Haemolysed repeat sample urgently
+            Sodium&potassium&chloride invalid                            | Sodium&potassium&chloride invalid                            | Sodium potassium chloride invalid
+            Do not use^sample leaked&badly~Recollect today^urgent        | Do not use^sample leaked&badly~Recollect today^urgent        | Do not use sample leaked badly~Recollect today urgent
+            Do not use&recollect^urgent                                  | Do not use&recollect^urgent                                  | Do not use recollect urgent
+            ^Recollect today                                             | ^Recollect today                                             | Recollect today
+            ~~Recollect today                                            | Recollect today                                              | Recollect today
+            Between 5\\S\\9 and 5\\T\\10                                  | Between 5^9 and 5&10                                         | Between 5^9 and 5&10
+            Line one\\.br\\Line two                                      | Line one<br />Line two                                       | Line one<br />Line two
+            """, delimiter = '|')
+    @DisplayName("CDL and Alpha show every repetition, component and subcomponent of a result comment")
+    void shouldShowTheWholeComment_forRepeatedAndUnescapedText(String sent, String cdlText, String alphaText)
+            throws Exception {
+        String message = String.join("\r",
+                "MSH|^~\\&|LAB|FAC|CARLOS|CLINIC|20261015103000||ORU^R01|FAKENTE|P|2.3",
+                "PID|1||FAKE-CLI-9||FAKE-SMITH^FAKE-ALEX||19800510|M",
+                "OBR|1|PL1|ACC-9|PNL^Chemistry Panel||20261015080000|20261015091500",
+                "OBX|1|NM|K^Potassium^Serum K||6.2|mmol/L|3.5-5.0|H|||F",
+                "NTE|1||" + sent,
+                "NTE|2||Second note") + "\r";
+        CDLHandler cdl = new CDLHandler();
+        cdl.init(message);
+        AlphaHandler alpha = new AlphaHandler();
+        alpha.init(message);
+
+        // Each repetition is a line of its own; the table writes the line break as "~".
+        assertThat(cdl.getOBXCommentCount(0, 0)).isEqualTo(2);
+        assertThat(cdl.getOBXComment(0, 0, 0)).isEqualTo(cdlText.replace('~', '\n'));
+        assertThat(cdl.getOBXComment(0, 0, 1)).isEqualTo("Second note");
+        assertThat(alpha.getOBXCommentCount(0, 0)).isEqualTo(2);
+        assertThat(alpha.getOBXComment(0, 0, 0)).isEqualTo(alphaText.replace('~', '\n'));
+        assertThat(alpha.getOBXComment(0, 0, 1)).isEqualTo("Second note");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"'',0", "^,0", "~,0", "^&~,0", "^Recollect today,1", "~Recollect today,1", "&Recollect today,1"})
+    @DisplayName("A single CDL comment is left out only when none of its parts has text")
+    void shouldCountSingleCdlComment_whenAnyPartHasText(String sent, int expected) throws Exception {
+        CDLHandler cdl = new CDLHandler();
+        cdl.init(String.join("\r",
+                "MSH|^~\\&|LAB|FAC|CARLOS|CLINIC|20261015103000||ORU^R01|FAKENTE|P|2.3",
+                "PID|1||FAKE-CLI-9||FAKE-SMITH^FAKE-ALEX||19800510|M",
+                "OBR|1|PL1|ACC-9|PNL^Chemistry Panel||20261015080000|20261015091500",
+                "OBX|1|NM|K^Potassium^Serum K||6.2|mmol/L|3.5-5.0|H|||F",
+                "NTE|1||" + sent) + "\r");
+
+        assertThat(cdl.getOBXCommentCount(0, 0)).isEqualTo(expected);
+        assertThat(cdl.getOBXComment(0, 0, 0)).isEqualTo(expected == 0 ? "" : sent.replace("~", ""));
+    }
+
+    @Test
+    @DisplayName("Alpha v2.2 comments keep the text after an unescaped component separator")
+    void shouldShowTheWholeComment_forAlphaV22() throws Exception {
+        AlphaHandler alpha = new AlphaHandler();
+        alpha.init(String.join("\r",
+                "MSH|^~\\&|ALPHA|FAC|CARLOS|CLINIC|20261015080000||ORU^R01|FAKEV22|P|2.2",
+                "PID|1||FAKE-CLI-22||FAKE-DOE^FAKE-JANE||19850102|F",
+                "OBR|1|PL1|ACC-22|100^CHEMISTRY||20261015070000|20261015073000",
+                "OBX|1|NM|K^Potassium^Serum K||6.2|mmol/L|^3.5-5.0~Haemolysed ^ repeat&today~Call lab|H|||F") + "\r");
+
+        assertThat(alpha.getOBXReferenceRange(0, 0)).isEqualTo("3.5-5.0");
+        assertThat(alpha.getOBXCommentCount(0, 0)).isEqualTo(2);
+        assertThat(alpha.getOBXComment(0, 0, 0)).isEqualTo("Haemolysed repeat today");
+        assertThat(alpha.getOBXComment(0, 0, 1)).isEqualTo("Call lab");
     }
 }

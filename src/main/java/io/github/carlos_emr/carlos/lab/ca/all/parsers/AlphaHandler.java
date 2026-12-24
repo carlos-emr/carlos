@@ -34,9 +34,12 @@ import ca.uhn.hl7v2.validation.impl.NoValidation;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.UnaryOperator;
+import java.util.stream.Collectors;
 import org.apache.logging.log4j.Logger;
 
 /**
@@ -80,7 +83,13 @@ public class AlphaHandler extends DefaultGenericHandler {
         msgV23 = null;
         version = "";
 
+        // Alpha writes "&" between the parts of a comment, which the report shows as one space. In v2.2
+        // the comments are the repetitions that follow the reference range in OBX-7.
+        UnaryOperator<String> joinParts = text -> Arrays.stream(text.split("[\\^&]")).map(String::trim)
+                .filter(part -> !part.isEmpty()).collect(Collectors.joining(" "));
         String normalized = normalizeSegments(hl7Body == null ? "" : hl7Body);
+        normalized = rewriteText(normalized, "NTE", 3, 0, joinParts);
+        normalized = rewriteText(normalized, "OBX", 7, 1, joinParts);
         Parser parser = new PipeParser();
         parser.setValidationContext(new NoValidation());
 
@@ -534,7 +543,8 @@ public class AlphaHandler extends DefaultGenericHandler {
     }
 
     /**
-     * Returns the {@code k}-th comment for observation {@code (i, j)}.
+     * Returns the whole {@code k}-th comment for observation {@code (i, j)}; in v2.3 every
+     * repetition of {@code NTE-3} is a line of its own.
      *
      * @param i int zero-based OBR index
      * @param j int zero-based OBX index
@@ -550,16 +560,8 @@ public class AlphaHandler extends DefaultGenericHandler {
             return getString(getRawField(getOBXSegment(i, j), 7, k + 1, 1, 1));
         }
         if (msgV23 != null) {
-            Segment nte = msgV23.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getNTE(k);
-            String part1 = getString(getRawField(nte, 3, 0, 1, 1));
-            String part2 = getString(getRawField(nte, 3, 0, 1, 2));
-            if (part1.isEmpty()) {
-                return part2;
-            }
-            if (part2.isEmpty()) {
-                return part1;
-            }
-            return (part1 + " " + part2).trim();
+            return MessageHandler.commentText(msgV23.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j)
+                    .getNTE(k).getComment()).trim();
         }
         return "";
     }

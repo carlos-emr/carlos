@@ -46,6 +46,7 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.StringJoiner;
 import java.util.StringTokenizer;
+import java.util.function.UnaryOperator;
 
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.logging.log4j.Logger;
@@ -110,6 +111,43 @@ public class DefaultGenericHandler implements MessageHandler {
             }
         }
         return normalized.toString();
+    }
+
+    /**
+     * Rewrites the repetitions, from {@code firstRepetition} on, of one free-text field before the
+     * message is parsed. A laboratory that leaves {@code ^} or {@code &} unescaped splits its own
+     * sentence into components, and HAPI does not keep all of them ({@code a&b^c} loses {@code b}),
+     * so the text has to be made whole while it is still text. A repetition without any text, and a
+     * message with other delimiters, stay as sent.
+     *
+     * @param body            String message with CR between segments, see {@link #normalizeSegments(String)}
+     * @param segment         String segment name
+     * @param field           int HL7 field number
+     * @param firstRepetition int zero-based repetition to start at
+     * @param rewrite         UnaryOperator that returns the text without unescaped delimiters
+     * @return String message to parse
+     */
+    static String rewriteText(String body, String segment, int field, int firstRepetition,
+                              UnaryOperator<String> rewrite) {
+        if (!body.startsWith("MSH|^~\\&")) {
+            return body;
+        }
+        String[] lines = body.split("\r", -1);
+        for (int i = 0; i < lines.length; i++) {
+            String[] fields = lines[i].split("\\|", -1);
+            if (fields.length <= field || !fields[0].equals(segment)) {
+                continue;
+            }
+            String[] repetitions = fields[field].split("~", -1);
+            for (int rep = firstRepetition; rep < repetitions.length; rep++) {
+                if (!repetitions[rep].replaceAll("[\\^&]", "").isBlank()) {
+                    repetitions[rep] = rewrite.apply(repetitions[rep]);
+                }
+            }
+            fields[field] = String.join("~", repetitions);
+            lines[i] = String.join("|", fields);
+        }
+        return String.join("\r", lines);
     }
 
     public void init(String hl7Body) throws HL7Exception {
