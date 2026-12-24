@@ -812,17 +812,10 @@ class EReferralDirectMessagingAndRevocationUnitTest {
     private MockHttpServletRequest showWorkqueue() throws Exception {
         when(requestDao.findForWorkqueue(isNull(), eq(false), isNull(), isNull(), anyInt()))
                 .thenReturn(List.copyOf(requestStore.values()));
-<<<<<<< HEAD
-        when(securityInfoManager.readOnlySnapshot(any(), any())).thenCallRealMethod();
-        when(securityInfoManager.hasPrivilegeReadOnlyOrThrow(any(), eq("_demographic"), eq("r"), any())).thenReturn(true);
-        when(securityInfoManager.isAllowedAccessToPatientRecord(any(), any())).thenReturn(true);
-||||||| parent of 7cbed36e90 (fix(ereferral): let a clinician decide on corrections to a referral)
-=======
         var access = mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.PrivilegeSnapshot.class);
         when(access.hasPrivilegeOrThrow(any(), any(), any())).thenReturn(true);
         when(access.isAllowedAccessToPatientRecord(any())).thenReturn(true);
         when(securityInfoManager.readOnlySnapshot(any(), any())).thenReturn(access);
->>>>>>> 7cbed36e90 (fix(ereferral): let a clinician decide on corrections to a referral)
         return show(new ViewEReferralWorkqueue2Action(
                 securityInfoManager, onAvailability, requestDao, communicationDao,
                 mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class)), "/ereferral/viewWorkqueue");
