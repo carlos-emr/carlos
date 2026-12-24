@@ -460,6 +460,26 @@ test('a screen reader finds the times while they book, under a heading that keep
   assert.equal(scale.getAttribute('aria-hidden'), null);
 });
 
+test('a time\'s name starts with the time on the screen', async () => {
+  const page = await shown({config: {weekProvider: '999998'}});
+  assert.equal(timeScale(page, 'rowheader').cell.getAttribute('aria-label'), '09:00 Book 09:00am - 09:14am');
+});
+
+test('the week\'s headings are read as drawn, and the month\'s stay as FullCalendar has them', async () => {
+  const page = await shown({config: {mode: 'week', date: '2026-12-21', weekProvider: '999998'}});
+  const heading = () => {
+    const cell = element('div');
+    cell.appendChild(element('div')).setAttribute('aria-hidden', 'true');
+    page.calendar.options.dayHeaderDidMount({el: cell, date: headingDay()});
+    return cell.childNodes[0].getAttribute('aria-hidden');
+  };
+  assert.equal(heading(), null);
+  page.controller.changeMode('month');
+  assert.equal(heading(), 'true');
+  page.controller.changeMode('week');
+  page.calendar.options.dayHeaderDidMount({el: element('div'), date: headingDay()});
+});
+
 test('the timeline\'s times belong to the heading beside them', async () => {
   const page = await shown();
   const {scale, heading} = timeScale(page, 'columnheader');

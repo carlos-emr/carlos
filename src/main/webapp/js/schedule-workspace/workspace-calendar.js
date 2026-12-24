@@ -2615,9 +2615,10 @@
       var name = null;
       if (provider) {
         var start = toSlot(provider.id, timeOf(cell), Math.floor);
-        name = label('bookTime', 'Book') + ' '
+        // The time on the screen comes first: it is what someone who controls the page by voice says.
+        name = (cell.textContent + ' ' + label('bookTime', 'Book') + ' '
           + render.slotRangeTitle(start.getUTCHours() * 60 + start.getUTCMinutes(), columnSlot(provider.id, start))
-          + (choice ? ', ' + provider.title : '');
+          + (choice ? ', ' + provider.title : '')).trim();
       }
       // Each is taken off only when it no longer applies: a cell without its tabindex, even for a
       // moment, loses the keyboard.
@@ -2934,6 +2935,14 @@
         var holder = weekHeading(arg.date, button);
         drawn['d' + render.isoDate(arg.date)] = holder;
         return {domNodes: [holder]};
+      },
+      dayHeaderDidMount: function (arg) {
+        // FullCalendar tells a screen reader a heading's date and hides the heading that is drawn. The week's
+        // has more to say: a button that opens the day, the count, and that nobody is scheduled.
+        var heading = state.mode === 'week' ? arg.el.querySelector('[aria-hidden="true"]') : null;
+        if (heading) {
+          heading.removeAttribute('aria-hidden');
+        }
       },
       dayHeaderWillUnmount: function (arg) {
         var key = arg.date ? 'd' + render.isoDate(arg.date) : null;
