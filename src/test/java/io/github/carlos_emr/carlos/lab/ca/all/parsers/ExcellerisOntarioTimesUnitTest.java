@@ -116,6 +116,23 @@ class ExcellerisOntarioTimesUnitTest {
         assertThatCode(handler::requireUploadableReport).doesNotThrowAnyException();
     }
 
+    @ParameterizedTest(name = "[{index}] OBR-22 of the orders {0} and {1}")
+    @CsvSource({"20260610120000.123-0400, '', 2026-06-10 12:00:00", "202606110800-0400, '', 2026-06-11 08:00",
+            // 22:30 at one place is later than 23:00 at another.
+            "20260610223000-0700, 20260610230000-0400, 2026-06-11 01:30:00",
+            "20260610120000, not a time, 2026-06-10 12:00:00", "not a time, 20260610120000, 2026-06-10 12:00:00",
+            // What the laboratory sent is worth more to the reader than an empty field.
+            "not a time, '', not a time", "20260610120000.12345, '', 20260610120000.12345",
+            "\"\", '', ''", "'', '', ''"})
+    void shouldShowWhenTheReportChanged_forEveryTextThatWasSent(String first, String second, String shown) throws HL7Exception {
+        var handler = new ExcellerisOntarioHandler();
+        String body = message("20260610111213", "").replace("||CHEMISTRY|", first + "||CHEMISTRY|");
+        String next = message("20260610111213", "").replace("||CHEMISTRY|", second + "||CHEMISTRY|");
+        handler.init(body + next.substring(next.indexOf("ORC|")));
+        assertThat(handler.getOBRCount()).isEqualTo(2);
+        assertThat(handler.getReportStatusChangeDate()).isEqualTo(shown);
+    }
+
     @ParameterizedTest(name = "[{index}] PID-7 {0} is {1}")
     @CsvSource({"19800102, 1980-01-02", "19800102000000-0400, 1980-01-02", "198001020000+0000, 1980-01-02",
             "19800102000000.000+0000, 1980-01-02", "198001, UNKNOWN", "19801302, UNKNOWN", "19800102x, UNKNOWN"})

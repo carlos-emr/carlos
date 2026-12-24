@@ -83,6 +83,9 @@ public class ExcellerisOntarioHandler implements MessageHandler {
 
     public static final String VIHARTF = "CELLPATHR";
 
+    /** Two double quotes are HL7's way to say that a field has no value. */
+    private static final String HL7_NULL = "\"\"";
+
     public static enum OBX_DATA_TYPES {NM, ST, CE, TX, FT} // Numeric, String, Coded Element, Text, String
 
     // OBR-25
@@ -452,24 +455,30 @@ public class ExcellerisOntarioHandler implements MessageHandler {
         }
     }
 
-    //OBR-22
+    /**
+     * OBR-22: when the status of the report last changed.
+     *
+     * @return the latest time that any order gives; when none can be read, the text as it was sent,
+     *         because an unusual time must never keep a result from being shown
+     */
     public String getReportStatusChangeDate() {
-        int obrCount = getOBRCount();
-        String latestReportStatusChangeDate = "";
-        List<String> reportStatusChangeDates = new ArrayList<>();
-        for (int i = 0; i < obrCount; i++) {
+        String latest = "";
+        String unreadable = "";
+        for (int i = 0; i < getOBRCount(); i++) {
+            String sent;
             try {
-                String date = getString(msg.getPIDPD1NK1NTEPV1PV2ORCOBRNTEOBXNTECTI().getORCOBRNTEOBXNTECTI(i).getOBR().getResultsRptStatusChngDateTime().getTimeOfAnEvent().getValue());
-                reportStatusChangeDates.add(date);
-            } catch(Exception e){
-                reportStatusChangeDates.add("");
+                sent = getString(msg.getPIDPD1NK1NTEPV1PV2ORCOBRNTEOBXNTECTI().getORCOBRNTEOBXNTECTI(i).getOBR().getResultsRptStatusChngDateTime().getTimeOfAnEvent().getValue());
+            } catch (Exception e) {
+                sent = "";
+            }
+            String shown = formatDateTime(sent);
+            if (shown.compareTo(latest) > 0) {
+                latest = shown;
+            } else if (shown.isEmpty() && unreadable.isEmpty() && !HL7_NULL.equals(sent)) {
+                unreadable = sent;
             }
         }
-
-        for (String reportStatusChangeDate : reportStatusChangeDates) {
-            if (latestReportStatusChangeDate.isEmpty() || reportStatusChangeDate.compareTo(latestReportStatusChangeDate) > 0) { latestReportStatusChangeDate = reportStatusChangeDate; }
-        }
-        return latestReportStatusChangeDate.isEmpty() ? latestReportStatusChangeDate : formatDateTime(latestReportStatusChangeDate);
+        return latest.isEmpty() ? unreadable : latest;
     }
 
     //OBR-25
@@ -839,8 +848,7 @@ public class ExcellerisOntarioHandler implements MessageHandler {
     private String sentObservationDate(int i) {
         try {
             String sent = getString(msg.getPIDPD1NK1NTEPV1PV2ORCOBRNTEOBXNTECTI().getORCOBRNTEOBXNTECTI(i).getOBR().getObservationDateTime().getTimeOfAnEvent().getValue());
-            // Two double quotes are HL7's way to say that the field has no value.
-            return "\"\"".equals(sent) ? "" : sent;
+            return HL7_NULL.equals(sent) ? "" : sent;
         } catch (Exception e) {
             return ("");
         }
