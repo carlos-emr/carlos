@@ -98,6 +98,7 @@ rather than configuration.
 | Endpoint | Class/File | Purpose |
 |----------|-----------|---------|
 | `eform/rtlPreventions` (+ `.do` alias) | `RtlPreventions2Action` | Returns OWASP-encoded prevention data (replaces SQL injection vulnerability) |
+| `eform/searchLetterAddressee` | `LetterAddresseeSearch2Action` | Finds consultants for the addressee box (`consultantSearch()`). Needs `_con` read; returns name, address and fax number only |
 | `eform/efmformrtl_templates.jsp` | JSP | Returns `<option>` elements for the template dropdown |
 | `eform/attachEform.jsp` | JSP | Popup UI for attaching documents to the letter |
 | `eform/displayAttachedFiles.jsp` | JSP | AJAX endpoint returning attached file list HTML |

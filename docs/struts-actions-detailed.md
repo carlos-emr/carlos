@@ -275,6 +275,7 @@ Electronic forms management and processing.
 | eform/manageEForm | io.github.carlos_emr.carlos.eform.actions.ManageEForm2Action | Manages electronic forms |
 | eform/removeEForm | io.github.carlos_emr.carlos.eform.actions.RemEForm2Action | Removes forms |
 | eform/restoreEForm | io.github.carlos_emr.carlos.eform.actions.RestoreEForm2Action | Restores deleted forms |
+| eform/searchLetterAddressee | io.github.carlos_emr.carlos.eform.actions.LetterAddresseeSearch2Action | Finds consultants for the addressee box of a Rich Text Letter |
 | eforms/delGroup | io.github.carlos_emr.carlos.eform.actions.DeleteGroup2Action | Deletes form groups |
 | eforms/removeFromGroup | io.github.carlos_emr.carlos.eform.actions.RemoveFromGroup2Action | Removes forms from groups |
 | eform/unRemoveEForm | io.github.carlos_emr.carlos.eform.actions.UnRemEForm2Action | Un-removes forms |

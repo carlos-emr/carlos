@@ -44,7 +44,7 @@ after(async () => { await browser?.close(); });
  *   a saved letter; templates: letter templates by file name; specialists: answer of the addressee search
  */
 async function withEditor(setup, run) {
-  const { files = [], ap = {}, letter = '', templates = {}, specialists = () => ({ status: 404 }) } = setup;
+  const { files = [], ap = {}, letter = '', templates = {}, specialists = () => ({ status: 403 }) } = setup;
   const values = { ...SIGNER, ...ap };
   const page = await browser.newPage();
   const errors = [];
@@ -63,8 +63,8 @@ async function withEditor(setup, run) {
           .map((file) => `<script src="${file}"></script>`).join('')}</head><body>
           <form name="RichTextLetter" action="/carlos/eform/addEForm?demographic_no=17" method="post">
           <input type="hidden" id="demographicNo" value="17"><input id="subject" name="subject">
-          <input id="AddRecipient" onkeyup="consultantSearch(this.value)"><div id="tempBin"></div>
-          <input id="referral_name"><textarea id="CopyTo"></textarea>
+          <input id="referral_name" onkeyup="consultantSearch(this.value)"><div id="tempBin"></div>
+          <input type="hidden" id="consultantFilter"><textarea id="CopyTo"></textarea>
           <textarea id="Letter" name="Letter" hidden>${escapeHtml(escapeHtml(letter))}</textarea>
           <select id="template"><option value="">Templates</option></select>
           <script>var ImgArray = []; window.maximize = () => {}; window.updateAttached = () => {}; window.setDirtyFlag = () => {};</script>
@@ -90,7 +90,7 @@ async function withEditor(setup, run) {
         return files.includes(file) ? route.fulfill({ contentType: 'image/png', body: PNG })
           : route.fulfill({ status: 404, contentType: 'text/html', body: '' });
       }
-      if (/searchProfessionalSpecialist|searchLetterAddressee/.test(name)) {
+      if (url.pathname === '/carlos/eform/searchLetterAddressee') {
         return route.fulfill({ contentType: 'application/json', ...specialists(url) });
       }
       return route.fulfill({ status: 404, contentType: 'text/html', body: '' });
@@ -272,4 +272,47 @@ test('the missed appointment letter gives the main provider the credential recor
 
 test('the closing gives no credential when none is recorded', async () => {
   assert.equal(await signedAs({}), 'Amy FAKE-Jones');
+});
+
+test('the addressee search finds a consultant and fills in name and address', async () => {
+  const asked = [];
+  const specialists = (url) => {
+    asked.push(url.searchParams.get('keyword'));
+    return { body: JSON.stringify([
+      { id: 9001, firstName: 'Carla', lastName: 'FAKE-Heart', streetAddress: '1 FAKE Street\nToronto', fax: '416-555-0199' },
+      { id: 9002, firstName: '', lastName: 'FAKE-<b>Clinic</b>', streetAddress: '', fax: '' },
+    ]) };
+  };
+  await withEditor({ specialists }, async ({ page }) => {
+    await page.fill('#referral_name', 'FAKE-');
+    await page.press('#referral_name', 'H');
+    await page.waitForSelector('#tempBin li');
+    assert.deepEqual(asked, ['FAKE-H']);
+    assert.deepEqual(await page.locator('#tempBin li').allTextContents(), ['FAKE-Heart, Carla', 'FAKE-<b>Clinic</b>']);
+
+    await page.click('#tempBin li:nth-child(2)');
+    assert.equal(await page.inputValue('#referral_name'), 'FAKE-<b>Clinic</b>');
+    assert.equal(await page.inputValue('#CopyTo'), 'FAKE-<b>Clinic</b>');
+
+    await page.evaluate(() => document.querySelector('#tempBin').style.removeProperty('display'));
+    await page.press('#referral_name', 'End');
+    await page.waitForFunction(() => document.querySelector('#tempBin li'));
+    await page.click('#tempBin li:nth-child(1)');
+    assert.equal(await page.inputValue('#referral_name'), 'FAKE-Heart, Carla');
+    assert.equal(await page.inputValue('#consultantFilter'), '9001');
+    assert.equal(await page.inputValue('#CopyTo'), 'Carla FAKE-Heart\n1 FAKE Street\nToronto\nFax: 416-555-0199');
+  });
+});
+
+test('the addressee search says so when the user may not search for consultants', async () => {
+  await withEditor({ specialists: () => ({ status: 403, body: '' }) }, async ({ page }) => {
+    await page.fill('#referral_name', 'FAKE');
+    await page.press('#referral_name', 'End');
+    await page.waitForFunction(() => /do not have access/.test(document.querySelector('#tempBin').textContent));
+  });
+});
+
+test('the addressee search asks for a route that exists', () => {
+  const routes = fs.readFileSync(path.join(web, 'WEB-INF/classes/struts-eform.xml'), 'utf8');
+  assert.match(routes, /<action name="eform\/searchLetterAddressee" class="[\w.]+\.LetterAddresseeSearch2Action"\/>/);
 });

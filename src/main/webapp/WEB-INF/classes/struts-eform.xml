@@ -238,6 +238,9 @@
              extensionless route above; the concrete corpus reference is the one the displayImage.do
              note above requires. -->
         <action name="eform/rtlPreventions.do" class="io.github.carlos_emr.carlos.eform.actions.RtlPreventions2Action"/>
+        <!-- The addressee box of the Rich Text Letter (consultantSearch in editControl2.js). Its address must not end
+             in .json: struts.action.excludePattern hands such paths to the static file handler. -->
+        <action name="eform/searchLetterAddressee" class="io.github.carlos_emr.carlos.eform.actions.LetterAddresseeSearch2Action"/>
 
     </package>
 </struts>

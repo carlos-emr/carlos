@@ -2309,9 +2309,7 @@ function collapseFooter() {
 
             var request = new XMLHttpRequest();
 
-            //professionalSpecialists  2020-Nov-04
-            //request.open('GET', '../encounter/oscarConsultationRequest/searchprofessionalSpecialists.json?keyword=' + term, true);
-            request.open('GET', '../encounter/oscarConsultationRequest/searchProfessionalSpecialist.json?keyword='+encodeURIComponent(term), true);
+            request.open('GET', '../eform/searchLetterAddressee?keyword='+encodeURIComponent(term), true);
             request.setRequestHeader("Content-Type", "application/json");
             request.onload = function() {
 
@@ -2339,9 +2337,15 @@ function collapseFooter() {
                             ul.className = 'custom-dropdown';
                             for (var idx = 0; idx < data.length; idx++) {
                                 var li = document.createElement('li');
+                                // A clinic may be recorded with one name only, and an address or a fax number may be missing.
+                                var addressLines = [
+                                    [data[idx].firstName, data[idx].lastName].filter(Boolean).join(' '),
+                                    data[idx].streetAddress,
+                                    data[idx].fax ? 'Fax: ' + data[idx].fax : ''
+                                ];
                                 li.setAttribute('data-id', String(data[idx].id).trim());
-                                li.setAttribute('data-address', data[idx].firstName + ' ' + data[idx].lastName + '\r\n' + data[idx].streetAddress + ' \r\nFax: ' + data[idx].fax);
-                                li.textContent = data[idx].lastName + ', ' + data[idx].firstName;
+                                li.setAttribute('data-address', addressLines.filter(Boolean).join('\r\n'));
+                                li.textContent = [data[idx].lastName, data[idx].firstName].filter(Boolean).join(', ');
                                 li.addEventListener('click', function() { populateInputField(this, 'consultant'); });
                                 ul.appendChild(li);
                             }
@@ -2361,7 +2365,9 @@ function collapseFooter() {
                     console.error('Consultant search failed with status: ' + request.status);
                     var tempBin = document.getElementById('tempBin');
                     tempBin.style.display = 'block';
-                    tempBin.textContent = 'Search failed. Please try again.';
+                    tempBin.textContent = request.status === 403
+                        ? 'You do not have access to the consultant list. Type the name and address instead.'
+                        : 'Search failed. Please try again.';
                 }
 
             }; // end onload
