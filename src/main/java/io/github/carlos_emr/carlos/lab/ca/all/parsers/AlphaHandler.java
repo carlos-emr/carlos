@@ -383,19 +383,21 @@ public class AlphaHandler extends DefaultGenericHandler {
     }
 
     /**
-     * Returns {@code OBX-8} repetition 0 abnormal flag.
+     * Returns every populated {@code OBX-8} repetition in wire order, joined by {@code ~}
+     * (e.g., {@code "N~HH"}).
      *
      * @param i int zero-based OBR index
      * @param j int zero-based OBX index
-     * @return String abnormal flag or {@code ""}
+     * @return String abnormal flags or {@code ""}
      */
     @Override
     public String getOBXAbnormalFlag(int i, int j) {
-        return getString(getRawField(getOBXSegment(i, j), 8, 0, 1, 1));
+        return getOBXSegment(i, j) == null ? "" : super.getOBXAbnormalFlag(i, j);
     }
 
     /**
-     * Classifies whether the observation is abnormal via {@link MessageHandler#isAbnormalFlag(String)}.
+     * Classifies whether the observation is abnormal via {@link MessageHandler#isAbnormalFlag(String)};
+     * a normal flag never hides another flag of the same result.
      *
      * @param i int zero-based OBR index
      * @param j int zero-based OBX index
@@ -403,7 +405,7 @@ public class AlphaHandler extends DefaultGenericHandler {
      */
     @Override
     public boolean isOBXAbnormal(int i, int j) {
-        return MessageHandler.isAbnormalFlag(getOBXAbnormalFlag(i, j));
+        return MessageHandler.isAbnormalFlag(MessageHandler.effectiveFlag(getOBXAbnormalFlag(i, j)));
     }
 
     /**

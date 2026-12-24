@@ -40,4 +40,27 @@ class RepeatedAbnormalFlagsUnitTest {
             assertThat(MessageHandler.hasCurrentAbnormalResult(parser)).isEqualTo(abnormal);
         }
     }
+
+    @ParameterizedTest
+    @CsvSource({
+            "N~HH, N~HH, A, true", "H~A, H~A, A, true", "~H, H, A, true", "N~LOW, N~LOW, L, true",
+            "N~~H, N~H, A, true", "HH, HH, A, true", "N~N, N~N, N, false", "N, N, N, false", "'', '', U, false"
+    })
+    void shouldPreserveAlphaFlagsForFilingAndInbox_whenObx8Repeats(
+            String wire, String source, String measurement, boolean abnormal) throws Exception {
+        for (String version : List.of("2.2", "2.3")) {
+            var alpha = new AlphaHandler();
+            alpha.init("MSH|^~\\&|SYNTHETIC|QALAB|CARLOS|TEST|20260310080000||ORU^R01|FLAGS|P|" + version + "\r\n"
+                    + "PID|1||9999999999||FAKE^RESULT||19800102|F\r\n"
+                    + "OBR|1||TEST1|CHEM^Synthetic panel|||20260310080000\r\n"
+                    + "OBX|1|NM|QAGLU^Glucose||31.4|mmol/L|^4.0-6.0|" + wire + "|||F\r\n");
+
+            String flags = alpha.getOBXAbnormalFlag(0, 0);
+            assertThat(flags).as("flags of HL7 " + version).isEqualTo(source);
+            assertThat(alpha.isOBXAbnormal(0, 0)).as("result of HL7 " + version).isEqualTo(abnormal);
+            assertThat(MessageHandler.measurementFlag(alpha, 0, 0, flags)).as("chart value").isEqualTo(measurement);
+            assertThat(MessageHandler.hasCurrentAbnormalResult(alpha)).as("inbox").isEqualTo(abnormal);
+            assertThat(alpha.getOBXAbnormalFlag(0, 9)).as("no such result").isEmpty();
+        }
+    }
 }
