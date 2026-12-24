@@ -61,7 +61,7 @@
 	<parameter name="d_LMP" class="java.lang.String" />
 	<parameter name="d_EDDByLMP" class="java.lang.String" />
 	<parameter name="d_datingUS" class="java.lang.String" />
-	<parameter name="d_GAByUS" class="java.lang.String" />
+	<parameter name="t_GAByUS" class="java.lang.String" />
 	<parameter name="d_EDDByUS" class="java.lang.String" />
 	<parameter name="t_gravida" class="java.lang.String" />
 	<parameter name="t_term" class="java.lang.String" />
@@ -557,7 +557,7 @@ $P{s_relationshipStatus}]]></expression>
 			<expression><![CDATA[$P{d_datingUS}]]></expression>
 		</element>
 		<element kind="textField" uuid="85f987a5-afdb-4395-b4c6-4c355348ae48" x="470" y="208" width="56" height="13" hTextAlign="Center" vTextAlign="Middle" fontSize="8.0" blankWhenNull="true" textAdjust="ScaleFont">
-			<expression><![CDATA[$P{d_GAByUS}]]></expression>
+			<expression><![CDATA[$P{t_GAByUS}]]></expression>
 		</element>
 		<element kind="textField" uuid="9200cc71-dda0-445a-a6ac-019b496ef441" x="529" y="208" width="63" height="13" hTextAlign="Center" vTextAlign="Middle" fontSize="8.0" blankWhenNull="true" textAdjust="ScaleFont">
 			<expression><![CDATA[$P{d_EDDByUS}]]></expression>

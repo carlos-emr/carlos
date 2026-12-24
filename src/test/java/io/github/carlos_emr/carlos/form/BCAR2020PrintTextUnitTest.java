@@ -3,14 +3,14 @@ package io.github.carlos_emr.carlos.form;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.StringWriter;
-import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.regex.Matcher;
+import java.util.Properties;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -119,7 +119,7 @@ class BCAR2020PrintTextUnitTest extends CarlosUnitTestBase {
 
         List<PrintedPage> printed = print(page, entries);
 
-        assertThat(fields).hasSizeGreaterThan(90);
+        assertThat(fields).as("fields of page %s, with the rows the record writes", page).hasSizeGreaterThan(140);
         assertThat(fields.stream().filter(field -> printed.stream().noneMatch(p -> p.holds(entries.get(field)))))
                 .as("fields of page %s whose text is cut", page).isEmpty();
         assertThat(fields.stream().filter(field -> printed.stream()
@@ -158,17 +158,22 @@ class BCAR2020PrintTextUnitTest extends CarlosUnitTestBase {
         assertThat(attached.smallestLetterOf(comment)).isGreaterThanOrEqualTo(9f);
     }
 
-    /** Every field the page's template prints, blank, as a stored form holds the fields nobody filled in. */
-    private static Map<String, String> blankPage(int page) throws Exception {
+    /**
+     * Every field the page stores, blank, as a stored form holds the fields nobody filled in. The names come from the
+     * page and from the rows it lets the record write, not from the template: a template that prints another name
+     * leaves the entry out.
+     */
+    private static Map<String, String> blankPage(int page) throws IOException {
+        String markup = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/form/formBCAR2020pg" + page + ".jsp"));
+        FrmBCAR2020Record record = new FrmBCAR2020Record();
+        StringBuilder fields = new StringBuilder(markup);
+        Pattern.compile("createToggleOption\\(props, \"(\\w+)\"").matcher(markup).results()
+                .forEach(row -> fields.append(record.createToggleOption(new Properties(), row.group(1), "")));
+        Pattern.compile("createPrenatalVisitRow\\(props, \"(\\d+)\"").matcher(markup).results()
+                .forEach(row -> fields.append(record.createPrenatalVisitRow(new Properties(), row.group(1))));
         Map<String, String> values = new LinkedHashMap<>();
-        try (InputStream template = BCAR2020PrintTextUnitTest.class
-                .getResourceAsStream("/oscar/form/bcar2020/BCAR2020_pg" + page + ".jrxml")) {
-            Matcher printed = Pattern.compile("\\$P\\{([a-z]+_\\w+)}")
-                    .matcher(new String(template.readAllBytes(), StandardCharsets.UTF_8));
-            while (printed.find()) {
-                values.put(printed.group(1), "");
-            }
-        }
+        Pattern.compile("\\bname=\"([a-z]_\\w+)\"").matcher(fields).results()
+                .forEach(field -> values.put(field.group(1), ""));
         return values;
     }
 
