@@ -37,7 +37,6 @@ import java.util.Date;
 import java.util.Locale;
 import java.util.Optional;
 import org.hl7.fhir.r4.model.Address;
-import org.hl7.fhir.r4.model.Appointment;
 import org.hl7.fhir.r4.model.CodeableConcept;
 import org.hl7.fhir.r4.model.Coding;
 import org.hl7.fhir.r4.model.Communication;
@@ -62,6 +61,10 @@ import org.hl7.fhir.r4.model.Task;
  * Ontario eReferral–eConsult and SMART-on-FHIR v2.0 contracts.
  *
  * <p>Revoked {@link EReferralRequest} entities are NEVER projected with clinical content.</p>
+ *
+ * <p>A referral is not an appointment. An Appointment may only be built from what a partner sent
+ * about one, never from the status of the referral: FHIR R4 allows an Appointment without a start
+ * and end only while it is proposed or cancelled (invariant app-3).</p>
  *
  * @since 2026-12-21
  */
@@ -185,22 +188,6 @@ public final class FhirR4RestResourceMapper {
             task.setLastModified(Date.from(req.getLastUpdateDate().toInstant(ZoneOffset.UTC)));
         }
         return task;
-    }
-
-    public static Appointment toFhirAppointment(EReferralRequest req) {
-        if (req.isRevoked()) {
-            throw new IllegalStateException("Revoked referral Appointment must not be projected");
-        }
-        Appointment appt = new Appointment();
-        appt.setId("appt-" + req.getFhirServiceRequestId());
-        appt.setStatus(parseAppointmentStatus(req.getStatus()));
-        appt.addBasedOn(new Reference("ServiceRequest/" + req.getFhirServiceRequestId()));
-        var participant = appt.addParticipant();
-        if (req.getDemographicNo() != null && req.getDemographicNo() > 0) {
-            participant.setActor(new Reference("Patient/" + req.getDemographicNo()));
-        }
-        participant.setStatus(Appointment.ParticipationStatus.ACCEPTED);
-        return appt;
     }
 
     public static Communication toFhirCommunication(EReferralCommunication comm, EReferralRequest parent) {
@@ -359,21 +346,6 @@ public final class FhirR4RestResourceMapper {
             case "completed" -> ServiceRequest.ServiceRequestStatus.COMPLETED;
             case "entered-in-error" -> ServiceRequest.ServiceRequestStatus.ENTEREDINERROR;
             default -> ServiceRequest.ServiceRequestStatus.ACTIVE;
-        };
-    }
-
-    private static Appointment.AppointmentStatus parseAppointmentStatus(String raw) {
-        if (raw == null || raw.isBlank()) {
-            return Appointment.AppointmentStatus.BOOKED;
-        }
-        return switch (raw.trim().toLowerCase(Locale.ROOT)) {
-            case "proposed" -> Appointment.AppointmentStatus.PROPOSED;
-            case "pending" -> Appointment.AppointmentStatus.PENDING;
-            case "arrived" -> Appointment.AppointmentStatus.ARRIVED;
-            case "fulfilled", "completed" -> Appointment.AppointmentStatus.FULFILLED;
-            case "cancelled", "revoked" -> Appointment.AppointmentStatus.CANCELLED;
-            case "noshow" -> Appointment.AppointmentStatus.NOSHOW;
-            default -> Appointment.AppointmentStatus.BOOKED;
         };
     }
 

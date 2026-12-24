@@ -183,7 +183,8 @@ public class FhirR4RestService {
             case "PractitionerRole" -> readPractitionerRole(resourceId);
             case "ServiceRequest" -> readServiceRequest(principal, scopeCtx, resourceId);
             case "Task" -> readTask(principal, scopeCtx, resourceId);
-            case "Appointment" -> readAppointment(principal, scopeCtx, resourceId);
+            // No appointments are offered: a referral does not say that a visit is arranged.
+            case "Appointment" -> throw new SmartProtocolException(404, ERR_NOT_FOUND, "Appointment not found");
             case "Communication" -> readCommunication(principal, scopeCtx, resourceId);
             case "Questionnaire" -> readQuestionnaire(resourceId);
             case "QuestionnaireResponse" -> readQuestionnaireResponse(principal, scopeCtx, resourceId);
@@ -375,18 +376,6 @@ public class FhirR4RestService {
             throw new SmartProtocolException(410, ERR_GONE, "Task refers to a revoked ServiceRequest");
         }
         return FhirR4RestResourceMapper.toFhirTask(req);
-    }
-
-    private Resource readAppointment(
-            SmartAuthorizationService.SmartPrincipal principal, ScopeContext scopeCtx, String id) {
-        String srId = id.startsWith("appt-") ? id.substring("appt-".length()) : id;
-        EReferralRequest req = requestDao.findByFhirServiceRequestId(srId)
-                .orElseThrow(() -> new SmartProtocolException(404, ERR_NOT_FOUND, "Appointment not found"));
-        enforcePatientAccess(principal, scopeCtx, req.getDemographicNo());
-        if (req.isRevoked()) {
-            throw new SmartProtocolException(410, ERR_GONE, "Appointment refers to a revoked ServiceRequest");
-        }
-        return FhirR4RestResourceMapper.toFhirAppointment(req);
     }
 
     private Resource readCommunication(
@@ -802,37 +791,17 @@ public class FhirR4RestService {
         return out;
     }
 
+    /**
+     * Finds the appointments partners sent for referrals. CARLOS keeps none, so the answer is empty:
+     * a referral, whatever its status, does not say that a visit is arranged. A caller that may not
+     * see the patient it names is still refused.
+     */
     private List<Resource> searchAppointments(
             SmartAuthorizationService.SmartPrincipal principal,
             ScopeContext scopeCtx,
             Map<String, String> params) {
-        Integer targetDemo = resolveSearchPatientFilter(principal, scopeCtx, params.get(PARAM_PATIENT));
-        String basedOn = params.get(PARAM_BASED_ON);
-        List<EReferralRequest> rows;
-        if (basedOn != null && !basedOn.isBlank()) {
-            String srId = basedOn.contains("/") ? basedOn.substring(basedOn.lastIndexOf('/') + 1) : basedOn.trim();
-            rows = requestDao.findByFhirServiceRequestId(srId).map(List::of).orElse(List.of());
-        } else {
-            rows = requestDao.searchActive(targetDemo, null, null, null, null, 0, MAX_REFERRALS_PER_SEARCH);
-        }
-        String filterStatus = normalize(params.get(PARAM_STATUS));
-        List<Resource> out = new ArrayList<>();
-        if (rows != null) {
-            for (EReferralRequest req : rows) {
-                if (req.isRevoked()
-                        || (targetDemo != null && !Objects.equals(targetDemo, req.getDemographicNo()))
-                        || !isPatientAllowed(principal, scopeCtx, req.getDemographicNo())) {
-                    continue;
-                }
-                var appt = FhirR4RestResourceMapper.toFhirAppointment(req);
-                if (filterStatus != null && (appt.getStatus() == null
-                        || !appt.getStatus().toCode().toLowerCase(Locale.ROOT).equals(filterStatus))) {
-                    continue;
-                }
-                out.add(appt);
-            }
-        }
-        return out;
+        resolveSearchPatientFilter(principal, scopeCtx, params.get(PARAM_PATIENT));
+        return List.of();
     }
 
     private List<Resource> searchQuestionnaires(Map<String, String> params) {

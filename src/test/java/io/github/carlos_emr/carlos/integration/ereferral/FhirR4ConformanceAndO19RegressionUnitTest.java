@@ -99,17 +99,7 @@ class FhirR4ConformanceAndO19RegressionUnitTest {
         assertThat(advertisedTypes).containsExactlyInAnyOrderElementsOf(
                 io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4RestService.SUPPORTED_TYPES);
 
-        // Validate newly added REST resource mappers (Appointment, Questionnaire, Organization, Location, HealthcareService)
-        EReferralRequest sampleReq = new EReferralRequest();
-        sampleReq.setFhirServiceRequestId("fake-sr-m5");
-        sampleReq.setDemographicNo(1001);
-        sampleReq.setProviderNo("999998");
-        sampleReq.setStatus("booked");
-        sampleReq.setTaskStatus("accepted");
-        sampleReq.setWorkflowKind(EReferralRequest.WORKFLOW_EREFERRAL);
-        assertValid(validator,
-                io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4RestResourceMapper.toFhirAppointment(sampleReq),
-                "Mapped Appointment");
+        // Validate newly added REST resource mappers (Questionnaire, Organization, Location, HealthcareService)
         assertValid(validator,
                 io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4RestResourceMapper.toFhirQuestionnaire(
                         "q-fake-1", "https://eforms.example.test/Questionnaire/fake", "FAKE Form"),
