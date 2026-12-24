@@ -9,11 +9,15 @@ import io.github.carlos_emr.carlos.lab.ca.all.parsers.GDMLHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.MDSHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -104,6 +108,61 @@ class ManualLabRoundTripUnitTest extends CarlosUnitTestBase {
         assertThat(report.getHeaders()).contains(report.getObservationHeader(0, 0));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"\n", "\r\n", "\r"})
+    void shouldKeepResultAndEveryNoteLine_whenCmlNoteHasSeveralLines(String lineBreak) throws Exception {
+        String note = "Phoned in 09:10" + lineBreak + "Repeat today | fasting" + lineBreak;
+
+        MessageHandler report = readBack(lab("CML", labTest("Potassium", "6.9", "mmol/L", "A", note),
+                labTest("Sodium", "140", "mmol/L", "N", "PID and MSH" + lineBreak + "MSH|^~")));
+
+        assertThat(resultCount(report)).isEqualTo(2);
+        assertThat(report.getOBXResult(0, 0)).isEqualTo("6.9");
+        assertThat(report.isOBXAbnormal(0, 0)).isTrue();
+        assertThat(comments(report, 0, 0)).containsExactly("NOTE: Phoned in 09:10", "Repeat today | fasting");
+        assertThat(report.getOBXResult(0, 1)).isEqualTo("140");
+        assertThat(comments(report, 0, 1)).containsExactly("NOTE: PID and MSH", "MSH|^~");
+        assertThat(report.getAccessionNum()).isEqualTo("ACC77");
+        assertThat(report.getOrderStatus()).isEqualTo("F");
+    }
+
+    @Test
+    void shouldKeepResultAndEveryNoteLine_whenGdmlNoteHasSeveralLines() throws Exception {
+        MessageHandler report = readBack(lab("GDML",
+                labTest("Potassium", "6.9", "mmol/L", "A", "Phoned in 09:10\r\n\r\nRepeat today")));
+
+        assertThat(resultCount(report)).isEqualTo(1);
+        assertThat(report.getOBXResult(0, 0)).isEqualTo("6.9");
+        assertThat(report.isOBXAbnormal(0, 0)).isTrue();
+        assertThat(comments(report, 0, 0)).containsExactly("Phoned in 09:10", "", "Repeat today");
+    }
+
+    @Test
+    void shouldKeepResultAndEveryNoteLine_whenMdsNoteHasSeveralLines() throws Exception {
+        MessageHandler report = readBack(lab("MDS",
+                labTest("Potassium", "6.9", "mmol/L", "A", "Phoned in 09:10\r\nRepeat today")));
+
+        assertThat(resultCount(report)).isEqualTo(1);
+        assertThat(report.getOBXResult(0, 0)).isEqualTo("6.9");
+        assertThat(report.isOBXAbnormal(0, 0)).isTrue();
+        // The MDS parser joins the lines of a note itself, with the marker the report shows as a line break.
+        assertThat(comments(report, 0, 0)).containsExactly("Phoned in 09:10<br />Repeat today");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"CML", "GDML", "MDS"})
+    void shouldAddNoComment_whenNoteHoldsOnlyBlankLines(String type) throws Exception {
+        MessageHandler report = readBack(lab(type, labTest("Potassium", "4.1", "mmol/L", "N", " \r\n\r\n")));
+
+        assertThat(resultCount(report)).isEqualTo(1);
+        assertThat(comments(report, 0, 0)).isEmpty();
+    }
+
+    private static List<String> comments(MessageHandler report, int order, int result) {
+        return IntStream.range(0, report.getOBXCommentCount(order, result))
+                .mapToObj(k -> report.getOBXComment(order, result, k)).toList();
+    }
+
     private static Lab lab(String type, LabTest... tests) {
         Lab lab = new Lab();
         lab.setLabName(type);
@@ -118,7 +177,7 @@ class ManualLabRoundTripUnitTest extends CarlosUnitTestBase {
         lab.setBillingNo("99999");
         lab.setProviderLastName("FAKE-DOC");
         lab.setProviderFirstName("Fay");
-        lab.setTests(new java.util.ArrayList<>(java.util.List.of(tests)));
+        lab.setTests(new ArrayList<>(List.of(tests)));
         return lab;
     }
 

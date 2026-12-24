@@ -295,16 +295,16 @@ public class GDMLLabHL7Generator {
 	}
 
 	/**
-	 * Appends an NTE segment containing the test notes to the given StringBuilder if notes are present.
+	 * Appends one NTE segment for each line of the test notes to the given StringBuilder.
 	 *
-	 * The segment is formatted as: NTE|||{notes}\n. If the test has no notes (null or empty), nothing is appended.
+	 * Each segment is formatted as: NTE|||{line}\n. If the test has no notes, nothing is appended.
 	 *
-	 * @param sb the StringBuilder to append the NTE segment to
-	 * @param test the LabTest whose notes will be written into the NTE segment
+	 * @param sb the StringBuilder to append the NTE segments to
+	 * @param test the LabTest whose notes will be written into the NTE segments
 	 */
 	private static void appendNteIfPresent(StringBuilder sb, LabTest test) {
-		if (test.getNotes() != null && !test.getNotes().isEmpty()) {
-			sb.append("NTE|||").append(escapeText(test.getNotes())).append("\n");
+		for (String line : noteLines(test.getNotes())) {
+			sb.append("NTE|||").append(escapeText(line)).append("\n");
 		}
 	}
 

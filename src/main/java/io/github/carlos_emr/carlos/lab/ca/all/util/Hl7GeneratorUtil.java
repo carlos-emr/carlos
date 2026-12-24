@@ -36,6 +36,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Date;
+import java.util.List;
 
 import io.github.carlos_emr.carlos.commn.model.LabTest;
 
@@ -82,6 +83,17 @@ private Hl7GeneratorUtil() {}
                 .replace("^", "\\S\\")
                 .replace("~", "\\R\\")
                 .replace("&", "\\T\\");
+    }
+
+    /**
+     * Splits a note into its lines, so that each can be written as a segment of its own: a line break
+     * inside a field would end the segment, and not every lab parser reads the HL7 line break command.
+     *
+     * @param notes the note as entered; may be null
+     * @return the lines without blank ones at the start and end; empty when there is no text
+     */
+    public static List<String> noteLines(String notes) {
+        return safe(notes).strip().lines().toList();
     }
 
     /**

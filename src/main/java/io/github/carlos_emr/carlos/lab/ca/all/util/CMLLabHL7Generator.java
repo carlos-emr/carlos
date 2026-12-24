@@ -195,16 +195,18 @@ public class CMLLabHL7Generator {
 	}
 
 	/**
-	 * Appends an HL7 NTE segment for the given test when the test contains notes.
+	 * Appends one HL7 NTE segment for each line of the test's notes.
 	 *
-	 * The appended segment has the format: `NTE|1|L|NOTE: <notes>\n`.
+	 * The first segment has the format `NTE|1|L|NOTE: <line>\n`, the next ones `NTE|2|L|<line>\n`.
 	 *
-	 * @param sb   the StringBuilder to append the NTE segment to
+	 * @param sb   the StringBuilder to append the NTE segments to
 	 * @param test the LabTest whose notes will be added if present and non-empty
 	 */
 	private static void appendNteIfPresent(StringBuilder sb, LabTest test) {
-		if (test.getNotes() != null && !test.getNotes().isEmpty()) {
-			sb.append("NTE|1|L|NOTE: ").append(escapeText(test.getNotes())).append("\n");
+		int noteNo = 1;
+		for (String line : noteLines(test.getNotes())) {
+			sb.append("NTE|").append(noteNo).append(noteNo == 1 ? "|L|NOTE: " : "|L|").append(escapeText(line)).append("\n");
+			noteNo++;
 		}
 	}
 }

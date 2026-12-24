@@ -356,14 +356,14 @@ public class MDSLabHL7Generator {
 	}
 
 	/**
-	 * Appends an NTE segment for the test's notes when present.
+	 * Appends one NTE segment for each line of the test's notes.
 	 *
-	 * @param sb the StringBuilder to append the segment to
-	 * @param test the LabTest whose notes will be written as an NTE segment
+	 * @param sb the StringBuilder to append the segments to
+	 * @param test the LabTest whose notes will be written as NTE segments
 	 */
 	private static void appendNotesNte(StringBuilder sb, LabTest test) {
-		if (test.getNotes() != null && !test.getNotes().isEmpty()) {
-			sb.append("NTE||L|^").append(escapeText(test.getNotes())).append("\n");
+		for (String line : noteLines(test.getNotes())) {
+			sb.append("NTE||L|^").append(escapeText(line)).append("\n");
 		}
 	}
 
