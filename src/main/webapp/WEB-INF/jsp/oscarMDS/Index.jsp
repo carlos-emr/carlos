@@ -303,7 +303,17 @@
                     </div>
                 </td>
                 <td id="docViewsCell">
+                    <div id="carlos-inbox-load-error" class="alert alert-danger mb-1" role="alert" hidden>
+                        <fmt:message key="oscarMDS.index.msgLoadIncomplete"/>
+                        <button type="button" id="carlos-inbox-retry" class="btn btn-sm btn-outline-danger ms-2">
+                            <fmt:message key="inboxhub.form.retryLoad"/>
+                        </button>
+                    </div>
                     <div id="docViews"></div>
+                    <div id="loader" class="text-center py-2" role="status" hidden>
+                        <span class="spinner-border spinner-border-sm text-secondary" aria-hidden="true"></span>
+                        <fmt:message key="chartspace.chartSpace.msgLoading"/>
+                    </div>
                 </td>
             </tr>
             </tbody>
@@ -362,6 +372,7 @@
             activeBoldId: categoryToBoldId[initialCategory] || "carlos-cat-all",
             loading: false,
             endReached: false,
+            failed: false,
             activeAbortController: null,
             activeRequestToken: 0,
             loadedScripts: new Set()
@@ -497,6 +508,11 @@
             }
         }
 
+        function setLoadFailed(failed) {
+            state.failed = failed;
+            document.getElementById("carlos-inbox-load-error").hidden = !failed;
+        }
+
         function fetchPage(reset) {
             if (reset) {
                 if (state.activeAbortController) {
@@ -505,10 +521,13 @@
                 state.page = 0;
                 state.endReached = false;
                 oldestLab = "";
-            } else if (state.loading || state.endReached) {
+                // The rows belong to the previous selection; under the new one they would mislead.
+                document.getElementById("docViews").textContent = "";
+            } else if (state.loading || state.endReached || state.failed) {
                 return Promise.resolve();
             }
 
+            setLoadFailed(false);
             state.loading = true;
             setLoaderVisible(true);
             var controller = typeof AbortController === "function" ? new AbortController() : null;
@@ -532,6 +551,10 @@
                 }
                 var parser = new DOMParser();
                 var parsed = parser.parseFromString(html, "text/html");
+                if (!parsed.querySelector("[data-carlos-inbox-page]")) {
+                    // For example the sign-in page after the session ended.
+                    throw new Error("The answer is not an inbox page");
+                }
                 var extractedScripts = Array.prototype.slice.call(parsed.querySelectorAll("script"));
                 extractedScripts.forEach(function (s) {
                     if (s.parentNode) {
@@ -545,7 +568,6 @@
                 if (docViews) {
                     if (state.viewMode === "list") {
                         if (reset) {
-                            docViews.textContent = "";
                             moveChildren(parsed.body, docViews);
                             if (typeof jQuery === "function" && typeof jQuery.fn.tablesorter === "function") {
                                 var $table = jQuery("#summaryView");
@@ -579,9 +601,6 @@
                             }
                         }
                     } else {
-                        if (reset) {
-                            docViews.textContent = "";
-                        }
                         moveChildren(parsed.body, docViews);
                     }
                 }
@@ -592,9 +611,11 @@
                 }
                 return executeSameOriginScripts(extractedScripts);
             }).catch(function (err) {
-                if (!err || err.name !== "AbortError") {
-                    console.error("Unable to load inbox page:", err);
+                if (requestToken !== state.activeRequestToken || (err && err.name === "AbortError")) {
+                    return;
                 }
+                console.error("Unable to load inbox page:", err);
+                setLoadFailed(true);
             }).finally(function () {
                 if (requestToken === state.activeRequestToken) {
                     state.loading = false;
@@ -743,6 +764,10 @@
                     fetchPage(true);
                 });
             }
+            document.getElementById("carlos-inbox-retry").addEventListener("click", function () {
+                setLoadFailed(false);
+                fetchPage(state.page === 0);
+            });
             var docViews = document.getElementById("docViews");
             if (docViews) {
                 docViews.addEventListener("scroll", maybeLoadNextPageOnScroll);

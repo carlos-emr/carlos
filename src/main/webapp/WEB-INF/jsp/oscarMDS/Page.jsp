@@ -41,6 +41,8 @@
 </c:if>
 
 <c:if test="${vm != null}">
+    <%-- Tells the inbox script an inbox page from any other answer, such as the sign-in page. --%>
+    <div hidden data-carlos-inbox-page="${vm.pageNum() + 1}"></div>
     <c:choose>
         <c:when test="${vm.isListView()}">
             <c:if test="${vm.pageNum() == 0}">
@@ -51,8 +53,6 @@
                     <input id="topFileBtn" type="button" class="btn btn-primary btn-sm"
                            value="<fmt:message key='oscarMDS.index.btnFile'/>"
                            onclick="submitFile('${carlos:forJavaScriptAttribute(vm.searchProviderNo())}', '${carlos:forJavaScriptAttribute(vm.ackStatus())}')"/>
-                    <span id="loader" class="spinner-border spinner-border-sm text-secondary"
-                          role="status" aria-hidden="true" hidden></span>
                 </div>
                 <div id="listViewDocs">
                 <input type="hidden" id="totalNumberRow" value="${vm.totalRowCount()}"/>

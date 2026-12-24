@@ -71,7 +71,7 @@ const items = (type, from, count) => Array.from({length: count}, (_, i) => ({id:
 
 /** What oscarMDS/Page.jsp answers: the same ids and data attributes the page script reads. */
 function contentHtml(rows, {page, listView, end}) {
-    let html = '';
+    let html = `<div hidden data-carlos-inbox-page="${page + 1}"></div>`;
     if (listView) {
         html += page === 0
             ? '<div id="scrollNumber1"><input id="topFBtn" type="button" value="Forward" onclick="submitForward(\'999998\', \'N\')"/>'
@@ -108,7 +108,9 @@ async function withInbox({listView = true, docs = [], labs = [], height = 700, h
     const contentFor = (query) => {
         const page = Number(query.get('page')) - 1;
         const size = Number(query.get('pageSize'));
-        const raw = sources.flatMap(source => state[source].slice(page * size, (page + 1) * size));
+        const view = query.get('view');
+        const raw = sources.filter(source => view === 'all' || (view === 'documents') === (source === 'docs'))
+            .flatMap(source => state[source].slice(page * size, (page + 1) * size));
         // Rows this user may not see are taken out after paging; the server then does not call it the end.
         const rows = raw.filter(item => !state.hidden.has(keyOf(item)));
         return contentHtml(rows, {page, listView: query.get('isListView') === 'true', end: raw.length === 0});
@@ -175,6 +177,11 @@ async function withInbox({listView = true, docs = [], labs = [], height = 700, h
 
 const shownItems = page => page.evaluate(() => Array.from(document.querySelectorAll('#docViews [data-segment-id]'))
     .filter(el => el.style.display !== 'none').map(el => el.dataset.labType + ':' + el.dataset.segmentId));
+const loadError = page => page.locator('#docViewsCell [role="alert"]');
+const retry = page => loadError(page).getByRole('button', {name: 'Retry loading'});
+const scrollToEnd = page => page.evaluate(() => { const list = document.getElementById('docViews'); list.scrollTop = list.scrollHeight; });
+/** Waits long enough for a request the page should not make. */
+const pause = page => page.waitForTimeout(300);
 const settled = page => page.waitForFunction(() => !window.carlosInboxState.loading);
 
 for (const listView of [true, false]) {
@@ -203,4 +210,85 @@ test('shouldFileTheTickedRows_fromTheCopiedButtons', async () => withInbox(
         await page.waitForFunction(() => !document.querySelector('[data-lab-type="DOC"][data-segment-id="100"]'));
         assert.deepEqual(state.filed, ['100:DOC']);
         assert.ok((await shownItems(page)).includes('HL7:100'), 'the lab with the same number stays');
+    }));
+
+test('shouldEmptyTheList_whileAnotherSelectionLoads', async () => withInbox(
+    {docs: items('DOC', 100, 2), labs: items('HL7', 200, 1)}, async (page, state) => {
+        await settled(page);
+        let release;
+        state.answer = ({normal}) => { release = normal; return true; };
+        await page.locator('#carlos-cat-hl7').click();
+        await page.waitForFunction(() => window.carlosInboxState.loading);
+        assert.deepEqual(await shownItems(page), []);
+        assert.equal(await page.locator('#loader').isVisible(), true);
+        await assert.doesNotReject(async () => { while (!release) await page.waitForTimeout(20); });
+        state.answer = null;
+        release();
+        await settled(page);
+        assert.deepEqual(await shownItems(page), ['HL7:200']);
+        assert.equal(await page.locator('#loader').isVisible(), false);
+        assert.equal(await loadError(page).isVisible(), false);
+    }));
+
+for (const [name, fail] of [
+    ['TheServerFails', ({send}) => { send('FAKE failure', 'text/plain', 500); return true; }],
+    ['TheConnectionDrops', ({res}) => { res.destroy(); return true; }],
+    ['TheAnswerIsNotAnInboxPage', ({send}) => { send('<!DOCTYPE html><html><body><form action="/login">FAKE sign in</form></body></html>'); return true; }],
+    ['TheAnswerIsEmpty', ({send}) => { send(''); return true; }]
+]) {
+    test(`shouldOfferARetry_when${name}ForAnotherSelection`, async () => withInbox(
+        {docs: items('DOC', 100, 2), labs: items('HL7', 200, 1)}, async (page, state) => {
+            await settled(page);
+            state.answer = fail;
+            await page.locator('#carlos-cat-hl7').click();
+            await settled(page);
+            assert.deepEqual(await shownItems(page), [], 'the rows of the other selection are gone');
+            assert.equal(await page.locator('#docViews form').count(), 0);
+            assert.equal(await loadError(page).isVisible(), true);
+            assert.match(await loadError(page).innerText(), /could not be loaded/);
+            const asked = state.pages.length;
+            await page.evaluate(() => window.dispatchEvent(new Event('scroll')));
+            await pause(page);
+            assert.equal(state.pages.length, asked, 'scrolling must not load into a list that never arrived');
+            state.answer = null;
+            await retry(page).click();
+            await page.waitForSelector('[data-segment-id="200"]');
+            assert.equal(state.pages[asked], 1);
+            assert.equal(await loadError(page).isVisible(), false);
+            assert.deepEqual(await shownItems(page), ['HL7:200']);
+        }));
+}
+
+test('shouldRetryTheSamePage_whenALaterPageFails', async () => withInbox(
+    {docs: items('DOC', 100, 60), height: 400}, async (page, state) => {
+        await settled(page);
+        state.answer = ({send}) => { send('FAKE failure', 'text/plain', 503); return true; };
+        await scrollToEnd(page);
+        await loadError(page).waitFor({state: 'visible'});
+        assert.equal((await shownItems(page)).length, 20, 'the rows already read stay');
+        assert.equal(state.pages.at(-1), 2);
+        const asked = state.pages.length;
+        await page.evaluate(() => { document.getElementById('docViews').scrollTop = 0; });
+        await scrollToEnd(page);
+        await pause(page);
+        assert.equal(state.pages.length, asked);
+        state.answer = null;
+        await retry(page).click();
+        await page.waitForSelector('[data-segment-id="139"]', {state: 'attached'});
+        assert.equal(state.pages[asked], 2);
+        assert.deepEqual(await shownItems(page), items('DOC', 100, 40).map(keyOf));
+        assert.equal(await loadError(page).isVisible(), false);
+    }));
+
+test('shouldReportNoFailure_whenANewerSelectionReplacesARequest', async () => withInbox(
+    {docs: items('DOC', 100, 2), labs: items('HL7', 200, 1)}, async (page, state) => {
+        await settled(page);
+        state.answer = () => true;
+        await page.locator('#carlos-cat-docs').click();
+        await page.waitForFunction(() => window.carlosInboxState.loading);
+        state.answer = null;
+        await page.locator('#carlos-cat-hl7').click();
+        await settled(page);
+        assert.deepEqual(await shownItems(page), ['HL7:200']);
+        assert.equal(await loadError(page).isVisible(), false);
     }));
