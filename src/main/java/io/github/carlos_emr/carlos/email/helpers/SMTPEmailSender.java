@@ -340,7 +340,7 @@ public class SMTPEmailSender {
         mailSender.setHost(EmailTransportConfiguration.requiredText(jsonNode, "host"));
         mailSender.setPort(EmailTransportConfiguration.port(jsonNode));
         mailSender.setUsername(EmailTransportConfiguration.requiredText(jsonNode, "username"));
-        mailSender.setPassword(EmailTransportConfiguration.requiredText(jsonNode, "password"));
+        mailSender.setPassword(EmailTransportConfiguration.requiredCredential(jsonNode, "password"));
 
         Properties properties = new Properties();
         properties.put("mail.transport.protocol", "smtp");

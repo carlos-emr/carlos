@@ -22,6 +22,7 @@ package io.github.carlos_emr.carlos.commn.dao;
 import java.util.Collections;
 import java.util.List;
 
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.Query;
 
 import io.github.carlos_emr.carlos.commn.model.EmailConfig;
@@ -155,6 +156,22 @@ public class EmailConfigDaoImpl extends AbstractDaoImpl<EmailConfig> implements 
             emailConfigs = Collections.emptyList();
         }
         return emailConfigs;
+    }
+
+    @Override
+    @Transactional
+    public void encryptCredentials(int id) {
+        // The lock keeps a password that an administrator is entering at this moment.
+        EmailConfig emailConfig = entityManager.find(EmailConfig.class, id, LockModeType.PESSIMISTIC_WRITE);
+        if (emailConfig != null) {
+            emailConfig.encryptCredentials();
+        }
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Integer> findAllIds() {
+        return entityManager.createQuery("SELECT e.id FROM EmailConfig e", Integer.class).getResultList();
     }
 
 }

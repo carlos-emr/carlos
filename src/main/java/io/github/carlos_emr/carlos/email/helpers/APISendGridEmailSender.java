@@ -340,7 +340,7 @@ public class APISendGridEmailSender {
     }
 
     private String getAPIKey() throws EmailSendingException {
-        return EmailTransportConfiguration.requiredText(EmailTransportConfiguration.parse(emailConfig), "api_key");
+        return EmailTransportConfiguration.requiredCredential(EmailTransportConfiguration.parse(emailConfig), "api_key");
     }
 
     private String getEndPoint() throws EmailSendingException {

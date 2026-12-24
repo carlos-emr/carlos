@@ -244,6 +244,8 @@ public class EmailManager {
         if (emailData.getSenderConfigId() == null) {
             throw new IllegalArgumentException("Sender email configuration ID is required");
         }
+        // An account entered since the last start of CARLOS still has its password in plain text.
+        emailConfigDao.encryptCredentials(emailData.getSenderConfigId());
         EmailConfig emailConfig = emailConfigDao.findActiveEmailConfigById(emailData.getSenderConfigId());
         if (emailConfig == null) {
             throw new IllegalArgumentException("No active email configuration found for ID " + emailData.getSenderConfigId());
@@ -676,7 +678,7 @@ public class EmailManager {
             EmailStatusResult emailStatusResult = new EmailStatusResult(result.getId(), result.getSubject(), emailConfig.getSenderFirstName(),
                     emailConfig.getSenderLastName(), result.getFromEmail(), demographic.getFirstName(),
                     demographic.getLastName(), String.join(", ", result.getToEmail()), provider.getFirstName(), provider.getLastName(),
-                    result.getIsEncrypted(), result.getPassword(), result.getStatus(), result.getErrorMessage(), result.getTimestamp());
+                    result.getIsEncrypted(), result.getStatus(), result.getErrorMessage(), result.getTimestamp());
             emailStatusResults.add(emailStatusResult);
         }
         Collections.sort(emailStatusResults);

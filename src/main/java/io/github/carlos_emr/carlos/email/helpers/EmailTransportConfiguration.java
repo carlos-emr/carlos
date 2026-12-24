@@ -8,6 +8,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.commn.model.EmailConfig;
 import io.github.carlos_emr.carlos.utility.EmailSendingException;
+import io.github.carlos_emr.carlos.utility.EncryptionUtils;
 
 import java.io.IOException;
 
@@ -36,6 +37,21 @@ final class EmailTransportConfiguration {
             throw new EmailSendingException("Missing or invalid email transport setting: " + key);
         }
         return value.textValue();
+    }
+
+    static String requiredCredential(JsonNode settings, String key) throws EmailSendingException {
+        requiredText(settings, key);
+        return credential(settings, key);
+    }
+
+    /** @return a password or API key as the mail service needs it, whether it is stored encrypted or as entered */
+    static String credential(JsonNode settings, String key) throws EmailSendingException {
+        try {
+            return EncryptionUtils.decrypt(settings.get(key).asText());
+        } catch (Exception unreadable) {
+            throw new EmailSendingException("The stored email transport setting could not be decrypted: " + key
+                    + ". Enter it again in plain text.");
+        }
     }
 
     static int port(JsonNode settings) throws EmailSendingException {

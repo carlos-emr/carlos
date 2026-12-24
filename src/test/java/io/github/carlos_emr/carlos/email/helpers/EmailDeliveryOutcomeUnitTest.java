@@ -24,6 +24,7 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.apache.hc.client5.http.SystemDefaultDnsResolver;
@@ -36,6 +37,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mail.javamail.JavaMailSender;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.EmailConfigDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.EmailLogDaoImpl;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -50,6 +52,7 @@ import io.github.carlos_emr.carlos.managers.ProviderManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.EncryptionUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.ValidatedHttpEndpoint;
 
@@ -117,12 +120,16 @@ class EmailDeliveryOutcomeUnitTest extends CarlosUnitTestBase {
     }
 
     private EmailLog sendBySendGrid(int port) {
+        return sendBySendGrid(port, "FAKE-key");
+    }
+
+    private EmailLog sendBySendGrid(int port, String storedKey) {
         ValidatedHttpEndpoint endpoint = mock(ValidatedHttpEndpoint.class);
         when(endpoint.uri()).thenReturn(URI.create("http://127.0.0.1:" + port + "/v3/mail/send"));
         when(endpoint.pinnedDnsResolver()).thenReturn(SystemDefaultDnsResolver.INSTANCE);
         try (var sender = mockStatic(APISendGridEmailSender.class, CALLS_REAL_METHODS)) {
             sender.when(() -> APISendGridEmailSender.validateEndpoint(any())).thenReturn(endpoint);
-            return send(EmailConfig.EmailType.API, EmailConfig.EmailProvider.SENDGRID, "{\"api_key\":\"FAKE-key\"}");
+            return send(EmailConfig.EmailType.API, EmailConfig.EmailProvider.SENDGRID, "{\"api_key\":\"" + storedKey + "\"}");
         }
     }
 
@@ -208,6 +215,17 @@ class EmailDeliveryOutcomeUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should send the API key itself to SendGrid when it is stored encrypted")
+    void shouldSendTheApiKeyItself_whenItIsStoredEncrypted() throws Exception {
+        CarlosProperties.getInstance().setProperty(EncryptionUtils.SECRET_KEY_ENV_VAR, EncryptionUtils.generateSecretKey());
+        EncryptionUtils.prepareSecretKeySpec();
+        try (var server = FakeService.http("202 Accepted")) {
+            sendBySendGrid(server.port(), EncryptionUtils.encrypt("FAKE-key"));
+            assertThat(server.headers()).contains("Authorization: Bearer FAKE-key");
+        }
+    }
+
+    @Test
     @DisplayName("should ask to check first when SendGrid got the request and does not answer")
     void shouldRecordUnconfirmed_whenSendGridDoesNotAnswer() throws Exception {
         try (var server = FakeService.http(HANGS_UP)) {
@@ -256,7 +274,10 @@ class EmailDeliveryOutcomeUnitTest extends CarlosUnitTestBase {
         private final ServerSocket socket = new ServerSocket(0, 5, InetAddress.getByName("127.0.0.1"));
         private final AtomicInteger messages = new AtomicInteger();
 
-        private FakeService(Conversation conversation) throws IOException {
+        private final List<String> headers;
+
+        private FakeService(List<String> headers, Conversation conversation) throws IOException {
+            this.headers = headers;
             Thread.ofVirtual().start(() -> {
                 while (!socket.isClosed()) {
                     try (Socket client = socket.accept()) {
@@ -271,7 +292,7 @@ class EmailDeliveryOutcomeUnitTest extends CarlosUnitTestBase {
         }
 
         static FakeService smtp(String recipientReply, String messageReply) throws IOException {
-            return new FakeService((in, out, messages) -> {
+            return new FakeService(List.of(), (in, out, messages) -> {
                 reply(out, "220 FAKE ready");
                 for (String line = in.readLine(); line != null; line = in.readLine()) {
                     String command = line.toUpperCase(Locale.ROOT);
@@ -298,9 +319,11 @@ class EmailDeliveryOutcomeUnitTest extends CarlosUnitTestBase {
         }
 
         static FakeService http(String status) throws IOException {
-            return new FakeService((in, out, messages) -> {
+            List<String> headers = new CopyOnWriteArrayList<>();
+            return new FakeService(headers, (in, out, messages) -> {
                 int length = 0;
                 for (String line = in.readLine(); line != null && !line.isEmpty(); line = in.readLine()) {
+                    headers.add(line);
                     if (line.toLowerCase(Locale.ROOT).startsWith("content-length:")) {
                         length = Integer.parseInt(line.substring("content-length:".length()).trim());
                     }
@@ -322,6 +345,10 @@ class EmailDeliveryOutcomeUnitTest extends CarlosUnitTestBase {
 
         int port() {
             return socket.getLocalPort();
+        }
+
+        List<String> headers() {
+            return headers;
         }
 
         int messages() {

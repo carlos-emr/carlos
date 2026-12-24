@@ -18,6 +18,11 @@
  */
 package io.github.carlos_emr.carlos.commn.model;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.github.carlos_emr.carlos.utility.EncryptionUtils;
 import io.github.carlos_emr.carlos.commn.model.converter.EmailConfigProviderConverter;
 import io.github.carlos_emr.carlos.commn.model.converter.EmailConfigTypeConverter;
 import jakarta.persistence.*;
@@ -38,6 +43,9 @@ public class EmailConfig extends AbstractModel<Integer> {
         SENDGRID,
         LOCAL
     }
+
+    /** The configuration details that let their reader sign in as this account. */
+    private static final List<String> CREDENTIALS = List.of("password", "api_key");
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -135,6 +143,38 @@ public class EmailConfig extends AbstractModel<Integer> {
 
     public void setConfigDetailsJson(String configDetailsJson) {
         this.configDetailsJson = configDetailsJson;
+    }
+
+    /**
+     * Encrypts the credentials in the configuration details that an administrator entered in plain
+     * text. Details without one, and details that are not a JSON object, stay as they were entered.
+     */
+    public void encryptCredentials() {
+        if (configDetailsJson == null || configDetailsJson.isBlank()) {
+            return;
+        }
+        ObjectMapper mapper = new ObjectMapper();
+        try {
+            if (!(mapper.readTree(configDetailsJson) instanceof ObjectNode details)) {
+                return;
+            }
+            boolean changed = false;
+            for (String name : CREDENTIALS) {
+                JsonNode credential = details.get(name);
+                if (credential != null && credential.isTextual() && !credential.textValue().isBlank()
+                        && !EncryptionUtils.isEncrypted(credential.textValue())) {
+                    details.put(name, EncryptionUtils.encrypt(credential.textValue()));
+                    changed = true;
+                }
+            }
+            if (changed) {
+                configDetailsJson = mapper.writeValueAsString(details);
+            }
+        } catch (JsonProcessingException notJson) {
+            // Sending an email with this account reports it.
+        } catch (Exception e) {
+            throw new IllegalStateException("Failed to encrypt the credentials of an email account", e);
+        }
     }
 
     public List<EmailLog> getEmailLogs() {
