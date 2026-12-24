@@ -18,6 +18,7 @@ The prompts are the ones OSCAR 19 shows.
 | The same, when the other note's lock was handed to another provider while the open note was being saved | The open note is saved and closed, then "This note is being edited by another user.  Try again later". The other note does not open for editing. If the lock was only released meanwhile, the note opens without a question. |
 | The other editor is gone (closed laptop, crashed browser, lost connection) | After the lease (five minutes by default) the note opens normally, with no prompt, for whoever asks next. |
 | A window whose note was moved or taken over saves, or saves a draft | The save is refused and the page says the note is being edited in another window. The text stays on screen, and the last draft stored before the takeover is kept. |
+| An unused issue is deleted while a saved note is open | The deletion saves the open note too, and its editor goes on with the version just saved. Text typed or issues ticked while the deletion was running stay in the editor, still unsaved. No draft is stored during the deletion. |
 | A new note | Never blocked by anyone else's new note. |
 
 CARLOS is stricter than OSCAR 19 in one place. OSCAR 19 let the displaced window save anyway, so

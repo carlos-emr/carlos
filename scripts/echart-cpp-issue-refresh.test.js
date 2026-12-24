@@ -496,6 +496,9 @@ test('a delayed CPP refresh preserves queued status choices and deletion across 
   const h = harness();
   delete h.fields.unresolvedIssues;
   h.context.removeIssue = () => {};
+  // A deletion saves the note, so it reads the editor and holds back autosave until it is answered.
+  Object.assign(h.context, {lostNoteLock: false, autoSaveTimer: 0, clearTimeout: () => {}, setTimer: () => {},
+    clearAutoSaveTimer: () => {}, $F: () => 'FAKE open note'});
   function control(issueId, index, flag, value) {
     const row = {querySelector: selector => selector.includes('checkbox')
       ? {getAttribute: () => issueId} : {id: `noteIssueDetails${issueId}`}};

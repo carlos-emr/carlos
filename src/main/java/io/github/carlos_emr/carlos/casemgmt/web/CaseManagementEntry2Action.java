@@ -3543,7 +3543,8 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         }
         // Existing-note deletion also saves the editor. Refuse known failures before
         // staging a new form; all database writes then share the manager transaction.
-        boolean savesNote = sessionFrm.getCaseNote().getId() != null;
+        Long openedNoteId = sessionFrm.getCaseNote().getId();
+        boolean savesNote = openedNoteId != null;
         if (savesNote) {
             if (!requireNoteWriteAccess()) return NONE;
             if (!hasNoteLock(demono)) {
@@ -3613,6 +3614,14 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         String ajax = request.getParameter("ajax");
         if (ajax != null && ajax.equalsIgnoreCase("true")) {
             request.setAttribute("caseManagementEntryForm", sessionFrm);
+            if (savesNote) {
+                // Name the revision this deletion stored, as ajaxsave does. The open editor follows
+                // it; from the id it was opened on, every later draft and save would be refused.
+                request.setAttribute("newNote", "false");
+                request.setAttribute("ajaxsave", sessionFrm.getCaseNote().getId());
+                request.setAttribute("origNoteId", openedNoteId);
+                request.setAttribute("noteTxt", request.getParameter("caseNote_note"));
+            }
             return ISSUE_LIST_AJAX_RESULT;
         } else return "view";
     }

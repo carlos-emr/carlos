@@ -2371,7 +2371,8 @@ function updateCPPNote() {
     // afterSave runs once the open note has been saved and closed; onAbandon (optional) runs when the user keeps
     // the open note instead (declines the unsaved-changes question) or its save fails.
     function changeToView(id, afterSave, onAbandon) {
-        if (deferNoteSaveUntilIssues(function () { changeToView(id, afterSave, onAbandon); })) return false;
+        // Deleting an issue saves the open note and renames its editor: the wait may end on a new id.
+        if (deferNoteSaveUntilIssues(function () { changeToView($(id) ? id : caseNote, afterSave, onAbandon); })) return false;
         if ($(id) == null) return true;
 
         var parent = $(id).parentNode.id;
@@ -4161,6 +4162,8 @@ function updateCPPNote() {
     var issueRefreshQueue = [];
     var issueRefreshPending = false;
     var pendingIssueDeletes = new Set();
+    // The signature ids an open editor had before an issue deletion saved its note, each with its next id.
+    var renamedNoteSignatures = new Map();
     var queuedNoteSave = null;
     var noteSwitchSavePending = false;
     var noteSaveAwaitingConfirmation = false;
@@ -4369,6 +4372,18 @@ function updateCPPNote() {
         return ajaxUpdateIssues(method, control.closest('.sig').id, null, null, null, mutation);
     }
 
+    // The editor's issue ticks and encounter fields, by control.
+    function noteIssueChoices(form) {
+        return {
+            fields: Array.from(form.querySelectorAll(
+                '.encTypeCombo, input[id$="_combo"], #observationDate, #hourOfEncounterTime, #minuteOfEncounterTime'
+            )).map(function (control) { return {id: control.id, value: control.value}; }),
+            issues: Array.from(form.querySelectorAll('input[type="checkbox"][data-issue-id]')).map(function (checkbox) {
+                return [checkbox.getAttribute('data-issue-id'), checkbox.checked];
+            })
+        };
+    }
+
     function ajaxUpdateIssues(method, div, preserveSelections, complete, failureMessage, mutation) {
         // Mutations refresh the current editor; opening a different note must not
         // inherit the previous note's selections. Explicit edit refreshes opt in.
@@ -4387,10 +4402,21 @@ function updateCPPNote() {
         // Serialize whole refresh pairs. An older editor-load response must not
         // replace the CPP-created issue fields after this refresh has installed them.
         issueRefreshQueue.push(function () {
+            while (renamedNoteSignatures.has(div)) div = renamedNoteSignatures.get(div);
             var finished = false;
+            var autosavePaused = false;
+            function resumeAutosave() {
+                if (!autosavePaused) return;
+                autosavePaused = false;
+                if (lostNoteLock) return;
+                clearTimeout(autoSaveTimer);
+                setTimer();
+            }
             function refreshed(succeeded) {
                 if (finished) return;
                 finished = true;
+                // Before a waiting Save starts, because that save stops autosave itself.
+                resumeAutosave();
                 issueRefreshPending = false;
                 if (deletedId) pendingIssueDeletes.delete(deletedId);
                 try { complete(succeeded); }
@@ -4409,6 +4435,16 @@ function updateCPPNote() {
                 var assignedIssue = (method === 'makeIssue' || method === 'issueAdd') && frm.elements && frm.elements.newIssueId
                     ? String(frm.elements.newIssueId.value) : '';
                 if (preserveSelections && method === 'edit') p += '&preserveIssueEditor=true&forceNote=true';
+                var submitted;
+                if (deletedId) {
+                    // A deletion also saves the note as it is now. Its editor stays open on the saved
+                    // revision, and a draft for the revision before that one would be refused.
+                    p += '&preserveEditor=true';
+                    submitted = noteIssueChoices(frm);
+                    submitted.text = $F(caseNote);
+                    clearAutoSaveTimer();
+                    autosavePaused = true;
+                }
                 var selectedIssues;
                 var editorFields;
                 var originalDate;
@@ -4429,13 +4465,9 @@ function updateCPPNote() {
                         try {
                             originalDate = origObservationDate;
                             issuesChanged = noteIssuesChanged;
-                            editorFields = Array.from(frm.querySelectorAll(
-                                '.encTypeCombo, input[id$="_combo"], #observationDate, #hourOfEncounterTime, #minuteOfEncounterTime'
-                            )).map(function (control) { return {id: control.id, value: control.value}; });
-                            selectedIssues = new Map();
-                            frm.querySelectorAll('input[type="checkbox"][data-issue-id]').forEach(function (checkbox) {
-                                selectedIssues.set(checkbox.getAttribute('data-issue-id'), checkbox.checked);
-                            });
+                            var choices = noteIssueChoices(frm);
+                            editorFields = choices.fields;
+                            selectedIssues = new Map(choices.issues);
                         } catch (e) {
                             captured = false;
                             alert(failureMessage);
@@ -4445,7 +4477,24 @@ function updateCPPNote() {
                     onComplete: function (response) {
                         try {
                             if (captured && response.updateSucceeded === true && response.status >= 200 && response.status < 300) {
+                                var openedEditor = caseNote;
                                 if (typeof initializeNoteIssues === 'function') initializeNoteIssues();
+                                if (submitted && caseNote !== openedEditor) {
+                                    // Only what was sent is saved. Whatever was typed or chosen since then
+                                    // is carried to the renamed editor as a change that is still unsaved.
+                                    var openedId = openedEditor.replace('caseNote_note', '');
+                                    var savedId = caseNote.replace('caseNote_note', '');
+                                    renamedNoteSignatures.set(div, 'sig' + savedId);
+                                    if (queuedNoteSave && queuedNoteSave.editor === openedEditor) queuedNoteSave.editor = caseNote;
+                                    origCaseNote = submitted.text;
+                                    issuesChanged = JSON.stringify([editorFields, Array.from(selectedIssues)])
+                                        !== JSON.stringify([submitted.fields, submitted.issues]);
+                                    originalDate = submitted.fields.filter(function (field) { return field.id === 'observationDate'; })
+                                        .map(function (field) { return field.value; })[0];
+                                    editorFields.forEach(function (field) {
+                                        field.id = field.id.replace('encTypeSelect' + openedId, 'encTypeSelect' + savedId);
+                                    });
+                                }
                                 if (selectedIssues) {
                                     frm.querySelectorAll('input[type="checkbox"][data-issue-id]').forEach(function (checkbox) {
                                         var id = checkbox.getAttribute('data-issue-id');
@@ -4473,6 +4522,8 @@ function updateCPPNote() {
                                     origObservationDate = originalDate;
                                     noteIssuesChanged = issuesChanged;
                                 }
+                                // The editor is on the saved revision. The side panels load without a time limit.
+                                resumeAutosave();
                                 onIssueUpdate(refreshed);
                             } else {
                                 if (captured && response.status >= 200 && response.status < 300) alert(failureMessage);
