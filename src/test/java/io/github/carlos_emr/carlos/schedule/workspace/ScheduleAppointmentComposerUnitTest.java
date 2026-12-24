@@ -631,6 +631,24 @@ class ScheduleAppointmentComposerUnitTest {
         }
 
         @Test
+        @DisplayName("the referral's and the health number warning's hover text are in the page's language")
+        void shouldTranslateHoverText_forAFrenchPage() {
+            ScheduleWorkspaceSettings.ScreenLinks screen = new ScheduleWorkspaceSettings.ScreenLinks(List.of(),
+                    List.of(), List.of(new ScheduleWorkspaceSettings.ScreenQuickLink("FAKE $1 Hin",
+                            "https://fake.example.invalid/look?hin=${demographicHin}")), 25);
+            CellContext english = dayContext(settings().screenLinks(screen).build(), ALL_RIGHTS, fullData());
+            CellContext french = new CellContext(english.contextPath(), english.loggedInInfo(), english.request(),
+                    english.settings(), english.sites(), english.today(), ScheduleMessages.of(Locale.FRENCH),
+                    english.rights(), english.reasonLabels(), english.data(), 0);
+
+            AppointmentEventDto event = composer.compose(appointment(PATIENT, "t"), false, french);
+
+            assertThat(link(event, "program").title()).isEqualTo("Orienter vers un programme clinique");
+            assertThat(link(event, "quickLink").title())
+                    .isEqualTo("ATTENTION \u2013 Le num\u00e9ro d'assurance maladie est expos\u00e9 dans FAKE $1 Hin");
+        }
+
+        @Test
         @DisplayName("the encounter link carries the caller, the column, the reason and the clinic's today")
         void shouldBuildEncounterLink_forDayView() {
             AppointmentEventDto event = composer.compose(appointment(PATIENT, "t"), false,

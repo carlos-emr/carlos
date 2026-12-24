@@ -270,7 +270,8 @@ public class ScheduleAppointmentComposer {
                             .param("demographicNo", String.valueOf(demographicNo)).toString(), "rx", 1200, 800, null));
         }
         if (rights.programWrite() && demographicNo > 0) {
-            links.add(new LinkDto("program", "P", "Refer to Clinical Program",
+            links.add(new LinkDto("program", "P",
+                    messages.get("schedule.workspace.programReferral", "Refer to Clinical Program"),
                     new ScheduleUrl(contextPath, "/programs/ProgramReferral").param("demographicNo", String.valueOf(demographicNo))
                             .toString(), null, 760, 680, null));
         }
@@ -339,7 +340,8 @@ public class ScheduleAppointmentComposer {
             if (!AppointmentQuickLinks.allowed(url)) {
                 continue;
             }
-            String title = hinExposed ? "WARNING-The health number is exposed in " + quickLink.name() : quickLink.name();
+            String title = hinExposed ? context.messages().get("schedule.workspace.healthNumberExposed",
+                    "WARNING-The health number is exposed in $0").replace("$0", quickLink.name()) : quickLink.name();
             links.add(new LinkDto("quickLink", truncate(quickLink.name(), screen.nameLength()), title, url, null,
                     null, null, hinExposed ? Boolean.TRUE : null));
         }
