@@ -43,6 +43,7 @@ src/*/java/*/encounter/oscarConsultationRequest/pageUtil/ConsultationPDFCreator.
 src/*/java/*/form/*Rourke*.java
 src/*/java/*/form/model/FormBooleanValue.java
 src/*/java/*/hospitalReportManager/*
+src/*/java/*/integration/olis/parser/OlisHl7Layout.java
 src/*/java/*/lab/ca/all/parsers/*
 src/*/java/*/log/LogConst.java
 src/*/java/*/managers/DigitalSignatureManager*.java
