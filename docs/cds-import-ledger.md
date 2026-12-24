@@ -391,6 +391,10 @@ only reports with captured configuration/output removed become CI artifacts. Cle
 only the harness's own container, network and generated credentials. This physical gate does not
 replace schema/parser, browser, installed CLI or application-wide regression checks.
 
+`--oldest-supported-server` runs the same tests on MariaDB 11.4, the oldest release line the
+package accepts. Run it after changing a query of the import or export, because 11.4 refuses
+syntax that 11.8 reads. It never writes the reference schema contracts.
+
 ### Physical schema contract review
 
 The fresh ON and BC contracts add the same 17 tables: 16 for import provenance, source fields and
