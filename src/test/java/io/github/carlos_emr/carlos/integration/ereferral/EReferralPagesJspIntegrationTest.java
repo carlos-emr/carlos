@@ -185,6 +185,7 @@ class EReferralPagesJspIntegrationTest {
         EReferralRequest referral = referral("active");
         referral.setPendingCorrectionAt(LocalDateTime.of(2027, 1, 4, 14, 30, 0, 125_000_000));
         WaitingCorrection correction = new WaitingCorrection("2027-01-04 09:30 EST", List.of(
+                new ChangedValue("ereferral.correction.otherPatient", null, null, "FAKE-STRANGER, PAT <b>, 1960-06-06"),
                 new ChangedValue("ereferral.correction.name", null, "FAKE-DOE, JANE", "FAKE-DOE, JANET <b>"),
                 new ChangedValue(null, "FAKE question <b>", null, "FAKE answer"),
                 new ChangedValue("ereferral.correction.otherParts", null, null, "ServiceRequest.occurrenceDateTime")));
@@ -195,9 +196,11 @@ class EReferralPagesJspIntegrationTest {
         assertThat(card).isNotNull();
         assertThat(card.text()).contains("2027-01-04 09:30 EST").doesNotContain("???", "{0}");
         assertThat(card.select("tbody th").eachText()).containsExactly(
+                text(locale, "ereferral.correction.otherPatient"),
                 text(locale, "ereferral.correction.name"), "FAKE question <b>",
                 text(locale, "ereferral.correction.otherParts"));
         assertThat(card.select("tbody td").eachText()).containsExactly(
+                text(locale, "ereferral.correction.noValue"), "FAKE-STRANGER, PAT <b>, 1960-06-06",
                 "FAKE-DOE, JANE", "FAKE-DOE, JANET <b>", text(locale, "ereferral.correction.noValue"), "FAKE answer",
                 "ServiceRequest.occurrenceDateTime");
         assertThat(card.selectFirst("form").attr("method")).isEqualTo("post");

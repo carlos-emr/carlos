@@ -64,11 +64,15 @@ for a clinician instead:
 
 - every data correction (`notify-data-correction`);
 - an update whose patient CARLOS cannot confirm, for example because the message carries a health
-  card number that no chart here holds, gives another name or birth date than before, or names the
-  patient only by a reference to a record that is not in it.
+  card number that no chart here holds, gives another name or birth date than before, names the
+  patient only by a reference to a record that is not in it, or holds a form about somebody else
+  whom CARLOS does not know.
 
 Until the decision the referral, its forms and the PDF packet keep the values they had. The details
-page shows the current and the proposed values next to each other.
+page shows the current and the proposed values next to each other. When the message also names
+somebody else as a patient, or gives a second health card number, the first row says so. If a form
+in the message is about that person, accepting the change puts their answers into this referral and
+its PDF packet.
 
 - **Accept the Change** puts the proposed values and forms into the referral. The status
   changes only when the page shows a new one. A referral that was finished while the change waited

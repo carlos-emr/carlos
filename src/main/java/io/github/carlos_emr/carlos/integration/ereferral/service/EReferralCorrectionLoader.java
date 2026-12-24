@@ -58,6 +58,7 @@ public final class EReferralCorrectionLoader {
 
     private static final Logger LOG = LogManager.getLogger(EReferralCorrectionLoader.class);
     private static final ObjectMapper JSON = new ObjectMapper();
+    private static final String OTHER_PATIENT = "ereferral.correction.otherPatient";
     private static final DateTimeFormatter DAY_AND_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm z", Locale.CANADA);
 
     /** The parts of a message that have a row of their own, or say nothing about the patient or the request. */
@@ -103,7 +104,8 @@ public final class EReferralCorrectionLoader {
         List<ChangedValue> changes = new ArrayList<>();
         Map<String, String> before = describe(current, referral.getFhirServiceRequestId());
         describe(proposed, referral.getFhirServiceRequestId()).forEach((labelKey, after) -> {
-            if (!Objects.equals(before.get(labelKey), after)) {
+            // Somebody else in a message is a warning, also when the message before it named the same person.
+            if (!Objects.equals(before.get(labelKey), after) || OTHER_PATIENT.equals(labelKey) && after != null) {
                 changes.add(new ChangedValue(labelKey, null, before.get(labelKey), after));
             }
         });
@@ -158,12 +160,7 @@ public final class EReferralCorrectionLoader {
         Patient patient = Objects.requireNonNullElseGet(
                 EReferralDirectMessagingService.patientOf(request, message), Patient::new);
         Map<String, String> values = new LinkedHashMap<>();
-        values.put("ereferral.correction.unknownPatient", join(Stream.concat(
-                        Stream.of(request.getSubject()),
-                        resources(message, QuestionnaireResponse.class).map(QuestionnaireResponse::getSubject))
-                .filter(subject -> EReferralDirectMessagingService.findPatient(subject, message) == null)
-                .map(EReferralCorrectionLoader::subject)
-                .distinct()));
+        values.put(OTHER_PATIENT, othersNamed(message, request, patient));
         values.put("ereferral.correction.healthCard", join(patient.getIdentifier().stream()
                 .map(EReferralCorrectionLoader::number)));
         values.put("ereferral.correction.name", join(patient.getName().stream().map(EReferralCorrectionLoader::name)));
@@ -185,6 +182,50 @@ public final class EReferralCorrectionLoader {
         return resources(message, ServiceRequest.class)
                 .filter(sr -> serviceRequestId.equals(EReferralDirectMessagingService.extractResourceId(sr)))
                 .findFirst().orElseGet(ServiceRequest::new);
+    }
+
+    /**
+     * Everybody a message names beside the patient of the request: another Patient in it, somebody a subject points to
+     * who is not in it, and a health card number that a subject gives instead of the one of its Patient.
+     */
+    private static String othersNamed(Bundle message, ServiceRequest request, Patient patient) {
+        List<Reference> subjects = Stream.concat(
+                Stream.of(request.getSubject()),
+                resources(message, QuestionnaireResponse.class).map(QuestionnaireResponse::getSubject)).toList();
+        // A form can hold the record of its patient itself, so the entries of the message are not all.
+        Stream<Patient> patients = Stream.concat(
+                resources(message, Patient.class),
+                subjects.stream().map(subject -> EReferralDirectMessagingService.findPatient(subject, message))
+                        .filter(Objects::nonNull));
+        String itself = person(patient);
+        return join(Stream.concat(
+                patients.map(EReferralCorrectionLoader::person).filter(other -> !other.equals(itself)),
+                subjects.stream().filter(subject -> saysMoreThanItsPatient(subject, message))
+                        .map(EReferralCorrectionLoader::subject)).distinct());
+    }
+
+    private static boolean saysMoreThanItsPatient(Reference subject, Bundle message) {
+        Patient inMessage = EReferralDirectMessagingService.findPatient(subject, message);
+        if (inMessage == null) {
+            return true;
+        }
+        String number = EReferralDirectMessagingService.normalizeHcn(EReferralDirectMessagingService.findOntarioHcn(
+                new Patient().addIdentifier(subject.getIdentifier())));
+        return !number.isEmpty() && !number.equals(EReferralDirectMessagingService.normalizeHcn(
+                EReferralDirectMessagingService.findOntarioHcn(inMessage)));
+    }
+
+    /** Name, birth date and numbers, or the id of a record that gives none of them. */
+    private static String person(Patient patient) {
+        String known = Stream.of(
+                        patient.getName().stream().map(EReferralCorrectionLoader::name),
+                        Stream.ofNullable(patient.getBirthDateElement().getValueAsString()),
+                        patient.getIdentifier().stream().map(EReferralCorrectionLoader::number))
+                .flatMap(parts -> parts)
+                .map(EReferralClinicalDetailLoader::trimToNull).filter(Objects::nonNull)
+                .collect(Collectors.joining(", "));
+        String id = EReferralDirectMessagingService.extractResourceId(patient);
+        return !known.isEmpty() ? known : id == null ? "Patient" : "Patient/" + id;
     }
 
     /** What a reference says about its patient. */

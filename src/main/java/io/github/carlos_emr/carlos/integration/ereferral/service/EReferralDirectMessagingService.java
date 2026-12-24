@@ -1640,7 +1640,7 @@ public class EReferralDirectMessagingService {
                 || id.hasValue() && id.hasSystem() && OTHER_JURISDICTION_HCN_SYSTEM.matcher(id.getSystem()).matches());
     }
 
-    private static String findOntarioHcn(Patient patient) {
+    static String findOntarioHcn(Patient patient) {
         for (Identifier id : patient.getIdentifier()) {
             if (EReferralEventCode.ONTARIO_HCN_SYSTEM.equals(id.getSystem())
                     && id.getValue() != null && !id.getValue().isBlank()) {
@@ -1911,7 +1911,7 @@ public class EReferralDirectMessagingService {
                 "No patient chart holds the health card number in the message");
     }
 
-    private static String normalizeHcn(String hcn) {
+    static String normalizeHcn(String hcn) {
         return hcn == null ? "" : hcn.replaceAll("[^0-9A-Za-z]", "").toUpperCase(Locale.ROOT);
     }
 
