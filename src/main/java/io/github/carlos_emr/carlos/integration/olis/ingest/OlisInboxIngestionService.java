@@ -56,6 +56,7 @@ import io.github.carlos_emr.carlos.integration.olis.service.OlisPollIngestionCal
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.OlisHl7DisplayHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.util.ObservationTime;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -713,6 +714,24 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
                     continue;
                 }
 
+                // When the specimen was collected, or else the day the report itself carries. Never the
+                // time of the import: an old value filed as observed today would be read as the newest one.
+                String obsTimestamp = "";
+                Date observedDate = null;
+                for (String stated : List.of(obs.observationTimestamp(), req.specimenCollectedAt(),
+                        report.issuedTimestamp())) {
+                    observedDate = OlisObservationTime.read(stated);
+                    if (observedDate != null) {
+                        obsTimestamp = OlisObservationTime.storedText(stated);
+                        break;
+                    }
+                }
+                if (observedDate == null) {
+                    LOGGER.warn("No readable collection time or report date for OLIS lab {}, OBX {}-{}; "
+                            + "the result is not filed as a measurement", LogSafe.sanitize(labNoStr), obrIdx, obxIdx);
+                    continue;
+                }
+
                 String identifier = obs.observationCode().trim();
                 String obsName = !obs.observationName().isEmpty() ? obs.observationName() : identifier;
                 String measType = "";
@@ -733,13 +752,6 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
                             }
                         }
                     }
-                }
-
-                String obsTimestamp = firstNonBlank(obs.observationTimestamp(), req.specimenCollectedAt(),
-                        report.issuedTimestamp());
-                Date observedDate = ObservationTime.parse(obsTimestamp);
-                if (observedDate == null) {
-                    observedDate = createDate;
                 }
 
                 String joinedComments = String.join("\n", obs.observationNotes());
@@ -784,11 +796,9 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
                 if (!accession.isEmpty()) {
                     extensions.put("accession", accession);
                 }
-                if (!obsTimestamp.isEmpty()) {
-                    extensions.put("datetime", obsTimestamp);
-                }
+                extensions.put("datetime", obsTimestamp);
                 if (!req.specimenCollectedAt().isEmpty()) {
-                    extensions.put("request_datetime", req.specimenCollectedAt());
+                    extensions.put("request_datetime", OlisObservationTime.storedText(req.specimenCollectedAt()));
                 }
                 if (!obs.units().isEmpty()) {
                     extensions.put("unit", obs.units());

@@ -55,10 +55,12 @@ import io.github.carlos_emr.carlos.integration.olis.parser.OlisHl7v251ResponsePa
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport;
 import io.github.carlos_emr.carlos.integration.olis.service.OlisPollIngestionCallback;
 import java.lang.reflect.Field;
+import java.text.SimpleDateFormat;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -67,6 +69,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /**
  * Unit tests for {@link OlisInboxIngestionService} verifying OSCAR 19 storage/routing invariants
@@ -385,6 +389,7 @@ class OlisInboxIngestionServiceUnitTest {
                         "id": "obs-2",
                         "status": "final",
                         "code": {"coding": [{"code": "718-7", "display": "Hemoglobin"}]},
+                        "effectiveDateTime": "2026-12-18T09:30:00-05:00",
                         "valueQuantity": {"value": 132, "unit": "g/L"}
                       }
                     },
@@ -493,6 +498,73 @@ class OlisInboxIngestionServiceUnitTest {
 
         assertThat(res.status()).isEqualTo(OlisIngestionResult.Status.INGESTED);
         assertThat(res.routedProviderNos()).containsExactlyInAnyOrder("999998", "999999");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "2025-03-04T10:20:00-05:00, 2025-03-04T15:20:00Z",
+            "2025-03-04T15:20:00Z, 2025-03-04T15:20:00Z",
+            "2025-03-04T15:20:00.250Z, 2025-03-04T15:20:00Z"})
+    void shouldFileFhirResultUnderItsCollectionTime_whenTheTimeCarriesAnOffset(String collected, String instant) {
+        service.ingestFhirBundle(a1cBundle("PGN-TIME-1", "final", "9.1", collected, "2025-03-05T08:00:00-05:00"),
+                false, 601, "999998", false, "999998");
+
+        Date expected = Date.from(Instant.parse(instant));
+        assertThat(storedMeasurements).singleElement()
+                .satisfies(m -> assertThat(m.getDateObserved()).isEqualTo(expected));
+        // The layout every reader of this extension knows, in the server's own time zone.
+        assertThat(extension("datetime")).isEqualTo(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(expected));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"2025-03-04, 2025-03-04", "2025-03, 2025-03-01", "2025, 2025-01-01"})
+    void shouldFileFhirResultUnderItsStatedDay_whenTheTimeIsPartial(String collected, String day) throws Exception {
+        service.ingestFhirBundle(a1cBundle("PGN-TIME-2", "final", "9.1", collected, "2025-03-05T08:00:00-05:00"),
+                false, 601, "999998", false, "999998");
+
+        assertThat(storedMeasurements).singleElement().satisfies(m ->
+                assertThat(m.getDateObserved()).isEqualTo(new SimpleDateFormat("yyyy-MM-dd").parse(day)));
+        assertThat(extension("datetime")).isEqualTo(collected);
+    }
+
+    @Test
+    void shouldNotFileResult_whenNoDateOfTheReportCanBeRead() {
+        String er7 = String.join("\r",
+                "MSH|^~\\&|OLIS|FAKE-LAB|CARLOS|CARLOS|||ORU^R01|FAKE-NODATE|P|2.5.1",
+                "PID|1||9999999992^^^ON^JHN||FAKE-NODATE^PATIENT||19800202|M",
+                "ORC|RE||FILL-NODATE|PGN-NODATE",
+                "OBR|1||FILL-NODATE|TR10101-1^Chemistry^LN|||99999999||||||||||||||||||F",
+                "OBX|1|NM|4548-4^Hemoglobin A1c^LN|1|9.1|%|4.0-6.0|H|||F");
+
+        OlisIngestionResult result = service.ingestNormalizedReport(
+                new OlisHl7v251ResponseParser().parseSingleReport(er7), 601, "999998", "999998");
+
+        // The report is stored for the doctor to read; the undated value is not placed on a graph.
+        assertThat(result.status()).isEqualTo(OlisIngestionResult.Status.INGESTED);
+        assertThat(result.measurementsFiled()).isZero();
+        assertThat(storedMeasurements).isEmpty();
+    }
+
+    /** One A1c as an OLIS patient query returns it: collection, release and report times are separate. */
+    private static String a1cBundle(String report, String status, String value, String collected, String issued) {
+        return """
+                {"resourceType": "Bundle", "type": "searchset", "entry": [
+                  {"fullUrl": "urn:uuid:obs-1", "resource": {
+                    "resourceType": "Observation", "id": "obs-1", "status": "%2$s",
+                    "code": {"coding": [{"system": "http://loinc.org", "code": "4548-4", "display": "Hemoglobin A1c"}]},
+                    "effectiveDateTime": "%4$s", "issued": "%5$s",
+                    "valueQuantity": {"value": %3$s, "unit": "%%"}}},
+                  {"fullUrl": "urn:uuid:dr-1", "resource": {
+                    "resourceType": "DiagnosticReport", "id": "dr-1", "status": "%2$s", "issued": "%5$s",
+                    "identifier": [{"type": {"coding": [{"code": "PGN"}]}, "value": "%1$s"}],
+                    "result": [{"reference": "urn:uuid:obs-1"}]}}
+                ]}
+                """.formatted(report, status, value, collected, issued);
+    }
+
+    private String extension(String key) {
+        return storedMeasurementsExts.stream().filter(ext -> key.equals(ext.getKeyVal()))
+                .map(MeasurementsExt::getVal).collect(Collectors.joining(","));
     }
 
     private static void setField(Object target, String fieldName, Object value) {
