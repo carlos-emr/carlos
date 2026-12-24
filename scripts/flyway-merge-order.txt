@@ -158,3 +158,4 @@ on/V1.0.59.90__smart_ereferral_econsult_foundation.sql
 on/V1.0.59.91__track2_hrm_olis_smart_ereferral_hardening.sql
 common/V1.0.59.92__widen_patient_alert.sql
 on/V1.0.59.93__store_ereferral_appointments.sql
+on/V1.0.59.110__index_oneid_token_cleanup_by_login.sql

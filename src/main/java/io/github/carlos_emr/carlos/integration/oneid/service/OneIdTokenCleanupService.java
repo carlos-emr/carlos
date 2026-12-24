@@ -52,11 +52,15 @@ import java.util.function.Function;
  *       {@link #STATUS_PENDING_REVOKE} immediately (never retained for active API use).</li>
  *   <li>When {@code gatewayEnabled == true}, {@code access_token} enters
  *       {@link #STATUS_HELD_BY_ACTIVE_GRANT} and transitions atomically to
- *       {@link #STATUS_PENDING_REVOKE} on disconnect, unlink, logout, expiry, disablement, or 401.</li>
+ *       {@link #STATUS_PENDING_REVOKE} on disconnect, unlink, logout, disablement, or 401; the
+ *       clean-up cycle does the same for a grant that ran out.</li>
  *   <li>Any unsolicited {@code refresh_token} ever returned by the broker is kept unusable,
  *       persisted encrypted, and immediately scheduled as {@link #STATUS_PENDING_REVOKE} per {@code DC_GR_14}.</li>
  *   <li>Exact outer wire {@code id_token} (JWE when encrypted, signed JWS otherwise) is retained
  *       encrypted through {@code grant.absolute_expires_at} for RP-initiated end-session logout.</li>
+ *   <li>No database transaction is open while the broker is asked to revoke a token. Each answer is
+ *       stored on its own, so a slow or unreachable broker holds no row lock that a password
+ *       change, a login edit or a logout would have to wait for.</li>
  * </ul>
  *
  * @since 2026-12-05
@@ -261,7 +265,8 @@ public class OneIdTokenCleanupService {
 
     /**
      * Releases a held grant's access token for immediate revocation and attempts bounded synchronous
-     * RFC 7009 revocation (typically 3s during interactive logout).
+     * RFC 7009 revocation (typically 3s during interactive logout). Not transactional on purpose
+     * (see the class comment); call it outside a transaction.
      *
      * @param grantId            Long grant id being disconnected/logged out
      * @param signingKeyResolver Function&lt;String, RSAPrivateKey&gt; lookup for the row's signing key alias
@@ -269,7 +274,6 @@ public class OneIdTokenCleanupService {
      * @param overrideSsl        SSLContext optional OIDC mTLS SSL context
      * @return OneIdRevocationClient.RevocationOutcome outcome for logout status display
      */
-    @Transactional
     public OneIdRevocationClient.RevocationOutcome revokeGrantTokensNow(
             Long grantId,
             Function<String, RSAPrivateKey> signingKeyResolver,
@@ -285,14 +289,14 @@ public class OneIdTokenCleanupService {
     }
 
     /**
-     * Drains up to {@code batchLimit} pending revocations in background cleanup cycles.
+     * Drains up to {@code batchLimit} pending revocations in background cleanup cycles. Not
+     * transactional on purpose (see the class comment); call it outside a transaction.
      *
      * @param signingKeyResolver Function&lt;String, RSAPrivateKey&gt; alias-to-key lookup
      * @param batchLimit         int maximum rows to process
      * @param overrideSsl        SSLContext optional OIDC mTLS SSL context
      * @return int number of rows fully acknowledged in this cycle
      */
-    @Transactional
     public int processDueRevocations(
             Function<String, RSAPrivateKey> signingKeyResolver,
             int batchLimit,

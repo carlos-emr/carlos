@@ -73,6 +73,8 @@ import java.util.function.BooleanSupplier;
  *       {@link TransactionSynchronization#afterCommit()} so rollbacks never lose reconciliation work.</li>
  *   <li>Purges expired {@code oneid_auth_attempt}, {@code oneid_consumed_token_jti}, expired
  *       {@code oneid_browser_grant}, and retained completed {@code oneid_token_cleanup_queue} rows.</li>
+ *   <li>Queues the access tokens still held for grants that have ended without a logout, so that
+ *       they are revoked too.</li>
  *   <li>Retries due back-channel RFC 7009 token revocations (never recreating browser redirects).</li>
  *   <li>Delivers due {@code oneid_notification_outbox} notices when a production mail sender is
  *       configured (skipping delivery cleanly without exhausting rows when unconfigured).</li>
@@ -330,6 +332,7 @@ public class OneIdCleanupScheduler implements ApplicationContextAware {
         int purgedGrants = dbCounts[3];
         int purgedQueue = dbCounts[4];
 
+        queueTokensOfEndedGrants(now);
         int revokedAck = processDueRevocationsOutsideTx();
         int delivered = processDueNotificationsOutsideTx();
 
@@ -355,6 +358,16 @@ public class OneIdCleanupScheduler implements ApplicationContextAware {
 
         return new CleanupCycleSummary(
                 false, reconciled, purgedAttempts, purgedJtis, purgedGrants, purgedQueue, revokedAck, delivered);
+    }
+
+    /** Its own short transaction: a failure here must not undo the purge or stop the revocations. */
+    private void queueTokensOfEndedGrants(Instant now) {
+        try {
+            cleanupQueueDao.transitionHeldToPendingByEndedGrant(now, BATCH_LIMIT);
+        } catch (RuntimeException queueErr) {
+            logger.warn("ONE ID tokens of ended grants not queued for revocation due to {}",
+                    queueErr.getClass().getSimpleName());
+        }
     }
 
     private int processDueRevocationsOutsideTx() {

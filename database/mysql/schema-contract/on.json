@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "88ca885c917c75d5924cdd7ec28eaceb898fb78068188e3584db8544d65e5065",
+ "migration_sha256": "4b070de501fa2204524b5dd7e0eff029d00d79d1fa03b0186300a82f87eb3355",
  "province": "on",
  "schema": {
   "checks": [
@@ -150149,6 +150149,28 @@
     1,
     1,
     "retain_until",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "oneid_token_cleanup_queue",
+    "idx_oneid_cleanup_security_status",
+    1,
+    1,
+    "security_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "oneid_token_cleanup_queue",
+    "idx_oneid_cleanup_security_status",
+    1,
+    2,
+    "access_token_status",
     "A",
     null,
     "BTREE",

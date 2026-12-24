@@ -47,6 +47,8 @@ public class OneIdTokenCleanupQueueDaoImpl extends AbstractDaoImpl<OneIdTokenCle
     private static final String PENDING = "PENDING_REVOKE";
     /** The status of a revoked {@code oneid_browser_grant} row. */
     private static final String GRANT_STATUS_REVOKED = "REVOKED";
+    /** The status of a {@code oneid_browser_grant} row whose user disconnected ONE ID. */
+    private static final String GRANT_STATUS_DISCONNECTED = "DISCONNECTED";
 
     public OneIdTokenCleanupQueueDaoImpl() {
         super(OneIdTokenCleanupQueue.class);
@@ -180,6 +182,38 @@ public class OneIdTokenCleanupQueueDaoImpl extends AbstractDaoImpl<OneIdTokenCle
                 .setParameter("pending", PENDING)
                 .setParameter("now", now)
                 .setParameter("deploymentId", OneIdExactBytes.copy(deploymentId))
+                .setParameter("held", HELD)
+                .executeUpdate();
+    }
+
+    @Override
+    public int transitionHeldToPendingByEndedGrant(Instant now, int limit) {
+        if (now == null || limit <= 0) {
+            return 0;
+        }
+        // Read first, then update by id: an UPDATE with this condition would lock the rows it
+        // compares, in both tables, against the sign-ins and logouts of that moment.
+        List<Long> ended = entityManager.createQuery(
+                        "SELECT q.id FROM OneIdTokenCleanupQueue q WHERE q.accessTokenStatus = :held "
+                                + "AND NOT EXISTS (SELECT g.id FROM OneIdBrowserGrant g WHERE g.id = q.grantId "
+                                + "AND g.status NOT IN :endedStatuses AND g.idleExpiresAt > :now "
+                                + "AND g.absoluteExpiresAt > :now AND g.brokerExpiresAt > :now) "
+                                + "ORDER BY q.id", Long.class)
+                .setParameter("held", HELD)
+                .setParameter("endedStatuses", List.of(GRANT_STATUS_REVOKED, GRANT_STATUS_DISCONNECTED))
+                .setParameter("now", now)
+                .setMaxResults(limit)
+                .getResultList();
+        if (ended.isEmpty()) {
+            return 0;
+        }
+        return entityManager.createQuery(
+                        "UPDATE OneIdTokenCleanupQueue q "
+                                + "SET q.accessTokenStatus = :pending, q.nextRetryAt = :now, q.updatedAt = :now "
+                                + "WHERE q.id IN :ended AND q.accessTokenStatus = :held")
+                .setParameter("pending", PENDING)
+                .setParameter("now", now)
+                .setParameter("ended", ended)
                 .setParameter("held", HELD)
                 .executeUpdate();
     }

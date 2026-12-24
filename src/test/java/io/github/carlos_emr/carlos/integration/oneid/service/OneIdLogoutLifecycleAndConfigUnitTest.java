@@ -72,6 +72,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -95,8 +96,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -762,6 +765,31 @@ class OneIdLogoutLifecycleAndConfigUnitTest extends CarlosUnitTestBase {
         assertThat(summary.skipped()).isFalse();
         assertThat(summary.notificationsDelivered()).isZero();
         verify(outbox, never()).processDueDeliveries(any(), anyInt());
+    }
+
+    @Test
+    @DisplayName("should queue the tokens of ended grants before revoking what is due, and go on when that fails")
+    void shouldQueueTokensOfEndedGrants_beforeRevokingDueTokens() {
+        OneIdFeatureAvailability avail = mock(OneIdFeatureAvailability.class);
+        when(avail.isOntarioBillingRegion()).thenReturn(true);
+        OneIdCleanupScheduler scheduler = new OneIdCleanupScheduler(
+                avail, profileLoader, mock(OneIdAuthAttemptDao.class), mock(OneIdConsumedTokenJtiDao.class),
+                grantDao, cleanupQueueDao, cleanupService, mock(OneIdNotificationOutboxService.class), keystoreAccess,
+                denyLatch, auditService, cdsMaintenanceService, CLOCK);
+        OneIdProfileConfig config = new OneIdProfileConfig();
+        when(profileLoader.loadActiveProfile()).thenReturn(Optional.of(new OneIdProfileRuntimeLoader.LoadedProfile(
+                config, OneIdRegistrationProfile.defaultDraft(DEPLOY_ID, OneIdEnvironment.PST))));
+        when(profileLoader.decryptSecrets(config)).thenReturn(OneIdProfileRuntimeLoader.ProfileSecrets.EMPTY);
+
+        assertThat(scheduler.runCleanupCycle().skipped()).isFalse();
+        InOrder order = inOrder(cleanupQueueDao, cleanupService);
+        order.verify(cleanupQueueDao).transitionHeldToPendingByEndedGrant(eq(NOW), anyInt());
+        order.verify(cleanupService).processDueRevocations(any(), anyInt(), any());
+
+        when(cleanupQueueDao.transitionHeldToPendingByEndedGrant(any(), anyInt()))
+                .thenThrow(new IllegalStateException("synthetic failure"));
+        assertThat(scheduler.runCleanupCycle().skipped()).isFalse();
+        verify(cleanupService, times(2)).processDueRevocations(any(), anyInt(), any());
     }
 
     @Test

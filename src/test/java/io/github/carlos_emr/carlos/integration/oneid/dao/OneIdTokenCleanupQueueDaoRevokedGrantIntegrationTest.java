@@ -34,6 +34,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.List;
+import java.util.function.Consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -41,6 +43,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Deactivating one provider's organisation sends for revocation at ONE ID only the tokens of the
  * grants that were revoked. The tokens of other providers, and of the same provider's grants for
  * other organisations, stay held, or their connections would end at the next gateway call.
+ * The clean-up job sends the held tokens of grants that ended on their own, and no others.
  *
  * @since 2026-12-08
  */
@@ -129,6 +132,72 @@ class OneIdTokenCleanupQueueDaoRevokedGrantIntegrationTest extends CarlosTestBas
                 .isZero();
         assertThat(queueDao.transitionHeldToPendingByRevokedProviderAndUao(DEPLOYMENT, PROVIDER_NO, UAO, null))
                 .isZero();
+    }
+
+    @Test
+    @Tag("update")
+    @DisplayName("should queue the held tokens of grants that have ended, and leave those still in use")
+    void shouldQueueHeldTokens_whenTheirGrantHasEnded() {
+        Instant later = NOW.plusSeconds(60);
+        OneIdTokenCleanupQueue inUse = tokenOf(31, "ACTIVE", grant -> { });
+        OneIdTokenCleanupQueue atThePicker = tokenOf(32, "PENDING_UAO", grant -> { });
+        List<OneIdTokenCleanupQueue> ended = List.of(
+                tokenOf(33, "ACTIVE", grant -> grant.setIdleExpiresAt(later)),
+                tokenOf(34, "ACTIVE", grant -> grant.setAbsoluteExpiresAt(later)),
+                tokenOf(35, "ACTIVE", grant -> grant.setBrokerExpiresAt(later)),
+                tokenOf(36, "REVOKED", grant -> { }),
+                tokenOf(37, "DISCONNECTED", grant -> { }),
+                // The sweep deletes a grant a day after its end; the row of an earlier release stays.
+                persisted(heldToken(987_654_321L)),
+                persisted(heldToken(null)));
+        OneIdTokenCleanupQueue done = heldToken(987_654_321L);
+        done.setAccessTokenStatus("ACKNOWLEDGED");
+        persisted(done);
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(queueDao.transitionHeldToPendingByEndedGrant(later, 50)).isEqualTo(ended.size());
+        entityManager.clear();
+
+        assertThat(ended).allSatisfy(token -> {
+            OneIdTokenCleanupQueue reloaded = queueDao.find(token.getId());
+            assertThat(reloaded.getAccessTokenStatus()).isEqualTo(PENDING);
+            assertThat(reloaded.getNextRetryAt()).isEqualTo(later);
+        });
+        assertThat(List.of(inUse, atThePicker)).allSatisfy(token ->
+                assertThat(queueDao.find(token.getId()).getAccessTokenStatus()).isEqualTo(HELD));
+        assertThat(queueDao.find(done.getId()).getAccessTokenStatus()).isEqualTo("ACKNOWLEDGED");
+        assertThat(queueDao.transitionHeldToPendingByEndedGrant(later, 50)).isZero();
+    }
+
+    @Test
+    @Tag("update")
+    @DisplayName("should queue at most the given number of ended grants' tokens, the oldest first")
+    void shouldQueueTheOldestTokens_whenMoreGrantsEndedThanTheLimit() {
+        OneIdTokenCleanupQueue first = persisted(heldToken(null));
+        OneIdTokenCleanupQueue second = persisted(heldToken(null));
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(queueDao.transitionHeldToPendingByEndedGrant(NOW, 1)).isEqualTo(1);
+        entityManager.clear();
+
+        assertThat(queueDao.find(first.getId()).getAccessTokenStatus()).isEqualTo(PENDING);
+        assertThat(queueDao.find(second.getId()).getAccessTokenStatus()).isEqualTo(HELD);
+        assertThat(queueDao.transitionHeldToPendingByEndedGrant(NOW, 0)).isZero();
+        assertThat(queueDao.transitionHeldToPendingByEndedGrant(null, 1)).isZero();
+    }
+
+    private OneIdTokenCleanupQueue tokenOf(int serial, String grantStatus, Consumer<OneIdBrowserGrant> change) {
+        OneIdBrowserGrant grant = OneIdBrowserGrantFixture.newGrant(grantStatus, serial, NOW);
+        change.accept(grant);
+        grantDao.persist(grant);
+        return persisted(heldToken(grant.getId()));
+    }
+
+    private OneIdTokenCleanupQueue persisted(OneIdTokenCleanupQueue row) {
+        queueDao.persist(row);
+        return row;
     }
 
     /** An unsaved queue row that holds the token of an active grant. */

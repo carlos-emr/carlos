@@ -139,6 +139,7 @@ migration/
            V1.0.59.90__smart_ereferral_econsult_foundation.sql
            V1.0.59.91__track2_hrm_olis_smart_ereferral_hardening.sql
            V1.0.59.93__store_ereferral_appointments.sql
+           V1.0.59.110__index_oneid_token_cleanup_by_login.sql
   bc/      V1.0.1__bc_schema.sql            # British Columbia-only tables (structure)
            V1.0.2__bc_data.sql              # British Columbia reference data (rows)
            V1.0.6__restore_live_legacy_bc_tables_and_reference_data.sql
@@ -153,7 +154,7 @@ migration/
 ```
 
 The **genesis baseline** is `V1` + the province `V1.0.1`/`V1.0.2` files (frozen). Everything from
-`V1.0.3` onward is a forward delta. The highest migration in this branch is `on/V1.0.59.93`.
+`V1.0.3` onward is a forward delta. The highest migration in this branch is `on/V1.0.59.110`.
 Allocate new migration versions in merge order. PR #6291 (MCEDT credentials) must renumber any
 unpublished versions below the release tip before merging.
 Flyway applies pending migrations in version order. With outOfOrder disabled, a lower version merged after an applied higher version is skipped. `develop` already uses
@@ -206,7 +207,8 @@ archive copy) becomes TEXT in `common/V1.0.59.92` (#6264, earlier numbered `V1.0
 Ontario Track 2 integrations occupy `on/V1.0.59.86` (ONE ID), `on/V1.0.59.87` (CMS/DHDR),
 `on/V1.0.59.88` (HRM), `on/V1.0.59.89` (OLIS), `on/V1.0.59.90` (SMART/eReferral), and
 `on/V1.0.59.91` (Track 2 hardening). `on/V1.0.59.93` adds the column that keeps the appointments a partner
-reports for an eReferral. The next available version is `V1.0.59.94`.
+reports for an eReferral. `on/V1.0.59.110` indexes the ONE ID token clean-up queue by login, so that a
+password change does not wait for another user's token. The next available version is `V1.0.59.111`.
 
 For these provider ID conversions, review any values longer than six characters before upgrading.
 The migration stops and reports an example if a value will not fit. It restores leading zeros
