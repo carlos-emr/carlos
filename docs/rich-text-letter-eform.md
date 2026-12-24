@@ -343,13 +343,20 @@ the eForm images directory, matched against `current_user` first and then the MR
 single shared `stamp.png`. Those two were the *only* sources before 2026.09, which is why a
 multi-provider clinic without a `stamps.js` signed every letter with the same image.
 
+A picture that cannot be loaded never stays in a new letter. `bindStampFallbacks()` watches each
+stamp after it is inserted, by a sidebar button or by a letter template: a missing provider file is
+replaced once by the clinic's picture, and when that is missing too the picture is taken out and a
+message above the editor says that the signature stamp is missing. A saved letter is not changed
+when it is opened again.
+
 **Checks.** `scripts/rtl-signature-stamp.test.js` executes the stamp functions out of the real asset,
 pins the Flyway V1.0.41 `UPDATE` to the `updates/` script, and pins that the `stamp` and
 `_ClosingSalutation` mappings request only AP keys `apconfig.xml` defines (an undefined key raises
 the "could not be filled in" banner; the legacy `stamp_name` key did, on every Stamp click).
 `scripts/eform-rtl-signature-stamp-playwright-checks.js` drives Stamp and Closing Salutation in a
 browser against a running install and needs a `consult_sig_<provider_no>.png` for the signer in
-the eForm images directory.
+the eForm images directory. `scripts/rtl-letter-editor.test.js` runs the whole editor in a browser
+without a server and covers the missing-picture cases.
 
 ---
 

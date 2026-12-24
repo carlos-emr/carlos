@@ -358,6 +358,7 @@ function seteditControlContents(editorname, value, isStoredContent, keepPendingS
 		} else {
 		    editorDoc.body.textContent = value;
 		}
+		bindStampFallbacks(editorDoc, isStoredContent);
 		return
 	} else {
 		// Fallback for a browser without designMode, where createEditControl() built a plain
@@ -586,6 +587,7 @@ function loadTemplate(selectname){
 		measureInitialTemplateLoading = true;
 		pendingMeasureSourceView = null;
 		showLetterStatus('rtl-template-lookup-status', '', false);
+		showLetterStatus('rtl-signature-stamp-status', '', false);
 		var previousDocument = document.getElementById(cfg_editorname).contentDocument;
 		[pendingMeasureBatch, activeMeasureBatch].concat(measureRequestQueue).forEach(function(batch) {
 			if (batch && batch.document === previousDocument && batch.marker.parentNode) {
@@ -768,12 +770,16 @@ function doHtml(value) {
 }
 
 /**
- * Attaches the stamps.js / stamp.png fallback to a freshly inserted provider stamp.
+ * Watches a freshly inserted signature stamp for a picture that cannot be shown.
  *
- * pickStamp() marks a per-provider stamp with STAMP_MARKER_ATTRIBUTE. The handler cannot be an
- * inline onerror: doHtml() runs every insertion through DOMPurify, which strips event-handler
- * attributes, so it is bound here instead — after insertion, in the same task, before the image can
- * finish loading.
+ * pickStamp() marks every stamp with STAMP_MARKER_ATTRIBUTE. A per-provider stamp whose file is
+ * missing is replaced once by the clinic's stamps.js / stamp.png picture. When that is missing too,
+ * the picture is taken out of the letter and the clinician is told, because a letter must not be
+ * sent with a broken picture where the signature belongs.
+ *
+ * The handler cannot be an inline onerror: every insertion goes through DOMPurify, which strips
+ * event-handler attributes, so it is bound here instead, after insertion, in the same task, before
+ * the image can finish loading.
  *
  * This is what makes the fallback a guarantee rather than a race. probeProviderStamp() usually
  * answers first and pickStamp() then emits the right URL outright, but on a form_html that predates
@@ -782,37 +788,55 @@ function doHtml(value) {
  * keep a broken image and the documented fallback would never run.
  *
  * SECURITY: the marker carries no data. The fallback FILENAME is held in carlosPendingStampFallback
- * and never round-trips through the DOM, because this scans the whole editor document — which after
+ * and never round-trips through the DOM, because this scans the whole editor document, which after
  * a reopen holds the restored saved letter, i.e. stored, user-authored HTML. DOMPurify permits
  * data-* attributes, so a filename read back out of an attribute would be attacker-influenced DOM
  * text flowing into an image URL (CodeQL js/html-constructed-from-input). Keeping the value in
  * module state means the URL is only ever built from legacyStampFile(), the same trusted
  * ImgArray/APCache source pickStamp() has always used. The marker is removed as it is consumed, so
  * it never reaches the stored letter either.
+ *
+ * @param {Document} editorDoc - The editor document that holds the new stamp
+ * @param {boolean} [isStoredContent] - true for a saved letter: it only loses a marker left in it,
+ *   and keeps its picture as it was saved
  */
-function bindStampFallbacks(editorDoc) {
+function bindStampFallbacks(editorDoc, isStoredContent) {
 	if (!editorDoc || !editorDoc.querySelectorAll) { return; }
+	// Not cleared here: a second insertion can come from the cache, without a new pickStamp().
 	var fallback = carlosPendingStampFallback;
-	carlosPendingStampFallback = "";
 	var stamps = editorDoc.querySelectorAll('img[' + STAMP_MARKER_ATTRIBUTE + ']');
+	// A message about an earlier stamp says nothing about the one that is loading now.
+	if (stamps.length > 0) { showLetterStatus('rtl-signature-stamp-status', '', false); }
 	for (var index = 0; index < stamps.length; index++) {
 		(function (image) {
 			image.removeAttribute(STAMP_MARKER_ATTRIBUTE);
-			// Defence in depth: a stray marker on restored content has no pending fallback, and a
-			// filename is a plain basename or it is not used.
-			if (!/^[\w.\- ]+$/.test(fallback)) { return; }
-			// Closure flag, not an attribute: the guard must not leave a marker in the stored
-			// letter, and swapping src can itself fire another error event.
-			var swapped = false;
-			var swap = function () {
-				if (swapped) { return; }
-				swapped = true;
-				console.log('editControl: stored signature unavailable; falling back to ' + fallback);
-				image.src = stampImageSrc(fallback);
+			if (isStoredContent) { return; }
+			// Defence in depth: a filename is a plain basename or it is not used. The remaining
+			// fallback is kept in the closure, not in an attribute, so that nothing about it can
+			// reach the stored letter.
+			var remaining = /^[\w.\- ]+$/.test(fallback) ? fallback : "";
+			var replaceMissing = function () {
+				// An error event of the first picture can still be waiting after the swap. Only a
+				// picture that is broken now, in a letter that still has it, needs an answer.
+				if (!image.complete || image.naturalWidth !== 0 || !image.parentNode) { return; }
+				if (remaining) {
+					var file = remaining;
+					remaining = "";
+					console.log('editControl: stored signature unavailable; falling back to ' + file);
+					image.src = stampImageSrc(file);
+					return;
+				}
+				var inLetter = image.isConnected;
+				image.parentNode.removeChild(image);
+				// The closing can be deleted again while its picture is still loading.
+				if (!inLetter) { return; }
+				showLetterStatus('rtl-signature-stamp-status', 'The signature stamp picture is missing, '
+					+ 'so it was left out of this letter. Sign the letter another way, or ask your '
+					+ 'administrator to add the stamp.', true);
 			};
-			image.addEventListener('error', swap);
+			image.addEventListener('error', replaceMissing);
 			// The image may already have failed from cache before this ran.
-			if (image.complete && image.naturalWidth === 0) { swap(); }
+			replaceMissing();
 		})(stamps[index]);
 	}
 }
@@ -1680,10 +1704,11 @@ function submitFaxButton() {
 	}
 
 	/**
-	 * Valueless marker pickStamp() puts on a per-provider stamp, and the fallback filename that goes
-	 * with it. The filename lives here rather than in the markup on purpose — see
-	 * {@link bindStampFallbacks}, which scans the whole editor document including restored saved
-	 * letters, so anything read back out of an attribute is attacker-influenced DOM text.
+	 * Valueless marker pickStamp() puts on every stamp, and the picture to use instead when the
+	 * marked one is missing ("" when nothing is left to try). The filename lives here rather than in
+	 * the markup on purpose — see {@link bindStampFallbacks}, which scans the whole editor document
+	 * including restored saved letters, so anything read back out of an attribute is
+	 * attacker-influenced DOM text.
 	 */
 	var STAMP_MARKER_ATTRIBUTE = "data-carlos-stamp";
 	var carlosPendingStampFallback = "";
@@ -1746,12 +1771,14 @@ function submitFaxButton() {
 		// was signed with the same stamp.png.
 		var file = providerStampFile();
 		if (file === "" || (carlosProviderStampProbe.file === file && carlosProviderStampProbe.missing)) {
-			return '<img src="' + stampImageSrc(legacyStampFile()) + '" width="200" height="100" />';
+			file = legacyStampFile();
+			carlosPendingStampFallback = "";
+		} else {
+			// The per-provider file is the intended stamp, but the probe may not have answered yet.
+			// The fallback filename rides module state, not the markup: see bindStampFallbacks().
+			carlosPendingStampFallback = legacyStampFile();
 		}
-		// The per-provider file is the intended stamp, but the probe may not have answered yet.
 		// bindStampFallbacks() turns the marker into a load-error handler once this is inserted.
-		// The fallback filename rides module state, not the markup: see bindStampFallbacks().
-		carlosPendingStampFallback = legacyStampFile();
 		return '<img src="' + stampImageSrc(file) + '" ' + STAMP_MARKER_ATTRIBUTE
 			+ '="1" width="200" height="100" />';
 	}

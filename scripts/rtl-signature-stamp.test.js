@@ -52,19 +52,16 @@ function loadStampFunctions() {
   return context;
 }
 
-// A per-provider stamp also carries the fallback marker bindStampFallbacks() consumes; a stamp
-// that has ALREADY fallen back carries none, because there is nothing left to fall back to.
-// A per-provider stamp carries a VALUELESS marker that bindStampFallbacks() consumes; the fallback
-// filename rides module state, never the markup (it would otherwise be DOM text flowing into an
-// image URL). A stamp that has ALREADY fallen back carries no marker at all.
-const stamp = (file, marked) => marked
-  ? `<img src="${IMAGE_SRC}${file}" data-carlos-stamp="1" width="200" height="100" />`
-  : `<img src="${IMAGE_SRC}${file}" width="200" height="100" />`;
+// Every stamp carries a VALUELESS marker that bindStampFallbacks() consumes; the fallback filename
+// rides module state, never the markup (it would otherwise be DOM text flowing into an image URL).
+// A stamp that has ALREADY fallen back is marked too, because its own picture can be missing as
+// well and must then not stay in the letter; it leaves no filename to fall back to.
+const stamp = (file) => `<img src="${IMAGE_SRC}${file}" data-carlos-stamp="1" width="200" height="100" />`;
 
 test('a billing practitioner signs a letter with their own signature', () => {
   const ctx = loadStampFunctions();
   ctx.inputs = { user_ohip_no: '54321', user_id: '999998', doctor_provider_no: '111111' };
-  assert.equal(ctx.pickStamp(), stamp('consult_sig_999998.png', true));
+  assert.equal(ctx.pickStamp(), stamp('consult_sig_999998.png'));
 });
 
 test('a non-billing account signs with the patient MRP signature', () => {
@@ -73,13 +70,13 @@ test('a non-billing account signs with the patient MRP signature', () => {
   // under one of those logins is written under the MRP's direction.
   const ctx = loadStampFunctions();
   ctx.inputs = { user_ohip_no: '42', user_id: '999998', doctor_provider_no: '111111' };
-  assert.equal(ctx.pickStamp(), stamp('consult_sig_111111.png', true));
+  assert.equal(ctx.pickStamp(), stamp('consult_sig_111111.png'));
 });
 
 test('the billing threshold is exclusive', () => {
   const ctx = loadStampFunctions();
   ctx.inputs = { user_ohip_no: '1000', user_id: '999998', doctor_provider_no: '111111' };
-  assert.equal(ctx.pickStamp(), stamp('consult_sig_111111.png', true));
+  assert.equal(ctx.pickStamp(), stamp('consult_sig_111111.png'));
 });
 
 test('the AP cache supplies the identity when the form carries no hidden inputs', () => {
@@ -90,7 +87,7 @@ test('the AP cache supplies the identity when the form carries no hidden inputs'
   ctx.cacheData = {
     current_user_ohip_no: '54321', current_user_id: '999998', doctor_provider_no: '111111',
   };
-  assert.equal(ctx.pickStamp(), stamp('consult_sig_999998.png', true));
+  assert.equal(ctx.pickStamp(), stamp('consult_sig_999998.png'));
 });
 
 test('a provider with no signature on file falls back to the clinic stamps.js entry', () => {
@@ -113,6 +110,7 @@ test('an install with neither signatures nor stamps.js still gets the shared sta
   // The pre-2026.09 behaviour, which has to keep working untouched.
   const ctx = loadStampFunctions();
   assert.equal(ctx.pickStamp(), stamp('stamp.png'));
+  assert.equal(ctx.carlosPendingStampFallback, '');
 });
 
 test('a padded provider number resolves the same as the server would', () => {
@@ -121,7 +119,7 @@ test('a padded provider number resolves the same as the server would', () => {
   // file the server is perfectly willing to serve.
   const ctx = loadStampFunctions();
   ctx.inputs = { user_ohip_no: ' 54321 ', user_id: ' 999998 ' };
-  assert.equal(ctx.pickStamp(), stamp('consult_sig_999998.png', true));
+  assert.equal(ctx.pickStamp(), stamp('consult_sig_999998.png'));
 });
 
 test('a provider number that is not digits never reaches the image URL', () => {
@@ -152,15 +150,16 @@ test('the stamp carries a fallback marker so a missing signature still degrades'
   assert.equal(ctx.carlosPendingStampFallback, 'amy_sig.png');
 });
 
-test('a stamp that already fell back carries no fallback marker', () => {
-  // Nothing to retry, and the marker must not reach the stored letter.
+test('a stamp that already fell back offers no second fallback', () => {
+  // Also after an earlier stamp that did: with that filename still pending, a missing clinic stamp
+  // would be asked for a second time instead of being reported.
   const ctx = loadStampFunctions();
   ctx.inputs = { user_ohip_no: '54321', user_id: '999998' };
+  ctx.pickStamp();
+  assert.equal(ctx.carlosPendingStampFallback, 'stamp.png');
   ctx.carlosProviderStampProbe = { file: 'consult_sig_999998.png', missing: true };
-  const html = ctx.pickStamp();
-  assert.match(html, /stamp\.png/);
-  assert.ok(!html.includes('data-carlos-stamp'),
-    'a fallback stamp must not advertise another fallback');
+  assert.equal(ctx.pickStamp(), stamp('stamp.png'));
+  assert.equal(ctx.carlosPendingStampFallback, '');
 });
 
 test('the signer role drives both the stamp and the salutation name', () => {
