@@ -42,6 +42,9 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.MockitoAnnotations;
@@ -307,6 +310,47 @@ class DemographicAdd2ActionTest extends CarlosWebTestBase {
 
             assertThat(mockRequest.getAttribute("HCType")).isEqualTo("AB");
             assertThat(mockRequest.getAttribute("defaultProvince")).isEqualTo("AB");
+        }
+
+        @ParameterizedTest
+        @NullSource
+        @ValueSource(strings = {"", "  "})
+        @DisplayName("should use the clinic's province and sex when Preferences was saved without a choice")
+        void shouldUseTheClinicDefaults_whenTheSavedPreferenceIsBlank(String saved) throws Exception {
+            UserProperty blank = new UserProperty();
+            blank.setValue(saved);
+            when(mockUserPropertyDAO.getProp(anyString(), eq(UserProperty.HC_TYPE))).thenReturn(blank);
+            when(mockUserPropertyDAO.getProp(anyString(), eq(UserProperty.DEFAULT_SEX))).thenReturn(blank);
+            CarlosProperties props = CarlosProperties.getInstance();
+            String clinicSex = props.getProperty("defaultsex");
+            try {
+                props.setProperty("defaultsex", "F");
+
+                executeAction(action);
+
+                // billregion=ON is set in carlos.properties and hctype is not
+                assertThat(mockRequest.getAttribute("HCType")).isEqualTo("ON");
+                assertThat(mockRequest.getAttribute("defaultProvince")).isEqualTo("ON");
+                assertThat(mockRequest.getAttribute("defaultSex")).isEqualTo("F");
+            } finally {
+                if (clinicSex != null) {
+                    props.setProperty("defaultsex", clinicSex);
+                } else {
+                    props.remove("defaultsex");
+                }
+            }
+        }
+
+        @Test
+        @DisplayName("should use the sex chosen in Preferences before the clinic's")
+        void shouldUseTheChosenSex_whenThePreferenceIsSet() throws Exception {
+            UserProperty chosen = new UserProperty();
+            chosen.setValue("M");
+            when(mockUserPropertyDAO.getProp(anyString(), eq(UserProperty.DEFAULT_SEX))).thenReturn(chosen);
+
+            executeAction(action);
+
+            assertThat(mockRequest.getAttribute("defaultSex")).isEqualTo("M");
         }
 
         @Test
