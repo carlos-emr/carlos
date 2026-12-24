@@ -60,7 +60,7 @@ public class HrmBlockLoader implements ChartSpaceBlockLoader {
         this(securityInfoManager, new HrmReads() {
             @Override
             public List<? extends Map<String, ?>> reports(LoggedInInfo info, String demographicNo) {
-                return HRMUtil.listHRMDocuments(info, "report_date", false, demographicNo, true);
+                return HRMUtil.listHRMDocumentsWithUnreadable(info, "report_date", false, demographicNo);
             }
 
             @Override

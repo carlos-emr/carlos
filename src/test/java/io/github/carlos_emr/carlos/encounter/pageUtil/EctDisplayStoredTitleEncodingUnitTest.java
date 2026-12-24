@@ -240,7 +240,7 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
         var reports = new ArrayList<HashMap<String, ? extends Object>>();
         reports.add(report);
         try (var hrm = mockStatic(HRMUtil.class)) {
-            hrm.when(() -> HRMUtil.listHRMDocuments(user, "report_date", false, "101", true)).thenReturn(reports);
+            hrm.when(() -> HRMUtil.listHRMDocumentsWithUnreadable(user, "report_date", false, "101")).thenReturn(reports);
             var action = spy(new EctDisplayHRM2Action());
             doReturn("Hospital Reports").when(action).getText(anyString());
             var panel = new NavBarDisplayDAO();

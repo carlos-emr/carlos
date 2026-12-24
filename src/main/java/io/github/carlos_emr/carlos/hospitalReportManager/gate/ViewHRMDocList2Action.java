@@ -78,6 +78,7 @@ public final class ViewHRMDocList2Action extends ActionSupport {
         List<HrmDocumentListRow> rows = new ArrayList<>();
         java.util.Map<String, io.github.carlos_emr.carlos.integration.hrm.service.HrmENotificationClassifier.HrmENotificationMetadata> eNotifications =
                 new java.util.HashMap<>();
+        java.util.Set<String> unreadableIds = new java.util.HashSet<>();
         if (!safeDemographicNo.isEmpty()) {
             ArrayList<HashMap<String, ? extends Object>> rawDocs = loadDocumentsSafely(
                     loggedInInfo, orderBy, orderAsc, safeDemographicNo);
@@ -89,6 +90,9 @@ public final class ViewHRMDocList2Action extends ActionSupport {
                 String reportType = str(doc.get("report_type"));
                 String description = str(doc.get("description"));
                 String classSubClass = str(doc.get("class_subclass"));
+                if (Boolean.TRUE.equals(doc.get("unreadable"))) {
+                    unreadableIds.add(docId);
+                }
                 rows.add(new HrmDocumentListRow(
                         docId,
                         reportType,
@@ -111,6 +115,7 @@ public final class ViewHRMDocList2Action extends ActionSupport {
         request.setAttribute(VIEW_MODEL_ATTR,
                 new HrmDocumentListViewModel(safeDemographicNo, orderBy, orderAsc, rows));
         request.setAttribute("hrmENotificationsById", eNotifications);
+        request.setAttribute("hrmUnreadableIds", unreadableIds);
         return SUCCESS;
     }
 
@@ -118,7 +123,7 @@ public final class ViewHRMDocList2Action extends ActionSupport {
             LoggedInInfo loggedInInfo, String orderBy, boolean orderAsc, String demographicNo) {
         try {
             ArrayList<HashMap<String, ? extends Object>> docs =
-                    HRMUtil.listHRMDocuments(loggedInInfo, orderBy, orderAsc, demographicNo, true);
+                    HRMUtil.listHRMDocumentsWithUnreadable(loggedInInfo, orderBy, orderAsc, demographicNo);
             return docs == null ? new ArrayList<>() : docs;
         } catch (IllegalStateException unregisteredTestBean) {
             // Pure gate unit tests only register SecurityInfoManager; return empty list cleanly.

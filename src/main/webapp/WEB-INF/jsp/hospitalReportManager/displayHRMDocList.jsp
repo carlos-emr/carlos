@@ -94,6 +94,9 @@
                         <a href="${carlos:forHtmlAttribute(reportUrl)}"
                            onclick="return openHrmReportWindow('${carlos:forJavaScriptAttribute(reportUrl)}');">
                             ${carlos:forHtml(doc.reportType)}
+                            <c:if test="${requestScope.hrmUnreadableIds.contains(doc.id)}">
+                                <span class="badge text-bg-warning ms-1"><fmt:message key="hrm.unreadable"/></span>
+                            </c:if>
                         </a>
                         <c:set var="eNotif" value="${requestScope.hrmENotificationsById[doc.id]}"/>
                         <c:if test="${not empty eNotif && eNotif.eNotification()}">

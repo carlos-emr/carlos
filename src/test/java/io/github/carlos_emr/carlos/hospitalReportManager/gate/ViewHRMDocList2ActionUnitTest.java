@@ -125,11 +125,15 @@ class ViewHRMDocList2ActionUnitTest extends CarlosUnitTestBase {
         doc.put("duplicateLabIds", "71,72");
         java.util.ArrayList<java.util.HashMap<String, ? extends Object>> docs = new java.util.ArrayList<>();
         docs.add(doc);
+        java.util.HashMap<String, Object> unreadable = new java.util.HashMap<>();
+        unreadable.put("id", 78);
+        unreadable.put("unreadable", true);
+        docs.add(unreadable);
 
         try (MockedStatic<io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil> hrmUtilMock =
                      mockStatic(io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil.class)) {
-            hrmUtilMock.when(() -> io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil.listHRMDocuments(
-                    user, "time_received", true, Integer.toString(PATIENT), true)).thenReturn(docs);
+            hrmUtilMock.when(() -> io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil.listHRMDocumentsWithUnreadable(
+                    user, "time_received", true, Integer.toString(PATIENT))).thenReturn(docs);
 
             assertThat(new ViewHRMDocList2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
         }
@@ -139,7 +143,8 @@ class ViewHRMDocList2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(vm).isNotNull();
         assertThat(vm.orderBy()).isEqualTo("time_received");
         assertThat(vm.orderAsc()).isTrue();
-        assertThat(vm.documents()).hasSize(1);
+        assertThat(vm.documents()).hasSize(2);
+        assertThat(request.getAttribute("hrmUnreadableIds")).isEqualTo(java.util.Set.of("78"));
         assertThat(vm.documents().get(0).id()).isEqualTo("77");
         assertThat(vm.documents().get(0).description()).isEqualTo("FAKE Chest X-Ray");
         assertThat(vm.documents().get(0).duplicateLabIds()).isEqualTo("71,72");

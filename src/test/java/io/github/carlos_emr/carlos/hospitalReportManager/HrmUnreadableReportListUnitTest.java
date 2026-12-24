@@ -1,0 +1,212 @@
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
+package io.github.carlos_emr.carlos.hospitalReportManager;
+
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMCategoryDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
+import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
+import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
+import io.github.carlos_emr.carlos.lab.ca.on.HRMResultsData;
+import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.GregorianCalendar;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.MockedStatic;
+import org.mockito.Mockito;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+/** A hospital report whose file is damaged or gone stays visible in the lists, with what the database knows of it. */
+@Tag("unit")
+@Tag("hrm")
+@DisplayName("HRM reports that cannot be read")
+class HrmUnreadableReportListUnitTest {
+
+    private static final int PATIENT = 4242;
+
+    @TempDir
+    Path documentDir;
+
+    private final SecurityInfoManager security = mock(SecurityInfoManager.class);
+    private final HRMDocumentToDemographicDao patients = mock(HRMDocumentToDemographicDao.class);
+    private final HRMDocumentToProviderDao providers = mock(HRMDocumentToProviderDao.class);
+    private final HRMDocumentDao documents = mock(HRMDocumentDao.class);
+    private final DemographicManager demographics = mock(DemographicManager.class);
+    private final LoggedInInfo user = mock(LoggedInInfo.class);
+    private final List<HRMDocumentToDemographic> patientLinks = new ArrayList<>();
+    private final List<HRMDocumentToProvider> inbox = new ArrayList<>();
+    private MockedStatic<SpringUtils> beans;
+    private MockedStatic<CarlosProperties> properties;
+
+    @BeforeEach
+    void setUp() {
+        CarlosProperties configured = mock(CarlosProperties.class);
+        when(configured.getProperty("DOCUMENT_DIR")).thenReturn(documentDir.toString());
+        when(configured.isOntarioBillingRegion()).thenReturn(true);
+        properties = Mockito.mockStatic(CarlosProperties.class);
+        properties.when(CarlosProperties::getInstance).thenReturn(configured);
+        beans = Mockito.mockStatic(SpringUtils.class);
+        beans.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
+        beans.when(() -> SpringUtils.getBean(HRMDocumentToDemographicDao.class)).thenReturn(patients);
+        beans.when(() -> SpringUtils.getBean(HRMDocumentToProviderDao.class)).thenReturn(providers);
+        beans.when(() -> SpringUtils.getBean(HRMDocumentDao.class)).thenReturn(documents);
+        beans.when(() -> SpringUtils.getBean(HRMCategoryDao.class)).thenReturn(mock(HRMCategoryDao.class));
+        beans.when(() -> SpringUtils.getBean(DemographicManager.class)).thenReturn(demographics);
+        when(user.getLocale()).thenReturn(Locale.ENGLISH);
+        when(security.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
+        when(security.hasPrivilegeReadOnly(any(), any(), any(), any())).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(user, PATIENT)).thenReturn(true);
+        when(patients.findByDemographicNo(String.valueOf(PATIENT))).thenReturn(patientLinks);
+        when(providers.findForInbox(any(), any(), any(), any(), any(), any(), any(), anyBoolean(), any(), any(), any()))
+                .thenReturn(inbox);
+    }
+
+    @AfterEach
+    void tearDown() {
+        beans.close();
+        properties.close();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldListReportAsUnreadable_forChart(boolean fileExists) throws Exception {
+        report(11, "FAKE discharge", PATIENT, fileExists);
+
+        try (LogCapture log = LogCapture.forLogger(HRMUtil.class)) {
+            List<HashMap<String, ? extends Object>> rows =
+                    HRMUtil.listHRMDocumentsWithUnreadable(user, "report_date", false, String.valueOf(PATIENT));
+
+            assertThat(rows).hasSize(1);
+            Map<String, ? extends Object> row = rows.get(0);
+            assertThat(row.get("id")).isEqualTo(11);
+            assertThat(row.get("unreadable")).isEqualTo(true);
+            assertThat(row.get("name")).isEqualTo("(Could not be read) FAKE discharge");
+            assertThat(row.get("report_type")).isEqualTo("Medical Records Report");
+            assertThat(row.get("report_date")).isEqualTo("2026-03-01 00:00:00");
+            assertThat(log.messages()).singleElement().asString().contains("11").doesNotContain("FAKE");
+        }
+    }
+
+    @Test
+    void shouldKeepUnreadableReportsApart_whenListingVersions() throws Exception {
+        report(11, null, PATIENT, true);
+        report(12, null, PATIENT, true);
+
+        assertThat(HRMUtil.listHRMDocumentsWithUnreadable(user, "report_date", false, String.valueOf(PATIENT)))
+                .extracting(row -> row.get("id"), row -> row.get("name"), row -> row.get("duplicateLabIds"))
+                .containsExactlyInAnyOrder(
+                        org.assertj.core.groups.Tuple.tuple(11, "(Could not be read) Medical Records Report", ""),
+                        org.assertj.core.groups.Tuple.tuple(12, "(Could not be read) Medical Records Report", ""));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldLeaveOutUnreadableReport_forAttachments(boolean newestVersionsOnly) throws Exception {
+        report(11, "FAKE discharge", PATIENT, true);
+
+        // Packets print every listed report, and one that cannot be printed would stop the whole packet.
+        assertThat(HRMUtil.listHRMDocuments(user, "report_date", false, String.valueOf(PATIENT), newestVersionsOnly))
+                .isEmpty();
+    }
+
+    @Test
+    void shouldLeaveOutReport_whenPatientIsLocked() throws Exception {
+        report(11, "FAKE discharge", PATIENT, true);
+        report(12, "FAKE other", 4343, true);
+        when(security.isAllowedAccessToPatientRecord(user, PATIENT)).thenReturn(false);
+
+        assertThat(HRMUtil.listHRMDocumentsWithUnreadable(user, "report_date", false, String.valueOf(PATIENT)))
+                .isEmpty();
+        assertThat(inboxRows()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldListReportAsUnreadable_forInbox(boolean fileExists) throws Exception {
+        report(11, "FAKE discharge", PATIENT, fileExists);
+        report(12, null, null, fileExists);
+        Demographic patient = new Demographic();
+        patient.setDemographicNo(PATIENT);
+        patient.setLastName("FAKE-Patient");
+        patient.setFirstName("FAKE-Alice");
+        when(demographics.getDemographic(user, PATIENT)).thenReturn(patient);
+
+        try (LogCapture log = LogCapture.forLogger(HRMResultsData.class)) {
+            List<LabResultData> rows = new ArrayList<>(inboxRows());
+
+            assertThat(rows).hasSize(2);
+            LabResultData filed = rows.get(0);
+            assertThat(filed.segmentID).isEqualTo("11");
+            assertThat(filed.getLabel()).isEqualTo("(Could not be read) FAKE discharge");
+            assertThat(filed.patientName).isEqualTo("FAKE-Patient, FAKE-Alice");
+            assertThat(filed.reportStatus).isEqualTo("S");
+            assertThat(filed.acknowledgedStatus).isEqualTo("N");
+            assertThat(filed.getDateTime()).isEqualTo("2026-03-02 00:00:00");
+            LabResultData unfiled = rows.get(1);
+            assertThat(unfiled.segmentID).isEqualTo("12");
+            assertThat(unfiled.getLabel()).isEqualTo("(Could not be read) Medical Records Report");
+            // The patient name is the link that opens the row.
+            assertThat(unfiled.patientName).isEqualTo("Not, Assigned");
+            assertThat(unfiled.isMatchedToPatient()).isFalse();
+            assertThat(log.messages()).hasSize(2).noneMatch(message -> message.contains("FAKE"));
+        }
+    }
+
+    private Collection<LabResultData> inboxRows() {
+        return new HRMResultsData().populateHRMdocumentsResultsData(user, "999998", "N", null, null, false, 0, 20);
+    }
+
+    private void report(int id, String description, Integer patient, boolean fileExists) throws Exception {
+        HRMDocument document = new HRMDocument();
+        document.setId(id);
+        document.setReportFile("report-" + id + ".xml");
+        document.setReportType("Medical Records Report");
+        document.setReportStatus("S");
+        document.setDescription(description);
+        document.setReportDate(new GregorianCalendar(2026, 2, 1).getTime());
+        document.setTimeReceived(new GregorianCalendar(2026, 2, 2).getTime());
+        when(documents.find(id)).thenReturn(document);
+        if (fileExists) {
+            Files.writeString(documentDir.resolve(document.getReportFile()), "<OmdCds xmlns=\"cds\"><Patient");
+        }
+        HRMDocumentToDemographic link = new HRMDocumentToDemographic();
+        link.setHrmDocumentId(id);
+        link.setDemographicNo(patient);
+        if (patient != null) {
+            patientLinks.add(link);
+        }
+        when(patients.findByHrmDocumentId(id)).thenReturn(patient == null ? List.of() : List.of(link));
+        HRMDocumentToProvider route = new HRMDocumentToProvider();
+        route.setHrmDocumentId(id);
+        route.setProviderNo("999998");
+        route.setSignedOff(0);
+        inbox.add(route);
+    }
+}

@@ -23,11 +23,9 @@
 package io.github.carlos_emr.carlos.integration.hrm.crypto;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.hospitalReportManager.HrmReportEncoding;
 import io.github.carlos_emr.carlos.integration.hrm.crypto.HrmDecryptionException.FailureReason;
-import java.nio.ByteBuffer;
-import java.nio.charset.CharacterCodingException;
-import java.nio.charset.CharsetDecoder;
-import java.nio.charset.CodingErrorAction;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.util.Arrays;
@@ -175,31 +173,25 @@ public class HrmPayloadDecryptor {
     }
 
     /**
-     * Accepts strict UTF-8 payloads directly, and falls back to ISO-8859-1 transcoding ONLY when
+     * Accepts strict UTF-8 payloads directly, and transcodes windows-1252 or ISO-8859-1 ONLY when
      * the bytes form a valid XML document (starts with {@code <?xml} or {@code <} after optional
      * whitespace and contains no illegal XML 1.0 C0 control characters), so Ontario hospitals that
      * emit accented French/Latin-1 reports succeed while wrong-key garbage fails closed.
      */
     private static byte[] normalizeUtf8OrIsoLatinXml(byte[] bytes) throws HrmDecryptionException {
-        CharsetDecoder decoder = StandardCharsets.UTF_8.newDecoder()
-                .onMalformedInput(CodingErrorAction.REPORT)
-                .onUnmappableCharacter(CodingErrorAction.REPORT);
-        try {
-            decoder.decode(ByteBuffer.wrap(bytes));
+        Charset encoding = HrmReportEncoding.of(bytes);
+        if (StandardCharsets.UTF_8.equals(encoding)) {
             return bytes;
-        } catch (CharacterCodingException utf8Error) {
-            if (!isValidIsoLatinXmlCandidate(bytes)) {
-                throw new HrmDecryptionException(
-                        FailureReason.INVALID_UTF8,
-                        "HRM decrypted payload is not valid UTF-8 or ISO-8859-1 XML",
-                        utf8Error);
-            }
-            String decoded = new String(bytes, StandardCharsets.ISO_8859_1);
-            String rewritten = decoded.replaceFirst(
-                    "(?i)(<\\?xml[^>]*encoding\\s*=\\s*[\"'])(?:ISO-8859-1|LATIN1|WINDOWS-1252)([\"'])",
-                    "$1UTF-8$2");
-            return rewritten.getBytes(StandardCharsets.UTF_8);
         }
+        if (encoding == null || !isValidIsoLatinXmlCandidate(bytes)) {
+            throw new HrmDecryptionException(
+                    FailureReason.INVALID_UTF8,
+                    "HRM decrypted payload is not valid UTF-8, windows-1252 or ISO-8859-1 XML");
+        }
+        String rewritten = new String(bytes, encoding).replaceFirst(
+                "(?i)(<\\?xml[^>]*encoding\\s*=\\s*[\"'])(?:ISO-8859-1|LATIN1|WINDOWS-1252)([\"'])",
+                "$1UTF-8$2");
+        return rewritten.getBytes(StandardCharsets.UTF_8);
     }
 
     private static boolean isValidIsoLatinXmlCandidate(byte[] bytes) {

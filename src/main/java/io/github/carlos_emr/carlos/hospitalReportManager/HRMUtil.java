@@ -34,7 +34,9 @@ import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.NioFileManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PDFGenerationException;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.io.ByteArrayOutputStream;
@@ -51,9 +53,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.ResourceBundle;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import org.apache.logging.log4j.Logger;
 
 /**
  * Static facade for authorized Hospital Report Manager (HRM) chart listing, document
@@ -68,6 +72,7 @@ public final class HRMUtil {
 
     private static final String MISSING_HRM_PRIVILEGE = "missing required sec object (_hrm)";
     private static final String DATE_TIME_PATTERN = "yyyy-MM-dd HH:mm:ss";
+    private static final Logger logger = MiscUtils.getLogger();
 
     private HRMUtil() {
     }
@@ -111,6 +116,10 @@ public final class HRMUtil {
      * {@code _hrm} READ privilege, and {@link HRMReportAccess} patient-lockout controls prior
      * to parsing XML files.
      *
+     * <p>A report whose file cannot be read is left out: attachment pickers and packets print every
+     * report listed here, and one that cannot be printed stops the whole packet. A page that shows
+     * the reader what the chart holds uses {@link #listHRMDocumentsWithUnreadable}.</p>
+     *
      * @param loggedInInfo     LoggedInInfo authenticated session context
      * @param sortBy           String sort column ({@code "report_date"}, {@code "time_received"},
      *                         {@code "report_type"}, or {@code "category"})
@@ -126,6 +135,45 @@ public final class HRMUtil {
             boolean sortAsc,
             String demographicNo,
             boolean filterDuplicates) {
+        return listHRMDocuments(loggedInInfo, sortBy, sortAsc, demographicNo, filterDuplicates, false);
+    }
+
+    /**
+     * As {@link #listHRMDocuments} with the newest version of each report, and also every report whose file
+     * is missing or damaged, so that the reader learns of it. Such a row carries {@code "unreadable"}
+     * {@code true}, a {@code "name"} that says so, and otherwise what the database holds.
+     *
+     * @param loggedInInfo  LoggedInInfo authenticated session context
+     * @param sortBy        String sort column, as in {@link #listHRMDocuments}
+     * @param sortAsc       boolean {@code true} for ascending order, {@code false} for descending
+     * @param demographicNo String patient demographic ID
+     * @return ArrayList of metadata maps
+     */
+    public static ArrayList<HashMap<String, ? extends Object>> listHRMDocumentsWithUnreadable(
+            LoggedInInfo loggedInInfo, String sortBy, boolean sortAsc, String demographicNo) {
+        return listHRMDocuments(loggedInInfo, sortBy, sortAsc, demographicNo, true, true);
+    }
+
+    /**
+     * Marks a report's name for a list when its file cannot be read.
+     *
+     * @param name   String the report's name as the database holds it, may be blank
+     * @param locale Locale of the reader, {@code null} for English
+     * @return String the name after a short notice in the reader's language
+     */
+    public static String unreadableName(String name, Locale locale) {
+        String notice = ResourceBundle.getBundle("oscarResources", locale == null ? Locale.ENGLISH : locale)
+                .getString("hrm.unreadable");
+        return ("(" + notice + ") " + nonNull(name, "")).trim();
+    }
+
+    private static ArrayList<HashMap<String, ? extends Object>> listHRMDocuments(
+            LoggedInInfo loggedInInfo,
+            String sortBy,
+            boolean sortAsc,
+            String demographicNo,
+            boolean filterDuplicates,
+            boolean withUnreadable) {
         ArrayList<HashMap<String, ? extends Object>> results = new ArrayList<>();
         if (!CarlosProperties.getInstance().isOntarioBillingRegion()) {
             return results;
@@ -184,7 +232,10 @@ public final class HRMUtil {
             }
             HRMReport report = HRMReportParser.parseReport(loggedInInfo, doc.getReportFile());
             if (report == null) {
-                continue;
+                logger.warn("HRM report {} is on file but could not be read", LogSafe.sanitize(String.valueOf(docId)));
+                if (!withUnreadable) {
+                    continue;
+                }
             }
 
             HrmVersionService.ReportGroup group = HrmVersionService.ReportGroup.forLinks(report, docLinks, docId);
@@ -224,14 +275,14 @@ public final class HRMUtil {
                         .map(String::valueOf)
                         .collect(Collectors.joining(","));
 
-                HashMap<String, Object> row = buildDocumentRow(winner.document(), winner.report(), categoryDao);
+                HashMap<String, Object> row = buildDocumentRow(winner.document(), winner.report(), categoryDao, locale);
                 row.put("versions", versions);
                 row.put("duplicateLabIds", earlierVersionIds);
                 results.add(row);
             }
         } else {
             for (LoadedEntry entry : loadedByDocId.values()) {
-                results.add(buildDocumentRow(entry.document(), entry.report(), categoryDao));
+                results.add(buildDocumentRow(entry.document(), entry.report(), categoryDao, locale));
             }
         }
 
@@ -286,20 +337,21 @@ public final class HRMUtil {
     }
 
     private static HashMap<String, Object> buildDocumentRow(
-            HRMDocument doc, HRMReport report, HRMCategoryDao categoryDao) {
+            HRMDocument doc, HRMReport report, HRMCategoryDao categoryDao, Locale locale) {
         HrmDisplayNameResolver.ResolvedLabels labels = HrmDisplayNameResolver.resolve(doc, report);
         String categoryName = resolveCategoryName(doc, categoryDao);
 
         HashMap<String, Object> row = new HashMap<>();
         row.put("id", doc.getId());
         row.put("time_received", formatTimestamp(doc.getTimeReceived()));
-        row.put("report_type", nonNull(report.getFirstReportClass(), doc.getReportType()));
-        row.put("report_status", nonNull(report.getResultStatus(), doc.getReportStatus()));
+        row.put("unreadable", report == null);
+        row.put("report_type", nonNull(report == null ? null : report.getFirstReportClass(), doc.getReportType()));
+        row.put("report_status", nonNull(report == null ? null : report.getResultStatus(), doc.getReportStatus()));
         row.put("report_date", resolveFormattedReportDate(doc, report));
         row.put("category", categoryName);
         row.put("description", doc.getDescription() == null ? "" : doc.getDescription());
         row.put("class_subclass", labels.displaySubClass());
-        row.put("name", labels.displayName());
+        row.put("name", report == null ? unreadableName(labels.displayName(), locale) : labels.displayName());
         return row;
     }
 

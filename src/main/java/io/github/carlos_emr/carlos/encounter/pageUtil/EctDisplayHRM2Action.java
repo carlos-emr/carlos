@@ -114,7 +114,7 @@ public class EctDisplayHRM2Action extends EctDisplayAction {
         dao.setRightHeadingID(CMD_HRM);
 
         ArrayList<HashMap<String, ? extends Object>> documents =
-                HRMUtil.listHRMDocuments(loggedInInfo, "report_date", false, demographicNo, true);
+                HRMUtil.listHRMDocumentsWithUnreadable(loggedInInfo, "report_date", false, demographicNo);
         if (documents == null || documents.isEmpty()) {
             return true;
         }

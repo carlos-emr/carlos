@@ -97,7 +97,7 @@ class EctDisplayHRM2ActionUnitTest {
                     .thenReturn(security);
             springUtils.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(OscarLogDao.class))
                     .thenReturn(readLog);
-            hrm.when(() -> HRMUtil.listHRMDocuments(loggedInInfo, "report_date", false, "1", true)).thenReturn(reports);
+            hrm.when(() -> HRMUtil.listHRMDocumentsWithUnreadable(loggedInInfo, "report_date", false, "1")).thenReturn(reports);
             EctDisplayHRM2Action action = spy(new EctDisplayHRM2Action());
             doReturn("Hospital Reports").when(action).getText(anyString());
             NavBarDisplayDAO section = new NavBarDisplayDAO();

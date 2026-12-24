@@ -32,17 +32,13 @@ import io.github.carlos_emr.carlos.utility.XmlUtils;
 import jakarta.xml.bind.JAXBContext;
 import jakarta.xml.bind.JAXBException;
 import jakarta.xml.bind.Unmarshaller;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.StringReader;
-import java.nio.ByteBuffer;
-import java.nio.charset.CharacterCodingException;
-import java.nio.charset.CharsetDecoder;
-import java.nio.charset.CodingErrorAction;
-import java.nio.charset.StandardCharsets;
+import java.nio.charset.Charset;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Set;
@@ -63,7 +59,8 @@ import org.xml.sax.XMLReader;
 /**
  * Schema-validated, XXE-hardened OntarioMD HRM 1.1.2 XML reader with JDK 25 processing
  * limits (#6494), bounded file reading, {@code DOCUMENT_DIR} containment (including
- * relocated-storage basename recovery), and strict UTF-8 to {@code ISO-8859-1} fallback.
+ * relocated-storage basename recovery), and decoding by the bytes of the file
+ * ({@link HrmReportEncoding}).
  *
  * @since 2026-12-19
  */
@@ -121,10 +118,15 @@ final class HrmXmlReader {
         if (input == null) {
             throw new IOException("HRM XML input stream must not be null");
         }
+        return unmarshal(new InputSource(new NonClosingInputStream(input)));
+    }
+
+    private static OmdCds unmarshal(InputSource input)
+            throws IOException, SAXException, ParserConfigurationException, JAXBException {
         JAXBContext context = getOrInitContext();
         Schema schema = getOrInitSchema();
 
-        SAXSource source = createHardenedSaxSource(new NonClosingInputStream(input));
+        SAXSource source = createHardenedSaxSource(input);
         Unmarshaller unmarshaller = context.createUnmarshaller();
         unmarshaller.setSchema(schema);
         Object result = unmarshaller.unmarshal(source);
@@ -136,9 +138,9 @@ final class HrmXmlReader {
 
     /**
      * Resolves {@code hrmReportFileLocation} safely within {@code DOCUMENT_DIR}, reads up
-     * to {@value #MAX_REPORT_XML_BYTES} bytes, applies strict UTF-8 to {@code ISO-8859-1}
-     * fallback when necessary, and returns a parsed {@link HRMReport} (or {@code null} on
-     * any containment, I/O, or XML failure).
+     * to {@value #MAX_REPORT_XML_BYTES} bytes, decodes them as {@link HrmReportEncoding}
+     * tells, and returns a parsed {@link HRMReport} (or {@code null} on any containment, I/O,
+     * or XML failure).
      *
      * @param hrmReportFileLocation String stored report filename or relocated path
      * @return HRMReport parsed report, or {@code null} when missing, rejected, or invalid
@@ -156,9 +158,11 @@ final class HrmXmlReader {
             if (rawBytes == null || rawBytes.length == 0) {
                 return null;
             }
-            String xmlText = decodeToXmlString(rawBytes);
-            OmdCds root = unmarshalXmlString(xmlText);
-            return new HRMReport(root, validatedFile.getAbsolutePath());
+            // The parser reads the bytes itself, so it can take a leading byte order mark for what it is.
+            InputSource input = new InputSource(new ByteArrayInputStream(rawBytes));
+            Charset encoding = HrmReportEncoding.of(rawBytes);
+            input.setEncoding(encoding == null ? null : encoding.name());
+            return new HRMReport(unmarshal(input), validatedFile.getAbsolutePath());
         } catch (IOException | SAXException | ParserConfigurationException | JAXBException | SecurityException e) {
             logger.warn("Unable to read or parse HRM report file: {}", LogSafe.exceptionTrace(e));
             return null;
@@ -233,35 +237,6 @@ final class HrmXmlReader {
         }
     }
 
-    static String decodeToXmlString(byte[] rawBytes) {
-        CharsetDecoder utf8Decoder = StandardCharsets.UTF_8.newDecoder()
-                .onMalformedInput(CodingErrorAction.REPORT)
-                .onUnmappableCharacter(CodingErrorAction.REPORT);
-        try {
-            return utf8Decoder.decode(ByteBuffer.wrap(rawBytes)).toString();
-        } catch (CharacterCodingException notUtf8) {
-            return StandardCharsets.ISO_8859_1.decode(ByteBuffer.wrap(rawBytes)).toString();
-        }
-    }
-
-    static byte[] normalizeToUtf8(byte[] rawBytes) {
-        return decodeToXmlString(rawBytes).getBytes(StandardCharsets.UTF_8);
-    }
-
-    private static OmdCds unmarshalXmlString(String xmlText)
-            throws IOException, SAXException, ParserConfigurationException, JAXBException {
-        JAXBContext context = getOrInitContext();
-        Schema schema = getOrInitSchema();
-        SAXSource source = createHardenedSaxSource(new InputSource(new StringReader(xmlText)));
-        Unmarshaller unmarshaller = context.createUnmarshaller();
-        unmarshaller.setSchema(schema);
-        Object result = unmarshaller.unmarshal(source);
-        if (!(result instanceof OmdCds omdCds)) {
-            throw new JAXBException("Unexpected HRM root element type");
-        }
-        return omdCds;
-    }
-
     private static JAXBContext getOrInitContext() throws JAXBException {
         JAXBContext current = cachedContext;
         if (current != null) {
@@ -295,11 +270,6 @@ final class HrmXmlReader {
             }
             return cachedSchema;
         }
-    }
-
-    private static SAXSource createHardenedSaxSource(InputStream stream)
-            throws ParserConfigurationException, SAXException {
-        return createHardenedSaxSource(new InputSource(stream));
     }
 
     private static SAXSource createHardenedSaxSource(InputSource inputSource)

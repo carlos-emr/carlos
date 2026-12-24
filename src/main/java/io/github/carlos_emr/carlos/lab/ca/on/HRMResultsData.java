@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReport;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportParser;
+import io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil;
 import io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionOrdering;
 import io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
@@ -38,7 +39,9 @@ import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemo
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -49,6 +52,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
+import org.apache.logging.log4j.Logger;
 
 /**
  * Assembles Hospital Report Manager (HRM) {@link LabResultData} inbox rows with
@@ -59,6 +63,8 @@ import java.util.function.Predicate;
  * @since 2026-12-19
  */
 public class HRMResultsData {
+
+    private static final Logger logger = MiscUtils.getLogger();
 
     private static final String DATE_TIME_PATTERN = "yyyy-MM-dd HH:mm:ss";
     private static final String ANY_PROVIDER = "%";
@@ -230,11 +236,15 @@ public class HRMResultsData {
             }
             HRMReport report = HRMReportParser.parseReport(loggedInInfo, doc.getReportFile());
             if (report == null) {
-                continue;
+                logger.warn("HRM report {} is on file but could not be read", LogSafe.sanitize(String.valueOf(docId)));
             }
 
             Demographic linkedPatient = loadFirstLinkedPatient(loggedInInfo, demographicManager, links);
             LabResultData mappedRow = mapToLabResultData(doc, route, report, linkedPatient);
+            if (report == null) {
+                // The row stays, or nobody would learn that a report is waiting.
+                mappedRow.label = HRMUtil.unreadableName(mappedRow.label, loggedInInfo.getLocale());
+            }
             HrmVersionService.ReportGroup group =
                     HrmVersionService.ReportGroup.forLinks(report, links, docId.intValue());
 
@@ -313,7 +323,8 @@ public class HRMResultsData {
         row.setDateObj(received);
         row.dateTime = received == null ? "" : new SimpleDateFormat(DATE_TIME_PATTERN).format(received);
 
-        String normalizedStatus = normalizeStatus(report.getResultStatus(), doc.getReportStatus());
+        String normalizedStatus = normalizeStatus(
+                report == null ? null : report.getResultStatus(), doc.getReportStatus());
         row.reportStatus = normalizedStatus;
         row.resultStatus = normalizedStatus;
         row.finalRes = "S".equalsIgnoreCase(normalizedStatus);
@@ -331,6 +342,12 @@ public class HRMResultsData {
             row.sex = patient.getSex();
             // Null-safe: preserves null when the linked patient has no HIN.
             row.healthNumber = patient.getHin();
+        } else if (report == null) {
+            row.isMatchedToPatient = Boolean.FALSE;
+            row.setLabPatientId("-1");
+            // The inbox's own placeholder; without a name the row would have no link to open.
+            row.patientName = "Not, Assigned";
+            row.sex = "";
         } else {
             row.isMatchedToPatient = Boolean.FALSE;
             row.setLabPatientId("-1");
@@ -340,7 +357,7 @@ public class HRMResultsData {
             row.healthNumber = (reportHcn == null || reportHcn.isBlank()) ? null : reportHcn;
         }
 
-        row.requestingClient = report.getSendingAuthor();
+        row.requestingClient = report == null ? "" : report.getSendingAuthor();
         row.priority = "";
         row.description = doc.getDescription() == null ? "" : doc.getDescription();
         row.label = resolveInboxLabel(doc, report);
@@ -350,6 +367,9 @@ public class HRMResultsData {
     private static String resolveInboxLabel(HRMDocument doc, HRMReport report) {
         if (doc.getDescription() != null && !doc.getDescription().isBlank()) {
             return doc.getDescription().trim();
+        }
+        if (report == null) {
+            return doc.getReportType() == null ? "" : doc.getReportType().trim();
         }
         String subClass = report.getFirstReportSubClass();
         if (subClass != null && !subClass.isBlank()) {

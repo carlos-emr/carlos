@@ -26,6 +26,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.carlos_emr.carlos.integration.hrm.crypto.HrmDecryptionException.FailureReason;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.HexFormat;
 import javax.crypto.Cipher;
@@ -33,6 +34,8 @@ import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /**
  * Unit tests for {@link HrmPayloadDecryptor} verifying OntarioMD AES-128-ECB/PKCS5Padding
@@ -115,6 +118,17 @@ class HrmPayloadDecryptorUnitTest {
         assertThatThrownBy(() -> decryptor.decrypt(validCiphertext, FAKE_HEX_KEY, 16))
                 .isInstanceOf(HrmDecryptionException.class)
                 .extracting("reason").isEqualTo(FailureReason.PAYLOAD_TOO_LARGE);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"windows-1252, windows-1252", "ISO-8859-1, windows-1252", "ISO-8859-1, ISO-8859-1"})
+    void shouldKeepEveryCharacter_forSingleByteEncodings(String declared, String actual) throws Exception {
+        String text = "ISO-8859-1".equals(actual) ? "FAKE été" : "FAKE 5–10 mg, l’été, 100 €";
+        String xml = "<?xml version=\"1.0\" encoding=\"%s\"?><OmdCds>" + text + "</OmdCds>";
+        byte[] ciphertext = encryptAesEcb(xml.formatted(declared).getBytes(Charset.forName(actual)), FAKE_HEX_KEY);
+
+        assertThat(new String(decryptor.decrypt(ciphertext, FAKE_HEX_KEY), StandardCharsets.UTF_8))
+                .isEqualTo(xml.formatted("UTF-8"));
     }
 
     @Test

@@ -30,6 +30,7 @@ import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -41,6 +42,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.MockedStatic;
 
 /**
@@ -185,6 +188,69 @@ class HrmXmlReaderAndReportUnitTest {
             // Existing absolute path outside DOCUMENT_DIR must fail closed (null)
             assertThat(HRMReportParser.parseReport(info, secretOutside.toString())).isNull();
         }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(nullValues = "none", value = {
+            "UTF-8 with a byte order mark,             UTF-8,        true,  UTF-8",
+            "UTF-8 with a mark and no declaration,     none,         true,  UTF-8",
+            "UTF-8 with a mark and a wrong label,      utf-16,       true,  UTF-8",
+            "UTF-8 with a wrong label,                 ISO-8859-1,   false, UTF-8",
+            "windows-1252,                             windows-1252, false, windows-1252",
+            "windows-1252 without a declaration,       none,         false, windows-1252",
+            "windows-1252 labelled ISO-8859-1,         ISO-8859-1,   false, windows-1252",
+            "UTF-16 with a byte order mark,            UTF-16,       false, UTF-16"})
+    void shouldReadEveryCharacter_forStoredFileEncoding(
+            String file, String declared, boolean mark, String actual, @TempDir Path docDir) throws Exception {
+        String text = "Dose 5–10 mg, l’été, 100 €";
+        String xml = (mark ? "\uFEFF" : "")
+                + (declared == null ? "" : "<?xml version=\"1.0\" encoding=\"" + declared + "\"?>\n")
+                + textReport(text);
+        Files.write(docDir.resolve("report.xml"), xml.getBytes(Charset.forName(actual)));
+
+        CarlosProperties props = mockDocDir(docDir);
+        try (MockedStatic<CarlosProperties> propsMock = mockStatic(CarlosProperties.class)) {
+            propsMock.when(CarlosProperties::getInstance).thenReturn(props);
+
+            HRMReport report = HRMReportParser.parseReport(new LoggedInInfo(), "report.xml");
+
+            assertThat(report).as(file).isNotNull();
+            assertThat(report.getFirstReportTextContent()).isEqualTo(text);
+        }
+    }
+
+    @Test
+    void shouldRefuseDocumentType_whenStoredFileHasByteOrderMark(@TempDir Path docDir) throws Exception {
+        Files.writeString(docDir.resolve("report.xml"),
+                "\uFEFF<!DOCTYPE OmdCds [<!ENTITY fake \"FAKE\">]>" + textReport("&fake;"), StandardCharsets.UTF_8);
+
+        CarlosProperties props = mockDocDir(docDir);
+        try (MockedStatic<CarlosProperties> propsMock = mockStatic(CarlosProperties.class)) {
+            propsMock.when(CarlosProperties::getInstance).thenReturn(props);
+
+            assertThat(HRMReportParser.parseReport(new LoggedInInfo(), "report.xml")).isNull();
+        }
+    }
+
+    private static String textReport(String text) {
+        return "<OmdCds xmlns=\"cds\" xmlns:cdsd=\"cds_dt\"><PatientRecord><Demographics><Names>"
+                + "<cdsd:LegalName namePurpose=\"L\">"
+                + "<cdsd:FirstName><cdsd:Part>FAKE</cdsd:Part><cdsd:PartType>GIV</cdsd:PartType></cdsd:FirstName>"
+                + "<cdsd:LastName><cdsd:Part>FAKE-Patient</cdsd:Part><cdsd:PartType>FAMC</cdsd:PartType></cdsd:LastName>"
+                + "</cdsd:LegalName></Names>"
+                + "<DateOfBirth><cdsd:FullDate>1980-03-04</cdsd:FullDate></DateOfBirth><Gender>M</Gender>"
+                + "<UniqueVendorIdSequence>1</UniqueVendorIdSequence><PersonStatusCode>A</PersonStatusCode></Demographics>"
+                + "<ReportsReceived><Media>Download</Media><Format>Text</Format>"
+                + "<FileExtensionAndVersion>.txt</FileExtensionAndVersion>"
+                + "<Content><cdsd:TextContent>" + text + "</cdsd:TextContent></Content>"
+                + "<Class>Medical Records Report</Class>"
+                + "<EventDateTime><cdsd:DateTime>2026-03-01T12:00:00</cdsd:DateTime></EventDateTime>"
+                + "<SendingFacility>FAKE</SendingFacility>"
+                + "<SendingFacilityReportNumber>FAKE-RPT-1</SendingFacilityReportNumber><ResultStatus>S</ResultStatus>"
+                + "</ReportsReceived><TransactionInformation><MessageUniqueID>FAKE-uid-1</MessageUniqueID>"
+                + "<DeliverToUserID>D77123</DeliverToUserID>"
+                + "<Provider><cdsd:FirstName>FAKE</cdsd:FirstName><cdsd:LastName>FAKE-Doc</cdsd:LastName></Provider>"
+                + "</TransactionInformation></PatientRecord></OmdCds>";
     }
 
     @Test
