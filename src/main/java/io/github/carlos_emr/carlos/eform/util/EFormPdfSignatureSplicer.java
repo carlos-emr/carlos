@@ -138,9 +138,9 @@ final class EFormPdfSignatureSplicer {
                     + SafeEncode.forHtmlAttribute(canonicalUrl)
                     + "\" style=\"position:absolute;left:" + geometry.left()
                     + "px;top:" + geometry.top()
-                    + "px;width:" + geometry.width()
-                    + "px;height:" + geometry.height()
-                    + "px;\"/></div>";
+                    + "px;" + sizeDeclaration("width", geometry.width())
+                    + sizeDeclaration("height", geometry.height())
+                    + "\"/></div>";
 
             String spliced = replaceEmptySignatureDisplay(updated, replacement);
             if (spliced != null) {
@@ -150,6 +150,14 @@ final class EFormPdfSignatureSplicer {
             }
         }
         return updated;
+    }
+
+    /**
+     * The generator writes 0 for a signature box that was never drawn. The screen ignores that size and
+     * shows the signature at its own, so the PDF does too: an image of no size is on no page.
+     */
+    private static String sizeDeclaration(String property, int pixels) {
+        return pixels == 0 ? "" : property + ":" + pixels + "px;";
     }
 
     /**

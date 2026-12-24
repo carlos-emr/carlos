@@ -190,6 +190,15 @@ h.runCheck({name:'eform-page-exclusion',async run({cancellation}) {
     const padForm = (id) => `<body><div id="signatureDisplay"><img src="${SIGNATURE_URL}${id}"></div></body>`;
     checkSignature('pad signature that loads', (await run(padForm(7))).signatureBroken, false);
     checkSignature('pad signature that fails', (await run(padForm(6))).signatureBroken, true);
+    // A signature that loads into an area without height or width is on no page of the PDF.
+    const sizedPadForm = (style, area = '') => `<body><div id="signatureDisplay" style="${area}">`
+        + `<img src="${SIGNATURE_URL}7" style="${style}"></div></body>`;
+    checkSignature('pad signature with a size', (await run(sizedPadForm('width:210px;height:64px'))).signatureBroken, false);
+    checkSignature('pad signature without height', (await run(sizedPadForm('width:210px;height:0px'))).signatureBroken, true);
+    checkSignature('pad signature without width', (await run(sizedPadForm('width:0px;height:64px'))).signatureBroken, true);
+    checkSignature('pad signature in a hidden area', (await run(sizedPadForm('', 'display:none'))).signatureBroken, true);
+    checkSignature('hidden picture that is no signature', (await run('<body><div id="signatureDisplay">'
+        + '<img src="https://renderer.invalid/carlos/logo=7" style="display:none"></div></body>')).signatureBroken, false);
     checkSignature('letter signature that loads',
         (await run(letterWithImages(`${SIGNATURE_URL}7`))).signatureBroken, false);
     checkSignature('letter signature that fails',

@@ -955,7 +955,9 @@ and other liscences (MIT, LGPL etc) as indicated
                 textTop += "if (typeof jQuery != &quot;undefined&quot; &amp;&amp; typeof signatureControl != &quot;undefined&quot;) {";
                 textTop += "jQuery(document).ready(function() {";
                 var totalpx = SignatureHolderY + sigOffset;
-                textTop += "signatureControl.initialize({eform:true, height:" + SignatureHolderH + ", width:" + SignatureHolderW + ", top:" + totalpx + ", left:" + SignatureHolderX + "});";
+                // A box that was never drawn has no size: leave it out, so the signature keeps its own.
+                var boxSize = (SignatureHolderH > 0 ? ", height:" + SignatureHolderH : "") + (SignatureHolderW > 0 ? ", width:" + SignatureHolderW : "");
+                textTop += "signatureControl.initialize({eform:true" + boxSize + ", top:" + totalpx + ", left:" + SignatureHolderX + "});";
                 textTop += "});}\n";
                 textTop += "\t \n";
                 textTop += "&lt;/script&gt;\n\n";

@@ -35,8 +35,12 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
+import org.jsoup.Jsoup;
+import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -44,6 +48,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
@@ -161,6 +166,26 @@ class EFormRenderPdfHtmlPipelineUnitTest extends CarlosUnitTestBase {
         String missingGeometry = "<html><body><div id=\"signatureDisplay\"></div></body></html>";
         assertThatThrownBy(() -> EFormPdfSignatureSplicer.spliceSignatures(missingGeometry, List.of(sigVal), ""))
                 .isInstanceOf(IllegalStateException.class);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "0, 0, ''",
+            "0, 210, width:210px;",
+            "64, 0, height:64px;",
+            "64, 210, width:210px;height:64px;"})
+    void shouldLeaveSizeToTheSignatureImage_whenSignatureBoxHasNoHeightOrWidth(
+            String height, String width, String expectedSize) {
+        String html = "<html><body><div id=\"signatureDisplay\"></div>"
+                + "<script>signatureControl.initialize({eform:true, height:" + height + ", width:" + width
+                + ", top:0, left:0});</script></body></html>";
+
+        String spliced = EFormPdfSignatureSplicer.spliceSignatures(html, List.of(storedSignature()), "/carlos");
+
+        Element image = Jsoup.parse(spliced).selectFirst("#signatureDisplay img");
+        assertThat(image).isNotNull();
+        assertThat(sizeDeclarations(image.attr("style"))).isEqualTo(expectedSize);
+        assertThat(spliced).doesNotContain("carlos-signature-unrendered");
     }
 
     @ParameterizedTest
@@ -350,6 +375,18 @@ class EFormRenderPdfHtmlPipelineUnitTest extends CarlosUnitTestBase {
         Set<String> keys = EFormRenderPdfHtmlComposer.referencedApCacheKeys(source);
         assertThat(keys).contains("patient_name", "hin_number", "clinic_name", "doctor_ohip");
         assertThat(keys).doesNotContain("mismatched");
+    }
+
+    private static EFormValue storedSignature() {
+        return value("signatureValue", "/imageRenderingServlet?source=signature_stored&digitalSignatureId=77");
+    }
+
+    /** The width and height of a style, without its position. */
+    private static String sizeDeclarations(String style) {
+        return Arrays.stream(style.split(";"))
+                .filter(declaration -> declaration.startsWith("width:") || declaration.startsWith("height:"))
+                .map(declaration -> declaration + ";")
+                .collect(Collectors.joining());
     }
 
     private static EFormValue value(String name, String val) {

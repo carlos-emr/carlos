@@ -574,8 +574,8 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
      *
      * <p>Also reports {@code signatureBroken}: whether a stored signature image, spliced by the
      * composer ({@code #signatureDisplay img}) or embedded in the text of a letter, is present but
-     * failed to load. This runs for every form, independent of the page-div marking, so a signed
-     * free-flow letter is covered too.</p>
+     * failed to load, or a spliced one has no width or height in the print layout. This runs for
+     * every form, independent of the page-div marking, so a signed free-flow letter is covered too.</p>
      *
      * <p>Returns {@code {pages: [{id,width,height}, ...], excludedCount, excludedHeight,
      * signatureBroken}}; {@code pages} is empty for a free-flow form (e.g. the Rich Text Letter)
@@ -747,6 +747,13 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
             + "let signatureBroken = Array.from(document.images).some((image) =>\n"
             + "  (image.matches('#signatureDisplay img') || /[?&]digitalSignatureId=[0-9]/.test(image.src))\n"
             + "  && image.complete && image.naturalWidth === 0);\n"
+            // The signature loaded, but its box has no width or height in the print layout (a zero size, a
+            // hidden area, an area outside the pages): the PDF would not show it.
+            + "signatureBroken = signatureBroken || Array.from(document.images).some((image) => {\n"
+            + "  const box = image.getBoundingClientRect();\n"
+            + "  return image.matches('#signatureDisplay img') && /[?&]digitalSignatureId=[0-9]/.test(image.src)\n"
+            + "    && (box.width === 0 || box.height === 0);\n"
+            + "});\n"
             // Composer marker: a non-blank stored signature whose placeholder was altered/removed, so
             // no signature <img> exists at all (the naturalWidth check above cannot see that case).
             + "if (document.querySelector('#carlos-signature-unrendered')) {\n"
