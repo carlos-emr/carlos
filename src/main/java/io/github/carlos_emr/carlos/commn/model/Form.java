@@ -30,6 +30,8 @@
 
 package io.github.carlos_emr.carlos.commn.model;
 
+import io.github.carlos_emr.carlos.utility.TimeOfDay;
+
 import java.util.Date;
 
 import jakarta.persistence.Column;
@@ -106,7 +108,7 @@ public class Form extends AbstractModel<Integer> {
     }
 
     public void setFormTime(Date formTime) {
-        this.formTime = formTime;
+        this.formTime = TimeOfDay.of(formTime);
     }
 
     public String getFormName() {

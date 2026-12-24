@@ -58,7 +58,8 @@ class AppointmentDtoReliabilityUnitTest {
         var first = transfer.copyTo(new io.github.carlos_emr.carlos.commn.model.Appointment());
         var second = transfer.copyTo(new io.github.carlos_emr.carlos.commn.model.Appointment());
 
-        assertThat(first.getEndTime().getTime()).isEqualTo(originalEnd - 1);
+        // The time of day of the last occupied second; the date is in the appointment date.
+        assertThat(first.getEndTime()).isEqualTo(java.sql.Time.valueOf("09:44:59"));
         assertThat(second.getEndTime()).isEqualTo(first.getEndTime());
         assertThat(end.getTimeInMillis()).as("caller's calendar").isEqualTo(originalEnd);
         assertThat(transfer.getAppointmentEndDateTime().getTimeInMillis()).isEqualTo(originalEnd);

@@ -49,6 +49,7 @@ import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.commn.model.EFormDocs;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.TimeOfDay;
 import org.springframework.stereotype.Repository;
 
 @Repository
@@ -99,7 +100,7 @@ public class EFormDataDaoImpl extends AbstractDaoImpl<EFormData> implements EFor
         query.setParameter(1, demographicId);
         query.setParameter(2, lastDate);
         query.setParameter(3, lastDate);
-        query.setParameter(4, lastDate);
+        query.setParameter(4, TimeOfDay.of(lastDate));
 
         @SuppressWarnings("unchecked")
         List<EFormData> results = query.getResultList();
@@ -117,7 +118,7 @@ public class EFormDataDaoImpl extends AbstractDaoImpl<EFormData> implements EFor
                 + " x where x.formDate > ?1 or (x.formDate= ?2 and x.formTime >= ?3)");
         query.setParameter(1, lastDate);
         query.setParameter(2, lastDate);
-        query.setParameter(3, lastDate);
+        query.setParameter(3, TimeOfDay.of(lastDate));
 
         @SuppressWarnings("unchecked")
         List<Integer> results = query.getResultList();
@@ -488,7 +489,7 @@ public class EFormDataDaoImpl extends AbstractDaoImpl<EFormData> implements EFor
                 + " x where x.formDate > ?1 or (x.formDate= ?2 and x.formTime >= ?3)");
         query.setParameter(1, lastDate);
         query.setParameter(2, lastDate);
-        query.setParameter(3, lastDate);
+        query.setParameter(3, TimeOfDay.of(lastDate));
 
         @SuppressWarnings("unchecked")
         List<Integer> results = query.getResultList();

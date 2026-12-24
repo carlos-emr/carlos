@@ -30,6 +30,8 @@
 
 package io.github.carlos_emr.carlos.commn.model;
 
+import io.github.carlos_emr.carlos.utility.TimeOfDay;
+
 import java.util.Date;
 
 import jakarta.persistence.Column;
@@ -108,7 +110,7 @@ public class RemoteAttachments extends AbstractModel<Integer> {
     }
 
     public void setTime(Date time) {
-        this.time = time;
+        this.time = TimeOfDay.of(time);
     }
 
 

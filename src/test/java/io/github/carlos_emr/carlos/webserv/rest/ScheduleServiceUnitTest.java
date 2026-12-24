@@ -142,6 +142,59 @@ class ScheduleServiceUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(appointmentManager);
     }
 
+    /** The session surface writes these values as epoch milliseconds, so the date is part of the answer. */
+    @Test
+    void shouldAnswerWithMomentsOfVisit_whenVisitIsAdded() {
+        DemographicDao demographics = Mockito.mock(DemographicDao.class);
+        registerMock(DemographicDao.class, demographics);
+        registerMock(ProviderDao.class, Mockito.mock(ProviderDao.class));
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_appointment", "w", "42")).thenReturn(true);
+        lenient().when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 42)).thenReturn(true);
+        var patient = new io.github.carlos_emr.carlos.commn.model.Demographic();
+        patient.setLastName("FAKE");
+        patient.setFirstName("Patient");
+        when(demographics.getDemographicById(42)).thenReturn(patient);
+        Provider doctor = new Provider();
+        doctor.setProviderNo("999998");
+        loggedInInfo.setLoggedInProvider(doctor);
+        NewAppointmentTo1 visit = new NewAppointmentTo1();
+        visit.setDemographicNo(42);
+        visit.setAppointmentDate("2027-07-20");
+        visit.setStartTime("23:50");
+        visit.setDuration(20);
+
+        AppointmentTo1 answer = service.addAppointment(visit).getAppointment();
+
+        assertThat(answer.getStartTime()).isEqualTo(localMoment("2027-07-20T23:50"));
+        assertThat(answer.getEndTime()).isEqualTo(localMoment("2027-07-21T00:09"));
+    }
+
+    @Test
+    void shouldAnswerWithSubmittedTimes_whenVisitIsUpdated() {
+        registerMock(DemographicDao.class, Mockito.mock(DemographicDao.class));
+        registerMock(ProviderDao.class, Mockito.mock(ProviderDao.class));
+        Appointment stored = new Appointment();
+        when(scheduleManager.updateAppointment(any(), eq(17), any(), any())).thenAnswer(call -> {
+            call.<java.util.function.Consumer<Appointment>>getArgument(3).accept(stored);
+            return stored;
+        });
+        AppointmentTo1 visit = new AppointmentTo1();
+        visit.setId(17);
+        visit.setStartTime(localMoment("2027-07-20T13:30"));
+        visit.setEndTime(localMoment("2027-07-20T13:44"));
+
+        AppointmentTo1 answer = service.updateAppointment(visit).getAppointment();
+
+        assertThat(answer.getStartTime()).isEqualTo(visit.getStartTime());
+        assertThat(answer.getEndTime()).isEqualTo(visit.getEndTime());
+        assertThat(stored.getStartTime()).isEqualTo(java.sql.Time.valueOf("13:30:00"));
+        assertThat(stored.getEndTime()).isEqualTo(java.sql.Time.valueOf("13:44:00"));
+    }
+
+    private static Date localMoment(String local) {
+        return Date.from(java.time.LocalDateTime.parse(local).atZone(java.time.ZoneId.systemDefault()).toInstant());
+    }
+
     @Test
     void shouldRejectInvalidDeleteIds_beforeCallingManager() {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_appointment", "d", null)).thenReturn(true);

@@ -34,6 +34,7 @@ import io.github.carlos_emr.carlos.phone.PhoneColumn;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.time.DateTimeException;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
@@ -282,7 +283,13 @@ public class ScheduleService extends AbstractServiceImpl {
 
         appointmentManager.addAppointment(getLoggedInInfo(), appt);
 
-        response.setAppointment(new AppointmentConverter().getAsTransferObject(getLoggedInInfo(), appt));
+        AppointmentTo1 added = new AppointmentConverter().getAsTransferObject(getLoggedInInfo(), appt);
+        // The appointment keeps bare times of day. The answer to this request gives the moments at
+        // which the visit starts and ends, and the end can be on the next day.
+        Date start = appt.getStartTimeAsFullDate();
+        added.setStartTime(start);
+        added.setEndTime(Date.from(start.toInstant().plus(Duration.ofMinutes(appointmentTo.getDuration() - 1L))));
+        response.setAppointment(added);
 
         return response;
     }
@@ -347,7 +354,11 @@ public class ScheduleService extends AbstractServiceImpl {
         Appointment appt = updateVersionedAppointment(appointmentTo.getId(), appointmentTo,
                 current -> converter.applyEditableProperties(appointmentTo, current));
 
-        response.setAppointment(converter.getAsTransferObject(getLoggedInInfo(), appt));
+        AppointmentTo1 updated = converter.getAsTransferObject(getLoggedInInfo(), appt);
+        // The appointment keeps bare times of day; the caller gets back the values that it sent.
+        updated.setStartTime(appointmentTo.getStartTime());
+        updated.setEndTime(appointmentTo.getEndTime());
+        response.setAppointment(updated);
         return response;
     }
 

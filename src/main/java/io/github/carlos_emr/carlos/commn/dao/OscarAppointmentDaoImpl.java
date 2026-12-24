@@ -46,6 +46,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.springframework.beans.BeanUtils;
 import org.springframework.stereotype.Repository;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
+import io.github.carlos_emr.carlos.utility.TimeOfDay;
 import org.hibernate.ScrollMode;
 import org.hibernate.ScrollableResults;
 
@@ -245,7 +246,7 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
                 .setParameter("provider", providerNo).setParameter("day", day).setParameter("previous", previousDay(day))
                 .setParameter("noShow", AppointmentStatus.APPOINTMENT_STATUS_NO_SHOW.codePointAt(0))
                 .setParameter("cancelled", AppointmentStatus.APPOINTMENT_STATUS_CANCELLED.codePointAt(0))
-                .setParameter("start", start).setParameter("end", end).setMaxResults(1).getResultList().isEmpty();
+                .setParameter("start", TimeOfDay.of(start)).setParameter("end", TimeOfDay.of(end)).setMaxResults(1).getResultList().isEmpty();
     }
 
     @Override
@@ -534,8 +535,8 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
         Query query = entityManager.createQuery(sql);
         query.setParameter(1, date);
         query.setParameter(2, providerNo);
-        query.setParameter(3, startTime);
-        query.setParameter(4, endTime);
+        query.setParameter(3, TimeOfDay.of(startTime));
+        query.setParameter(4, TimeOfDay.of(endTime));
         query.setParameter(5, name);
         query.setParameter(6, notes);
         query.setParameter(7, reason);
@@ -820,12 +821,12 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
         query.setParameter("appointmentDate", date);
         query.setParameter("providerNo", providerNo);
         query.setParameter("cancelled", AppointmentStatus.APPOINTMENT_STATUS_CANCELLED);
-        query.setParameter("startTime1", startTime1);
-        query.setParameter("startTime2", startTime2);
-        query.setParameter("endTime1", endTime1);
-        query.setParameter("endTime2", endTime2);
-        query.setParameter("startTime3", startTime3);
-        query.setParameter("endTime3", endTime3);
+        query.setParameter("startTime1", TimeOfDay.of(startTime1));
+        query.setParameter("startTime2", TimeOfDay.of(startTime2));
+        query.setParameter("endTime1", TimeOfDay.of(endTime1));
+        query.setParameter("endTime2", TimeOfDay.of(endTime2));
+        query.setParameter("startTime3", TimeOfDay.of(startTime3));
+        query.setParameter("endTime3", TimeOfDay.of(endTime3));
         if (byProgram) query.setParameter("programId", programId == null ? 0 : programId);
 
         return query.getResultList();
@@ -865,8 +866,8 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
         Query query = entityManager.createQuery(sql.toString());
         query.setParameter(1, providerNo);
         query.setParameter(2, appointmentDate);
-        query.setParameter(3, startTime);
-        query.setParameter(4, endTime);
+        query.setParameter(3, TimeOfDay.of(startTime));
+        query.setParameter(4, TimeOfDay.of(endTime));
         query.setParameter(5, createDateTime);
         query.setParameter(6, creator);
         query.setParameter(7, demographicNo);
@@ -883,8 +884,8 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
         query.setMaxResults(1);
         query.setParameter(1, providerNo);
         query.setParameter(2, appointmentDate);
-        query.setParameter(3, startTime);
-        query.setParameter(4, endTime);
+        query.setParameter(3, TimeOfDay.of(startTime));
+        query.setParameter(4, TimeOfDay.of(endTime));
         query.setParameter(5, createDateTime);
         query.setParameter(6, creator);
         query.setParameter(7, demographicNo);
@@ -908,10 +909,10 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
 
         Query query = entityManager.createQuery(sql);
         query.setParameter(1, appointmentDate);
-        query.setParameter(2, startTime1);
-        query.setParameter(3, endTime1);
-        query.setParameter(4, startTime2);
-        query.setParameter(5, startTime3);
+        query.setParameter(2, TimeOfDay.of(startTime1));
+        query.setParameter(3, TimeOfDay.of(endTime1));
+        query.setParameter(4, TimeOfDay.of(startTime2));
+        query.setParameter(5, TimeOfDay.of(startTime3));
 
         return query.getResultList();
     }

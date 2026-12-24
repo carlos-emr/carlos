@@ -30,6 +30,8 @@
 
 package io.github.carlos_emr.carlos.commn.model;
 
+import io.github.carlos_emr.carlos.utility.TimeOfDay;
+
 import java.util.Date;
 
 import jakarta.persistence.Column;
@@ -103,7 +105,7 @@ public class Prescribe extends AbstractModel<Integer> {
     }
 
     public void setPrescribeTime(Date prescribeTime) {
-        this.prescribeTime = prescribeTime;
+        this.prescribeTime = TimeOfDay.of(prescribeTime);
     }
 
     public String getContent() {

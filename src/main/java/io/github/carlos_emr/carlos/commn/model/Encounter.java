@@ -30,6 +30,8 @@
 
 package io.github.carlos_emr.carlos.commn.model;
 
+import io.github.carlos_emr.carlos.utility.TimeOfDay;
+
 import java.util.Date;
 
 import jakarta.persistence.Column;
@@ -100,7 +102,7 @@ public class Encounter extends AbstractModel<Integer> {
     }
 
     public void setEncounterTime(Date encounterTime) {
-        this.encounterTime = encounterTime;
+        this.encounterTime = TimeOfDay.of(encounterTime);
     }
 
     public String getProviderNo() {

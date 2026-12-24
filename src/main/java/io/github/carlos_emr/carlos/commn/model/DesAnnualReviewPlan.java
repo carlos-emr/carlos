@@ -30,6 +30,8 @@
 
 package io.github.carlos_emr.carlos.commn.model;
 
+import io.github.carlos_emr.carlos.utility.TimeOfDay;
+
 import java.util.Date;
 
 import jakarta.persistence.Column;
@@ -94,7 +96,7 @@ public class DesAnnualReviewPlan extends AbstractModel<Integer> {
     }
 
     public void setDesTime(Date desTime) {
-        this.desTime = desTime;
+        this.desTime = TimeOfDay.of(desTime);
     }
 
     public int getDemographicNo() {
