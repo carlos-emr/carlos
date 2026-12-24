@@ -1,0 +1,400 @@
+{
+  "resourceType": "Bundle",
+  "type": "searchset",
+  "entry": [
+    {
+      "resource": {
+        "resourceType": "Patient",
+        "id": "p1",
+        "identifier": [
+          {
+            "type": {
+              "coding": [
+                {
+                  "code": "JHN"
+                }
+              ]
+            },
+            "value": "9999999925"
+          }
+        ],
+        "name": [
+          {
+            "family": "FAKE-CULTURE",
+            "given": [
+              "FAKE-LINE"
+            ]
+          }
+        ],
+        "gender": "female",
+        "birthDate": "1970-05-10"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "ServiceRequest",
+        "id": "cult",
+        "status": "completed",
+        "intent": "order",
+        "subject": {
+          "reference": "Patient/p1"
+        },
+        "identifier": [
+          {
+            "type": {
+              "coding": [
+                {
+                  "code": "FILL"
+                }
+              ]
+            },
+            "value": "FAKE-CULT-A-F"
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "code": "PLAC"
+                }
+              ]
+            },
+            "value": "FAKE-CULT-A"
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "https://ehealthontario.ca/fhir/CodeSystem/olis-test-request-code",
+              "code": "TR10694-8",
+              "display": "Culture"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "ServiceRequest",
+        "id": "sens1",
+        "status": "completed",
+        "intent": "order",
+        "subject": {
+          "reference": "Patient/p1"
+        },
+        "identifier": [
+          {
+            "type": {
+              "coding": [
+                {
+                  "code": "FILL"
+                }
+              ]
+            },
+            "value": "FAKE-SENS-1-F"
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "code": "PLAC"
+                }
+              ]
+            },
+            "value": "FAKE-SENS-1"
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "https://ehealthontario.ca/fhir/CodeSystem/olis-test-request-code",
+              "code": "TR10695-5",
+              "display": "Antibiotic Sensitivity"
+            }
+          ]
+        },
+        "reasonReference": [
+          {
+            "reference": "Observation/org1"
+          }
+        ]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "ServiceRequest",
+        "id": "sens2",
+        "status": "completed",
+        "intent": "order",
+        "subject": {
+          "reference": "Patient/p1"
+        },
+        "identifier": [
+          {
+            "type": {
+              "coding": [
+                {
+                  "code": "FILL"
+                }
+              ]
+            },
+            "value": "FAKE-SENS-2-F"
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "code": "PLAC"
+                }
+              ]
+            },
+            "value": "FAKE-SENS-2"
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "https://ehealthontario.ca/fhir/CodeSystem/olis-test-request-code",
+              "code": "TR10695-5",
+              "display": "Antibiotic Sensitivity"
+            }
+          ]
+        },
+        "reasonReference": [
+          {
+            "reference": "Observation/org2"
+          }
+        ]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "ServiceRequest",
+        "id": "sens3",
+        "status": "completed",
+        "intent": "order",
+        "subject": {
+          "reference": "Patient/p1"
+        },
+        "identifier": [
+          {
+            "type": {
+              "coding": [
+                {
+                  "code": "FILL"
+                }
+              ]
+            },
+            "value": "FAKE-SENS-3-F"
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "code": "PLAC"
+                }
+              ]
+            },
+            "value": "FAKE-SENS-3"
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "https://ehealthontario.ca/fhir/CodeSystem/olis-test-request-code",
+              "code": "TR10695-5",
+              "display": "Antibiotic Sensitivity"
+            }
+          ]
+        },
+        "reasonReference": [
+          {
+            "reference": "Observation/org9"
+          }
+        ]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "org1",
+        "status": "final",
+        "basedOn": [
+          {
+            "reference": "ServiceRequest/cult"
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "630-4",
+              "display": "Bacteria identified in Urine by Culture"
+            }
+          ]
+        },
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "3092008",
+              "display": "Staphylococcus aureus (organism)"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "org2",
+        "status": "final",
+        "basedOn": [
+          {
+            "reference": "ServiceRequest/cult"
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "630-4",
+              "display": "Bacteria identified in Urine by Culture"
+            }
+          ]
+        },
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "112283007",
+              "display": "Escherichia coli (organism)"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "amp1",
+        "status": "final",
+        "basedOn": [
+          {
+            "reference": "ServiceRequest/sens1"
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "18864-9",
+              "display": "Ampicillin [Susceptibility]"
+            }
+          ]
+        },
+        "valueString": "SUSCEPTIBLE"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "amp2",
+        "status": "final",
+        "basedOn": [
+          {
+            "reference": "ServiceRequest/sens2"
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "18864-9",
+              "display": "Ampicillin [Susceptibility]"
+            }
+          ]
+        },
+        "valueString": "RESISTANT"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "amp3",
+        "status": "final",
+        "basedOn": [
+          {
+            "reference": "ServiceRequest/sens3"
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "18864-9",
+              "display": "Ampicillin [Susceptibility]"
+            }
+          ]
+        },
+        "valueString": "INTERMEDIATE"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "DiagnosticReport",
+        "id": "dr",
+        "status": "final",
+        "identifier": [
+          {
+            "type": {
+              "coding": [
+                {
+                  "code": "ACSN"
+                }
+              ]
+            },
+            "value": "FAKE-ACC-MICRO"
+          }
+        ],
+        "basedOn": [
+          {
+            "reference": "ServiceRequest/cult"
+          },
+          {
+            "reference": "ServiceRequest/sens1"
+          },
+          {
+            "reference": "ServiceRequest/sens2"
+          },
+          {
+            "reference": "ServiceRequest/sens3"
+          }
+        ],
+        "subject": {
+          "reference": "Patient/p1"
+        },
+        "code": {
+          "text": "Lab"
+        },
+        "issued": "2026-12-19T12:00:00-05:00",
+        "result": [
+          {
+            "reference": "Observation/org1"
+          },
+          {
+            "reference": "Observation/org2"
+          },
+          {
+            "reference": "Observation/amp1"
+          },
+          {
+            "reference": "Observation/amp2"
+          },
+          {
+            "reference": "Observation/amp3"
+          }
+        ]
+      }
+    }
+  ]
+}

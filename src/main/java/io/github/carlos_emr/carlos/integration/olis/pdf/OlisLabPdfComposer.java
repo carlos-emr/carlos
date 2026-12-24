@@ -280,7 +280,7 @@ public class OlisLabPdfComposer {
             Font mutedFont,
             Font abnormalFont,
             Font criticalFont) throws DocumentException {
-        String title = req.requestName().isEmpty() ? req.requestCode() : req.requestName();
+        String title = req.heading();
         if (!req.requestCode().isEmpty() && !title.contains(req.requestCode())) {
             title = title + " (" + req.requestCode() + ")";
         }

@@ -27,7 +27,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.carlos_emr.carlos.integration.olis.fhir.OlisFhirConsentDetector;
 import io.github.carlos_emr.carlos.integration.olis.nomenclature.OlisNomenclatureLoaderService;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.ObservationRecord;
@@ -35,10 +38,20 @@ import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.ReportStatus;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.SourceTransport;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.TestRequestRecord;
+import io.github.carlos_emr.carlos.integration.olis.pdf.OlisLabPdfComposer;
+import io.github.carlos_emr.carlos.lab.ca.all.parsers.OlisHl7DisplayHandler;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.openpdf.text.pdf.PdfReader;
+import org.openpdf.text.pdf.parser.PdfTextExtractor;
 
 /**
  * Unit tests for {@link OlisFhirBundleParser}, {@link OlisFhirToHl7Converter},
@@ -700,5 +713,117 @@ class OlisFhirAndHl7ParserUnitTest {
         assertThat(obs.toString())
                 .contains("718-7")
                 .doesNotContain("FAKE-VAL-999");
+    }
+
+    private static final String UNKNOWN_ORGANISM =
+            " (organism unknown: the report does not link this test to a named organism)";
+
+    @Test
+    void shouldNameOrganismOnEachSensitivityPanel_forPublishedHl7() throws Exception {
+        OlisHl7DisplayHandler page = new OlisHl7DisplayHandler();
+        page.init(readFixture("hl7-published-two-organisms.hl7"));
+
+        // The culture and its colony count share sub-id 2, and a second culture also has a result 630-4 / 2.
+        assertPanelHeadings(page, 2);
+        assertThat(page.getOBRName(1)).isEqualTo("Culture");
+    }
+
+    @Test
+    void shouldNameOrganismOnEachSensitivityPanel_forFhirAndItsStoredCopy() throws Exception {
+        OlisNormalizedReport report = new OlisFhirBundleParser()
+                .parseJson(readFixture("fhir-two-organisms.json")).reports().getFirst();
+        String pdf = pdfText(new OlisLabPdfComposer().compose(report, null));
+        assertThat(pdf)
+                .contains(squeeze("Antibiotic Sensitivity - Staphylococcus aureus (organism) (TR10695-5)"))
+                .contains(squeeze("Antibiotic Sensitivity - Escherichia coli (organism) (TR10695-5)"))
+                .contains(squeeze("Antibiotic Sensitivity" + UNKNOWN_ORGANISM));
+
+        String copy = new OlisFhirToHl7Converter().toHl7v251OruR01(report);
+        assertThat(copy)
+                .contains("|630-4&Bacteria identified in Urine by Culture&LN^1^Staphylococcus aureus (organism)|")
+                .contains("|FAKE-CULT-A^FAKE-CULT-A-F\r");
+        OlisHl7DisplayHandler page = new OlisHl7DisplayHandler();
+        page.init(copy);
+        assertPanelHeadings(page, 1);
+    }
+
+    @Test
+    void shouldNotNameOrganism_whenCultureIsWithheld() throws Exception {
+        String bundle = readFixture("fhir-two-organisms.json").replaceFirst("\"id\": \"cult\",",
+                "\"id\": \"cult\", \"extension\": [{\"url\": \"http://ehealthontario.ca/fhir/StructureDefinition/"
+                        + "ca-on-lab-ext-record-block\", \"valueBoolean\": true}],");
+        OlisNormalizedReport overridden = new OlisFhirBundleParser().parseJson(bundle, true).reports().getFirst();
+        assertThat(overridden.testRequests().get(1).heading()).contains("Staphylococcus aureus");
+
+        for (OlisNormalizedReport withheld : List.of(overridden.withOverrideApplied(false),
+                new OlisFhirBundleParser().parseJson(bundle, false).reports().getFirst())) {
+            String copy = new OlisFhirToHl7Converter().toHl7v251OruR01(withheld);
+            assertThat(copy).doesNotContain("Staphylococcus").doesNotContain("Escherichia");
+            assertThat(new OlisHl7v251ResponseParser().parseSingleReport(copy).testRequests().get(1).heading())
+                    .isEqualTo("Antibiotic Sensitivity - " + OlisNormalizedReport.BLOCKED_RESULT_PLACEHOLDER);
+            assertThat(pdfText(new OlisLabPdfComposer().compose(withheld, null)))
+                    .contains("SUSCEPTIBLE").doesNotContain("Staphylococcus").doesNotContain("Escherichia");
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false,Staphylococcus aureus (organism)", "true,[BLOCKED - Patient Consent Required]"})
+    void shouldFollowLinkToAnotherReport_withItsConsentBlock(boolean blocked, String organism) throws Exception {
+        ObjectNode bundle = (ObjectNode) new ObjectMapper().readTree(readFixture("fhir-two-organisms.json"));
+        ArrayNode entries = (ArrayNode) bundle.get("entry");
+        ArrayNode results = (ArrayNode) entries.get(entries.size() - 1).get("resource").get("result");
+        results.remove(0);
+        results.remove(0);
+        entries.addObject().set("resource", new ObjectMapper().readTree("""
+                {"resourceType": "Observation", "id": "group", "status": "final", "code": {"text": "Culture"},
+                 "extension": [{"url": "http://ehealthontario.ca/fhir/StructureDefinition/ca-on-lab-ext-record-block",
+                                "valueBoolean": %s}],
+                 "hasMember": [{"reference": "Observation/org1"}, {"reference": "Observation/org2"}]}
+                """.formatted(blocked)));
+
+        OlisNormalizedReport report = new OlisFhirBundleParser().parseJson(bundle.toString()).reports().getFirst();
+        assertThat(report.testRequests().get(1).heading()).isEqualTo("Antibiotic Sensitivity - " + organism);
+        // The culture is not in the copy, so the copy names the organism only when it may be shown.
+        String copy = new OlisFhirToHl7Converter().toHl7v251OruR01(report);
+        assertThat(new OlisHl7v251ResponseParser().parseSingleReport(copy).testRequests().get(1).heading())
+                .isEqualTo("Antibiotic Sensitivity" + (blocked ? UNKNOWN_ORGANISM : " - " + organism));
+    }
+
+    private static void assertPanelHeadings(OlisHl7DisplayHandler page, int firstPanel) throws Exception {
+        List<String> headings = List.of(
+                "Antibiotic Sensitivity - Staphylococcus aureus (organism)",
+                "Antibiotic Sensitivity - Escherichia coli (organism)",
+                "Antibiotic Sensitivity" + UNKNOWN_ORGANISM);
+        assertThat(page.getHeaders()).containsAll(headings);
+        List<String> results = List.of("SUSCEPTIBLE", "RESISTANT", "INTERMEDIATE");
+        String pdf = pdfText(new OlisLabPdfComposer().composeFromHandler(page, null));
+        for (int i = 0; i < headings.size(); i++) {
+            assertThat(page.getOBRName(firstPanel + i)).isEqualTo(headings.get(i));
+            assertThat(page.getObservationHeader(firstPanel + i, 0)).isEqualTo(headings.get(i));
+            assertThat(page.getOBXResult(firstPanel + i, 0)).isEqualTo(results.get(i));
+            assertThat(pdf).contains(squeeze("Test Request: " + headings.get(i)));
+        }
+    }
+
+    private static String pdfText(byte[] pdf) throws IOException {
+        StringBuilder text = new StringBuilder();
+        try (PdfReader reader = new PdfReader(pdf)) {
+            PdfTextExtractor extractor = new PdfTextExtractor(reader);
+            for (int number = 1; number <= reader.getNumberOfPages(); number++) {
+                text.append(extractor.getTextFromPage(number));
+            }
+        }
+        return squeeze(text.toString());
+    }
+
+    /** Table cells carry no reliable spacing in extracted PDF text, so compare it without white space. */
+    private static String squeeze(String text) {
+        return text.replaceAll("\\s+", "");
+    }
+
+    private static String readFixture(String name) throws IOException {
+        try (InputStream in = OlisFhirAndHl7ParserUnitTest.class.getResourceAsStream("/olis/conformance/" + name)) {
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        }
     }
 }

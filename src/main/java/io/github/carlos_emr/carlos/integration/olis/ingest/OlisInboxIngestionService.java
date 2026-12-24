@@ -844,13 +844,15 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
         if (report.discipline() != null && !report.discipline().isBlank()) {
             return report.discipline().trim();
         }
+        // Not the page headings: those also name the organism of a sensitivity panel.
+        Set<String> requestNames = new LinkedHashSet<>();
+        for (TestRequestRecord req : handler.getNormalizedReport().testRequests()) {
+            requestNames.add(firstNonBlank(req.requestName(), req.requestCode()));
+        }
         StringJoiner joiner = new StringJoiner("/");
-        List<String> headers = handler.getHeaders();
-        if (headers != null) {
-            for (String h : headers) {
-                if (h != null && !h.isBlank()) {
-                    joiner.add(h.trim());
-                }
+        for (String name : requestNames) {
+            if (!name.isBlank()) {
+                joiner.add(name.trim());
             }
         }
         String joined = joiner.toString();

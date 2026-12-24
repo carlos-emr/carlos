@@ -490,7 +490,7 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
                 boolean parentBlocked = req.testRequestBlocked() || r.patient().patientLevelBlocked();
                 Map<String, Object> reqDto = new LinkedHashMap<>();
                 reqDto.put("requestCode", req.requestCode());
-                reqDto.put("requestName", req.requestName());
+                reqDto.put("requestName", req.parentResult() == null ? req.requestName() : req.heading());
                 reqDto.put("specimenCollectedAt", req.specimenCollectedAt());
                 reqDto.put("specimenReceivedAt", req.specimenReceivedAt());
                 reqDto.put("specimenType", req.specimenType());

@@ -34,6 +34,7 @@ import io.github.carlos_emr.carlos.integration.olis.nomenclature.OlisNomenclatur
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.ConsentWarning;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.ObservationRecord;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.OrganizationInfo;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.ParentResult;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.PatientSnapshot;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.PractitionerInfo;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.ReportStatus;
@@ -578,6 +579,9 @@ public class OlisHl7v251ResponseParser {
         order.obrPopulated = true;
         String placerOrder = firstComponent(field(fields, 2));
         String fillerOrder = firstComponent(field(fields, 3));
+        order.placerEntity = EntityId.parse(field(fields, 2), "\\^");
+        order.fillerEntity = EntityId.parse(field(fields, 3), "\\^");
+        order.parentLink = ParentLink.parse(field(fields, 26), field(fields, 29));
         if (!placerOrder.isEmpty()) {
             order.placerOrderNumber = placerOrder;
         }
@@ -1056,6 +1060,81 @@ public class OlisHl7v251ResponseParser {
         return OlisHl7EscapeCodec.unescape(part, false).trim();
     }
 
+    /** HL7 entity identifier: {@code id^namespace^universal id^type}, or the same in subcomponents. */
+    private record EntityId(String id, String authority) {
+        static final EntityId NONE = new EntityId("", "");
+
+        static EntityId parse(String raw, String separatorRegex) {
+            String[] parts = raw.split(separatorRegex, -1);
+            return new EntityId(
+                    OlisHl7EscapeCodec.unescape(component(parts, 0), false).trim(),
+                    OlisHl7EscapeCodec.unescape(component(parts, 2), false).trim());
+        }
+
+        boolean sameAs(EntityId other) {
+            return id.equals(other.id)
+                    && (authority.isEmpty() || other.authority.isEmpty() || authority.equals(other.authority));
+        }
+    }
+
+    /**
+     * Pointer to a result of another test request in the same order. {@code OBR-26} gives the code and
+     * sub-id of the result, and in HL7 v2 may repeat its value; {@code OBR-29} names the request.
+     */
+    private record ParentLink(EntityId placer, EntityId filler,
+            String code, String codeName, String codeSystem, String subId, String value) {
+
+        static ParentLink parse(String obr26, String obr29) {
+            if (obr26.isBlank()) {
+                return null;
+            }
+            String[] result = obr26.split("\\^", -1);
+            String[] resultCode = component(result, 0).split("&", -1);
+            String[] parent = obr29.split("\\^", -1);
+            return new ParentLink(
+                    EntityId.parse(component(parent, 0), "&"),
+                    EntityId.parse(component(parent, 1), "&"),
+                    OlisHl7EscapeCodec.unescape(component(resultCode, 0), false).trim(),
+                    OlisHl7EscapeCodec.unescape(component(resultCode, 1), false).trim(),
+                    OlisHl7EscapeCodec.unescape(component(resultCode, 2), false).trim(),
+                    OlisHl7EscapeCodec.unescape(component(result, 1), false).trim(),
+                    OlisHl7EscapeCodec.unescape(component(result, 2), false).trim());
+        }
+
+        private boolean pointsTo(OrderBuilder order) {
+            boolean placerKnown = !placer.id().isEmpty() && !order.placerEntity.id().isEmpty();
+            boolean fillerKnown = !filler.id().isEmpty() && !order.fillerEntity.id().isEmpty();
+            return (placerKnown || fillerKnown)
+                    && (!placerKnown || placer.sameAs(order.placerEntity))
+                    && (!fillerKnown || filler.sameAs(order.fillerEntity));
+        }
+
+        /** Names a result only when the link leads to exactly one; a wrong organism is worse than none. */
+        ParentResult resolve(List<OrderBuilder> orders, List<TestRequestRecord> requests) {
+            ObservationRecord found = null;
+            boolean ambiguous = false;
+            for (int i = 0; i < orders.size(); i++) {
+                if (!pointsTo(orders.get(i))) {
+                    continue;
+                }
+                for (ObservationRecord obs : PatientBuilder.flatten(requests.get(i).observations())) {
+                    if (obs.observationCode().equals(code) && obs.subId().equals(subId)
+                            && !obs.isCancelled()
+                            && (obs.hasCodedValue() || (obs.blocked() && !obs.sensitiveOverride()))) {
+                        ambiguous |= found != null && !found.displayValue().equals(obs.displayValue());
+                        found = obs;
+                    }
+                }
+            }
+            if (found == null || ambiguous) {
+                return new ParentResult(placer.id(), filler.id(), code, codeName, codeSystem, subId,
+                        ambiguous ? "" : value, false, false);
+            }
+            return new ParentResult(placer.id(), filler.id(), code, codeName, codeSystem, subId,
+                    found.value(), found.blocked(), found.sensitiveOverride());
+        }
+    }
+
     private static final class PatientBuilder {
         String hin = "";
         String hinVersion = "";
@@ -1190,6 +1269,12 @@ public class OlisHl7v251ResponseParser {
                     groupDestinationLab = ob.destinationLab;
                 }
                 groupCopiedTo.addAll(ob.copiedToProviders);
+            }
+            for (int i = 0; i < requests.size(); i++) {
+                ParentLink link = groupOrders.get(i).parentLink;
+                if (link != null) {
+                    requests.set(i, requests.get(i).withParentResult(link.resolve(groupOrders, requests)));
+                }
             }
             if (groupFillerOrderNumber.isEmpty()) {
                 groupFillerOrderNumber = fillerOrderNumber;
@@ -1338,6 +1423,9 @@ public class OlisHl7v251ResponseParser {
         String codingSystem = "";
         String fillerOrderNumber = "";
         String placerOrderNumber = "";
+        EntityId placerEntity = EntityId.NONE;
+        EntityId fillerEntity = EntityId.NONE;
+        ParentLink parentLink;
         String specimenCollectedAt = "";
         String specimenReceivedAt = "";
         String specimenType = "";
@@ -1380,7 +1468,8 @@ public class OlisHl7v251ResponseParser {
                     collectingLabName,
                     hierarchical,
                     notes,
-                    (blockMarked || markAllRequests) && !testRequestBlocked && !patientBlocked);
+                    (blockMarked || markAllRequests) && !testRequestBlocked && !patientBlocked,
+                    null);
         }
 
         /**

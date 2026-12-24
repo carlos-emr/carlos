@@ -30,6 +30,7 @@ import io.github.carlos_emr.carlos.integration.olis.nomenclature.OlisNomenclatur
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.ConsentWarning;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.ObservationRecord;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.OrganizationInfo;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.ParentResult;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.PatientSnapshot;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.PractitionerInfo;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.ReportStatus;
@@ -478,6 +479,7 @@ public class OlisFhirBundleParser {
         // Extract top-level observations referenced by DiagnosticReport.result
         List<ObservationRecord> allObservations = new ArrayList<>();
         List<Observation> resolvedObservations = new ArrayList<>();
+        Map<Observation, String> subIds = new IdentityHashMap<>();
         int obsSeq = 0;
         for (Reference obsRef : report.getResult()) {
             Observation obs = resolve(obsRef, Observation.class, localIndex);
@@ -488,7 +490,7 @@ public class OlisFhirBundleParser {
             Set<String> visited = new HashSet<>();
             ObservationRecord rec = parseObservation(
                     obs, localIndex, String.valueOf(obsSeq), visited, 0,
-                    bundleConsent.blocked920(), overrideApplied);
+                    bundleConsent.blocked920(), overrideApplied, subIds);
             allObservations.add(rec);
             resolvedObservations.add(obs);
             if (rec.blocked() || hasBlockedChild(rec.childObservations())) {
@@ -626,6 +628,13 @@ public class OlisFhirBundleParser {
                         assignedObs,
                         reqNotes));
             }
+            for (int idx = 0; idx < serviceRequests.size(); idx++) {
+                ParentResult parent = resolveParentResult(
+                        serviceRequests.get(idx), subIds, testRequests, localIndex, bundleConsent, overrideApplied);
+                if (parent != null) {
+                    testRequests.set(idx, testRequests.get(idx).withParentResult(parent));
+                }
+            }
         } else {
             String reqCode = extractCodingCode(report.getCode());
             String reqSystem = extractCodingSystem(report.getCode());
@@ -701,6 +710,80 @@ public class OlisFhirBundleParser {
                 "");
     }
 
+    /**
+     * Follows {@code ServiceRequest.reasonReference}, which for a sensitivity panel points to the
+     * culture result that names the organism.
+     *
+     * @return ParentResult the linked result with a blank value when it is not in the bundle or names no
+     *         organism, or {@code null} when the request has no such link
+     */
+    private ParentResult resolveParentResult(
+            ServiceRequest sr,
+            Map<Observation, String> subIds,
+            List<TestRequestRecord> testRequests,
+            Map<String, Resource> localIndex,
+            OlisFhirConsentDetector.ConsentDetectionResult bundleConsent,
+            boolean overrideApplied) {
+        for (Reference ref : sr.getReasonReference()) {
+            Resource target = resolveAny(ref, localIndex);
+            if (target instanceof Observation obs) {
+                String subId = subIds.get(obs);
+                if (subId != null) {
+                    // Taken from the finished requests, where the consent block of a request is applied.
+                    for (TestRequestRecord request : testRequests) {
+                        for (ObservationRecord result : flatten(request.observations())) {
+                            if (result.subId().equals(subId)) {
+                                return toParentResult(
+                                        result, request.placerOrderNumber(), request.fillerOrderNumber());
+                            }
+                        }
+                    }
+                }
+                boolean blocked = bundleConsent.hasConsentBlock()
+                        || isBlockedByRequestOrGroup(obs, localIndex, new HashSet<>());
+                return toParentResult(parseObservation(
+                        obs, localIndex, "", new HashSet<>(), 0, blocked, overrideApplied, new IdentityHashMap<>()), "", "");
+            }
+            String targetType = ref.getReferenceElement().getResourceType();
+            if (target == null && ref.hasReference() && (targetType == null || "Observation".equals(targetType))) {
+                // Keeps the id of the missing result, so that the stored copy also shows a broken link.
+                return new ParentResult("", "", "", "", "", ref.getReferenceElement().getIdPart(), "", false, false);
+            }
+        }
+        return null;
+    }
+
+    private static ParentResult toParentResult(ObservationRecord result, String placerOrder, String fillerOrder) {
+        return new ParentResult(placerOrder, fillerOrder,
+                result.observationCode(), result.observationName(), result.codingSystem(), result.subId(),
+                result.isCancelled() || !result.hasCodedValue() ? "" : result.value(),
+                result.blocked(), result.sensitiveOverride());
+    }
+
+    /** Tells whether a result outside this report is blocked through its request or the result it is part of. */
+    private static boolean isBlockedByRequestOrGroup(
+            Observation obs, Map<String, Resource> localIndex, Set<Observation> visited) {
+        if (!visited.add(obs)) {
+            return false;
+        }
+        for (Reference ref : obs.getBasedOn()) {
+            if (hasTestRequestLevelBlock(resolve(ref, ServiceRequest.class, localIndex))) {
+                return true;
+            }
+        }
+        for (Resource resource : localIndex.values()) {
+            if (resource instanceof Observation group) {
+                for (Reference member : group.getHasMember()) {
+                    if (resolveAny(member, localIndex) == obs && (isObservationBlocked(group)
+                            || isBlockedByRequestOrGroup(group, localIndex, visited))) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
     private ObservationRecord parseObservation(
             Observation obs,
             Map<String, Resource> localIndex,
@@ -708,10 +791,12 @@ public class OlisFhirBundleParser {
             Set<String> visited,
             int depth,
             boolean parentBlocked,
-            boolean overrideApplied) {
+            boolean overrideApplied,
+            Map<Observation, String> subIds) {
 
         String visitKey = obs.hasId() ? obs.getId() : "obj@" + System.identityHashCode(obs);
         visited.add(visitKey);
+        subIds.putIfAbsent(obs, subId);
 
         String code = extractCodingCode(obs.getCode());
         String system = extractCodingSystem(obs.getCode());
@@ -807,7 +892,8 @@ public class OlisFhirBundleParser {
                 }
                 childIdx++;
                 children.add(parseObservation(
-                        child, localIndex, subId + "." + childIdx, visited, depth + 1, blocked, overrideApplied));
+                        child, localIndex, subId + "." + childIdx, visited, depth + 1, blocked, overrideApplied,
+                        subIds));
             }
         }
 

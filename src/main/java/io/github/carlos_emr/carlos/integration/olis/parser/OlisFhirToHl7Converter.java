@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.integration.olis.parser;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.ConsentWarning;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.ObservationRecord;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.OrganizationInfo;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.ParentResult;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.PatientSnapshot;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.PractitionerInfo;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.TestRequestRecord;
@@ -220,9 +221,15 @@ public class OlisFhirToHl7Converter {
                     .append(OlisHl7EscapeCodec.escapeComponent(req.specimenSourceSite())).append('|')
                     .append(orderingXcn).append("||||||||")
                     .append(OlisHl7EscapeCodec.escapeComponent(report.discipline())).append('|')
-                    .append(OlisHl7EscapeCodec.escapeComponent(obrStatus)).append("|||")
-                    .append(copiedToField)
-                    .append('\r');
+                    .append(OlisHl7EscapeCodec.escapeComponent(obrStatus)).append('|')
+                    .append(formatParentResult(req.parentResult())).append("||")
+                    .append(copiedToField);
+            if (req.parentResult() != null) {
+                er7.append('|')
+                        .append(OlisHl7EscapeCodec.escapeComponent(req.parentResult().placerOrderNumber())).append('^')
+                        .append(OlisHl7EscapeCodec.escapeComponent(req.parentResult().fillerOrderNumber()));
+            }
+            er7.append('\r');
 
             // ZBR (consent block, then collecting, reporting, performing and destination labs)
             String collectingLabVal = firstNonBlank(
@@ -337,6 +344,22 @@ public class OlisFhirToHl7Converter {
             }
             flattenWithSubIds(child, childSubId, target);
         }
+    }
+
+    /**
+     * Formats {@code OBR-26}: code, name and system of the parent result, its sub-id, and its value.
+     * The value lets the copy name the organism when the culture itself is in another report.
+     */
+    private static String formatParentResult(ParentResult parent) {
+        if (parent == null) {
+            return "";
+        }
+        return OlisHl7EscapeCodec.escapeComponent(parent.resultCode()) + "&"
+                + OlisHl7EscapeCodec.escapeComponent(parent.resultCodeName()) + "&"
+                + OlisHl7EscapeCodec.escapeComponent(parent.resultCodeSystem()) + "^"
+                + OlisHl7EscapeCodec.escapeComponent(parent.resultSubId()) + "^"
+                + OlisHl7EscapeCodec.escapeComponent(
+                        parent.blocked() && !parent.sensitiveOverride() ? "" : parent.value());
     }
 
     private static String buildPid3(PatientSnapshot patient) {

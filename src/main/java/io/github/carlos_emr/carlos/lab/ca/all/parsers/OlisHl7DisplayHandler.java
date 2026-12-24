@@ -324,10 +324,7 @@ public class OlisHl7DisplayHandler implements MessageHandler {
     @Override
     public String getOBRName(int i) {
         TestRequestRecord req = orderAt(i);
-        if (req == null) {
-            return "";
-        }
-        return !req.requestName().isEmpty() ? req.requestName() : req.requestCode();
+        return req == null ? "" : req.heading();
     }
 
     @Override
@@ -400,13 +397,8 @@ public class OlisHl7DisplayHandler implements MessageHandler {
     @Override
     public String getObservationHeader(int i, int j) {
         TestRequestRecord req = orderAt(i);
-        if (req != null) {
-            if (!req.requestName().isEmpty()) {
-                return req.requestName();
-            }
-            if (!req.requestCode().isEmpty()) {
-                return req.requestCode();
-            }
+        if (req != null && !req.heading().isEmpty()) {
+            return req.heading();
         }
         if (report != null && !report.discipline().isEmpty()) {
             return report.discipline();
