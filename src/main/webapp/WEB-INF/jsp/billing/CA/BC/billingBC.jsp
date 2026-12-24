@@ -639,17 +639,9 @@
                     }
                     if (myform.xml_other1.value == "") {
                         myform.xml_other1.value = svcCode;
-                        var trayCode = getAssocCode(svcCode, trayAssocCodes);
-                        if (trayCode != '') {
-                            myform.xml_other2.value = trayCode;
-                        }
                         myform.xml_diagnostic_detail1.value = getAssocCode(svcCode, jsAssocCodes);
                     } else if (myform.xml_other2.value == "") {
                         myform.xml_other2.value = svcCode;
-                        var trayCode = getAssocCode(svcCode, trayAssocCodes);
-                        if (trayCode != '') {
-                            myform.xml_other3.value = trayCode;
-                        }
                         myform.xml_diagnostic_detail2.value = getAssocCode(svcCode, jsAssocCodes);
                     } else if (myform.xml_other3.value == "") {
                         myform.xml_other3.value = svcCode;
@@ -659,6 +651,7 @@
                         box.checked = false;
                         return;
                     }
+                    addTrayCode(myform, svcCode);
                 } else {
                     // Still ticked in another group: the code stays on the bill.
                     for (var i = 0; i < boxes.length; i++) {
@@ -668,7 +661,6 @@
                     }
                     if (myform.xml_other1.value == svcCode) {
                         myform.xml_other1.value = "";
-                        myform.xml_other2.value = "";
                         myform.xml_diagnostic_detail1.value = "";
                     } else if (myform.xml_other2.value == svcCode) {
                         myform.xml_other2.value = "";
@@ -676,8 +668,58 @@
                     } else if (myform.xml_other3.value == svcCode) {
                         myform.xml_other3.value = "";
                         myform.xml_diagnostic_detail3.value = "";
+                    } else {
+                        return;
                     }
+                    removeTrayCode(myform, svcCode);
                 }
+            }
+        }
+
+        // The tray code of a service just put on the bill goes into the first free field. It never
+        // replaces another code; with no field left the user is told that all three are in use.
+        function addTrayCode(myform, svcCode) {
+            var trayCode = getAssocCode(svcCode, trayAssocCodes);
+            if (trayCode == '') {
+                return;
+            }
+            var fields = [myform.xml_other1, myform.xml_other2, myform.xml_other3];
+            for (var i = 0; i < fields.length; i++) {
+                if (fields[i].value == "") {
+                    fields[i].value = trayCode;
+                    return;
+                }
+            }
+            alert("There are already three service codes entered");
+        }
+
+        // A tray fee is not billed without its service, so it leaves the bill with it. It stays when
+        // its own box is ticked, or when another service still on the bill has the same tray code.
+        function removeTrayCode(myform, svcCode) {
+            var trayCode = getAssocCode(svcCode, trayAssocCodes);
+            if (trayCode == '') {
+                return;
+            }
+            var fields = [myform.xml_other1, myform.xml_other2, myform.xml_other3];
+            var last = -1;
+            var spare = 0;
+            for (var i = 0; i < fields.length; i++) {
+                if (fields[i].value == trayCode) {
+                    last = i;
+                    spare++;
+                } else if (getAssocCode(fields[i].value, trayAssocCodes) == trayCode) {
+                    spare--;
+                }
+            }
+            var trayBoxes = favouriteBoxes(myform, trayCode);
+            for (var j = 0; j < trayBoxes.length; j++) {
+                if (trayBoxes[j].checked) {
+                    spare--;
+                    break;
+                }
+            }
+            if (spare > 0) {
+                fields[last].value = "";
             }
         }
 
