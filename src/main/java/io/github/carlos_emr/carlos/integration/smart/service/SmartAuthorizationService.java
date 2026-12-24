@@ -62,6 +62,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -587,8 +588,13 @@ public class SmartAuthorizationService {
     /**
      * Handles {@code POST /fhir/r4/smart/token} for {@code authorization_code} and
      * {@code refresh_token} grants.
+     *
+     * <p>Runs at {@code READ_COMMITTED}: {@link SmartReplayProtectionService} uses up the code in a
+     * transaction of its own, and this one then writes the same row. On the default repeatable
+     * snapshot MariaDB 11.8 refuses that second write with error 1020
+     * ({@code innodb_snapshot_isolation}).</p>
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Map<String, Object> exchangeToken(TokenRequest request, String correlationId) {
         SmartPlatformConfig config = requireEnabledSmartConfig();
         String fhirBaseUrl = resolveFhirBaseUrl(config, request.requestBaseUrl());

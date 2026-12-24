@@ -1,0 +1,336 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GNU Affero General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program; if not, see <https://www.gnu.org/licenses/>.
+ *
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.integration.smart;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
+import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
+import io.github.carlos_emr.carlos.integration.smart.crypto.SmartIdTokenIssuer;
+import io.github.carlos_emr.carlos.integration.smart.crypto.SmartJwtAssertionVerifier;
+import io.github.carlos_emr.carlos.integration.smart.crypto.SmartSecretHasher;
+import io.github.carlos_emr.carlos.integration.smart.dao.SmartAuditLogDao;
+import io.github.carlos_emr.carlos.integration.smart.dao.SmartAuthorizationDao;
+import io.github.carlos_emr.carlos.integration.smart.dao.SmartClientDao;
+import io.github.carlos_emr.carlos.integration.smart.dao.SmartJtiReplayDao;
+import io.github.carlos_emr.carlos.integration.smart.dao.SmartLaunchContextDao;
+import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
+import io.github.carlos_emr.carlos.integration.smart.model.SmartAuditLog;
+import io.github.carlos_emr.carlos.integration.smart.model.SmartAuthorization;
+import io.github.carlos_emr.carlos.integration.smart.model.SmartClient;
+import io.github.carlos_emr.carlos.integration.smart.model.SmartJtiReplay;
+import io.github.carlos_emr.carlos.integration.smart.model.SmartLaunchContext;
+import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
+import io.github.carlos_emr.carlos.integration.smart.protocol.SmartOriginValidator;
+import io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService;
+import io.github.carlos_emr.carlos.integration.smart.service.SmartAuthorizationService;
+import io.github.carlos_emr.carlos.integration.smart.service.SmartDirectOneIdVerifier;
+import io.github.carlos_emr.carlos.integration.smart.service.SmartReplayProtectionService;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.base.IsolatedJpaTestDatabase;
+import jakarta.persistence.EntityManagerFactory;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.Base64;
+import java.util.Map;
+import java.util.UUID;
+import javax.sql.DataSource;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mockito;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.jdbc.datasource.IsolationLevelDataSourceAdapter;
+import org.springframework.orm.jpa.JpaTransactionManager;
+import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
+import org.springframework.orm.jpa.persistenceunit.PersistenceManagedTypes;
+import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
+import org.springframework.test.context.ContextConfiguration;
+import org.springframework.test.context.junit.jupiter.SpringExtension;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.EnableTransactionManagement;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * The SMART token endpoint with its real DAOs, services and transactions, on a database whose
+ * default isolation is REPEATABLE READ, as on the packaged MariaDB.
+ *
+ * <p>The exchange uses up the code in a transaction of its own and activates the same row in the
+ * surrounding one. When the surrounding transaction works on a repeatable snapshot, MariaDB 11.8
+ * ({@code innodb_snapshot_isolation=ON}) refuses the second write with error 1020, and H2 does not
+ * find the used code. Runs on H2 by default and on physical MariaDB when
+ * {@code CARLOS_TEST_MARIADB_DAO=true} (the CI MariaDB DAO lane).</p>
+ *
+ * @since 2026-12-24
+ */
+@ExtendWith(SpringExtension.class)
+@ContextConfiguration(classes = SmartAuthorizationDaoMariaDbIntegrationTest.Config.class)
+@Tag("integration")
+@Tag("dao")
+@Tag("mariadb-native")
+@Tag("security")
+@DisplayName("SMART token exchange on a real database")
+class SmartAuthorizationDaoMariaDbIntegrationTest {
+
+    private static final String CLIENT_ID = "FAKE-partner-app";
+    private static final String CLIENT_SECRET = "FAKE-partner-secret";
+    private static final String REDIRECT_URI = "https://partner.example.test/callback";
+    private static final String BASE_URL = "https://emr.example.test/carlos/fhir/r4";
+    private static final String VERIFIER = "FAKE-pkce-verifier-value-with-sufficient-entropy-0123456789";
+    private static final int PATIENT = 1001;
+
+    @Autowired private SmartAuthorizationService service;
+    @Autowired private RevocableAuthorizationDao authorizationDao;
+    @Autowired private SmartClientDao clientDao;
+    @Autowired private SmartPlatformConfigDao configDao;
+    @Autowired private PlatformTransactionManager transactions;
+
+    @BeforeEach
+    void seedPlatformAndClient() {
+        if (clientDao.findByClientId(CLIENT_ID).isPresent()) {
+            return;
+        }
+        Instant now = Instant.now();
+        // The Ontario migration already seeds this single row; the generated schema has none.
+        SmartPlatformConfig config = configDao.findSingleton().orElseGet(SmartPlatformConfig::new);
+        config.setId(1);
+        config.setEnabled(true);
+        config.setSmartEnabled(true);
+        config.setFhirBaseUrl(BASE_URL);
+        config.setLastUpdateDate(now);
+        configDao.merge(config);
+        SmartClient client = new SmartClient();
+        client.setClientId(CLIENT_ID);
+        client.setDisplayName("FAKE partner application");
+        client.setAuthMethod(SmartClient.AUTH_CLIENT_SECRET_BASIC);
+        client.setClientSecretHash(SmartSecretHasher.hashClientSecret(CLIENT_SECRET));
+        client.setRedirectUrisJson("[\"" + REDIRECT_URI + "\"]");
+        client.setAllowedScopes("launch offline_access user/ServiceRequest.cruds");
+        client.setCreatedAt(now);
+        client.setLastUpdateDate(now);
+        clientDao.persist(client);
+    }
+
+    @AfterEach
+    void clearHook() {
+        authorizationDao.setBeforeActivation(null);
+    }
+
+    @Test
+    @DisplayName("should issue a working token for a code once and revoke it when the code comes back")
+    void shouldIssueTokenOnce_whenCodeIsExchanged() throws Exception {
+        String code = issueCode("launch user/ServiceRequest.cruds");
+
+        Map<String, Object> token = exchange(code);
+
+        String accessToken = (String) token.get("access_token");
+        assertThat(accessToken).isNotBlank();
+        assertThat(stored(code).getStatus()).isEqualTo(SmartAuthorization.STATUS_ACTIVE);
+        assertThat(service.authenticateBearerToken(accessToken, "corr-bearer").demographicNo()).isEqualTo(PATIENT);
+
+        assertThatThrownBy(() -> exchange(code))
+                .isInstanceOf(SmartProtocolException.class)
+                .hasMessage("Authorization code replay detected");
+        assertThat(stored(code).getStatus()).isEqualTo(SmartAuthorization.STATUS_REVOKED);
+        assertThatThrownBy(() -> service.authenticateBearerToken(accessToken, "corr-after"))
+                .isInstanceOf(SmartProtocolException.class);
+    }
+
+    @Test
+    @DisplayName("should renew the access of an application that may stay connected")
+    void shouldRotateRefreshToken_whenOfflineAccessWasGranted() throws Exception {
+        Map<String, Object> token = exchange(issueCode("launch offline_access user/ServiceRequest.cruds"));
+
+        Map<String, Object> renewed = service.exchangeToken(new SmartAuthorizationService.TokenRequest(
+                "refresh_token", null, null, null, (String) token.get("refresh_token"), null, null, null,
+                basicCredentials(), BASE_URL), "corr-refresh");
+
+        assertThat((String) renewed.get("access_token")).isNotBlank().isNotEqualTo(token.get("access_token"));
+        assertThat(service.authenticateBearerToken((String) renewed.get("access_token"), "corr-renewed")
+                .demographicNo()).isEqualTo(PATIENT);
+    }
+
+    @Test
+    @DisplayName("should issue no token when the grant is revoked while its code is exchanged")
+    void shouldRefuseToken_whenGrantIsRevokedDuringExchange() throws Exception {
+        String code = issueCode("launch user/ServiceRequest.cruds");
+        String grantId = stored(code).getGrantId();
+        TransactionTemplate other = new TransactionTemplate(transactions);
+        other.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        authorizationDao.setBeforeActivation(() -> other.executeWithoutResult(status ->
+                authorizationDao.revokeByGrantId(grantId, "FAKE_LOGOUT", Instant.now())));
+
+        assertThatThrownBy(() -> exchange(code))
+                .isInstanceOf(SmartProtocolException.class)
+                .hasMessage("Authorization grant was concurrently revoked");
+
+        assertThat(stored(code).getStatus()).isEqualTo(SmartAuthorization.STATUS_REVOKED);
+        assertThat(stored(code).getAccessTokenHash()).isNull();
+    }
+
+    private String issueCode(String scopes) throws Exception {
+        String code = "FAKE-code-" + UUID.randomUUID();
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
+        SmartAuthorization grant = new SmartAuthorization();
+        grant.setGrantId(UUID.randomUUID().toString());
+        grant.setClientId(CLIENT_ID);
+        grant.setProviderNo("999998");
+        grant.setSecurityNo(128);
+        grant.setDemographicNo(PATIENT);
+        grant.setAuthMethod("NATIVE_MFA");
+        grant.setRedirectUri(REDIRECT_URI);
+        grant.setGrantedScopes(scopes);
+        grant.setCodeHash(SmartSecretHasher.sha256Hex(code));
+        grant.setCodeChallenge(Base64.getUrlEncoder().withoutPadding().encodeToString(
+                MessageDigest.getInstance("SHA-256").digest(VERIFIER.getBytes(StandardCharsets.US_ASCII))));
+        grant.setCodeExpiresAt(now.plusSeconds(60));
+        grant.setStatus(SmartAuthorization.STATUS_CODE_ISSUED);
+        grant.setExpiresAt(now.plusSeconds(60));
+        grant.setCreatedAt(now);
+        grant.setLastUpdateDate(now);
+        authorizationDao.persist(grant);
+        return code;
+    }
+
+    private Map<String, Object> exchange(String code) {
+        return service.exchangeToken(new SmartAuthorizationService.TokenRequest(
+                "authorization_code", code, REDIRECT_URI, VERIFIER, null, null, null, null,
+                basicCredentials(), BASE_URL), "corr-exchange");
+    }
+
+    private static String basicCredentials() {
+        return "Basic " + Base64.getEncoder().encodeToString(
+                (CLIENT_ID + ":" + CLIENT_SECRET).getBytes(StandardCharsets.UTF_8));
+    }
+
+    private SmartAuthorization stored(String code) {
+        return authorizationDao.findByCodeHash(SmartSecretHasher.sha256Hex(code)).orElseThrow();
+    }
+
+    /** The real DAO, with a moment for another request between using up a code and activating it. */
+    public static class RevocableAuthorizationDao extends SmartAuthorizationDao {
+        private volatile Runnable beforeActivation;
+
+        public void setBeforeActivation(Runnable beforeActivation) {
+            this.beforeActivation = beforeActivation;
+        }
+
+        @Override
+        public int activateConsumedCodeAtomically(Long id, String accessTokenHash, Instant accessExpiresAt,
+                String refreshTokenHash, String refreshFamilyId, Instant grantExpiresAt, Instant now) {
+            if (beforeActivation != null) {
+                beforeActivation.run();
+            }
+            return super.activateConsumedCodeAtomically(id, accessTokenHash, accessExpiresAt,
+                    refreshTokenHash, refreshFamilyId, grantExpiresAt, now);
+        }
+    }
+
+    @Configuration
+    @EnableTransactionManagement(proxyTargetClass = true)
+    static class Config {
+        @Bean(destroyMethod = "close") IsolatedJpaTestDatabase database() throws Exception {
+            return new IsolatedJpaTestDatabase("smart_token");
+        }
+
+        /** MariaDB opens every session at REPEATABLE READ; H2 must be told to. */
+        @Bean DataSource dataSource(IsolatedJpaTestDatabase database) {
+            var adapter = new IsolationLevelDataSourceAdapter();
+            adapter.setTargetDataSource(database.dataSource());
+            adapter.setIsolationLevelName("ISOLATION_REPEATABLE_READ");
+            return adapter;
+        }
+
+        @Bean LocalContainerEntityManagerFactoryBean entityManagerFactory(DataSource dataSource,
+                IsolatedJpaTestDatabase database) {
+            var factory = new LocalContainerEntityManagerFactoryBean();
+            factory.setDataSource(dataSource);
+            factory.setManagedTypes(PersistenceManagedTypes.of(SmartAuthorization.class.getName(),
+                    SmartClient.class.getName(), SmartPlatformConfig.class.getName(),
+                    SmartLaunchContext.class.getName(), SmartJtiReplay.class.getName(),
+                    SmartAuditLog.class.getName()));
+            factory.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
+            factory.setJpaPropertyMap(database.jpaProperties());
+            return factory;
+        }
+
+        @Bean PlatformTransactionManager transactionManager(EntityManagerFactory factory) {
+            return new JpaTransactionManager(factory);
+        }
+
+        @Bean RevocableAuthorizationDao authorizationDao() {
+            return new RevocableAuthorizationDao();
+        }
+
+        @Bean SmartClientDao clientDao() {
+            return new SmartClientDao();
+        }
+
+        @Bean SmartPlatformConfigDao configDao() {
+            return new SmartPlatformConfigDao();
+        }
+
+        @Bean SmartLaunchContextDao launchContextDao() {
+            return new SmartLaunchContextDao();
+        }
+
+        @Bean SmartJtiReplayDao jtiReplayDao() {
+            return new SmartJtiReplayDao();
+        }
+
+        @Bean SmartAuditLogDao auditLogDao() {
+            return new SmartAuditLogDao();
+        }
+
+        @Bean SmartAuditService auditService(SmartAuditLogDao auditLogDao) {
+            return new SmartAuditService(auditLogDao, Clock.systemUTC());
+        }
+
+        @Bean SmartReplayProtectionService replayProtectionService(
+                SmartAuthorizationDao authorizationDao, SmartJtiReplayDao jtiReplayDao) {
+            return new SmartReplayProtectionService(authorizationDao, jtiReplayDao);
+        }
+
+        @Bean SmartAuthorizationService authorizationService(SmartPlatformConfigDao configDao,
+                SmartClientDao clientDao, SmartLaunchContextDao launchContextDao,
+                SmartAuthorizationDao authorizationDao, SmartReplayProtectionService replayProtectionService,
+                SmartAuditService auditService) {
+            return new SmartAuthorizationService(new SmartFeatureAvailability(() -> "ON"), configDao, clientDao,
+                    launchContextDao, authorizationDao, replayProtectionService,
+                    new SmartJwtAssertionVerifier(replayProtectionService, Clock.systemUTC()),
+                    Mockito.mock(SmartIdTokenIssuer.class), Mockito.mock(SmartDirectOneIdVerifier.class),
+                    new SmartOriginValidator(), Mockito.mock(SecurityInfoManager.class), auditService,
+                    Clock.systemUTC());
+        }
+    }
+}
