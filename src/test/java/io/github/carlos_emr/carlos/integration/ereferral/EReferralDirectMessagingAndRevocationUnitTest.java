@@ -49,8 +49,10 @@ import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralCommunic
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralMessageLog;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralQuestionnaireResponse;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
+import io.github.carlos_emr.carlos.integration.ereferral.retry.EReferralOutboundRetryDeliveryHandler;
 import io.github.carlos_emr.carlos.integration.ereferral.sdc.SdcQuestionnaireService;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralDirectMessagingService;
+import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralOutboundTransport;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralRevocationService;
 import io.github.carlos_emr.carlos.integration.ereferral.web.ConvertEConsultToReferral2Action;
 import io.github.carlos_emr.carlos.integration.ereferral.web.FhirProcessMessageDispatcher;
@@ -100,6 +102,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -950,5 +953,112 @@ class EReferralDirectMessagingAndRevocationUnitTest {
                 });
         assertThat(requestStore).isEmpty();
         assertThat(msgLogStore).isEmpty();
+    }
+
+    @Test
+    void shouldTellPartnerThatPatientMustBeSeen_whenEconsultIsConverted() throws Exception {
+        storeReferral("fake-sr-consult", EReferralRequest.WORKFLOW_ECONSULT, "completed");
+
+        MockHttpServletResponse response = convert("fake-sr-consult", 1);
+
+        assertThat(response.getStatus()).isEqualTo(303);
+        assertThat(msgLogStore).hasSize(1);
+        Task sent = (Task) deliver(msgLogStore.values().iterator().next()).getEntry().get(1).getResource();
+        assertThat(sent.getExtension()).singleElement().satisfies(mark -> {
+            assertThat(mark.getUrl()).isEqualTo(
+                    "http://ehealthontario.ca/fhir/StructureDefinition/ca-on-eConsult-ext-patient-needs-to-be-seen");
+            assertThat(mark.getValue().primitiveValue()).isEqualTo("true");
+        });
+        assertThat(sent.getStatus()).as("the consult itself has been answered").isEqualTo(Task.TaskStatus.COMPLETED);
+        assertThat(sent.getFocus().getReference()).isEqualTo("ServiceRequest/fake-sr-consult");
+    }
+
+    @Test
+    void shouldQueueNothing_whenConsultIsAlreadyReferral() throws Exception {
+        storeReferral("fake-sr-referral", EReferralRequest.WORKFLOW_EREFERRAL, "active");
+
+        MockHttpServletResponse response = convert("fake-sr-referral", 0);
+
+        assertThat(msgLogStore).isEmpty();
+        assertThat(response.getStatus()).isEqualTo(303);
+        assertThat(response.getHeader("Location")).endsWith("/ereferral/viewDetail?serviceRequestId=fake-sr-referral");
+        assertThat(readPage("detail.jsp"))
+                .containsPattern("(?s)<c:if test=\"\\$\\{ereferralRequest\\.workflowKind == 'ECONSULT'}\">\\s*"
+                        + "<form method=\"post\" action=\"<c:url value='/ereferral/convertToReferral'/>\">");
+    }
+
+    @Test
+    void shouldNotMarkOrdinaryStatusUpdate_asPatientMustBeSeen() {
+        storeReferral("fake-sr-status", EReferralRequest.WORKFLOW_ECONSULT, "active");
+        EReferralMessageLog statusUpdate = new EReferralMessageLog();
+        statusUpdate.setMessageHeaderId("mh-status-1");
+        statusUpdate.setEventCode(EReferralEventCode.NOTIFY_UPDATE_PROCESS_REQUEST.getCode());
+        statusUpdate.setServiceRequestRef("fake-sr-status");
+
+        Task sent = (Task) deliver(statusUpdate).getEntry().get(1).getResource();
+
+        assertThat(sent.getExtension()).isEmpty();
+        assertThat(sent.getStatus()).isEqualTo(Task.TaskStatus.RECEIVED);
+    }
+
+    private EReferralRequest storeReferral(String srId, String workflowKind, String status) {
+        EReferralRequest referral = new EReferralRequest();
+        referral.setId(seq.incrementAndGet());
+        referral.setFhirServiceRequestId(srId);
+        referral.setDemographicNo(1001);
+        referral.setWorkflowKind(workflowKind);
+        referral.setStatus(status);
+        referral.setTaskStatus("received");
+        requestStore.put(srId, referral);
+        return referral;
+    }
+
+    private MockHttpServletResponse convert(String srId, int convertedRows) throws Exception {
+        when(requestDao.convertToReferralIfActive(anyString(), any(), any())).thenReturn(convertedRows);
+        configDao.findSingleton().orElseThrow().setPccgEndpointUrl("https://partner.example.test/$process-message");
+        var action = new ConvertEConsultToReferral2Action(
+                securityInfoManager, onAvailability, requestDao, null, fixedClock);
+        action.setConfigDao(configDao);
+        action.setMessageLogDao(messageLogDao);
+        action.setServiceRequestId(srId);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        run(action, new MockHttpServletRequest("POST", "/ereferral/convertToReferral"), response);
+        return response;
+    }
+
+    /** Hands a queued message to the delivery handler and returns what would go to the partner. */
+    private Bundle deliver(EReferralMessageLog queued) {
+        configDao.findSingleton().orElseThrow().setPccgEndpointUrl("https://partner.example.test/$process-message");
+        EReferralOutboundTransport transport = mock(EReferralOutboundTransport.class);
+        when(transport.redeliverViaDirectPartnerWithoutLogging(any(), any(), any(), any())).thenReturn(
+                new EReferralOutboundTransport.DeliveryResult(true, 200, "mh", "corr", null, null, false));
+        new EReferralOutboundRetryDeliveryHandler(transport, configDao, requestDao, communicationDao)
+                .attemptRedelivery(queued);
+        ArgumentCaptor<Bundle> sent = ArgumentCaptor.forClass(Bundle.class);
+        verify(transport).redeliverViaDirectPartnerWithoutLogging(any(), any(), sent.capture(), any());
+        return sent.getValue();
+    }
+
+    private String run(ActionSupport action, MockHttpServletRequest request, MockHttpServletResponse response)
+            throws Exception {
+        for (String privilege : List.of("r", "w")) {
+            when(securityInfoManager.hasPrivilege(any(), anyString(), org.mockito.ArgumentMatchers.eq(privilege),
+                    org.mockito.ArgumentMatchers.isNull())).thenReturn(true);
+        }
+        LoggedInInfo clinician = new LoggedInInfo();
+        clinician.setLoggedInProvider(new Provider("999998"));
+        request.getSession(true).setAttribute(clinician.LOGGED_IN_INFO_KEY, clinician);
+        ActionContext.of().bind();
+        try {
+            ServletActionContext.setRequest(request);
+            ServletActionContext.setResponse(response);
+            return action.execute();
+        } finally {
+            ActionContext.clear();
+        }
+    }
+
+    private static String readPage(String name) throws Exception {
+        return Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/integration/ereferral", name));
     }
 }

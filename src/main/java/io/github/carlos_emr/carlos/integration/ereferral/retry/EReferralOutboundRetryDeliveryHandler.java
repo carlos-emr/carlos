@@ -162,6 +162,20 @@ public class EReferralOutboundRetryDeliveryHandler implements EReferralRetryWork
             return EReferralMessageBundleBuilder.buildServiceRequestBundle(
                     eventCode, headerId, sourceEndpoint, targetUrl, srStub, null, null);
         }
+        if (headerId != null && headerId.startsWith(EReferralMessageLog.CONVERSION_HEADER_PREFIX)) {
+            // The consult has been answered, and the answer is that the patient must be seen.
+            return EReferralMessageBundleBuilder.buildTaskBundle(
+                    eventCode,
+                    headerId,
+                    null,
+                    sourceEndpoint,
+                    targetUrl,
+                    req.getFhirServiceRequestId(),
+                    Task.TaskStatus.COMPLETED,
+                    EReferralRequest.WORKFLOW_ECONSULT,
+                    "The patient needs to be seen in person",
+                    true);
+        }
         Task.TaskStatus taskStatus = Task.TaskStatus.REQUESTED;
         if (req.getTaskStatus() != null && !req.getTaskStatus().isBlank()) {
             try {

@@ -224,6 +224,12 @@ public class EReferralRequestDao extends AbstractDaoImpl<EReferralRequest> {
         return rows.isEmpty() ? Optional.empty() : Optional.of(rows.getFirst());
     }
 
+    /**
+     * Turns an eConsult into an eReferral. Its status does not matter: the wish to see the patient normally follows
+     * the completed consult.
+     *
+     * @return int 1 when converted, 0 when the row is missing, revoked or not an eConsult
+     */
     public int convertToReferralIfActive(String fhirServiceRequestId, String actorUser, LocalDateTime now) {
         if (fhirServiceRequestId == null || fhirServiceRequestId.isBlank()) {
             return 0;
@@ -231,8 +237,10 @@ public class EReferralRequestDao extends AbstractDaoImpl<EReferralRequest> {
         return entityManager.createQuery(
                         "UPDATE EReferralRequest r "
                                 + "SET r.workflowKind = :kind, r.lastUpdateUser = :actor, r.lastUpdateDate = :now "
-                                + "WHERE r.fhirServiceRequestId = :srId AND r.revoked = FALSE")
+                                + "WHERE r.fhirServiceRequestId = :srId AND r.revoked = FALSE "
+                                + "AND r.workflowKind = :consult")
                 .setParameter("kind", EReferralRequest.WORKFLOW_EREFERRAL)
+                .setParameter("consult", EReferralRequest.WORKFLOW_ECONSULT)
                 .setParameter("actor", actorUser)
                 .setParameter("now", now)
                 .setParameter("srId", fhirServiceRequestId)

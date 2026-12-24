@@ -140,7 +140,8 @@ public class ConvertEConsultToReferral2Action extends ActionSupport {
         int updated = requestDao.convertToReferralIfActive(
                 serviceRequestId, loggedInInfo.getLoggedInProviderNo(), now);
         if (updated == 0) {
-            response.sendError(HttpServletResponse.SC_CONFLICT);
+            // Already a referral, or withdrawn in the meantime, for example by a double click. The page shows which.
+            redirectToDetail(request, response, serviceRequestId);
             return NONE;
         }
 

@@ -93,12 +93,14 @@
                 </form>
 
                 <div class="d-flex gap-2">
-                    <form method="post" action="<c:url value='/ereferral/convertToReferral'/>">
-                        <input type="hidden" name="serviceRequestId" value="${carlos:forHtmlAttribute(ereferralRequest.fhirServiceRequestId)}">
-                        <button type="submit" class="btn btn-outline-secondary btn-sm">
-                            <fmt:message key="ereferral.btn.convertToReferral"/>
-                        </button>
-                    </form>
+                    <c:if test="${ereferralRequest.workflowKind == 'ECONSULT'}">
+                        <form method="post" action="<c:url value='/ereferral/convertToReferral'/>">
+                            <input type="hidden" name="serviceRequestId" value="${carlos:forHtmlAttribute(ereferralRequest.fhirServiceRequestId)}">
+                            <button type="submit" class="btn btn-outline-secondary btn-sm">
+                                <fmt:message key="ereferral.btn.convertToReferral"/>
+                            </button>
+                        </form>
+                    </c:if>
                     <form method="post" action="<c:url value='/ereferral/reconcileCorrection'/>">
                         <input type="hidden" name="serviceRequestId" value="${carlos:forHtmlAttribute(ereferralRequest.fhirServiceRequestId)}">
                         <button type="submit" class="btn btn-outline-info btn-sm">
