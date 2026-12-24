@@ -35,8 +35,12 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.time.format.ResolverStyle;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Read-only paginated viewer for {@code oneid_gateway_transaction_log}
@@ -48,6 +52,10 @@ import java.util.List;
  * {@code support_ref}), {@code providerNo}, and numeric {@code demographicNo}, ordered newest first
  * ({@code ORDER BY started_at DESC, id DESC}).</p>
  *
+ * <p>A date or patient number that cannot be read is never left out of the search: the list would
+ * then hold other patients' calls while the box still shows the one that was asked for. Nothing is
+ * searched, and {@code oneIdGatewayFilterErrors} holds the text key for each such field.</p>
+ *
  * @since 2026-12-05
  */
 public class OneIdAdminGatewayLog2Action extends OneIdActionSupport {
@@ -57,6 +65,13 @@ public class OneIdAdminGatewayLog2Action extends OneIdActionSupport {
     private static final int MAX_PAGE = 10_000;
     private static final int DEFAULT_LOOKBACK_DAYS = 7;
     private static final int MAX_WINDOW_DAYS = 90;
+    private static final String FILTER_INVALID = "oneid.admin.gatewayLog.filterInvalid";
+    private static final String FILTER_FROM_AFTER_TO = "oneid.admin.gatewayLog.filterFromAfterTo";
+    private static final DateTimeFormatter DAY =
+            DateTimeFormatter.ofPattern("uuuu-MM-dd").withResolverStyle(ResolverStyle.STRICT);
+    /** Days outside these limits do not fit the search bounds a DATETIME column can be compared with. */
+    private static final LocalDate FIRST_DAY = LocalDate.of(1900, 1, 1);
+    private static final LocalDate LAST_DAY = LocalDate.of(9999, 12, 30);
 
     private final transient OneIdFeatureAvailability availability;
     private final transient SecurityInfoManager securityInfoManager;
@@ -103,15 +118,27 @@ public class OneIdAdminGatewayLog2Action extends OneIdActionSupport {
         byte[] deployBytes = OneIdExactBytes.toUtf8Bytes(loader.getTrustRoots().getDeploymentId());
 
         String providerNo = blankToNull(req.getParameter("providerNo"));
-        Integer demographicNo = parseOptionalInt(req.getParameter("demographicNo"));
+        Map<String, String> filterErrors = new LinkedHashMap<>();
+        Integer demographicNo = readPatientNumber(req, filterErrors);
         String serviceCode = blankToNull(req.getParameter("serviceCode"));
         String outcomeCategory = blankToNull(req.getParameter("outcomeCategory"));
         String ref = blankToNull(req.getParameter("ref"));
 
         // Constrain queries to an indexed started_at range (idx_oneid_gw_tx_started) so service/outcome
         // filters never full-table scan growing transaction logs when exact-index filters are absent.
-        LocalDate parsedFrom = parseLocalDate(req.getParameter("fromDate"));
-        LocalDate parsedTo = parseLocalDate(req.getParameter("toDate"));
+        LocalDate parsedFrom = readDay(req, "fromDate", filterErrors);
+        LocalDate parsedTo = readDay(req, "toDate", filterErrors);
+        if (parsedFrom != null && parsedTo != null && parsedFrom.isAfter(parsedTo)) {
+            filterErrors.put("fromDate", FILTER_FROM_AFTER_TO);
+        }
+        req.setAttribute("oneIdGatewayFilterErrors", filterErrors);
+        if (!filterErrors.isEmpty()) {
+            req.setAttribute("oneIdGatewayRows", List.of());
+            req.setAttribute("oneIdGatewayTotal", 0L);
+            req.setAttribute("oneIdGatewayPage", 1);
+            req.setAttribute("oneIdGatewayTotalPages", 1);
+            return SUCCESS;
+        }
         boolean hasExactIndexFilter = ref != null || providerNo != null || demographicNo != null;
         if (!hasExactIndexFilter) {
             LocalDate todayUtc = LocalDate.now(ZoneOffset.UTC);
@@ -155,30 +182,44 @@ public class OneIdAdminGatewayLog2Action extends OneIdActionSupport {
         return (raw == null || raw.isBlank()) ? null : raw.trim();
     }
 
-    private static Integer parseOptionalInt(String raw) {
-        if (raw == null || raw.isBlank()) {
+    private static Integer readPatientNumber(HttpServletRequest req, Map<String, String> errors) {
+        String raw = blankToNull(req.getParameter("demographicNo"));
+        if (raw == null) {
+            return null;
+        }
+        int number = parseIntOrDefault(raw, 0);
+        if (number < 1) {
+            errors.put("demographicNo", FILTER_INVALID);
+            return null;
+        }
+        return number;
+    }
+
+    private static LocalDate readDay(HttpServletRequest req, String field, Map<String, String> errors) {
+        String raw = blankToNull(req.getParameter(field));
+        if (raw == null) {
             return null;
         }
         try {
-            return Integer.valueOf(raw.trim());
-        } catch (NumberFormatException e) {
-            return null;
+            LocalDate day = LocalDate.parse(raw, DAY);
+            if (!day.isBefore(FIRST_DAY) && !day.isAfter(LAST_DAY)) {
+                return day;
+            }
+        } catch (DateTimeParseException e) {
+            // Named below, like a day outside the limits.
         }
+        errors.put(field, FILTER_INVALID);
+        return null;
     }
 
     private static int parseIntOrDefault(String raw, int fallback) {
-        Integer v = parseOptionalInt(raw);
-        return v != null ? v : fallback;
-    }
-
-    private static LocalDate parseLocalDate(String raw) {
         if (raw == null || raw.isBlank()) {
-            return null;
+            return fallback;
         }
         try {
-            return LocalDate.parse(raw.trim());
-        } catch (DateTimeParseException e) {
-            return null;
+            return Integer.parseInt(raw.trim());
+        } catch (NumberFormatException e) {
+            return fallback;
         }
     }
 }

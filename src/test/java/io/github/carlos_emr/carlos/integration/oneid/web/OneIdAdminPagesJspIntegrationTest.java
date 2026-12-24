@@ -22,32 +22,38 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
+import io.github.carlos_emr.carlos.integration.oneid.model.OneIdGatewayTransactionLog;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * What the ONE ID administration pages show after a posted value was refused.
- * The real pages are compiled and rendered. FAKE data only.
+ * What the ONE ID administration pages show after a filter or a posted value was refused, and
+ * whose calls the gateway log lists. The real pages are compiled and rendered. FAKE data only.
  */
 @Tag("integration")
 @Tag("oneid")
-@DisplayName("ONE ID administration pages: refusals")
+@DisplayName("ONE ID administration pages: refusals and the gateway log's columns")
 class OneIdAdminPagesJspIntegrationTest {
 
+    private static final String GATEWAY_LOG = "/WEB-INF/jsp/admin/oneid/gatewayLog.jsp";
     private static final String UAO = "/WEB-INF/jsp/admin/oneid/uao.jsp";
     private static final String RECOVERY = "/WEB-INF/jsp/admin/oneid/recovery.jsp";
     private static final List<String> LANGUAGES = List.of("en", "fr", "es", "pl", "pt-BR");
@@ -58,13 +64,66 @@ class OneIdAdminPagesJspIntegrationTest {
 
     @BeforeAll
     static void start() throws Exception {
-        server = JspRenderServer.builder(directory).jsp(UAO, RECOVERY).start();
+        server = JspRenderServer.builder(directory).jsp(GATEWAY_LOG, UAO, RECOVERY).start();
     }
 
     @AfterAll
     static void stop() throws Exception {
         if (server != null) {
             server.close();
+        }
+    }
+
+    @Test
+    @DisplayName("should show whose call and which patient's each row is, with the clinical service's own reference")
+    void shouldShowUserAndPatient_forEachCall() throws Exception {
+        Document html = server.render(GATEWAY_LOG, request -> {
+            OneIdGatewayTransactionLog call = new OneIdGatewayTransactionLog();
+            call.setStartedAt(Instant.parse("2026-12-05T15:05:00Z"));
+            call.setInitiatingProviderNo("900201");
+            call.setDemographicNo(4711);
+            call.setServiceCode("DHIR");
+            call.setXLobTxId("FAKE-LOB-1");
+            OneIdGatewayTransactionLog withoutPatient = new OneIdGatewayTransactionLog();
+            withoutPatient.setInitiatingProviderNo("900202");
+            request.setAttribute("oneIdGatewayRows", List.of(call, withoutPatient));
+        }).assertOk().document();
+
+        List<String> headings = html.select("thead th").eachText();
+        assertThat(headings).contains("Provider No", "Demographic No", "X-LobTxId");
+        List<Element> rows = html.select("tbody tr");
+        assertThat(rows).allSatisfy(row -> assertThat(row.select("td")).hasSameSizeAs(headings));
+        assertThat(cell(rows.get(0), headings, "Provider No")).isEqualTo("900201");
+        assertThat(cell(rows.get(0), headings, "Demographic No")).isEqualTo("4711");
+        assertThat(cell(rows.get(0), headings, "X-LobTxId")).isEqualTo("FAKE-LOB-1");
+        assertThat(cell(rows.get(1), headings, "Provider No")).isEqualTo("900202");
+        assertThat(cell(rows.get(1), headings, "Demographic No")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should mark the filter that cannot be read, keep what was typed, and not say that nothing matches")
+    void shouldMarkTheFilter_whenItCannotBeRead() throws Exception {
+        for (String language : LANGUAGES) {
+            Document html = server.request(GATEWAY_LOG).parameter("demographicNo", "5123456789")
+                    .header("Accept-Language", language)
+                    .render(request -> {
+                        request.setAttribute("oneIdGatewayRows", List.of());
+                        request.setAttribute("oneIdGatewayFilterErrors", Map.of(
+                                "demographicNo", "oneid.admin.gatewayLog.filterInvalid",
+                                "fromDate", "oneid.admin.gatewayLog.filterFromAfterTo"));
+                    }).assertOk().document();
+
+            assertThat(html.select("input.is-invalid").eachAttr("name")).as(language)
+                    .containsExactly("fromDate", "demographicNo");
+            assertThat(html.select("input.is-invalid")).allSatisfy(input -> {
+                Element message = html.getElementById(input.attr("aria-describedby"));
+                assertThat(message).as(language).isNotNull();
+                assertThat(message.text()).as(language).isNotBlank();
+            });
+            assertThat(html.getElementById("gwDemographicNo").val()).isEqualTo("5123456789");
+            assertThat(html.select(".alert-danger[role=alert]")).as(language).hasSize(1);
+            assertThat(html.select("table, nav")).as(language).isEmpty();
+            assertThat(html.text()).as(language).doesNotContain("???");
         }
     }
 
@@ -93,5 +152,9 @@ class OneIdAdminPagesJspIntegrationTest {
             texts.add(text);
         }
         assertThat(texts).as("one translation for each language").hasSameSizeAs(LANGUAGES);
+    }
+
+    private static String cell(Element row, List<String> headings, String heading) {
+        return row.select("td").get(headings.indexOf(heading)).text();
     }
 }
