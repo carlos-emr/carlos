@@ -55,6 +55,8 @@
 	<parameter name="p2_breastFeeding4mOkConcerns" />
 	<parameter name="p2_vitaminD4mOk" />
 	<parameter name="p2_vitaminD4mOkConcerns" />
+	<parameter name="p2_formulaFeeding2mOk" />
+	<parameter name="p2_formulaFeeding2mOkConcerns" />
 	<parameter name="p2_formulaFeeding4mOk" />
 	<parameter name="p2_formulaFeeding4mOkConcerns" />
 	<parameter name="p2_futureIntroductionSolids4mOk" />
@@ -281,8 +283,8 @@
 	<parameter name="p2_allergenic6mOkConcerns" />
 	<parameter name="p2_avoidJuiceAndBeverages6mOk" />
 	<parameter name="p2_avoidJuiceAndBeverages6mOkConcerns" />
-	<parameter name="p2_NoPersistentClosed6mNotDiscussedOk" />
-	<parameter name="p2_NoPersistentClosed6mNotDiscussedOkConcerns" />
+	<parameter name="p2_NoPersistentClosed6mOk" />
+	<parameter name="p2_NoPersistentClosed6mOkConcerns" />
 	<parameter name="p2_HeartLungsAbdomen4mOk" />
 	<parameter name="p2_HeartLungsAbdomen6mOk" />
 	<parameter name="p2_HeartLungsAbdomen4mOkConcerns" />
@@ -354,9 +356,9 @@
 			<element kind="image" uuid="d0765abe-d693-4fa1-aa55-6a82eacc78f2" x="100" y="692" width="20" height="24">
 				<expression><![CDATA[$P{p2_vitaminD2mOk} != null ? $P{check_image} : ($P{p2_vitaminD2mOkConcerns} != null ? $P{cross_image} : null)]]></expression>
 			</element>
-			<element kind="image" uuid="96a13cc7-c7b2-43b9-9b1d-2fedd0d45d04" x="75" y="770" width="20" height="24">
-				<expression><![CDATA[($P{p2_supplementationWater2mOk} != null && $P{p2_supplementationOtherFluids2mOk} != null && $P{p2_supplementationSolids2mOk} != null) ? $P{check_image} 
-                : (($P{p2_supplementationWater2mOkConcerns} != null && $P{p2_supplementationOtherFluids2mOkConcerns} != null && $P{p2_supplementationSolids2mOkConcerns} != null) ? $P{cross_image} : null)]]></expression>
+			<element kind="image" uuid="96a13cc7-c7b2-43b9-9b1d-2fedd0d45d04" x="72" y="761" width="20" height="24">
+				<expression><![CDATA[($P{p2_supplementationWater2mOk} != null && $P{p2_supplementationOtherFluids2mOk} != null) ? $P{check_image} 
+                : (($P{p2_supplementationWater2mOkConcerns} != null && $P{p2_supplementationOtherFluids2mOkConcerns} != null) ? $P{cross_image} : null)]]></expression>
 			</element>
 			<element kind="image" uuid="fa9a6dc6-0e59-492c-a98f-c3cb8fcf4c87" x="240" y="760" width="20" height="24">
 				<expression><![CDATA[$P{p2_supplementationWater2mOk} != null ? $P{check_image} : ($P{p2_supplementationWater2mOkConcerns} != null ? $P{cross_image} : null)]]></expression>
@@ -370,6 +372,9 @@
 			<element kind="image" uuid="d0765abe-d693-4fa1-aa55-6a82eacc78f2" x="620" y="696" width="20" height="24">
 				<expression><![CDATA[$P{p2_vitaminD4mOk} != null ? $P{check_image} : ($P{p2_vitaminD4mOkConcerns} != null ? $P{cross_image} : null)]]></expression>
 			</element>
+			<element kind="image" uuid="4a3d9d10-6e19-5156-a43b-6e569840a813" x="72" y="715" width="20" height="24">
+				<expression><![CDATA[$P{p2_formulaFeeding2mOk} != null ? $P{check_image} : ($P{p2_formulaFeeding2mOkConcerns} != null ? $P{cross_image} : null)]]></expression>
+			</element>
 			<element kind="image" uuid="ce5de04a-3af3-4617-be2a-0237c80ed597" x="595" y="716" width="20" height="24">
 				<expression><![CDATA[$P{p2_formulaFeeding4mOk} != null ? $P{check_image} : ($P{p2_formulaFeeding4mOkConcerns} != null ? $P{cross_image} : null)]]></expression>
 			</element>
@@ -377,10 +382,10 @@
 				<expression><![CDATA[$P{p2_futureIntroductionSolids4mOk} != null ? $P{check_image} : ($P{p2_futureIntroductionSolids4mOkConcerns} != null ? $P{cross_image} : null)]]></expression>
 			</element>
 			<element kind="image" uuid="96a13cc7-c7b2-43b9-9b1d-2fedd0d45d04" x="595" y="801" width="20" height="24">
-				<expression><![CDATA[($P{p2_supplementationWater4mOk} != null && $P{p2_supplementationOtherFluids4mOk} != null && $P{p2_supplementationSolids4mOk} != null) ? $P{check_image} 
-                : (($P{p2_supplementationWater4mOkConcerns} != null && $P{p2_supplementationOtherFluids4mOkConcerns} != null && $P{p2_supplementationSolids4mOkConcerns} != null) ? $P{cross_image} : null)]]></expression>
+				<expression><![CDATA[($P{p2_supplementationWater4mOk} != null && $P{p2_supplementationOtherFluids4mOk} != null) ? $P{check_image} 
+                : (($P{p2_supplementationWater4mOkConcerns} != null && $P{p2_supplementationOtherFluids4mOkConcerns} != null) ? $P{cross_image} : null)]]></expression>
 			</element>
-			<element kind="image" uuid="fa9a6dc6-0e59-492c-a98f-c3cb8fcf4c87" x="755" y="801" width="20" height="24">
+			<element kind="image" uuid="fa9a6dc6-0e59-492c-a98f-c3cb8fcf4c87" x="760" y="804" width="20" height="24">
 				<expression><![CDATA[$P{p2_supplementationWater4mOk} != null ? $P{check_image} : ($P{p2_supplementationWater4mOkConcerns} != null ? $P{cross_image} : null)]]></expression>
 			</element>
 			<element kind="image" uuid="dcfb4393-8d65-48b6-92e0-d04adddaf3ce" x="828" y="801" width="20" height="24">
@@ -431,19 +436,19 @@
 			<element kind="image" uuid="c45f1a94-bc69-4452-ba22-3637ce30a055" x="76" y="1079" width="20" height="24">
 				<expression><![CDATA[$P{p2_pacifierOk} != null ? $P{check_image} : ($P{p2_pacifierOkConcerns} != null ? $P{cross_image} : null)]]></expression>
 			</element>
-			<element kind="image" uuid="b28fe42b-71bd-4768-9a48-8bfe4a513b59" x="76" y="1104" width="20" height="24">
+			<element kind="image" uuid="b28fe42b-71bd-4768-9a48-8bfe4a513b59" x="72" y="1101" width="20" height="24">
 				<expression><![CDATA[$P{p2_hotWaterOk} != null ? $P{check_image} : ($P{p2_hotWaterOkConcerns} != null ? $P{cross_image} : null)]]></expression>
 			</element>
 			<element kind="image" uuid="c45f1a94-bc69-4452-ba22-3637ce30a055" x="76" y="1125" width="20" height="24">
 				<expression><![CDATA[$P{p2_electricOk} != null ? $P{check_image} : ($P{p2_electricOkConcerns} != null ? $P{cross_image} : null)]]></expression>
 			</element>
-			<element kind="image" uuid="b337982e-ac05-4ed1-b71b-6a3acedec578" x="76" y="1148" width="20" height="24">
+			<element kind="image" uuid="b337982e-ac05-4ed1-b71b-6a3acedec578" x="72" y="1146" width="20" height="24">
 				<expression><![CDATA[$P{p2_fallsOk} != null ? $P{check_image} : ($P{p2_fallsOkConcerns} != null ? $P{cross_image} : null)]]></expression>
 			</element>
-			<element kind="image" uuid="caca114b-3b20-47b0-b812-e50755dc44f4" x="76" y="1171" width="20" height="24">
+			<element kind="image" uuid="caca114b-3b20-47b0-b812-e50755dc44f4" x="72" y="1168" width="20" height="24">
 				<expression><![CDATA[$P{p2_smokeSafetyOk} != null ? $P{check_image} : ($P{p2_smokeSafetyOkConcerns} != null ? $P{cross_image} : null)]]></expression>
 			</element>
-			<element kind="image" uuid="dead5e88-eeb6-45cb-b168-e58a9ecbe1c9" x="76" y="1195" width="20" height="24">
+			<element kind="image" uuid="dead5e88-eeb6-45cb-b168-e58a9ecbe1c9" x="72" y="1190" width="20" height="24">
 				<expression><![CDATA[$P{p2_safeToysOk} != null ? $P{check_image} : ($P{p2_safeToysOkConcerns} != null ? $P{cross_image} : null)]]></expression>
 			</element>
 			<element kind="image" uuid="a851ba2e-bdb0-49f6-a071-ab60a76ac6f5" x="595" y="968" width="20" height="24">
@@ -506,7 +511,7 @@
 			<element kind="image" uuid="c4e72093-f725-41f5-8dff-536332fe03a7" x="1129" y="1132" width="20" height="24">
 				<expression><![CDATA[$P{p2_altMedOk} != null ? $P{check_image} : ($P{p2_altMedOkConcerns} != null ? $P{cross_image} : null)]]></expression>
 			</element>
-			<element kind="image" uuid="677de4bb-bbee-4c90-9c80-d757c2c70599" x="1129" y="1152" width="20" height="24">
+			<element kind="image" uuid="677de4bb-bbee-4c90-9c80-d757c2c70599" x="1126" y="1159" width="20" height="24">
 				<expression><![CDATA[$P{p2_tmpControlOk} != null ? $P{check_image} : ($P{p2_tmpControlOkConcerns} != null ? $P{cross_image} : null)]]></expression>
 			</element>
 			<element kind="image" uuid="73e5fc65-5dc7-4bab-b38d-7da6affd7e33" x="1129" y="1178" width="20" height="24">
@@ -569,8 +574,8 @@
 			<element kind="image" uuid="c97f7d04-a1a3-4169-a94f-904ad0c9af2f" x="1129" y="1398" width="20" height="24">
 				<expression><![CDATA[$P{p2_reachesGraspsOk} != null ? $P{check_image} : ($P{p2_reachesGraspsOkConcerns} != null ? $P{cross_image} : null)]]></expression>
 			</element>
-			<element kind="image" uuid="c97f7d04-a1a3-4169-a94f-904ad0c9af2f" x="1129" y="1321" width="20" height="24">
-				<expression><![CDATA[$P{p2_NoPersistentClosed6mNotDiscussedOk} != null ? $P{check_image} : ($P{p2_NoPersistentClosed6mNotDiscussedOkConcerns} != null ? $P{cross_image} : null)]]></expression>
+			<element kind="image" uuid="c97f7d04-a1a3-4169-a94f-904ad0c9af2f" x="1126" y="1423" width="20" height="24">
+				<expression><![CDATA[$P{p2_NoPersistentClosed6mOk} != null ? $P{check_image} : ($P{p2_NoPersistentClosed6mOkConcerns} != null ? $P{cross_image} : null)]]></expression>
 			</element>
 			<element kind="image" uuid="c97f7d04-a1a3-4169-a94f-904ad0c9af2f" x="1129" y="1445" width="20" height="24">
 				<expression><![CDATA[$P{p2_noParentsConcerns6mOk} != null ? $P{check_image} : ($P{p2_noParentsConcerns6mOkConcerns} != null ? $P{cross_image} : null)]]></expression>
@@ -593,10 +598,10 @@
 			<element kind="image" uuid="c97f7d04-a1a3-4169-a94f-904ad0c9af2f" x="74" y="1632" width="20" height="24">
 				<expression><![CDATA[$P{p2_muscleTone2mOk} != null ? $P{check_image} : ($P{p2_muscleTone2mOkConcerns} != null ? $P{cross_image} : null)]]></expression>
 			</element>
-			<element kind="image" uuid="c97f7d04-a1a3-4169-a94f-904ad0c9af2f" x="273" y="1520" width="20" height="24">
+			<element kind="image" uuid="c97f7d04-a1a3-4169-a94f-904ad0c9af2f" x="266" y="1521" width="20" height="24">
 				<expression><![CDATA[$P{p2_skin2mOk} != null ? $P{check_image} : ($P{p2_skin2mOkConcerns} != null ? $P{cross_image} : null)]]></expression>
 			</element>
-			<element kind="image" uuid="c97f7d04-a1a3-4169-a94f-904ad0c9af2f" x="273" y="1543" width="20" height="24">
+			<element kind="image" uuid="c97f7d04-a1a3-4169-a94f-904ad0c9af2f" x="266" y="1544" width="20" height="24">
 				<expression><![CDATA[$P{p2_hearing2mOk} != null ? $P{check_image} : ($P{p2_hearing2mOkConcerns} != null ? $P{cross_image} : null)]]></expression>
 			</element>
 			<element kind="image" uuid="c97f7d04-a1a3-4169-a94f-904ad0c9af2f" x="596" y="1520" width="20" height="24">
@@ -632,7 +637,10 @@
 			<element kind="image" uuid="c97f7d04-a1a3-4169-a94f-904ad0c9af2f" x="1128" y="1585" width="20" height="24">
 				<expression><![CDATA[$P{p2_TeethRiskAssesment6mOk} != null ? $P{check_image} : ($P{p2_TeethRiskAssesment6mOkConcerns} != null ? $P{cross_image} : null)]]></expression>
 			</element>
-			<element kind="image" uuid="c97f7d04-a1a3-4169-a94f-904ad0c9af2f" x="1128" y="1507" width="20" height="24">
+			<element kind="image" uuid="e933b6ff-ca82-5016-850c-399346e95ada" x="593" y="1588" width="20" height="24">
+				<expression><![CDATA[$P{p2_HeartLungsAbdomen4mOk} != null ? $P{check_image} : ($P{p2_HeartLungsAbdomen4mOkConcerns} != null ? $P{cross_image} : null)]]></expression>
+			</element>
+			<element kind="image" uuid="c97f7d04-a1a3-4169-a94f-904ad0c9af2f" x="1126" y="1611" width="20" height="24">
 				<expression><![CDATA[$P{p2_HeartLungsAbdomen6mOk} != null ? $P{check_image} : ($P{p2_HeartLungsAbdomen6mOkConcerns} != null ? $P{cross_image} : null)]]></expression>
 			</element>
 			<element kind="image" uuid="c97f7d04-a1a3-4169-a94f-904ad0c9af2f" x="1128" y="1631" width="20" height="24">
@@ -656,13 +664,13 @@
 			<element kind="textField" uuid="105450d0-f2db-4a44-86b8-4264f46d1579" x="1125" y="1705" width="513" height="130" hTextAlign="Left" vTextAlign="Top" fontSize="14.0" blankWhenNull="true" textAdjust="ScaleFont">
 				<expression><![CDATA[$P{p2_problems6m}]]></expression>
 			</element>
-			<element kind="image" uuid="c97f7d04-a1a3-4169-a94f-904ad0c9af2f" x="1128" y="1877" width="20" height="24">
+			<element kind="image" uuid="c97f7d04-a1a3-4169-a94f-904ad0c9af2f" x="1126" y="1883" width="20" height="24">
 				<expression><![CDATA[$P{p2_AnemiaScreening6mOk} != null ? $P{check_image} : ($P{p2_AnemiaScreening6mOkConcerns} != null ? $P{cross_image} : null)]]></expression>
 			</element>
 			<element kind="image" uuid="c97f7d04-a1a3-4169-a94f-904ad0c9af2f" x="1128" y="1900" width="20" height="24">
 				<expression><![CDATA[$P{p2_tb6mOk} != null ? $P{check_image} : ($P{p2_tb6mOkConcerns} != null ? $P{cross_image} : null)]]></expression>
 			</element>
-			<element kind="image" uuid="c97f7d04-a1a3-4169-a94f-904ad0c9af2f" x="1128" y="1923" width="20" height="24">
+			<element kind="image" uuid="c97f7d04-a1a3-4169-a94f-904ad0c9af2f" x="1126" y="1930" width="20" height="24">
 				<expression><![CDATA[$P{p2_hepatitisVaccine6mOk} != null ? $P{check_image} : ($P{p2_hepatitisVaccine6mOkConcerns} != null ? $P{cross_image} : null)]]></expression>
 			</element>
 			<element kind="textField" uuid="90ba61d6-06c4-43a9-b7bf-fe18d25abeda" x="88" y="2010" width="483" height="30" blankWhenNull="true">

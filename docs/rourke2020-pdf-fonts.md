@@ -152,6 +152,20 @@ and the thin ruled lines it is written on, that every printed pixel stays inside
 two pixels clear of print outside it, and that no two boxes overlap. Against the previous
 templates it reports more than 150 problems, including both reported collisions.
 
+## Answer marks
+
+Each answer prints as a check (no concerns) or an X (concerns) in the circle the paper puts in
+front of that item, on both the 2017 and the 2020 edition. `RourkePrintedAnswersUnitTest` fills
+one answer at a time and compares where the mark lands with the circles measured on the page
+scans (`src/test/resources/form/rourke2017-circles.txt` and `rourke2020-circles.txt`). It also
+reads the form pages, so an answer added to the screen fails the test until it has a place on
+the paper.
+
+The 2020 screen asks two things the 2020 paper has no circle for. "Solids" at one month prints
+its mark and the word "solids" at the end of the Supplementation line; "Matches" at two to three
+years prints its mark after the word "Matches". The circle in front of "Supplementation" itself
+is marked only when all of that visit's supplementation answers agree.
+
 ## Deployment and release disposition
 
 The WAR build passed with dependency-lock verification, compilation, Checkstyle

@@ -43,7 +43,7 @@
 	<parameter name="p4_pConcern24m" />
 	<parameter name="p4_pConcern48m" />
 	<parameter name="p4_breastFeeding18mOk" />
-	<parameter name="p4_breastFeeding18mOkkConcerns" />
+	<parameter name="p4_breastFeeding18mOkConcerns" />
 	<parameter name="p4_homoMilk18mOk" />
 	<parameter name="p4_homoMilk18mOkConcerns" />
 	<parameter name="p4_liquids18mOk" />
@@ -55,9 +55,9 @@
 	<parameter name="p4_independentSelfFeed18mOk" />
 	<parameter name="p4_independentSelfFeed18mOkConcerns" />
 	<parameter name="p4_breastFeeding24mOk" />
-	<parameter name="p4_breastFeeding24mOkkConcerns" />
+	<parameter name="p4_breastFeeding24mOkConcerns" />
 	<parameter name="p4_foodguide24mOk" />
-	<parameter name="p4_foodguide24mOkkConcerns" />
+	<parameter name="p4_foodguide24mOkConcerns" />
 	<parameter name="p4_liquids24mOk" />
 	<parameter name="p4_liquids24mOkConcerns" />
 	<parameter name="p4_inquireVegetarian24mOk" />
@@ -400,7 +400,7 @@
 				<expression><![CDATA[$P{p4_pConcern48m}]]></expression>
 			</element>
 			<element kind="image" uuid="d0765abe-d693-4fa1-aa55-6a82eacc78f2" x="72" y="645" width="20" height="24">
-				<expression><![CDATA[$P{p4_breastFeeding18mOk} != null ? $P{check_image} : ($P{p4_breastFeeding18mOkkConcerns} != null ? $P{cross_image} : null)]]></expression>
+				<expression><![CDATA[$P{p4_breastFeeding18mOk} != null ? $P{check_image} : ($P{p4_breastFeeding18mOkConcerns} != null ? $P{cross_image} : null)]]></expression>
 			</element>
 			<element kind="image" uuid="2af4738b-43e8-44cd-a6bf-ee4cce354976" x="72" y="665" width="20" height="24">
 				<expression><![CDATA[$P{p4_homoMilk18mOk} != null ? $P{check_image} : ($P{p4_homoMilk18mOkConcerns} != null ? $P{cross_image} : null)]]></expression>
@@ -418,10 +418,10 @@
 				<expression><![CDATA[$P{p4_independentSelfFeed18mOk} != null ? $P{check_image} : ($P{p4_independentSelfFeed18mOkConcerns} != null ? $P{cross_image} : null)]]></expression>
 			</element>
 			<element kind="image" uuid="2c705b6f-0816-4422-8bbb-3496ff5906f0" x="598" y="645" width="20" height="24">
-				<expression><![CDATA[$P{p4_breastFeeding24mOk} != null ? $P{check_image} : ($P{p4_breastFeeding24mOkkConcerns} != null ? $P{cross_image} : null)]]></expression>
+				<expression><![CDATA[$P{p4_breastFeeding24mOk} != null ? $P{check_image} : ($P{p4_breastFeeding24mOkConcerns} != null ? $P{cross_image} : null)]]></expression>
 			</element>
 			<element kind="image" uuid="d3099a9b-425f-4c8b-9a5b-057e69046bfa" x="913" y="645" width="20" height="24">
-				<expression><![CDATA[$P{p4_foodguide24mOk} != null ? $P{check_image} : ($P{p4_foodguide24mOkkConcerns} != null ? $P{cross_image} : null)]]></expression>
+				<expression><![CDATA[$P{p4_foodguide24mOk} != null ? $P{check_image} : ($P{p4_foodguide24mOkConcerns} != null ? $P{cross_image} : null)]]></expression>
 			</element>
 			<element kind="image" uuid="3e12f5ac-c77f-4b0b-822c-3a3451702286" x="598" y="668" width="20" height="24">
 				<expression><![CDATA[$P{p4_liquids24mOk} != null ? $P{check_image} : ($P{p4_liquids24mOkConcerns} != null ? $P{cross_image} : null)]]></expression>
