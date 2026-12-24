@@ -147,14 +147,14 @@ class DemographicChartScriptletEncodingUnitTest {
                 .doesNotContain("value=\"<fmt:message key='demographic.demographiceditdemographic.clear'/>\"")
                 .doesNotContain(">><%=status%>");
 
-        assertThat(StringUtils.countMatches(view, "<%=SafeEncode.forHtmlContent(providerBean.getProperty(")).isEqualTo(8);
+        assertThat(StringUtils.countMatches(view, "<%=SafeEncode.forHtmlContent(recordedNames.label(")).isEqualTo(8);
         assertThat(view)
                 .contains("<input type=\"hidden\" name=\"<%=SafeEncode.forHtmlAttribute(key)%>\"")
                 .contains("<%=SafeEncode.forHtmlContent(enrolledTo)%>")
                 .contains("<%=SafeEncode.forHtmlContent(hasPrimaryCarePhysician)%>")
                 .contains("<%=SafeEncode.forHtmlContent(employmentStatus)%>")
                 .contains("<%=SafeEncode.forHtmlContent(adm.getProgramName())%>")
-                .doesNotContain("<%=providerBean.getProperty(")
+                .doesNotContain("<%=recordedNames.")
                 .doesNotContain("name=\"<%= key %>\"")
                 .doesNotContain("<%=adm.getProgramName()%>")
                 .doesNotContain("<%=enrolledTo %>");

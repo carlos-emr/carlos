@@ -170,8 +170,8 @@ class MasterRecordEditPageJspIntegrationTest {
     private static final String MRP_LAST = hostile("mrp");
     private static final String NURSE_LAST = hostile("nurse");
     private static final String MIDWIFE_LAST = hostile("midwife");
-    /** The MRP's display name in the session's providerBean, which the read view prints. */
-    private static final String MRP_DISPLAY = hostile("mrp-display");
+    /** How the read view names the MRP, who has left the clinic: as the edit form's list does. */
+    private static final String MRP_DISPLAY = MRP_LAST + ", FAKE (Inactive)";
 
     /**
      * Configuration this class pins: three custom fields (a select whose template default comes
@@ -258,7 +258,7 @@ class MasterRecordEditPageJspIntegrationTest {
                 .bean(DemographicContactDao.class, demographicContacts)
                 .bean(DemographicDao.class, mock(DemographicDao.class))
                 .bean(DemographicManager.class, mock(DemographicManager.class))
-                .bean(ProviderDao.class, mock(ProviderDao.class))
+                .bean(ProviderDao.class, recordedProviders())
                 .bean(ProfessionalSpecialistDao.class, mock(ProfessionalSpecialistDao.class))
                 .bean(ContactSpecialtyDao.class, mock(ContactSpecialtyDao.class))
                 .bean(CtlRelationshipsDao.class, mock(CtlRelationshipsDao.class))
@@ -642,6 +642,20 @@ class MasterRecordEditPageJspIntegrationTest {
     }
 
     @Test
+    void shouldNameThePatientsProviders_whenTheyAreNotInTheSessionList() throws Exception {
+        Document html = openMasterRecord();
+        String nurse = NURSE_LAST + ", FAKE";
+        String midwife = MIDWIFE_LAST + ", FAKE (Inactive)";
+
+        assertThat(infoTexts(html.getElementById("patientClinicStatus")))
+                .startsWith(MRP_DISPLAY, nurse, midwife, MRP_DISPLAY);
+        // The workflow section names them again: the doctor, then resident, midwife and nurse.
+        assertThat(html.select("#viewDemographics2 li:contains(Alt. Provider) > b").eachText())
+                .containsExactly(MRP_DISPLAY, midwife, nurse);
+        assertThat(html.select(".fake-injected")).isEmpty();
+    }
+
+    @Test
     void shouldUseTheSameProgramConsentDecision_inTheSummaryAndEditor() throws Exception {
         Document excluded = openMasterRecord();
         assertThat(excluded.select("#privacyConsent, #informedConsent, [name=usSignedOrig]")).isEmpty();
@@ -711,8 +725,10 @@ class MasterRecordEditPageJspIntegrationTest {
         LoggedInInfo login = new LoggedInInfo();
         login.setLoggedInProvider(provider(PROVIDER, MRP_LAST));
         LoggedInInfo.setLoggedInInfoIntoSession(session, login);
+        // The schedule fills this once, with the providers active at login. It holds nobody named here:
+        // the MRP and the midwife have left, and the nurse joined later.
         Properties providerNames = new Properties();
-        providerNames.setProperty(PROVIDER, MRP_DISPLAY);
+        providerNames.setProperty("999001", "FAKE-Somebody, Else");
         session.setAttribute("providerBean", providerNames);
 
         Demographic patient = patient();
@@ -825,6 +841,21 @@ class MasterRecordEditPageJspIntegrationTest {
         consent.setConsentDate(java.sql.Date.valueOf("2026-12-01"));
         consent.setOptoutDate(java.sql.Date.valueOf("2026-12-02"));
         return consent;
+    }
+
+    /** The provider records: a nurse who works here, and an MRP and a midwife who have left. */
+    private static ProviderDao recordedProviders() {
+        Provider mrp = provider(PROVIDER, MRP_LAST);
+        mrp.setStatus("0");
+        Provider nurse = provider(NURSE, NURSE_LAST);
+        nurse.setStatus("1");
+        Provider midwife = provider(MIDWIFE, MIDWIFE_LAST);
+        midwife.setStatus("0");
+        ProviderDao providers = mock(ProviderDao.class);
+        when(providers.getProvider(PROVIDER)).thenReturn(mrp);
+        when(providers.getProvider(NURSE)).thenReturn(nurse);
+        when(providers.getProvider(MIDWIFE)).thenReturn(midwife);
+        return providers;
     }
 
     /** A clinic with one service program, which PROVIDER may use. */

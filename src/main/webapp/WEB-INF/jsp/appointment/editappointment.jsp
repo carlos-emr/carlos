@@ -99,6 +99,7 @@
 <%@ page import="io.github.carlos_emr.carlos.commn.model.*" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.IsPropertiesOn" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.SiteChoice" %>
+<%@ page import="io.github.carlos_emr.carlos.providers.ProviderNameResolver" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 
 
@@ -123,7 +124,6 @@
 
 
 <%@ taglib uri="carlos" prefix="carlos" %>
-<jsp:useBean id="providerBean" class="java.util.Properties" scope="session"/>
 <%
 
     String curProvider_no = request.getParameter("provider_no") != null ? request.getParameter("provider_no") : "";
@@ -140,6 +140,7 @@
     if (appointmentTextRetry) bFirstDisp = false;
 
     String mrpName = "";
+    ProviderNameResolver recordedNames = ProviderNameResolver.forPage(request);
     DemographicCustDao demographicCustDao = (DemographicCustDao) SpringUtils.getBean(DemographicCustDao.class);
     EncounterFormDao encounterFormDao = SpringUtils.getBean(EncounterFormDao.class);
     ProviderPreference providerPreference = (ProviderPreference) session.getAttribute(SessionConstants.LOGGED_IN_PROVIDER_PREFERENCE);
@@ -1347,7 +1348,7 @@
                     </td>
                     <td>
                 <input type="text" readonly name="doctorNo" id="mrp" class="form-control"
-                               value="<carlos:encode value='<%= providerBean.getProperty(doctorNo,"") %>' context="htmlAttribute"/>">
+                               value="<carlos:encode value='<%= recordedNames.label(doctorNo) %>' context="htmlAttribute"/>">
                     </td>
                 </tr>
                 <tr>
