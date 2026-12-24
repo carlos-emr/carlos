@@ -576,6 +576,21 @@ class ReportReassign2ActionUnitTest extends CarlosUnitTestBase {
             verifyNoInteractions(favorites);
         }
 
+        @Test
+        @DisplayName("the inbox is told in JSON that the provider lacks lab write rights")
+        void shouldAnswerForbiddenAsJson_whenTheInboxPostsWithoutLabWrite() throws Exception {
+            when(security.hasPrivilege(info, "_lab", "w", null)).thenReturn(false);
+            request.setParameter("ajax", "yes");
+            post("{\"files\":[\"12:CML\"]}", "{\"providers\":[\"100001\"]}", null);
+
+            action().execute();
+
+            assertThat(response.getStatus()).isEqualTo(403);
+            assertThat(json().path("success").asBoolean(true)).isFalse();
+            routing.verifyNoInteractions();
+            verifyNoInteractions(favorites);
+        }
+
         @ParameterizedTest(name = "{0}")
         @ValueSource(strings = {"GET", "HEAD", "PUT", "DELETE"})
         @DisplayName("only POST forwards")

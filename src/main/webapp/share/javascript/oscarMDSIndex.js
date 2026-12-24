@@ -921,6 +921,9 @@ function bulkInboxAction(url, filelabs) {
 // 4xx, which it gives before it writes anything. No answer at all (a dropped connection, a
 // timeout) and an error page from the server or something in front of it say nothing about
 // whether the work was done, so the user is sent to look at the inbox first.
+//
+// A 403 is about the user's rights only when the action itself gave it. An ended session, an
+// expired security token and a proxy answer 403 as well, and a refresh is what helps there.
 function bulkInboxFailureMessage(url, xhr) {
     const done = url.includes("FileLabs") ? "filed" : "forwarded";
     const reply = xhr && xhr.responseJSON ? xhr.responseJSON : null;
@@ -928,6 +931,9 @@ function bulkInboxFailureMessage(url, xhr) {
         return "Some of the selected items may have been " + done + ". Refresh the inbox before trying again.";
     }
     if (xhr && xhr.status === 403) {
+        if (!reply || reply.success !== false) {
+            return "The selected items were not " + done + ". Refresh the inbox and try again.";
+        }
         return "The selected items were not " + done + ". Your account does not have access to one or more of them."
             + " Hospital reports need HRM write access.";
     }
