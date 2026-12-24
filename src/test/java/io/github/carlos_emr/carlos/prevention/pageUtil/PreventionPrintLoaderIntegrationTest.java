@@ -116,7 +116,8 @@ class PreventionPrintLoaderIntegrationTest extends CarlosTestBase {
         pageData.setAccessible(true);
 
         List<Map<String, String>> preventionTypes = List.of(type("PAP", "Screenings", "PAPMAM"),
-                type("Inf", "Immunizations", "injection"), type("Td", "Immunizations", "injection"));
+                type("Inf", "Immunizations", "injection"), type("Td", "Immunizations", "injection"),
+                type("OtherA", "Other", "injection"));
 
         loader = new PreventionPrintLoader(() -> preventionTypes, (info, demographicNo) -> {
             try {
@@ -191,6 +192,22 @@ class PreventionPrintLoaderIntegrationTest extends CarlosTestBase {
         assertThat(text.replaceAll("\\s+", " ")).contains("FAKE-PRINT, Integration", "MRP: Integration MRP",
                 "Prevention Inf", "2025-10-01", "Status: Refused", "Lot#: L-INT-2", COMMENT);
         assertThat(text).doesNotContain("null");
+    }
+
+    @Test
+    @DisplayName("should print the name an import stored for a vaccine it filed under the catch-all type")
+    void shouldPrintTheImportedName_whenTheVaccineHasNoOtherName() throws Exception {
+        insert("OtherA", "2024-05-11", "0", ext("cdsName", "FAKE Spikevax", "lot", "L-INT-3"));
+
+        Printout printout = loader.load(loggedInInfo, String.valueOf(PATIENT), new String[]{"OtherA"}, true);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        new PreventionPrintPdf().printPdf(printout, out);
+
+        String text;
+        try (PDDocument document = Loader.loadPDF(out.toByteArray())) {
+            text = new PDFTextStripper().getText(document);
+        }
+        assertThat(text.replaceAll("\\s+", " ")).contains("Name of Vaccine: FAKE Spikevax", "Lot#: L-INT-3");
     }
 
     private Integer insert(String type, String date, String refused, ArrayList<Map<String, String>> extensions) {

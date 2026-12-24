@@ -200,6 +200,12 @@ public class PreventionData {
         preventionExtDao.persist(preventionExt);
     }
 
+    /**
+     * The stored extension values of a prevention, by key. A vaccine without a {@code name} of its
+     * own answers the name a CDS import stored under {@code cdsName}. The import keeps the two keys
+     * apart because the CDS export refuses a row that stores both, so the name is filled in here,
+     * for the screens and the printout, and is not written back.
+     */
     public static Map<String, String> getPreventionKeyValues(String preventionId) {
         Map<String, String> h = new HashMap<String, String>();
 
@@ -213,6 +219,9 @@ public class PreventionData {
             for (PreventionExt preventionExt : preventionExts) {
                 h.put(preventionExt.getkeyval(), preventionExt.getVal());
             }
+        }
+        if (StringUtils.isBlank(h.get("name")) && StringUtils.isNotBlank(h.get("cdsName"))) {
+            h.put("name", h.get("cdsName"));
         }
         return h;
     }

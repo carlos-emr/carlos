@@ -37,6 +37,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -166,6 +168,44 @@ class PreventionDataExtLookupUnitTest extends CarlosUnitTestBase {
         } finally {
             ReflectionTestUtils.setField(PreventionData.class, "partialDateDao", originalPartialDates);
         }
+    }
+
+    /** The CDS import stores a vaccine's name under {@code cdsName} only; the form stores {@code name}. */
+    @ParameterizedTest(name = "name [{0}], cdsName [{1}]: reads [{2}]")
+    @CsvSource(nullValues = "NULL", value = {
+            "ABSENT, FAKE Spikevax, FAKE Spikevax",
+            "NULL, FAKE Spikevax, FAKE Spikevax",
+            "'', FAKE Spikevax, FAKE Spikevax",
+            "FAKE Clinic brand, FAKE Spikevax, FAKE Clinic brand",
+            "FAKE Clinic brand, ABSENT, FAKE Clinic brand",
+            "'', ABSENT, ''",
+            "ABSENT, NULL, ABSENT",
+            "ABSENT, '', ABSENT",
+            "ABSENT, ABSENT, ABSENT"})
+    @DisplayName("should read the imported name of a vaccine that has no name of its own")
+    void shouldReadTheImportedName_whenTheVaccineHasNoOtherName(String name, String imported, String expected) {
+        List<PreventionExt> rows = new java.util.ArrayList<>();
+        Map<String, String> stored = new HashMap<>();
+        stored.put("name", name);
+        stored.put("cdsName", imported);
+        stored.put("lot", "FAKE-LOT-1");
+        stored.values().removeIf("ABSENT"::equals);
+        stored.forEach((key, value) -> {
+            PreventionExt row = new PreventionExt();
+            row.setPreventionId(5);
+            row.setKeyval(key);
+            row.setVal(value);
+            rows.add(row);
+        });
+        when(preventionExtDao.findByPreventionId(5)).thenReturn(rows);
+
+        Map<String, String> read = PreventionData.getPreventionKeyValues("5");
+
+        Map<String, String> expectedValues = new HashMap<>(stored);
+        if (!"ABSENT".equals(expected)) {
+            expectedValues.put("name", expected);
+        }
+        assertThat(read).isEqualTo(expectedValues);
     }
 
     @Test
