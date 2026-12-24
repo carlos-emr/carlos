@@ -58,6 +58,11 @@ is sent as eight zeroes. Preview links an invalid line for correction
 and gives its unused sequence number to the next valid line.
 The writer folds accents before padding reciprocal names and addresses,
 worker names, short comments and MSP notes. The saved chart stays unchanged.
+In WorkSafeBC report texts each accented letter becomes a plain one, a
+typographic apostrophe becomes the plain one and each line break becomes one
+space, before a text is measured or cut to its field. Any other character
+outside plain ASCII is sent as a question mark. This includes fractions and
+raised digits: 10⁹ must not arrive as 109.
 The writer checks printable ASCII and the byte widths of VS1, C02 and N01
 records. If a claim or its note cannot be encoded, simulation links the
 claim for correction and skips the entire service without using a sequence.

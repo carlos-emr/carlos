@@ -515,6 +515,28 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(transactions, mockBillingDao, mockBillingmasterDao, mockWcbDao);
     }
 
+    @Test
+    void shouldStoreASpaceForEachLineBreak_whenANoteFillsItsLimit() throws Exception {
+        var form = new Wcb();
+        when(mockWcbDao.find(43)).thenReturn(form);
+        var action = postedSave("Submit");
+        // 160, 120 and 240 characters as they are sent. The CR LF of a browser would make one more.
+        action.setW_problem("P".repeat(80) + "\r\n" + "Q".repeat(79));
+        action.setW_diagnosis("D".repeat(60) + "\r\n" + "E".repeat(59));
+        action.setW_capreason("R".repeat(120) + "\r\n" + "S".repeat(119));
+        action.setW_ftreatment("FAKE\r\nclinic");
+        action.setW_clinicinfo("FAKE fracture seen.\r\nNo numbness.");
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+        verify(transactions).commit(transaction);
+        assertThat(form.getProblem()).isEqualTo("P".repeat(80) + " " + "Q".repeat(79));
+        assertThat(form.getDiagnosis()).isEqualTo("D".repeat(60) + " " + "E".repeat(59));
+        assertThat(form.getCapReason()).isEqualTo("R".repeat(120) + " " + "S".repeat(119));
+        assertThat(form.getfTreatment()).isEqualTo("FAKE clinic");
+        assertThat(form.getClinicInfo()).isEqualTo("FAKE fracture seen. No numbness.");
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldRefuseAChangedOrAmbiguousForm_beforeSettlement(boolean ambiguous) throws Exception {

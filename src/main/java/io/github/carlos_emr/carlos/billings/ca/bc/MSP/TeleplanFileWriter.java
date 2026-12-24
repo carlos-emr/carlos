@@ -319,8 +319,8 @@ public class TeleplanFileWriter {
                 throw new IllegalArgumentException(TeleplanExportErrors.INCOMPLETE_WCB_REPORT);
             }
             // Clinical information is MEDIUMTEXT in upgraded installations. Each of the two
-            // fixed-width notes consumes at most 400 Java characters before ASCII conversion.
-            if (includeNotes && wcbForm.getW_clinicinfo().length() > 800) {
+            // fixed-width notes consumes at most 400 characters of the text as it is sent.
+            if (includeNotes && WCBTeleplanSubmission.noteText(wcbForm.getW_clinicinfo()).length() > 800) {
                 throw new IllegalArgumentException(TeleplanExportErrors.WCB_CLINICAL_LIMIT);
             }
             var worker = demographicManager.getDemographic(loggedInInfo, String.valueOf(bm.getDemographicNo()));

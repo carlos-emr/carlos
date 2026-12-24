@@ -913,6 +913,18 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldCountALineBreakAsOneCharacter_whenAStoredReportFillsBothNotes() throws Exception {
+        // The form's box counts 800 characters with one for each line end. A browser posts two (CR LF).
+        var fixture = workSafeClaim("19937", "1", 123, "12.34");
+        String typed = "A".repeat(399) + "\n" + "B".repeat(397) + "END";
+        fixture.form().setW_clinicinfo(typed.replace("\n", "\r\n"));
+        assertThat(compensation(fixture, false).getMspFile())
+                .contains("W" + "A".repeat(399) + " \r", "W" + "B".repeat(397) + "END\r");
+        fixture.form().setW_clinicinfo(typed.replace("\n", "\r\n") + "!");
+        assertThatThrownBy(() -> compensation(fixture, false)).hasMessageContaining("800");
+    }
+
+    @Test
     void shouldAllowMissingNotes_whenOnlyTheFeeIsTransmitted() throws Exception {
         var fixture = workSafeClaim("19950", "1", 123, "12.34");
         fixture.form().setW_reporttype(null);

@@ -136,4 +136,26 @@ class WCBAction22ActionUnitTest extends CarlosUnitTestBase {
         assertThat(saved.getValue().getProvider_no()).isEqualTo("97001");
         assertThat(response.getStatus()).isNotEqualTo(405);
     }
+
+    @Test
+    @DisplayName("should store a report typed on several lines as the one line WorkSafeBC receives")
+    void shouldStoreASpaceForEachLineBreak_inTheReportTexts() throws Exception {
+        request.setMethod("POST");
+        WCBAction22Action action = postedForm();
+        action.setW_clinicinfo("FAKE fracture seen.\r\nNo numbness.");
+        action.setW_problem("FAKE none.\r\nOld strain.");
+        action.setW_capreason("No lifting.\r\nNo bending.");
+        action.setW_diagnosis("FAKE sprain\r\nleft wrist");
+        action.setW_ftreatment("FAKE\r\nclinic");
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+        ArgumentCaptor<WCB> saved = ArgumentCaptor.forClass(WCB.class);
+        verify(billingmasterDao).save(saved.capture());
+        assertThat(saved.getValue().getW_clinicinfo()).isEqualTo("FAKE fracture seen. No numbness.");
+        assertThat(saved.getValue().getW_problem()).isEqualTo("FAKE none. Old strain.");
+        assertThat(saved.getValue().getW_capreason()).isEqualTo("No lifting. No bending.");
+        assertThat(saved.getValue().getW_diagnosis()).isEqualTo("FAKE sprain left wrist");
+        assertThat(saved.getValue().getW_ftreatment()).isEqualTo("FAKE clinic");
+    }
 }
