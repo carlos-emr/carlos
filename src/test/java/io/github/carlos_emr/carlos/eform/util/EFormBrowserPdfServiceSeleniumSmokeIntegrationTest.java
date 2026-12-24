@@ -321,8 +321,9 @@ class EFormBrowserPdfServiceSeleniumSmokeIntegrationTest {
         pages.put("<img id='p' alt='' src='" + good + "'><script>onload = () => { p.src = 'images/scan.png'; };</script>", 1);
         pages.put("<img src='" + good + "'><img src='data:image/png;base64,AAAA'>", 1);
         pages.put("<img src='" + good + "'><img src='/damaged.png'>", 1);
-        // Counted once, although the network shows the failure as well.
-        pages.put("<img src='" + good + "'><img src='/missing/other.png#top'><img src='/missing/other.png'>", 1);
+        // Counted once, although the network shows the failure as well. One picture only: Chromium may ask once or
+        // twice for two pictures with one address, and the network count is one per request.
+        pages.put("<img src='" + good + "'><img src='/missing/other.png#top'>", 1);
         // Not shown broken: hidden, too small or too far off to print, replaced by a good address, no address,
         // the page itself as a placeholder, an address outside CARLOS, and pictures without a size of their own.
         pages.put("<img src='" + good + "'><img style='display:none' src='a/scan.png'>"
