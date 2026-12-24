@@ -233,6 +233,13 @@ public class BillingCreateBilling2Action extends ActionSupport {
             }
         }
 
+        // Checked here as well as in the browser: for a patient without a WCB form the page has no choice of
+        // forms, so its own rule never runs. Save refuses the bill too, but cannot say that the form is missing.
+        if ("WCB".equals(bean.getBillingType()) && StringUtils.isBlank(request.getParameter("WCBid"))) {
+            addActionError(getText("oscar.billing.CA.BC.billingBC.wcb.error.formRequired"));
+            return refuse(bean, null);
+        }
+
         if (request.getParameter("WCBid") != null) {
             MiscUtils.getLogger().debug("WCB id is not null {}", LogSafe.sanitize(request.getParameter("WCBid")));
             List<String> errs = null;
