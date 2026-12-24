@@ -1882,9 +1882,11 @@ var EFORM_I18N = {
 					type: "hidden",
 					id: "fax_no",
 					name: "fax_no"
-				}).attr('value', defaultFaxNo);
-				console.log("Setting defaultFaxNo to "+defaultFaxNo);
+				});
 			}
+			// A form that already has a number must take the one now shown in the editor, or faxes from it
+			// keep going to the old one.
+			$fax_no.attr('value', defaultFaxNo);
             toggleElement($inputForm, $fax_no, (defaultFaxNo.length >1) );
 
             var $faxControl = $("#faxControl");
@@ -2725,7 +2727,9 @@ var EFORM_I18N = {
 		function cleanOscarTags(data) {
 		//  noborderPrint" title="age" oscardb="age" placeholder="
 		//  noborderPrint" title="age" oscardb="" "age"="" placeholder="
-			const regex = /oscarDB=([a-z_]+)/gi;
+		//  An unquoted tag runs to the next space or ">", as the server reads it (EFormUtil), so dobc2
+		//  and m$BP#value stay whole. The "/" of a closing "/>" is not part of it.
+			const regex = /oscarDB=([^\s"'=<>`]+?)(?=\/?>|[\s"'=<`]|$)/gi;
 			const replaceStr = 'oscarDB="$1"';
 			data = data.replace(regex, replaceStr);
 			return data;
@@ -2806,17 +2810,12 @@ var EFORM_I18N = {
                 }
             }
 
-			// import the default fax number if present
-			const regex = /name="fax_no"\svalue="([\d-]*)"/
-			if (regex.test(data)) {
-				var matches = data.match(regex);
-				defaultFaxNo = matches[1];
-				$("#defaultFaxNo").val(defaultFaxNo);
-			}
-			const regex2 = /tickler_send_to/
-			if (regex2.test(data) && !$("#setTickler").is(':checked')) {
-				$("#setTickler").click();
-			}
+			// The default fax number and the tickler option belong to the template: take both from the one
+			// being loaded, so that nothing stays behind from the form that was open before. Setting the
+			// tick directly leaves the tickler text to the loaded pages, which carry their own.
+			defaultFaxNo = $div.find("[name='fax_no']").attr("value") || "";
+			$("#defaultFaxNo").val(defaultFaxNo);
+			$("#setTickler").prop("checked", /tickler_send_to/.test(data));
 
             // import the eform name
             eformName = importedName;

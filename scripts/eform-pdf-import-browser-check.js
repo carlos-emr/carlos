@@ -332,6 +332,77 @@ async function checkSubmittedBirthDates(page, html) {
     }
 }
 
+// The default fax number, the tickler option and the database tags belong to the template on the
+// canvas. Whatever the editor keeps from the template before it is stored in the next form saved.
+async function checkTemplateOptions(page) {
+    await page.reload();
+    await page.evaluate(() => {
+        window.custom_alert = () => {};
+    });
+    const setFax = (fax) => page.evaluate((fax) => $('#defaultFaxNo').val(fax).trigger('change'), fax);
+    // What a save would store now: the options shown in the editor and those in the generated form.
+    const options = () =>
+        page.evaluate(() => {
+            const form = new DOMParser().parseFromString(generate_eform_source_html(false, true), 'text/html');
+            return {
+                shownFax: $('#defaultFaxNo').val(),
+                savedFax: form.querySelector('[name=fax_no]')?.getAttribute('value') ?? '',
+                fillsRecipient: form.body.getAttribute('onload').includes('setFaxNo();'),
+                shownTickler: $('#setTickler').is(':checked'),
+                savedTickler: form.querySelector('[name=tickler_send_to]') !== null,
+            };
+        });
+    const expected = (fax, tickler) => ({
+        shownFax: fax,
+        savedFax: fax,
+        fillsRecipient: fax !== '',
+        shownTickler: tickler,
+        savedTickler: tickler,
+    });
+    const load = (html) => page.evaluate((html) => loadEformData(html), html);
+    const write = () => page.evaluate(() => generate_eform_source_html(false, true));
+
+    const plain = await write();
+    await setFax('416-555-0100');
+    await page.evaluate(() => $('#setTickler').click());
+    const referral = await write();
+    const oldStyle = (body, script) =>
+        '<html><head><title>Old style</title></head><body><form><div id="page1"><img id="BGImage1" src="page.png">' +
+        body + '</div></form><script>' + script + '</script></body></html>';
+    const oldFax = oldStyle('', 'document.getElementById("otherFaxInput").value="905-555-0133";');
+
+    assert.equal(await load(referral), true);
+    assert.deepEqual(await options(), expected('416-555-0100', true));
+    // A refused template changes nothing on the page, so the open form keeps its own options.
+    assert.equal(await load('<html><head><title>Letter</title></head><body><p>No pages</p></body></html>'), false);
+    assert.deepEqual(await options(), expected('416-555-0100', true));
+    assert.equal(await load(plain), true);
+    assert.deepEqual(await options(), expected('', false), 'nothing may stay behind from the form before');
+    assert.equal(await load(oldFax), true);
+    assert.deepEqual(await options(), expected('905-555-0133', false));
+    assert.equal(await load(plain), true);
+    assert.deepEqual(await options(), expected('', false), 'nor from an old-style form');
+
+    // The number shown in the editor is the one saved, also when the form already has another.
+    await load(referral);
+    for (const fax of ['905-555-0199', '(905) 555-0177', '', '416-555-0100']) {
+        await setFax(fax);
+        assert.deepEqual(await options(), expected(fax, true), 'changed to ' + fax);
+        await load(await write());
+        assert.deepEqual(await options(), expected(fax, true), 'reopened with ' + fax);
+    }
+
+    // The server reads an unquoted tag up to the next space or ">", so a conversion must keep all of it.
+    const tags = ['patient_name', 'dobc2', 'm$BP#value', 'm$A1C#dateObserved', 'typh-o_immunization_date'];
+    const inputs = tags.map((tag, i) => '<input type="text" name="u' + i + '" oscarDB=' + tag + '>');
+    inputs.push('<input type="text" name="slash" oscarDB=dobc2/>', '<input oscarDB=\'m$WT#value\' type="text">');
+    await load(oldStyle(inputs.join(''), ''));
+    assert.deepEqual(
+        await page.locator('#inputForm .gen_input').evaluateAll((els) => els.map((el) => el.getAttribute('oscarDB'))),
+        [...tags, 'dobc2', 'm$WT#value']
+    );
+}
+
 async function checkStalledOcr(page) {
     await page.clock.install();
     await page.reload();
@@ -651,6 +722,7 @@ async function run() {
         await page.reload();
         await checkReviewCases(page);
         await checkSubmittedBirthDates(page, saved.formHtml);
+        await checkTemplateOptions(page);
         await checkStalledOcr(page);
         assert.deepEqual(errors, []);
         assert.deepEqual(external, []);
