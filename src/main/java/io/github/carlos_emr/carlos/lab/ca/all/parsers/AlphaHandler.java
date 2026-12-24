@@ -217,24 +217,22 @@ public class AlphaHandler extends DefaultGenericHandler {
     }
 
     /**
-     * Collects non-duplicate consecutive observation headers across all OBR groups,
-     * omitting deleted/superseded v2.2 OBR entries where {@code OBR-25.1.2 == "D"}.
+     * Collects the observation headers across all OBR groups, each one once even when its section
+     * comes back after another, omitting deleted/superseded v2.2 OBR entries where {@code OBR-25.1.2 == "D"}.
      *
      * @return ArrayList of observation header labels in encounter order
      */
     @Override
     public ArrayList<String> getHeaders() {
         ArrayList<String> headers = new ArrayList<>();
-        String previous = null;
         int obrCount = getOBRCount();
         for (int i = 0; i < obrCount; i++) {
             if (isV22() && isDeletedV22Obr(i)) {
                 continue;
             }
             String header = getObservationHeader(i, 0);
-            if (!header.equals(previous)) {
+            if (!headers.contains(header)) {
                 headers.add(header);
-                previous = header;
             }
         }
         return headers;

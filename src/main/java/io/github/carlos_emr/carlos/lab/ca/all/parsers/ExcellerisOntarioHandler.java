@@ -937,7 +937,6 @@ public class ExcellerisOntarioHandler implements MessageHandler {
      */
     public ArrayList<String> getHeaders() {
         int i;
-        int arraySize;
         int k = 0;
 
         ArrayList<String> headers = new ArrayList<String>();
@@ -947,8 +946,7 @@ public class ExcellerisOntarioHandler implements MessageHandler {
             for (i = 0; i < msg.getPIDPD1NK1NTEPV1PV2ORCOBRNTEOBXNTECTI().getORCOBRNTEOBXNTECTIReps(); i++) {
 
                 currentHeader = getObservationHeader(i, 0);
-                arraySize = headers.size();
-                if (arraySize == 0 || !currentHeader.equals(headers.get(arraySize - 1))) {
+                if (!headers.contains(currentHeader)) {
                     logger.debug("Adding header: '" + currentHeader + "' to list");
                     headers.add(currentHeader);
                 }

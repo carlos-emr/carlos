@@ -1093,7 +1093,6 @@ public class IHAHandler implements MessageHandler {
     @Override
     public ArrayList<String> getHeaders() {
         int i;
-        int arraySize;
 
         ArrayList<String> headers = new ArrayList<String>();
         String currentHeader;
@@ -1102,8 +1101,7 @@ public class IHAHandler implements MessageHandler {
             for (i = 0; i < getOBRCount(); i++) {
 
                 currentHeader = getObservationHeader(i, 0);
-                arraySize = headers.size();
-                if (arraySize == 0 || !currentHeader.equals(headers.get(arraySize - 1))) {
+                if (!headers.contains(currentHeader)) {
                     logger.info("Adding header: '" + currentHeader + "' to list");
                     headers.add(currentHeader);
                 }

@@ -766,7 +766,6 @@ public class PATHL7Handler implements MessageHandler {
      */
     public ArrayList<String> getHeaders() {
         int i;
-        int arraySize;
         int k = 0;
 
         ArrayList<String> headers = new ArrayList<String>();
@@ -776,8 +775,7 @@ public class PATHL7Handler implements MessageHandler {
             for (i = 0; i < msg.getRESPONSE().getORDER_OBSERVATIONReps(); i++) {
 
                 currentHeader = getObservationHeader(i, 0);
-                arraySize = headers.size();
-                if (arraySize == 0 || !currentHeader.equals(headers.get(arraySize - 1))) {
+                if (!headers.contains(currentHeader)) {
                     //logger.info("Adding header: '"+currentHeader+"' to list");
                     headers.add(currentHeader);
                 }
