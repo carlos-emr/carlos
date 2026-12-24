@@ -20,6 +20,7 @@ The prompts are the ones OSCAR 19 shows.
 | A window whose note was moved or taken over saves, or saves a draft | The save is refused and the page says the note is being edited in another window. The text stays on screen, and the last draft stored before the takeover is kept. |
 | An unused issue is deleted while a saved note is open | The deletion saves the open note too, and its editor goes on with the version just saved. Text typed or issues ticked while the deletion was running stay in the editor, still unsaved. No draft is stored during the deletion. |
 | The chart opens with an unsaved draft of a note that has a newer version | The chart opens on the newest version when the provider may edit it, and otherwise as if there were no draft. The draft's text is shown beside the editor for copying. It is not put into the editor, because no save is accepted on the older version. "Discard this text" deletes the draft. A draft that is blank, or repeats the newest version, holds no unsaved text: it is removed, and the chart opens as if it had not been there. |
+| A saved note is opened by a plain link (the "Edit" links of the classic note list) | The note opens without being locked, and colleagues can edit it. The first change locks it. When a colleague took it first, or saved a newer version, that change is refused as for a lost lock: autosave says the note is being edited in another window, and a save is refused with the typed text shown for copying. |
 | A new note | Never blocked by anyone else's new note. |
 
 CARLOS is stricter than OSCAR 19 in one place. OSCAR 19 let the displaced window save anyway, so
@@ -46,6 +47,10 @@ A lock is one row of `casemgmt_note_lock` (patient, note, provider, browser sess
 - **The report is a background request.** Both requests carry `autoRefresh=true`, so they do
   not count as the clinician's own activity and an untouched chart is still signed out on time.
   When the session ends, its locks are removed.
+- **A link only looks.** `edit` answered to a `GET` takes and renews no lock on a saved note and
+  stores no first history for one that has none (`NoteLockLease.look`). The first draft save, save or
+  issue deletion of that editor does both (`takeLockOnFirstEdit`); the classic page sends a draft on
+  the first change for that reason. The chart opens its editor by `POST` and locks the note at once.
 - **An idle lock is handed over, never swept.** Nothing deletes idle rows on a timer or at
   startup. The next person to ask for that note takes the row in one conditional `UPDATE`
   (`CasemgmtNoteLockDao.claimIdle`), which changes nothing if the holder renewed in the

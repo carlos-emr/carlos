@@ -163,6 +163,22 @@ public final class NoteLockLease {
     }
 
     /**
+     * Answers whether a note opened only to be looked at is being edited, without taking or renewing its lock.
+     *
+     * @return another provider's live lock, flagged {@link CasemgmtNoteLock#isLocked()}, or the lock this
+     *         session already holds; null when nothing keeps this provider from editing, or when only
+     *         another window of the same provider does, which {@link #acquire} finds out once editing starts
+     */
+    static CasemgmtNoteLock look(CasemgmtNoteLockDao dao, Long noteId, Integer demographicNo, String providerNo,
+                                 String sessionId, long now, long timeoutMillis) {
+        CasemgmtNoteLock held = find(dao, noteId, demographicNo, providerNo, sessionId, now, timeoutMillis);
+        if (held == null || heldBy(held, providerNo, sessionId)) return held;
+        if (Objects.equals(held.getProviderNo(), providerNo) || isIdle(held, now, timeoutMillis)) return null;
+        held.setLocked(true);
+        return held;
+    }
+
+    /**
      * Records that the editor holding this lock is still open. Writes at most once every
      * {@link #RENEWAL_INTERVAL_MILLIS}.
      *

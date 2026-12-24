@@ -194,6 +194,15 @@
         var legacyAutosavePending = false;
         var legacyAutosaveStopped = false;
         var legacyAutosaveSuspended = false;
+        // Opened by a plain link, the note is not locked yet and no draft of it is kept. The first
+        // change sends a draft at once, which takes the lock.
+        var legacyEditing = true;
+
+        function startLegacyEditing() {
+            if (legacyEditing) return;
+            legacyEditing = true;
+            autoSave();
+        }
 
         function showLegacyAutosaveStatus(state, text) {
             var status = document.getElementById('legacyAutosaveStatus');
@@ -217,7 +226,7 @@
 
         function autoSave() {
             clearTimeout(legacyAutosaveTimer);
-            if (legacyAutosavePending || legacyAutosaveStopped) return;
+            if (!legacyEditing || legacyAutosavePending || legacyAutosaveStopped) return;
             XMLHttpRequestObject = window.XMLHttpRequest ? new XMLHttpRequest()
                 : window.ActiveXObject ? new ActiveXObject("Microsoft.XMLHTTP") : false;
             if (XMLHttpRequestObject) {
@@ -290,6 +299,10 @@
         });
 
         function init() {
+            var form = document.caseManagementEntryForm;
+            legacyEditing = form.dataset.lockPending !== 'true';
+            form.addEventListener('input', startLegacyEditing);
+            form.addEventListener('change', startLegacyEditing);
             setTimer();
             window.opener.location.reload(true);
         }
@@ -311,7 +324,7 @@
         if (pId == null) pId = "";
     %>
     <%@ include file="/WEB-INF/jsp/casemgmt/outdatedDraft.jspf" %>
-    <form name="caseManagementEntryForm" id="caseManagementEntryForm" action="<%=request.getContextPath() %>/CaseManagementEntry" method="post">
+    <form name="caseManagementEntryForm" id="caseManagementEntryForm" data-lock-pending="${carlos:forHtmlAttribute(caseManagementEntryForm.lockPending)}" action="<%=request.getContextPath() %>/CaseManagementEntry" method="post">
         <% if (io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request) != null) { %>
         <input type="hidden" name="chartContext" value="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request)) %>"/>
         <% } %>

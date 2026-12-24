@@ -659,6 +659,32 @@ for (const [name, harness] of [['modern', modernNativeAjax], ['legacy', legacy]]
   }
 }
 
+for (const lockPending of ['true', 'false']) {
+  test(`legacy editor ${lockPending === 'true' ? 'opened by a plain link sends no draft before its first change' : 'that holds its lock keeps saving drafts'}`, () => {
+    const h = legacy();
+    const form = { dataset: { lockPending }, listeners: {},
+      addEventListener(name, callback) { (this.listeners[name] ||= []).push(callback); } };
+    h.context.document.caseManagementEntryForm = form;
+    h.context.window.opener = { location: { reload() {} } };
+    const init = legacySource.indexOf('        function init()');
+    vm.runInContext(legacySource.slice(init, legacySource.indexOf('        function restore()', init)), h.context);
+    h.context.init();
+
+    h.timers.at(-1)();
+    assert.equal(h.requests.length, lockPending === 'true' ? 0 : 1);
+    if (lockPending === 'false') return;
+    h.editor.value = 'Changed text';
+    form.listeners.input[0]();
+    form.listeners.change[0]();
+    assert.equal(h.requests.length, 1, 'the first change alone saves a draft, which locks the note');
+    assert.equal(new URLSearchParams(h.requests[0].body).get('note'), 'Changed text');
+    h.requests[0].finish(200, {});
+    assert.equal(h.status.attributes['data-autosave-state'], 'saved');
+    h.timers.at(-1)();
+    assert.equal(h.requests.length, 2, 'later drafts follow the timer');
+  });
+}
+
 for (const code of [0, 403, 500]) {
   test(`legacy HTTP ${code} failure is visible and retries once without losing text or scheduling duplicate timers`, () => {
     const h = legacy(); h.context.autoSave(); h.context.autoSave();

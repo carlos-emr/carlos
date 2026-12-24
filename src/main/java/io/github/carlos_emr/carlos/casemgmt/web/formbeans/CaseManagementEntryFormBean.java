@@ -55,6 +55,7 @@ public class CaseManagementEntryFormBean implements Serializable {
     private CaseManagementNote caseNote;
     private boolean restoredDraftPending;
     private Integer selectedDraftId;
+    private volatile boolean lockPending;
     private CaseManagementCPP cpp;
     private String demoNo;
     private String noteId;
@@ -250,6 +251,15 @@ public class CaseManagementEntryFormBean implements Serializable {
 
     public synchronized void setRestoredDraftPending(boolean restoredDraftPending) {
         this.restoredDraftPending = restoredDraftPending;
+    }
+
+    /** Whether a plain link opened this editor and its note is not locked until it is first changed. */
+    public boolean isLockPending() {
+        return lockPending;
+    }
+
+    public void setLockPending(boolean lockPending) {
+        this.lockPending = lockPending;
     }
 
     public String getDemoNo() {

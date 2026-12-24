@@ -149,6 +149,76 @@ class CaseManagementAutosaveContextUnitTest extends CarlosUnitTestBase {
         verify(manager).replaceTmpSaveWithOwnedLock(submittedLock, "11", "501", "Current unsaved text", expected);
     }
 
+    /** An editor opened by a plain link holds no lock until its note is changed. */
+    @ParameterizedTest
+    @CsvSource({"free,", "free,Earlier history", "taken,", "replaced,"})
+    void shouldLockTheNoteAndStoreItsFirstHistory_whenEditingStartsInAnEditorOpenedByLink(String state, String history) {
+        note.setUuid("note-uuid");
+        var form = new CaseManagementEntryFormBean();
+        form.setCaseNote(note);
+        form.setLockPending(true);
+        request.getSession().setAttribute(ChartProgramContext.formKey(request, "101"), form);
+        request.getSession().removeAttribute("casemgmtNoteLock101");
+        var stored = new CaseManagementNote();
+        stored.setId(501L);
+        stored.setNote("Previous persisted text");
+        stored.setHistory(history);
+        when(manager.getNote("501")).thenReturn(note, stored);
+        var newest = new CaseManagementNote();
+        newest.setId("replaced".equals(state) ? 502L : 501L);
+        when(manager.getMostRecentNote("note-uuid")).thenReturn(newest);
+        if ("taken".equals(state)) {
+            var other = new CasemgmtNoteLock();
+            other.setId(11L);
+            other.setNoteId(501L);
+            other.setDemographicNo(101);
+            other.setProviderNo("888888");
+            other.setSessionId("another-session");
+            other.setLockAcquired(new java.util.Date());
+            when(locks.findByNoteDemo(101, 501L)).thenReturn(other);
+        }
+        doAnswer(call -> {
+            CasemgmtNoteLock taken = call.getArgument(0);
+            taken.setId(12L);
+            when(locks.find(12L)).thenReturn(taken);
+            return null;
+        }).when(locks).persist(any());
+
+        action.autosave();
+
+        boolean started = "free".equals(state);
+        assertThat(response.getStatus()).isEqualTo(started ? 200 : 409);
+        assertThat(response.getHeader("X-Carlos-Note-Lock-Lost")).isEqualTo(started ? null : "true");
+        assertThat(form.isLockPending()).isEqualTo(!started);
+        verify(locks, times(started ? 1 : 0)).persist(any());
+        verify(manager, times(started ? 1 : 0)).replaceTmpSaveWithOwnedLock(any(), eq("11"), eq("501"), eq("Current unsaved text"));
+        // The history is the stored text, never the text being typed.
+        verify(manager, times(started && history == null ? 1 : 0)).saveNoteSimple(stored);
+        verify(manager, times(started && history == null ? 1 : 0)).addNewNoteLink(501L);
+        assertThat(stored.getHistory()).isEqualTo(started && history == null ? "Previous persisted text" : history);
+        if (started) {
+            assertThat(((CasemgmtNoteLock) request.getSession().getAttribute("casemgmtNoteLock101")).getId()).isEqualTo(12L);
+        }
+    }
+
+    /** The lock report of an open editor renews a lock; it never takes one. */
+    @Test
+    void shouldTakeNoLock_whenAnEditorOpenedByLinkOnlyReportsThatItIsOpen() {
+        when(manager.isClientInProgramDomain("999998", "101")).thenReturn(true);
+        var form = new CaseManagementEntryFormBean();
+        form.setCaseNote(note);
+        form.setLockPending(true);
+        request.getSession().setAttribute(ChartProgramContext.formKey(request, "101"), form);
+        request.getSession().removeAttribute("casemgmtNoteLock101");
+        request.setParameter("noteId", "501");
+
+        assertThat(action.renewNoteLock()).isEqualTo("none");
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        verify(locks, never()).persist(any());
+        assertThat(form.isLockPending()).isTrue();
+    }
+
     @Test
     void shouldKeepAutosaveRetryable_whenTheLockLookupTemporarilyFails() {
         var cached = (CasemgmtNoteLock) request.getSession().getAttribute("casemgmtNoteLock101");
