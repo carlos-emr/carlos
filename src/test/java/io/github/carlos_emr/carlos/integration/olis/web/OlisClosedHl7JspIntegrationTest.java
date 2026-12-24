@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.ResourceBundle;
 import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -92,6 +93,38 @@ class OlisClosedHl7JspIntegrationTest {
                 .containsExactly(labels.getString("olis.settings.outcome.nomenclatureError"));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"en-CA", "fr-CA", "es", "pl", "pt-BR"})
+    void shouldSayHowManyCodesWereLoaded_afterAnUpload(String tag) throws Exception {
+        String message = ResourceBundle.getBundle("oscarResources", Locale.forLanguageTag(tag))
+                .getString("olis.settings.outcome.nomenclatureUploaded");
+
+        Element complete = uploaded(tag, 3520, 0);
+        assertThat(complete.text().replaceAll("\\D", "")).isEqualTo("35200");
+        assertThat(complete.text()).startsWith(message.substring(0, message.indexOf("{0}")).strip());
+        assertThat(complete.hasClass("alert-success")).isTrue();
+
+        Element partly = uploaded(tag, 41, 7);
+        assertThat(partly.text().replaceAll("\\D", "")).isEqualTo("417");
+        assertThat(partly.hasClass("alert-warning")).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"en-CA", "fr-CA", "es", "pl", "pt-BR"})
+    void shouldNameTheExpectedColumns_besideTheUploadField(String tag) throws Exception {
+        Document page = settings(tag, false, null);
+
+        Element layout = page.getElementById(page.getElementById("nomenclatureFile").attr("aria-describedby"));
+        assertThat(layout.select("li span").eachText()).containsExactly(
+                "OLIS Test Request Code, Test Request Name, Test Request Category, Sort Key, Validation Status Indicator",
+                "LOINC Code, Result Alternate Name 1, Result Category, Units, Validation Status Indicator");
+        assertThat(layout.text()).contains("CSV UTF-8").contains("sort_key").doesNotContain("???");
+    }
+
+    private static Element uploaded(String tag, int loaded, int skipped) throws Exception {
+        return settings(tag, false, "NOMENCLATURE_UPLOADED", loaded, skipped).selectFirst("main > .alert[role=status]");
+    }
+
     @Test
     void shouldStillShowTheHl7AndPollingFields_whenATransportIsOfferedAgain() throws Exception {
         Document page = settings("en-CA", true, null);
@@ -121,6 +154,11 @@ class OlisClosedHl7JspIntegrationTest {
     }
 
     private static Document settings(String tag, boolean hl7Offered, String outcome) throws Exception {
+        return settings(tag, hl7Offered, outcome, 0, 0);
+    }
+
+    private static Document settings(String tag, boolean hl7Offered, String outcome, int loaded, int skipped)
+            throws Exception {
         OlisVaultStatus status = new OlisVaultStatus(
                 true, true, false, "OLIS", "/DiagnosticReport", "https://hial.example.invalid/olis",
                 "FAKE-APP", "FAKE-CLINIC", "FAKE-HIC", "FAKE HIC NAME", 15, 10, 60, 4_194_304, 3, 0,
@@ -130,6 +168,8 @@ class OlisClosedHl7JspIntegrationTest {
             request.setAttribute("olisCanWrite", true);
             request.setAttribute("olisOutcome", outcome);
             request.setAttribute("olisHl7Offered", hl7Offered);
+            request.setAttribute("olisCodesLoaded", loaded);
+            request.setAttribute("olisRowsSkipped", skipped);
             request.setAttribute("olisRequestNomenclatureCount", 12L);
             request.setAttribute("olisResultNomenclatureCount", 24L);
         }).assertOk().document();

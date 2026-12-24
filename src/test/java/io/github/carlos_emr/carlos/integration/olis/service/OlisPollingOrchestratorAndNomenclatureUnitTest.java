@@ -24,15 +24,18 @@ package io.github.carlos_emr.carlos.integration.olis.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.withSettings;
 
 import io.github.carlos_emr.carlos.integration.cms.dto.CmsCallScope;
 import io.github.carlos_emr.carlos.integration.cms.dto.CmsEventResult;
@@ -79,9 +82,14 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.xml.XmlBeanDefinitionReader;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.support.GenericApplicationContext;
@@ -303,6 +311,157 @@ class OlisPollingOrchestratorAndNomenclatureUnitTest {
         assertThatThrownBy(() -> loader.importRequestNomenclature(admin, tsv, "FAKE-2026.1"))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin.olis)");
+    }
+
+    /** The header lines of the two lists that Ontario Health publishes, shortened to columns that can be mixed up. */
+    private static final String OFFICIAL_REQUEST_HEADER = "OLIS Test Request Code,External Test Request Code,"
+            + "External Source,Test Request Name,Request Alternate Name 1,Test Request Category,Test Request sub-cat,"
+            + "End Date,Workflow Status Indicator,Validation Status Indicator,Registration Status Indicator,Sort Key\n";
+    private static final String OFFICIAL_RESULT_HEADER = "LOINC Code,External Code,LOINC Component Name,Units,"
+            + "LOINC Fully Specified Name,Result Alternate Name 1,Result Alternate Name 2,Result Category,"
+            + "LOINC Answer List,LOINC Status,Workflow Status Indicator,Validation Status Indicator,Sort Key\n";
+
+    @Test
+    void shouldReadOntarioHealthsTestRequestList_byItsColumnNames() {
+        OlisRequestNomenclatureDao requestDao = mock(OlisRequestNomenclatureDao.class);
+
+        OlisNomenclatureImportResult result = loader(requestDao, mock(OlisResultNomenclatureDao.class))
+                .importRequestNomenclature(administrator(), utf8(OFFICIAL_REQUEST_HEADER
+                        + "TR90001-1,c1,FAKE-SRC,\"FAKE Sodium, serum\",FAKE Na,CHEMISTRY,FAKE,,"
+                        + "RELEASED,ACTIVE,STANDARD,010.020\n"
+                        + "TR90002-9,,,FAKE Withdrawn test,,CHEMISTRY,,20200101,"
+                        + "RETIRED WITHDRAWN,INACTIVE,STANDARD,010.030\n"
+                        + "TR90003-7,,,FAKE Archived test,,CHEMISTRY,,20200101,"
+                        + "Retired archived,Inactive,STANDARD,010.040\n"
+                        + ",,,,,,,,,,,\n"), "FAKE-3.08");
+
+        assertThat(result.rowsUpserted()).isEqualTo(3);
+        assertThat(result.rowsSkipped()).isZero();
+        ArgumentCaptor<OlisRequestNomenclature> stored = ArgumentCaptor.forClass(OlisRequestNomenclature.class);
+        verify(requestDao, times(3)).upsert(stored.capture());
+        assertThat(stored.getAllValues())
+                .extracting(OlisRequestNomenclature::getCode, OlisRequestNomenclature::getName,
+                        OlisRequestNomenclature::getCategory, OlisRequestNomenclature::getSortKey,
+                        OlisRequestNomenclature::isActive)
+                .containsExactly(
+                        tuple("TR90001-1", "FAKE Sodium, serum", "CHEMISTRY", "010.020", true),
+                        tuple("TR90002-9", "FAKE Withdrawn test", "CHEMISTRY", "010.030", false),
+                        tuple("TR90003-7", "FAKE Archived test", "CHEMISTRY", "010.040", false));
+    }
+
+    @Test
+    void shouldReadOntarioHealthsTestResultList_withLineBreaksInsideACell() {
+        OlisResultNomenclatureDao resultDao = mock(OlisResultNomenclatureDao.class);
+
+        OlisNomenclatureImportResult result = loader(mock(OlisRequestNomenclatureDao.class), resultDao)
+                .importResultNomenclature(administrator(), utf8(OFFICIAL_RESULT_HEADER
+                        + "90001-1,,FAKE Sodium,mmol/L,FAKE Sodium:SCnc:Pt,FAKE Sodium,,CHEMISTRY,"
+                        + "\"FAKE low\nFAKE \"\"high\"\"\",,RELEASED,ACTIVE,020.010\n"
+                        + "90002-9,,FAKE Old,,FAKE Old:ACnc:Pt,\"FAKE Old\nresult\",,SEROLOGY,"
+                        + ",,RETIRED ARCHIVED,INACTIVE,020.020\n"),
+                        "FAKE-3.08");
+
+        assertThat(result.rowsSkipped()).isZero();
+        ArgumentCaptor<OlisResultNomenclature> stored = ArgumentCaptor.forClass(OlisResultNomenclature.class);
+        verify(resultDao, times(2)).upsert(stored.capture());
+        assertThat(stored.getAllValues())
+                .extracting(OlisResultNomenclature::getCode, OlisResultNomenclature::getName,
+                        OlisResultNomenclature::getCategory, OlisResultNomenclature::getUnits,
+                        OlisResultNomenclature::isActive)
+                .containsExactly(
+                        tuple("90001-1", "FAKE Sodium", "CHEMISTRY", "mmol/L", true),
+                        tuple("90002-9", "FAKE Old result", "SEROLOGY", null, false));
+    }
+
+    @Test
+    void shouldReadAListWithSemicolons_asExcelWritesItOnAFrenchCanadianComputer() {
+        OlisRequestNomenclatureDao requestDao = mock(OlisRequestNomenclatureDao.class);
+
+        OlisNomenclatureImportResult result = loader(requestDao, mock(OlisResultNomenclatureDao.class))
+                .importRequestNomenclature(administrator(), utf8("\uFEFF" + OFFICIAL_REQUEST_HEADER.replace(',', ';')
+                        + "TR90001-1;c1;FAKE-SRC;FAKE Sodium, serum;\"FAKE Na; s\";CHEMISTRY;FAKE;;"
+                        + "RELEASED;ACTIVE;STANDARD;010.020\n"), "FAKE-3.08");
+
+        assertThat(result.rowsSkipped()).isZero();
+        ArgumentCaptor<OlisRequestNomenclature> stored = ArgumentCaptor.forClass(OlisRequestNomenclature.class);
+        verify(requestDao).upsert(stored.capture());
+        assertThat(stored.getValue())
+                .extracting(OlisRequestNomenclature::getCode, OlisRequestNomenclature::getName,
+                        OlisRequestNomenclature::getCategory, OlisRequestNomenclature::getSortKey)
+                .containsExactly("TR90001-1", "FAKE Sodium, serum", "CHEMISTRY", "010.020");
+    }
+
+    static Stream<Arguments> filesThatAreNoTestRequestList() {
+        return Stream.of(
+                Arguments.of("prose", "FAKE letter, not a list\nFAKE second line, with a comma\n"),
+                Arguments.of("no column names", "TR90001-1,FAKE Sodium\nTR90002-9,FAKE Potassium\n"),
+                Arguments.of("other column names", "kode,naam\nTR90001-1,FAKE Sodium\n"),
+                Arguments.of("the list of test results", OFFICIAL_RESULT_HEADER
+                        + "90001-1,,FAKE Sodium,mmol/L,FAKE,FAKE Sodium,,CHEMISTRY,,,RELEASED,ACTIVE,020.010\n"),
+                Arguments.of("column names only", "code,name\n"),
+                Arguments.of("mostly rows without a name",
+                        "code,name\nTR90001-1,FAKE Sodium\nTR90002-9,\nTR90003-7,\n"),
+                Arguments.of("a quote that never ends", "code,name\nTR90001-1,FAKE Sodium\nTR90002-9,\"FAKE Potassium\n"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("filesThatAreNoTestRequestList")
+    void shouldRefuseTheFileAndStoreNothing_whenItIsNoTestRequestList(String kind, String content) {
+        OlisRequestNomenclatureDao requestDao = mock(OlisRequestNomenclatureDao.class);
+        OlisNomenclatureLoaderService loader = loader(requestDao, mock(OlisResultNomenclatureDao.class));
+        LoggedInInfo admin = administrator();
+
+        assertThatThrownBy(() -> loader.importRequestNomenclature(admin, utf8(content), "FAKE-3.08"))
+                .isInstanceOf(OlisValidationException.class);
+
+        verifyNoInteractions(requestDao);
+    }
+
+    @Test
+    void shouldCountTheRowsItLeavesOut_whenAFewAreUnusable() {
+        OlisRequestNomenclatureDao requestDao = mock(OlisRequestNomenclatureDao.class);
+
+        OlisNomenclatureImportResult result = loader(requestDao, mock(OlisResultNomenclatureDao.class))
+                .importRequestNomenclature(administrator(), utf8("Code\tName\nTR90001-1\tFAKE Sodium\n"
+                        + "TR90002-9\tFAKE Potassium\nFAKE footnote of the sheet\n"), "FAKE-3.08");
+
+        assertThat(result.rowsProcessed()).isEqualTo(3);
+        assertThat(result.rowsUpserted()).isEqualTo(2);
+        assertThat(result.rowsSkipped()).isEqualTo(1);
+        verify(requestDao, times(2)).upsert(any());
+    }
+
+    @Test
+    void shouldReadAListOfTwelveMegabytes_asLargeAsOntarioHealthsTestResults() {
+        StringBuilder list = new StringBuilder("LOINC Code,Result Alternate Name 1,LOINC Answer List\n");
+        String wideCell = "F".repeat(1_900);
+        for (int row = 1; row <= 6_400; row++) {
+            list.append(row).append("-1,FAKE result ").append(row).append(',').append(wideCell).append('\n');
+        }
+
+        OlisNomenclatureImportResult result = loader(mock(OlisRequestNomenclatureDao.class),
+                mock(OlisResultNomenclatureDao.class, withSettings().stubOnly()))
+                .importResultNomenclature(administrator(), utf8(list.toString()), "FAKE-3.08");
+
+        assertThat(result.rowsUpserted()).isEqualTo(6_400);
+    }
+
+    private static OlisNomenclatureLoaderService loader(
+            OlisRequestNomenclatureDao requestDao, OlisResultNomenclatureDao resultDao) {
+        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        when(security.hasPrivilege(any(), eq("_admin.olis"), eq("w"), isNull())).thenReturn(true);
+        return new OlisNomenclatureLoaderService(
+                requestDao, resultDao, security, Clock.fixed(FIXED_NOW, ZoneOffset.UTC));
+    }
+
+    private static LoggedInInfo administrator() {
+        LoggedInInfo administrator = mock(LoggedInInfo.class);
+        when(administrator.getLoggedInProviderNo()).thenReturn("999998");
+        return administrator;
+    }
+
+    private static byte[] utf8(String text) {
+        return text.getBytes(StandardCharsets.UTF_8);
     }
 
     @Test

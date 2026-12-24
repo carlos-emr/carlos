@@ -79,7 +79,12 @@
                 <div class="alert alert-danger" role="alert"><fmt:message key="olis.settings.outcome.pollError"/></div>
             </c:when>
             <c:when test="${olisOutcome eq 'NOMENCLATURE_UPLOADED'}">
-                <div class="alert alert-success" role="status"><fmt:message key="olis.settings.outcome.nomenclatureUploaded"/></div>
+                <div id="olisNomenclatureCounts" class="alert ${olisRowsSkipped gt 0 ? 'alert-warning' : 'alert-success'}" role="status">
+                    <fmt:message key="olis.settings.outcome.nomenclatureUploaded">
+                        <fmt:param value="${olisCodesLoaded}"/>
+                        <fmt:param value="${olisRowsSkipped}"/>
+                    </fmt:message>
+                </div>
             </c:when>
             <c:otherwise>
                 <div class="alert alert-danger" role="alert"><fmt:message key="olis.settings.outcome.nomenclatureError"/></div>
@@ -387,7 +392,19 @@
                             </div>
                             <div class="col-md-5">
                                 <label for="nomenclatureFile" class="form-label small mb-1"><fmt:message key="olis.settings.label.nomenclatureFile"/></label>
-                                <input id="nomenclatureFile" name="nomenclatureFile" type="file" accept=".csv,.tsv,.txt" class="form-control form-control-sm"/>
+                                <input id="nomenclatureFile" name="nomenclatureFile" type="file" accept=".csv,.tsv,.txt" class="form-control form-control-sm"
+                                       aria-describedby="olisNomenclatureLayout"/>
+                            </div>
+                            <%-- The column names are the ones that OlisNomenclatureLoaderService looks for, so they are not translated. --%>
+                            <div id="olisNomenclatureLayout" class="col-12 form-text">
+                                <fmt:message key="olis.settings.help.nomenclatureFile"/>
+                                <ul class="mb-1">
+                                    <li><fmt:message key="olis.settings.tableType.request"/>:
+                                        <span class="font-monospace" lang="en">OLIS Test Request Code, Test Request Name, Test Request Category, Sort Key, Validation Status Indicator</span></li>
+                                    <li><fmt:message key="olis.settings.tableType.result"/>:
+                                        <span class="font-monospace" lang="en">LOINC Code, Result Alternate Name 1, Result Category, Units, Validation Status Indicator</span></li>
+                                </ul>
+                                <fmt:message key="olis.settings.help.nomenclatureOwnList"/>
                             </div>
                             <div class="col-12">
                                 <button id="olisUploadNomenclatureBtn" type="submit" class="btn btn-outline-secondary btn-sm">

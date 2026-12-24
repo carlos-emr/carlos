@@ -75,6 +75,7 @@ import io.github.carlos_emr.carlos.integration.olis.ingest.OlisIngestionResult;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisConfig;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisConsentOverrideLog;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisTransactionLog;
+import io.github.carlos_emr.carlos.integration.olis.nomenclature.OlisNomenclatureImportResult;
 import io.github.carlos_emr.carlos.integration.olis.nomenclature.OlisNomenclatureLoaderService;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisFhirBundleParser;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisHl7v251ResponseParser;
@@ -458,6 +459,8 @@ class OlisWebActionsUnitTest {
         OlisAlertEventDao alertEventDao = mock(OlisAlertEventDao.class);
         request.setMethod("GET");
         request.setParameter("outcome", "POLL_NOT_OFFERED");
+        request.setParameter("loaded", "3520");
+        request.setParameter("skipped", "<b>FAKE</b>");
 
         ViewOlisSettings2Action action = new ViewOlisSettings2Action(
                 securityInfoManager, asReleased(), mock(OlisCredentialVaultService.class), pollStateDao,
@@ -467,6 +470,8 @@ class OlisWebActionsUnitTest {
         assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
         assertThat(request.getAttribute("olisHl7Offered")).isEqualTo(false);
         assertThat(request.getAttribute("olisOutcome")).isEqualTo("POLL_NOT_OFFERED");
+        assertThat(request.getAttribute("olisCodesLoaded")).isEqualTo(3520);
+        assertThat(request.getAttribute("olisRowsSkipped")).isEqualTo(0);
         verifyNoInteractions(pollStateDao, pollRunDao, alertEventDao);
     }
 
@@ -1067,6 +1072,8 @@ class OlisWebActionsUnitTest {
             when(uploaded.getContent()).thenReturn(tempUpload.toFile());
 
             OlisNomenclatureLoaderService nomenclatureService = mock(OlisNomenclatureLoaderService.class);
+            when(nomenclatureService.importRequestNomenclature(any(), any(), any())).thenReturn(
+                    new OlisNomenclatureImportResult("REQUEST", "FAKE-v2026", "FAKE-SHA", 3523, 3520, 3));
             UploadOlisNomenclature2Action action = new UploadOlisNomenclature2Action(
                     securityInfoManager, featureAvailability, nomenclatureService);
             action.withUploadedFiles(List.of(uploaded));
@@ -1078,7 +1085,7 @@ class OlisWebActionsUnitTest {
             assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(303);
             assertThat(response.getHeader("Location"))
-                    .isEqualTo("/carlos/admin/olis/settings?outcome=NOMENCLATURE_UPLOADED");
+                    .isEqualTo("/carlos/admin/olis/settings?outcome=NOMENCLATURE_UPLOADED&loaded=3520&skipped=3");
             verify(nomenclatureService).importRequestNomenclature(loggedInInfo, tsvBytes, "FAKE-v2026");
         } finally {
             Files.deleteIfExists(tempUpload);

@@ -136,6 +136,8 @@ public class ViewOlisSettings2Action extends ActionSupport {
         request.setAttribute("olisStatus", status);
         request.setAttribute("olisCanWrite", canWrite);
         request.setAttribute("olisOutcome", outcome);
+        request.setAttribute("olisCodesLoaded", countParameter(request, "loaded"));
+        request.setAttribute("olisRowsSkipped", countParameter(request, "skipped"));
         boolean hl7Offered = featureAvailability.isHl7TransportOffered();
         request.setAttribute("olisHl7Offered", hl7Offered);
         if (hl7Offered) {
@@ -146,5 +148,9 @@ public class ViewOlisSettings2Action extends ActionSupport {
         request.setAttribute("olisRequestNomenclatureCount", requestNomenclatureDao.countAll());
         request.setAttribute("olisResultNomenclatureCount", resultNomenclatureDao.countAll());
         return SUCCESS;
+    }
+
+    private static int countParameter(HttpServletRequest request, String name) {
+        return Objects.requireNonNullElse(OlisWebReplies.parsePositiveInt(request.getParameter(name)), 0);
     }
 }
