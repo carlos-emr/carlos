@@ -99,7 +99,7 @@ class HrmRoutingAndDisplayUnitTest {
 
         Provider npProvider = new Provider();
         npProvider.setProviderNo("999010");
-        when(providerDao.getProviderByPractitionerNo("12345678")).thenReturn(npProvider);
+        when(providerDao.getProvidersByPractitionerNo("12345678")).thenReturn(List.of(npProvider));
 
         HRMDocumentToProvider existingAuto = new HRMDocumentToProvider();
         existingAuto.setHrmDocumentId(50);
@@ -188,7 +188,7 @@ class HrmRoutingAndDisplayUnitTest {
             assertThat(service.matchDemographic(report)).isNull();
             // Queens resident tagging adds only verified providers (skipping nonexistent nurse)
             assertThat(service.deliverToProviders(60, report)).isTrue();
-            verify(providerDao, never()).getProviderByPractitionerNo(any());
+            verify(providerDao, never()).getProvidersByPractitionerNo(any());
             verify(toProvDao).findByHrmDocumentIdAndProviderNoList(60, "999111");
             verify(toProvDao).findByHrmDocumentIdAndProviderNoList(60, "999222");
             verify(toProvDao, never()).findByHrmDocumentIdAndProviderNoList(60, "999999-missing");

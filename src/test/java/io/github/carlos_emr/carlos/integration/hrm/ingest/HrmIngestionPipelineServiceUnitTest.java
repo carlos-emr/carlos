@@ -190,6 +190,30 @@ class HrmIngestionPipelineServiceUnitTest {
     }
 
     @Test
+    void shouldFileReportAsUnclaimed_whenNoSingleProviderFitsTheAddress() throws Exception {
+        byte[] xmlBytes = buildHrmXml("FAKE-Pat", "9999999999", "D77123", "FAKE-RPT-1").getBytes(StandardCharsets.UTF_8);
+        byte[] encrypted = encryptAesEcb(xmlBytes, FAKE_AES_HEX_KEY);
+        when(sftpClient.downloadFile("Test", "FAKE-001.enc", 25 * 1024 * 1024)).thenReturn(encrypted);
+        doAnswer(inv -> {
+            HRMDocument d = inv.getArgument(0);
+            d.setId(101);
+            return null;
+        }).when(documentDao).persist(any(HRMDocument.class));
+        when(routingService.deliverToProviders(eq(101), any(HRMReport.class))).thenReturn(false);
+
+        pipeline.ingestRemoteFile(sftpClient, "Test", new HrmRemoteFile("FAKE-001.enc", encrypted.length, 1700000000L),
+                FAKE_AES_HEX_KEY, 25 * 1024 * 1024, true, 1L);
+
+        ArgumentCaptor<HRMDocument> document = ArgumentCaptor.forClass(HRMDocument.class);
+        verify(documentDao).persist(document.capture());
+        assertThat(document.getValue().getUnmatchedProviders()).startsWith("D77123");
+        assertThat(document.getValue().getRecipientProviderNo()).isNull();
+        ArgumentCaptor<HRMDocumentToProvider> route = ArgumentCaptor.forClass(HRMDocumentToProvider.class);
+        verify(providerDao).persist(route.capture());
+        assertThat(route.getValue().getProviderNo()).isEqualTo("-1");
+    }
+
+    @Test
     void shouldNeverDeleteRemoteFileAndCleanUpLocalFile_whenDbCommitThrows() throws Exception {
         byte[] xmlBytes = buildHrmXml("FAKE-Pat", "9999999999", "D12345", "FAKE-RPT-2").getBytes(StandardCharsets.UTF_8);
         byte[] encrypted = encryptAesEcb(xmlBytes, FAKE_AES_HEX_KEY);

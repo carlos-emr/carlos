@@ -662,9 +662,9 @@ class HrmConformanceHarnessUnitTest extends CarlosUnitTestBase {
             Provider np = new Provider();
             np.setProviderNo("999300");
             np.setPractitionerNoType("CNO");
-            when(providerDao.getProviderByPractitionerNo("123456")).thenReturn(p1);
-            when(providerDao.getProviderByPractitionerNo("654321")).thenReturn(p2);
-            when(providerDao.getProviderByPractitionerNo("87654321")).thenReturn(np);
+            when(providerDao.getProvidersByPractitionerNo("123456")).thenReturn(List.of(p1));
+            when(providerDao.getProvidersByPractitionerNo("654321")).thenReturn(List.of(p2));
+            when(providerDao.getProvidersByPractitionerNo("87654321")).thenReturn(List.of(np));
 
             DemographicDao demoDao = mock(DemographicDao.class);
             Demographic fakePatient = new Demographic();

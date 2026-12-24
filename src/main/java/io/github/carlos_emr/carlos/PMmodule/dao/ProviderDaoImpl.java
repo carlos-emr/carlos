@@ -507,21 +507,27 @@ public class ProviderDaoImpl extends AbstractJpaDao implements ProviderDao {
     }
 
     @Override
+    public List<Provider> getProvidersByPractitionerNo(String practitionerNo) {
+        if (practitionerNo == null || practitionerNo.isBlank()) {
+            return List.of();
+        }
+        String sSQL = "From Provider p where p.practitionerNo=?1 order by p.providerNo";
+        return (List<Provider>) JpqlQueryHelper.find(entityManager(), sSQL, practitionerNo);
+    }
+
+    @Override
     public Provider getProviderByPractitionerNo(String practitionerNo) {
-        if (practitionerNo == null || practitionerNo.length() <= 0) {
-            return null;
+        return soleOrSoleActive(getProvidersByPractitionerNo(practitionerNo));
+    }
+
+    /** The first of several rows would be a guess, and the caller acts on it as if the number had settled it. */
+    private static Provider soleOrSoleActive(List<Provider> sameNumber) {
+        List<Provider> candidates = sameNumber;
+        if (candidates.size() > 1) {
+            candidates = candidates.stream().filter(provider -> "1".equals(provider.getStatus())).toList();
+            log.warn("Several provider records share one licence number; {} of them are active", candidates.size());
         }
-
-        String sSQL = "From Provider p where p.practitionerNo=?1";
-        List<Provider> providerList = (List<Provider>) JpqlQueryHelper.find(entityManager(), sSQL, practitionerNo);
-
-        if (providerList.size() > 1) {
-            log.warn("Found more than 1 providers with practitionerNo=" + practitionerNo);
-        }
-        if (providerList.size() > 0)
-            return providerList.get(0);
-
-        return null;
+        return candidates.size() == 1 ? candidates.get(0) : null;
     }
 
     @Override
@@ -542,15 +548,7 @@ public class ProviderDaoImpl extends AbstractJpaDao implements ProviderDao {
         Map<String, Object> params = new HashMap<>();
         params.put("types", Arrays.asList(practitionerNoTypes));
         params.put("practNo", practitionerNo);
-        List<Provider> providerList = (List<Provider>) JpqlQueryHelper.find(entityManager(), sSQL, params);
-
-        if (providerList.size() > 1) {
-            log.warn("Found more than 1 providers with practitionerNo=" + practitionerNo);
-        }
-        if (providerList.size() > 0)
-            return providerList.get(0);
-
-        return null;
+        return soleOrSoleActive((List<Provider>) JpqlQueryHelper.find(entityManager(), sSQL, params));
     }
 
     @Override

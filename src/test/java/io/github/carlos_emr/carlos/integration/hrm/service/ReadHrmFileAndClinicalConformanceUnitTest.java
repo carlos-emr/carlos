@@ -252,8 +252,10 @@ class ReadHrmFileAndClinicalConformanceUnitTest {
         Provider npProvider = new Provider();
         npProvider.setProviderNo("999080");
         npProvider.setPractitionerNoType("CNO");
-        when(providerDao.getProviderByPractitionerNo(eq(new String[] {"CNO", "NPL"}), eq("87654321")))
-                .thenReturn(npProvider);
+        Provider physician = new Provider();
+        physician.setProviderNo("999079");
+        physician.setPractitionerNoType("CPSO");
+        when(providerDao.getProvidersByPractitionerNo("87654321")).thenReturn(List.of(physician, npProvider));
 
         // Ambiguous OHIP match across two providers must NOT route
         Provider md1 = new Provider();
