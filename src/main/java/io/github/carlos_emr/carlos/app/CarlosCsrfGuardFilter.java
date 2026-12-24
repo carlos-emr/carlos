@@ -67,6 +67,11 @@ import java.util.Locale;
  * (such as {@code /logout} and {@code /ws/*}) pass straight through with the original
  * {@link HttpServletRequest} unwrapped.</p>
  *
+ * <p>One refusal is not an error page. The login page's ONE ID button posts the token of an
+ * anonymous session that lives for minutes, while a login page may stand open all night. When that
+ * session is gone, the press from CARLOS's own page is answered with a fresh login page that says
+ * so. The sign-in itself is not started.</p>
+ *
  * <p>Replaces the legacy {@code OscarCsrfGuardFilter} (deleted in the CSRFGuard 4.5 migration)
  * which used CSRFGuard 3.1.0 APIs.</p>
  *
@@ -75,6 +80,9 @@ import java.util.Locale;
 public class CarlosCsrfGuardFilter implements Filter {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(CarlosCsrfGuardFilter.class);
+
+    /** The login page, told by a fixed value to say that it had been open for too long. */
+    private static final String EXPIRED_ONE_ID_LOGIN_PAGE = "/index?login=oneIdExpired";
 
     @Override
     public void init(FilterConfig filterConfig) throws ServletException {
@@ -168,6 +176,9 @@ public class CarlosCsrfGuardFilter implements Filter {
         try {
             InterceptRedirectResponse interceptResponse = new InterceptRedirectResponse(httpResponse, httpRequest, csrfGuard);
 
+            // Asked before the validation, which may create a session.
+            boolean loginPageExpired = isExpiredOneIdLoginPage(httpRequest);
+
             // Validate the request (CsrfValidator logs violations and invokes configured actions)
             boolean valid;
             try {
@@ -191,7 +202,13 @@ public class CarlosCsrfGuardFilter implements Filter {
                 // Actions such as Log have already been executed by CsrfValidator.
                 // Send 403 explicitly unless another action already committed the response.
                 if (!httpResponse.isCommitted()) {
-                    httpResponse.sendError(HttpServletResponse.SC_FORBIDDEN);
+                    if (loginPageExpired) {
+                        httpResponse.setStatus(HttpServletResponse.SC_SEE_OTHER);
+                        httpResponse.setHeader("Location",
+                                ContainerRequestPath.localPath(httpRequest, EXPIRED_ONE_ID_LOGIN_PAGE));
+                    } else {
+                        httpResponse.sendError(HttpServletResponse.SC_FORBIDDEN);
+                    }
                 }
                 return;
             }
@@ -216,6 +233,23 @@ public class CarlosCsrfGuardFilter implements Filter {
                 multiRead.deleteParts();
             }
         }
+    }
+
+    /**
+     * Reports whether the request is the ONE ID button of CARLOS's own login page, pressed after
+     * the page's session had ended. Only the browser's {@code Sec-Fetch-Site} header is asked where
+     * it comes from: behind {@code Referrer-Policy: no-referrer} a form post carries
+     * {@code Origin: null} and no {@code Referer}.
+     */
+    // FindSecBugs SERVLET_HEADER: the header only chooses between two refusals, an error page and
+    // the login page; it never lets a request through.
+    @SuppressFBWarnings(value = "SERVLET_HEADER",
+            justification = "chooses between two refusals (error page or login page); never lets a request through")
+    private static boolean isExpiredOneIdLoginPage(HttpServletRequest request) {
+        return "POST".equals(request.getMethod())
+                && "/oneId/login".equals(ContainerRequestPath.of(request))
+                && "same-origin".equals(request.getHeader("Sec-Fetch-Site"))
+                && request.getSession(false) == null;
     }
 
     /**

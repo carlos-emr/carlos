@@ -709,6 +709,10 @@
                         <% } %>
                     </div>
                 </c:if>
+                <%-- CarlosCsrfGuardFilter sends the ONE ID button of a page that was open too long here. --%>
+                <c:if test='${ oneIdDirectLoginEnabled and param.login eq "oneIdExpired" }'>
+                    <div class="alert login-error" role="alert"><fmt:message key="oneid.login.pageExpired"/></div>
+                </c:if>
 
                 <div class="card-body">
                     <div class="leftinput">
