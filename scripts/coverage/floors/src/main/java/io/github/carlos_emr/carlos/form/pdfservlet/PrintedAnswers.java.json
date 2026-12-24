@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/pdfservlet/PrintedAnswers.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 152,
+    "lines": 100.0,
+    "instructions": 98.42381786339755,
+    "branches": 93.54838709677419,
+    "sourceBlob": "eb07af20c6ae7d27ca69fcc735a6198fd288ccb8"
+  },
+  "evidenceSha256": "a02d6efd2388ecdb839de99891e14bd62a7ebf4af06a9b554fbb04fa632f1671"
+}

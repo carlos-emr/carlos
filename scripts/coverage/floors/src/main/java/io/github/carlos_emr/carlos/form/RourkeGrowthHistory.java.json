@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/RourkeGrowthHistory.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 90,
+    "lines": 85.55555555555556,
+    "instructions": 86.2796833773087,
+    "branches": 78.57142857142857,
+    "sourceBlob": "b2da5b2db926ebdc64f6c9a45a2cb101ea0964c7"
+  },
+  "evidenceSha256": "a02d6efd2388ecdb839de99891e14bd62a7ebf4af06a9b554fbb04fa632f1671"
+}
