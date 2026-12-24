@@ -398,35 +398,82 @@ def fhir_version_cases():
     return cases
 
 
-def fhir_message(note="Knee pain for three weeks.", comment="Please bring the X-ray."):
+# The fields of a message in which a person writes sentences: the names the AFTER-CRS pattern exempts.
+FHIR_PROSE = ("narrative", "section", "reason", "statusReason", "businessStatus", "cancelationReason", "note",
+              "reasonCode", "orderDetail", "rationale", "diagnosis", "evidence", "stage", "comment", "description",
+              "patientInstruction", "payload", "payload-title", "document-title", "question", "answer", "choice",
+              "nested-answer", "reaction-description", "reaction-note", "manifestation", "substance", "dosage",
+              "consent-action", "extraDetails", "accessInstructions", "document-label")
+
+
+def fhir_message(wording="Knee pain for three weeks.", only=None, family="FAKE-Test", attachment=""):
     """A FAKE Ontario eReferral message with the two features the published examples were refused for:
-    every resource names its profile (meta.profile), and the appointment carries an XHTML narrative."""
+    every resource names its profile (meta.profile), and the appointment carries an XHTML narrative.
+    ``wording`` fills every prose field, or, unescaped, the one field ``only`` names."""
     profile = "http://ehealthontario.ca/fhir/StructureDefinition/ca-on-eReferral-profile-"
 
     def resource(kind, number, **content):
         return {"fullUrl": f"urn:uuid:00000000-0000-4000-8000-{number:012}", "resource": {
             "resourceType": kind, "id": f"fake-{number}", "meta": {"profile": [f"{profile}{kind}|1.0.0"]}, **content}}
 
-    narrative = ('<div xmlns="http://www.w3.org/1999/xhtml"><p><b>status</b>: booked</p>'
-                 '<table class="grid"><tr><td>FAKE Clinic</td></tr></table></div>')
+    def say(field):
+        return wording if only in (None, field) else "Please bring the X-ray."
+
+    def narrative(field):
+        text = say(field) if only == field else html.escape(say(field), quote=False)
+        return {"status": "generated", "div": (
+            '<div xmlns="http://www.w3.org/1999/xhtml"><p><b>status</b>: booked</p>'
+            f'<table class="grid"><tr><td>FAKE Clinic</td></tr></table><p>{text}</p></div>')}
+
+    def titled(field, **content):
+        return {"contentType": "application/pdf", "title": say(field), **content}
+
+    extension = "http://ehealthontario.ca/fhir/StructureDefinition/fake-"
     return json.dumps({
         "resourceType": "Bundle", "id": "fake-message", "type": "message",
         "meta": {"profile": [f"{profile}Bundle|1.0.0"]}, "timestamp": "2026-12-20T10:00:01-05:00",
         "entry": [
             resource("MessageHeader", 1, source={"endpoint": "https://referrals.example.test/fhir"},
                      eventCoding={"system": "https://ehealthontario.ca/fhir/CodeSystem/message-event-code",
-                                  "code": "notify-add-appointment"}, focus=[{"reference": "Appointment/fake-4"}]),
-            resource("Patient", 2, name=[{"family": "FAKE-Test", "given": ["FAKE-Ann"]}], gender="female",
+                                  "code": "notify-add-appointment"}, focus=[{"reference": "Appointment/fake-4"}],
+                     reason={"text": say("reason")}),
+            resource("Patient", 2, name=[{"family": family, "given": ["FAKE-Ann"]}], gender="female",
                      identifier=[{"system": "https://fhir.infoway-inforoute.ca/NamingSystem/ca-on-patient-hcn",
                                   "value": "9876543210"}]),
-            resource("ServiceRequest", 3, status="active", intent="order", note=[{"text": note}]),
-            resource("Appointment", 4, status="booked", comment=comment,
-                     text={"status": "generated", "div": narrative}),
+            resource("ServiceRequest", 3, status="active", intent="order", note=[{"text": say("note")}],
+                     reasonCode=[{"text": say("reasonCode")}], orderDetail=[{"text": say("orderDetail")}],
+                     supportingInfo=[{"reference": "DocumentReference/fake-9", "display": say("document-label")}],
+                     extension=[{"url": f"{extension}preference", "extension": [
+                         {"url": "Rationale", "valueString": say("rationale")}]}]),
+            resource("Appointment", 4, status="booked", comment=say("comment"), description=say("description"),
+                     patientInstruction=say("patientInstruction"), text=narrative("narrative"),
+                     cancelationReason={"text": say("cancelationReason")}),
+            resource("Task", 5, status="rejected", intent="order", statusReason={"text": say("statusReason")},
+                     businessStatus={"text": say("businessStatus")}),
+            resource("Condition", 6, code={"text": say("diagnosis")}, stage=[{"summary": {"text": say("stage")}}],
+                     evidence=[{"code": [{"text": say("evidence")}]}]),
+            resource("Communication", 7, status="completed", payload=[
+                {"contentString": say("payload")}, {"contentAttachment": titled("payload-title")}]),
+            resource("QuestionnaireResponse", 8, status="completed", item=[{
+                "linkId": "1", "text": say("question"), "answer": [{"valueString": say("answer"), "item": [
+                    {"linkId": "1.1", "answer": [{"valueString": say("nested-answer")}]},
+                    {"linkId": "1.2", "answer": [{"valueCoding": {"code": "a", "display": say("choice")}}]}]}]}]),
+            resource("DocumentReference", 9, status="current", content=[{
+                "attachment": titled("document-title", data=attachment)}]),
+            resource("AllergyIntolerance", 10, reaction=[{
+                "substance": {"text": say("substance")}, "manifestation": [{"text": say("manifestation")}],
+                "description": say("reaction-description"), "note": [{"text": say("reaction-note")}]}]),
+            resource("MedicationStatement", 11, status="active", dosage=[{"text": say("dosage")}]),
+            resource("Consent", 12, status="active", provision={"action": [{"text": say("consent-action")}]}),
+            resource("HealthcareService", 13, extraDetails=say("extraDetails"), extension=[
+                {"url": f"{extension}access-instructions", "valueMarkdown": say("accessInstructions")}]),
+            resource("Composition", 14, status="final", section=[{"text": narrative("section")}]),
         ]})
 
 
-def fhir_message_cases():
-    """Standard eReferral messages, admitted by 1315 on POST $process-message only."""
+def fhir_message_cases(variants, inbound):
+    """Standard eReferral messages, admitted by 1315 on POST $process-message only, and the wording in
+    them, which the AFTER-CRS file exempts by field name."""
     encoded = FHIR_MESSAGE.replace("$", "%24")
     cases = []
     for name, target, content_type in (
@@ -437,7 +484,28 @@ def fhir_message_cases():
     ):
         cases.append(Case(f"fhir-message-{name}", 7483, "POST", target, fhir_message(),
                           request_content_type=content_type))
-    # Only the field names and the narrative are exempt: attack text in a value is still refused.
+
+    def message(name, body, target=FHIR_MESSAGE, **options):
+        cases.append(Case(f"fhir-message-{name}", 7483, "POST", target, body, request_content_type=FHIR_JSON, **options))
+
+    # What a clinician writes in a referral, a note, an answer or the narrative is accepted.
+    for variant, value in variants:
+        message(f"wording-{variant}", fhir_message(value))
+    for i, reason in enumerate(DHDR_REASONS):
+        message(f"wording-sentence-{i + 1}", fhir_message(reason))
+    message("wording-request-lines", fhir_message("\n".join(value for _, value in SMUGGLING_SHAPES)))
+    # The Base64 of this file reads "+if+...==", which CRS 932140 takes for a Windows IF command.
+    pdf = base64.b64encode(b"%PDF-1.4\n" + base64.b64decode("FAKE+if+FAKE") + b"\n").decode("ascii")
+    message("pdf-attachment", fhir_message(attachment=pdf))
+    message("pdf-attachment-encoded-dollar", fhir_message(attachment=pdf), encoded)
+    cases.append(Case("fhir-message-pdf-attachment-other-route-blocked", 7483, "POST", TICKLERS,
+                      json.dumps({"data": pdf}), expect="inbound", signatures=("932140",),
+                      request_content_type="application/json"))
+    # Script is refused in every one of those fields.
+    script = {"expect": "inbound", "signatures": ("941110", "941160")}
+    for field in FHIR_PROSE:
+        message(f"xss-in-{field}-blocked", fhir_message(XSS, field), **script)
+    # Attack text in any other value is refused by the rule made for it, on both spellings of the address.
     for name, attack, signatures in (
         ("xss", XSS, ("941110", "941160")),
         ("xss-handler", '<img src="x" onerror="alert(1)">', ("941110", "941120", "941160")),
@@ -449,8 +517,21 @@ def fhir_message_cases():
         ("php", "<?php system('id'); ?>", ("933100",)),
     ):
         for route, target in (("dollar", FHIR_MESSAGE), ("encoded-dollar", encoded)):
-            cases.append(Case(f"fhir-message-{name}-blocked-{route}", 7483, "POST", target, fhir_message(note=attack),
-                              expect="inbound", signatures=signatures, request_content_type=FHIR_JSON))
+            message(f"{name}-blocked-{route}", fhir_message(family=attack), target,
+                    expect="inbound", signatures=signatures)
+    message("rce-in-attachment-blocked", fhir_message(attachment="; cat /etc/passwd"),
+            expect="inbound", signatures=("932100", "932160"))
+    # The pattern names a field of a message's resource, spelled as FHIR spells it, and no other.
+    for name, entry in (
+        ("outside-resource", {"note": [{"text": RFI}]}), ("upper-case", {"resource": {"NOTE": [{"text": RFI}]}}),
+        ("longer-name", {"resource": {"comments": RFI}}), ("newline", {"resource": {"comment\n": RFI}}),
+        ("extension", {"resource": {"extension": [{"valueString": RFI}]}}),
+        ("nested", {"resource": {"contained": [{"note": [{"text": RFI}]}]}}),
+        ("attachment-url", {"resource": {"content": [{"attachment": {"url": RFI}}]}}),
+        ("coded-term", {"resource": {"code": {"coding": [{"display": RFI}]}}}),
+    ):
+        message(f"other-field-{name}-blocked", json.dumps({"resourceType": "Bundle", "entry": [entry]}), **inbound)
+    message("bundle-note-blocked", json.dumps({"resourceType": "Bundle", "note": [{"text": RFI}]}), **inbound)
     name_attack = json.dumps({"resourceType": "Bundle", XSS: "x"})
     cases.append(Case("fhir-message-xss-in-field-name-blocked", 7483, "POST", FHIR_MESSAGE, name_attack,
                       expect="inbound", signatures=("941100", "941110", "941160"), request_content_type=FHIR_JSON))
@@ -761,7 +842,7 @@ def build_cases(phrases, corpus, repo=ROOT):
     cases.extend(olis_reply_cases())
     cases.extend(olis_reason_cases(variants, inbound))
     cases.extend(fhir_version_cases())
-    cases.extend(fhir_message_cases())
+    cases.extend(fhir_message_cases(variants, inbound))
 
     # Exclusion 1117: every free-text box the add-prevention and Rh-injection pages post. The
     # vaccine's lot and the XSS family stay inspected, as does the same text on another route

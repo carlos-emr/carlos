@@ -427,6 +427,17 @@ un-indexed names (`comments`, `labnotes`, `note`) still block on the same
 shapes, and a measurement saved from the browser with such a comment lands in
 the `measurements` table intact.
 
+The JSON body of an Ontario eReferral message
+(`POST /carlos/fhir/r4/$process-message`) has the same difficulty: a note arrives
+as `json.entry.array_3.resource.note.array_0.text`. One more anchored pattern in
+that file exempts the fields in which people write sentences (among them notes,
+reasons, comments, descriptions, allergic reactions, dosages, consent
+instructions, attachment titles, the narrative, communications, form questions
+and answers) from the six families that misread prose, with the same trade-off.
+The other values of a message (names, addresses, coded terms, links, the data of
+an attachment), and XSS in every field, stay inspected.
+`scripts/waf/check-clinical-policy.py` pins both sides (`fhir-message-*`).
+
 Everything the survey, the per-row patterns and the form list exempt keeps the
 CRS **XSS** family inspected: those rules did not fire on any measured prose
 shape at paranoia level 1, and legacy views still render some stored values
