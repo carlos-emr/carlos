@@ -510,6 +510,15 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
         return Date.from(timestamp.atZone(ZoneId.systemDefault()).toInstant());
     }
 
+    @Test
+    void shouldSeparateTheLinesOfAResult_whenTheFilterTakesAllOfIt() {
+        Measurement measurement = fileResult("Low sodium<br />repeat within 24 h.<br /><br />FAKE call", ".*",
+                "2026-03-10 12:00:00", LocalDateTime.parse("2026-03-10T14:00:00"));
+
+        assertThat(measurement.getDataField().split("\\s+"))
+                .containsExactly("Low", "sodium", "repeat", "within", "24", "h.", "FAKE", "call");
+    }
+
     private Measurement populateMeasurement(String observationTimestamp, LocalDateTime entryTimestamp) {
         Measurement measurement = fileResult("6.1", ".*", observationTimestamp, entryTimestamp);
         assertThat(measurement).isNotNull();
@@ -983,6 +992,17 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
                 "<br /> -5.2  | -5.2",
                 "<br />112.5  | 112.5",
                 "<br />negative | negative",
+                // A further line of the result starts a new word: it neither lengthens the number nor hides the finding.
+                "Negative<br />repeat in 2 weeks | Negative",
+                "5.5<br />6.1  | 5.5",
+                "2+<br />confirmed | 2+",
+                "1+<br />-    | 1+",
+                "5.<br />-6   | 5.",
+                "Screen<br />negative | Screen negative",
+                "+<br />3 specimens received | +",
+                "-<br />2 weeks until the repeat | -",
+                "2026-03-11<br />collected 2026-03-10 | 2026-03-11",
+                "Last dose 2026-03-11<br />as reported by the patient | 2026-03-11",
                 // A signed qualitative result keeps its sign, as it did before (#4613 review).
                 "+ve          | +",
                 "-ve          | -"})
@@ -994,7 +1014,15 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
         }
 
         @ParameterizedTest(name = "[{0}] is not filed")
-        @CsvSource(delimiter = '|', value = {"see report", "Comment to follow", "(see below)", "Pending"})
+        @CsvSource(delimiter = '|', value = {"see report", "Comment to follow", "(see below)", "Pending",
+                // A date in a remark on a later line is not the result.
+                "See comment<br />Recollected 2026-03-11",
+                "Specimen haemolysed<br />new sample 2026-03-11 requested",
+                "Specimen haemolysed<br /><br />2026-03-11",
+                // Half a finding is no value either.
+                "Screen<br />negative<br />see note",
+                "Not<br />reported<br />see note",
+                "Sent to<br />BCCDC<br />see note"})
         void shouldNotFileMeasurement_whenShippedFilterRejectsResult(String result) throws IOException {
             assertThat(fileResult(result, shippedFilter(), OBSERVED, ENTERED)).isNull();
             verify(measurementDao, never()).persist(any(Measurement.class));

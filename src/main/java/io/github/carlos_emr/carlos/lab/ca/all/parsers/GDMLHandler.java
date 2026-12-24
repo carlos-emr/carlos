@@ -381,7 +381,8 @@ public class GDMLHandler implements MessageHandler {
         String result = "";
         try {
 
-            result = getString(getComponent(((obrSegMap.get(obrSegKeySet.get(i))).get(j)), 5, 0, 1));
+            Segment obx = getOBXSegment(i, j);
+            result = TextObservationValue.read(obx, repetition -> getComponent(obx, 5, repetition, 1), this::getString);
 
             // format the result
             if (result.endsWith("."))

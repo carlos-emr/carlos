@@ -220,5 +220,17 @@ class LabTextLineBreakRenderingUnitTest {
             }
             assertThat(sites).as("%s renders handler result/comment text", jsp).isPositive();
         }
+
+        /** The history pages get the same text through {@code CommonLabTestValues.findValuesForTest}. */
+        @ParameterizedTest
+        @ValueSource(strings = {
+                "src/main/webapp/WEB-INF/jsp/lab/CA/ON/labValues.jsp",
+                "src/main/webapp/WEB-INF/jsp/lab/DisplayLabValue.jsp"})
+        void shouldRenderResultWithBreakMarkers_inLabHistory(String jsp) throws IOException {
+            String source = Files.readString(Path.of(jsp), StandardCharsets.UTF_8);
+
+            assertThat(source).containsPattern(
+                    "<carlos:encode value='<%= String\\.valueOf\\(h(?:Map)?\\.get\\(\"result\"\\)\\) %>' context=\"htmlWithBreakMarkers\"");
+        }
     }
 }

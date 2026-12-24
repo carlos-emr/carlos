@@ -335,7 +335,7 @@ public class AlphaHandler extends DefaultGenericHandler {
     }
 
     /**
-     * Returns {@code OBX-5.1} observation value.
+     * Returns {@code OBX-5.1} observation value, with every line of a text value.
      *
      * @param i int zero-based OBR index
      * @param j int zero-based OBX index
@@ -343,7 +343,15 @@ public class AlphaHandler extends DefaultGenericHandler {
      */
     @Override
     public String getOBXResult(int i, int j) {
-        return getString(getRawField(getOBXSegment(i, j), 5, 0, 1, 1));
+        Segment obx = getOBXSegment(i, j);
+        if (obx == null) {
+            return "";
+        }
+        try {
+            return TextObservationValue.read(obx, this::getString);
+        } catch (HL7Exception | RuntimeException unreadable) {
+            return "";
+        }
     }
 
     /**

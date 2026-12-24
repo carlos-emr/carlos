@@ -316,7 +316,7 @@ public class BioTestHandler implements MessageHandler {
         String result = "";
         try {
 
-            result = getString(Terser.get(((obrSegMap.get(obrSegKeySet.get(i))).get(j)), 5, 0, 1, 1));
+            result = TextObservationValue.read(getOBXSegment(i, j), this::getString);
 
             // format the result
             if (result.endsWith("."))

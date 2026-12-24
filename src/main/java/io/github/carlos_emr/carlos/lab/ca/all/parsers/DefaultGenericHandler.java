@@ -334,7 +334,11 @@ public class DefaultGenericHandler implements MessageHandler {
     }
 
     public String getOBXResult(int i, int j) {
-        return (getOBXField(i, j, 5, 0, 1));
+        try {
+            return TextObservationValue.read(getOBXSegment(i, j), this::getString);
+        } catch (Exception e) {
+            return ("");
+        }
     }
 
     public String getOBXReferenceRange(int i, int j) {

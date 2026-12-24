@@ -257,7 +257,7 @@ public class CLSHandler implements MessageHandler {
 
     public String getOBXResult(int i, int j) {
         try {
-            return (getString(Terser.get(msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX(), 5, 0, 1, 1)));
+            return TextObservationValue.read(getOBXSegment(i, j), this::getString);
         } catch (Exception e) {
             return ("");
         }

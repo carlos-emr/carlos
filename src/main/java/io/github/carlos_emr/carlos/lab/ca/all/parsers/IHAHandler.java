@@ -881,7 +881,11 @@ public class IHAHandler implements MessageHandler {
 
     @Override
     public String getOBXResult(int i, int j) {
-        return (getOBXField(i, j, 5, 0, 1));
+        try {
+            return TextObservationValue.read(obrGroups.get(i).get(j), this::getString);
+        } catch (Exception e) {
+            return ("");
+        }
     }
     
     /*@Override

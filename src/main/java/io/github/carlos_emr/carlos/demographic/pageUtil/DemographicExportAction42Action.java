@@ -4221,6 +4221,10 @@ public class DemographicExportAction42Action extends ActionSupport {
                         // ED value getOBXResult is the empty source application, not the document.
                         exportLabDocument(patientRec, buildLabValues(hl7TextMessage, hl7TxtInfo, h, testNameReportedByLab, h.getOBXEmbeddedDocumentData(i, j), comments, i, j), demoNo);
                     } else if (StringUtils.filled(result) || StringUtils.filled(comments)) {
+                        // The parsers mark a line break for the lab views; another EMR would show the marker.
+                        if (result != null) {
+                            result = result.replaceAll("(?i)<br\\s*/?>", "\n");
+                        }
                         exportLabResult(patientRec, hl7TextMessage, hl7TxtInfo, h, testNameReportedByLab, result, comments, demoNo, i, j);
                     }
                 }

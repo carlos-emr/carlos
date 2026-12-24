@@ -134,6 +134,15 @@ class LabPDFCreatorTextSectionUnitTest extends CarlosUnitTestBase {
                 .containsSubsequence("FAKE first section finding", "FAKE second section finding", "END OF REPORT");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"", "1"})
+    void shouldPrintEachLineBelowTheOther_whenOneResultHasSeveralLines(String subId) throws Exception {
+        assertThat(print(order(1, "PATH"),
+                text(1, subId, "FAKE low sodium~FAKE repeat within 24 h~FAKE call the laboratory")))
+                .containsSubsequence("FAKE repeat within 24 h", "FAKE call the laboratory")
+                .anyMatch(line -> line.contains("FAKE low sodium") && !line.contains("FAKE repeat"));
+    }
+
     @Test
     void shouldPrintUnnumberedComment_afterNumberedLines() throws Exception {
         assertThat(print(order(1, "TRAN"), text(1, "1", "FAKE dictated line"), text(2, "2", "FAKE second line"),

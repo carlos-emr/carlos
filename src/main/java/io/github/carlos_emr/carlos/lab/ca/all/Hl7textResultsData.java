@@ -46,6 +46,7 @@ import java.util.function.IntPredicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.PATHL7Handler;
 import org.apache.commons.lang3.StringUtils;
@@ -495,8 +496,8 @@ public class Hl7textResultsData {
 
     /**
      * The value a result is filed as: the text {@code HL7_LAB_MEASUREMENT_FILTER} matches, in the
-     * lab's own case. {@code null} when the filter does not match or the match is longer than a
-     * measurement holds; the full result stays in the report.
+     * lab's own case. {@code null} when the filter does not match the first line or the match is longer
+     * than a measurement holds; the full result stays in the report.
      */
     private static String projectableValue(String result, String lab, int obr, int obx) {
         return projectableValue(result, "lab " + LogSafe.sanitize(lab) + ", OBX " + obr + "-" + obx);
@@ -507,12 +508,24 @@ public class Hl7textResultsData {
     // Locale.ROOT folding is only for the clinic's result filter, never identity or authorization.
     private static String projectableValue(String result, String context) {
         if (result == null || result.isEmpty() || "DNR".equals(result)) return null;
-        String trimmed = StringUtils.trimToEmpty(result).replaceAll("\\<br\\s?/?\\>", "").trim();
+        // The next line of a result is a new word: "5.5" above "6.1" must not be filed as 5.56.1. Only a ruled
+        // block stays in one piece, which is too long for a measurement.
+        List<String> lines = Stream.of(StringUtils.trimToEmpty(result)
+                        .replaceAll("(?<=[-=.]{2})<br\\s?/?>(?=[-=.]{2})", "").split("<br\\s?/?>"))
+                .map(String::trim).filter(line -> !line.isEmpty()).toList();
+        String trimmed = String.join(" ", lines);
         Locale locale = Locale.ROOT;
         String shadow = trimmed.toLowerCase(locale);
         Matcher match = Pattern.compile(CarlosProperties.getInstance()
                 .getProperty("HL7_LAB_MEASUREMENT_FILTER", ".*")).matcher(shadow);
         if (!match.find()) return null;
+        if (lines.size() > 1 && match.end() - match.start() < shadow.length()) {
+            // The value stands on the first line. What the filter finds in a remark below it, such as
+            // "recollected 2026-03-11", is no value; only a filter that takes the whole result files every line.
+            trimmed = lines.getFirst();
+            shadow = trimmed.toLowerCase(locale);
+            if (!match.reset(shadow).find()) return null;
+        }
         int start = originalBoundary(trimmed, shadow, match.start(), locale);
         int end = originalBoundary(trimmed, shadow, match.end(), locale);
         if (start < 0 || end < 0) {

@@ -606,7 +606,7 @@ public class LabPDFCreator extends PdfPageEventHelper {
                                 infoTable.setHeaderRows(1);
                                 cell.setPhrase(PdfFonts.phrase(handler.getOBXName(j, k).replaceAll("<br\\s*/*>", " "), lineFont));
                                 infoTable.addCell(cell);
-                                cell.setPhrase(PdfFonts.phrase(resultText(handler, j, k).replaceAll("<br\\s*/*>", " "), lineFont));
+                                cell.setPhrase(PdfFonts.phrase(resultText(handler, j, k).replaceAll("<br\\s*/*>", "\n"), lineFont));
                                 infoTable.addCell(cell);
                                 // The row spans every column: a half-filled last row is never printed.
                                 PdfPCell infoCell = new PdfPCell(infoTable);

@@ -239,7 +239,7 @@ public class CMLHandler implements MessageHandler {
 
     @Override
     public String getOBXResult(int i, int j){
-        return getObxField(i, j, 5, 1); // OBX-5: Observation Value
+        return Hl7Utils.safeHl7String(() -> TextObservationValue.read(getOBXSegment(i, j), this::getString));
     }
 
     @Override

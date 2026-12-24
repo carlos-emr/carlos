@@ -379,7 +379,11 @@ public class MDSHandler implements MessageHandler {
     }
 
     public String getOBXResult(int i, int j) {
-        return (getOBXField("5-1", i, j));
+        try {
+            return TextObservationValue.read(getOBXSegment(i, j), this::getString);
+        } catch (Exception e) {
+            return ("");
+        }
     }
 
     public String getOBXReferenceRange(int i, int j) {

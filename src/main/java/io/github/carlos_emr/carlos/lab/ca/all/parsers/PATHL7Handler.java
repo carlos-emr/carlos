@@ -548,7 +548,7 @@ public class PATHL7Handler implements MessageHandler {
 
                 }
             }
-            return (getString(Terser.get(msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX(), 5, 0, 1, 1)));
+            return TextObservationValue.read(msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX(), this::getString);
         } catch (Exception e) {
             return ("");
         }

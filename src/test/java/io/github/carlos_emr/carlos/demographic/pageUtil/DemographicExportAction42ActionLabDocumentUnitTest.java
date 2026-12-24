@@ -192,6 +192,21 @@ class DemographicExportAction42ActionLabDocumentUnitTest extends DemographicExpo
     }
 
     @Test
+    @DisplayName("should export every line of a result as text, without the marker the lab views use")
+    void shouldExportEveryLineAsPlainText_whenAResultRepeats() {
+        String body = PathL7EmbeddedDocumentMessage.message().replace(
+                PathL7EmbeddedDocumentMessage.LONG_TEXT_RESULT, "FAKE low sodium~repeat within 24 h");
+        replaceMessage(body);
+
+        action.exportHl7LabResults(patientRecord, String.valueOf(LAB_NO));
+
+        assertThat(patientRecord.getLaboratoryResultsArray())
+                .filteredOn(lab -> "NOTE".equals(lab.getLabTestCode())).singleElement()
+                .satisfies(lab -> assertThat(lab.getResult().getValue().split("\\s*\\n\\s*"))
+                        .containsExactly("FAKE low sodium", "repeat within 24 h"));
+    }
+
+    @Test
     @DisplayName("should export labs without a reviewer when the lab has no routing row")
     void shouldExportWithoutReviewer_whenLabHasNoRoutingRow() {
         action.exportHl7LabResults(patientRecord, String.valueOf(LAB_NO));

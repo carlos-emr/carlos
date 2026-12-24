@@ -723,7 +723,7 @@ public class ExcellerisOntarioHandler implements MessageHandler {
 
     public String getOBXResult(int i, int j) {
         try {
-            return (getString(Terser.get(msg.getPIDPD1NK1NTEPV1PV2ORCOBRNTEOBXNTECTI().getORCOBRNTEOBXNTECTI(i).getOBXNTE(j).getOBX(), 5, 0, 1, 1)));
+            return TextObservationValue.read(getOBXSegment(i, j), this::getString);
         } catch (Exception e) {
             return ("");
         }
