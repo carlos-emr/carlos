@@ -120,7 +120,7 @@ test('carries clinical prose in author-named fields while leaving structural, nu
 test('never carries reserved CARLOS structural parameters even if they contain prose', () => {
   const { carrier } = load();
   for (const name of ['efmfid', 'EFMFID', 'efmdemographic_no', 'eform_link', 'CSRF-TOKEN',
-    'docNo', 'recipientFaxNumber', 'carlosEformSubmission', 'carlos-data-uri', 'carlos-eform-prose']) {
+    'docNo', 'recipientFaxNumber', 'carlosEformSubmission', 'carlos-data-uri', 'carlos-choice-state', 'carlos-eform-prose']) {
     assert.equal(carrier.isCarriable(name, 'day 3 post op\nSutures out'), false, name);
   }
 });

@@ -58,6 +58,7 @@ import io.github.carlos_emr.carlos.utility.SafeEncode;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
 import io.github.carlos_emr.carlos.eform.EFormOpenerLinks;
+import io.github.carlos_emr.carlos.eform.EFormChoiceState;
 import io.github.carlos_emr.carlos.eform.EFormDataUriCarrier;
 import io.github.carlos_emr.carlos.eform.EFormProseCarrier;
 import io.github.carlos_emr.carlos.eform.EFormSubmissionGuard;
@@ -356,6 +357,9 @@ public class AddEForm2Action extends ActionSupport {
         String[] carriedProse = request.getParameterValues(EFormProseCarrier.PARAMETER);
         String carriedProseNonce = request.getParameter(EFormProseCarrier.NONCE_PARAMETER);
 
+        // What the page showed of its checkboxes and multiple selects; see EFormChoiceState.
+        String[] postedChoiceState = request.getParameterValues(EFormChoiceState.PARAMETER);
+
         /*
          * An eform developer may add these to the eForm in order to auto
          * populate fax information.
@@ -384,11 +388,13 @@ public class AddEForm2Action extends ActionSupport {
                     || curField.equals(EFormDataUriCarrier.PARAMETER)
                     || curField.equals(EFormDataUriCarrier.NONCE_PARAMETER)
                     || curField.equals(EFormProseCarrier.PARAMETER)
-                    || curField.equals(EFormProseCarrier.NONCE_PARAMETER)) {
+                    || curField.equals(EFormProseCarrier.NONCE_PARAMETER)
+                    || curField.equals(EFormChoiceState.PARAMETER)) {
                 continue;
             }
 
-            // Explicitly submitted empty values clear template defaults; absence remains distinct.
+            // Explicitly submitted empty values clear template defaults; absence remains distinct. For
+            // boxes and lists, which post nothing when empty, the choice state says which were cleared.
             if (request.getParameter(curField) != null) {
                 paramNames.add(curField);
                 paramValues.add(request.getParameter(curField));
@@ -420,6 +426,14 @@ public class AddEForm2Action extends ActionSupport {
         try {
             EFormProseCarrier.restore(paramNames, paramValues, submittedValues, carriedProse, carriedProseNonce);
         } catch (EFormProseCarrier.InvalidCarriedProseException e) {
+            logger.warn("Rejected eForm submission: {}", e.getMessage());
+            return answerPlainText(HttpServletResponse.SC_BAD_REQUEST, getText("eform.submitProseRefused"));
+        }
+
+        EFormChoiceState shownChoices;
+        try {
+            shownChoices = EFormChoiceState.read(postedChoiceState);
+        } catch (EFormChoiceState.InvalidChoiceStateException e) {
             logger.warn("Rejected eForm submission: {}", e.getMessage());
             return answerPlainText(HttpServletResponse.SC_BAD_REQUEST, getText("eform.submitProseRefused"));
         }
@@ -476,7 +490,7 @@ public class AddEForm2Action extends ActionSupport {
         //----names parsed
         //ActionMessages errors = curForm.setMeasurements(paramNames, paramValues);
         curForm.setFormSubject(subject);
-        curForm.setValues(paramNames, paramValues, submittedValues);
+        curForm.setValues(paramNames, paramValues, submittedValues, shownChoices);
         // Rendering must see explicit clears, while value rows and chart-template substitutions
         // retain the historical nonblank-only contract used by existing eForm consumers.
         for (int i = paramValues.size() - 1; i >= 0; i--) {

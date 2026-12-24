@@ -94,9 +94,9 @@ buttons and the manager preview are treated as before.
 
 A click on the kept button first runs the steps the toolbar's Save runs before it
 saves (`prepareSaveBeforeScriptOnlySubmit`): the subject check (`eFormValidationBlocked`,
-which stops the click if it fails), the image placeholders and the toolbar's subject
-copied into the form. It listens in the capture phase on the document, so it runs
-before the button's own `onclick`. The Rourke handler then writes its own
+which stops the click if it fails), the image placeholders, the toolbar's subject and
+the state of the boxes and lists (see below) put into the form. It listens in the
+capture phase on the document, so it runs before the button's own `onclick`. The Rourke handler then writes its own
 "Submitted …" subject, as in OSCAR 19; another form's handler saves what the toolbar
 would have. `scripts/eform-toolbar-script-submit-button.test.js` pins each case.
 
@@ -158,6 +158,29 @@ toolbar's Save, Download, Fax and Email still save a new copy, and each copy wri
 the record's risk factor and family history entries to the chart again, because the
 signed record keeps them in the fields its template reads. Blocking those actions on
 a signed record would also block faxing it, so this needs a decision.
+
+## Boxes and lists that were cleared or share a name
+
+The saved copy of a form is its template with the posted values written into it. A
+browser posts nothing for an unticked checkbox or an emptied multiple select, so a box
+that starts ticked would come back ticked. It posts only `on` for a box without a
+`value`, so among boxes that share a name the server could not tell which was ticked.
+
+Each save therefore also posts one `carlos-choice-state` argument (section
+`eform-choice-state` of `eform_floating_toolbar.js`, read by `EFormChoiceState`). It
+says which boxes of a name were ticked, unticked or disabled, and which multiple
+selects were empty. It is base64url text in a single argument, so that field names from
+the template reach the WAF neither as many arguments nor as text to scan.
+
+`EFormCheckboxGroup` ticks boxes by the posted values and, where those do not decide it,
+by the reported positions. Only a box or list the page reported is cleared. One that the
+form's own script disabled or removed is not reported and stays as the template has it,
+as does everything on a page that posts no report.
+
+`eform_values`, the save templates and the eForm reports still hold one value per name.
+Boxes that share a name can be told apart only on the saved form, so give each box its
+own name in a new form; `EFormShippedTemplateRoundTripUnitTest` requires it of the forms
+in `release/`.
 
 ## The "legacy timer" advisory
 

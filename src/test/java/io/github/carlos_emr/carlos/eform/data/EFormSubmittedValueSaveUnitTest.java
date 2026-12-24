@@ -26,10 +26,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 import static org.mockito.Mockito.mock;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
@@ -42,6 +46,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import io.github.carlos_emr.carlos.eform.EFormChoiceState;
 import io.github.carlos_emr.carlos.managers.NioFileManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
@@ -392,6 +397,169 @@ class EFormSubmittedValueSaveUnitTest extends CarlosUnitTestBase {
         EForm form = new EForm();
 
         assertThatNullPointerException().isThrownBy(() -> form.setValues(list("t"), list("x")));
+    }
+
+    /**
+     * A browser posts nothing for an unticked box, and neither does a box that the form's script
+     * switched off or removed. The page names the boxes it showed unticked; only those are cleared.
+     */
+    @Test
+    @DisplayName("should store a box as cleared when it starts ticked and the page showed it unticked")
+    void shouldClearBox_whenPageShowedItUnticked() throws Exception {
+        EForm form = formOf("", "<input type=\"checkbox\" name=\"consent\" checked><input type=\"checkbox\" name=\"offByScript\" checked>"
+                + "<input type=\"checkbox\" name=\"kept\" checked><input name=\"note\">");
+
+        form.setValues(list("kept", "note"), list("on", "FAKE note"), Map.of(), shown("{\"consent\":\"0\"}"));
+
+        assertThat(tickedBoxes(form)).containsExactly("offByScript", "kept");
+        assertThat(field(Jsoup.parse(form.getFormHtml()), "note").val()).isEqualTo("FAKE note");
+    }
+
+    @Test
+    @DisplayName("should store a box as cleared when nothing else is submitted")
+    void shouldClearBox_whenNoOtherFieldIsSubmitted() throws Exception {
+        EForm form = formOf("", "<input type=\"checkbox\" name=\"consent\" value=\"1\" checked>");
+
+        form.setValues(list(), list(), Map.of(), shown("{\"consent\":\"0\"}"));
+
+        assertThat(tickedBoxes(form)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should keep the form's text exactly when the page's report changes nothing")
+    void shouldKeepFormText_whenReportMatchesTheTemplate() throws Exception {
+        EForm form = formOf("", "<INPUT type=checkbox name=a /><select name=\"list\" multiple><option>1</select>");
+        String before = form.getFormHtml();
+
+        form.setValues(list(), list(), Map.of(), shown("{\"a\":\"0\",\"notOnTheForm\":\"0\"}", "list"));
+
+        assertThat(form.getFormHtml()).isEqualTo(before);
+    }
+
+    @Test
+    @DisplayName("should store a multiple select as empty when the page showed no choice in it")
+    void shouldEmptyMultipleSelect_whenPageShowedNoChoice() throws Exception {
+        String options = "<option value=\"n\" selected>North</option><option value=\"s\" selected>South</option>";
+        EForm form = formOf("", "<select multiple name=\"areas\">" + options + "</select><select multiple name=\"offByScript\">"
+                + options + "</select><select name=\"areas2\">" + options + "</select><input name=\"note\">");
+
+        form.setValues(list("note"), list("x"), Map.of(), shown("{}", "areas", "areas2"));
+
+        Document saved = Jsoup.parse(form.getFormHtml());
+        assertThat(field(saved, "areas").select("option[selected]")).isEmpty();
+        assertThat(field(saved, "offByScript").select("option[selected]")).hasSize(2);
+        // A drop-down always shows a choice, so the page never reports one as empty.
+        assertThat(field(saved, "areas2").select("option[selected]")).hasSize(2);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({"0010, on, 3", "0110, on;on, 2;3", "1001, on;on, 1;4", "1111, on;on;on;on, 1;2;3;4", "0000, '', ''"})
+    @DisplayName("should show the boxes that were ticked when several share a name and have no value")
+    void shouldShowTickedBoxes_whenTheyShareANameWithoutValues(String state, String posted, String ticked) throws Exception {
+        EForm form = formOf("", "<input type=\"checkbox\" id=\"1\" name=\"standing\"><input type=\"checkbox\" id=\"2\" name=\"standing\">"
+                + "<input type=\"checkbox\" id=\"3\" name=\"standing\" checked><input type=\"checkbox\" id=\"4\" name=\"standing\">"
+                + "<input name=\"note\">");
+        List<String> values = posted.isEmpty() ? List.of() : List.of(posted.split(";"));
+        ArrayList<String> names = values.isEmpty() ? list("note") : list("note", "standing");
+        ArrayList<String> firstValues = values.isEmpty() ? list("x") : list("x", values.getFirst());
+
+        form.setValues(names, firstValues, values.size() > 1 ? Map.of("standing", values) : Map.of(),
+                shown("{\"standing\":\"" + state + "\"}"));
+
+        assertThat(tickedIds(form)).containsExactlyElementsOf(ticked.isEmpty() ? List.of() : List.of(ticked.split(";")));
+    }
+
+    @Test
+    @DisplayName("should tick boxes by their values when the page reported nothing")
+    void shouldTickBoxesByValue_whenPageReportedNothing() {
+        EForm form = formOf("", "<input type=\"checkbox\" id=\"1\" name=\"side\" value=\"left\"><input type=\"checkbox\" id=\"2\" name=\"side\" value=\"right\">"
+                + "<input type=\"checkbox\" id=\"3\" name=\"side\" value=\"both\"><input type=\"checkbox\" id=\"4\" name=\"alone\" value=\"1\">");
+
+        form.setValues(list("side", "alone"), list("right", "changed by script"), Map.of("side", List.of("right", "both")));
+
+        assertThat(tickedIds(form)).containsExactly("2", "3", "4");
+    }
+
+    @Test
+    @DisplayName("should believe the values when the form's script moved boxes of one name")
+    void shouldTickBoxesByValue_whenReportedPositionsDisagree() throws Exception {
+        String boxes = "<input type=\"checkbox\" id=\"1\" name=\"side\" value=\"left\" checked><input type=\"checkbox\" id=\"2\" name=\"side\" value=\"right\">";
+        EForm moved = formOf("", boxes);
+        moved.setValues(list("side"), list("right"), Map.of(), shown("{\"side\":\"10\"}"));
+        assertThat(tickedIds(moved)).containsExactly("2");
+
+        EForm added = formOf("", boxes);
+        added.setValues(list("side"), list("right"), Map.of(), shown("{\"side\":\"0010\"}"));
+        assertThat(tickedIds(added)).containsExactly("2");
+    }
+
+    @Test
+    @DisplayName("should believe the reported positions when the form's script changed the value of a box")
+    void shouldTickReportedBox_whenItsValueIsNotOnTheTemplate() throws Exception {
+        EForm form = formOf("", "<input type=\"checkbox\" id=\"1\" name=\"side\"><input type=\"checkbox\" id=\"2\" name=\"side\">");
+
+        form.setValues(list("side"), list("changed by script"), Map.of(), shown("{\"side\":\"01\"}"));
+
+        assertThat(tickedIds(form)).containsExactly("2");
+    }
+
+    @Test
+    @DisplayName("should leave a box of a shared name as it is when the form's script switched it off")
+    void shouldLeaveDisabledBoxAlone_whenOthersOfItsNameAreWritten() throws Exception {
+        EForm form = formOf("", "<input type=\"checkbox\" id=\"1\" name=\"side\" checked><input type=\"checkbox\" id=\"2\" name=\"side\" checked>"
+                + "<input type=\"checkbox\" id=\"3\" name=\"side\"><input type=\"checkbox\" id=\"4\" name=\"side\" disabled checked>");
+
+        form.setValues(list("side"), list("on"), Map.of(), shown("{\"side\":\"-01-\"}"));
+
+        assertThat(tickedIds(form)).containsExactly("1", "3", "4");
+    }
+
+    @Test
+    @DisplayName("should count only the boxes of the form that is saved")
+    void shouldTickBoxOfTheSaveForm_whenAnotherFormUsesTheName() throws Exception {
+        EForm form = new EForm();
+        form.setFormHtml("<html><body><template><input type=\"checkbox\" id=\"t\" name=\"side\"></template><form method=\"post\">"
+                + "<input type=\"checkbox\" id=\"1\" name=\"side\"><input type=\"checkbox\" id=\"2\" name=\"side\"></form>"
+                + "<form><input type=\"checkbox\" id=\"other\" name=\"side\"></form></body></html>");
+
+        form.setValues(list("side"), list("on"), Map.of(), shown("{\"side\":\"01\"}"));
+
+        assertThat(tickedIds(form)).containsExactly("2");
+    }
+
+    @ParameterizedTest(name = "box first: {0}, ticked: {1}")
+    @CsvSource({"true, true", "true, false", "false, true", "false, false"})
+    @DisplayName("should store both the box and the text beside it when they share a name")
+    void shouldStoreBoxAndText_whenTheyShareAName(boolean boxFirst, boolean isTicked) throws Exception {
+        String box = "<input type=\"checkbox\" id=\"box\" name=\"other\" checked>";
+        String text = "<input id=\"text\" name=\"other\" value=\"default\">";
+        EForm form = formOf("", boxFirst ? box + text : text + box);
+        List<String> posted = !isTicked ? List.of("typed") : boxFirst ? List.of("on", "typed") : List.of("typed", "on");
+
+        form.setValues(list("other"), list(posted.getFirst()), posted.size() > 1 ? Map.of("other", posted) : Map.of(),
+                shown("{\"other\":\"" + (isTicked ? "1" : "0") + "\"}"));
+
+        Document saved = Jsoup.parse(form.getFormHtml());
+        assertThat(saved.getElementById("box").hasAttr("checked")).isEqualTo(isTicked);
+        assertThat(saved.getElementById("box").hasAttr("value")).isFalse();
+        assertThat(saved.getElementById("text").val()).isEqualTo("typed");
+        assertThat(saved.getElementById("text").hasAttr("checked")).isFalse();
+    }
+
+    /** What the page reports, as it posts it. */
+    private static EFormChoiceState shown(String boxes, String... emptyLists) throws Exception {
+        String json = "{\"boxes\":" + boxes + ",\"emptyLists\":["
+                + Stream.of(emptyLists).map(name -> '"' + name + '"').collect(Collectors.joining(",")) + "]}";
+        return EFormChoiceState.read(new String[] {
+                Base64.getUrlEncoder().withoutPadding().encodeToString(json.getBytes(StandardCharsets.UTF_8))});
+    }
+
+    private static List<String> tickedBoxes(EForm form) {
+        return Jsoup.parse(form.getFormHtml()).select("input[checked]").eachAttr("name");
+    }
+
+    private static List<String> tickedIds(EForm form) {
+        return Jsoup.parse(form.getFormHtml()).select("input[checked]").eachAttr("id");
     }
 
     /** The first field with exactly this name; a CSS selector would compare names without letter case. */

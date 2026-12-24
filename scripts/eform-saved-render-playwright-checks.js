@@ -137,6 +137,15 @@ function releaseDirtyFlag() {
 <input name="patient_nameL" id="patient_nameL" type="text" value="TemplateSeed" class="noborder" style="position:absolute;left:40px;top:32px;width:220px;height:22px;" oscarDB="patient_nameL">
 <input name="subject" id="subject" type="text" value="Saved Render Subject" class="noborder" style="position:absolute;left:40px;top:72px;width:220px;height:22px;">
 </div>
+<div id="choices" style="position:relative;margin-top:80px;">
+<input type="checkbox" name="clearedBox" id="clearedBox" checked>
+<input type="checkbox" name="offByScript" id="offByScript" checked>
+<input type="checkbox" name="standing" id="standing1"><input type="checkbox" name="standing" id="standing2">
+<input type="checkbox" name="standing" id="standing3"><input type="checkbox" name="standing" id="standing4">
+<input type="number" name="weight" id="weight" value="1">
+<select name="areas" id="areas" multiple><option value="n" selected>North</option><option value="s" selected>South</option></select>
+<script>document.getElementById('offByScript').disabled = true;</script>
+</div>
 <div class="DoNotPrint" id="BottomButtons" style="position:absolute;top:180px;left:0;">
   <input value="Submit" name="SubmitButton" id="SubmitButton" type="submit" onclick="releaseDirtyFlag();">
 </div>
@@ -349,6 +358,11 @@ async function saveEformAndCaptureFdid(page, savedValue) {
   await assertNotErrorPage(page, 'add eForm page');
   await page.locator('#patient_nameL').fill(savedValue);
   await page.locator('#remote_eform_subject').fill('Playwright Saved Render Subject');
+  await page.locator('#clearedBox').uncheck();
+  await page.locator('#standing3').check();
+  await page.locator('#standing4').check();
+  await page.locator('#weight').fill('72.5');
+  await page.locator('#areas').selectOption([]);
 
   await Promise.all([
     page.waitForLoadState('domcontentloaded').catch(() => {}),
@@ -381,6 +395,15 @@ async function assertSavedFormState(page, expectedValue, expectedFdid, screensho
   }));
   assert(state.fdid === expectedFdid, `${screenshotName} did not render the expected fdid: ${JSON.stringify(state)}`);
   assert(state.patientValue === expectedValue, `${screenshotName} did not render persisted patient value: ${JSON.stringify(state)}`);
+  // What a browser posts nothing for: a cleared box and an emptied list. The box the form's own script
+  // switched off keeps the template's tick, and boxes that share a name are told apart.
+  const choices = await page.evaluate(() => ({
+    ticked: Array.from(document.querySelectorAll('#choices input:checked'), box => box.id),
+    chosen: Array.from(document.getElementById('areas').selectedOptions, option => option.value),
+    weight: document.getElementById('weight').value,
+  }));
+  assert(JSON.stringify(choices) === JSON.stringify({ ticked: ['offByScript', 'standing3', 'standing4'], chosen: [], weight: '72.5' }),
+    `${screenshotName} did not render the boxes, list and number as they were left: ${JSON.stringify(choices)}`);
   await screenshot(page, screenshotName);
 }
 

@@ -475,6 +475,11 @@ function createEFormFieldCarrier(options) {
         }, 0);
     }
 
+    /** Whether the submission of this form that is in progress goes to the save route. */
+    function isSavingEForm(form) {
+        return postsToEFormSave(form, submitters.get(form));
+    }
+
     function checkEntriesLimit(entries) {
         if (typeof findLimitViolation !== "function") return null;
         const violation = findLimitViolation(entries);
@@ -622,7 +627,7 @@ function createEFormFieldCarrier(options) {
             return nativeSubmit.apply(this, arguments);
         };
         document.addEventListener("formdata", function (event) {
-            if (event.formData && !eformPreflights.has(event.target) && postsToEFormSave(event.target, submitters.get(event.target))) {
+            if (event.formData && !eformPreflights.has(event.target) && isSavingEForm(event.target)) {
                 carryFormData(event.formData);
             }
         }, true);
@@ -646,6 +651,7 @@ function createEFormFieldCarrier(options) {
         // Bubble phase on document, after the template's own submit handlers have written the pads.
         document.addEventListener("submit", function (event) {
             const submitter = event.submitter || (clicked?.form === event.target ? clicked : null);
+            rememberSubmitter(event.target, submitter);
             if (!event.defaultPrevented && postsToEFormSave(event.target, submitter)
                     && carryControls(event.target, submitter) < 0) {
                 event.preventDefault();
@@ -654,7 +660,7 @@ function createEFormFieldCarrier(options) {
     }
 
     return {plan: plan, carryFormData: carryFormData, carryControls: carryControls,
-        checkFormLimits: checkFormLimits, postsToEFormSave: postsToEFormSave};
+        checkFormLimits: checkFormLimits, postsToEFormSave: postsToEFormSave, isSavingEForm: isSavingEForm};
 }
 // </eform-field-carrier>
 const eformDataUriCarrier = (function () {
@@ -763,6 +769,7 @@ const eformProseCarrier = (function () {
         "carlos-image-link",
         "carlos-data-uri",
         "carlos-data-uri-nonce",
+        "carlos-choice-state",
         PARAMETER,
         NONCE_PARAMETER,
     ]);
@@ -835,9 +842,107 @@ const eformProseCarrier = (function () {
 
     return {isCarriable: isCarriable, isReservedName: isReservedName, findLimitViolation: findLimitViolation,
         checkFormLimits: carrier.checkFormLimits, plan: carrier.plan, carryFormData: carrier.carryFormData,
-        carryControls: carrier.carryControls, postsToEFormSave: carrier.postsToEFormSave};
+        carryControls: carrier.carryControls, postsToEFormSave: carrier.postsToEFormSave,
+        isSavingEForm: carrier.isSavingEForm};
 })();
 // </eform-prose-carrier>
+
+/*
+ * What the checkboxes and multiple selects show. A browser posts only what is ticked or chosen, which
+ * leaves the server guessing twice:
+ *
+ * - An unticked box posts nothing, exactly like one the template's script disabled or removed. The
+ *   stored form is built from the template, so a box that starts ticked would come back ticked.
+ * - Boxes that share a name and have no value of their own all post "on", whichever one is ticked.
+ *
+ * Each save therefore also posts one "carlos-choice-state" argument, read by EFormChoiceState:
+ * {"boxes": {name: state}, "emptyLists": [name]}. A state has one character for each box of the name in
+ * page order: "1" ticked, "0" unticked, "-" disabled, which the server leaves as the template has it.
+ * "emptyLists" names the multiple selects that are enabled and have nothing chosen. A lone box that is
+ * ticked or disabled is left out: what the form posts already says so.
+ *
+ * It is one argument, not one per box, because the WAF limits how many a request may have, and it is
+ * base64url text because it repeats field names the template's author chose, which the WAF would scan.
+ */
+// <eform-choice-state>
+const eformChoiceState = (function () {
+    const PARAMETER = "carlos-choice-state";
+
+    function boxState(box) {
+        if (box.matches(":disabled")) return "-";
+        return box.checked ? "1" : "0";
+    }
+
+    function isEmptyList(select) {
+        return !select.matches(":disabled") && !Array.prototype.some.call(select.options, function (option) {
+            return option.selected && !option.matches(":disabled");
+        });
+    }
+
+    /** The state to post, or null when the form's own entries say everything. */
+    function describe(form) {
+        const controlsByName = new Map();
+        for (const control of form.elements || []) {
+            if (!control.name) continue;
+            if (!controlsByName.has(control.name)) controlsByName.set(control.name, []);
+            controlsByName.get(control.name).push(control);
+        }
+        const boxes = Object.create(null); // a field may be named "constructor" or "__proto__"
+        const emptyLists = [];
+        controlsByName.forEach(function (controls, name) {
+            const state = controls.filter(function (control) { return control.type === "checkbox"; }).map(boxState).join("");
+            if (state === "0" || (state && controls.length > 1)) {
+                boxes[name] = state;
+            }
+            const lists = controls.filter(function (control) { return control.type === "select-multiple"; });
+            if (lists.length > 0 && lists.every(isEmptyList)) {
+                emptyLists.push(name);
+            }
+        });
+        return Object.keys(boxes).length + emptyLists.length > 0 ? {boxes: boxes, emptyLists: emptyLists} : null;
+    }
+
+    /** JSON as base64url text without padding: letters, digits, "-" and "_" only. */
+    function encode(state) {
+        let bytes = "";
+        new TextEncoder().encode(JSON.stringify(state)).forEach(function (byte) { bytes += String.fromCodePoint(byte); });
+        return btoa(bytes).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+    }
+
+    /** Reports through a hidden input that is gone on the next task, for a save that fires no formdata event. */
+    function addTemporaryInput(form) {
+        const state = describe(form);
+        if (!state) return;
+        const earlier = form.querySelector('input[name="' + PARAMETER + '"]');
+        if (earlier) earlier.remove(); // the server takes one report
+        const input = document.createElement("input");
+        input.type = "hidden";
+        input.name = PARAMETER;
+        input.value = encode(state);
+        form.appendChild(input);
+        setTimeout(function () { input.remove(); }, 0);
+    }
+
+    if (eformFormDataEventSupported) {
+        document.addEventListener("formdata", function (event) {
+            if (!event.formData || eformPreflights.has(event.target) || !eformProseCarrier.isSavingEForm(event.target)) return;
+            const state = describe(event.target);
+            if (state) event.formData.set(PARAMETER, encode(state));
+        }, true);
+    } else {
+        const nativeSubmit = HTMLFormElement.prototype.submit;
+        HTMLFormElement.prototype.submit = function () {
+            if (eformProseCarrier.postsToEFormSave(this, null)) addTemporaryInput(this);
+            return nativeSubmit.apply(this, arguments);
+        };
+        document.addEventListener("submit", function (event) {
+            if (!event.defaultPrevented && eformProseCarrier.isSavingEForm(event.target)) addTemporaryInput(event.target);
+        });
+    }
+
+    return {describe: describe, encode: encode, addTemporaryInput: addTemporaryInput};
+})();
+// </eform-choice-state>
 
 function submitEForm() {
 	const ef = getEForm();
@@ -1913,10 +2018,10 @@ function isScriptOnlySubmitButton(el) {
 
 /**
  * Runs the toolbar Save's own steps before a script-only SubmitButton's handler does the form's save
- * (see isScriptOnlySubmitButton): the subject check, then the image placeholders and the toolbar's
- * subject copied into the form. Without them that button saved what the toolbar's Save would not:
- * a subject the clinician typed in the toolbar never reached the form, and a form whose subject
- * check fails was saved anyway.
+ * (see isScriptOnlySubmitButton): the subject check, then the image placeholders, the toolbar's
+ * subject and the state of the boxes and lists put into the form. Without them that button saved
+ * what the toolbar's Save would not: a subject the clinician typed in the toolbar never reached the
+ * form, and a form whose subject check fails was saved anyway.
  *
  * <p>A capture listener on the document runs before every listener on the button, its inline
  * onclick included, so a failed check stops the click before the form's handler sees it. The form's
@@ -1938,6 +2043,8 @@ function prepareSaveBeforeScriptOnlySubmit(button) {
         }
         appendImageInputs();
         moveSubject();
+        // The Rourke form posts jQuery's serialize(), which fires no formdata event.
+        eformChoiceState.addTemporaryInput(document.forms[0]);
     }, true);
 }
 

@@ -147,6 +147,32 @@ const server = http.createServer((req, res) => {
         return png;
       }, {jsignature: JSIGNATURE, svg: SVG, writeOnSubmit});
     }
+    // Boxes and lists as a clinician leaves them: a default-ticked box and list cleared, the third and
+    // fourth of four boxes that share a name ticked, and one box switched off by the form's script. A
+    // browser posts nothing for the cleared ones and only "on", twice, for the shared name.
+    async function leaveBoxesAndLists() {
+      await page.evaluate(() => {
+        document.forms[0].insertAdjacentHTML('afterbegin', `<div id="choices">
+          <input type="checkbox" name="consent" id="consent" checked><input type="checkbox" name="offByScript" id="offByScript" checked>
+          <input type="checkbox" name="kept" checked>${'<input type="checkbox" name="standing">'.repeat(4)}
+          <select name="areas" id="areas" multiple><option selected>North</option><option selected>South</option></select>
+          <select name="keptAreas" multiple><option selected>East</option></select></div>`);
+        document.getElementById('offByScript').disabled = true;
+      });
+      await page.locator('#consent').uncheck();
+      await page.locator('input[name=standing]').nth(2).check();
+      await page.locator('input[name=standing]').nth(3).check();
+      await page.locator('#areas').selectOption([]);
+    }
+    function assertBoxesAndListsReported(request, label) {
+      const reports = request.getAll('carlos-choice-state');
+      assert.equal(reports.length, 1, `${label}: one report`);
+      assert.match(reports[0], /^[A-Za-z0-9_-]+$/, `${label}: base64url`);
+      assert.deepEqual(JSON.parse(Buffer.from(reports[0], 'base64url').toString('utf8')),
+        {boxes: {consent: '0', standing: '0011'}, emptyLists: ['areas']}, label);
+      assert.deepEqual(request.getAll('standing'), ['on', 'on'], label);
+      for (const name of ['consent', 'offByScript', 'areas']) assert.equal(request.has(name), false, `${label}: ${name}`);
+    }
     function assertCarriedProse(request, reference, expected, label) {
       const nonces = request.getAll('carlos-eform-prose-nonce');
       assert.equal(nonces.length, 1, label);
@@ -881,6 +907,35 @@ const server = http.createServer((req, res) => {
         assert.ok(requests[0].getAll('carlos-image-link').some(value => JSON.parse(value).value === png));
       }
     }
+    for (const path of ['toolbar', 'native', 'form.submit', 'requestSubmit']) {
+      await open();
+      await leaveBoxesAndLists();
+      if (path === 'toolbar') await page.locator('#remoteSubmitButton').click();
+      else if (path === 'form.submit') await page.evaluate(() => document.forms[0].submit());
+      else if (path === 'requestSubmit') await page.evaluate(() => document.forms[0].requestSubmit());
+      else await page.evaluate(() => document.querySelector('input[name=SubmitButton]').click());
+      await page.waitForURL('**/eform/addEForm');
+      assert.equal(requests.length, 1, `boxes ${path}`);
+      assertBoxesAndListsReported(requests[0], `boxes via ${path}`);
+    }
+    // A template's own script-only save button posts jQuery's serialize(), as the Rourke form's Sign &
+    // Save does: no formdata event is fired, and the report still goes with it, once.
+    await open();
+    await page.evaluate(() => {
+      const form = document.forms[0];
+      form.querySelector('input[name=SubmitButton]').remove();
+      form.insertAdjacentHTML('beforeend', '<button type="button" id="SubmitButton">Sign &amp; Save</button>');
+      document.getElementById('SubmitButton').addEventListener('click', () => {
+        jQuery.post(form.getAttribute('action'), jQuery(form).serialize()).done(() => { window.signed = true; });
+      });
+      hideElements();
+    });
+    await leaveBoxesAndLists();
+    await page.locator('#SubmitButton').click();
+    await page.waitForFunction(() => window.signed === true);
+    assert.equal(requests.length, 1, 'boxes serialize()');
+    assertBoxesAndListsReported(requests[0], 'boxes via serialize()');
+    assert.equal(await page.locator('input[name="carlos-choice-state"]').count(), 0);
     // A submit button that posts elsewhere keeps the raw values: that destination cannot restore
     // references. A template handler that cancels it and calls form.submit() saves normally.
     await open();
@@ -888,10 +943,12 @@ const server = http.createServer((req, res) => {
     const elsewherePng = await addSignaturePads();
     await page.evaluate(() => document.forms[0].insertAdjacentHTML('beforeend',
       '<button id="elsewhereButton" type="submit" formaction="/eform/otherRoute">Elsewhere</button>'));
+    await leaveBoxesAndLists();
     await page.locator('#elsewhereButton').click();
     await page.waitForURL('**/eform/otherRoute');
     assert.equal(requests.length, 0);
     assert.equal(otherRequests.length, 1);
+    assert.equal(otherRequests[0].has('carlos-choice-state'), false, 'formaction elsewhere: no report');
     assert.equal(otherRequests[0].get('SignatureBox'), elsewherePng, 'formaction elsewhere: raw signature');
     assert.equal(otherRequests[0].has('carlos-data-uri'), false);
     await open();
@@ -1044,6 +1101,16 @@ const server = http.createServer((req, res) => {
       assert.equal(requests.length, 1, `legacy signature ${path}`);
       assertCarriedSignatures(requests[0], png, `legacy signature via ${path}`);
     }
+    for (const path of ['toolbar', 'native', 'form.submit']) {
+      await open();
+      await leaveBoxesAndLists();
+      if (path === 'toolbar') await page.locator('#remoteSubmitButton').click();
+      else if (path === 'form.submit') await page.evaluate(() => document.forms[0].submit());
+      else await page.evaluate(() => document.querySelector('input[name=SubmitButton]').click());
+      await page.waitForURL('**/eform/addEForm');
+      assert.equal(requests.length, 1, `legacy boxes ${path}`);
+      assertBoxesAndListsReported(requests[0], `legacy boxes via ${path}`);
+    }
     // A repeated name keeps its value order: the stand-in sits where the signature field was.
     await open();
     const sharedPng = await addSignaturePads();
@@ -1057,21 +1124,24 @@ const server = http.createServer((req, res) => {
     await open();
     otherRequests = [];
     const legacyElsewherePng = await addSignaturePads();
+    await leaveBoxesAndLists();
     await page.evaluate(() => document.forms[0].insertAdjacentHTML('beforeend',
       '<button id="elsewhereButton" type="submit" formaction="/eform/otherRoute">Elsewhere</button>'));
     await page.locator('#elsewhereButton').click();
     await page.waitForURL('**/eform/otherRoute');
     assert.equal(otherRequests.length, 1);
     assert.equal(otherRequests[0].get('SignatureBox'), legacyElsewherePng, 'legacy formaction elsewhere: raw signature');
+    assert.equal(otherRequests[0].has('carlos-choice-state'), false, 'legacy formaction elsewhere: no report');
     assert.equal(otherRequests[0].has('carlos-data-uri'), false);
     await open();
     const cancelledPng = await addSignaturePads();
     await page.evaluate(() => {
+      document.forms[0].insertAdjacentHTML('beforeend', '<input type="checkbox" name="unticked">');
       window.addEventListener('submit', event => { event.preventDefault(); window.lateCancel = true; });
       document.querySelector('input[name=SubmitButton]').click();
     });
     await page.waitForFunction(() => window.lateCancel === true);
-    await page.waitForFunction(() => document.querySelectorAll('input[name^="carlos-data-uri"]').length === 0
+    await page.waitForFunction(() => document.querySelectorAll('input[name^="carlos-data-uri"], input[name="carlos-choice-state"]').length === 0
       && !document.getElementById('SignatureBox').disabled);
     assert.equal(requests.length, 0);
     assert.equal(await page.locator('#SignatureBox').inputValue(), cancelledPng);
@@ -1079,6 +1149,6 @@ const server = http.createServer((req, res) => {
     assert.equal(await page.locator('#StoreSignature1').inputValue(), JSIGNATURE);
     await page.emulateMedia({media:'print'});
     assert.deepEqual(errors,[]);
-    console.log('PASS toolbar layout, print CSS, hidden subject, early fax initialization, existing input, directory selection, manual recipient POST and carried signature data URIs');
+    console.log('PASS toolbar layout, print CSS, hidden subject, early fax initialization, existing input, directory selection, manual recipient POST, carried signature data URIs and reported boxes and lists');
   } finally {await browser.close(); server.close();}
 })().catch(error => { console.error(error); server.close(); process.exitCode=1; });
