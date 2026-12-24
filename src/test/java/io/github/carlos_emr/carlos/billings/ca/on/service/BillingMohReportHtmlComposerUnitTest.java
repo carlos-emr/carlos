@@ -70,6 +70,9 @@ class BillingMohReportHtmlComposerUnitTest {
         assertThat(html).isPresent();
         assertThat(html.get())
                 .contains("FAKE ERROR SUMMARY", "FAKE-ES-0001", "FAKE-DOCTOR", "<header", "<section")
+                // The stylesheet's own root carries the class of the report's base style.
+                .startsWith("<article class=\"moh-report moh-report-es\">")
+                .endsWith("</article>")
                 // The fragment goes inside the page's own <div id="MOHreport">.
                 .doesNotContain("<html", "<body", "</body>");
     }
@@ -86,7 +89,8 @@ class BillingMohReportHtmlComposerUnitTest {
         Optional<String> html = compose(report, "OU");
 
         assertThat(html).isPresent();
-        assertThat(html.get()).contains("FAKE OUTSIDE USE", "FAKE-OU-0001", "FAKE-PATIENT");
+        assertThat(html.get()).contains("FAKE OUTSIDE USE", "FAKE-OU-0001", "FAKE-PATIENT")
+                .startsWith("<article class=\"moh-report moh-report-ou\">").endsWith("</article>");
     }
 
     @Test
@@ -126,6 +130,25 @@ class BillingMohReportHtmlComposerUnitTest {
     void shouldRefuse_whenRootIsNotReport() throws IOException {
         assertThat(compose("<OTHER><REPORT-DTL><REPORT-NAME>FAKE</REPORT-NAME></REPORT-DTL></OTHER>", "ES"))
                 .isEmpty();
+    }
+
+    @Test
+    @DisplayName("should refuse a report when it holds nothing to show")
+    void shouldRefuse_whenReportHasNoContent() throws IOException {
+        assertThat(compose("<REPORT/>", "ES")).isEmpty();
+        assertThat(compose("<REPORT> <OTHER>FAKE</OTHER> </REPORT>", "OU")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should keep only the body content when the stylesheet writes a whole document")
+    void shouldKeepBodyContent_whenStylesheetWritesAWholeDocument() {
+        String stylesheet = "<xsl:stylesheet version=\"1.0\" xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\">"
+                + "<xsl:template match=\"/\"><html><head><title>FAKE title</title></head><body><p><xsl:value-of "
+                + "select=\"REPORT/REPORT-DTL/REPORT-ID\"/></p><p>FAKE</p></body></html></xsl:template></xsl:stylesheet>";
+
+        assertThat(BillingMohReportHtmlComposer.compose(esReport("FAKE"),
+                new java.io.ByteArrayInputStream(stylesheet.getBytes(java.nio.charset.StandardCharsets.UTF_8))))
+                .hasValue("<p>FAKE-ES-0001</p><p>FAKE</p>");
     }
 
     @Test

@@ -31,7 +31,7 @@ package io.github.carlos_emr.carlos.billings.ca.on.viewmodel;
  *
  * @param fileName String validated Ontario MOH report filename
  * @param stylesheetName String selected XSLT stylesheet base name ({@code "ES"} or {@code "OU"})
- * @param reportXml String raw XML report payload for HTML-encoded rendering inside the hidden textarea
+ * @param reportXml String raw XML report payload, which the action turns into HTML and the page never shows
  * @since 2026-12-19
  */
 public record OnMohLReportViewModel(
