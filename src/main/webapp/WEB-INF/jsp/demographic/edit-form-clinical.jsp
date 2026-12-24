@@ -480,7 +480,8 @@
                                                                     rosterTerminationDateDay = decF.format(dateCal.get(GregorianCalendar.DAY_OF_MONTH));
                                                                 }
                                                                 rosterTerminationReason = demographic.getRosterTerminationReason();
-
+                                                                pageContext.setAttribute("unlistedTerminationReason", DemographicEditHelper.unlistedValue(
+                                                                        rosterTerminationReason, Util.rosterTermReasonProperties.getTermReasonCodes()));
 
                                                             %>
 
@@ -553,6 +554,7 @@
                                                                     <option value="<%=code %>" <%=code.equals(rosterTerminationReason) ? "selected" : "" %> ><%=Util.rosterTermReasonProperties.getReasonByCode(code) %>
                                                                     </option>
                                                                     <%} %>
+                                                                    <c:if test="${not empty unlistedTerminationReason}"><option value="${carlos:forHtmlAttribute(unlistedTerminationReason)}" selected>${carlos:forHtml(unlistedTerminationReason)}</option></c:if>
                                                                 </select>
                                                             </td>
                                                         </tr>

@@ -49,7 +49,9 @@ import io.github.carlos_emr.carlos.demographic.data.ProvinceNames;
 import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
 import io.github.carlos_emr.carlos.demographic.pageUtil.MasterRecordViewModelAssembler;
 import io.github.carlos_emr.carlos.demographic.pageUtil.CareTeamProviderOptions;
+import io.github.carlos_emr.carlos.demographic.pageUtil.DemographicEditHelper;
 import io.github.carlos_emr.carlos.demographic.pageUtil.DemographicEditVersion;
+import io.github.carlos_emr.carlos.demographic.pageUtil.MasterRecordCountries;
 import io.github.carlos_emr.carlos.demographic.pageUtil.Util;
 import io.github.carlos_emr.carlos.managers.AppointmentManager;
 import io.github.carlos_emr.carlos.managers.DayWorkSchedule;
@@ -74,6 +76,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.function.Consumer;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.jsoup.nodes.FormElement;
@@ -83,6 +86,8 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 
 /**
  * Renders the whole Master Record page ({@code edit.jsp}, the {@code success} result of
@@ -130,6 +135,10 @@ class MasterRecordEditPageJspIntegrationTest {
     private static final String NURSE = "999997";
     private static final String MIDWIFE = "999996";
     private static final int CONTACT_ID = 7001;
+    /** A title no list offers, with the markup that must stay text. The column holds ten characters. */
+    private static final String UNLISTED_TITLE = "<i>\"Dr&";
+    private static final List<MasterRecordCountries.Option> COUNTRIES = List.of(
+            new MasterRecordCountries.Option("CA", "FAKE Canada"), new MasterRecordCountries.Option("US", "FAKE States"));
 
     private static final String POSTAL = hostile("postal");
     private static final String RESIDENTIAL_POSTAL = hostile("residential-postal");
@@ -356,6 +365,93 @@ class MasterRecordEditPageJspIntegrationTest {
         assertInputValue(form, "FAKE_Language_NoteOrig", LANGUAGE_NOTE);
     }
 
+    /**
+     * An import or an older list leaves values the page's lists do not offer. A browser posts the first
+     * option of a list in which none is selected, so each such value needs an option of its own.
+     */
+    @Test
+    void shouldPostEveryStoredValueBack_whenTheListsDoNotOfferIt() throws Exception {
+        FormElement form = editForm(patient -> {
+            patient.setTitle(UNLISTED_TITLE);
+            patient.setOfficialLanguage("Inuktitut");
+            patient.setHcType("ZZ");
+            patient.setCountryOfOrigin("YU");
+            patient.setNewsletter("Zed");
+            patient.setRosterTerminationReason("99");
+        });
+
+        assertThat(posted(form, "title")).containsExactly(UNLISTED_TITLE);
+        assertThat(posted(form, "official_lang")).containsExactly("Inuktitut");
+        assertThat(posted(form, "hc_type")).containsExactly("ZZ");
+        assertThat(posted(form, "countryOfOrigin")).containsExactly("YU");
+        assertThat(posted(form, "newsletter")).containsExactly("Zed");
+        assertThat(posted(form, "roster_termination_reason")).containsExactly("99");
+        assertSelected(form, "title", UNLISTED_TITLE, UNLISTED_TITLE);
+        assertSelected(form, "hc_type", "ZZ", "ZZ");
+    }
+
+    @Test
+    void shouldOfferAStoredValueOnce_whenTheListsHaveIt() throws Exception {
+        FormElement form = editForm(patient -> {
+            patient.setTitle("Mr");
+            patient.setOfficialLanguage("French");
+            patient.setHcType("US-AK");
+            patient.setCountryOfOrigin("CA");
+            patient.setNewsletter("Paper");
+            patient.setRosterTerminationReason("44");
+        });
+
+        assertSelected(form, "title", "MR", "Mr");
+        assertSelected(form, "official_lang", "French", "French");
+        assertSelected(form, "hc_type", "US-AK", "US-AK-Alaska");
+        assertSelected(form, "countryOfOrigin", "CA", "FAKE Canada");
+        assertSelected(form, "newsletter", "Paper", "Paper");
+        assertSelected(form, "roster_termination_reason", "44", "Physician ended patient enrolment");
+        for (String list : List.of("title", "official_lang", "hc_type", "countryOfOrigin", "newsletter",
+                "roster_termination_reason")) {
+            assertThat(form.select("select[name=" + list + "] option").eachAttr("value")).as(list).doesNotHaveDuplicates();
+        }
+    }
+
+    /** The save keeps the stored value of exactly these controls when they are missing; a new one belongs on its list. */
+    @Test
+    void shouldLeaveOutOnlyControlsTheSaveCanMiss_whenTheClinicTurnsTheirSectionsOff() throws Exception {
+        List<String> controls = editForm(patient -> { }).select("[name]").eachAttr("name");
+        CarlosProperties properties = CarlosProperties.getInstance();
+        List<String> sections = List.of("DEMOGRAPHIC_PATIENT_CLINIC_STATUS", "DEMOGRAPHIC_PATIENT_ROSTERING");
+        try {
+            sections.forEach(section -> properties.setProperty(section, "false"));
+            controls.removeAll(editForm(patient -> { }).select("[name]").eachAttr("name"));
+        } finally {
+            sections.forEach(section -> properties.setProperty(section, PINNED_PROPERTIES.get(section)));
+        }
+
+        assertThat(controls).containsExactlyInAnyOrder("provider_no", "nurse", "midwife", "resident", "r_doctor",
+                "r_doctor_ohip", "initial_rosterstatus", "roster_status", "roster_enrolled_to",
+                "roster_date_year", "roster_date_month", "roster_date_day", "roster_termination_date_year",
+                "roster_termination_date_month", "roster_termination_date_day", "roster_termination_reason");
+    }
+
+    /** The two lists the page writes out are repeated in DemographicEditHelper; an option missing there shows twice. */
+    @Test
+    void shouldKnowEveryOption_ofTheTitleAndHealthCardTypeLists() throws Exception {
+        FormElement form = editForm(patient -> { });
+
+        assertThat(form.select("select[name=title] option").eachAttr("value")).hasSizeGreaterThan(20)
+                .allSatisfy(title -> assertThat(DemographicEditHelper.unlistedTitle(title)).isNull());
+        assertThat(form.select("select[name=hc_type] option").eachAttr("value")).filteredOn(type -> !type.isEmpty())
+                .containsExactlyInAnyOrderElementsOf(DemographicEditHelper.healthCardTypes(ProvinceNames.getInstance()));
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    void shouldPostNoOfficialLanguage_whenNoneIsStored(String stored) throws Exception {
+        FormElement form = editForm(patient -> patient.setOfficialLanguage(stored));
+
+        assertThat(posted(form, "official_lang")).containsExactly("");
+        assertSelected(form, "official_lang", "", "-Not Set-");
+    }
+
     @Test
     void shouldReopenAConfiguredCustomSelect_onTheSavedOption() throws Exception {
         Element form = openMasterRecord().getElementById("updatedelete");
@@ -505,6 +601,25 @@ class MasterRecordEditPageJspIntegrationTest {
         }
     }
 
+    /** The Update Record form for the FAKE patient after {@code change} was made to the stored row. */
+    private static FormElement editForm(Consumer<Demographic> change) throws Exception {
+        Document html = server.request(PAGE).parameter("demographic_no", PATIENT).render(request -> {
+            prepareMasterRecord(request);
+            Demographic patient = (Demographic) request.getAttribute("demographic");
+            change.accept(patient);
+            // As DemographicEdit2Action resolves the country on offer.
+            request.setAttribute("selectedCountry", COUNTRIES.stream()
+                    .filter(country -> country.countryId().equals(patient.getCountryOfOrigin())).findFirst().orElse(null));
+        }).assertOk().document();
+        return (FormElement) html.getElementById("updatedelete");
+    }
+
+    /** What a browser posts for a control when the form is sent as it was opened. */
+    private static List<String> posted(FormElement form, String name) {
+        return form.formData().stream().filter(field -> field.key().equals(name))
+                .map(org.jsoup.Connection.KeyVal::value).toList();
+    }
+
     private static Document openMasterRecord() throws Exception {
         return server.request(PAGE)
                 .parameter("demographic_no", PATIENT)
@@ -578,7 +693,7 @@ class MasterRecordEditPageJspIntegrationTest {
         request.setAttribute("residentOptions", CareTeamProviderOptions.of(doctors, cust.getResident(), no -> null));
         request.setAttribute("enrolledToOptions",
                 CareTeamProviderOptions.of(doctors, patient.getRosterEnrolledTo(), no -> null));
-        request.setAttribute("countryList", List.of());
+        request.setAttribute("countryList", COUNTRIES);
         request.setAttribute("hasImportExtra", Boolean.FALSE);
         request.setAttribute("usSigned", "");
         request.setAttribute("privacyConsent", "");

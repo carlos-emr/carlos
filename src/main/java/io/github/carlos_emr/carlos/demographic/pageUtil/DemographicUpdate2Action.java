@@ -537,14 +537,18 @@ public class DemographicUpdate2Action extends ActionSupport {
         applyControl("chart_no", demographic::setChartNo);
         applyControl("provider_no", demographic::setProviderNo);
         demographic.setSex(request.getParameter("sex"));
-        demographic.setPcnIndicator(request.getParameter("pcn_indicator"));
-        applyControl("hc_type", demographic::setHcType);
+        // The form has no control for the PCN indicator: a save that does not post one keeps what is stored.
+        if (request.getParameter("pcn_indicator") != null) {
+            demographic.setPcnIndicator(request.getParameter("pcn_indicator"));
+        }
+        applyControl("hc_type", value -> demographic.setHcType(postedOrNeverRecorded(demographic.getHcType(), value)));
         applyReferralDoctor(demographic);
         applyControl("countryOfOrigin", demographic::setCountryOfOrigin);
         applyControl("newsletter", demographic::setNewsletter);
         applyControl("sin", demographic::setSin);
         applyControl("title", demographic::setTitle);
-        applyControl("official_lang", demographic::setOfficialLanguage);
+        applyControl("official_lang", value -> demographic.setOfficialLanguage(
+                postedOrNeverRecorded(demographic.getOfficialLanguage(), value)));
         applyControl("spoken_lang", demographic::setSpokenLanguage);
         applyControl("roster_termination_reason", demographic::setRosterTerminationReason);
         demographic.setLastUpdateUser(proNo);
@@ -654,6 +658,14 @@ public class DemographicUpdate2Action extends ActionSupport {
         if (!isLeftOutOfForm(name)) {
             field.accept(request.getParameter(name));
         }
+    }
+
+    /**
+     * The value to store for a list whose empty entry says that nothing is recorded. The form posts that
+     * entry back for a patient who never had a value, so a column that was never filled stays as it is.
+     */
+    private static String postedOrNeverRecorded(String stored, String posted) {
+        return stored == null && "".equals(posted) ? null : posted;
     }
 
     /**
