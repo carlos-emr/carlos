@@ -308,7 +308,8 @@ every derivation. The base URL derived this way is logged once, origin only.
     sets `form-action 'none'`, and pre-navigation shims contain alert/confirm/prompt/window.open.
   - **Incomplete document — explicit approval required:** any failed resource type that can affect
     clinical content (`Document`, `Image`, `Script`, `Stylesheet`, `Font`, `Media`, `XHR`, or
-    `Fetch`), visible elements excluded from print layout, a stored signature that cannot be
+    `Fetch`), a visible picture that is broken on the finished page (also when the same file loaded
+    under another address), visible elements excluded from print layout, a stored signature that cannot be
     represented, or an unavailable/failed timer compatibility shim. Rendering stops before returning
     a PDF and raises a typed incompleteness report containing PHI-free categories and counts. The web
     layer informs the clinician, then issues a one-time, 2-minute approval capability bound to the

@@ -305,6 +305,103 @@ class EFormBrowserPdfServiceSeleniumSmokeIntegrationTest {
         }
     }
 
+    @Test
+    @DisplayName("should count each picture the finished page still shows broken, also when its file loaded earlier")
+    void shouldCountBrokenPictures_whenSameFileLoadedEarlier() throws Exception {
+        String chromiumBinary = findChromiumBinary();
+        assumeTrue(chromiumBinary != null, "no headless Chromium binary available on this host");
+        byte[] picture = pngBytes();
+        String embedded = Base64.getEncoder().encodeToString(picture);
+        // Every picture below loads scan.png once. What differs is what the page shows in the end.
+        String good = "/displayImage?imagefile=scan.png";
+        Map<String, Integer> pages = new java.util.LinkedHashMap<>();
+        // Shown broken: replaced by a second address of the same file that does not work, with and without
+        // alternative text; no longer readable as a picture.
+        pages.put("<img id='p' src='" + good + "'><script>onload = () => { p.src = 'images/scan.png'; };</script>", 1);
+        pages.put("<img id='p' alt='' src='" + good + "'><script>onload = () => { p.src = 'images/scan.png'; };</script>", 1);
+        pages.put("<img src='" + good + "'><img src='data:image/png;base64,AAAA'>", 1);
+        pages.put("<img src='" + good + "'><img src='/damaged.png'>", 1);
+        // Counted once, although the network shows the failure as well.
+        pages.put("<img src='" + good + "'><img src='/missing/other.png#top'><img src='/missing/other.png'>", 1);
+        // Not shown broken: hidden, too small or too far off to print, replaced by a good address, no address,
+        // the page itself as a placeholder, an address outside CARLOS, and pictures without a size of their own.
+        pages.put("<img src='" + good + "'><img style='display:none' src='a/scan.png'>"
+                + "<div style='display:none'><img src='b/scan.png'></div><div style='opacity:0'><img src='c/scan.png'></div>"
+                + "<img style='visibility:hidden' src='d/scan.png'><img width='0' height='0' src='e/scan.png'>"
+                + "<img width='1' height='1' src='f/scan.png'><img style='position:absolute;left:-9999px' src='g/scan.png'>"
+                + "<img class='DoNotPrint' src='h/scan.png'>", 0);
+        pages.put("<img src='i/scan.png' onerror=\"this.onerror = null; this.src = '" + good + "';\">", 0);
+        pages.put("<img src='" + good + "'><img><img src=''><img src='#'><img src='https://licence.example.invalid/scan.png'>", 0);
+        pages.put("<img src='" + good + "'><img src='data:image/png;base64," + embedded + "'><img src='/sizeless.svg'>"
+                + "<img src='/viewbox.svg'><img src='/zero.svg'>", 0);
+        String svg = "<svg xmlns='http://www.w3.org/2000/svg' %s><rect width='5' height='5'/></svg>";
+        Map<String, byte[]> files = Map.of(
+                "/displayImage", picture,
+                "/damaged.png", "FAKE: not a picture".getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                "/sizeless.svg", svg.formatted("").getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                "/viewbox.svg", svg.formatted("viewBox='0 0 9 9'").getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                "/zero.svg", svg.formatted("width='0' height='0'").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        List<String> markup = List.copyOf(pages.keySet());
+
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            String path = exchange.getRequestURI().getPath();
+            byte[] body = path.matches("/page[0-9]+")
+                    ? ("<!doctype html><html><body>" + markup.get(Integer.parseInt(path.substring(5))) + "</body></html>")
+                            .getBytes(java.nio.charset.StandardCharsets.UTF_8)
+                    : files.get(path);
+            exchange.getResponseHeaders().add("Content-Type", path.endsWith(".svg") ? "image/svg+xml"
+                    : files.containsKey(path) ? "image/png" : "text/html; charset=utf-8");
+            exchange.sendResponseHeaders(body == null ? 404 : 200, body == null ? -1 : body.length);
+            try (OutputStream out = exchange.getResponseBody()) {
+                if (body != null) {
+                    out.write(body);
+                }
+            }
+        });
+        server.start();
+
+        RenderBrowser driver = null;
+        try {
+            String origin = "http://127.0.0.1:" + server.getAddress().getPort();
+            driver = startDriverOrSkip(EFormBrowserPdfService.buildBrowserOptions(chromiumBinary, true, origin));
+            driver.setTimeouts(Duration.ofSeconds(30), Duration.ofSeconds(30));
+            driver.executeCdpCommand("Emulation.setEmulatedMedia", Map.of("media", "print"));
+            EFormBrowserPdfService service = new EFormBrowserPdfService();
+            for (int page = 0; page < markup.size(); page++) {
+                driver.get(origin + "/page" + page);
+                Object settleError = driver.executeAsyncScript(EFormBrowserPdfService.STABILIZE_ASYNC_JS);
+                assertThat(settleError).as("stabilization script error").isNull();
+                driver.executeScript(EFormBrowserPdfService.PREPARE_PRINT_JS);
+                driver.executeScript(EFormBrowserPdfService.COMPUTE_PAGE_GEOMETRY_JS);
+                List<RenderBrowser.LogEntry> network = new java.util.ArrayList<>();
+                service.drainPerformanceLog(driver, network);
+
+                EFormRenderCompletenessReport report = service.enforceRenderGates(
+                        driver, network, 200, origin, 42, new java.util.ArrayList<>());
+
+                assertThat(report.failedContentResources()).as(markup.get(page))
+                        .isEqualTo(pages.get(markup.get(page)));
+            }
+        } finally {
+            try {
+                if (driver != null) {
+                    driver.quit();
+                }
+            } finally {
+                server.stop(0);
+            }
+        }
+    }
+
+    /** A small synthetic picture. */
+    private static byte[] pngBytes() throws IOException {
+        java.io.ByteArrayOutputStream png = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(
+                new java.awt.image.BufferedImage(40, 20, java.awt.image.BufferedImage.TYPE_INT_RGB), "png", png);
+        return png.toByteArray();
+    }
+
     private static RenderBrowser startDriverOrSkip(BrowserOptions options) {
         // A configured driver that fails to start throws here: only an unconfigured one skips.
         String service = DRIVER_SERVICE.endpointOrNull();
