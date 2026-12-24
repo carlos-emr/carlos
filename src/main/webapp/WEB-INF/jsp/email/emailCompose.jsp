@@ -526,6 +526,10 @@
                                            value="${carlos:forHtmlAttribute(not empty param.passwordEmail ? param.passwordEmail : emailPDFPassword)}"
                                            autocomplete="off"/>
                                     <div class="error-message" id="emailPDFPasswordError"></div>
+                                    <c:if test="${emailPasswordProposed}">
+                                        <div class="form-text" id="emailPDFPasswordProposed"><fmt:message key="email.compose.text.passwordProposed"/></div>
+                                        <input type="hidden" name="emailPasswordProposed" value="true"/>
+                                    </c:if>
                                 </div>
                             </div>
                             <div class="row mt-3 mb-3 align-items-center">

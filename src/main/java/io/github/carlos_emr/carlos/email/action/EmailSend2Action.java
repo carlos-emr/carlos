@@ -344,6 +344,7 @@ public class EmailSend2Action extends ActionSupport {
         request.setAttribute("encryptedMessageEmail", request.getParameter("encryptedMessage"));
         request.setAttribute("emailPDFPassword", request.getParameter("emailPDFPassword"));
         request.setAttribute("emailPDFPasswordClue", request.getParameter("emailPDFPasswordClue"));
+        request.setAttribute("emailPasswordProposed", "true".equals(request.getParameter("emailPasswordProposed")));
         request.setAttribute("internalComment", request.getParameter("internalComment"));
         request.setAttribute("emailAdditionalParams", request.getParameter("additionalURLParams"));
         String chartOption = request.getParameter("patientChartOption");
@@ -422,8 +423,12 @@ public class EmailSend2Action extends ActionSupport {
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
     public String cancel() {
-        // Discard this window's staged attachments; nothing will send them now.
-        EmailAttachmentStaging.take(request.getSession(), request.getParameter(EmailAttachmentStaging.KEY_PARAMETER));
+        // Discard this window's staged attachments and their files; nothing will send them now.
+        EmailAttachmentStaging.Prepared staged = EmailAttachmentStaging.take(
+                request.getSession(), request.getParameter(EmailAttachmentStaging.KEY_PARAMETER));
+        if (staged != null) {
+            emailComposeManager.discardPreparedAttachments(staged.attachments());
+        }
         EmailData emailData = prepareEmailFields(request, List.of());
         String emailRedirect = emailData.getTransactionType().name();
         if (emailData.getTransactionType().equals(EmailLog.TransactionType.EFORM)) {
@@ -445,6 +450,7 @@ public class EmailSend2Action extends ActionSupport {
      *   <li>Retrieving logged-in provider information from the session</li>
      *   <li>Preparing email data from request parameters via prepareEmailFields()</li>
      *   <li>Delegating to EmailManager for actual email transmission</li>
+     *   <li>Deleting the attachment files prepared for this window, delivered or not</li>
      * </ul>
      *
      * @param request HttpServletRequest containing email parameters and session data
@@ -456,7 +462,10 @@ public class EmailSend2Action extends ActionSupport {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         EmailData emailData = prepareEmailFields(request, new ArrayList<>(attachments.attachments()));
         try {
-            return emailManager.sendEmail(loggedInInfo, emailData);
+            EmailLog emailLog = emailManager.sendEmail(loggedInInfo, emailData);
+            // The key is used up, so no one can send these files again; a resend prepares its own.
+            emailComposeManager.discardPreparedAttachments(attachments.attachments());
+            return emailLog;
         } catch (EmailFieldLengthException e) {
             // Validation consumed the original key. Give this window a fresh key even when it
             // has no attachments, so a corrected retry can send exactly once.

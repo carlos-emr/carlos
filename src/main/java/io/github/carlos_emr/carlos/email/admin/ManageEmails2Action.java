@@ -358,8 +358,13 @@ public class ManageEmails2Action extends ActionSupport {
         request.setAttribute("subjectEmail", emailLog.getSubject());
         request.setAttribute("bodyEmail", emailLog.getBody());
         request.setAttribute("encryptedMessageEmail", emailLog.getEncryptedMessage());
-        request.setAttribute("emailPDFPassword", emailLog.getPassword());
-        request.setAttribute("emailPDFPasswordClue", emailLog.getPasswordClue());
+        boolean proposePassword = EmailComposeManager.clueGivesPasswordAway(emailLog.getPasswordClue());
+        request.setAttribute("emailPDFPassword",
+                proposePassword ? emailComposeManager.createEmailPDFPassword() : emailLog.getPassword());
+        request.setAttribute("emailPDFPasswordClue", proposePassword
+                ? LocaleUtils.getMessage(LocaleUtils.resolveBundleLocale(request), "email.compose.text.passwordClue")
+                : emailLog.getPasswordClue());
+        request.setAttribute("emailPasswordProposed", proposePassword);
         request.setAttribute("isEmailEncrypted", emailLog.getIsEncrypted());
         request.setAttribute("isEmailAttachmentEncrypted", emailLog.getIsAttachmentEncrypted());
         request.setAttribute("emailPatientChartOption", emailLog.getChartDisplayOption().getValue());

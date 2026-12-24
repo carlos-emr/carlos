@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.managers;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -168,9 +169,10 @@ public class EmailManager {
             throw new EmailFieldLengthException(violations);
         }
         EmailLog emailLog = prepareEmailForOutbox(loggedInInfo, emailData);
+        List<Path> madeFiles = new ArrayList<>();
         try {
             if (emailData.getIsEncrypted()) {
-                encryptEmail(emailData);
+                encryptEmail(emailData, madeFiles);
             }
             EmailSender emailSender = new EmailSender(loggedInInfo, emailLog.getEmailConfig(), emailData);
             emailSender.send();
@@ -181,8 +183,21 @@ public class EmailManager {
         } catch (EmailSendingException e) {
             updateEmailStatus(loggedInInfo, emailLog, EmailStatus.FAILED, e.getMessage());
             logger.error("Failed to send email", e);
+        } finally {
+            // One of them is the message in the clear. A resend makes its own.
+            deleteFiles(madeFiles);
         }
         return emailLog;
+    }
+
+    private void deleteFiles(List<Path> files) {
+        for (Path file : files) {
+            try {
+                Files.deleteIfExists(file);
+            } catch (IOException | RuntimeException e) {
+                logger.warn("A file made for an email could not be deleted; causeType={}", e.getClass().getName());
+            }
+        }
     }
 
     private void addNoteOfDeliveredEmail(LoggedInInfo loggedInInfo, EmailLog emailLog) {
@@ -526,21 +541,20 @@ public class EmailManager {
      * 5. Append password clue to email body
      *
      * @param emailData EmailData the email data containing content to encrypt
+     * @param madeFiles List&lt;Path&gt; receives every file made here, for deletion after the send
      * @throws EmailSendingException if PDF encryption fails
      */
-    private void encryptEmail(EmailData emailData) throws EmailSendingException {
+    private void encryptEmail(EmailData emailData, List<Path> madeFiles) throws EmailSendingException {
         // Encrypt message and attachment
         List<EmailAttachment> encryptableAttachments = new ArrayList<>();
         if (!StringUtils.isNullOrEmpty(emailData.getEncryptedMessage())) {
-            encryptableAttachments.add(createMessageAttachment(emailData));
+            encryptableAttachments.add(createMessageAttachment(emailData, madeFiles));
         }
         if (emailData.getIsAttachmentEncrypted() && !emailData.getAttachments().isEmpty()) {
             encryptableAttachments.addAll(emailData.getAttachments());
         }
-        encryptAttachments(encryptableAttachments, emailData.getPassword());
-
-        List<EmailAttachment> emailAttachments = new ArrayList<>();
-        emailAttachments.addAll(encryptableAttachments);
+        List<EmailAttachment> emailAttachments =
+                encryptAttachments(encryptableAttachments, emailData.getPassword(), madeFiles);
         if (!emailData.getIsAttachmentEncrypted() && !emailData.getAttachments().isEmpty()) {
             emailAttachments.addAll(emailData.getAttachments());
         }
@@ -557,10 +571,11 @@ public class EmailManager {
      * The text is OWASP-encoded for security and newlines are converted to HTML breaks.
      *
      * @param emailData EmailData containing the encrypted message text
+     * @param madeFiles List&lt;Path&gt; receives the message PDF
      * @return EmailAttachment a new attachment with the message PDF, or null if message is empty
      * @throws EmailSendingException if the message cannot be converted to PDF
      */
-    private EmailAttachment createMessageAttachment(EmailData emailData) throws EmailSendingException {
+    private EmailAttachment createMessageAttachment(EmailData emailData, List<Path> madeFiles) throws EmailSendingException {
         if (StringUtils.isNullOrEmpty(emailData.getEncryptedMessage())) {
             return null;
         }
@@ -571,6 +586,7 @@ public class EmailManager {
             // saveAsTempPDF returns null when the conversion fails. This message is stored in the email log, so it names no content.
             throw new EmailSendingException("Encrypted message could not be converted to PDF");
         }
+        madeFiles.add(encryptedMessagePDF);
         EmailAttachment emailAttachment = new EmailAttachment("message.pdf", encryptedMessagePDF.toString(), DocumentType.DOC, -1);
         return emailAttachment;
     }
@@ -579,26 +595,33 @@ public class EmailManager {
      * Encrypts a list of PDF attachments with password protection.
      *
      * This method iterates through attachments and encrypts each PDF file using the
-     * provided password. The encrypted file replaces the original file path in the
-     * attachment metadata.
+     * provided password. The given attachments keep the paths of their own files, which
+     * the caller deletes.
      *
      * @param encryptableAttachments List&lt;EmailAttachment&gt; the attachments to encrypt
      * @param password String the password to protect the PDFs with
+     * @param madeFiles List&lt;Path&gt; receives the encrypted files
+     * @return List&lt;EmailAttachment&gt; the same attachments with the encrypted files
      * @throws EmailSendingException if PDF encryption fails for any attachment
      */
     // FindSecBugs PATH_TRAVERSAL_IN: path derived from trusted configuration/constant/DB value, not user-controllable input
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path derived from trusted configuration/constant/DB value, not user-controllable input")
-    private void encryptAttachments(List<EmailAttachment> encryptableAttachments, String password) throws EmailSendingException {
+    private List<EmailAttachment> encryptAttachments(List<EmailAttachment> encryptableAttachments, String password,
+            List<Path> madeFiles) throws EmailSendingException {
+        List<EmailAttachment> encryptedAttachments = new ArrayList<>();
         for (EmailAttachment attachment : encryptableAttachments) {
             try {
                 Path attachmentPDFPath = PathValidationUtils.resolveTrustedPath(new File(attachment.getFilePath())).toPath();
                 attachmentPDFPath = PDFEncryptionUtil.encryptPDF(attachmentPDFPath, password);
-                attachment.setFilePath(attachmentPDFPath.toString());
+                madeFiles.add(attachmentPDFPath);
+                encryptedAttachments.add(new EmailAttachment(attachment.getFileName(), attachmentPDFPath.toString(),
+                        attachment.getDocumentType(), attachment.getDocumentId()));
             } catch (IOException e) {
                 logger.error("Failed to create encrypted email attachments", e);
                 throw new EmailSendingException("Failed to create encrypted email attachments", e);
             }
         }
+        return encryptedAttachments;
     }
 
     /**

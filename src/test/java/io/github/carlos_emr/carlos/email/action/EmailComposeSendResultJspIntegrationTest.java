@@ -18,8 +18,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * Renders what the compose window shows after a send, taken from {@code emailCompose.jsp} as it
- * stands: the result panel and the script that closes the window.
+ * Renders parts of {@code emailCompose.jsp} as it stands: what the window shows after a send (the
+ * result panel and the script that closes the window) and the note on a proposed password.
  */
 @Tag("integration")
 @Tag("email")
@@ -27,6 +27,15 @@ import org.junit.jupiter.api.io.TempDir;
 class EmailComposeSendResultJspIntegrationTest {
     private static final Path COMPOSE = Path.of("src/main/webapp/WEB-INF/jsp/email/emailCompose.jsp");
     private static final String PAGE = "/WEB-INF/jsp/test/emailSendResult.jsp";
+    private static final String PASSWORD_PAGE = "/WEB-INF/jsp/test/emailPasswordNote.jsp";
+    private static final String HEADER = """
+            <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+            <%@ taglib uri="jakarta.tags.core" prefix="c" %>
+            <%@ taglib uri="jakarta.tags.functions" prefix="fn" %>
+            <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+            <%@ taglib uri="carlos" prefix="carlos" %>
+            <fmt:setBundle basename="oscarResources"/>
+            """;
 
     @TempDir
     static Path directory;
@@ -37,17 +46,15 @@ class EmailComposeSendResultJspIntegrationTest {
         String source = Files.readString(COMPOSE);
         String panel = between(source, "<%-- the confirmation tags. --%>", "<script type=\"text/javascript\">");
         String closing = between(source, "// After sending email", "// Convert attachment size into kb/mb");
+        String passwordNote = between(source, "<div class=\"error-message\" id=\"emailPDFPasswordError\">",
+                "<label class=\"col-form-label\" for=\"emailPDFPasswordClue\">");
         server = JspRenderServer.builder(directory)
-                .file(PAGE, """
-                        <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
-                        <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-                        <%@ taglib uri="jakarta.tags.functions" prefix="fn" %>
-                        <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-                        <%@ taglib uri="carlos" prefix="carlos" %>
-                        <fmt:setBundle basename="oscarResources"/>
+                .file(PAGE, HEADER + """
                         <fmt:message key="email.compose.msg.windowClosing" var="emailComposeWindowClosing"/>
                         <div><div>""" + panel + "<script>" + closing + "</script>")
+                .file(PASSWORD_PAGE, HEADER + "<form><div><div>" + passwordNote + "</div></div></form>")
                 .jsp(PAGE)
+                .jsp(PASSWORD_PAGE)
                 .start();
     }
 
@@ -98,5 +105,19 @@ class EmailComposeSendResultJspIntegrationTest {
         assertThat(page.select("#chartNoteMissingMessage")).isEmpty();
         assertThat(page.select("#windowCloseMessage")).hasSize(1);
         assertThat(page.select("script").html()).contains("window.close()");
+    }
+
+    @Test
+    @DisplayName("should send along that the password was proposed, so that a refused send can say it again")
+    void shouldPostTheProposal_withTheNoteAboutIt() throws Exception {
+        var proposed = server.render(PASSWORD_PAGE, request -> request.setAttribute("emailPasswordProposed", true))
+                .assertOk().document();
+        assertThat(proposed.select("form #emailPDFPasswordProposed").text()).contains("give it to the patient");
+        assertThat(proposed.select("form input[type=hidden][name=emailPasswordProposed]").eachAttr("value"))
+                .containsExactly("true");
+
+        var chosen = server.render(PASSWORD_PAGE, request -> request.setAttribute("emailPasswordProposed", false))
+                .assertOk().document();
+        assertThat(chosen.select("#emailPDFPasswordProposed, input[name=emailPasswordProposed]")).isEmpty();
     }
 }

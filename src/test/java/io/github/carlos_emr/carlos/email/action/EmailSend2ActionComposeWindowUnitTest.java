@@ -50,6 +50,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -354,5 +355,24 @@ class EmailSend2ActionComposeWindowUnitTest extends CarlosUnitTestBase {
         assertThat(EmailAttachmentStaging.take(session, windowX)).isNull();
         assertThat(EmailAttachmentStaging.take(session, windowY).demographicNo()).isEqualTo(10002);
         verify(emailManager, never()).sendEmail(any(), any());
+        verify(compose).discardPreparedAttachments(argThat(files -> files.size() == 1 && files.get(0).getDocumentId() == 501));
+    }
+
+    @Test
+    @DisplayName("should delete the prepared attachments after a send, whether or not it was delivered")
+    void shouldDeletePreparedAttachments_afterTheSend() {
+        var failed = new EmailLog();
+        failed.setStatus(EmailStatus.FAILED);
+        var delivered = new EmailLog();
+        delivered.setStatus(EmailStatus.SUCCESS);
+        when(emailManager.sendEmail(any(), any())).thenReturn(delivered, failed, delivered, failed);
+        for (boolean direct : List.of(false, false, true, true)) {
+            var key = EmailAttachmentStaging.stage(session, 10001,
+                    List.of(attachment(DocumentType.EFORM, 501)), 501, false).key();
+            var action = sendFrom(key, "10001");
+            assertThat(direct ? action.sendDirectEmail() : action.sendEFormEmail()).isEqualTo("success");
+        }
+        verify(compose, times(4)).discardPreparedAttachments(
+                argThat(files -> files.size() == 1 && files.get(0).getDocumentId() == 501));
     }
 }

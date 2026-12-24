@@ -26,6 +26,7 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.SecureRandom;
 import java.text.DecimalFormat;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -44,7 +45,6 @@ import io.github.carlos_emr.carlos.commn.dao.EmailLogDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.Consent;
 import io.github.carlos_emr.carlos.commn.model.ConsentType;
-import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.EmailAttachment;
 import io.github.carlos_emr.carlos.commn.model.EmailConfig;
 import io.github.carlos_emr.carlos.commn.model.EmailLog;
@@ -105,6 +105,10 @@ public class EmailComposeManager {
     @Autowired
     private AttachmentOwnershipService attachmentOwnershipService;
     private final SecurityInfoManager securityInfoManager;
+
+    /** Without vowels and characters that look alike. */
+    private static final String PASSWORD_CHARACTERS = "bcdfghjkmnpqrstvwxz23456789";
+    private static final SecureRandom PASSWORD_RANDOM = new SecureRandom();
 
     /** The failure for an attachment of another patient, or one that cannot be found; it names no record. */
     private static final String ATTACHMENT_NOT_RENDERED = "A selected email attachment could not be rendered";
@@ -609,19 +613,34 @@ public class EmailComposeManager {
     }
 
     /**
-     * Creates a password for encrypting PDF attachments based on patient demographic data.
+     * Proposes a random password for the encrypted PDF files of one email.
      *
-     * This method generates a password by concatenating the patient's birth date components
-     * (year, month, day) and health insurance number (HIN). This provides a patient-specific
-     * password that the patient can reconstruct using their own demographic information.
+     * It says nothing about the patient, so the email cannot tell how to work it out and staff give it
+     * to the patient another way. Its letters and digits are easy to tell apart when read aloud or
+     * written down, and it has no vowels, so it spells no words.
      *
-     * @param loggedInInfo LoggedInInfo the current logged-in user session information
-     * @param demographicId Integer the patient demographic ID to create password for
-     * @return String the generated PDF password in format: YYYYMMDDHIN
+     * @return String four groups of four characters, such as {@code kx7d-29wp-hmq4-tz8b}
      */
-    public String createEmailPDFPassword(LoggedInInfo loggedInInfo, Integer demographicId) {
-        Demographic demographic = demographicManager.getDemographic(loggedInInfo, demographicId);
-        return demographic.getYearOfBirth() + demographic.getMonthOfBirth() + demographic.getDateOfBirth() + demographic.getHin();
+    public String createEmailPDFPassword() {
+        StringBuilder password = new StringBuilder();
+        for (int i = 0; i < 16; i++) {
+            if (i > 0 && i % 4 == 0) {
+                password.append('-');
+            }
+            password.append(PASSWORD_CHARACTERS.charAt(PASSWORD_RANDOM.nextInt(PASSWORD_CHARACTERS.length())));
+        }
+        return password.toString();
+    }
+
+    /**
+     * Recognizes the clue of emails logged while CARLOS built the password from patient details. The
+     * clue is sent in the open, so such a password must not be used again.
+     *
+     * @param clue String the logged password clue, may be null
+     * @return boolean true when the clue says how to work out the password
+     */
+    public static boolean clueGivesPasswordAway(String clue) {
+        return clue != null && clue.contains("your date of birth in the format YYYYMMDD followed by");
     }
 
     /**
