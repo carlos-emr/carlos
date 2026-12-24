@@ -2826,8 +2826,9 @@ FileExtensionAndVersion `pdf`, FilePath of the encrypted attachment (staged as
 `REPORT_ATTACHMENT`, the path native documents use), Class of the record kind, SubClass naming the
 kind (or the form table and "revision n of m"), EventDateTime from the record's own date column at
 its true precision (a date stays a date; a local date-time becomes an offset date-time in the
-clinic zone, or stays a date when that local time is ambiguous or skipped; a missing or zero date
-gives none) and Notes stating that it is a CARLOS data summary. Every captured field of the record
+clinic zone, or stays a date when that local time is ambiguous or skipped; the time of an
+eReferral, which is stored in UTC, is converted to the clinic zone, and the summary marks the stored
+value it prints as UTC; a missing or zero date gives none) and Notes stating that it is a CARLOS data summary. Every captured field of the record
 is assessed `MAPPED` to `Reports/FilePath` (a withheld e-mail credential `OPERATIONAL` under
 `CARLOS_DATA_SUMMARY_CREDENTIAL_WITHHELD`) and checked by `CdsExportNativeFieldAssessmentValidator`;
 the patient inventory expects one Reports identity per planned record. The per-patient

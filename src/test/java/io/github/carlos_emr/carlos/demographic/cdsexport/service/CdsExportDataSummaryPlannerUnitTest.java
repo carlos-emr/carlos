@@ -210,6 +210,39 @@ class CdsExportDataSummaryPlannerUnitTest {
         assertThat(groups.get(3).rows()).extracting(Row::table).containsExactly("messagetbl", "msgDemoMap");
     }
 
+    /** eReferral rows are stored in UTC: the exported instant is the stored one, on the clinic's day. */
+    @Test
+    void shouldGiveTheClinicTimeOfReceipt_forAnEReferralStoredInUtc() {
+        var stored = Map.of(
+                "1", "2026-12-25 01:30:00.123",
+                "2", "2026-07-02 18:00:00.000",
+                // 02:30 never happens and 01:30 happens twice in Toronto on these days; in UTC both are exact.
+                "3", "2026-03-08 02:30:00.000",
+                "4", "2026-11-01 01:30:00.000",
+                "5", "2026-11-01 06:30:00.000");
+        var rows = new HashMap<String, List<Row>>();
+        rows.put(
+                "ereferral_request",
+                java.util.stream.IntStream.rangeClosed(1, 5)
+                        .mapToObj(id -> row("ereferral_request", key(id), "id", "" + id, "created_at", stored.get("" + id)))
+                        .toList());
+        // A message of the referral joins its record and does not date it.
+        rows.put(
+                "ereferral_communication",
+                List.of(row("ereferral_communication", key(9), "id", "9", "ereferral_request_id", "1",
+                        "sent_at", "2026-12-30 01:30:00.000")));
+        var groups = CdsExportDataSummaryPlanner.plan(rows, TORONTO);
+        assertThat(groups).extracting(group -> group.event().lexical())
+                .containsExactly(
+                        "2026-12-24T20:30:00-05:00",
+                        "2026-07-02T14:00:00-04:00",
+                        "2026-03-07T21:30:00-05:00",
+                        "2026-10-31T21:30:00-04:00",
+                        "2026-11-01T01:30:00-05:00");
+        assertThat(groups).extracting(group -> group.event().precision())
+                .containsOnly(CdsExportDateDto.Precision.DATE_TIME);
+    }
+
     @Test
     void shouldGroupAPathNetReport_withSegmentsReachedThroughItsPatientAndOrderRows() {
         var rows = new HashMap<String, List<Row>>();

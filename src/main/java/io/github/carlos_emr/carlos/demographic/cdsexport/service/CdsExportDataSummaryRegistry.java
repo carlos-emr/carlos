@@ -134,9 +134,19 @@ public final class CdsExportDataSummaryRegistry {
 
     /**
      * The clinical date of a record: {@code dateColumn} (a date or date-time) and, when the table
-     * stores the time separately, {@code timeColumn}.
+     * stores the time separately, {@code timeColumn}. Columns hold the clinic's wall-clock time
+     * unless {@code utc} says that the date-time in {@code dateColumn} is stored in UTC.
      */
-    public record Event(String dateColumn, String timeColumn) {}
+    public record Event(String dateColumn, String timeColumn, boolean utc) {
+        Event(String dateColumn, String timeColumn) {
+            this(dateColumn, timeColumn, false);
+        }
+
+        /** A date-time column whose writer stores UTC. */
+        static Event inUtc(String column) {
+            return new Event(column, null, true);
+        }
+    }
 
     /**
      * The reviewed rule of one table. A root has no links; a child has one or more candidate
@@ -444,25 +454,25 @@ public final class CdsExportDataSummaryRegistry {
                 Kind.EMAIL,
                 null,
                 new Link("emailLog", List.of("logId"), List.of("id"), null));
-        // Ontario eReferral / eConsult clinical records.
+        // Ontario eReferral / eConsult clinical records. Their tables store UTC.
         root(
                 rules,
                 "ereferral_request",
                 Kind.EREFERRAL,
                 false,
-                new Event("created_at", null),
+                Event.inUtc("created_at"),
                 Map.of());
         child(
                 rules,
                 "ereferral_communication",
                 Kind.EREFERRAL,
-                new Event("sent_at", null),
+                Event.inUtc("sent_at"),
                 new Link("ereferral_request", List.of("ereferral_request_id"), List.of("id"), null));
         child(
                 rules,
                 "ereferral_questionnaire_response",
                 Kind.EREFERRAL,
-                new Event("authored_at", null),
+                Event.inUtc("authored_at"),
                 new Link("ereferral_request", List.of("ereferral_request_id"), List.of("id"), null));
         root(rules, "faxes", Kind.FAX, false, new Event("stamp", null), Map.of());
         root(rules, "messagetbl", Kind.MESSAGE, false, new Event("thedate", "theime"), Map.of());

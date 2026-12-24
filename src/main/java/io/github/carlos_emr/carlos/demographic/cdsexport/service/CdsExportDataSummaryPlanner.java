@@ -29,6 +29,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -585,7 +586,8 @@ final class CdsExportDataSummaryPlanner {
     /**
      * The record's clinical date at its true precision: a valid date stays a date; a local
      * date-time becomes an offset date-time in the clinic's zone, or stays a date when that local
-     * time is ambiguous or skipped. A missing or zero date gives no date (never an invented one).
+     * time is ambiguous or skipped; a date-time stored in UTC is that instant on the clinic's clock.
+     * A missing or zero date gives no date (never an invented one).
      */
     static CdsExportDateDto event(Row row, CdsExportDataSummaryRegistry.Event event, ZoneId zone) {
         if (event == null) return null;
@@ -606,10 +608,23 @@ final class CdsExportDataSummaryPlanner {
             }
             if (!date.matches("[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,6})?"))
                 return null;
-            return clock(LocalDateTime.parse(date.substring(0, 19).replace(' ', 'T')), zone);
+            var stored = LocalDateTime.parse(date.substring(0, 19).replace(' ', 'T'));
+            return event.utc() ? instant(stored, zone) : clock(stored, zone);
         } catch (DateTimeException invalid) {
             return null;
         }
+    }
+
+    /** A time stored in UTC is exact, so it needs no fallback to a date; without a zone it stays UTC. */
+    private static CdsExportDateDto instant(LocalDateTime stored, ZoneId zone) {
+        if (stored.getYear() < 1) return null;
+        var utc = stored.atOffset(ZoneOffset.UTC);
+        var local = zone == null ? utc : utc.atZoneSameInstant(zone).toOffsetDateTime();
+        // An XML offset has no seconds; only the local mean times of long ago would need them.
+        return new CdsExportDateDto(
+                CdsExportDateDto.Precision.DATE_TIME,
+                DateTimeFormatter.ISO_OFFSET_DATE_TIME.format(
+                        local.getOffset().getTotalSeconds() % 60 == 0 ? local : utc));
     }
 
     private static CdsExportDateDto clock(LocalDateTime local, ZoneId zone) {
