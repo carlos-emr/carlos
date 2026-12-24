@@ -270,6 +270,42 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldSendTheDigitsOnly_whenASavedRegistrationEndsInPartOfTheWordNull() {
+        // Bills saved for a patient whose card had no version hold "null" after the number, cut to twelve
+        // characters. §2.4.1 P102 takes twelve digits, zero filled on the left.
+        for (String saved : List.of("12345678null", "123456789nul", "1234567890nu", "12345678901n")) {
+            Billingmaster bill = claim();
+            bill.setOinInsurerCode("AB");
+            bill.setOinRegistrationNo(saved);
+            String digits = saved.replaceAll("[a-z]", "");
+            field(format(bill), "P102", 267, "0".repeat(12 - digits.length()) + digits);
+            assertThat(TeleplanClaimFields.reportHealthNumber(bill)).isEqualTo(digits);
+        }
+        Billingmaster payPatient = claim();
+        payPatient.setOinInsurerCode("PP");
+        payPatient.setOinRegistrationNo("9012372173nu");
+        field(format(payPatient), "P102", 267, "901237217300");
+        // Quebec's numbers start with letters and are sent as they are.
+        Billingmaster quebec = claim();
+        quebec.setOinInsurerCode("QC");
+        quebec.setOinRegistrationNo("NULL12345678");
+        field(format(quebec), "P102", 267, "NULL12345678");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"N1234567", "D1234567", "H1234567", "M1234567", "T1234567", "n1234567"})
+    void shouldSendTheLetterAndDigitsOnly_whenASavedNorthwestTerritoriesNumberEndsInNull(String number) {
+        // The number is one letter and seven digits, so the whole word fits the twelve characters after it.
+        Billingmaster bill = claim();
+        bill.setOinInsurerCode("NT");
+        for (String saved : List.of(number + "null", number)) {
+            bill.setOinRegistrationNo(saved);
+            field(format(bill), "P100–P102", 265, "NT0000" + number);
+            assertThat(TeleplanClaimFields.reportHealthNumber(bill)).isEqualTo(number);
+        }
+    }
+
+    @Test
     void shouldUseTheBcPhnAndSuffix_whenFormattingPayPatientOrWorkSafe() {
         // §2.4.1 P102. A BC resident's reprocessed claim can have a blank registration.
         for (String insurer : List.of("PP", "WC")) {

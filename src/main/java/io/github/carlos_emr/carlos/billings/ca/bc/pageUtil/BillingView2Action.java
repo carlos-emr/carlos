@@ -27,6 +27,7 @@ package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -138,7 +139,7 @@ public final class BillingView2Action
         bean.setPatientAddress2(demo.getCity());
         bean.setPatientPostal(demo.getPostal());
         bean.setPatientSex(demo.getSex());
-        bean.setPatientPHN(demo.getHin() + demo.getVer());
+        bean.setPatientPHN(Objects.toString(demo.getHin(), "") + Objects.toString(demo.getVer(), ""));
         bean.setPatientHCType(demo.getHcType());
         bean.setPatientAge(demo.getAge());
         this.setBillingNo(bean.getBillingNo());

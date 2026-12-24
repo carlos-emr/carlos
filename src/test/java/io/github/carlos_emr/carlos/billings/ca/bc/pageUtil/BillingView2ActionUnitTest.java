@@ -212,6 +212,31 @@ class BillingView2ActionUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @Test
+    void shouldShowTheHealthNumberAlone_whenTheCardHasNoVersion() throws Exception {
+        Demographic imported = patient("1101");
+        imported.setHin("9000000001");
+        imported.setVer(null);
+        try (MockedConstruction<BillingViewBean> beans = mockConstruction(BillingViewBean.class,
+                     (bean, context) -> {
+                         when(bean.getBillingNo()).thenReturn("101");
+                         when(bean.getPatientNo()).thenReturn("1101");
+                         when(bean.getBillRecipient(anyString())).thenReturn(List.of());
+                     });
+             MockedConstruction<BillingBillingManager> _ = mockConstruction(BillingBillingManager.class,
+                     (manager, context) -> {
+                         when(manager.getBillView(anyString())).thenReturn(new ArrayList<>());
+                         when(manager.getGrandTotal(any())).thenReturn("0.00");
+                     });
+             MockedConstruction<DemographicData> _ = mockConstruction(DemographicData.class,
+                     (data, context) -> when(data.getDemographic(any(), anyString())).thenReturn(imported))) {
+
+            assertThat(view("101")).isEqualTo(ActionSupport.SUCCESS);
+
+            verify(beans.constructed().get(0)).setPatientPHN("9000000001");
+        }
+    }
+
     private String view(String... billingNos) throws Exception {
         request = new MockHttpServletRequest();
         request.setSession(session);

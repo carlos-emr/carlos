@@ -37,9 +37,17 @@ import io.github.carlos_emr.carlos.entities.Billingmaster;
 import io.github.carlos_emr.carlos.entities.WCB;
 import org.apache.commons.lang3.StringUtils;
 import java.math.BigDecimal;
+import java.util.regex.Pattern;
 
 /** Teleplan 4.8 claim fields shared by the writer, WorkSafeBC records and validation. */
 public final class TeleplanClaimFields {
+    /**
+     * What twelve characters keep of a number of 8 to 11 digits, or a shorter one, joined with "null".
+     * A Northwest Territories number is one letter and seven digits.
+     */
+    private static final Pattern NULL_VERSION = Pattern.compile(
+            "^((?:[A-Za-z]\\d{7}|\\d{1,8})(?=null$)|\\d{9}(?=nul$)|\\d{10}(?=nu$)|\\d{11}(?=n$)).+");
+
     private TeleplanClaimFields() {
     }
 
@@ -166,6 +174,14 @@ public final class TeleplanClaimFields {
                 + Misc.backwardSpace(bm.getOinPostalcode(), 6);     //p122  6
     }
 
+    /**
+     * The claim's registration without the text "null" some bills carry after the number: a chart
+     * without a version code was joined as "null", and the column kept the first twelve characters.
+     */
+    private static String storedRegistration(Billingmaster bill) {
+        return NULL_VERSION.matcher(bill.getOinRegistrationNo()).replaceFirst("$1");
+    }
+
     /** Show the same P102 on the report for BC registrations, including the newborn suffix. */
     static String reportHealthNumber(Billingmaster bill) {
         String insurer = bill.getOinInsurerCode().trim();
@@ -175,15 +191,15 @@ public final class TeleplanClaimFields {
         if ("PP".equals(insurer) || "WC".equals(insurer)) {
             return registrationNumber(bill);
         }
-        return bill.getOinRegistrationNo();
+        return storedRegistration(bill);
     }
 
     /** §2.4.1 P102. Only a Pay Patient newborn can use the mother's PHN with suffix 66. */
     private static String registrationNumber(Billingmaster bill) {
         String insurer = bill.getOinInsurerCode().trim();
-        String registration = bill.getOinRegistrationNo().trim();
+        String registration = storedRegistration(bill).trim();
         if (!"PP".equals(insurer) && !"WC".equals(insurer)) {
-            return Misc.forwardZero(bill.getOinRegistrationNo(), 12);
+            return Misc.forwardZero(storedRegistration(bill), 12);
         }
 
         return bcRegistration(bill, insurer, registration);
@@ -202,7 +218,7 @@ public final class TeleplanClaimFields {
                 && !formPhn.equals(phn + StringUtils.trimToEmpty(worker.getVer()))) {
             throw new IllegalArgumentException("WCB form PHN conflicts with the patient chart");
         }
-        String stored = bill.getOinRegistrationNo().trim();
+        String stored = storedRegistration(bill).trim();
         if (!stored.isEmpty() && !stored.equals(phn) && !stored.equals(registration)) {
             throw new IllegalArgumentException("Teleplan P102 conflicts with the claim PHN");
         }

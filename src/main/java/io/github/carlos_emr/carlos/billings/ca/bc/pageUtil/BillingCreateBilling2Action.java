@@ -135,7 +135,7 @@ public class BillingCreateBilling2Action extends ActionSupport {
         bean.setPatientAddress2(demo.getCity());
         bean.setPatientPostal(demo.getPostal());
         bean.setPatientSex(demo.getSex());
-        bean.setPatientPHN(demo.getHin() + demo.getVer());
+        bean.setPatientPHN(Objects.toString(demo.getHin(), "") + Objects.toString(demo.getVer(), ""));
         bean.setPatientHCType(demo.getHcType());
         bean.setPatientAge(demo.getAge());
         bean.setBillingType(this.getXml_billtype());

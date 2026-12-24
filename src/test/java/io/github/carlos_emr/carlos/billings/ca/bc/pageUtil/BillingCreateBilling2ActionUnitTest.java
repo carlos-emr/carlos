@@ -50,6 +50,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
@@ -247,6 +248,19 @@ class BillingCreateBilling2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(continueBill(billType).execute()).isEqualTo(ActionSupport.SUCCESS);
 
         assertThat(response.getRedirectedUrl()).isNull();
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {"9000000001,NULL,9000000001", "9000000001,'',9000000001", "123456789,AB,123456789AB", "NULL,NULL,''"},
+            nullValues = "NULL")
+    @DisplayName("should bill the health number as the chart holds it when the card has no version")
+    void shouldBillTheHealthNumberAlone_whenTheCardHasNoVersion(String hin, String version, String billed)
+            throws Exception {
+        openBillForPatient(patient(hin, version));
+
+        assertThat(continueBill("MSP").execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        assertThat(BcBillStaging.resume(request).getPatientPHN()).isEqualTo(billed);
     }
 
     /** Stages a bill for the patient, as opening the bill form does, and names it in the request. */
