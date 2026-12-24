@@ -2234,8 +2234,9 @@
                                                                 + "&userName="
                                                                 + URLEncoder.encode(userfirstname + " " + userlastname, StandardCharsets.UTF_8)
                                                                 + "&curDate=" + curYear + "-" + curMonth + "-"
-                                                                + curDay + "&appointmentDate=" + year + "-"
-                                                                + month + "-" + day + "&startTime="
+                                                                // Two-digit month and day: the chart drops any other date and heads the note with today.
+                                                                + curDay + "&appointmentDate=" + java.time.LocalDate.of(year, month, day)
+                                                                + "&startTime="
                                                                 + start_time + "&status=" + status
                                                                 + "&apptProvider_no="
                                                                 + curProvider_no[nProvider]

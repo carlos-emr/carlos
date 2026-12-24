@@ -20,6 +20,8 @@
  *     providers (the session's providerBean, which only the legacy day sheet used to fill);
  *   - a browser that prefers a language CARLOS has no words in, and then French, gets the whole page in
  *     French, like the top menu;
+ *   - the E link of a visit on 5 January opens a chart whose new note is headed with that day, from the
+ *     workspace and from the legacy day sheet (the chart takes no date without two-digit months and days);
  *   - with the keyboard, Enter on an appointment's M link opens the master record, not the edit form
  *     of the appointment around it, and Enter on a time of the time column books it;
  *   - with two providers on the screen the arrow keys choose whose time Enter books: the heading of the
@@ -101,6 +103,7 @@ const STEP = {
   day: 'the day view draws both owned appointments with a status button and their reasons',
   document: 'a document opens in a session that has only seen the workspace, naming its linked provider',
   language: 'a browser that prefers German and then French gets the whole page in French, as its top menu is',
+  visitDate: 'the chart of a visit on 5 January heads its note with that day, opened from either schedule',
   keyboard: 'Enter opens the link or books the time that has the focus',
   status: 'the status icon stores the next status',
   elsewhere: 'a status click on a visit a colleague has moved since stores nothing, and the schedule shows the new time',
@@ -378,6 +381,33 @@ async function workflow(s) {
       h.assert(french.startsWith('fr | ') && french !== (await words('en')).replace('en', 'fr'), `The French page has ${french}`);
       const second = await words('de-DE,de;q=0.9,fr;q=0.8');
       h.assert(second === french, `With German first the page has ${second}, not ${french}`);
+    });
+
+    await s.step(STEP.visitDate, async () => {
+      const year = Number(today.slice(0, 4)) + 1;
+      const visit = h.insertId(sql, `INSERT INTO appointment (provider_no,appointment_date,start_time,end_time,name,
+          demographic_no,reason,notes,status,createdatetime,updatedatetime,creator,lastupdateuser)
+        VALUES (${owner},'${year}-01-05','09:00:00','09:14:00',${h.sqlString(`${marker},Workflow`)},${patient},
+          ${h.sqlString(`${marker} January`)},'','t',NOW(),NOW(),${h.sqlString(s.provider)},${h.sqlString(s.provider)})`,
+      'January appointment');
+      const root = String(config.baseUrl).replace(/\/$/, '');
+      const answer = await (await context.request.get(`${root}/schedule/workspace/events?mode=day`
+        + `&start=${year}-01-05&end=${year}-01-06`)).json();
+      const drawn = answer.appointments.find(entry => String(entry.id) === String(visit));
+      const sheet = await (await context.request.get(`${root}/provider/providercontrol?year=${year}&month=1&day=5&view=0`
+        + '&displaymode=day&dboperation=searchappointmentday&scheduleView=legacy')).text();
+      const urls = { workspace: drawn && drawn.links.find(link => link.kind === 'encounter').url,
+        'the legacy day sheet': (sheet.match(new RegExp(`'([^']*/IncomingEncounter\\?[^']*&appointmentNo=${visit}&[^']*)'`)) || [])[1] };
+      for (const [from, url] of Object.entries(urls)) {
+        h.assert(url, `No encounter link from ${from}`);
+        const chart = await context.newPage();
+        await chart.goto(new URL(url, root).href, { waitUntil: 'domcontentloaded' });
+        const note = chart.locator('textarea[name="caseNote_note"]').first();
+        await note.waitFor({ state: 'attached' });
+        const heading = (await note.inputValue()).trim().split('\n')[0];
+        h.assert(heading.startsWith(`[05-Jan-${year} `), `From ${from} the note is headed "${heading}"`);
+        await chart.close();
+      }
     });
 
     await s.step(STEP.keyboard, async () => {

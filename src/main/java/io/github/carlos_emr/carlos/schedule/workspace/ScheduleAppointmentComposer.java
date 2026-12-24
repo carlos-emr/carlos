@@ -240,7 +240,6 @@ public class ScheduleAppointmentComposer {
         if (!week && settings.showEncounterLink()) {
             Provider user = context.loggedInInfo().getLoggedInProvider();
             String userName = user == null ? "" : nullToEmpty(user.getFirstName()) + " " + nullToEmpty(user.getLastName());
-            LocalDate today = context.today();
             links.add(new LinkDto("encounter", messages.get("provider.appointmentProviderAdminDay.btnE", "E"),
                     messages.get("global.encounter", "Encounter"),
                     new ScheduleUrl(contextPath, "/encounter/IncomingEncounter").param("providerNo", self)
@@ -248,8 +247,9 @@ public class ScheduleAppointmentComposer {
                             .param("curProviderNo", column).param("reason", reason)
                             .param("reasonCode", appointment.getReasonCode() == null ? "" : String.valueOf(appointment.getReasonCode()))
                             .param("encType", ENCOUNTER_TYPE).param("userName", userName)
-                            .param("curDate", today.getYear() + "-" + today.getMonthValue() + "-" + today.getDayOfMonth())
-                            .param("appointmentDate", year + "-" + month + "-" + day).param("startTime", paddedStart)
+                            // Two-digit months and days: the chart drops any other date and heads the note with today.
+                            .param("curDate", context.today().toString())
+                            .param("appointmentDate", date.toString()).param("startTime", paddedStart)
                             .param("status", status).param("apptProvider_no", column).param("providerview", column)
                             .toString(), "encounter", 1200, 800, null));
         }
@@ -285,14 +285,13 @@ public class ScheduleAppointmentComposer {
         String label = messages.get("provider.appointmentProviderAdminDay.btnB", "B");
         String title = messages.get("global.billingtag", "Billing");
         String appointmentNo = String.valueOf(appointment.getId());
-        String appointmentDate = date.getYear() + "-" + date.getMonthValue() + "-" + date.getDayOfMonth();
         if (status.indexOf('B') == -1) {
             return new LinkDto("billing", label, title, new ScheduleUrl(context.contextPath(), "/billing")
                     .param("billRegion", settings.billRegion()).param("billForm", settings.billingDefaultView())
                     .param("hotclick", "").param("appointment_no", appointmentNo).param("status", status)
                     .param("demographic_no", String.valueOf(demographicNo)).param("providerview", column)
                     .param("user_no", self).param("apptProvider_no", column).param("xml_provider", column)
-                    .param("appointment_date", appointmentDate).param("start_time", paddedStart)
+                    .param("appointment_date", date.toString()).param("start_time", paddedStart)
                     .param("bNewForm", "1").toString(), null, 1200, 800, null);
         }
         // A billed appointment offers to reverse the bill (the legacy page's CAISI "=B" variant is

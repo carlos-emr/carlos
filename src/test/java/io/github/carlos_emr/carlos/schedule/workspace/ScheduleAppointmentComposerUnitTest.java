@@ -640,6 +640,19 @@ class ScheduleAppointmentComposerUnitTest {
                     .contains("&userName=FAKE-First+FAKE-Doctor&curDate=2026-12-21&appointmentDate=2026-12-21")
                     .contains("&startTime=09%3A00%3A00&status=t");
         }
+
+        @Test
+        @DisplayName("a visit early in the year keeps its date: the chart only takes two-digit months and days")
+        void shouldWriteFullDates_forSingleDigitMonthAndDay() {
+            Appointment january = appointment(PATIENT, "t");
+            january.setAppointmentDate(ScheduleWallClock.date(LocalDate.of(2027, 1, 5)));
+
+            AppointmentEventDto event = composer.compose(january, false,
+                    dayContext(settings().build(), ALL_RIGHTS, fullData()));
+
+            assertThat(link(event, "encounter").url()).contains("&appointmentDate=2027-01-05&");
+            assertThat(link(event, "billing").url()).contains("&appointment_date=2027-01-05&");
+        }
     }
 
     @Nested

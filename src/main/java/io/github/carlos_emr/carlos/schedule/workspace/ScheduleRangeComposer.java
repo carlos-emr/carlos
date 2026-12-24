@@ -394,8 +394,7 @@ public class ScheduleRangeComposer {
         }
         ScheduleMessages messages = ScheduleMessages.of(request.locale());
         String provider = ScheduleUrl.encode(resource.providerNo());
-        String date = request.start().getYear() + "-" + request.start().getMonthValue() + "-"
-                + request.start().getDayOfMonth();
+        String date = request.start().toString();
         List<LinkDto> links = new ArrayList<>();
         if (settings.daySheetButton()) {
             links.add(new LinkDto("daySheet", "DS", messages.get("report.reportindex.formDaySheet", "Day Sheet"),
