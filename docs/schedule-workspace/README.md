@@ -167,9 +167,11 @@ free, and it is not shown at all.
   booking form opens once the slot has been found; when your browser blocks that window, the page
   says so and **Open the appointment form** opens it.
 - **Refresh** reloads the schedule. The page also refreshes on the clinic's
-  `refresh.appointmentprovideradminday.jsp` interval. Either way the counts in the top menu (labs,
-  messages, ticklers, consultations) and the clinic messages are read again. A background refresh
-  does not keep an idle session alive.
+  `refresh.appointmentprovideradminday.jsp` interval, but not more often than every ten seconds. Either
+  way the counts in the top menu (labs, messages, ticklers, consultations) and the clinic messages are
+  read again. A background refresh does not keep an idle session alive.
+- The words are in the first of your browser's languages that CARLOS is translated into, as in the top
+  menu, and otherwise in English.
 
 ### Mouse and keyboard
 

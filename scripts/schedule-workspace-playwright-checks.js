@@ -18,6 +18,8 @@
  *     a word, which once left every appointment in the theme's blue);
  *   - a document opens in a session that has only seen the workspace, with the names of its linked
  *     providers (the session's providerBean, which only the legacy day sheet used to fill);
+ *   - a browser that prefers a language CARLOS has no words in, and then French, gets the whole page in
+ *     French, like the top menu;
  *   - with the keyboard, Enter on an appointment's M link opens the master record, not the edit form
  *     of the appointment around it, and Enter on a time of the time column books it;
  *   - with two providers on the screen the arrow keys choose whose time Enter books: the heading of the
@@ -98,6 +100,7 @@ const STEP = {
   routed: 'a provider who chose the workspace lands on it at login, under its own policy',
   day: 'the day view draws both owned appointments with a status button and their reasons',
   document: 'a document opens in a session that has only seen the workspace, naming its linked provider',
+  language: 'a browser that prefers German and then French gets the whole page in French, as its top menu is',
   keyboard: 'Enter opens the link or books the time that has the focus',
   status: 'the status icon stores the next status',
   elsewhere: 'a status click on a visit a colleague has moved since stores nothing, and the schedule shows the new time',
@@ -359,6 +362,22 @@ async function workflow(s) {
       // be listed by its number; either way the page read the names from the session.
       const list = ((await response.text()).split('removeLink(')[0] || '').slice(-600);
       h.assert(list.includes(name) || list.includes(fixture.providerNo), 'The document does not list its linked provider');
+    });
+
+    await s.step(STEP.language, async () => {
+      const words = async accepted => {
+        const response = await context.request.get(`${String(config.baseUrl).replace(/\/$/, '')}/schedule/workspace?mode=day`,
+          { headers: { 'Accept-Language': accepted } });
+        return page.evaluate(html => {
+          const written = new DOMParser().parseFromString(html, 'text/html');
+          return [written.documentElement.lang, written.querySelector('#firstMenu li').textContent.trim(),
+            written.getElementById('sw-legacy').textContent.trim()].join(' | ');
+        }, await response.text());
+      };
+      const french = await words('fr');
+      h.assert(french.startsWith('fr | ') && french !== (await words('en')).replace('en', 'fr'), `The French page has ${french}`);
+      const second = await words('de-DE,de;q=0.9,fr;q=0.8');
+      h.assert(second === french, `With German first the page has ${second}, not ${french}`);
     });
 
     await s.step(STEP.keyboard, async () => {

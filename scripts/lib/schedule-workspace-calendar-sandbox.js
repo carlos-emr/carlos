@@ -301,7 +301,7 @@ function startCalendar(options = {}) {
       if (!delay) soon.push(callback);
       return 0;
     },
-    clearTimeout() {}, setInterval: (callback) => timers.push(callback), clearInterval() {},
+    clearTimeout() {}, setInterval: (callback, delay) => timers.push({callback, delay}), clearInterval() {},
     confirm: (question) => {
       questions.push(question);
       return options.confirm ? options.confirm.shift() : true;
@@ -383,7 +383,8 @@ function startCalendar(options = {}) {
     /** Elements currently watched by every ResizeObserver on the page. */
     watchedSizes: () => sizeWatchers.flatMap((watcher) => Array.from(watcher.watched)),
     /** The refresh timer's turn. */
-    poll: () => timers.forEach((callback) => callback()),
+    poll: () => timers.forEach((timer) => timer.callback()),
+    pollDelays: () => timers.map((timer) => timer.delay),
     /** What the page handed to workspace-sync.js: refresh and reloadPage, for windows it opened. */
     sync: () => syncOptions,
     controller: sandbox.CarlosScheduleWorkspace.controller,

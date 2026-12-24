@@ -17,6 +17,7 @@ import org.springframework.stereotype.Component;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -116,7 +117,7 @@ public class ScheduleWorkspaceRequestValidator {
         return Optional.of(new ScheduleWorkspaceRequest(loggedInInfo, mode.get(), start, end, zoomProvider,
                 weekProvider, "1".equals(request.getParameter("viewall")),
                 mode.get() == ScheduleWorkspaceMode.MONTH && ALL_PROVIDERS.equals(providerView),
-                request.getLocale()));
+                LocaleUtils.resolveBundleLocale(request)));
     }
 
     /**
@@ -161,7 +162,7 @@ public class ScheduleWorkspaceRequestValidator {
         return Optional.of(new ScheduleWorkspaceRequest(loggedInInfo, mode, date, date.plusDays(1), zoomProvider,
                 weekProvider, "1".equals(request.getParameter("viewall")),
                 mode == ScheduleWorkspaceMode.MONTH && ALL_PROVIDERS.equals(request.getParameter("providerview")),
-                request.getLocale()));
+                LocaleUtils.resolveBundleLocale(request)));
     }
 
     /**

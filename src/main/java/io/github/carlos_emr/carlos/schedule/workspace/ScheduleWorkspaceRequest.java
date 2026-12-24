@@ -26,7 +26,8 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  *                     shown too
  * @param allProviders {@code true} for the month view's "All providers" choice
  *                     ({@code providerview=all}); always {@code false} in the other views
- * @param locale       the request's locale, for labels and ages
+ * @param locale       the first of the browser's languages CARLOS is translated into, else English: the
+ *                     one the top menu is in ({@code LocaleUtils.resolveBundleLocale}); for labels and ages
  * @since 2026-12-21
  */
 public record ScheduleWorkspaceRequest(LoggedInInfo loggedInInfo, ScheduleWorkspaceMode mode,

@@ -19,6 +19,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 
@@ -181,6 +182,25 @@ class ScheduleWorkspaceRequestValidatorUnitTest {
             assertThat(request.locale()).isEqualTo(Locale.ENGLISH);
             assertThat(request.providerNo()).isEqualTo(SELF);
             assertThat(response.getStatus()).isEqualTo(200);
+        }
+
+        @ParameterizedTest(name = "{0} reads {1}")
+        @CsvSource(delimiter = '|', value = {"fr-CA,en;q=0.5|fr-CA", "de-DE,de;q=0.9,fr;q=0.8|fr", "de-DE|en", "|en"})
+        @DisplayName("the words are in the first of the browser's languages there is a translation for, as the top menu's are")
+        void shouldChooseLanguage_fromBrowserPreferences(String accepted, String expected) throws Exception {
+            grantAll();
+            MockHttpServletRequest range = get("mode", "day", "start", "2026-12-21", "end", "2026-12-22");
+            MockHttpServletRequest page = get();
+            for (MockHttpServletRequest request : List.of(range, page)) {
+                // The fixture's own English would come first.
+                request.removeHeader("Accept-Language");
+                if (accepted != null) {
+                    request.addHeader("Accept-Language", accepted);
+                }
+            }
+
+            assertThat(validator.validateRange(range, response).orElseThrow().locale().toLanguageTag()).isEqualTo(expected);
+            assertThat(validator.validatePage(page, response).orElseThrow().locale().toLanguageTag()).isEqualTo(expected);
         }
 
         @ParameterizedTest(name = "{0}")

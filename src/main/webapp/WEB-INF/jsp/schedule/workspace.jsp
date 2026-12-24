@@ -74,7 +74,7 @@
 <c:set var="swChangePassword" value="${schedulePage.labels['provider.providerchangepassword.title']}"/>
 <c:set var="swContext" value="${pageContext.request.contextPath}"/>
 <!DOCTYPE html>
-<html lang="<carlos:encode value="${pageContext.request.locale.language}" context="htmlAttribute"/>">
+<html lang="<carlos:encode value="${empty schedulePage.fullCalendarLocale ? 'en' : schedulePage.fullCalendarLocale}" context="htmlAttribute"/>">
 <head>
     <meta charset="UTF-8">
     <title><carlos:encode value="${swPageTitle}"/> &middot; <carlos:encode value="${swTitle}"/></title>
@@ -274,6 +274,6 @@
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-toolbar.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-/+sCyoqVne2YIgBPe106jtmDAqVbA97hrOeI31/DfV0nE8B6fDtmQ1jdEYCSUzoE"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-quicksearch.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-mz/7PzztJZffaRnDMov7WFS6vdVlGsyq61zMC1uE4rl9POzv3PsA9W7GEkKg3nvx"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-shortcuts.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-k7E7SHCYdI403tI/jdLfJ+XOynMHUwsF1j6I3X/8qT1O17G8968w8RzGoxVwtqgO"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-calendar.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-bD1eHMRWfiUGXfwbUZUgt+8900o9zGNDLUWnzNexMXeXzO74T0lxeH1rsmeDTPOS"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-calendar.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-q7anpbBlanThgdqjoi3F7KeyjD7fqt7pz0XelvTBLS/U1q6NM9CiHOJER00ENlJL"></script>
 </body>
 </html>

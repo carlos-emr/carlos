@@ -52,6 +52,9 @@
   /** The top menu's counts are not read again within this many milliseconds, whatever loads. */
   var ALERTS_PAUSE = 15000;
 
+  /** The background refresh runs at most this often, in seconds: a clinic's shorter interval is raised to it. */
+  var SHORTEST_REFRESH = 10;
+
   /** Minutes as the HH:mm:ss FullCalendar takes for a length or a time of the day. */
   function clock(count) {
     return String(Math.floor(count / 60)).padStart(2, '0') + ':' + String(count % 60).padStart(2, '0') + ':00';
@@ -1867,14 +1870,14 @@
     function startPolling() {
       stopPolling();
       var seconds = Number(config.refreshSeconds);
-      if (!seconds || seconds < 10 || stopped) {
+      if (!(seconds > 0) || stopped) {
         return;
       }
       pollTimer = root.setInterval(function () {
         if (!doc.hidden) {
           load(true);
         }
-      }, seconds * 1000);
+      }, Math.max(seconds, SHORTEST_REFRESH) * 1000);
     }
 
     doc.addEventListener('visibilitychange', function () {

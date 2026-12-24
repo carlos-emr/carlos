@@ -1007,6 +1007,12 @@ test('the menu\'s counts are read with the schedule, in the background too, and 
   assert.equal(page.alertReads.length, 4, 'a refresh was asked for');
 });
 
+test('the background refresh keeps the clinic\'s interval, never more often than every ten seconds', async () => {
+  for (const [seconds, delays] of [[0, []], [1, [10000]], [9, [10000]], [10, [10000]], [60, [60000]]]) {
+    assert.deepEqual(startCalendar({config: {refreshSeconds: seconds}}).pollDelays(), delays, seconds + ' seconds');
+  }
+});
+
 test('a partly loaded schedule names what is missing and offers to read it again', async () => {
   const page = startCalendar();
   await page.answer(rangeAnswer({warnings: ['ticklers']}));
