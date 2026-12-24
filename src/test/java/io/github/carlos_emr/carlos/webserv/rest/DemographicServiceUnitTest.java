@@ -278,6 +278,46 @@ class DemographicServiceUnitTest extends CarlosUnitTestBase {
             }
         }
 
+        @Test
+        void shouldGiveNumberNameAndTypeOnly_forTheProvidersListedWithAPatient() throws Exception {
+            authorizeRecord();
+            var providers = mock(ProviderDao.class);
+            var roles = mock(SecUserRoleDao.class);
+            injectDependency(service, "providerDao", providers);
+            injectDependency(service, "secUserRoleDao", roles);
+            var role = new io.github.carlos_emr.carlos.PMmodule.model.SecUserRole();
+            role.setProviderNo("FAKE-41");
+            for (String name : List.of("doctor", "nurse", "midwife")) {
+                when(roles.getSecUserRolesByRoleName(name)).thenReturn(List.of(role));
+            }
+            var provider = new io.github.carlos_emr.carlos.commn.model.Provider();
+            provider.setProviderNo("FAKE-41");
+            provider.setFirstName("FAKE-Ada");
+            provider.setLastName("FAKE-Nguyen");
+            provider.setProviderType("doctor");
+            provider.setProviderActivity("");
+            provider.setOhipNo("WITHHELD-ohip");
+            provider.setBillingNo("WITHHELD-billing");
+            provider.setAddress("WITHHELD-address");
+            provider.setWorkPhone("WITHHELD-workPhone");
+            provider.setEmail("WITHHELD-email");
+            provider.setComments("WITHHELD-comments");
+            when(providers.getProvider("FAKE-41")).thenReturn(provider);
+
+            String answer = new com.fasterxml.jackson.databind.ObjectMapper()
+                    .writeValueAsString(service.getDemographicData(42, List.of()));
+
+            var json = new com.fasterxml.jackson.databind.ObjectMapper().readTree(answer);
+            for (String list : List.of("doctors", "nurses", "midwives")) {
+                assertThat(json.path(list)).as(list).singleElement().satisfies(shown -> {
+                    assertThat(shown.path("providerNo").asText()).isEqualTo("FAKE-41");
+                    assertThat(shown.path("name").asText()).isEqualTo("FAKE-Nguyen, FAKE-Ada");
+                    assertThat(shown.path("providerType").asText()).isEqualTo("doctor");
+                });
+            }
+            assertThat(answer).doesNotContain("WITHHELD");
+        }
+
         private void authorizeCategories(String... includes) {
             for (String include : includes) {
                 String securityObject = switch (include) {

@@ -407,7 +407,7 @@ public class DemographicService extends AbstractServiceImpl {
             for (SecUserRole doctor : doctorRoles) {
                 Provider provider = providerDao.getProvider(doctor.getProviderNo());
                 if (provider != null) {
-                    providerTo1s.add(providerConverter.getAsTransferObject(loggedInInfo, provider));
+                    providerTo1s.add(providerConverter.getAsNamedOnly(provider));
                 }
             }
             result.setDoctors(providerTo1s);
@@ -419,7 +419,7 @@ public class DemographicService extends AbstractServiceImpl {
             for (SecUserRole nurse : nurseRoles) {
                 Provider provider = providerDao.getProvider(nurse.getProviderNo());
                 if (provider != null) {
-                    providerTo1s.add(providerConverter.getAsTransferObject(loggedInInfo, provider));
+                    providerTo1s.add(providerConverter.getAsNamedOnly(provider));
                 }
             }
             result.setNurses(providerTo1s);
@@ -431,7 +431,7 @@ public class DemographicService extends AbstractServiceImpl {
             for (SecUserRole midwife : midwifeRoles) {
                 Provider provider = providerDao.getProvider(midwife.getProviderNo());
                 if (provider != null) {
-                    providerTo1s.add(providerConverter.getAsTransferObject(loggedInInfo, provider));
+                    providerTo1s.add(providerConverter.getAsNamedOnly(provider));
                 }
             }
             result.setMidwives(providerTo1s);
