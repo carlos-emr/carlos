@@ -39,6 +39,8 @@ import io.github.carlos_emr.carlos.commn.model.ScheduleTemplateCode;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListDao;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListNameDao;
+import io.github.carlos_emr.carlos.commn.model.Consent;
+import io.github.carlos_emr.carlos.commn.model.ConsentType;
 import io.github.carlos_emr.carlos.commn.model.Contact;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicContact;
@@ -507,6 +509,30 @@ class MasterRecordEditPageJspIntegrationTest {
         assertThat(html.select("textarea[name=alert]")).hasSize(1);
     }
 
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            en    | Consented: 2026-12-01                    | Opted Out: 2026-12-02
+            fr    | Consentement donn\u00e9 : 2026-12-01      | Consentement refus\u00e9 : 2026-12-02
+            pl    | Zgoda udzielona: 2026-12-01              | Odmowa zgody: 2026-12-02
+            pt-BR | Consentimento concedido: 2026-12-01      | Consentimento recusado: 2026-12-02
+            """)
+    void shouldShowTheConsentStatusInTheUsersLanguage_inTheReadViewAndTheEditForm(
+            String language, String consented, String optedOut) throws Exception {
+        Document html = server.request(PAGE).parameter("demographic_no", PATIENT)
+                .header("Accept-Language", language).render(request -> {
+                    prepareMasterRecord(request);
+                    List<Consent> consents = List.of(consent(1, false), consent(2, true));
+                    request.setAttribute("patientConsents", consents);
+                    request.setAttribute("consentTypes", consents.stream().map(Consent::getConsentType).toList());
+                }).assertOk().document();
+
+        // The space before a French colon does not break; jsoup's text() gives it as a plain space.
+        assertThat(html.getElementById("viewDemographics2").select("span.info[style]").eachText())
+                .containsExactly(consented, optedOut);
+        assertThat(html.select("#consentDate_fake_type_1, #consentDate_fake_type_2").eachText())
+                .containsExactly(consented, optedOut);
+    }
+
     /** Nothing saves an admission from this page, so it offers no program to choose. */
     @Test
     void shouldOfferNoProgramAdmission_whenTheClinicTurnsTheSectionOn() throws Exception {
@@ -783,6 +809,22 @@ class MasterRecordEditPageJspIntegrationTest {
         request.setAttribute("admissionManager", mock(AdmissionManager.class));
         request.setAttribute("ccDAO", mock(CountryCodeDao.class));
         request.setAttribute("providerDao", mock(ProviderDao.class));
+    }
+
+    /** An answer to a FAKE consent type: agreed on 1 December, or refused on 2 December. */
+    private static Consent consent(int type, boolean optedOut) {
+        ConsentType consentType = new ConsentType();
+        consentType.setId(type);
+        consentType.setType("fake_type_" + type);
+        consentType.setName("FAKE consent " + type);
+        consentType.setDescription("FAKE description");
+        consentType.setActive(true);
+        Consent consent = new Consent();
+        consent.setConsentType(consentType);
+        consent.setOptout(optedOut);
+        consent.setConsentDate(java.sql.Date.valueOf("2026-12-01"));
+        consent.setOptoutDate(java.sql.Date.valueOf("2026-12-02"));
+        return consent;
     }
 
     /** A clinic with one service program, which PROVIDER may use. */
