@@ -104,6 +104,15 @@ class DhdrHistoryPdfComposerUnitTest {
         return new PdfTextExtractor(reader).getTextFromPage(page).replaceAll("\\s+", " ");
     }
 
+    /** Every page. A label and its value are two cells, and the extractor does not always put a space between them. */
+    private static String withoutSpaces(PdfReader reader) throws Exception {
+        StringBuilder text = new StringBuilder();
+        for (int p = 1; p <= reader.getNumberOfPages(); p++) {
+            text.append(page(reader, p).replace(" ", ""));
+        }
+        return text.toString();
+    }
+
     @Test
     @DisplayName("should repeat the patients, disclaimer, statement and page number on every page")
     void shouldRepeatHeaderAndFooter_onEveryPage() throws Exception {
