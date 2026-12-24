@@ -369,6 +369,35 @@ def olis_reason_cases(variants, inbound):
     return cases
 
 
+FHIR_MESSAGE = "/carlos/fhir/r4/$process-message"
+FHIR_JSON = "application/fhir+json"
+
+
+def fhir_version_cases():
+    """The version parameter FHIR defines for its media type, exempted by 1311 on /carlos/fhir/r4/."""
+    cases = []
+    body = json.dumps({"resourceType": "Bundle", "type": "message"})
+    for label, parameters in (
+        ("plain", "; fhirVersion=4.0"),
+        ("quoted", '; fhirVersion="4.0"'),
+        ("with-charset", ";charset=UTF-8;fhirVersion=4.0"),
+    ):
+        cases.append(Case(f"fhir-version-{label}", 7483, "POST", FHIR_MESSAGE, body,
+                          request_content_type=FHIR_JSON + parameters))
+    # 10091 still checks the form of the header, and 1311 the media type and the address.
+    for label, parameters in (("comma-folded", "; fhirVersion=4.0, text/html"), ("no-value", "; fhirVersion")):
+        cases.append(Case(f"fhir-version-{label}-rejected", 7483, "POST", FHIR_MESSAGE, body, expect="reject400",
+                          signatures=("10091",), request_content_type=FHIR_JSON + parameters))
+    cases.append(Case("fhir-version-other-media-type-blocked", 7483, "POST", FHIR_MESSAGE, body, expect="inbound",
+                      signatures=("920470",), request_content_type="application/x-fake; fhirVersion=4.0"))
+    cases.append(Case("fhir-version-other-route-blocked", 7483, "POST", TICKLERS, body, expect="inbound",
+                      signatures=("920470",), request_content_type=FHIR_JSON + "; fhirVersion=4.0"))
+    cases.append(Case("fhir-version-body-still-inspected", 7483, "POST", FHIR_MESSAGE,
+                      json.dumps({"resourceType": "Bundle", "id": XSS}), expect="inbound",
+                      signatures=("941110", "941160"), request_content_type=FHIR_JSON + "; fhirVersion=4.0"))
+    return cases
+
+
 def lab_upload_blob(sample, size=256):
     """Base64 of deterministic noise the size of one 2048-bit RSA block.
 
@@ -665,6 +694,7 @@ def build_cases(phrases, corpus, repo=ROOT):
     cases.extend(dhdr_reason_cases(variants, inbound))
     cases.extend(olis_reply_cases())
     cases.extend(olis_reason_cases(variants, inbound))
+    cases.extend(fhir_version_cases())
 
     # Exclusion 1117: every free-text box the add-prevention and Rh-injection pages post. The
     # vaccine's lot and the XSS family stay inspected, as does the same text on another route
