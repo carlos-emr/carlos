@@ -204,6 +204,30 @@ class BillingPreferencesProviderUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @Test
+    void shouldStoreNothingAndShowNoReferralType_whenOnlyOpened() {
+        try (MockedConstruction<BillingFormData> forms = mockConstruction(BillingFormData.class, (data, context) -> {
+            when(data.getFormList()).thenReturn(new BillingFormData.BillingForm[0]);
+            when(data.getVisitType(anyString())).thenReturn(new ArrayList<>());
+        })) {
+            Provider signedIn = new Provider();
+            signedIn.setFirstName("FAKE");
+            signedIn.setLastName("Provider");
+            when(providerDao.getProvider(SIGNED_IN)).thenReturn(signedIn);
+            ViewBillingPreferences2Action view = new ViewBillingPreferences2Action();
+
+            assertThat(view.execute()).isEqualTo("success");
+
+            // A stored record switches on a referral type for every later bill of this provider.
+            verify(preferencesDao, never()).saveUserPreferences(any());
+            verify(preferencesDao, never()).persist(any());
+            verify(propertyDao, never()).persist(any());
+            // Without a record the bill form preselects no type; 3 is "Neither".
+            assertThat(view.getReferral()).isEqualTo("3");
+            assertThat(view.getPayeeProviderNo()).isEqualTo("NONE");
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"", "222222"})
     void shouldReadTheSignedInProvidersPreferences_whateverProviderTheRequestNames(String requestedProviderNo) {

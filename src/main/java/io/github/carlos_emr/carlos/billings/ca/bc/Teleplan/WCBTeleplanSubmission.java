@@ -315,10 +315,8 @@ public class WCBTeleplanSubmission {
         dLine.append(Misc.space(5 + 5 + 15));
         dLine.append(Misc.backwardSpace(bm.getServiceLocation(), 1)); // wcb.getW_servicelocation(), 1)
 
-        dLine.append(Misc.forwardZero(bm.getReferralFlag1(), 1));                   //p41   1
-        dLine.append(Misc.forwardZero(bm.getReferralNo1(), 5));                      //p42   5
-        dLine.append(Misc.forwardZero(bm.getReferralFlag2(), 1));                    //p44   1
-        dLine.append(Misc.forwardZero(bm.getReferralNo2(), 5));                      //p46   5
+        dLine.append(TeleplanClaimFields.referralFields(bm.getReferralFlag1(), bm.getReferralNo1())); // P41–P42
+        dLine.append(TeleplanClaimFields.referralFields(bm.getReferralFlag2(), bm.getReferralNo2())); // P44–P46
         dLine.append(Misc.forwardZero(bm.getTimeCall(), 4));                         //p47   4
         dLine.append(Misc.forwardZero(bm.getServiceStartTime(), 4));                 //p48   4
         dLine.append(Misc.forwardZero(bm.getServiceEndTime(), 4));

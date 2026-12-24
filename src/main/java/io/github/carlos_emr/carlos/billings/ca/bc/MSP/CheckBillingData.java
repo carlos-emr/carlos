@@ -450,8 +450,13 @@ public class CheckBillingData {
          */
 
         ret.append(checkSrvLocation(bm.getServiceLocation())); //P40 1 +
-        ret.append(checkReferral(bm.getReferralFlag1(), bm.getReferralNo1(), "Referral 1")); //P41 1 + P42 5 +
-        ret.append(checkReferral(bm.getReferralFlag2(), bm.getReferralNo2(), "Referral 2")); //P44 1 + P46 5 +
+        // The record carries zeros for a referral without a practitioner, whatever type the claim was stored with.
+        if (TeleplanClaimFields.hasReferral(bm.getReferralNo1())) {
+            ret.append(checkReferral(bm.getReferralFlag1(), bm.getReferralNo1(), "Referral 1")); //P41 1 + P42 5 +
+        }
+        if (TeleplanClaimFields.hasReferral(bm.getReferralNo2())) {
+            ret.append(checkReferral(bm.getReferralFlag2(), bm.getReferralNo2(), "Referral 2")); //P44 1 + P46 5 +
+        }
         /*
          * forwardZero(rs2.getString("time_call"), 4) //P47 4 + zero(4) //P48 4 // +
          * zero(4) //P50 4 +

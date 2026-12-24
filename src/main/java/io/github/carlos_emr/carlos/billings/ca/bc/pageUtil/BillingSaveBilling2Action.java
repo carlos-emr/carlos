@@ -49,6 +49,7 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.entities.Billingmaster;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.MSPBillingNote;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.MSPReconcile;
+import io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanClaimFields;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingHistoryDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingNote;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
@@ -948,9 +949,9 @@ public class BillingSaveBilling2Action extends ActionSupport {
         bill.setDxExpansion(" ");
 
         bill.setServiceLocation(bean.getVisitType().substring(0, 1));
-        bill.setReferralFlag1(bean.getReferType1());
+        bill.setReferralFlag1(TeleplanClaimFields.referralType(bean.getReferType1(), bean.getReferral1()));
         bill.setReferralNo1(bean.getReferral1());
-        bill.setReferralFlag2(bean.getReferType2());
+        bill.setReferralFlag2(TeleplanClaimFields.referralType(bean.getReferType2(), bean.getReferral2()));
         bill.setReferralNo2(bean.getReferral2());
 
         bill.setTimeCall(timeCall);

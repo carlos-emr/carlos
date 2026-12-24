@@ -376,6 +376,23 @@ class BillingReProcessBill2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
+    @CsvSource({"T,'',0,'','',''", "T,61235,B,'',T,''", "B,61235,T,61236,B,T"})
+    void shouldStoreNoReferralType_withoutAPractitionerNumber(String type1, String number1, String type2, String number2,
+            String stored1, String stored2) throws Exception {
+        var action = edit("O");
+        action.setReferalPracCD1(type1);
+        action.setReferalPrac1(number1);
+        action.setReferalPracCD2(type2);
+        action.setReferalPrac2(number2);
+        try (var histories = Mockito.mockConstruction(BillingHistoryDAO.class)) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        }
+        assertThat(claim.getReferralFlag1()).isEqualTo(stored1);
+        assertThat(claim.getReferralFlag2()).isEqualTo(stored2);
+        assertThat(claim.getReferralNo1()).isEqualTo(number1);
+    }
+
+    @ParameterizedTest
     @CsvSource({",12345", "' ',12345", "12345,", "12345,' '"})
     void shouldRejectIncompletePhysician_beforeEditingTheLockedBill(String payee, String practitioner) throws Exception {
         var action = edit("O");

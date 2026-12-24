@@ -110,6 +110,26 @@ public final class TeleplanClaimFields {
                 + Misc.forwardSpace(bm.getDependentNum(), 2);
     }
 
+    /** Whether a referral names a practitioner. P42 and P46 hold zeros when there is none. */
+    static boolean hasReferral(String practitionerNo) {
+        return StringUtils.isNotBlank(practitionerNo) && !practitionerNo.strip().matches("0+");
+    }
+
+    /**
+     * The "referred to" or "referred by" type of a referral, blank when it names no practitioner. The bill form
+     * preselects a type from the billing preferences, so a type alone does not mean that there was a referral.
+     */
+    public static String referralType(String type, String practitionerNo) {
+        return hasReferral(practitionerNo) ? type : "";
+    }
+
+    /** P41 and P42, or P44 and P46: the indicator describes the number that follows it, so both or neither are sent. */
+    public static String referralFields(String type, String practitionerNo) {
+        return hasReferral(practitionerNo)
+                ? Misc.forwardZero(type, 1) + Misc.forwardZero(practitionerNo, 5)
+                : "0".repeat(6);
+    }
+
     /** P54 is returned to the sender for matching. Never truncate it to another claim's ID. */
     static String officeFolio(int number) {
         if (number < 0 || number > 9999999) {

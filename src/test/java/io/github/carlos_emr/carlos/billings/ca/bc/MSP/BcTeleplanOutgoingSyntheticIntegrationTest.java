@@ -158,6 +158,31 @@ class BcTeleplanOutgoingSyntheticIntegrationTest extends CarlosTestBase {
         });
     }
 
+    @ParameterizedTest(name = "{0}{1} and {2}{3}")
+    @CsvSource({"T,'',T,'',000000,000000", "B,,B,,000000,000000", "T,61235,T,'',T61235,000000", "T,00000,B,' ',000000,000000",
+            "B,61235,T,61236,B61235,T61236", "'','','','',000000,000000"})
+    void shouldSendNoReferralIndicator_forStoredClaimsWithoutAPractitionerNumber(String flag1, String number1,
+            String flag2, String number2, String wire1, String wire2) throws Exception {
+        em.createNativeQuery("INSERT INTO billingvisit (visittype, visit_desc, region) VALUES ('E','TEST','BC')").executeUpdate();
+        Billingmaster claim = line(invoice("91001", LocalDate.of(2026, 4, 1), "MSP", "O"), 0, 1, 1234, "O");
+        claim.setReferralFlag1(flag1);
+        claim.setReferralNo1(number1);
+        claim.setReferralFlag2(flag2);
+        claim.setReferralNo2(number2);
+        em.flush();
+        em.clear();
+
+        TeleplanSubmission batch = export("91001");
+
+        assertThat(batch.getNumClaims()).isOne();
+        String record = batch.getMspFile().split("\\r\\n")[1].replaceFirst("^[\\r\\n]+", "");
+        // P41 to P46: two indicators, each in front of the practitioner number that it describes.
+        assertThat(record.substring(107, 113)).isEqualTo(wire1);
+        assertThat(record.substring(113, 119)).isEqualTo(wire2);
+        // The simulation reports on the record that is sent, so it has no referral to complain about.
+        assertThat(batch.getHtmlFile()).doesNotContain("P41P42");
+    }
+
     @Test
     // The large CI fixture flushes 16,000 lines in a single rollback transaction.
     @org.springframework.transaction.annotation.Transactional(timeout = 300)
