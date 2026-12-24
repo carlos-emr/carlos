@@ -282,7 +282,7 @@
         <fmt:message key="encounter.cppSaveError.msg" var="cppSaveErrorText"/>
         <fmt:message key="encounter.chartLoadError.msg" var="chartLoadErrorText"/>
         <fmt:message key="encounter.issueSidebarRefreshError.msg" var="issueSidebarRefreshErrorText"/>
-        <script src="${carlos:forHtmlAttribute(ctx)}/js/encounterLayout.js" integrity="sha384-1q5E0aFrzIreCkJTnU/EPieNEPOIQSh537SOrzKk2xr6ISptPy9uEtRkzOC3kzaU"
+        <script src="${carlos:forHtmlAttribute(ctx)}/js/encounterLayout.js" integrity="sha384-aWG0Ap38OjcdfuRyIgM/7ETOWZY5OBpNWxiQ5V/uQR5BwW1UKRA3CBFsLBCEnki5"
                 data-context-path="${carlos:forHtmlAttribute(ctx)}"
                 data-demographic="${carlos:forHtmlAttribute(demographicNo)}"
                 data-provider="${carlos:forHtmlAttribute(providerNo)}"

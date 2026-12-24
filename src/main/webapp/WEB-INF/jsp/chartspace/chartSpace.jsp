@@ -523,7 +523,7 @@
      chartspace-editor.js and chartspace-note-hits.js. --%>
 <%@ include file="/WEB-INF/jspf/csrf-token.jspf" %>
 
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-layout.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-A46nobHw0h+ICzcOWmT0E3HrGuDyZ/q6BlDN3w7VAmJ2qr76a3iaysEyGhezNErS"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-layout.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-AUsAd1WPpGJTK76QXeIdGaQ3A65UqXdNNmXvIiXjtvCQf+fHAyndMpD293173HdH"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-header.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-KPSH6qFcGBf9c8G8PxuKaOI5YcRz8XULvxxi4i3WkH8/xJc8G/AStFwJqB6Lbulj"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-edit.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-Tt8fyLpHiJj7aE44A/ZxmjKA97YZwSPjZ9hhPajOBo6qKkh/7njUUwpSNJsFIy4W"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-block-fetch.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-JOSsEC847AzuEKDNcgcX69gp9deUZKYjMtxUbqM7aI6Ugag/oF+Wz25HH8FCoKML"></script>
@@ -533,16 +533,16 @@
 </c:if>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-tip.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-igMkr0L9dXUFGtE5t3s7vDZdiQ2cNTuJjH86U8hixtUYddyAo3hxDSsP4Rt5lEd9"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-allergies.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-yaL/0GLknhXKXKFioE57gOAUpzK0oTFSFzjJBz1njt/HJiz+HgY3Sba6pt6lf4Ra"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-medications.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-roWI6SUVQaJChz8W7WpQtCyI56FwhLKSzD4ZLi6jKkjiCOZ9G1w7T0WoX5ETN0a0"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-medications.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-g5eBryo10V07sMCoCGfbuGqggrGvwdIE792ykBgpZswsLGC4qhh8tKwCOACg2nAy"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-preventions.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-0KJGJcSBq8pftv58DK9P7Il+tMWIvWgjq/rpnKN/usPdtKLCVBDF/fTrur9Adbqw"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-rows.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-RzXbsw8GotckpXMgy/460K02k5vFGXH7REi4pRIBpihmYPPDZlndVC7pa5SRDY7M"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-ocean.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-jm7JYdttoaxqHcYBanoz4AvfRYJt9woX05G2+T2wxH8G42LfSAi8NcYw3TTmp7BF"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-photo.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-fkCe/NeEa4eOVwk5eXFFoP1tfjeG2h9casKNT+eY4We+tr7jjDv3Dbeyj+hCxB5G"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-photo.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-tAl+8CefjTDQ3z11lJuXufKsy03KWMbucN1aZuWveCiuP4o8anp/Q8iXZQbStHGC"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-notes.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-8Qcg+kAk5qRPOqrw4pP215LayY3PSV5AmE6PgnDaNbk4A94RESIsOKQxIAz6bLhz"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-search.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-EKg+zL/BAafMo985jSdppkPbaFdF5U2ni5O/nmorVKp1ztCnHi8IIHpWwwEWLu2b"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-note-hits.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-GHX9j3yWwEfi8ubcfxloIxmhIc30VQlaiAiqxoOf8+rlSn3OVIx195ttixtcTQy+"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-widgets.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-/xyFAjD94pOYyWIhEp1u6mwdn51bGKKtWW2bdCk45IHmcmMMys0XHQpZ671iRiQk"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-2VKeJlpuftxHE+MwLdt8OVruTCUEsTU0JfcSATyqKh780b252mi675akUqZGjqWN"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-ktPjpkJTveeTsUgaugwwj35+whVv11F7aX2aGOhzuvLA008TQQWSBQZCPwV1uZaz"></script>
 <%-- Non-executable page data. The browser decodes attributes before JSON.parse.
      Label paths below are fixed by the view. Translations are text, never code. --%>
 <div hidden id="cs-config"
@@ -558,7 +558,7 @@
      data-expand-on-hover="${csPage.layout.expandOnHover ? 'true' : 'false'}"
      data-can-edit="${csPage.layout.canEdit ? 'true' : 'false'}"
      data-editor-src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-editor.js?v=${carlos:forUriComponent(csPage.assetVersion)}"
-     data-editor-integrity="sha384-8bO2m2HY3ms0hmLQ+AxVbz/DIXtNLizgzvOMo52PbFlZAKi+H0hPph2YDOVfDai1"
+     data-editor-integrity="sha384-zJNTDDYsIfDrQ0a/MweWRdl1cBL3U2AbTDZzdWYMBmMWbHMybTOIKGqK2i6eIsL3"
      data-can-save-clinic="${csPage.layout.canSaveClinic ? 'true' : 'false'}"
      data-layout-source="${carlos:forHtmlAttribute(csPage.layout.source)}"
      data-layout-customised="${csPage.layout.customised ? 'true' : 'false'}"
@@ -836,7 +836,7 @@
     <span data-label="severity.none"><carlos:encode value="${csSevNone}"/></span>
     <span data-label="severity.unknown"><carlos:encode value="${csSevUnknown}"/></span>
 </div>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-init.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-fKyuqMRGeET2eIgm60MJcHPy2XIi+W29LK8OfAwxHjcQcHv5ftfQuhdNKDhNWoZ8"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-init.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-QhgyDDEvsizuZTfvTQrxolNeECozQOVDM0y/odyB7ecV77E5IJWIye+3MpSly1z2"></script>
 <%-- Name the section in chartspace-init before the optional Ocean loader runs. --%>
 <c:if test="${csPage.ocean.script}">
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/jquery/jquery-3.7.1.min.js" integrity="sha384-rrYZg18h8Kng0xHt9B6RkvjX4SYWmG8jlKHtH2q2PvoEk9S6Y4afq1Y5t9ouXU6b"></script>
