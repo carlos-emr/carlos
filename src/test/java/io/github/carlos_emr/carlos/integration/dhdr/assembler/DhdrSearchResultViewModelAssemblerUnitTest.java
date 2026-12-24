@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrDispenseEvent;
 import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrDispenseEvent.DispenseStatus;
 import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrDispenseEvent.DrugIdentifierType;
 import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrDosage;
+import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrDosage.DoseLimit;
 import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrEventDate;
 import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrFrequency;
 import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrOutcomeIssue;
@@ -499,6 +500,44 @@ class DhdrSearchResultViewModelAssemblerUnitTest {
         assertThat(rows.get(0).instructions()).isEmpty();
         assertThat(rows.get(1).dose()).isEqualTo("1 TAB; 1 TAB");
         assertThat(rows.get(1).frequency()).isEqualTo("once per day (QD); 2 times per day (BID)");
+    }
+
+    private DhdrEventRow rowOf(ResourceBundle bundle, DhdrDosage... dosages) {
+        return assembler.assemble(result(DhdrSearchOutcome.RESULTS,
+                List.of(DhdrDispenseEvent.builder().genericName("FAKEDRUGINE").dosages(List.of(dosages)).build()),
+                List.of(), Truncation.NONE, false, false, null), DEMO, bundle, ZoneOffset.UTC, TODAY)
+                .drugEvents().get(0);
+    }
+
+    @Test
+    @DisplayName("should word a single dose limit as a limit, and add the maximum dose")
+    void shouldWordDoseLimit_andMaximumDose() {
+        when(identityLoader.load(DEMO)).thenReturn(Optional.empty());
+        DhdrDosage upTo = new DhdrDosage("4 tablet", DoseLimit.UP_TO, "8 tablet / 1 day", null, null, null);
+
+        assertThat(rowOf(EN, upTo).dose()).isEqualTo("up to 4 tablet, maximum 8 tablet / 1 day");
+        assertThat(rowOf(EN, new DhdrDosage("1 tablet", DoseLimit.AT_LEAST, null, null, null, null)).dose())
+                .isEqualTo("at least 1 tablet");
+        assertThat(rowOf(EN, new DhdrDosage(null, null, "3 g / 24 hours", null, null, null)).dose())
+                .isEqualTo("maximum 3 g / 24 hours");
+        for (Locale locale : List.of(Locale.FRENCH, Locale.of("es"), Locale.of("pl"), Locale.of("pt", "BR"))) {
+            assertThat(rowOf(ResourceBundle.getBundle("oscarResources", locale), upTo).dose()).as("%s", locale)
+                    .contains("4 tablet", "8 tablet / 1 day").doesNotContain("up to", "dhdr.", "{0}");
+        }
+    }
+
+    @Test
+    @DisplayName("should add the instructions DHDR sends beside the directions, once")
+    void shouldAddAdditionalInstructions_toDirections() {
+        when(identityLoader.load(DEMO)).thenReturn(Optional.empty());
+
+        assertThat(rowOf(EN, new DhdrDosage(null, null, null, null, " FAKE take daily ",
+                List.of("FAKE with food", "FAKE no alcohol"))).instructions())
+                .isEqualTo("FAKE take daily (FAKE with food, FAKE no alcohol)");
+        assertThat(rowOf(EN, new DhdrDosage(null, null, null, null, "FAKE take daily, fake WITH food",
+                List.of("FAKE with food"))).instructions()).isEqualTo("FAKE take daily, fake WITH food");
+        assertThat(rowOf(EN, new DhdrDosage(null, null, null, null, null, List.of("FAKE with food"))).instructions())
+                .isEqualTo("FAKE with food");
     }
 
     @Test

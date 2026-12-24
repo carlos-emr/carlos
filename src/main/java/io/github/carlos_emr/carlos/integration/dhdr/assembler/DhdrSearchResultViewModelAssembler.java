@@ -512,13 +512,43 @@ public class DhdrSearchResultViewModelAssembler {
     private static List<List<String>> dosageLines(List<DhdrDosage> dosages, ResourceBundle bundle) {
         Set<List<String>> lines = new LinkedHashSet<>();
         for (DhdrDosage dosage : dosages) {
-            List<String> line = List.of(clean(dosage.dose()), clean(frequencyText(dosage.frequency(), bundle)),
-                    clean(dosage.text()));
+            List<String> line = List.of(doseText(dosage, bundle),
+                    clean(frequencyText(dosage.frequency(), bundle)), directions(dosage));
             if (line.stream().anyMatch(value -> !value.isEmpty())) {
                 lines.add(line);
             }
         }
         return List.copyOf(lines);
+    }
+
+    /** The dose, a single limit worded as one ("up to 4 tablet"), then the maximum dose. */
+    private static String doseText(DhdrDosage dosage, ResourceBundle bundle) {
+        String dose = clean(dosage.dose());
+        if (!dose.isEmpty() && dosage.doseLimit() != null) {
+            dose = text(bundle, "label.dose." + dosage.doseLimit().name(), dose);
+        }
+        String maximum = clean(dosage.maximumDose());
+        if (maximum.isEmpty()) {
+            return dose;
+        }
+        String worded = text(bundle, "label.dose.maximum", maximum);
+        return dose.isEmpty() ? worded : dose + ", " + worded;
+    }
+
+    /** The pharmacy's wording, then in brackets the additional instructions it does not already contain. */
+    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
+    private static String directions(DhdrDosage dosage) {
+        String text = clean(dosage.text());
+        String folded = text.toLowerCase(Locale.ROOT);
+        String more = dosage.additionalInstructions().stream()
+                .map(DhdrSearchResultViewModelAssembler::clean)
+                .filter(value -> !value.isEmpty() && !folded.contains(value.toLowerCase(Locale.ROOT)))
+                .distinct().collect(Collectors.joining(", "));
+        if (text.isEmpty() || more.isEmpty()) {
+            return text + more;
+        }
+        return text + " (" + more + ")";
     }
 
     /**

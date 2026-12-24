@@ -22,14 +22,50 @@
  */
 package io.github.carlos_emr.carlos.integration.dhdr.dto;
 
+import java.util.List;
+
 /**
  * One dosage instruction of a dispense. The pharmacy's own wording is kept beside the structured
  * dose and frequency because the two can disagree, and the page shows both.
  *
- * @param dose      String the dose with its unit, or {@code null}
- * @param frequency DhdrFrequency the structured frequency, or {@code null}
- * @param text      String the pharmacy's wording of the instruction, or {@code null}
+ * @param dose                   String the dose with its unit, or {@code null}
+ * @param doseLimit              DoseLimit which limit {@code dose} is when DHDR sent only one end of a
+ *                               range, or {@code null} when it is the dose itself
+ * @param maximumDose            String the most to take in a period, such as "8 tablet / 1 day", or {@code null}
+ * @param frequency              DhdrFrequency the structured frequency, or {@code null}
+ * @param text                   String the pharmacy's wording of the instruction, or {@code null}
+ * @param additionalInstructions List&lt;String&gt; instructions DHDR sends beside that wording
  * @since 2026-12-08
  */
-public record DhdrDosage(String dose, DhdrFrequency frequency, String text) {
+public record DhdrDosage(
+        String dose,
+        DoseLimit doseLimit,
+        String maximumDose,
+        DhdrFrequency frequency,
+        String text,
+        List<String> additionalInstructions) {
+
+    /** The end of a dose range that was sent without the other. */
+    public enum DoseLimit {
+        /** Only the high end: any dose up to this one. */
+        UP_TO,
+        /** Only the low end: this dose or more. */
+        AT_LEAST
+    }
+
+    /** Copies the list so the value stays immutable. */
+    public DhdrDosage {
+        additionalInstructions = additionalInstructions == null ? List.of() : List.copyOf(additionalInstructions);
+    }
+
+    /**
+     * An instruction with no more than a plain dose, a frequency and its wording.
+     *
+     * @param dose      String the dose with its unit, or {@code null}
+     * @param frequency DhdrFrequency the structured frequency, or {@code null}
+     * @param text      String the pharmacy's wording of the instruction, or {@code null}
+     */
+    public DhdrDosage(String dose, DhdrFrequency frequency, String text) {
+        this(dose, null, null, frequency, text, List.of());
+    }
 }

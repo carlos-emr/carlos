@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.integration.dhdr.service;
 
 import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrBundlePage;
 import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrDispenseEvent;
+import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrDosage;
 import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrOutcomeIssue;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import org.junit.jupiter.api.DisplayName;
@@ -253,6 +254,47 @@ class DhdrBundleParserUnitTest {
                 .containsExactly("FAKE-ONE 1 %", "FAKE-TWO", "FAKE-THREE 2 mg / 1 mL", "FAKE-FOUR");
         assertThat(compound.genericName()).isEqualTo("FAKE cream");
         assertThat(product("\"code\":{\"text\":\"FAKEDRUGINE\"}").ingredients()).isEmpty();
+    }
+
+    /** The dosage instructions of one dispense, each given as its JSON members. */
+    private List<DhdrDosage> dosages(String... instructions) {
+        return parser.parse("""
+            {"resourceType":"Bundle","type":"searchset","entry":[{"resource":{"resourceType":"MedicationDispense",
+             "id":"1","status":"completed","dosageInstruction":[{%s}]}}]}
+            """.formatted(String.join("},{", instructions))).events().get(0).dosages();
+    }
+
+    @Test
+    @DisplayName("should say which end of a dose range was sent when the other is missing")
+    void shouldReadDoseLimit_whenRangeHasOneEnd() {
+        String range = "\"doseAndRate\":[{\"doseRange\":{%s}}]";
+        String low = "\"low\":{\"value\":1,\"unit\":\"tablet\"}";
+        String high = "\"high\":{\"value\":4,\"unit\":\"tablet\"}";
+
+        List<DhdrDosage> dosages = dosages(range.formatted(high), range.formatted(low),
+                range.formatted(low + "," + high),
+                "\"doseAndRate\":[{\"doseQuantity\":{\"value\":2,\"unit\":\"tablet\"}}]");
+
+        assertThat(dosages).extracting(DhdrDosage::dose)
+                .containsExactly("4 tablet", "1 tablet", "1 to 4 tablet", "2 tablet");
+        assertThat(dosages).extracting(DhdrDosage::doseLimit)
+                .containsExactly(DhdrDosage.DoseLimit.UP_TO, DhdrDosage.DoseLimit.AT_LEAST, null, null);
+    }
+
+    @Test
+    @DisplayName("should read the maximum dose with its comparator, and the additional instructions")
+    void shouldReadMaximumDose_andAdditionalInstructions() {
+        List<DhdrDosage> dosages = dosages("""
+            "text":"FAKE take when sore",
+            "maxDosePerPeriod":{"numerator":{"comparator":"<=","value":8,"unit":"tablet"},"denominator":{"value":1,"unit":"day"}},
+            "additionalInstruction":[{"text":"FAKE with food"},{"coding":[{"display":"FAKE no alcohol"}]},{}]
+            """, "\"maxDosePerPeriod\":{\"numerator\":{\"value\":3,\"unit\":\"g\"},\"denominator\":{\"value\":24,\"unit\":\"hours\"}}",
+                "\"additionalInstruction\":[{\"text\":\"FAKE shake well\"}]", "\"sequence\":4");
+
+        assertThat(dosages).extracting(DhdrDosage::maximumDose)
+                .containsExactly("<= 8 tablet / 1 day", "3 g / 24 hours", null);
+        assertThat(dosages.get(0).additionalInstructions()).containsExactly("FAKE with food", "FAKE no alcohol");
+        assertThat(dosages.get(2).additionalInstructions()).containsExactly("FAKE shake well");
     }
 
     @Test

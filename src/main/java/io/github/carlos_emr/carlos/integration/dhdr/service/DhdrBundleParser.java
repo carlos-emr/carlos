@@ -667,21 +667,41 @@ public class DhdrBundleParser {
         List<DhdrDosage> dosages = new ArrayList<>();
         for (Dosage dosage : dispense.getDosageInstruction()) {
             String dose = null;
+            DhdrDosage.DoseLimit limit = null;
             for (Dosage.DosageDoseAndRateComponent doseAndRate : dosage.getDoseAndRate()) {
                 if (doseAndRate.hasDose()) {
                     dose = typeText(doseAndRate.getDose());
                     if (dose != null) {
+                        limit = doseLimit(doseAndRate.getDose());
                         break;
                     }
                 }
             }
+            String maximumDose = dosage.hasMaxDosePerPeriod() ? ratio(dosage.getMaxDosePerPeriod()) : null;
             DhdrFrequency frequency = dosage.hasTiming() ? frequency(dosage.getTiming()) : null;
             String instructions = text(dosage.getText());
-            if ((dose != null || frequency != null || instructions != null) && dosages.size() < MAX_REPEATS) {
-                dosages.add(new DhdrDosage(dose, frequency, instructions));
+            List<String> additional = dosage.getAdditionalInstruction().stream()
+                    .map(DhdrBundleParser::conceptText).filter(Objects::nonNull).limit(MAX_REPEATS).toList();
+            boolean empty = dose == null && maximumDose == null && frequency == null && instructions == null
+                    && additional.isEmpty();
+            if (!empty && dosages.size() < MAX_REPEATS) {
+                dosages.add(new DhdrDosage(dose, limit, maximumDose, frequency, instructions, additional));
             }
         }
         return dosages;
+    }
+
+    /** Which end of a range the dose is, when the other end was not sent: "4 tablet" alone would read as the dose. */
+    private static DhdrDosage.DoseLimit doseLimit(Type dose) {
+        if (!(dose instanceof Range range)) {
+            return null;
+        }
+        boolean low = range.hasLow() && amount(range.getLow()) != null;
+        boolean high = range.hasHigh() && amount(range.getHigh()) != null;
+        if (low == high) {
+            return null;
+        }
+        return low ? DhdrDosage.DoseLimit.AT_LEAST : DhdrDosage.DoseLimit.UP_TO;
     }
 
     private static DhdrFrequency frequency(Timing timing) {
@@ -956,9 +976,16 @@ public class DhdrBundleParser {
         boolean plainOne = denominator != null && denominator.unit() == null && denominator.value() != null
                 && denominator.value().compareTo(BigDecimal.ONE) == 0;
         if (denominator == null || plainOne) {
-            return text(numerator.display());
+            return text(comparator(ratio.getNumerator()) + numerator.display());
         }
-        return text(numerator.display() + " / " + denominator.display());
+        return text(comparator(ratio.getNumerator()) + numerator.display() + " / "
+                + comparator(ratio.getDenominator()) + denominator.display());
+    }
+
+    /** "<= " and the like. Only a ratio's quantities may carry one: "<= 8 tablet" is a limit, not an amount. */
+    private static String comparator(Quantity quantity) {
+        String comparator = text(quantity.getComparatorElement().getValueAsString());
+        return comparator == null ? "" : comparator + " ";
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
