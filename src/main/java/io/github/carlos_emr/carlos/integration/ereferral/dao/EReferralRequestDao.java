@@ -90,11 +90,38 @@ public class EReferralRequestDao extends AbstractDaoImpl<EReferralRequest> {
         return query.getResultList();
     }
 
-    public List<EReferralRequest> findRecent(int maxResults) {
+    /**
+     * Reads work queue rows from the most recently changed to the oldest, either the open referrals
+     * or the closed (completed or revoked) ones. The id settles the order of rows changed at the
+     * same time, so the place of the last row read is enough to continue after it.
+     *
+     * @param demographicNo Integer optional patient filter
+     * @param closed        boolean whether to read the closed referrals instead of the open ones
+     * @param changedBefore LocalDateTime last change of the row to continue after, or {@code null} to start
+     * @param afterId       Long id of the row to continue after, or {@code null} to start
+     * @param maxResults    int maximum rows to return
+     * @return List the next rows, fewer than {@code maxResults} only when there are no more
+     */
+    public List<EReferralRequest> findForWorkqueue(
+            Integer demographicNo, boolean closed, LocalDateTime changedBefore, Long afterId, int maxResults) {
+        boolean continued = changedBefore != null && afterId != null;
         TypedQuery<EReferralRequest> query = entityManager.createQuery(
-                "SELECT r FROM EReferralRequest r ORDER BY r.lastUpdateDate DESC",
+                "SELECT r FROM EReferralRequest r WHERE "
+                        + (closed ? "" : "NOT ")
+                        + "(r.revoked = TRUE OR LOWER(r.status) IN ('completed', 'revoked'))"
+                        + (demographicNo != null ? " AND r.demographicNo = :demoNo" : "")
+                        + (continued ? " AND (r.lastUpdateDate < :changed"
+                                + " OR (r.lastUpdateDate = :changed AND r.id < :afterId))" : "")
+                        + " ORDER BY r.lastUpdateDate DESC, r.id DESC",
                 EReferralRequest.class);
-        query.setMaxResults(Math.max(1, Math.min(maxResults, 200)));
+        if (demographicNo != null) {
+            query.setParameter("demoNo", demographicNo);
+        }
+        if (continued) {
+            query.setParameter("changed", changedBefore);
+            query.setParameter("afterId", afterId);
+        }
+        query.setMaxResults(maxResults);
         return query.getResultList();
     }
 

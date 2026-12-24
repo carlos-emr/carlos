@@ -475,6 +475,8 @@ class FhirR4RestAndRetryUnitTest {
         when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), eq("1001"))).thenReturn(true);
         when(sec.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(true);
         when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), eq("2002"))).thenReturn(false);
+        when(sec.readOnlySnapshot(any(), any())).thenCallRealMethod();
+        when(sec.hasPrivilegeReadOnlyOrThrow(any(), eq("_demographic"), eq("r"), eq("1001"))).thenReturn(true);
 
         EReferralRequest rowAllowed = new EReferralRequest();
         rowAllowed.setId(1L);
@@ -486,7 +488,7 @@ class FhirR4RestAndRetryUnitTest {
         rowRestricted.setDemographicNo(2002);
 
         EReferralRequestDao reqDao = mock(EReferralRequestDao.class);
-        when(reqDao.findRecent(50)).thenReturn(List.of(rowAllowed, rowRestricted));
+        when(reqDao.findForWorkqueue(null, false, null, null, 51)).thenReturn(List.of(rowAllowed, rowRestricted));
         when(reqDao.findByFhirServiceRequestId("fake-sr-1001")).thenReturn(Optional.of(rowAllowed));
 
         io.github.carlos_emr.carlos.utility.LoggedInInfo staff = new io.github.carlos_emr.carlos.utility.LoggedInInfo();
@@ -883,6 +885,5 @@ class FhirR4RestAndRetryUnitTest {
         verify(reqDao, org.mockito.Mockito.times(2)).countActive(1001, "active", null, null, "EXT-OLD-150");
         verify(reqDao, org.mockito.Mockito.times(2)).searchActive(1001, "active", null, null, "EXT-OLD-150", 120, 2);
         verify(reqDao, never()).findByDemographicNo(anyInt(), anyInt());
-        verify(reqDao, never()).findRecent(anyInt());
     }
 }

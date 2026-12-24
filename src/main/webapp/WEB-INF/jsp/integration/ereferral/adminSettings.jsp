@@ -43,6 +43,10 @@
         <div class="alert alert-danger" role="alert"><fmt:message key="ereferral.admin.error.notSaved"/></div>
     </c:if>
 
+    <div class="alert alert-info">
+        <p id="ereferralHowCreated" class="mb-0"><fmt:message key="ereferral.admin.note.howCreated"/></p>
+    </div>
+
     <form method="post" action="<c:url value='/admin/ereferral/saveSettings'/>" class="card card-body mb-4">
         <div class="form-check mb-2">
             <input class="form-check-input" type="checkbox" id="enabled" name="enabled" value="true" <c:if test="${ereferralConfig.enabled}">checked</c:if>>

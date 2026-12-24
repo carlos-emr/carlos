@@ -37,10 +37,29 @@
 <body class="bg-light">
 <main class="container py-4">
     <h1 class="h3 mb-3"><fmt:message key="ereferral.workqueue.title"/></h1>
+    <c:url var="firstPageUrl" value="/ereferral/viewWorkqueue">
+        <c:if test="${not empty ereferralDemographicNo}"><c:param name="demographicNo" value="${ereferralDemographicNo}"/></c:if>
+        <c:if test="${ereferralIncludeClosed}"><c:param name="includeClosed" value="true"/></c:if>
+    </c:url>
+    <c:url var="otherSelectionUrl" value="/ereferral/viewWorkqueue">
+        <c:if test="${not empty ereferralDemographicNo}"><c:param name="demographicNo" value="${ereferralDemographicNo}"/></c:if>
+        <c:if test="${not ereferralIncludeClosed}"><c:param name="includeClosed" value="true"/></c:if>
+    </c:url>
+    <p>
+        <a id="ereferralOtherSelection" class="btn btn-sm btn-outline-secondary" href="${carlos:forHtmlAttribute(otherSelectionUrl)}">
+            <c:choose>
+                <c:when test="${ereferralIncludeClosed}"><fmt:message key="ereferral.workqueue.showOpen"/></c:when>
+                <c:otherwise><fmt:message key="ereferral.workqueue.showAll"/></c:otherwise>
+            </c:choose>
+        </a>
+    </p>
     <c:choose>
         <c:when test="${empty ereferralRequests}">
             <div class="alert alert-info" role="status">
-                <fmt:message key="ereferral.workqueue.empty"/>
+                <c:choose>
+                    <c:when test="${ereferralIncludeClosed}"><fmt:message key="ereferral.workqueue.empty"/></c:when>
+                    <c:otherwise><fmt:message key="ereferral.workqueue.emptyOpen"/></c:otherwise>
+                </c:choose>
             </div>
         </c:when>
         <c:otherwise>
@@ -91,6 +110,28 @@
             </div>
         </c:otherwise>
     </c:choose>
+    <c:if test="${not empty ereferralNextAfter}">
+        <div class="alert alert-info" role="status"><fmt:message key="ereferral.workqueue.more"/></div>
+    </c:if>
+    <c:if test="${ereferralContinued or not empty ereferralNextAfter}">
+        <nav class="d-flex gap-2" aria-label="<fmt:message key="ereferral.workqueue.pages"/>">
+            <c:if test="${ereferralContinued}">
+                <a id="ereferralFirstPage" class="btn btn-sm btn-outline-primary" href="${carlos:forHtmlAttribute(firstPageUrl)}">
+                    <fmt:message key="ereferral.workqueue.firstPage"/>
+                </a>
+            </c:if>
+            <c:if test="${not empty ereferralNextAfter}">
+                <c:url var="nextPageUrl" value="/ereferral/viewWorkqueue">
+                    <c:if test="${not empty ereferralDemographicNo}"><c:param name="demographicNo" value="${ereferralDemographicNo}"/></c:if>
+                    <c:if test="${ereferralIncludeClosed}"><c:param name="includeClosed" value="true"/></c:if>
+                    <c:param name="after" value="${ereferralNextAfter}"/>
+                </c:url>
+                <a id="ereferralNextPage" class="btn btn-sm btn-primary" href="${carlos:forHtmlAttribute(nextPageUrl)}">
+                    <fmt:message key="ereferral.workqueue.nextPage"/>
+                </a>
+            </c:if>
+        </nav>
+    </c:if>
 </main>
 <script src="<c:url value='/js/integration/ereferral-ui.js'/>"></script>
 </body>
