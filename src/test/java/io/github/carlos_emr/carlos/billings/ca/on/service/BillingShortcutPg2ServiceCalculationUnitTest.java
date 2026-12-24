@@ -287,6 +287,7 @@ class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
                 .extracting(refused -> ((BillingValidationException) refused).publicReason())
                 .isEqualTo(BillingValidationException.PublicReason.HOSPITAL_DATE_NOT_PRICED);
         verify(submissionService, never()).getHospitalSubmission(any(), any(), any(), any());
+        verify(submissionService, never()).addBillingRecord(any());
         verify(billingDao, never()).persist(any());
     }
 
@@ -340,6 +341,7 @@ class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
                 .isInstanceOf(BillingValidationException.class)
                 .hasMessageContaining("whole number from 1 to 99");
         verify(submissionService, never()).getHospitalSubmission(any(), any(), any(), any());
+        verify(submissionService, never()).addBillingRecord(any());
     }
 
     @Test
@@ -363,8 +365,8 @@ class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
                 .doesNotContain("whole number");
     }
 
-    // Page 1's "Above only" takes a percentage code's percentage of the fee codes typed above it,
-    // "All above" of every fee code on the bill.
+    // Page 1's Cal.% mode "Only Above" takes a percentage code's percentage of the fee codes typed
+    // above it, "All" of every fee code on the bill.
     @ParameterizedTest(name = "{0}")
     @CsvSource({
             "onlyAboveCode, 30.00 x 0.50 = 15.00, 55.00",
@@ -419,6 +421,106 @@ class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
         assertThat(model.getTotalAmount()).isEqualTo("77.50");
     }
 
+    private static final String TICKED_PERCENTAGE_ERROR = "Error: percentage code E409A is ticked in the code list,"
+            + " so Cal.% mode Only Above, which takes a percentage of the codes typed above a percentage code, has"
+            + " nothing to take it of. Use Back to Edit and choose Cal.% mode All, or untick E409A and type it below"
+            + " the codes it applies to.";
+
+    /** {@code request} with E409A ticked in page 1's list, {@code unit} beside it, in place of typed row 1. */
+    private static MockHttpServletRequest tickE409A(MockHttpServletRequest request, String unit) {
+        request.removeParameter("serviceDate1");
+        request.removeParameter("serviceUnit1");
+        request.setParameter("code_xml_E409A", "checked");
+        request.setParameter("unit_xml_E409A", unit);
+        return request;
+    }
+
+    // A code ticked in the list has no row among the typed codes, so "Only Above" had no base for it
+    // when no percentage code was typed: it was billed at 0.00, as in OSCAR 19.
+    @Test
+    void shouldRefuseATickedPercentageCode_whenAboveOnlyModeHasNoTypedOne() {
+        MockHttpServletRequest request = tickE409A(baseRequest("1"), "3");
+        request.setParameter("rulePerc", "onlyAboveCode");
+        request.setParameter("billDate", "2026-04-02\n2026-04-03\n");
+
+        BillingShortcutPg2ViewModel model = service.assemble(request, mock(LoggedInInfo.class));
+
+        assertThat(model.getCombinedMsgs())
+                .containsOnlyOnce(TICKED_PERCENTAGE_ERROR)
+                .doesNotContain("unit count was ignored");
+        assertThat(model.getCalculationHtml())
+                .contains("<tr bgcolor='#FFDDDD'><td align='right' width='20%'>E409A</td>"
+                        + "<td align='right'>Not priced in Cal.% mode Only Above</td></tr>")
+                .doesNotContain("Percentage :");
+        assertThat(model.getTotalAmount()).isEqualTo("60.00");
+        assertThat(model.isSaveRefused()).isTrue();
+    }
+
+    @Test
+    void shouldPriceTheBillAsBefore_whenAboveOnlyModeHasNoPercentageCode() {
+        // The mode page 1 opens in: an ordinary bill, with no percentage code, is not refused.
+        stubFee("X741A", "10.00", "");
+        MockHttpServletRequest request = baseRequest("1");
+        request.setParameter("serviceDate1", "X741A");
+        request.setParameter("code_xml_A007A", "checked");
+        request.setParameter("rulePerc", "onlyAboveCode");
+
+        BillingShortcutPg2ViewModel model = service.assemble(request, mock(LoggedInInfo.class));
+
+        assertThat(model.getCombinedMsgs()).doesNotContain("Error");
+        assertThat(model.getCalculationHtml()).doesNotContain("Percentage :", "Not priced");
+        assertThat(model.getTotalAmount()).isEqualTo("70.00");
+        assertThat(model.isSaveRefused()).isFalse();
+    }
+
+    @Test
+    void shouldRefuseTheSave_whenATickedPercentageCodeHasNoBaseInAboveOnlyMode() {
+        CarlosProperties.getInstance().setProperty("isNewONbilling", "true");
+        MockHttpServletRequest request = tickE409A(baseRequest("1"), "1");
+        request.setParameter("rulePerc", "onlyAboveCode");
+        confirm(request);
+
+        assertThatThrownBy(() -> service.assemble(request, mock(LoggedInInfo.class)))
+                .isInstanceOfSatisfying(BillingValidationException.class, refused -> assertThat(refused.publicReason())
+                        .isEqualTo(BillingValidationException.PublicReason.HOSPITAL_DATE_NOT_PRICED));
+        verify(submissionService, never()).getHospitalSubmission(any(), any(), any(), any());
+        verify(submissionService, never()).addBillingRecord(any());
+        verify(billingDao, never()).persist(any());
+    }
+
+    @Test
+    void shouldTakeATickedPercentageCodesPercentageOfEveryFeeCode_whenTheModeIsAll() {
+        stubFee("X741A", "10.00", "");
+        MockHttpServletRequest request = tickE409A(baseRequest("1"), "1");
+        request.setParameter("serviceDate2", "X741A");
+        request.setParameter("serviceUnit2", "1");
+        request.setParameter("rulePerc", "allAboveCode");
+
+        BillingShortcutPg2ViewModel model = service.assemble(request, mock(LoggedInInfo.class));
+
+        assertThat(model.getCalculationHtml()).contains("Percentage : 40.00 x 0.50 = 20.00");
+        assertThat(model.getTotalAmount()).isEqualTo("60.00");
+        assertThat(model.isSaveRefused()).isFalse();
+    }
+
+    @Test
+    void shouldTakeATickedPercentageCodesPercentageOfTheTypedOnesBase_whenOneIsTypedInAboveOnlyMode() {
+        stubFee("X741A", "10.00", "");
+        stubFee("E410A", "", "0.75");
+        MockHttpServletRequest request = baseRequest("1");
+        request.setParameter("serviceDate2", "X741A");
+        request.setParameter("serviceUnit2", "1");
+        request.setParameter("code_xml_E410A", "checked");
+        request.setParameter("rulePerc", "onlyAboveCode");
+
+        BillingShortcutPg2ViewModel model = service.assemble(request, mock(LoggedInInfo.class));
+
+        assertThat(model.getCalculationHtml())
+                .contains("Percentage : 30.00 x 0.50 = 15.00", "Percentage : 30.00 x 0.75 = 22.50");
+        assertThat(model.getTotalAmount()).isEqualTo("77.50");
+        assertThat(model.isSaveRefused()).isFalse();
+    }
+
     private static final String UNIT_NUMBER_ERROR =
             "Error: service units must be decimal numbers of at most four characters, such as 1 or 0.5.";
 
@@ -457,6 +559,7 @@ class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
                 .isInstanceOf(BillingValidationException.class)
                 .hasMessage(BillingShortcutPg2Service.UNIT_NUMBER_SAVE_REJECTED);
         verify(submissionService, never()).getHospitalSubmission(any(), any(), any(), any());
+        verify(submissionService, never()).addBillingRecord(any());
         verify(billingDao, never()).persist(any());
     }
 
