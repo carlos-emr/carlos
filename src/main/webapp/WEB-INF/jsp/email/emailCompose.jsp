@@ -692,7 +692,16 @@
 				<div class="alert alert-success" role="alert" id="successMessage">
 					<p><fmt:message key="email.compose.msg.sentTo"/> <b>${carlos:forHtml(fn:join(emailLog.toEmail, ', '))}</b> <fmt:message key="email.compose.msg.successfullySent"/></p>
                     </div>
+                    <c:choose>
+                        <c:when test="${emailLog.chartNoteMissing}">
+                            <div class="alert alert-warning" role="alert" id="chartNoteMissingMessage">
+                                <fmt:message key="email.compose.msg.chartNoteMissing"/>
+                            </div>
+                        </c:when>
+                        <c:otherwise>
 				<p class="mt-1" id="windowCloseMessage">${emailComposeWindowClosing}</p>
+                        </c:otherwise>
+                    </c:choose>
                 </c:when>
                 <c:otherwise>
                     <div class="alert alert-danger" role="alert">
@@ -727,12 +736,15 @@
             // Open EForm again on sent
             openEFormAfterSend();
 
+		<%-- The sender has to read and act on a missing chart note, so that window stays open. --%>
+		<c:if test="${not emailLog.chartNoteMissing}">
 		if (document.getElementById('isEmailSuccessful').value === 'true') {
 			// Close the window after 3 seconds
 			setTimeout(() => {
 				window.close();
 			}, 3000);
 		}
+		</c:if>
             return;
         }
 
@@ -1068,6 +1080,10 @@
     function showErrorAndClose() {
         const errorMessage = document.getElementById('emailErrorMessage').value.replace(/\\n/g, '\n');
         alert(errorMessage);
+        // The page can also say that the chart note is missing, which has to be read first.
+        if (document.getElementById('chartNoteMissingMessage')) {
+            return;
+        }
         window.close();
     }
 

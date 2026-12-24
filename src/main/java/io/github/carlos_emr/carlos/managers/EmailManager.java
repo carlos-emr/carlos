@@ -37,6 +37,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Objects;
 
+import org.apache.commons.lang3.math.NumberUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
@@ -64,6 +65,7 @@ import io.github.carlos_emr.carlos.email.core.EmailSender;
 import io.github.carlos_emr.carlos.email.core.EmailStatusResult;
 import io.github.carlos_emr.carlos.email.util.EmailNoteUtil;
 import io.github.carlos_emr.carlos.utility.EmailSendingException;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
@@ -141,7 +143,9 @@ public class EmailManager {
      * 4. Encrypts message and/or attachments if requested
      * 5. Sends email via configured email server
      * 6. Updates log status to SUCCESS or FAILED
-     * 7. Creates chart note if configured for WITH_FULL_NOTE display
+     * 7. Creates chart note if configured for WITH_FULL_NOTE display. The email has been delivered by
+     *    then, so a note that cannot be written is reported by {@link EmailLog#isChartNoteMissing()}
+     *    and not by an exception, which would read as a failed send and invite a second one.
      *
      * @param loggedInInfo LoggedInInfo the logged-in user session information
      * @param emailData EmailData containing email subject, body, recipients, attachments, and configuration options
@@ -172,13 +176,24 @@ public class EmailManager {
             emailSender.send();
             updateEmailStatus(loggedInInfo, emailLog, EmailStatus.SUCCESS, "");
             if (emailLog.getChartDisplayOption().equals(ChartDisplayOption.WITH_FULL_NOTE)) {
-                addEmailNote(loggedInInfo, emailLog);
+                addNoteOfDeliveredEmail(loggedInInfo, emailLog);
             }
         } catch (EmailSendingException e) {
             updateEmailStatus(loggedInInfo, emailLog, EmailStatus.FAILED, e.getMessage());
             logger.error("Failed to send email", e);
         }
         return emailLog;
+    }
+
+    private void addNoteOfDeliveredEmail(LoggedInInfo loggedInInfo, EmailLog emailLog) {
+        try {
+            addEmailNote(loggedInInfo, emailLog);
+        } catch (RuntimeException e) {
+            emailLog.setChartNoteMissing(true);
+            // The trace leaves the message out: a database error can quote the text of the note.
+            logger.error("Email {} was sent, but its chart note could not be written: {}",
+                    emailLog.getId(), LogSafe.exceptionTrace(e));
+        }
     }
 
     /**
@@ -397,7 +412,10 @@ public class EmailManager {
         String programId = new EctProgram(loggedInInfo.getSession()).getProgram(providerNo);
         Date creationDate = new Date();
 
-        ProgramProvider programProvider = programManager.getProgramProvider(providerNo, programId);
+        // Program 0 is where a clinic without programs files its notes. Nobody is a member of it, and
+        // the lookup refuses it, so such a note gets the doctor role like any other without a member.
+        ProgramProvider programProvider = NumberUtils.toLong(programId) > 0
+                ? programManager.getProgramProvider(providerNo, programId) : null;
         SecRole doctorRole = caseManagementManager.getSecRoleByRoleName("doctor");
         String role = programProvider != null ? String.valueOf(programProvider.getRoleId()) : String.valueOf(doctorRole.getId());
 

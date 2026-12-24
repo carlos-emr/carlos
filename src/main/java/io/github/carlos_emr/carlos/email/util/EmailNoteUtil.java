@@ -137,6 +137,9 @@ public class EmailNoteUtil {
      * <p>The method processes multiple clinical document types and includes appropriate metadata
      * for each attachment to support clinical workflows and regulatory compliance.</p>
      *
+     * <p>It never holds the password of the protected files: everyone who may read the chart, and
+     * everyone who receives a copy of it, would read the password too.</p>
+     *
      * @return String the formatted clinical note ready for insertion into the patient's chart
      * @since 2026-01-23
      */
@@ -235,7 +238,7 @@ public class EmailNoteUtil {
             noteBuilder.append(getFormattedDate(eFormData.getFormDate())).append(" ");
             noteBuilder.append("(").append("ID: ").append(eFormData.getId()).append(") ");
             if (emailLog.getIsAttachmentEncrypted()) {
-                noteBuilder.append("Password: ").append(emailLog.getPassword());
+                noteBuilder.append("(password-protected)");
             }
             noteBuilder.append("\n");
         }
@@ -248,7 +251,7 @@ public class EmailNoteUtil {
             noteBuilder.append(getFormattedDate(eDoc.getObservationDate(), "yyyy/MM/dd")).append(" ");
             noteBuilder.append("(").append("ID: ").append(eDoc.getDocId()).append(") ");
             if (emailLog.getIsAttachmentEncrypted()) {
-                noteBuilder.append("Password: ").append(emailLog.getPassword());
+                noteBuilder.append("(password-protected)");
             }
             noteBuilder.append("\n");
         }
@@ -264,7 +267,7 @@ public class EmailNoteUtil {
             noteBuilder.append(getFormattedDate(lab.getDateObjFormated(), "yyyy-MM-dd")).append(" ");
             noteBuilder.append("(").append("ID: ").append(lab.getSegmentID()).append(") ");
             if (emailLog.getIsAttachmentEncrypted()) {
-                noteBuilder.append("Password: ").append(emailLog.getPassword());
+                noteBuilder.append("(password-protected)");
             }
             noteBuilder.append("\n");
         }
@@ -277,7 +280,7 @@ public class EmailNoteUtil {
             noteBuilder.append(getFormattedDate(hrmDocument.getReportDate())).append(" ");
             noteBuilder.append("(").append("ID: ").append(hrmDocument.getId()).append(") ");
             if (emailLog.getIsAttachmentEncrypted()) {
-                noteBuilder.append("Password: ").append(emailLog.getPassword());
+                noteBuilder.append("(password-protected)");
             }
             noteBuilder.append("\n");
         }
@@ -292,7 +295,7 @@ public class EmailNoteUtil {
             }
             noteBuilder.append("(").append("ID: ").append(form.getFormId()).append(") ");
             if (emailLog.getIsAttachmentEncrypted()) {
-                noteBuilder.append("Password: ").append(emailLog.getPassword());
+                noteBuilder.append("(password-protected)");
             }
             noteBuilder.append("\n");
         }
@@ -303,9 +306,7 @@ public class EmailNoteUtil {
             return;
         }
 
-        noteBuilder.append("***Attached Message (message.pdf with password ");
-        noteBuilder.append(emailLog.getPassword());
-        noteBuilder.append(")***").append("\n\n");
+        noteBuilder.append("***Attached Message (message.pdf, password-protected)***").append("\n\n");
         noteBuilder.append(emailLog.getEncryptedMessage().trim()).append("\n\n");
     }
 

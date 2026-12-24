@@ -181,6 +181,10 @@ public class EmailLog extends AbstractModel<Integer> implements Comparable<Email
     @OneToMany(mappedBy = "emailLog", fetch = FetchType.EAGER, cascade = {CascadeType.PERSIST, CascadeType.MERGE})
     private List<EmailAttachment> emailAttachments;
 
+    /** Tells the sender of a delivered email that its chart note is missing. Not stored. */
+    @Transient
+    private boolean chartNoteMissing;
+
     /**
      * Default constructor for JPA entity instantiation.
      */
@@ -206,6 +210,20 @@ public class EmailLog extends AbstractModel<Integer> implements Comparable<Email
         this.body = java.util.Base64.getEncoder().encode(body.getBytes(StandardCharsets.UTF_8));
         this.status = status;
         this.timestamp = new Date();
+    }
+
+    /**
+     * Whether the email was delivered but its chart note could not be written.
+     *
+     * @return boolean set only on the log returned by the send that failed to write the note
+     */
+    public boolean isChartNoteMissing() {
+        return chartNoteMissing;
+    }
+
+    /** @param chartNoteMissing boolean whether the note of this delivered email could not be written */
+    public void setChartNoteMissing(boolean chartNoteMissing) {
+        this.chartNoteMissing = chartNoteMissing;
     }
 
     /**
