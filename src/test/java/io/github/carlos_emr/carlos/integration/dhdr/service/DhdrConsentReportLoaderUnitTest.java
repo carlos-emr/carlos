@@ -53,6 +53,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -149,6 +150,17 @@ class DhdrConsentReportLoaderUnitTest {
         when(overrideDao.findReport(any(), any(), any(), anyInt(), anyInt())).thenReturn(List.of(decisions));
     }
 
+    /** The last-name search over every patient, whatever the domain, merged charts included. */
+    private void nameSearchReturns(String lastName, List<Demographic> found) {
+        when(demographicDao.searchDemographicByNameAndStatus(eq(lastName), isNull(), anyInt(), anyInt(), any(), any(),
+                eq(true), eq(false), eq(false))).thenReturn(found);
+    }
+
+    private void verifyNoNameSearch() {
+        verify(demographicDao, never()).searchDemographicByNameAndStatus(any(), any(), anyInt(), anyInt(), any(),
+                any(), anyBoolean(), anyBoolean(), anyBoolean());
+    }
+
     @SuppressWarnings("unchecked")
     private Collection<Integer> patientsCounted() {
         ArgumentCaptor<Collection<Integer>> patients = ArgumentCaptor.forClass(Collection.class);
@@ -195,18 +207,18 @@ class DhdrConsentReportLoaderUnitTest {
             loader.load(command(null, null, 90001, null, 0));
 
             assertThat(patientsCounted()).containsExactly(90001);
-            verify(demographicDao, never()).searchDemographicByName(any(), anyInt(), anyInt(), any(), eq(true));
+            verifyNoNameSearch();
         }
 
         @Test
-        @DisplayName("should search every patient with the last name, out of domain, for one more than the limit")
+        @DisplayName("should search every patient with the last name, out of domain and merged ones too, for one more than the limit")
         void shouldSearchLastName_forMatchingPatients() {
-            when(demographicDao.searchDemographicByName(LAST_NAME, DhdrConsentReportLoader.MAX_NAME_MATCHES + 1, 0,
-                    null, true)).thenReturn(List.of(match(90001), match(90002)));
+            nameSearchReturns(LAST_NAME, List.of(match(90001), match(90002)));
 
             loader.load(command(null, null, null, LAST_NAME, 0));
 
-            verify(demographicDao).searchDemographicByName(LAST_NAME, 501, 0, null, true);
+            verify(demographicDao).searchDemographicByNameAndStatus(LAST_NAME, null, 501, 0, null, null, true, false,
+                    false);
             assertThat(patientsCounted()).containsExactly(90001, 90002);
         }
 
@@ -219,7 +231,7 @@ class DhdrConsentReportLoaderUnitTest {
 
             assertThat(patientsCounted()).containsExactly(90002);
             verify(demographicDao).isLastNameStartingWith(90002, "fake-pat");
-            verify(demographicDao, never()).searchDemographicByName(any(), anyInt(), anyInt(), any(), eq(true));
+            verifyNoNameSearch();
         }
 
         @Test
@@ -247,8 +259,7 @@ class DhdrConsentReportLoaderUnitTest {
         @Test
         @DisplayName("should not ask for a narrower name when a number is given with a common one")
         void shouldUseNumber_whenNameAloneWouldMatchTooMany() {
-            when(demographicDao.searchDemographicByName(eq("F"), anyInt(), anyInt(), any(), eq(true)))
-                    .thenReturn(matches(DhdrConsentReportLoader.MAX_NAME_MATCHES + 1));
+            nameSearchReturns("F", matches(DhdrConsentReportLoader.MAX_NAME_MATCHES + 1));
             when(demographicDao.isLastNameStartingWith(90123, "F")).thenReturn(true);
 
             DhdrConsentReport report = loader.load(command(null, null, 90123, "F", 0));
@@ -260,8 +271,7 @@ class DhdrConsentReportLoaderUnitTest {
         @Test
         @DisplayName("should pass an empty patient list when no patient has the last name")
         void shouldPassEmptyPatients_whenNoNameMatches() {
-            when(demographicDao.searchDemographicByName(eq(LAST_NAME), anyInt(), anyInt(), any(), eq(true)))
-                    .thenReturn(List.of());
+            nameSearchReturns(LAST_NAME, List.of());
 
             loader.load(command(null, null, null, LAST_NAME, 0));
 
@@ -271,8 +281,7 @@ class DhdrConsentReportLoaderUnitTest {
         @Test
         @DisplayName("should ask for a narrower name, and read no decisions, when more than 500 patients match")
         void shouldReportTooManyNames_whenOverLimit() {
-            when(demographicDao.searchDemographicByName(eq(LAST_NAME), anyInt(), anyInt(), any(), eq(true)))
-                    .thenReturn(matches(DhdrConsentReportLoader.MAX_NAME_MATCHES + 1));
+            nameSearchReturns(LAST_NAME, matches(DhdrConsentReportLoader.MAX_NAME_MATCHES + 1));
 
             DhdrConsentReport report = loader.load(command(null, null, null, LAST_NAME, 3));
 
@@ -287,8 +296,7 @@ class DhdrConsentReportLoaderUnitTest {
         @Test
         @DisplayName("should use all of exactly 500 matching patients")
         void shouldUseMatches_whenAtLimit() {
-            when(demographicDao.searchDemographicByName(eq(LAST_NAME), anyInt(), anyInt(), any(), eq(true)))
-                    .thenReturn(matches(DhdrConsentReportLoader.MAX_NAME_MATCHES));
+            nameSearchReturns(LAST_NAME, matches(DhdrConsentReportLoader.MAX_NAME_MATCHES));
 
             DhdrConsentReport report = loader.load(command(null, null, null, LAST_NAME, 0));
 

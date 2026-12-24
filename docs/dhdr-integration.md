@@ -109,8 +109,10 @@ two JSON columns in the database afterwards (plan section 7).
 
 - **Consent unblock report** (`_admin.dhdr.audit`): every Continue, Refuse and Cancel, with
   the user, the patient, the reason, the outcome, whether the patient context was closed and
-  the search the decision unblocked. Filter by patient last name or number and by date. A
-  decision whose context was left open and has since lapsed (eight hours) is marked.
+  the search the decision unblocked. Filter by patient last name or number and by date. The
+  last name also finds decisions recorded on a chart that was merged into another since; they
+  stay under the number of the chart they were recorded on. A decision whose context was left
+  open and has since lapsed (eight hours) is marked.
 - **Transaction log** (`_admin.dhdr.audit`): every DHDR search and every Context Management
   event, with status, HTTP status, the gateway, correlation and EHR transaction IDs and the
   support reference to quote to Ontario Health. Filters travel in the page address, as for any
