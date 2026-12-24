@@ -34,8 +34,8 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
 
 import java.io.BufferedReader;
 import java.io.File;
-import java.io.FileReader;
 import java.io.IOException;
+import java.io.StringReader;
 
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -45,6 +45,7 @@ import io.github.carlos_emr.CarlosProperties;
 
 import io.github.carlos_emr.carlos.lab.ca.all.upload.MessageUploader;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.MessageHandler;
+import io.github.carlos_emr.carlos.lab.ca.all.util.LabFileText;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 public class PhsStarHandler implements MessageHandler {
@@ -65,8 +66,8 @@ public class PhsStarHandler implements MessageHandler {
             File file = PathValidationUtils.validateExistingPath(new File(fileName), root);
             if (!file.isFile()) throw new IOException("Missing HL7 document");
 
-            // Use the validated file object instead of creating FileReader with raw path
-            in = new BufferedReader(new FileReader(file));
+            // Use the validated file object, never the raw path
+            in = new BufferedReader(new StringReader(LabFileText.read(file)));
             String line = null;
             StringBuilder sb = new StringBuilder();
             while ((line = in.readLine()) != null) {

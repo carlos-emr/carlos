@@ -38,9 +38,7 @@
  */
 package io.github.carlos_emr.carlos.lab.ca.all.upload.handlers;
 
-import java.io.BufferedReader;
 import java.io.File;
-import java.io.FileReader;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.regex.Pattern;
@@ -57,6 +55,7 @@ import org.w3c.dom.NodeList;
 import org.w3c.dom.Text;
 
 import io.github.carlos_emr.carlos.lab.ca.all.upload.MessageUploader;
+import io.github.carlos_emr.carlos.lab.ca.all.util.LabFileText;
 import io.github.carlos_emr.carlos.lab.ca.all.util.Utilities;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
@@ -200,16 +199,7 @@ public class DefaultHandler implements MessageHandler {
         // and could throw an unchecked SecurityException out of a method that declares only
         // IOException, leaving callers with two different failure types for the same rejection.
 
-        StringBuilder sb = new StringBuilder(1024);
-        try (BufferedReader reader = new BufferedReader(new FileReader(file))) {
-            char[] chars = new char[1024];
-            int numRead = 0;
-            while ((numRead = reader.read(chars)) > -1) {
-                sb.append(chars, 0, numRead);
-            }
-        }
-
-        return sb.toString();
+        return LabFileText.read(file);
     }
 
 }

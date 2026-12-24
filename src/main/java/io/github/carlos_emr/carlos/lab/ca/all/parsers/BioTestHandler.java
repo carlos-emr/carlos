@@ -30,6 +30,7 @@
 
 package io.github.carlos_emr.carlos.lab.ca.all.parsers;
 
+import java.nio.charset.StandardCharsets;
 import java.text.DateFormat;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
@@ -136,7 +137,7 @@ public class BioTestHandler implements MessageHandler {
                     monthsBetween = UtilDateUtilities.getNumMonths(dateB, dateA);
                 }
                 if (monthsBetween < 4) {
-                    ret.add(new String(base64.decode(l.message.getBytes("ASCII")), "ASCII"));
+                    ret.add(new String(base64.decode(l.message), StandardCharsets.UTF_8));
                 }
                 if (l.lab_no_A == l.lab_no_B)
                     break;

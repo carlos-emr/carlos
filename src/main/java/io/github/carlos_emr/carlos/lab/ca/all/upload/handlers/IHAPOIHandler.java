@@ -61,6 +61,7 @@ import org.xml.sax.SAXException;
 
 
 import io.github.carlos_emr.carlos.lab.ca.all.upload.MessageUploader;
+import io.github.carlos_emr.carlos.lab.ca.all.util.LabFileText;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 public class IHAPOIHandler implements MessageHandler {
@@ -153,6 +154,7 @@ public class IHAPOIHandler implements MessageHandler {
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
         is.transferTo(baos);
         byte[] bytes = baos.toByteArray();
+        // Good enough to tell XML from text. An XML file names its own character set.
         String hl7Body = new String(bytes, StandardCharsets.UTF_8).trim();
         Map<String, String> hl7BodyMap = null;
 
@@ -163,7 +165,7 @@ public class IHAPOIHandler implements MessageHandler {
                 bais.reset();
                 hl7BodyMap = parseXml(bais);
             } else {
-                hl7BodyMap = parseText(hl7Body);
+                hl7BodyMap = parseText(LabFileText.decode(bytes).trim());
             }
 
         }
