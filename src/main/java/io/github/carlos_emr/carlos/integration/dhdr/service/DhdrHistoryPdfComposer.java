@@ -126,8 +126,8 @@ public class DhdrHistoryPdfComposer {
             statement = text(bundle, "print.confidentiality");
         }
         try {
-            Header header = new Header(view.identity(), disclaimer(disclaimerUrl), footer(statement),
-                    text(bundle, "print.printedAt", printedAt), bundle);
+            Header header = new Header(pageTop(view.identity(), text(bundle, "print.printedAt", printedAt),
+                    disclaimer(disclaimerUrl), bundle), footer(statement));
             byte[] body = body(view, header, bundle);
             return withPageNumbers(body, bundle);
         } catch (DocumentException | IOException failure) {
@@ -399,62 +399,120 @@ public class DhdrHistoryPdfComposer {
         return DhdrText.get(bundle, KEY + key, values);
     }
 
+    /**
+     * What stands at the top of every page. The disclaimer and the print time are mandatory, and a
+     * column drops without a word what does not fit it, so the text is measured first: patient
+     * details too long to leave room for the rest are shortened, visibly, to the length that does.
+     */
+    private static List<Paragraph> pageTop(DhdrIdentityComparison identity, String printedAt, String disclaimer,
+            ResourceBundle bundle) throws DocumentException {
+        int longest = identity == null ? 0 : identity.items().stream()
+                .mapToInt(item -> Math.max(item.emr().length(), item.dhdr().length())).max().orElse(0);
+        List<Paragraph> whole = pageTop(identity, longest, printedAt, disclaimer, bundle);
+        if (fitsPageTop(whole)) {
+            return whole;
+        }
+        int fits = 0;
+        int tooLong = longest;
+        while (tooLong - fits > 1) {
+            int middle = (fits + tooLong) >>> 1;
+            if (fitsPageTop(pageTop(identity, middle, printedAt, disclaimer, bundle))) {
+                fits = middle;
+            } else {
+                tooLong = middle;
+            }
+        }
+        List<Paragraph> shortened = pageTop(identity, fits, printedAt, disclaimer, bundle);
+        if (!fitsPageTop(shortened)) {
+            // Only a disclaimer address longer than the header leaves nothing to shorten.
+            throw new IllegalStateException("the DHDR printout header does not fit the page");
+        }
+        logger.warn("Patient details of up to {} characters are too long for the DHDR printout header;"
+                + " they are printed shortened", longest);
+        return shortened;
+    }
+
+    private static List<Paragraph> pageTop(DhdrIdentityComparison identity, int maxLength, String printedAt,
+            String disclaimer, ResourceBundle bundle) {
+        Font bold = PdfFonts.getFont(BaseFont.HELVETICA_BOLD, 8);
+        Font normal = PdfFonts.getFont(BaseFont.HELVETICA, 7.5f);
+        Paragraph warning = PdfFonts.paragraph(disclaimer, normal);
+        warning.setSpacingBefore(4f);
+        return List.of(PdfFonts.paragraph(patientLine(identity, true, maxLength, bundle), bold),
+                PdfFonts.paragraph(patientLine(identity, false, maxLength, bundle), bold),
+                PdfFonts.paragraph(printedAt, normal), warning);
+    }
+
+    private static boolean fitsPageTop(List<Paragraph> lines) throws DocumentException {
+        ColumnText column = pageTopColumn(null, LANDSCAPE_LETTER, lines);
+        return !ColumnText.hasMoreText(column.go(true));
+    }
+
+    private static ColumnText pageTopColumn(PdfContentByte canvas, Rectangle page, List<Paragraph> lines) {
+        ColumnText column = new ColumnText(canvas);
+        column.setSimpleColumn(MARGIN, page.getHeight() - MARGIN - HEADER_HEIGHT + 6f, page.getWidth() - MARGIN,
+                page.getHeight() - MARGIN);
+        lines.forEach(column::addElement);
+        return column;
+    }
+
+    /**
+     * "CARLOS patient: Last, First; health card; gender; date of birth (age)", each item marked as
+     * the page marks it (DHDR03.02): "Missing" on the side without a value, and "Does not match"
+     * beside the DHDR value that is not the chart's.
+     */
+    private static String patientLine(
+            DhdrIdentityComparison identity, boolean emr, int maxLength, ResourceBundle bundle) {
+        List<String> values = new ArrayList<>();
+        String age = "";
+        if (identity != null) {
+            for (DhdrIdentityComparison.Item item : identity.items()) {
+                String value = emr ? item.emr() : item.dhdr();
+                String mark = "";
+                if (item.state() == DhdrIdentityComparison.State.MISSING && value.isEmpty()) {
+                    mark = text(bundle, "label.identity.missing");
+                } else if (item.state() == DhdrIdentityComparison.State.MISMATCH && !emr) {
+                    mark = text(bundle, "label.identity.mismatch");
+                }
+                values.add(marked(shortened(value, maxLength), mark));
+            }
+            age = emr ? identity.emrAge() : identity.dhdrAge();
+        }
+        while (values.size() < 5) {
+            values.add("");
+        }
+        return text(bundle, emr ? "print.emrPatient" : "print.dhdrPatient",
+                values.get(1), values.get(0), values.get(2), values.get(3), values.get(4), age);
+    }
+
+    private static String shortened(String value, int maxLength) {
+        if (value.length() <= maxLength) {
+            return value;
+        }
+        boolean splitsCharacter = maxLength > 0 && Character.isHighSurrogate(value.charAt(maxLength - 1));
+        return value.substring(0, splitsCharacter ? maxLength - 1 : maxLength).stripTrailing() + ELLIPSIS;
+    }
+
     /** Draws the patient details, the disclaimer and the statement on every page. */
     private static final class Header extends PdfPageEventHelper {
-        private final DhdrIdentityComparison identity;
-        private final String disclaimer;
+        private final List<Paragraph> top;
         private final Footer footer;
-        private final String printedAt;
-        private final ResourceBundle bundle;
 
-        private Header(DhdrIdentityComparison identity, String disclaimer, Footer footer, String printedAt,
-                ResourceBundle bundle) {
-            this.identity = identity;
-            this.disclaimer = disclaimer;
+        private Header(List<Paragraph> top, Footer footer) {
+            this.top = top;
             this.footer = footer;
-            this.printedAt = printedAt;
-            this.bundle = bundle;
         }
 
         @Override
         public void onEndPage(PdfWriter writer, Document document) {
             Rectangle page = document.getPageSize();
-            float left = MARGIN;
-            float right = page.getWidth() - MARGIN;
-            Font bold = PdfFonts.getFont(BaseFont.HELVETICA_BOLD, 8);
-            Font normal = PdfFonts.getFont(BaseFont.HELVETICA, 7.5f);
-
-            ColumnText top = new ColumnText(writer.getDirectContent());
-            top.setSimpleColumn(left, page.getHeight() - MARGIN - HEADER_HEIGHT + 6f, right, page.getHeight() - MARGIN);
-            top.addElement(PdfFonts.paragraph(patientLine("print.emrPatient", true), bold));
-            top.addElement(PdfFonts.paragraph(patientLine("print.dhdrPatient", false), bold));
-            top.addElement(PdfFonts.paragraph(printedAt, normal));
-            Paragraph warning = PdfFonts.paragraph(disclaimer, normal);
-            warning.setSpacingBefore(4f);
-            top.addElement(warning);
-            goQuietly(top);
+            goQuietly(pageTopColumn(writer.getDirectContent(), page, top));
 
             ColumnText bottom = new ColumnText(writer.getDirectContent());
-            bottom.setSimpleColumn(left, MARGIN, right, MARGIN + footer.height() - FOOTER_GAP);
+            bottom.setSimpleColumn(MARGIN, MARGIN, page.getWidth() - MARGIN, MARGIN + footer.height() - FOOTER_GAP);
             bottom.addElement(PdfFonts.paragraph(footer.text(),
                     PdfFonts.getFont(BaseFont.HELVETICA, footer.fontSize())));
             goQuietly(bottom);
-        }
-
-        /** "CARLOS patient: Last, First; health card; gender; date of birth (age)". */
-        private String patientLine(String key, boolean emr) {
-            List<String> values = new ArrayList<>();
-            String age = "";
-            if (identity != null) {
-                for (DhdrIdentityComparison.Item item : identity.items()) {
-                    values.add(emr ? item.emr() : item.dhdr());
-                }
-                age = emr ? identity.emrAge() : identity.dhdrAge();
-            }
-            while (values.size() < 5) {
-                values.add("");
-            }
-            return text(bundle, key, values.get(1), values.get(0), values.get(2), values.get(3), values.get(4), age);
         }
 
         private static void goQuietly(ColumnText column) {

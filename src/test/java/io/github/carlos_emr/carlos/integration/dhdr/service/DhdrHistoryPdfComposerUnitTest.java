@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.integration.dhdr.service;
 
 import io.github.carlos_emr.carlos.integration.dhdr.assembler.DhdrIdentityComparisons;
 import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrPatientIdentity;
+import io.github.carlos_emr.carlos.integration.dhdr.support.DhdrMessages;
 import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrEventPatient;
 import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrEventRow;
 import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrNotice;
@@ -99,10 +100,15 @@ class DhdrHistoryPdfComposerUnitTest {
 
     private static DhdrSearchResultViewModel view(List<DhdrEventRow> drugRows, List<DhdrEventRow> serviceRows,
             List<DhdrNotice> notices, boolean partial) {
+        return view(drugRows, serviceRows, notices, partial, PATIENT, PATIENT);
+    }
+
+    private static DhdrSearchResultViewModel view(List<DhdrEventRow> drugRows, List<DhdrEventRow> serviceRows,
+            List<DhdrNotice> notices, boolean partial, DhdrPatientIdentity emr, DhdrPatientIdentity dhdr) {
         DhdrFilterOptions none = new DhdrFilterOptions(List.of(), List.of(), List.of());
         return new DhdrSearchResultViewModel("RESULTS", "SUCCESS", "DAYS_BACK", 120, "2026-08-10", "2026-12-08",
                 "Last 120 days (2026-08-10 to 2026-12-08)", "2026-12-08 10:00", "FAKE Clinic", notices,
-                DhdrIdentityComparisons.compare(PATIENT, PATIENT, EN, TODAY), drugRows, serviceRows, none, none,
+                DhdrIdentityComparisons.compare(emr, dhdr, EN, TODAY), drugRows, serviceRows, none, none,
                 List.of(), drugRows.size(), serviceRows.size(), partial, false, false, false, "token", "", List.of());
     }
 
@@ -149,6 +155,57 @@ class DhdrHistoryPdfComposerUnitTest {
         } finally {
             reader.close();
         }
+    }
+
+    /** The first page printed for a patient CARLOS records as the one and DHDR as the other. */
+    private static String printedFor(DhdrPatientIdentity emr, DhdrPatientIdentity dhdr) throws Exception {
+        byte[] pdf = new DhdrHistoryPdfComposer(() -> "FAKE clinic confidentiality statement").compose(
+                view(List.of(row(1, false)), List.of(), List.of(), false, emr, dhdr), "https://fake.example/dhdr",
+                "2026-12-08 10:05", EN);
+        PdfReader reader = new PdfReader(pdf);
+        try {
+            return page(reader, 1);
+        } finally {
+            reader.close();
+        }
+    }
+
+    @Test
+    @DisplayName("should mark each patient detail that differs or is missing, as the page does")
+    void shouldMarkDifferingDetails_besideEachItem() throws Exception {
+        String differs = printedFor(PATIENT, new DhdrPatientIdentity(List.of("Ann", "FAKE-May"), "FAKE-Other",
+                "1234567897", "male", LocalDate.of(1981, 6, 15)));
+        String missing = printedFor(new DhdrPatientIdentity(List.of("Ann"), "FAKE-Patient", null, "female",
+                LocalDate.of(1980, 6, 15)), new DhdrPatientIdentity(List.of(), "FAKE-Patient", "9876543225", null, null));
+
+        assertThat(differs).contains("EMR patient: FAKE-Patient, Ann | Health card: 9876543225 | Gender: Female"
+                        + " | Date of birth: 1980-06-15 | Age: 46")
+                .contains("DHDR patient: FAKE-Other (Does not match), Ann FAKE-May | Health card: 1234567897"
+                        + " (Does not match) | Gender: Male (Does not match) | Date of birth: 1981-06-15"
+                        + " (Does not match) | Age: 45");
+        assertThat(missing).contains("EMR patient: FAKE-Patient, Ann | Health card: Missing | Gender: Female")
+                .contains("DHDR patient: FAKE-Patient, Missing | Health card: 9876543225 | Gender: Missing"
+                        + " | Date of birth: Missing");
+    }
+
+    @Test
+    @DisplayName("should shorten very long names visibly, so that the whole disclaimer and the print time stay")
+    void shouldShortenLongNames_toKeepDisclaimer() throws Exception {
+        String longName = "FAKE-" + "Name ".repeat(98) + "FAKE-END";
+        DhdrPatientIdentity endless = new DhdrPatientIdentity(List.of(longName), longName, "1234567897", "female",
+                LocalDate.of(1980, 6, 15));
+
+        String page = printedFor(endless, new DhdrPatientIdentity(List.of(longName), longName + "S", "9876543225",
+                "female", LocalDate.of(1980, 6, 15)));
+
+        assertThat(page).contains("Printed 2026-12-08 10:05")
+                .contains((DhdrMessages.disclaimerBeforeLink() + "https://fake.example/dhdr"
+                        + DhdrMessages.disclaimerAfterLink()).replaceAll("\\s+", " ").trim())
+                .contains("EMR patient: FAKE-Name Name", "Health card: 1234567897 | Gender: Female")
+                .contains("\u2026 (Does not match), FAKE-Name", "Health card: 9876543225 (Does not match)")
+                .contains("Records: 1").doesNotContain("FAKE-END");
+        assertThat(printedFor(PATIENT, new DhdrPatientIdentity(List.of("Ann"), "FAKE-" + "Name ".repeat(20) + "FAKE-END",
+                "9876543225", "female", LocalDate.of(1980, 6, 15)))).contains("FAKE-END (Does not match), Ann");
     }
 
     @Test

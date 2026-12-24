@@ -1890,8 +1890,10 @@ the source has one.
 ### 11.4 Printout
 
 A PDF built with the bundled fonts (`PdfFonts`). Every page carries the EMR patient details, the
-DHDR patient details (name, health card number, date of birth, gender and age in both), the
-print date and time, the disclaimer, the confidentiality statement and "Page X of Y". The body
+DHDR patient details (name, health card number, date of birth, gender and age in both, each
+marked "does not match" or "missing" as on the page), the print date and time, the disclaimer,
+the confidentiality statement and "Page X of Y". Details too long for the header are shortened
+with "…", so the disclaimer is always printed in full. The body
 lists every event, ungrouped, most recent first, drug dispenses then pharmacy services, with all
 summary and detail fields, then the record count and, apart from it, the number of reversed or
 uncompleted events, each marked and struck out. It states the period, that no filter is
