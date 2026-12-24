@@ -159,13 +159,8 @@ public class LabDataController {
      * <ul>
      *   <li><b>MDS</b>: Routed to /oscarMDS/ViewSegmentDisplay for Medical Data Systems results</li>
      *   <li><b>CML</b>: Routed to /lab/CA/ON/ViewCMLDisplay for Ontario CML lab results</li>
-     *   <li><b>HL7 TEXT</b>: Routes based on discipline/category:
-     *     <ul>
-     *       <li>REF_I12: Consultation/referral display via /encounter/ViewRequest</li>
-     *       <li>ORU_R01: Observation results via generic HL7 display</li>
-     *       <li>Other: Generic HL7 display via /lab/CA/ALL/ViewLabDisplay</li>
-     *     </ul>
-     *   </li>
+     *   <li><b>HL7 TEXT</b>: Generic HL7 display via /lab/CA/ALL/ViewLabDisplay, stored referrals
+     *     (REF_I12) included: they are not local consultations, so the consultation page cannot show them</li>
      *   <li><b>Document</b>: Routed to /documentManager/ViewShowDocument for medical documents</li>
      *   <li><b>HRM</b>: Hospital Report Manager display via /hospitalReportManager/Display with duplicate handling</li>
      *   <li><b>Other</b>: Default BC lab display via /lab/CA/BC/ViewLabDisplay</li>
@@ -194,17 +189,11 @@ public class LabDataController {
                 url.append("/lab/CA/ON/ViewCMLDisplay?");
             }
             else if (labResult.isHL7TEXT()) {
-                String categoryType = labResult.getDiscipline();
-                if ("REF_I12".equals(categoryType)) {
-                    url.append("/encounter/ViewRequest?");
-                }
-                else {
-                    url.append("/lab/CA/ALL/ViewLabDisplay?inWindow=true");
-                    // Open the report represented by this row, including a filed older
-                    // version. Substituting another version breaks the row's identity
-                    // and can acknowledge a different report from the one selected.
-                    url.append("&showLatest=false");
-                }
+                url.append("/lab/CA/ALL/ViewLabDisplay?inWindow=true");
+                // Open the report represented by this row, including a filed older
+                // version. Substituting another version breaks the row's identity
+                // and can acknowledge a different report from the one selected.
+                url.append("&showLatest=false");
             }
             else if (labResult.isDocument()) {
                 url.append("/documentManager/ViewShowDocument?inWindow=true");

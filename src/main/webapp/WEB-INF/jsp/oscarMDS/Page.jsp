@@ -129,13 +129,7 @@
                             <c:param name="status" value="${vm.ackStatus()}"/>
                         </c:url>
                     </c:when>
-                    <c:when test="${row.itemKind().name() eq 'HL7_REF_I12'}">
-                        <c:url var="rowUrl" value="/encounter/ViewRequest">
-                            <c:param name="requestId" value="${row.segmentId()}"/>
-                            <c:param name="segmentId" value="${row.segmentId()}"/>
-                        </c:url>
-                    </c:when>
-                    <c:when test="${row.itemKind().name() eq 'HL7_TEXT'}">
+                    <c:when test="${row.itemKind().name() eq 'HL7_TEXT' or row.itemKind().name() eq 'HL7_REF_I12'}">
                         <c:url var="rowUrl" value="/lab/CA/ALL/ViewLabDisplay">
                             <c:param name="segmentID" value="${row.segmentId()}"/>
                             <c:param name="providerNo" value="${vm.providerNo()}"/>
@@ -216,98 +210,41 @@
         <c:otherwise>
             <c:forEach var="row" items="${vm.rows()}">
                 <c:set var="segmentID" value="${row.segmentId()}" scope="request"/>
+                <div id="${row.itemKind().name() eq 'DOCUMENT' ? 'document_' : 'labdoc_'}${carlos:forHtmlAttribute(row.segmentId())}"
+                     data-lab-type="${carlos:forHtmlAttribute(row.labType())}"
+                     data-segment-id="${carlos:forHtmlAttribute(row.segmentId())}">
                 <c:catch var="itemRenderError">
                     <c:choose>
                         <c:when test="${row.itemKind().name() eq 'DOCUMENT'}">
-                            <div id="document_${carlos:forHtmlAttribute(row.segmentId())}"
-                                 data-lab-type="${carlos:forHtmlAttribute(row.labType())}"
-                                 data-segment-id="${carlos:forHtmlAttribute(row.segmentId())}">
-                                <jsp:include page="/documentManager/ViewShowDocument" flush="true">
-                                    <jsp:param name="segmentID" value="${row.segmentId()}"/>
-                                    <jsp:param name="providerNo" value="${vm.providerNo()}"/>
-                                    <jsp:param name="searchProviderNo" value="${vm.searchProviderNo()}"/>
-                                    <jsp:param name="status" value="${vm.ackStatus()}"/>
-                                    <jsp:param name="inPreview" value="true"/>
-                                </jsp:include>
-                            </div>
+                            <carlos:inboxItem page="/documentManager/ViewShowDocument" segmentID="${row.segmentId()}"
+                                              providerNo="${vm.providerNo()}" searchProviderNo="${vm.searchProviderNo()}"
+                                              status="${vm.ackStatus()}" inPreview="true"/>
                         </c:when>
                         <c:when test="${row.itemKind().name() eq 'HRM'}">
-                            <div id="labdoc_${carlos:forHtmlAttribute(row.segmentId())}"
-                                 data-lab-type="${carlos:forHtmlAttribute(row.labType())}"
-                                 data-segment-id="${carlos:forHtmlAttribute(row.segmentId())}">
-                                <jsp:include page="/hospitalReportManager/Display" flush="true">
-                                    <jsp:param name="id" value="${row.segmentId()}"/>
-                                    <jsp:param name="segmentID" value="${row.segmentId()}"/>
-                                    <jsp:param name="providerNo" value="${vm.providerNo()}"/>
-                                    <jsp:param name="searchProviderNo" value="${vm.searchProviderNo()}"/>
-                                    <jsp:param name="status" value="${vm.ackStatus()}"/>
-                                    <jsp:param name="inboxInline" value="true"/>
-                                    <jsp:param name="duplicateLabIds" value="${row.duplicateLabIdsCsv()}"/>
-                                    <jsp:param name="demoName" value="${row.patientName()}"/>
-                                </jsp:include>
-                            </div>
+                            <carlos:inboxItem page="/hospitalReportManager/Display" id="${row.segmentId()}" segmentID="${row.segmentId()}"
+                                              providerNo="${vm.providerNo()}" searchProviderNo="${vm.searchProviderNo()}"
+                                              status="${vm.ackStatus()}" inboxInline="true"
+                                              duplicateLabIds="${row.duplicateLabIdsCsv()}" demoName="${row.patientName()}"/>
                         </c:when>
                         <c:when test="${row.itemKind().name() eq 'MDS'}">
-                            <div id="labdoc_${carlos:forHtmlAttribute(row.segmentId())}"
-                                 data-lab-type="${carlos:forHtmlAttribute(row.labType())}"
-                                 data-segment-id="${carlos:forHtmlAttribute(row.segmentId())}">
-                                <jsp:include page="/oscarMDS/ViewSegmentDisplay" flush="true">
-                                    <jsp:param name="segmentID" value="${row.segmentId()}"/>
-                                    <jsp:param name="providerNo" value="${vm.providerNo()}"/>
-                                    <jsp:param name="searchProviderNo" value="${vm.searchProviderNo()}"/>
-                                    <jsp:param name="status" value="${vm.ackStatus()}"/>
-                                    <jsp:param name="inPreview" value="true"/>
-                                </jsp:include>
-                            </div>
+                            <carlos:inboxItem page="/oscarMDS/ViewSegmentDisplay" segmentID="${row.segmentId()}"
+                                              providerNo="${vm.providerNo()}" searchProviderNo="${vm.searchProviderNo()}"
+                                              status="${vm.ackStatus()}" inPreview="true"/>
                         </c:when>
                         <c:when test="${row.itemKind().name() eq 'CML'}">
-                            <div id="labdoc_${carlos:forHtmlAttribute(row.segmentId())}"
-                                 data-lab-type="${carlos:forHtmlAttribute(row.labType())}"
-                                 data-segment-id="${carlos:forHtmlAttribute(row.segmentId())}">
-                                <jsp:include page="/lab/CA/ON/ViewCMLDisplay" flush="true">
-                                    <jsp:param name="segmentID" value="${row.segmentId()}"/>
-                                    <jsp:param name="providerNo" value="${vm.providerNo()}"/>
-                                    <jsp:param name="searchProviderNo" value="${vm.searchProviderNo()}"/>
-                                    <jsp:param name="status" value="${vm.ackStatus()}"/>
-                                    <jsp:param name="inPreview" value="true"/>
-                                </jsp:include>
-                            </div>
+                            <carlos:inboxItem page="/lab/CA/ON/ViewCMLDisplay" segmentID="${row.segmentId()}"
+                                              providerNo="${vm.providerNo()}" searchProviderNo="${vm.searchProviderNo()}"
+                                              status="${vm.ackStatus()}" inPreview="true"/>
                         </c:when>
-                        <c:when test="${row.itemKind().name() eq 'HL7_REF_I12'}">
-                            <div id="labdoc_${carlos:forHtmlAttribute(row.segmentId())}"
-                                 data-lab-type="${carlos:forHtmlAttribute(row.labType())}"
-                                 data-segment-id="${carlos:forHtmlAttribute(row.segmentId())}">
-                                <jsp:include page="/encounter/ViewRequest" flush="true">
-                                    <jsp:param name="requestId" value="${row.segmentId()}"/>
-                                    <jsp:param name="segmentId" value="${row.segmentId()}"/>
-                                </jsp:include>
-                            </div>
-                        </c:when>
-                        <c:when test="${row.itemKind().name() eq 'HL7_TEXT'}">
-                            <div id="labdoc_${carlos:forHtmlAttribute(row.segmentId())}"
-                                 data-lab-type="${carlos:forHtmlAttribute(row.labType())}"
-                                 data-segment-id="${carlos:forHtmlAttribute(row.segmentId())}">
-                                <jsp:include page="/lab/CA/ALL/ViewLabDisplayAjax" flush="true">
-                                    <jsp:param name="segmentID" value="${row.segmentId()}"/>
-                                    <jsp:param name="providerNo" value="${vm.providerNo()}"/>
-                                    <jsp:param name="searchProviderNo" value="${vm.searchProviderNo()}"/>
-                                    <jsp:param name="status" value="${vm.ackStatus()}"/>
-                                    <jsp:param name="inPreview" value="true"/>
-                                </jsp:include>
-                            </div>
+                        <c:when test="${row.itemKind().name() eq 'HL7_TEXT' or row.itemKind().name() eq 'HL7_REF_I12'}">
+                            <carlos:inboxItem page="/lab/CA/ALL/ViewLabDisplayAjax" segmentID="${row.segmentId()}"
+                                              providerNo="${vm.providerNo()}" searchProviderNo="${vm.searchProviderNo()}"
+                                              status="${vm.ackStatus()}" inPreview="true"/>
                         </c:when>
                         <c:otherwise>
-                            <div id="labdoc_${carlos:forHtmlAttribute(row.segmentId())}"
-                                 data-lab-type="${carlos:forHtmlAttribute(row.labType())}"
-                                 data-segment-id="${carlos:forHtmlAttribute(row.segmentId())}">
-                                <jsp:include page="/lab/CA/BC/ViewLabDisplay" flush="true">
-                                    <jsp:param name="segmentID" value="${row.segmentId()}"/>
-                                    <jsp:param name="providerNo" value="${vm.providerNo()}"/>
-                                    <jsp:param name="searchProviderNo" value="${vm.searchProviderNo()}"/>
-                                    <jsp:param name="status" value="${vm.ackStatus()}"/>
-                                    <jsp:param name="inPreview" value="true"/>
-                                </jsp:include>
-                            </div>
+                            <carlos:inboxItem page="/lab/CA/BC/ViewLabDisplay" segmentID="${row.segmentId()}"
+                                              providerNo="${vm.providerNo()}" searchProviderNo="${vm.searchProviderNo()}"
+                                              status="${vm.ackStatus()}" inPreview="true"/>
                         </c:otherwise>
                     </c:choose>
                 </c:catch>
@@ -316,6 +253,7 @@
                         <fmt:message key="oscarMDS.segmentDisplay.msgLoadFailed"/>
                     </div>
                 </c:if>
+                </div>
             </c:forEach>
         </c:otherwise>
     </c:choose>

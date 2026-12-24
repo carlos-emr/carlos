@@ -248,6 +248,8 @@ public final class JspRenderServer implements AutoCloseable {
             tomcat.getConnector().setProperty("address", "127.0.0.1");
             Context context = tomcat.addContext(CONTEXT_PATH, webapp.toString());
             context.setParentClassLoader(JspRenderServer.class.getClassLoader());
+            // META-INF/context.xml sets this too: a page can go on after a forward inside an include.
+            context.setSuspendWrappedResponseAfterForward(false);
             StandardJarScanner scanner = new StandardJarScanner();
             scanner.setScanClassPath(false);
             context.setJarScanner(scanner);
