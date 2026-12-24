@@ -178,7 +178,7 @@ CARLOS turns an amount of drug into tablets or millilitres with the strength of 
 | Take 150 mg elemental iron daily x 30 days | capsule, 150 mg | none | is 150 mg on the label the iron or its salt? |
 | Take 17 g daily x 30 days | powder, 100 % | 510 g | |
 | Apply 2 g BID x 14 days | gel | 56 g | |
-| Take 500 mg BID x 7 days | tablet | 14 | no strength on file: see below |
+| Take 500 mg BID x 7 days | tablet | none | no strength on file: see below |
 | Take 500 mg BID x 7 days | tablet, 300 mg | none | 500 mg is no usual part of 300 mg tablets |
 | Take 500/125 mg BID x 7 days | tablet, 500 mg/125 mg | 14 | both amounts are those of the tablet |
 | Take 1 tab 50/500 mg BID x 7 days | tablet, 50 mg/1000 mg | none | that is another tablet |
@@ -192,7 +192,7 @@ CARLOS turns an amount of drug into tablets or millilitres with the strength of 
 
 Always write the unit. A number without one counts tablets, unless it may as well be an amount of the drug.
 
-If no strength is on file, or in the name of a drug you typed in, one ordinary amount counts as one tablet. An amount that one tablet cannot hold (2 g), or a range (“100-200 mg”), gives no quantity.
+If no strength is on file or in the name of a drug you typed in, CARLOS withholds the quantity (`STRENGTH_UNKNOWN`) rather than guessing one tablet per dose, unless the directions explicitly state the unit count (for example `Take 2 x 500 mg` or `Take 500 mg (1 tablet)`).
 
 #### Sums, totals and tablets of another strength
 
@@ -738,12 +738,12 @@ A question stops the save only for eye directions, for a reversed range and for 
 | Take 25 mg daily x 30 days | tablet, 50 mg/25 mg | none | one tablet by one ingredient, half a tablet by the other |
 | 2 puffs (125/25) BID x 30 days | inhaler, 250 mcg/25 mcg | none | another strength |
 
-**Amounts of drug.** The strength comes from the product's record, or from the name of a drug that was typed in by hand. Without a strength, one fixed amount counts as one unit, as in earlier releases, if one unit can hold it: up to 1.5 g by mouth, up to 4.5 g by injection or rectally, and any amount of a form that is known not to be a tablet or capsule, such as a sachet. A range, two different amounts, and an amount to inhale, inject, insert or use give no quantity. An amount in brackets that is repeated in tablets is one dose; an amount before a bracket that holds the dose is the size of the package. An amount of the element (“150 mg elemental iron”) is not converted, because the strength on file may be that of the salt.
+**Amounts of drug.** The strength comes from the product's record, or from the name of a drug that was typed in by hand. Without a strength, a bare strength dose is withheld (`STRENGTH_UNKNOWN`) rather than guessed as one unit; only an explicit unit count (`2 x 500 mg`, `500 mg (1 tablet)`) or a matching numbered drug name (`Lipitor 20` with `20 mg`) is counted. An amount in brackets that is repeated in tablets is one dose; an amount before a bracket that holds the dose is the size of the package. An amount of the element (“150 mg elemental iron”) is not converted, because the strength on file may be that of the salt.
 
 | Directions | Product | Quantity | Working |
 | --- | --- | ---: | --- |
-| Take 1500 mg daily x 7 days | tablet | 7 | one unit can hold it |
-| Take 1600 mg daily x 7 days | tablet | none | it cannot |
+| Take 1500 mg daily x 7 days | tablet | none | no strength on file |
+| Take 1600 mg daily x 7 days | tablet | none | no strength on file |
 | Take 1000 IU daily x 30 days | tablet, 25 mcg | none | converting activity to mass requires verified ingredient information |
 | Take 1000 IU (2 tabs) daily x 7 days | tablet, 0.025 mg | none | a written count cannot resolve the incompatible measures |
 | Take 1000 IU daily x 30 days | tablet, 1000 IU | 30 | one tablet per dose |
@@ -834,11 +834,11 @@ A class uses the classes of its own layer and of the layers above it in this tab
 | --- | --- |
 | Values | `ExactAmount`, `Spelling`, `SigToken`, `SigTokens`, `DoseUnit`, `DayMoment`, `Timetable`, `Course`, `Site`, `Dose`, `Schedule`, `SigPhrase`, `PhraseMatch`, `SigDoubt`, `SigClarification`, `NoQuantityReason`, `ParsedSig`, `SigText`, `ProductContext` |
 | Words | `SigVocabulary`, `ComplaintWords`, `FrenchWords`, `WrittenNumbers`, `SigLexer`, `MisspeltWords` |
-| Product | `UnitCount`, `ProductForm`, `ProductStrength`, `ProductNames`, `CombinedStrengths` |
+| Product | `UnitCount`, `ProductForm`, `ProductStrength`, `ProductNames`, `CombinedStrengths`, `WrittenStrengths` |
 | Readers | `AmountParser`, `DoseParser`, `DoseSumParser`, `DayTimeParser`, `CourseParser`, `EventLengthParser`, `EventDoseParser`, `CycleParser`, `ScheduleParser`, `SiteParser`, `SupplyParser`, `ConditionParser`, `NoteParser`, `NumberedWeekParser`, `AlternatingDoseParser` |
 | Rules | `SigPhraseScan`, `SeparatorRules`, `PharmacyRules`, `RemarkRules`, `DoseRules`, `ScheduleRules`, `CourseRules`, `PlaceRules`, `EventRules`, `RepeatRules`, `ChangeRules`, `OccasionRules`, `NoteRules`, `BesideDoseRules`, `MixtureRules`, `LeftoverRules`, `PassedText`, `PhraseBorders`, `SigPhraseParser` |
 | Reading | `SigReading`, `StepDraft`, `ImpliedPartResolver`, `RepeatedDoseResolver`, `SigStepComposer` |
-| Answer | `CombinationDoseResolver`, `ProductDoseResolver`, `MaximumDoseValidator`, `CourseCalculator`, `QuestionResolver`, `RouteResolver`, `SigAnswerComposer`, `DispenseCalculator`, `DispenseCountParser`, `SigParser` |
+| Answer | `CombinationDoseResolver`, `ProductDoseResolver`, `MaximumDoseValidator`, `CourseCalculator`, `QuestionResolver`, `RouteResolver`, `SigAnswerComposer`, `DispenseCountParser`, `SigParser` |
 
 ### Speed
 

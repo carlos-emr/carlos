@@ -369,14 +369,16 @@ final class RepeatedDoseResolver {
 
     private static boolean joinsStrength(StepDraft.TimedDose before, Dose second, Link link) {
         boolean strengthFirst = before.dose.unit().isStrength();
+        if (strengthFirst && link != Link.BRACKET && link != Link.NONE) {
+            return false;                                                          // "500 mg BID, 14 caps"
+        }
         Dose count = strengthFirst ? second : before.dose;
         Dose strength = strengthFirst ? before.dose : second;
         if (count.strength() != null || !strength.awaitsCount() || !strength.isFixed() && count.isFixed()) {
             return false;
         }
         // "50 mg BID (half a tablet)" is 50 mg in all; "1 tab BID (500 mg)" may name the tablet or the dose.
-        boolean whole = strengthFirst;                                             // nor is "500 mg BID, 14 caps" 14 at once
-        before.dose = count.withStrengthOf(strength, whole ? Dose.Scope.TOTAL : Dose.Scope.UNSAID);
+        before.dose = count.withStrengthOf(strength, strengthFirst ? Dose.Scope.TOTAL : Dose.Scope.UNSAID);
         return true;
     }
 

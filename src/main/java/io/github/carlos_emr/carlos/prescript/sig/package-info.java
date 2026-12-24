@@ -58,8 +58,8 @@
  *       {@code MaximumDoseValidator} compares it with the written limits, {@code RouteResolver} and
  *       {@code QuestionResolver} choose the saved route and the question.</li>
  * </ol>
- * {@code DispenseCalculator} (quantity to length, from a saved frequency code) and {@code DispenseCountParser} (a count
- * of tablets in the text against a quantity) are used by the prescription card on their own.
+ * {@code SigParser} (also converting quantity to length from a saved frequency code) and {@code DispenseCountParser}
+ * (a count of tablets in the text against a quantity) are used by the prescription card on their own.
  *
  * <h2>Rules, each held by a test</h2>
  * <ol>

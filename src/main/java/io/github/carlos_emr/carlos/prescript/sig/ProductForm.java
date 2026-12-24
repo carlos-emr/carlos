@@ -114,6 +114,13 @@ final class ProductForm {
             "dr", "ec", "sublingual",
             "buccal", "effervescent");
     private static final List<String> UNCUT_STEMS = List.of("enteric", "disintegrat");
+    private static final Map<String, String> SHORT_FORMS = Map.of("susp", "suspension", "soln", "solution", "oint",
+            "ointment");
+    private static final Set<String> FORMS_IN_A_NAME = Set.of("tab", "tabs", "tablet", "tablets", "cap", "caps",
+            "capsule", "capsules", "suspension", "solution", "syrup", "elixir", "liquid", "mouthwash", "enema", "drops",
+            "eye", "ear", "ophthalmic", "otic", "cream", "ointment", "gel", "lotion", "foam", "shampoo", "patch",
+            "patches", "supp", "suppository", "suppositories", "powder", "spray", "inhaler", "oral", "vaginal", "xr",
+            "xl", "er", "sr", "cr", "ec");
 
     private final Set<Trait> traits = EnumSet.noneOf(Trait.class);
     private final boolean unnamed;
@@ -148,6 +155,22 @@ final class ProductForm {
      */
     static ProductForm of(String form) {
         List<String> words = wordsOf(form == null ? "" : form.toLowerCase(Locale.ROOT));
+        return words.isEmpty() ? UNKNOWN : new ProductForm(words);
+    }
+
+    /**
+     * The form of a product.
+     *
+     * @param product ProductContext the product
+     * @return ProductForm the form on record or, for a drug that was typed in, the one in its name: {@code Amoxicillin
+     *         suspension}. Only whole words count there: captopril is no capsule.
+     */
+    static ProductForm of(ProductContext product) {
+        if (!product.drugForm().isBlank()) {
+            return of(product.drugForm());
+        }
+        List<String> words = wordsOf(product.names().toLowerCase(Locale.ROOT)).stream()
+                .map(word -> SHORT_FORMS.getOrDefault(word, word)).filter(FORMS_IN_A_NAME::contains).toList();
         return words.isEmpty() ? UNKNOWN : new ProductForm(words);
     }
 

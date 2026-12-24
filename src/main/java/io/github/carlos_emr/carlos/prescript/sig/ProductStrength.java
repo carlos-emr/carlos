@@ -50,7 +50,7 @@ record ProductStrength(List<Ingredient> ingredients, ExactAmount volume, boolean
     /** A product without a strength. */
     static final ProductStrength NONE = new ProductStrength(List.of(), null, false, false);
 
-    private static final ProductStrength UNREADABLE = new ProductStrength(List.of(), null, false, true);
+    static final ProductStrength UNREADABLE = new ProductStrength(List.of(), null, false, true);
 
     /** Milligrams of drug in a gram that has next to nothing else in it. */
     private static final ExactAmount PURE = ExactAmount.of(990);
@@ -67,7 +67,10 @@ record ProductStrength(List<Ingredient> ingredients, ExactAmount volume, boolean
      */
     static ProductStrength of(ProductContext product) {
         ProductStrength recorded = of(product.dosage());
-        return recorded.written() ? recorded : inNames(product.names());
+        ProductForm form = ProductForm.of(product);
+        boolean poured = form.is(ProductForm.Trait.LIQUID) || form.is(ProductForm.Trait.DROPS);
+        return product.dosage().isBlank() ? inNames(product.names())
+                : poured && recorded.volume() == null ? recorded.withVolumeIn(product.names()) : recorded;
     }
 
     /**
@@ -158,14 +161,34 @@ record ProductStrength(List<Ingredient> ingredients, ExactAmount volume, boolean
         if (ingredients.isEmpty()) {
             addNumbers(name, ingredients);
         }
-        return ingredients.isEmpty() ? NONE : read(ingredients, null, false);
+        return !ingredients.isEmpty() ? read(ingredients, null, false) : mayHoldStrength(name) ? UNREADABLE : NONE;
+    }
+
+    /** {@code Valium 5 tab}, {@code Metoprolol-50}, {@code Amoxil 250/5}: a strength, but nothing says of what. */
+    private static boolean mayHoldStrength(SigTokens name) {
+        for (int i = 0; !name.isEnd(i); i++) {
+            int dash = name.at(i).word().lastIndexOf('-') + 1;
+            boolean counted = !numbersAt(name.at(i)).isEmpty() && DoseUnit.of(name.at(i + 1).word()) != null;
+            String end = name.at(i).word().substring(dash);
+            boolean run = dash > 1 && end.length() > 1 && end.length() < 5 && end.chars().allMatch(Character::isDigit);
+            if (counted || run || isPerSpoonful(name.at(i))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** {@code 250/5}: so much in 5 mL, or a tablet with two ingredients. */
+    private static boolean isPerSpoonful(SigToken token) {
+        return token.kind() == SigToken.Kind.RATIO && token.ratioParts().getLast().sameValue(ExactAmount.of(5));
     }
 
     /** {@code ASA 81}, {@code Advair 250/50}, but not {@code Tylenol No. 3} or {@code x 90}. */
     private static void addNumbers(SigTokens name, List<Ingredient> ingredients) {
         for (int i = 0; ingredients.isEmpty() && !name.isEnd(i); i++) {
             int before = name.is(i - 1, ".") ? i - 2 : i - 1;
-            if (!name.is(before, "#", "x", "no") && DoseUnit.of(name.at(i + 1).word()) == null) {
+            if (!name.is(before, "#", "x", "no") && DoseUnit.of(name.at(i + 1).word()) == null
+                    && !isPerSpoonful(name.at(i))) {
                 numbersAt(name.at(i)).forEach(amount -> ingredients.add(new Ingredient(amount, DoseUnit.UNSTATED)));
             }
         }
@@ -290,6 +313,15 @@ record ProductStrength(List<Ingredient> ingredients, ExactAmount volume, boolean
     List<ProductStrength> parts(DoseUnit unit) {
         return ingredients.stream().filter(each -> each.unit().measuresSameAs(unit))
                 .map(each -> new ProductStrength(List.of(each), volume, hourly, written)).toList();
+    }
+
+    /**
+     * How much of its first ingredient one unit or volume holds.
+     *
+     * @return ExactAmount the amount in the common unit of its measure
+     */
+    ExactAmount held() {
+        return ingredients.getFirst().unit().inBaseUnits(ingredients.getFirst().amount());
     }
 
     /**

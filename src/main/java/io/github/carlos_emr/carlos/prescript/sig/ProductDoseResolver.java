@@ -95,14 +95,15 @@ final class ProductDoseResolver {
     /**
      * Resolves the doses of one direction.
      *
-     * @param product ProductContext the product
-     * @param form    ProductForm its form
-     * @param reading SigReading the direction, whose verb and routes say how the product is used
-     * @param doubts  Consumer of SigDoubt receives what stands in the way of a quantity
+     * @param product  ProductContext the product
+     * @param form     ProductForm its form
+     * @param strength ProductStrength its strength, on record or in a name
+     * @param reading  SigReading the direction, whose verb and routes say how the product is used
+     * @param doubts   Consumer of SigDoubt receives what stands in the way of a quantity
      */
-    ProductDoseResolver(ProductContext product, ProductForm form, SigReading reading, Consumer<SigDoubt> doubts) {
+    ProductDoseResolver(ProductContext product, ProductForm form, ProductStrength strength, SigReading reading,
+            Consumer<SigDoubt> doubts) {
         this.form = form;
-        ProductStrength recorded = ProductStrength.of(product.dosage());
         this.injected = reading.method().verb().equals("inject")
                 || reading.routes().stream().anyMatch(INJECTING_ROUTES::contains);
         boolean tabletTaken = form.is(Trait.ORAL_SOLID) && reading.routes().contains("PO");
@@ -116,24 +117,60 @@ final class ProductDoseResolver {
         this.hasAmountsOfDrug = reading.steps().stream().flatMap(step -> step.doses().stream())
                 .map(SigReading.TimedDose::dose).filter(Objects::nonNull)
                 .anyMatch(dose -> dose.unit().isStrength() && !dose.saysWhatEachUnitHolds());
-        this.isPoured = isPoured(form, recorded, reading);
+        this.isPoured = isPoured(form, strength, reading);
         this.swallowed = reading.routes().contains("PO") || form.is(Trait.ORAL_SOLID);
-        this.weighed = form.is(Trait.TOPICAL) || form.is(Trait.POWDER) && (applied || recorded.isPure())
-                || !recorded.written() && !form.is(Trait.ORAL_SOLID)
+        boolean unrecorded = product.dosage().isBlank() || !strength.written();
+        this.weighed = form.is(Trait.TOPICAL) || form.is(Trait.POWDER) && (applied || strength.isPure())
+                || unrecorded && !form.is(Trait.ORAL_SOLID)
                 && (applied || form.is(Trait.POWDER) || product.isMeasuredInGrams());
-        ProductStrength typed = injected ? recorded : completed(recorded, product);
         // "Voltaren gel 100 g": the size of the tube
-        this.strength = weighed && typed.isOnlyIn(DoseUnit.GRAM) ? recorded : typed;
+        boolean tube = weighed && unrecorded && strength.isOnlyIn(DoseUnit.GRAM);
+        boolean drawnUp = injected && strength.volume() != null && ProductStrength.of(product.dosage()).volume() == null;
+        this.strength = tube ? ProductStrength.NONE : drawnUp ? ProductStrength.UNREADABLE : strength;
         this.doubts = doubts;
     }
 
-    /** The strength on record, with what only the names of the product say: the whole strength, or a liquid's volume. */
-    private ProductStrength completed(ProductStrength recorded, ProductContext product) {
-        if (!recorded.written()) {
-            return ProductStrength.inNames(product.names());
+    /**
+     * Whether the product is injected. A vial of powder is dissolved in any volume.
+     *
+     * @return boolean {@code true} when the direction says so
+     */
+    boolean isInjected() {
+        return injected;
+    }
+
+    /**
+     * Whether a dose resolves to millilitres or grams rather than whole counted units.
+     *
+     * @param dose Dose a dose in the direction, or {@code null}
+     * @return String {@code "mL"}, {@code "g"}, or empty for counted units
+     */
+    String quantityUnit(Dose dose) {
+        if (dose == null) {
+            return "";
         }
-        boolean volumeMissing = form.is(Trait.LIQUID) && recorded.volume() == null;
-        return volumeMissing ? recorded.withVolumeIn(product.names()) : recorded;
+        DoseUnit unit = dose.unit();
+        if (unit == DoseUnit.GRAM && weighed && !injected) {
+            return "g";
+        }
+        if (unit.isStrength()) {
+            return strength.volume() != null && !rectal && !(dose.isFixed() && isWholeEnema(dose.max(), unit))
+                    ? "mL" : "";
+        }
+        Dose.Strength beside = dose.strength();
+        if (beside != null && beside.unit().isStrength()) {
+            boolean spoons = form.is(Trait.POWDER) && beside.unit() == DoseUnit.GRAM && (unit == DoseUnit.SCOOP
+                    || strength.isPure() && unit == DoseUnit.MILLILITRE)
+                    && !(strength.isComparableWith(beside.unit()) && !strength.isPure() && agrees(dose, beside));
+            if (spoons || form.is(Trait.TOPICAL) && unit != DoseUnit.MILLILITRE) {
+                return "g";
+            }
+        }
+        if (unit == DoseUnit.MILLILITRE
+                || unit == DoseUnit.UNSTATED && (form.is(Trait.LIQUID) || strength.volume() != null)) {
+            return "mL";
+        }
+        return "";
     }
 
     /** {@code 2 g to the affected area}, {@code 2 g to the left knee}. */
@@ -214,12 +251,12 @@ final class ProductDoseResolver {
             return doubt(SigDoubt.STRENGTH_NOT_CONVERTIBLE);
         }
         if (!strength.written() && (rectal || !form.is(Trait.LIQUID) || injected && form.is(Trait.POWDER))) {
-            return asOneUnit(dose);
+            return explicitUnits(dose);
         }
         if (strength.isNumberOnly()) {
             // "20 mg" of "Lipitor 20" is one tablet; for "40 mg" the name would have to say 20 of what
             boolean same = strength.ingredients().getFirst().amount().sameValue(dose.min());
-            return same ? asOneUnit(dose) : doubt(SigDoubt.STRENGTH_NOT_CONVERTIBLE);
+            return same && !isVolumeMissing() ? asOneUnit(dose) : doubt(SigDoubt.STRENGTH_NOT_CONVERTIBLE);
         }
         if (!strength.isComparableWith(unit)) {
             return doubt(strength.written() ? SigDoubt.STRENGTH_NOT_CONVERTIBLE : SigDoubt.STRENGTH_UNKNOWN);
@@ -280,8 +317,21 @@ final class ProductDoseResolver {
     }
 
     /**
-     * Without a strength, one amount is taken for one unit when a unit can hold as much. {@code 100-200 mg} may be one
-     * or two tablets, so it is not counted. {@code 2 x 500 mg} says how many there are.
+     * Without a recorded product strength, only an explicit unit multiplier ({@code 2 x 500 mg}) says how many units
+     * are taken; a bare strength dose is withheld with {@link SigDoubt#STRENGTH_UNKNOWN} (decision 5).
+     */
+    private UnitCount explicitUnits(Dose dose) {
+        boolean drawnUp = injected && (dose.unit() == DoseUnit.MILLIEQUIVALENT || dose.unit() == DoseUnit.MILLIMOLE);
+        if (!drawnUp && !dose.min().isZero() && dose.saysWhatEachUnitHolds()) {
+            ExactAmount each = dose.strength().amount();
+            return ofCount(Dose.of(dose.min().dividedBy(each), dose.max().dividedBy(each), DoseUnit.UNSTATED, false));
+        }
+        return doubt(SigDoubt.STRENGTH_UNKNOWN);
+    }
+
+    /**
+     * When the product name gives a bare number matching the written dose ({@code Lipitor 20} and {@code 20 mg}),
+     * counts it as one unit when one unit can hold as much.
      */
     private UnitCount asOneUnit(Dose dose) {
         // "20 mEq IV" is drawn up from any number of vials
@@ -384,9 +434,10 @@ final class ProductDoseResolver {
         boolean measured = form.is(Trait.LIQUID) || form.is(Trait.TOPICAL) || strength.volume() != null;
         boolean checked = beside != null && beside.unit().isStrength() && strength.isComparableWith(beside.unit());
         ExactAmount most = switch (dose.unit()) {
-            case TABLET, CAPSULE, PATCH, SUPPOSITORY, PUFF, SPRAY -> checked ? MOST_CHECKED_UNITS : MOST_UNITS;
+            case PATCH, SUPPOSITORY, APPLICATOR -> MOST_NAMED_UNITS;
             case UNSTATED -> measured ? MOST_MILLILITRES : MOST_UNITS;
-            default -> null;
+            case MILLILITRE, DROP -> null;
+            default -> checked ? MOST_CHECKED_UNITS : MOST_UNITS;
         };
         return most != null && dose.max().isAbove(most)
                 ? doubt(SigDoubt.IMPLAUSIBLE_COUNT) : new UnitCount(dose.min(), dose.max());

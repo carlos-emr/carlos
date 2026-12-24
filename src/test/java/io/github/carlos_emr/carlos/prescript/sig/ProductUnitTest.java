@@ -104,7 +104,7 @@ class ProductUnitTest {
 
     @Test
     void shouldKnowNothing_withoutAForm() {
-        assertThat(ProductForm.of(null).isUnknown()).isTrue();
+        assertThat(ProductForm.of((String) null).isUnknown()).isTrue();
         assertThat(ProductForm.of(" ").isUnknown()).isTrue();
     }
 
@@ -226,7 +226,8 @@ class ProductUnitTest {
     })
     void shouldTakeTheProductsNameOut_butNeverAPartOfTheDose(String written, String name, String strength,
             String expected) {
-        ProductNames names = ProductNames.of(new ProductContext("TABLET", strength, "", "", false, name));
+        ProductContext product = new ProductContext("TABLET", strength, "", "", false, name);
+        ProductNames names = ProductNames.of(product, ProductStrength.of(product));
 
         assertThat(names.removedFrom(SigLexer.tokenize(written)).asList().stream().map(SigToken::text)
                 .collect(Collectors.joining(" "))).isEqualTo(expected);

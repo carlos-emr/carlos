@@ -264,4 +264,47 @@ class RxCardQuantityResolverUnitTest {
                     .doesNotContain("{0}", "WriteScript.").endsWith(".").hasSizeBetween(20, 90);
         }
     }
+
+    @Test
+    void shouldSuggestExactDecimalVolumeWithoutSettingUnitName_andShowAtMostNotice() {
+        card.setDrugForm("SUSPENSION");
+        card.setDosage("160.0mg/5.0ml");
+        read("7.5 mL q4-6h prn, max 5 doses/day x 3 days");
+
+        assertThat(card.getQuantity()).isEqualTo("112.5");
+        assertThat(card.getUnitName()).isNull();
+        assertThat(notice()).isEqualTo("At most 112.5 mL (as needed).");
+    }
+
+    @Test
+    void shouldShowSkippedDosingWordsNotice_whenMeaningfulRemarkWasSetAside() {
+        read("Take 1 tab BID x 7 days. Check BP twice weekly");
+
+        assertThat(card.getQuantity()).isEqualTo("14");
+        assertThat(notice()).isEqualTo("Not counted: \"Check BP twice weekly\".");
+    }
+
+    @Test
+    void shouldLocalizeEveryClarificationAndPolicyMessage_inEveryLanguage() {
+        for (String language : new String[] {"en", "es", "fr", "pl", "pt-BR"}) {
+            request.removeHeader("Accept-Language");
+            request.addHeader("Accept-Language", language);
+            for (io.github.carlos_emr.carlos.prescript.sig.SigClarification clarification
+                    : io.github.carlos_emr.carlos.prescript.sig.SigClarification.values()) {
+                assertThat(RxUtil.clarificationMessage(clarification, request))
+                        .as("%s in %s", clarification, language)
+                        .isNotBlank()
+                        .doesNotContain("WriteScript.");
+            }
+            java.util.List<String> violations = new java.util.ArrayList<>();
+            io.github.carlos_emr.carlos.prescript.util.RxInstructionPolicy
+                    .applyStJoesPolicy("Take 10 U daily", violations, request);
+            assertThat(violations).as("stjoes in %s", language).hasSize(1);
+            assertThat(violations.get(0)).doesNotContain("{0}", "{1}", "WriteScript.").contains("U");
+        }
+        request.removeHeader("Accept-Language");
+        request.addHeader("Accept-Language", "fr");
+        assertThat(RxUtil.clarificationMessage(io.github.carlos_emr.carlos.prescript.sig.SigClarification.OD, request))
+                .contains("\u0153il droit");
+    }
 }

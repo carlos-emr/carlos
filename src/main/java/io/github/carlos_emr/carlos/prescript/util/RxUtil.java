@@ -44,7 +44,6 @@ import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.managers.PrescriptionWriteException;
-import io.github.carlos_emr.carlos.prescript.sig.DispenseCalculator;
 import io.github.carlos_emr.carlos.prescript.sig.DispenseCountParser;
 import io.github.carlos_emr.carlos.prescript.sig.ExactAmount;
 import io.github.carlos_emr.carlos.prescript.sig.ParsedSig;
@@ -292,11 +291,11 @@ public class RxUtil {
     }
 
     public static double findNDays(String durationUnit) {
-        return DispenseCalculator.findNDays(durationUnit);
+        return SigParser.daysInDurationUnit(durationUnit);
     }
 
     public static Double findNPerDay(String frequency) {
-        return DispenseCalculator.findNPerDay(frequency);
+        return SigParser.dosesPerDay(frequency);
     }
 
     /**
@@ -552,7 +551,7 @@ public class RxUtil {
     }
 
     private static String durationCoveredBy(String quantity, ExactAmount dose, String frequency, String durationUnit) {
-        return DispenseCalculator.durationCoveredBy(quantity, dose, frequency, durationUnit);
+        return SigParser.durationCoveredBy(quantity, dose, frequency, durationUnit);
     }
 
     /** True when the unit name is non-blank and not the legacy placeholder string {@code "null"}. */
@@ -726,7 +725,7 @@ public class RxUtil {
     public static String wholeDurationUnits(double quantity, double dosePerAdministration, String frequency,
             String durationUnit) {
         return Double.isFinite(quantity) && quantity >= 0 && Double.isFinite(dosePerAdministration) && dosePerAdministration > 0d
-                ? DispenseCalculator.durationCoveredBy(BigDecimal.valueOf(quantity), BigDecimal.valueOf(dosePerAdministration),
+                ? SigParser.durationCoveredBy(BigDecimal.valueOf(quantity), BigDecimal.valueOf(dosePerAdministration),
                         frequency, durationUnit)
                 : null;
     }
@@ -736,7 +735,7 @@ public class RxUtil {
             String durationUnit) {
         DispenseQuantity parsed = parseDispenseQuantity(quantity);
         return parsed.unit() == null && parsed.amount() != null && Float.isFinite(dosePerAdministration) && dosePerAdministration > 0f
-                ? DispenseCalculator.durationCoveredBy(parsed.amount(), new BigDecimal(Float.toString(dosePerAdministration)),
+                ? SigParser.durationCoveredBy(parsed.amount(), new BigDecimal(Float.toString(dosePerAdministration)),
                         frequency, durationUnit)
                 : null;
     }
@@ -772,7 +771,7 @@ public class RxUtil {
             probe.setTakeMax(directions.maxDose().numerator(), directions.maxDose().denominator());
             if (probe.getTakeMin() == rx.getTakeMin() && probe.getTakeMax() == rx.getTakeMax()) {
                 if (directions.calendarDependent()) {
-                    return DispenseCalculator.wholeWeeksCoveredBy(parsedQuantity.amount(),
+                    return SigParser.wholeWeeksCoveredBy(parsedQuantity.amount(),
                             directions.maxDose().times(sites), directions.frequencyCode());
                 }
                 return durationCoveredBy(parsedQuantity.text(), directions.maxDose().times(sites),
@@ -854,9 +853,42 @@ public class RxUtil {
      * @return String the question for the prescriber, or {@code null}
      */
     public static String eyeDirectionClarification(String instructions, RxPrescriptionData.Prescription rx) {
+        return eyeDirectionClarification(instructions, rx, null);
+    }
+
+    /**
+     * Localized variant of {@link #eyeDirectionClarification(String, RxPrescriptionData.Prescription)} (S22).
+     *
+     * @param instructions String proposed directions, which may differ from the ones the prescription holds;
+     *                     {@code null} needs no question
+     * @param rx           RxPrescriptionData.Prescription the prescription, for its product
+     * @param request      ServletRequest providing the user's locale, or {@code null} for English
+     * @return String the localized question for the prescriber, or {@code null}
+     */
+    public static String eyeDirectionClarification(String instructions, RxPrescriptionData.Prescription rx,
+            jakarta.servlet.ServletRequest request) {
         SigClarification question = instructions == null
                 ? null : readDirections(instructions, productContextOf(rx)).saveBlocker();
-        return question == null ? null : question.message();
+        return question == null ? null : clarificationMessage(question, request);
+    }
+
+    /**
+     * Returns the localized text for a {@link SigClarification} code, falling back to its English default (S22).
+     *
+     * @param clarification SigClarification code
+     * @param request       ServletRequest providing the user's locale, or {@code null} for English
+     * @return String localized clarification prompt
+     */
+    public static String clarificationMessage(SigClarification clarification, jakarta.servlet.ServletRequest request) {
+        if (clarification == null) {
+            return "";
+        }
+        if (request == null) {
+            return clarification.message();
+        }
+        String key = "WriteScript.clarification." + clarification.name();
+        String localized = io.github.carlos_emr.carlos.utility.LocaleUtils.getMessage(request, key);
+        return localized == null || localized.isBlank() || localized.equals(key) ? clarification.message() : localized;
     }
 
     /**
@@ -884,6 +916,8 @@ public class RxUtil {
         setEmptyValues(rx);
         rx.setSpecial(written);
         rx.setNoQuantityReason(parsed.noQuantityReason(), parsed.unreadText());
+        rx.setCalculationDetails(parsed.quantityUnit(), parsed.atMost(), String.join("; ", parsed.skippedWords()));
+        rx.setClarifications(parsed.clarifications());
         List<String> policyViolations = new ArrayList<>(RxInstructionPolicy.checkInstructions(written.trim()));
         for (SigClarification clarification : parsed.clarifications()) {
             policyViolations.add(clarification.message());
@@ -901,8 +935,8 @@ public class RxUtil {
         rx.setDurationUnit(parsed.durationUnit());
         rx.setDurationSpecifiedByUser(parsed.durationSpecifiedByUser());
         rx.setPrn(parsed.prn());
-        if (!ctx.hasQuantityUnit() && parsed.suggestedQuantity() > 0) {
-            rx.suggestQuantity(Integer.toString(parsed.suggestedQuantity()));
+        if (!ctx.hasQuantityUnit() && !parsed.suggestedQuantityText().isEmpty()) {
+            rx.suggestQuantity(parsed.suggestedQuantityText());
         }
         if (rx.isCustomNote()) {
             rx.setQuantity(null);
@@ -982,7 +1016,7 @@ public class RxUtil {
 
     /** True for a dosage-form word that is counted out one by one ("tabs", "capsule", "puffs"). */
     static boolean isCountedForm(String word) {
-        return DispenseCalculator.isCountedForm(word);
+        return SigParser.isCountedForm(word);
     }
 
     private static String lowerCase(String word) {

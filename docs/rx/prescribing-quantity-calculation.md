@@ -47,7 +47,7 @@ The quantity is the highest dose, times the number of places, times the number o
 | 2 drops total (1 in each eye) | 1 | 2 | 1 × 2 × 28 × 2/7 |
 | 2 drops (split between both eyes) | 2 | 1 | 2 × 1 × 28 × 2/7 |
 
-When the prescriber edits the quantity, the calculation runs backwards. `wholeDurationUnits` uses the same number of places and rounds down to whole duration units. For a periodic schedule only complete doses contribute to the duration, so 16 drops of the example above last four weeks. A stated course takes precedence over this estimate. The card skips the estimate for as-needed orders, a dispensing unit or incomplete dose bounds. `DispenseCalculator` reads the saved frequency code back with the grammar of the parser.
+When the prescriber edits the quantity, the calculation runs backwards. `wholeDurationUnits` uses the same number of places and rounds down to whole duration units. For a periodic schedule only complete doses contribute to the duration, so 16 drops of the example above last four weeks. A stated course takes precedence over this estimate. The card skips the estimate for as-needed orders, a dispensing unit or incomplete dose bounds. `SigParser` reads the saved frequency code back with the grammar of the parser.
 
 For a taper the card stores the first step's dose and frequency with the length of the whole course, and does not recalculate from them.
 

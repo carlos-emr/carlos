@@ -30,16 +30,21 @@ import java.util.List;
  *
  * <p>The drug reference lists the ingredients in any order: a tablet with 100 mg of levodopa and 25 mg of
  * carbidopa is on record as {@code 25mg 100mg}. An amount is therefore compared with every ingredient.
- * {@code 100 mg} is one such tablet by the second ingredient and would be four by the first; an amount that
- * one unit holds names that unit. {@code 25 mg} of a 50 mg/25 mg tablet may be half of it or all of it, and
- * {@code 2 mg} of an 8 mg/2 mg tablet a quarter or all of it: they have no answer.
+ * {@code 100 mg} is one such tablet by the second ingredient and would be four by the first; the largest
+ * ingredient names the tablet. {@code 25 mg} of a 50 mg/25 mg tablet may be half of it or all of it, and
+ * {@code 500 mg} of an 875 mg/125 mg tablet is four of them by the second ingredient, but the dose of a
+ * smaller tablet by the first: they have no answer.
  *
  * @since 2026-12-23
  */
 final class CombinationDoseResolver {
 
-    /** The parts of a tablet that people take. */
-    private static final int PARTS = 4;
+    /** Nobody names an ingredient of which the amount is more units, or a smaller part of one. */
+    private static final int MOST_UNITS = 4;
+    /** Millilitres that a dose of one ingredient may come to. */
+    private static final ExactAmount MOST_MILLILITRES = ExactAmount.of(20);
+    private static final ExactAmount LEAST_MILLILITRES = ExactAmount.fraction(1, 2);
+    private static final ExactAmount SPOONFUL = ExactAmount.of(5);
 
     private final ProductStrength strength;
     private final boolean splittable;
@@ -63,37 +68,48 @@ final class CombinationDoseResolver {
      *
      * @param dose Dose an amount of one ingredient, or of two as in {@code 100/25 mg}
      * @return UnitCount how many units, or millilitres when the strength is per volume; {@code null} when no ingredient
-     *         fits, or two fit differently
+     *         fits, or it may be that of another ingredient as well
      */
     UnitCount resolve(Dose dose) {
         List<ProductStrength> parts = strength.parts(dose.unit());
+        parts = parts.stream().sorted((a, b) -> b.held().compareValueTo(a.held())).toList();
         List<UnitCount> found = new ArrayList<>();
-        boolean part = false;
         for (int i = 0; i < parts.size(); i++) {
             UnitCount units = new UnitCount(parts.get(i).holding(dose.min(), dose.unit()),
                     parts.get(i).holding(dose.max(), dose.unit()));
             if (dose.second() != null && !isHeldByAnother(parts, i, dose, units.max())) {
                 continue;
             }
-            part = part || isPartOfATablet(units.min());
-            if (isPlausible(units) && found.stream().noneMatch(units::isSameAs)) {
+            if (isUsual(units)) {
                 found.add(units);
+            } else if (found.isEmpty() && dose.second() == null && isNear(units) && !isAboutOne(units)) {
+                return null;                              // 500 mg of 875 mg/125 mg: the dose of a smaller tablet
             }
         }
-        UnitCount one = new UnitCount(whole, whole);
-        if (found.stream().anyMatch(one::isSameAs)) {
-            return part ? null : one;
+        // The largest ingredient comes first: 8 mg of an 8 mg/2 mg tablet is that tablet, not four of them. What one
+        // millilitre holds is no dose, though: 40 mg of 40 mg/8 mg per mL may be five of them
+        boolean label = strength.volume() == null || !SPOONFUL.isAbove(strength.volume());
+        boolean named = !found.isEmpty() && (label && found.getFirst().isSameAs(new UnitCount(whole, whole))
+                || found.stream().allMatch(found.getFirst()::isSameAs));
+        return named ? found.getFirst() : null;
+    }
+
+    /** Whether the direction may name this ingredient, even if the amount does not come out in whole tablets. */
+    private boolean isNear(UnitCount units) {
+        if (strength.volume() != null) {                                           // whatever volume the label is for
+            return !units.max().isAbove(MOST_MILLILITRES) && !LEAST_MILLILITRES.isAbove(units.min());
         }
-        return found.size() == 1 ? found.getFirst() : null;
+        return !units.max().isAbove(whole.times(MOST_UNITS)) && !whole.isAbove(units.min().times(MOST_UNITS));
     }
 
-    private boolean isPartOfATablet(ExactAmount units) {
-        return splittable && strength.volume() == null && ExactAmount.ONE.isAbove(units)
-                && units.times(PARTS).wholeValue() > 0;
+    /** 49 mg of 49 mg/51 mg is that tablet by the first ingredient, and not the dose of a smaller one by the second. */
+    private boolean isAboutOne(UnitCount units) {
+        return units.max().isAbove(whole.times(ExactAmount.fraction(9, 10)))
+                && whole.times(ExactAmount.fraction(11, 10)).isAbove(units.max());
     }
 
-    private boolean isPlausible(UnitCount units) {
-        return strength.volume() != null ? units.isMeasurableVolume()
+    private boolean isUsual(UnitCount units) {
+        return strength.volume() != null ? isNear(units) && units.isMeasurableVolume()
                 : UnitCount.isTakenAtOnce(units.min(), splittable) && UnitCount.isTakenAtOnce(units.max(), splittable);
     }
 

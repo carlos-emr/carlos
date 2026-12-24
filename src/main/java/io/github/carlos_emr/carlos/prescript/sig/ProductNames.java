@@ -91,13 +91,13 @@ final class ProductNames {
     /**
      * Reads the names of a product.
      *
-     * @param product ProductContext the product, with its brand, generic and typed names and its strength
+     * @param product  ProductContext the product, with its brand, generic and typed names
+     * @param strength ProductStrength its strength
      * @return ProductNames the words and numbers in them
      */
-    static ProductNames of(ProductContext product) {
+    static ProductNames of(ProductContext product, ProductStrength strength) {
         String names = SigText.of(product.names()).text();
-        return new ProductNames(SigLexer.tokenize(names), names.lines().map(SigLexer::tokenize).toList(),
-                ProductStrength.of(product.dosage()));
+        return new ProductNames(SigLexer.tokenize(names), names.lines().map(SigLexer::tokenize).toList(), strength);
     }
 
     private static boolean isNameWord(SigToken token) {
@@ -146,6 +146,10 @@ final class ProductNames {
             return i + 1;
         }
         int first = tokens.is(i, "of", "the") ? i + 1 : i;                         // "1 tab of metformin"
+        if (isNumber(tokens.at(first)) && numbers.contains(tokens.at(first).word()) && tokens.at(first + 1).attached()
+                && words.contains(tokens.at(first + 1).word())) {
+            return first + 2;                                                      // "3TC"
+        }
         int numbered = endOfNumberedName(tokens, first);
         if (numbered > first) {
             return numbered;
@@ -174,7 +178,9 @@ final class ProductNames {
             next = tokens.in(next, SigVocabulary.METHODS) ? next + 1 : next;
             boolean dose = tokens.isNumber(next) && (DoseUnit.of(tokens.at(next + 1).word()) != null
                     || name.asList().stream().anyMatch(ProductNames::isNameWord));
-            if (length > 0 && length == name.size() && dose) {
+            boolean strengthNext = name.asList().stream().noneMatch(ProductNames::isNumber)
+                    && isPartOfName(tokens, next);                                 // "Percocet 5 tab"
+            if (length > 0 && length == name.size() && dose && !strengthNext) {
                 return i + length;
             }
         }
@@ -254,8 +260,8 @@ final class ProductNames {
         boolean apart = named && (tokens.is(i + 1, ",", ":") || tokens.is(i + 1, "-") && smallerNext);
         int next = apart ? i + 2 : i + 1;
         DoseUnit.Written unit = tokens.isNumber(next) ? DoseUnit.of(tokens.at(next + 1).word()) : null;
-        boolean dose = tokens.isNumber(next)
-                && (unit == null ? !tokens.is(next + 1, TIMES) : unit.unit().isCounted());
+        boolean dose = tokens.isNumber(next) && (unit == null ? !tokens.is(next + 1, TIMES)
+                : unit.unit().isCounted() || unit.unit() == DoseUnit.MILLILITRE);   // "Jevity 1.5: 250 mL"
         return dose && (opens || named) || named && tokens.endsSentence(i + 1);
     }
 
@@ -271,12 +277,17 @@ final class ProductNames {
         if (isStrength(tokens.at(i)) && isNamed(tokens.at(i + 1))) {
             return true;                                                           // "Advair 250 Diskus"
         }
-        if (!isNumber(tokens.at(i)) || !numbers.contains(tokens.at(i).word()) || tokens.is(i + 1, COUNTED)) {
+        if (!isNumber(tokens.at(i)) || !numbers.contains(tokens.at(i).word()) && !isStrength(tokens.at(i))
+                || tokens.is(i + 1, COUNTED)) {
             return false;
         }
         DoseUnit.Written unit = DoseUnit.of(tokens.at(i + 1).word());
         if (unit != null) {
-            return ownNumbers.contains(tokens.at(i).word()) && isTabletOrCapsule(unit) && tokens.at(i).wholeValue() > 1;
+            // "Percocet 5 tab" and "Butrans 10 patch" name the strength; "Suboxone 2 tabs" are two of 8 mg/2 mg
+            boolean few = tokens.at(i + 1).word().endsWith("s") && tokens.at(i).wholeValue() <= HIGHEST_WITH_CODEINE;
+            return ownNumbers.contains(tokens.at(i).word()) && isTabletOrCapsule(unit) && tokens.at(i).wholeValue() > 1
+                    || isStrength(tokens.at(i)) && unit.unit().isCounted() && !few
+                    && !tokens.at(i).value().sameValue(ExactAmount.ONE);
         }
         return !isStrength(tokens.at(i)) || isStrengthBeforeDose(tokens, i) || isAfterNumber(tokens, i);
     }

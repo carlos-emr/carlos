@@ -344,10 +344,20 @@ final class SupplyParser {
             return null;
         }
         AmountParser.Unit unit = amounts.unit(count.next());
+        if (tokens.is(i, "quantity") && unit != null && isDoseNotSupply(unit)) {
+            return null;                                                           // "Quantity: 1 puff", "Quantity: 1 teaspoon"
+        }
         int next = afterUnit(count);
         // "#60 x 3"
         boolean refills = tokens.is(next, "x") && tokens.isNumber(next + 1) && !isMeasured(next + 2);
         return new PhraseMatch<>(counted(count, unit), refills ? next + 2 : next);
+    }
+
+    /** A drop, puff, spray, spoon or strength after {@code quantity} is one dose, not what the pharmacy hands out. */
+    private static boolean isDoseNotSupply(AmountParser.Unit unit) {
+        DoseUnit u = unit.unit();
+        return u == DoseUnit.DROP || u == DoseUnit.PUFF || u == DoseUnit.SPRAY || u == DoseUnit.DOSE
+                || u.isStrength() || u == DoseUnit.MILLILITRE && unit.scale() != 1;
     }
 
     /** {@code 3 packs of 28}, {@code disp 2 boxes of 30 tabs}: packages with the number of units in each. */

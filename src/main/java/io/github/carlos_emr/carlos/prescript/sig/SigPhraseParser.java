@@ -138,6 +138,15 @@ final class SigPhraseParser {
     }
 
     /**
+     * Phrases read from a direction together with any dosing or numeric fragments set aside by {@link PassedText}.
+     *
+     * @param phrases List of SigPhrase in written order
+     * @param skipped List of String passed fragments containing dosing or numeric words
+     */
+    record Result(List<SigPhrase> phrases, List<String> skipped) {
+    }
+
+    /**
      * Reads the phrases of a direction.
      *
      * @param tokens  SigTokens the direction
@@ -145,6 +154,17 @@ final class SigPhraseParser {
      * @return List of SigPhrase in written order
      */
     static List<SigPhrase> parse(SigTokens tokens, ProductForm product) {
+        return parseWithSkipped(tokens, product).phrases();
+    }
+
+    /**
+     * Reads the phrases and skipped dosing fragments of a direction.
+     *
+     * @param tokens  SigTokens the direction
+     * @param product ProductForm the product's form
+     * @return Result phrases and filtered skipped fragments
+     */
+    static Result parseWithSkipped(SigTokens tokens, ProductForm product) {
         SigPhraseScan scan = new SigPhraseScan(tokens, product);
         PassedText passed = new PassedText(scan);
         PhraseBorders borders = new PhraseBorders(scan);
@@ -169,7 +189,7 @@ final class SigPhraseParser {
         if (tokens.isFrench()) {
             addUnknownWord(scan, started);
         }
-        return scan.phrases();
+        return new Result(scan.phrases(), passed.skipped());
     }
 
     private static int readAt(SigPhraseScan scan, int i, PassedText passed) {

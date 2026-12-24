@@ -200,6 +200,20 @@ public class RxInstructionPolicy {
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public static List<String> checkInstructions(String instr) {
+        return checkInstructions(instr, null);
+    }
+
+    /**
+     * Validates prescription instruction text against configured policies, localizing messages for the request's
+     * language when a request is available (S22).
+     *
+     * @param instr   the prescription instruction text to validate
+     * @param request optional servlet request providing the user's locale; {@code null} uses English
+     * @return a list of policy violation messages (empty if no violations)
+     */
+    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
+    public static List<String> checkInstructions(String instr, jakarta.servlet.ServletRequest request) {
         List<String> errors = new ArrayList<>();
 
         String policies = RxSettings.get("policy");
@@ -207,7 +221,7 @@ public class RxInstructionPolicy {
             String[] policiesArray = policies.split(",");
             for (String policy : policiesArray) {
                 if (policy.equalsIgnoreCase("stjoes")) {
-                    applyStJoesPolicy(instr, errors);
+                    applyStJoesPolicy(instr, errors, request);
                 }
             }
         }
@@ -226,44 +240,55 @@ public class RxInstructionPolicy {
      * @param errors list to which policy violation messages are added
      */
     public static void applyStJoesPolicy(String instr, List<String> errors) {
+        applyStJoesPolicy(instr, errors, null);
+    }
+
+    /**
+     * Applies the St. Joseph's Healthcare Hamilton prescription instruction policy in the request's locale.
+     *
+     * @param instr   the prescription instruction text to validate
+     * @param errors  list to which policy violation messages are added
+     * @param request optional servlet request providing the user's locale; {@code null} uses English
+     */
+    public static void applyStJoesPolicy(String instr, List<String> errors, jakarta.servlet.ServletRequest request) {
         // Unit abbreviations
-        addPolicy(PATTERNS_U, instr, errors, "U", "Unit");
-        addPolicy(PATTERNS_IU, instr, errors, "I.U.", "Unit");
+        addPolicy(PATTERNS_U, instr, errors, "U", "Unit", request);
+        addPolicy(PATTERNS_IU, instr, errors, "I.U.", "Unit", request);
 
         // Subcutaneous
-        addPolicy(PATTERNS_SC_DOT, instr, errors, "S.C.", "Subcutaneous or subcut");
-        addPolicy(PATTERNS_SC, instr, errors, "SC", "Subcutaneous or subcut");
+        addPolicy(PATTERNS_SC_DOT, instr, errors, "S.C.", "Subcutaneous or subcut", request);
+        addPolicy(PATTERNS_SC, instr, errors, "SC", "Subcutaneous or subcut", request);
 
         // Cubic centimeters
-        addPolicy(PATTERNS_CC, instr, errors, "CC", "ml or mL");
-        addPolicy(PATTERNS_CC_DOT, instr, errors, "C.C.", "ml or mL");
+        addPolicy(PATTERNS_CC, instr, errors, "CC", "ml or mL", request);
+        addPolicy(PATTERNS_CC_DOT, instr, errors, "C.C.", "ml or mL", request);
 
         // Microgram symbol
-        addPolicy(PATTERNS_UG, instr, errors, "µg", "microgram or mcg");
+        addPolicy(PATTERNS_UG, instr, errors, "µg", "microgram or mcg", request);
 
         // Symbols that can be misread
-        addPolicy(PATTERNS_GT, instr, errors, ">", "greater than");
-        addPolicy(PATTERNS_LT, instr, errors, "<", "less than");
-        addPolicy(PATTERNS_AT, instr, errors, "@", "at");
+        addPolicy(PATTERNS_GT, instr, errors, ">", "greater than", request);
+        addPolicy(PATTERNS_LT, instr, errors, "<", "less than", request);
+        addPolicy(PATTERNS_AT, instr, errors, "@", "at", request);
 
         // Ear abbreviations (ISMP "Do Not Use")
-        addPolicy(PATTERNS_AS, instr, errors, "A.S.", "left ear");
-        addPolicy(PATTERNS_AD, instr, errors, "A.D.", "right ear");
-        addPolicy(PATTERNS_AU, instr, errors, "A.U.", "both ears");
+        addPolicy(PATTERNS_AS, instr, errors, "A.S.", "left ear", request);
+        addPolicy(PATTERNS_AD, instr, errors, "A.D.", "right ear", request);
+        addPolicy(PATTERNS_AU, instr, errors, "A.U.", "both ears", request);
 
         // Trailing zero / leading decimal
-        addPolicy(PATTERNS_TRAILING_ZERO, instr, errors, "10.0", "10");
-        addPolicy(PATTERNS_LEADING_DECIMAL, instr, errors, ".1", "0.1");
+        addPolicy(PATTERNS_TRAILING_ZERO, instr, errors, "10.0", "10", request);
+        addPolicy(PATTERNS_LEADING_DECIMAL, instr, errors, ".1", "0.1", request);
 
         // Eye abbreviations (ISMP "Do Not Use")
-        addPolicy(PATTERNS_OS, instr, errors, "O.S.", "left eye");
-        addPolicy(PATTERNS_OD_EYE, instr, errors, "O.D.", "right eye");
-        addPolicy(PATTERNS_OU, instr, errors, "O.U.", "both eyes");
+        addPolicy(PATTERNS_OS, instr, errors, "O.S.", "left eye", request);
+        addPolicy(PATTERNS_OD_EYE, instr, errors, "O.D.", "right eye", request);
+        addPolicy(PATTERNS_OU, instr, errors, "O.U.", "both eyes", request);
 
         // Frequency abbreviations
-        addPolicy(PATTERNS_QOD, instr, errors, "q.o.d", "every other day");
-        addPolicy(PATTERNS_QD, instr, errors, "q.d", "daily");
-        addPolicy(PATTERNS_OD_DAILY, instr, errors, "o.d.", "daily");
+        addPolicy(PATTERNS_QOD, instr, errors, "q.o.d", "every other day", request);
+        addPolicy(PATTERNS_QD, instr, errors, "q.d", "daily", request);
+        addPolicy(PATTERNS_OD_DAILY, instr, errors, "o.d.", "daily", request);
     }
 
     /**
@@ -276,14 +301,26 @@ public class RxInstructionPolicy {
      * @param errors       list to which violation messages are added
      * @param violation    the abbreviation that was found (for the error message)
      * @param replacement  the preferred alternative text; may be {@code null}
+     * @param request      optional servlet request for locale lookup
      */
-    private static void addPolicy(Pattern[] patterns, String instructions, List<String> errors, String violation, String replacement) {
+    private static void addPolicy(Pattern[] patterns, String instructions, List<String> errors, String violation,
+            String replacement, jakarta.servlet.ServletRequest request) {
         for (Pattern p : patterns) {
             Matcher m = p.matcher(instructions);
             if (m.find()) {
-                String message = "Policy Violation: '" + violation + "'";
-                if (replacement != null) {
-                    message += "\nPlease use: " + replacement;
+                String message;
+                if (request != null) {
+                    String key = replacement != null ? "WriteScript.policy.doNotUse" : "WriteScript.policy.violation";
+                    String localized = io.github.carlos_emr.carlos.utility.LocaleUtils.getMessage(request, key);
+                    message = localized.replace("{0}", violation);
+                    if (replacement != null) {
+                        message = message.replace("{1}", replacement);
+                    }
+                } else {
+                    message = "Policy Violation: '" + violation + "'";
+                    if (replacement != null) {
+                        message += "\nPlease use: " + replacement;
+                    }
                 }
                 errors.add(message);
                 return;

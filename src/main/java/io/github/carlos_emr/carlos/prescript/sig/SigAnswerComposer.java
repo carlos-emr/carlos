@@ -29,7 +29,6 @@ import io.github.carlos_emr.carlos.prescript.sig.SigReading.TimedDose;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
-import java.util.EnumSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -45,33 +44,6 @@ import java.util.function.Consumer;
  */
 final class SigAnswerComposer {
 
-    /** Doubts about how often the dose is taken: the frequency is then left for the prescriber to choose. */
-    private static final Set<SigDoubt> SCHEDULE_OPEN = EnumSet.of(SigDoubt.ALTERNATIVE_SCHEDULE, SigDoubt.TWO_SCHEDULES,
-            SigDoubt.SCHEDULES_DIFFER, SigDoubt.TIMES_DIFFER, SigDoubt.TIMES_UNCLEAR, SigDoubt.SAME_TIME_TWICE,
-            SigDoubt.SAME_DAY_TWICE, SigDoubt.BIWEEKLY,
-            SigDoubt.SCHEDULE_WITHOUT_DOSE, SigDoubt.OTHER_DAYS, SigDoubt.RIGHT_EYE_OR_DAILY,
-            SigDoubt.HOURLY_WHILE_AWAKE, SigDoubt.TWO_AMOUNTS,
-            SigDoubt.IMPLAUSIBLE_RATE, SigDoubt.DOSE_LEFT_OUT,
-            // The directions hold a second frequency, or a second dose on a condition. Neither is the frequency.
-            SigDoubt.CONDITIONAL_DOSE, SigDoubt.FREQUENCY_CHANGE, SigDoubt.EXTRA_DOSE_AT_A_TIME,
-            SigDoubt.STEP_INCOMPLETE, SigDoubt.LAST_STEP_OPEN, SigDoubt.UNREAD_STEP);
-
-    /** Doubts about which number is the dose: {@code 14 tablets (1 tablet BID)}, {@code 30 g (thin layer BID)}. */
-    private static final Set<SigDoubt> DOSE_OPEN =
-            EnumSet.of(SigDoubt.TWO_AMOUNTS, SigDoubt.PACKAGE_SIZE, SigDoubt.NOT_A_NUMBER);
-
-    /** Doubts about how many units of the product hold the written amount of drug. The dose is then left open. */
-    private static final Set<SigDoubt> STRENGTH_OPEN = EnumSet.of(SigDoubt.STRENGTH_NOT_CONVERTIBLE,
-            SigDoubt.STRENGTH_UNKNOWN,
-            SigDoubt.DOSE_IN_UNITS);
-
-    /** Doubts about how often or how long the medicine is used. A written count for the pharmacy does not need that. */
-    private static final Set<SigDoubt> USE_OPEN = EnumSet.of(SigDoubt.MAY_REPEAT, SigDoubt.LIMITED_USE,
-            SigDoubt.DOSE_LEFT_OUT, SigDoubt.EXTRA_DOSE, SigDoubt.EXTRA_DOSE_AT_A_TIME, SigDoubt.LENGTH_OPEN,
-            SigDoubt.DOSE_CHANGE, SigDoubt.FREQUENCY_CHANGE,
-            SigDoubt.CONDITIONAL_DOSE, SigDoubt.MAXIMUM_NOT_COMPARABLE, SigDoubt.LAST_STEP_OPEN,
-            SigDoubt.DAYS_OFF, SigDoubt.DAYS_OF_A_PERIOD);
-
     private final SigTokens tokens;
     private final SigReading reading;
     private final ProductContext product;
@@ -82,7 +54,8 @@ final class SigAnswerComposer {
     private final ProductDoseResolver resolver;
     private final Total total;
 
-    private SigAnswerComposer(SigTokens tokens, SigReading reading, ProductContext product, ProductForm form) {
+    private SigAnswerComposer(SigTokens tokens, SigReading reading, ProductContext product, ProductForm form,
+            ProductStrength strength) {
         this.tokens = tokens;
         this.reading = reading;
         this.product = product;
@@ -97,7 +70,10 @@ final class SigAnswerComposer {
         if (reading.dispensed() != null && reading.dispensed().beside() && isEyeDoseWithoutSchedule()) {
             doubt.accept(SigDoubt.TOTAL_WITHOUT_SCHEDULE);
         }
-        resolver = new ProductDoseResolver(product, form, reading, doubt);
+        resolver = new ProductDoseResolver(product, form, strength, reading, doubt);
+        if (!resolver.isInjected() && WrittenStrengths.contradict(tokens, strength, form)) {
+            doubt.accept(SigDoubt.STRENGTH_CONTRADICTS_COUNT);
+        }
         total = new CourseCalculator(reading, resolver, doubt).total();
         checkPharmacyCount(doubt);
     }
@@ -121,14 +97,17 @@ final class SigAnswerComposer {
     /**
      * Makes the answer.
      *
-     * @param tokens  SigTokens the direction
-     * @param reading SigReading what it says
-     * @param product ProductContext the product
-     * @param form    ProductForm its form
+     * @param tokens   SigTokens the direction
+     * @param reading  SigReading what it says
+     * @param product  ProductContext the product
+     * @param form     ProductForm its form
+     * @param strength ProductStrength its strength
+     * @param skipped  List of String passed text fragments set aside
      * @return ParsedSig the answer
      */
-    static ParsedSig compose(SigTokens tokens, SigReading reading, ProductContext product, ProductForm form) {
-        return new SigAnswerComposer(tokens, reading, product, form).answer();
+    static ParsedSig compose(SigTokens tokens, SigReading reading, ProductContext product, ProductForm form,
+            ProductStrength strength, List<String> skipped) {
+        return new SigAnswerComposer(tokens, reading, product, form, strength).answer(skipped);
     }
 
     /** A length of treatment as the card shows it: {@code 4} and {@code W}. */
@@ -137,8 +116,8 @@ final class SigAnswerComposer {
 
     /** How long a supply lasts, or {@code null} when anything but the length is in doubt. */
     static Length lengthCoveredBy(SigTokens tokens, SigReading reading, ProductContext product,
-            ProductForm form, ExactAmount supply) {
-        SigAnswerComposer answer = new SigAnswerComposer(tokens, reading, product, form);
+            ProductForm form, ProductStrength strength, ExactAmount supply) {
+        SigAnswerComposer answer = new SigAnswerComposer(tokens, reading, product, form, strength);
         if (!answer.doubts.stream().allMatch(doubt -> doubt.why() == SigDoubt.LAST_STEP_OPEN)) {
             return null;
         }
@@ -155,7 +134,7 @@ final class SigAnswerComposer {
                 : new Length(String.valueOf(whole), "D");
     }
 
-    private ParsedSig answer() {
+    private ParsedSig answer(List<String> skipped) {
         QuestionResolver questions = new QuestionResolver(tokens, reading, doubts);
         SigClarification question = questions.beforeSaving(form);
         // A note has no quantity, so a count of drops written in it contradicts nothing.
@@ -167,7 +146,12 @@ final class SigAnswerComposer {
             asked.add(blocker != null ? blocker : contradiction);
         }
         boolean ownQuantity = product.hasQuantityUnit() || product.customNote();
-        int quantity = ownQuantity || !asked.isEmpty() ? 0 : quantity();
+        ExactAmount rawAmount = ownQuantity || !asked.isEmpty() ? ExactAmount.ZERO : quantityAmount();
+        String quantityUnit = rawAmount.isZero() ? "" : quantityUnit();
+        int quantity = rawAmount.isZero() ? 0 : rawAmount.ceilingUnits();
+        String quantityText = rawAmount.isZero() ? ""
+                : quantityUnit.isEmpty() ? String.valueOf(quantity) : decimal(rawAmount);
+        boolean atMost = !rawAmount.isZero() && reading.asNeeded() && reading.dispensed() == null;
         Doubtful why = doubts.isEmpty() ? null : doubts.iterator().next();
         NoQuantityReason reason = quantity > 0 || ownQuantity ? null : reason(why);
         UnitCount units = savedDose();
@@ -181,7 +165,8 @@ final class SigAnswerComposer {
                 length, lasting ? lengthUnit() : unitOfPeriod(frequency), lasting, reading.asNeeded(), quantity,
                 reason, reason == NoQuantityReason.UNREAD_TEXT ? why.text() : "", asked, blocker, places,
                 places > 1 ? firstStep.doses().getFirst().site().organ().word() : "",
-                reading.steps().stream().anyMatch(SigReading.Step::calendarDependent));
+                reading.steps().stream().anyMatch(SigReading.Step::calendarDependent),
+                quantityText, quantityUnit, atMost, skipped);
     }
 
     private boolean isEyeDoseWithoutSchedule() {
@@ -206,11 +191,35 @@ final class SigAnswerComposer {
 
     // ---- the quantity
 
-    private int quantity() {
+    private ExactAmount quantityAmount() {
         if (!doubts.isEmpty() && !isUseOpenOnly()) {
-            return 0;
+            return ExactAmount.ZERO;
         }
-        return reading.dispensed() != null ? reading.dispensed().amount().ceilingUnits() : calculated();
+        if (reading.dispensed() != null) {
+            return reading.dispensed().amount();
+        }
+        return total.complete() ? total.amount() : ExactAmount.ZERO;
+    }
+
+    private String quantityUnit() {
+        if (reading.dispensed() != null) {
+            if (reading.dispensed().unit() == DoseUnit.MILLILITRE) {
+                return "mL";
+            }
+            if (reading.dispensed().unit() == DoseUnit.GRAM) {
+                return "g";
+            }
+            return "";
+        }
+        for (SigReading.Step step : reading.steps()) {
+            for (TimedDose dose : step.doses()) {
+                String unit = resolver.quantityUnit(dose.dose());
+                if (!unit.isEmpty()) {
+                    return unit;
+                }
+            }
+        }
+        return "";
     }
 
     /** {@code 1 tab at onset, may repeat after 2 hours. Mitte 12}: at least what the plain use comes to. */
@@ -222,7 +231,7 @@ final class SigAnswerComposer {
         }
         boolean limited = reading.asNeeded()
                 && doubts.stream().anyMatch(doubt -> doubt.why() == SigDoubt.OVER_MAXIMUM);
-        if (!doubts.stream().allMatch(doubt -> USE_OPEN.contains(doubt.why())
+        if (!doubts.stream().allMatch(doubt -> doubt.why().allowsDispensed()
                 || limited && doubt.why() == SigDoubt.OVER_MAXIMUM)) {
             return false;
         }
@@ -247,7 +256,9 @@ final class SigAnswerComposer {
     /** A count for the pharmacy has to be of the same things as the doses, and equal to what the course comes to. */
     private boolean agreesWithPharmacyCount() {
         int count = reading.dispensed().amount().ceilingUnits();
-        return countsTheDoses(reading.dispensed()) && (calculated() == 0 || calculated() == count
+        return countsTheDoses(reading.dispensed()) && (calculated() == 0
+                || total.complete() && reading.dispensed().amount().sameValue(total.amount())
+                || calculated() == count
                 || isUsedForEvents() && count % calculated() == 0);
     }
 
@@ -298,7 +309,7 @@ final class SigAnswerComposer {
 
     /** The dose, or {@code null}. A range from high to low is saved as written, so that saving it is refused. */
     private UnitCount savedDose() {
-        boolean certain = doubts.stream().noneMatch(doubt -> DOSE_OPEN.contains(doubt.why()));
+        boolean certain = doubts.stream().noneMatch(doubt -> doubt.why().clearsDose());
         Dose dose = certain && firstStep.hasOneAmount() ? reading.firstDose().dose() : null;
         UnitCount units = resolver.resolve(dose);
         boolean reversed = units != null && dose.reversed() && !dose.isPairOrRange() && !product.customNote();
@@ -321,7 +332,7 @@ final class SigAnswerComposer {
         // The times of several doses make one schedule only when everything was understood.
         Schedule first = reading.regular().doses().getFirst().schedule();
         boolean certain = doubts.isEmpty() || first != null && often.code().equals(first.code());
-        boolean decided = doubts.stream().noneMatch(doubt -> SCHEDULE_OPEN.contains(doubt.why()));
+        boolean decided = doubts.stream().noneMatch(doubt -> doubt.why().clearsFrequency());
         return certain && decided ? often.code() : "";
     }
 
@@ -331,9 +342,8 @@ final class SigAnswerComposer {
     }
 
     private String length() {
-        if (doubts.stream().anyMatch(doubt -> doubt.why() == SigDoubt.LAST_STEP_OPEN
-                || doubt.why() == SigDoubt.UNREAD_STEP)) {
-            return "0";                                    // "1 tab BID x 7 days then BID prn": how long is not written
+        if (doubts.stream().anyMatch(doubt -> doubt.why().clearsLength())) {
+            return "0";                                    // open, unread, conflicting, or implausible length
         }
         Course course = onlyCourse();
         boolean units = course != null && course.counted() == Course.Counted.DAYS_OR_UNITS && !doubts.isEmpty();
@@ -383,7 +393,7 @@ final class SigAnswerComposer {
      */
     private int places() {
         // Only the dose is in doubt, and the prescriber can still enter it on the card.
-        boolean plain = doubts.stream().allMatch(doubt -> STRENGTH_OPEN.contains(doubt.why()))
+        boolean plain = doubts.stream().allMatch(doubt -> doubt.why().keepsPlaces())
                 && reading.steps().size() == 1 && firstStep.doseCount() == 0
                 && reading.maxima().isEmpty()
                 && (reading.dispensed() == null || reading.dispensed().unit() == DoseUnit.DROP)
@@ -397,7 +407,7 @@ final class SigAnswerComposer {
         Schedule schedule = firstStep.schedule();
         boolean scheduled = firstStep.doses().stream().anyMatch(dose -> dose.schedule() != null);
         if (!firstStep.hasOneAmount() && !firstStep.hasNoAmount() || scheduled
-                && (schedule == null || !DispenseCalculator.isConvertible(schedule))) {
+                && (schedule == null || !schedule.isConvertible())) {
             return 0;
         }
         // A frequency code such as "BID 2 days weekly" cannot reconstruct part of a week after an edit.

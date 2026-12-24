@@ -145,7 +145,7 @@ final class SigAnswerTable {
 
     /** The quantity text the parser produced, or {@link #NONE}. */
     static String quantityText(ParsedSig sig) {
-        return sig.suggestedQuantity() > 0 ? String.valueOf(sig.suggestedQuantity()) : NONE;
+        return sig.suggestedQuantityText().isEmpty() ? NONE : sig.suggestedQuantityText();
     }
 
     /** The {@link NoQuantityReason} code without any trailing unread-text excerpt. */

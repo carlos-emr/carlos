@@ -161,6 +161,10 @@ public final class RxCardQuantityResolver {
             return LocaleUtils.getMessage(request, "WriteScript.quantityNotice.noLengthOnCounted");
         }
         if (reason == null || RxUtil.hasUnitName(card.getUnitName())) {
+            if (reason == null && !RxUtil.hasUnitName(card.getUnitName())
+                    && card.isQuantitySuggested() && !card.getDispenseQuantityText().isEmpty()) {
+                return calculatedNotice(card, request);
+            }
             return "";
         }
         String holds;
@@ -177,5 +181,24 @@ public final class RxCardQuantityResolver {
         String why = LocaleUtils.getMessage(request, "WriteScript.noQuantity." + reason)
                 .replace("{0}", StringUtils.abbreviate(card.getUnreadDirections(), LONGEST_UNREAD_TEXT));
         return LocaleUtils.getMessage(request, "WriteScript.quantityNotice." + holds).replace("{0}", why);
+    }
+
+    /** Explains an as-needed upper bound ({@code at most N}) and/or skipped dosing fragments (Decision 3, S17, D2). */
+    private static String calculatedNotice(Prescription card, ServletRequest request) {
+        StringBuilder out = new StringBuilder();
+        if (card.isQuantityAtMost()) {
+            String unit = card.getCalculatedQuantityUnit();
+            String shown = unit.isEmpty() ? card.getQuantity() : card.getQuantity() + " " + unit;
+            out.append(LocaleUtils.getMessage(request, "WriteScript.quantityNotice.atMost").replace("{0}", shown));
+        }
+        String skipped = card.getSkippedDirections();
+        if (!skipped.isEmpty()) {
+            if (out.length() > 0) {
+                out.append(' ');
+            }
+            out.append(LocaleUtils.getMessage(request, "WriteScript.quantityNotice.skipped")
+                    .replace("{0}", StringUtils.abbreviate(skipped, LONGEST_UNREAD_TEXT)));
+        }
+        return out.toString();
     }
 }

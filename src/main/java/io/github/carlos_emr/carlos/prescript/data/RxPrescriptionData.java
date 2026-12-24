@@ -943,7 +943,9 @@ public class RxPrescriptionData {
             copy.datesReprinted = datesReprinted;
             copy.dispenseInternal = dispenseInternal;
             copy.policyViolations = policyViolations == null ? new ArrayList<>() : new ArrayList<>(policyViolations);
+            copy.clarifications = clarifications == null ? new ArrayList<>() : new ArrayList<>(clarifications);
             copy.setNoQuantityReason(noQuantityReason, unreadDirections);
+            copy.setCalculationDetails(calculatedQuantityUnit, quantityAtMost, skippedDirections);
             copy.knownStrengthRequired = knownStrengthRequired;
             copy.productChanged = productChanged;
             copy.structuredDirectionsEdited = structuredDirectionsEdited;
@@ -983,7 +985,10 @@ public class RxPrescriptionData {
             prn = calculated.prn;
             copyDispenseFieldsFrom(calculated);
             policyViolations = calculated.policyViolations;
+            clarifications = calculated.clarifications;
             setNoQuantityReason(calculated.noQuantityReason, calculated.unreadDirections);
+            setCalculationDetails(calculated.calculatedQuantityUnit, calculated.quantityAtMost,
+                    calculated.skippedDirections);
             structuredDirectionsEdited = calculated.structuredDirectionsEdited;
             dosingFieldEdited = calculated.dosingFieldEdited;
             directionsCountedQuantity = calculated.directionsCountedQuantity;
@@ -1015,6 +1020,10 @@ public class RxPrescriptionData {
         private String defaultQuantity;
         private NoQuantityReason noQuantityReason;
         private String unreadDirections = "";
+        private String calculatedQuantityUnit = "";
+        private boolean quantityAtMost;
+        private String skippedDirections = "";
+        private List<io.github.carlos_emr.carlos.prescript.sig.SigClarification> clarifications = new ArrayList<>();
         // Staged notice state: what directions counted to when a typed/contradicting quantity stayed, and what a
         // matching carried quantity was before an edit recalculated it.
         private String directionsCountedQuantity = "";
@@ -1166,6 +1175,30 @@ public class RxPrescriptionData {
         public void setNoQuantityReason(NoQuantityReason reason, String unread) {
             noQuantityReason = reason;
             unreadDirections = StringUtils.defaultString(unread);
+        }
+
+        /** Informational unit ({@code mL} or {@code g}) for a calculated measured quantity, never written to {@code unitName}. */
+        public String getCalculatedQuantityUnit() { return calculatedQuantityUnit; }
+
+        /** Whether the calculated quantity is an upper bound for an as-needed direction (Decision 3). */
+        public boolean isQuantityAtMost() { return quantityAtMost; }
+
+        /** Dosing or numeric words set aside while reading the directions (S17, D2). */
+        public String getSkippedDirections() { return skippedDirections; }
+
+        public void setCalculationDetails(String unit, boolean atMost, String skipped) {
+            calculatedQuantityUnit = StringUtils.defaultString(unit);
+            quantityAtMost = atMost;
+            skippedDirections = StringUtils.defaultString(skipped);
+        }
+
+        /** Structured clarification codes raised while reading the directions, for localized display (S22). */
+        public List<io.github.carlos_emr.carlos.prescript.sig.SigClarification> getClarifications() {
+            return clarifications;
+        }
+
+        public void setClarifications(List<io.github.carlos_emr.carlos.prescript.sig.SigClarification> clarifications) {
+            this.clarifications = clarifications == null ? new ArrayList<>() : new ArrayList<>(clarifications);
         }
 
         // Verified package wording from the issued prescription, kept only on the staged card.

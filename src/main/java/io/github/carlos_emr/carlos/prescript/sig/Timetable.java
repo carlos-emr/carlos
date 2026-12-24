@@ -134,6 +134,24 @@ record Timetable(List<int[]> cycles, Set<DayOfWeek> weekdays, int some, int each
     }
 
     /**
+     * The number of days in a saved unit of length: {@code D} -> 1, {@code W} -> 7, {@code M} -> 30, or 0 otherwise.
+     *
+     * @param durationUnit String saved duration unit code, possibly {@code null}
+     * @return int days in the unit, or 0 when unrecognized
+     */
+    static int daysInUnit(String durationUnit) {
+        if (durationUnit == null) {
+            return 0;
+        }
+        return switch (durationUnit.strip().toUpperCase(java.util.Locale.ROOT)) {
+            case "D" -> 1;
+            case "W" -> 7;
+            case "M" -> 30;
+            default -> 0;
+        };
+    }
+
+    /**
      * Doses as far apart as they can be: 3 in 7 days are on days 0, 2 and 4.
      *
      * @param times int administrations in the period

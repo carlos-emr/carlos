@@ -222,7 +222,7 @@ class SigParserUnitTest {
         "Take 500 mg BID x 7 days    | TABLET     | 250.0mg       | 28",
         "Take 500 mg BID x 7 days    | TABLET     | 1000 mg       | 7",
         "Take 500 mg BID x 7 days    | TABLET     | 300.0mg       | 0",
-        "Take 500 mg BID x 7 days    | TABLET     | ''            | 14",
+        "Take 500 mg BID x 7 days    | TABLET     | ''            | 0",
         "Take 500 mg BID x 7 days    | SUSPENSION | 250.0mg/5.0ml | 140",
         "Take 500 mg BID x 7 days    | SUSPENSION | ''            | 0",
         "Take 10 mL BID x 7 days     | SUSPENSION | 250.0mg/5.0ml | 140",
@@ -671,6 +671,65 @@ class SigParserUnitTest {
 
         assertThat(parsed.suggestedQuantity()).isZero();
         assertThat(parsed.noQuantityReason()).isEqualTo(NoQuantityReason.DISPENSED_DIFFERS);
+    }
+
+    @Test
+    void shouldWithholdUnknownStrengthDoses_unlessUnitsAreExplicit() {
+        ParsedSig gabapentin = SigParser.parse("Gabapentin 900 mg TID x 30 days",
+                new ProductContext("CAPSULE", "", "", "", false, "Gabapentin"));
+        ParsedSig explicit = SigParser.parse("Take 2 x 500 mg BID x 7 days", ProductContext.ofForm("TABLET"));
+
+        assertThat(gabapentin.suggestedQuantity()).isZero();
+        assertThat(gabapentin.noQuantityReason()).isEqualTo(NoQuantityReason.STRENGTH_UNKNOWN);
+        assertThat(explicit.suggestedQuantity()).isEqualTo(28);
+    }
+
+    @ParameterizedTest(name = "{0} [{1} {2}] -> {3} {4}")
+    @CsvSource(delimiter = '|', value = {
+        "6.25 mL BID x 7 days                       | SUSPENSION | 400.0mg/57.0mg/5.0ml | 87.5  | mL",
+        "7.5 ml q4-6h prn, max 5 doses/day x 3 days | SUSPENSION | 160.0mg/5.0ml        | 112.5 | mL",
+        "Inject 0.5 mL IM x 1                       | SUSPENSION | ''                   | 0.5   | mL",
+        "40 mg SC every 2 weeks x 12 weeks          | SOLUTION   | 40.0mg/0.8ml         | 4.8   | mL",
+        "Inject 0.4 mL SC daily x 7 days            | SOLUTION   | 100.0mg/1.0ml        | 2.8   | mL",
+        "Take 1/2 tab daily x 7 days                | TABLET     | 50mg                 | 4     | ''"})
+    void shouldReturnExactVolumeText_forMeasuredFormsAndCeilingForCountedUnits(String directions, String form,
+            String strength, String expectedText, String expectedUnit) {
+        ParsedSig parsed = SigParser.parse(directions, new ProductContext(form, strength, "", "", false, ""));
+
+        assertThat(parsed.suggestedQuantityText()).isEqualTo(expectedText);
+        assertThat(parsed.quantityUnit()).isEqualTo(expectedUnit);
+    }
+
+    @Test
+    void shouldNotMultiplyCountBehindStrength_orTreatDoseUnitAfterQuantityAsSupply() {
+        ParsedSig withStrength = SigParser.parse("500 mg BID, 14 caps, 7 days",
+                new ProductContext("CAPSULE", "500mg", "", "", false, ""));
+        ParsedSig withoutStrength = SigParser.parse("500 mg BID, 14 caps, 7 days", ProductContext.ofForm("CAPSULE"));
+        ParsedSig puff = SigParser.parse("Quantity: 1 puff", ProductContext.ofForm("AEROSOL"));
+        ParsedSig teaspoon = SigParser.parse("Quantity: 1 teaspoon", ProductContext.ofForm("LIQUID"));
+        ParsedSig wrongConc = SigParser.parse("Take 200 mg (100 mg/5 mL) daily x 5 days",
+                new ProductContext("POWDER FOR SUSPENSION", "200mg", "", "", false, "ZITHROMAX 200MG/5ML"));
+
+        assertThat(withStrength.suggestedQuantity()).isZero();
+        assertThat(withoutStrength.suggestedQuantity()).isZero();
+        assertThat(puff.suggestedQuantity()).isZero();
+        assertThat(teaspoon.suggestedQuantity()).isZero();
+        assertThat(wrongConc.suggestedQuantity()).isZero();
+        assertThat(wrongConc.noQuantityReason()).isEqualTo(NoQuantityReason.STRENGTH);
+    }
+
+    @Test
+    void shouldReportAtMostForAsNeeded_andSkippedDosingFragments() {
+        ParsedSig prn = tablets("Take 1-2 tabs q4-6h prn, max 8 tabs daily x 5 days");
+        ParsedSig withCheck = tablets("Take 1 tab BID x 7 days. Check BP twice weekly");
+        ParsedSig plain = tablets("Take 1 tab BID x 7 days with food");
+
+        assertThat(prn.suggestedQuantityText()).isEqualTo("40");
+        assertThat(prn.atMost()).isTrue();
+        assertThat(withCheck.suggestedQuantityText()).isEqualTo("14");
+        assertThat(withCheck.skippedWords()).containsExactly("Check BP twice weekly");
+        assertThat(plain.atMost()).isFalse();
+        assertThat(plain.skippedWords()).isEmpty();
     }
 
     private static ParsedSig tablets(String directions) {

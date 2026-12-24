@@ -52,27 +52,34 @@ import java.util.List;
  * @param pairedPlace           String {@code eye}, {@code ear} or {@code nostril} when the dose goes into both of a
  *                              pair, which makes {@code suggestionSites} 2; empty otherwise
  * @param calendarDependent     boolean whether the saved frequency alone loses the treatment days in a partial week
+ * @param suggestedQuantityText String exact decimal quantity for measured volumes/weights or integer text for counted
+ *                              units; empty when no quantity can be calculated
+ * @param quantityUnit          String {@code mL} or {@code g} for measured quantities; empty for counted units or none
+ * @param atMost                boolean whether the calculated quantity is an upper bound for an as-needed direction
+ * @param skippedWords          List of String passed text fragments containing dosing or numeric words set aside
  * @since 2026-12-15
  */
 public record ParsedSig(ExactAmount minDose, ExactAmount maxDose, String method, String route, String frequencyCode,
         String duration, String durationUnit, boolean durationSpecifiedByUser, boolean prn, int suggestedQuantity,
         NoQuantityReason noQuantityReason, String unreadText, List<SigClarification> clarifications,
-        SigClarification saveBlocker, int suggestionSites, String pairedPlace, boolean calendarDependent) {
+        SigClarification saveBlocker, int suggestionSites, String pairedPlace, boolean calendarDependent,
+        String suggestedQuantityText, String quantityUnit, boolean atMost, List<String> skippedWords) {
 
     /** Directions without any text. */
     static final ParsedSig EMPTY = new ParsedSig(ExactAmount.ZERO, ExactAmount.ZERO, "", "", "", "0", "", false,
-            false, 0, null, "", List.of(), null, 1, "", false);
+            false, 0, null, "", List.of(), null, 1, "", false, "", "", false, List.of());
 
     /** Directions that are too long to read. */
     static final ParsedSig TOO_LONG = new ParsedSig(ExactAmount.ZERO, ExactAmount.ZERO, "", "", "", "0", "", false,
-            false, 0, NoQuantityReason.TOO_LONG, "", List.of(), null, 0, "", false);
+            false, 0, NoQuantityReason.TOO_LONG, "", List.of(), null, 0, "", false, "", "", false, List.of());
 
     /** Directions on which the reading failed unexpectedly. */
     public static final ParsedSig UNREADABLE = new ParsedSig(ExactAmount.ZERO, ExactAmount.ZERO, "", "", "", "0", "",
-            false, false, 0, NoQuantityReason.UNCLEAR, "", List.of(), null, 0, "", false);
+            false, false, 0, NoQuantityReason.UNCLEAR, "", List.of(), null, 0, "", false, "", "", false, List.of());
 
-    /** Keeps the questions from changing. */
+    /** Keeps the lists from changing. */
     public ParsedSig {
         clarifications = List.copyOf(clarifications);
+        skippedWords = List.copyOf(skippedWords);
     }
 }

@@ -237,6 +237,39 @@ final class PassedText {
         }
     }
 
+    /**
+     * Passed text parts that were not withheld yet contain a number or a dosing-related word, so the card can show
+     * what was set aside (D2, S17). Ordinary remarks such as {@code with food} or {@code for pain} are omitted.
+     *
+     * @return List of String distinct skipped text fragments in written order
+     */
+    java.util.List<String> skipped() {
+        if (passed.isEmpty()) {
+            return java.util.List.of();
+        }
+        if (partStarts == null) {
+            indexParts();
+        }
+        java.util.LinkedHashSet<String> kept = new java.util.LinkedHashSet<>();
+        for (int i = passed.nextSetBit(0); i >= 0; i = passed.nextSetBit(i + 1)) {
+            if (isDoubtedPart(i)) {
+                continue;
+            }
+            if (tokens.isNumber(i) || said(i) != null) {
+                int from = partStart(i);
+                int to = partEnd(i);
+                if (from < to) {
+                    String text = tokens.text().substring(tokens.at(from).start(), tokens.at(to - 1).end()).strip();
+                    if (!text.isEmpty()) {
+                        kept.add(text);
+                    }
+                    i = Math.max(i, to - 1);
+                }
+            }
+        }
+        return java.util.List.copyOf(kept);
+    }
+
     /** Precomputes part boundaries in one linear pass so long unbroken clauses stay O(N) (P19). */
     private void indexParts() {
         int size = tokens.size();

@@ -71,7 +71,7 @@ class SigArchitectureUnitTest {
             // words
             "SigVocabulary ComplaintWords FrenchWords WrittenNumbers SigLexer MisspeltWords",
             // product
-            "UnitCount ProductForm ProductStrength ProductNames CombinedStrengths",
+            "UnitCount ProductForm ProductStrength ProductNames CombinedStrengths WrittenStrengths",
             // readers
             "AmountParser DoseParser DoseSumParser DayTimeParser CourseParser EventLengthParser EventDoseParser "
                     + "CycleParser ScheduleParser SiteParser SupplyParser ConditionParser NoteParser "
@@ -84,7 +84,7 @@ class SigArchitectureUnitTest {
             "SigReading StepDraft ImpliedPartResolver RepeatedDoseResolver SigStepComposer",
             // answer
             "CombinationDoseResolver ProductDoseResolver MaximumDoseValidator CourseCalculator QuestionResolver "
-                    + "RouteResolver SigAnswerComposer DispenseCalculator DispenseCountParser SigParser")
+                    + "RouteResolver SigAnswerComposer DispenseCountParser SigParser")
             .map(names -> List.of(names.split(" "))).toList();
 
     /** The phrase and its kinds know each other: a sealed type names its records, and they implement it. */
@@ -92,7 +92,7 @@ class SigArchitectureUnitTest {
 
     /** What the rest of CARLOS may use. */
     private static final Set<String> PUBLIC_TYPES = Set.of("SigParser", "ParsedSig", "ProductContext",
-            "NoQuantityReason", "SigClarification", "ExactAmount", "DispenseCalculator", "DispenseCountParser");
+            "NoQuantityReason", "SigClarification", "ExactAmount", "DispenseCountParser");
 
     /** The code of each class, without comments and texts. */
     private static final Map<String, String> CODE = new TreeMap<>();

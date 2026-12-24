@@ -65,12 +65,13 @@ public final class SigParser {
         if (text.text().isBlank() || text.tooLong() || quantity == null || quantity.signum() <= 0) {
             return null;
         }
-        ProductForm form = ProductForm.of(product.drugForm());
+        ProductForm form = ProductForm.of(product);
+        ProductStrength strength = ProductStrength.of(product);
         SigTokens tokens = MisspeltWords.mended(CombinedStrengths.joined(
-                ProductNames.of(product).removedFrom(SigLexer.tokenize(text.text())), ProductStrength.of(product)));
+                ProductNames.of(product, strength).removedFrom(SigLexer.tokenize(text.text())), strength));
         SigAnswerComposer.Length length = SigAnswerComposer.lengthCoveredBy(tokens,
                 SigStepComposer.compose(SigPhraseParser.parse(tokens, form)),
-                product, form, ExactAmount.of(quantity));
+                product, form, strength, ExactAmount.of(quantity));
         return length == null ? null : new Length(length.amount(), length.unit());
     }
 
@@ -89,10 +90,135 @@ public final class SigParser {
         if (text.tooLong()) {
             return ParsedSig.TOO_LONG;
         }
-        ProductForm form = ProductForm.of(product.drugForm());
+        ProductForm form = ProductForm.of(product);
+        ProductStrength strength = ProductStrength.of(product);
         SigTokens tokens = MisspeltWords.mended(CombinedStrengths.joined(
-                ProductNames.of(product).removedFrom(SigLexer.tokenize(text.text())), ProductStrength.of(product)));
-        SigReading reading = SigStepComposer.compose(SigPhraseParser.parse(tokens, form));
-        return SigAnswerComposer.compose(tokens, reading, product, form);
+                ProductNames.of(product, strength).removedFrom(SigLexer.tokenize(text.text())), strength));
+        SigPhraseParser.Result parsed = SigPhraseParser.parseWithSkipped(tokens, form);
+        SigReading reading = SigStepComposer.compose(parsed.phrases());
+        return SigAnswerComposer.compose(tokens, reading, product, form, strength, parsed.skipped());
+    }
+
+    /**
+     * The number of days in a saved unit of length ({@code D}, {@code W}, or {@code M}).
+     *
+     * @param durationUnit String {@code D}, {@code W} or {@code M}, in any letter case; possibly {@code null}
+     * @return double 1, 7 or 30, or 0 for any other text
+     */
+    public static double daysInDurationUnit(String durationUnit) {
+        return Timetable.daysInUnit(durationUnit);
+    }
+
+    /**
+     * How often a day a saved frequency code means, on average.
+     *
+     * @param frequency String saved code such as {@code BID} or {@code Q1Week}, possibly {@code null}
+     * @return double administrations a day, or 0 when the code cannot be read
+     */
+    public static double dosesPerDay(String frequency) {
+        Schedule schedule = scheduleOf(frequency);
+        return schedule == null ? 0 : (double) schedule.times() / schedule.days();
+    }
+
+    /**
+     * Whether a word in a product's strength means one unit of the product: {@code 500 mg/tablet}.
+     *
+     * @param word String the word in any letter case, possibly {@code null}
+     * @return boolean {@code true} for tablets, puffs, drops and the like
+     */
+    public static boolean isCountedForm(String word) {
+        return word != null && DoseUnit.isFormInAStrength(word.toLowerCase(java.util.Locale.ROOT));
+    }
+
+    /**
+     * How long a quantity lasts when the dose is known exactly.
+     *
+     * @param quantity     String plain decimal quantity
+     * @param dose         ExactAmount units at one time, for all places together
+     * @param frequency    String saved frequency code
+     * @param durationUnit String unit of the answer: {@code D}, {@code W} or {@code M}
+     * @return String whole number of units, rounded down, or {@code null} when it cannot be calculated
+     */
+    public static String durationCoveredBy(String quantity, ExactAmount dose, String frequency, String durationUnit) {
+        Schedule schedule = scheduleOf(frequency);
+        int unitDays = Timetable.daysInUnit(durationUnit);
+        if (quantity == null || dose == null || schedule == null || dose.compareValueTo(ExactAmount.ZERO) <= 0
+                || unitDays == 0) {
+            return null;
+        }
+        java.math.BigDecimal administrations = new java.math.BigDecimal(quantity).multiply(dose.denominator())
+                .divide(dose.numerator(), 0, java.math.RoundingMode.FLOOR);
+        return lengthOf(administrations, schedule, unitDays).toPlainString();
+    }
+
+    /**
+     * How long a quantity lasts when the dose comes from the database, where it was stored as a rounded number.
+     *
+     * @param quantity     BigDecimal the quantity
+     * @param dose         BigDecimal units at one time, for all places together
+     * @param frequency    String saved frequency code
+     * @param durationUnit String unit of the answer: {@code D}, {@code W} or {@code M}
+     * @return String whole number of units, rounded down, or {@code null} when it cannot be calculated
+     */
+    public static String durationCoveredBy(java.math.BigDecimal quantity, java.math.BigDecimal dose, String frequency,
+            String durationUnit) {
+        Schedule schedule = scheduleOf(frequency);
+        int unitDays = Timetable.daysInUnit(durationUnit);
+        if (quantity == null || dose == null || schedule == null || dose.signum() <= 0 || unitDays == 0) {
+            return null;
+        }
+        java.math.BigDecimal administrations = wholeWhenNearly(quantity.divide(dose, java.math.MathContext.DECIMAL64));
+        java.math.BigDecimal counted = schedule.days() == 1
+                ? administrations : administrations.setScale(0, java.math.RoundingMode.FLOOR);
+        return lengthOf(counted, schedule, unitDays).toPlainString();
+    }
+
+    /**
+     * A saved weekly rate omits the actual weekdays. Only a supply of complete periods has an exact week count.
+     *
+     * @param quantity  BigDecimal number of units supplied
+     * @param dose      ExactAmount units per administration, for all places together
+     * @param frequency String saved weekly frequency code
+     * @return String exact whole weeks, or {@code null} for a partial or unknown period
+     */
+    public static String wholeWeeksCoveredBy(java.math.BigDecimal quantity, ExactAmount dose, String frequency) {
+        Schedule schedule = scheduleOf(frequency);
+        if (schedule == null || schedule.days() % 7 != 0 || quantity == null || quantity.signum() <= 0
+                || dose == null || dose.compareValueTo(ExactAmount.ZERO) <= 0) {
+            return null;
+        }
+        java.math.BigDecimal[] periods = quantity.multiply(dose.denominator())
+                .divideAndRemainder(dose.numerator().multiply(java.math.BigDecimal.valueOf(schedule.times())));
+        if (periods[1].signum() != 0) {
+            return null;
+        }
+        java.math.BigDecimal weeks = periods[0].multiply(java.math.BigDecimal.valueOf(schedule.days() / 7));
+        return weeks.compareTo(java.math.BigDecimal.valueOf(Integer.MAX_VALUE)) > 0
+                ? null : weeks.toBigIntegerExact().toString();
+    }
+
+    private static java.math.BigDecimal wholeWhenNearly(java.math.BigDecimal administrations) {
+        java.math.BigDecimal whole = administrations.setScale(0, java.math.RoundingMode.HALF_UP);
+        java.math.BigDecimal rounding = administrations.movePointLeft(6);
+        return whole.subtract(administrations).abs().compareTo(rounding) <= 0 ? whole : administrations;
+    }
+
+    private static java.math.BigDecimal lengthOf(java.math.BigDecimal administrations, Schedule schedule, int unitDays) {
+        return administrations.multiply(java.math.BigDecimal.valueOf(schedule.days()))
+                .divide(java.math.BigDecimal.valueOf(schedule.times() * (long) unitDays), 0,
+                        java.math.RoundingMode.FLOOR)
+                .min(java.math.BigDecimal.valueOf(Integer.MAX_VALUE));
+    }
+
+    private static Schedule scheduleOf(String frequency) {
+        if (frequency == null) {
+            return null;
+        }
+        SigTokens tokens = SigLexer.tokenize("1 tab " + frequency.strip());
+        SigReading reading = SigStepComposer.compose(SigPhraseParser.parse(tokens, ProductForm.of("")));
+        SigReading.Step only = reading.steps().getFirst();
+        Schedule schedule = reading.doubts().isEmpty() && reading.steps().size() == 1 && only.course() == null
+                ? only.schedule() : null;
+        return schedule == null || !schedule.isConvertible() ? null : schedule;
     }
 }

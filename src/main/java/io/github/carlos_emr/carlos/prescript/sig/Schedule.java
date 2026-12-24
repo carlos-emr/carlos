@@ -993,6 +993,16 @@ record Schedule(String code, Basis basis, int times, int days, int timesADay, Se
                 : days == WEEK ? "1 day weekly" : days == MONTH ? "1 day monthly" : "1 day of " + days;
     }
 
+    /**
+     * Whether a quantity can be converted into a length for this schedule. A single dose has no length, and the days
+     * off of a cycle cannot be spread over a quantity.
+     *
+     * @return boolean {@code true} when it can
+     */
+    boolean isConvertible() {
+        return doubt == null && !isOnce() && !isEveryFewMinutes() && basis != Basis.CYCLE;
+    }
+
     private static int commonDivisor(int a, int b) {
         return b == 0 ? a : commonDivisor(b, a % b);
     }

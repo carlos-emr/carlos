@@ -418,10 +418,10 @@ public final class RxWriteScript2Action extends ActionSupport {
                     boolean asIssued = current.hasCarriedDirections() && current.getCalculationSequence() == 0
                             && Objects.equals(RxUtil.trimSpecial(current), trimmed);
                     if (!asIssued) {
-                        String clarification = RxUtil.eyeDirectionClarification(trimmed, rx);
+                        String clarification = RxUtil.eyeDirectionClarification(trimmed, rx, request);
                         if (clarification != null) return reportEyeDirectionClarification(clarification);
                         List<String> policyViolations = RxInstructionPolicy.checkInstructions(
-                                org.apache.commons.lang3.StringUtils.defaultString(trimmed).trim());
+                                org.apache.commons.lang3.StringUtils.defaultString(trimmed).trim(), request);
                         if (!policyViolations.isEmpty()) {
                             return reportEyeDirectionClarification(String.join(" ", policyViolations));
                         }
@@ -440,10 +440,11 @@ public final class RxWriteScript2Action extends ActionSupport {
                             }
                             if (!(other.hasCarriedDirections() && other.getCalculationSequence() == 0)) {
                                 String otherTrimmed = RxUtil.trimSpecial(other);
-                                String clarification = RxUtil.eyeDirectionClarification(otherTrimmed, other);
+                                String clarification = RxUtil.eyeDirectionClarification(otherTrimmed, other, request);
                                 if (clarification != null) return reportEyeDirectionClarification(clarification);
                                 List<String> policyViolations = RxInstructionPolicy.checkInstructions(
-                                        org.apache.commons.lang3.StringUtils.defaultString(otherTrimmed).trim());
+                                        org.apache.commons.lang3.StringUtils.defaultString(otherTrimmed).trim(),
+                                        request);
                                 if (!policyViolations.isEmpty()) {
                                     return reportEyeDirectionClarification(String.join(" ", policyViolations));
                                 }
@@ -1565,9 +1566,22 @@ public final class RxWriteScript2Action extends ActionSupport {
         result.put("calQuantity", calQuantity);
         result.put("unitName", rx.getUnitName());
         result.put("priceQuantity", DrugPriceEstimate.dispenseQuantity(rx.getQuantity(), rx.getUnitName(), rx.getDrugForm()));
-        result.put("policyViolations", rx.getPolicyViolations() == null ? List.of() : rx.getPolicyViolations());
+        result.put("policyViolations", localizedPolicyViolations(rx));
         result.put("quantityNotice", RxCardQuantityResolver.notice(rx, request));
         return result;
+    }
+
+    /** Returns localized instruction policy violations and clarification prompts for the request's locale (S22). */
+    private List<String> localizedPolicyViolations(RxPrescriptionData.Prescription rx) {
+        if (request == null) {
+            return rx.getPolicyViolations() == null ? List.of() : rx.getPolicyViolations();
+        }
+        String written = org.apache.commons.lang3.StringUtils.defaultString(rx.getSpecial()).trim();
+        List<String> localized = new ArrayList<>(RxInstructionPolicy.checkInstructions(written, request));
+        for (io.github.carlos_emr.carlos.prescript.sig.SigClarification clarification : rx.getClarifications()) {
+            localized.add(RxUtil.clarificationMessage(clarification, request));
+        }
+        return localized;
     }
 
     /**
@@ -2266,11 +2280,12 @@ public final class RxWriteScript2Action extends ActionSupport {
                         boolean asIssued = current.hasCarriedDirections() && current.getCalculationSequence() == 0
                                 && Objects.equals(current.getSpecial(), rx.getSpecial());
                         if (!asIssued) {
-                            String clarification = RxUtil.eyeDirectionClarification(rx.getSpecial(), rx);
+                            String clarification = RxUtil.eyeDirectionClarification(rx.getSpecial(), rx, request);
                             if (clarification != null) return reportEyeDirectionClarification(clarification);
                             // Decision 9a: Enforce clinic-configured forbidden-abbreviation policy on server save too.
                             List<String> policyViolations = RxInstructionPolicy.checkInstructions(
-                                    org.apache.commons.lang3.StringUtils.defaultString(rx.getSpecial()).trim());
+                                    org.apache.commons.lang3.StringUtils.defaultString(rx.getSpecial()).trim(),
+                                    request);
                             if (!policyViolations.isEmpty()) {
                                 return reportEyeDirectionClarification(String.join(" ", policyViolations));
                             }
