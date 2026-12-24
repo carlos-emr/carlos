@@ -496,7 +496,7 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
                 reqDto.put("specimenType", req.specimenType());
                 reqDto.put("resultStatus", req.resultStatus());
                 reqDto.put("testRequestBlocked", req.testRequestBlocked());
-                reqDto.put("requestNotes", (parentBlocked && !r.overrideApplied()) ? List.of() : req.requestNotes());
+                reqDto.put("requestNotes", (parentBlocked && !r.overrideApplied()) ? List.of() : req.displayNotes());
                 reqDto.put("observations", toObservationDtos(req.observations(), parentBlocked, r.overrideApplied()));
                 reqDtos.add(reqDto);
             }

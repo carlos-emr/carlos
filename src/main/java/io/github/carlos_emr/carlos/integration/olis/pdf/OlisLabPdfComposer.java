@@ -306,6 +306,9 @@ public class OlisLabPdfComposer {
         if (req.testRequestBlocked() && !report.overrideApplied()) {
             addNoticeBox(doc, OlisNormalizedReport.BLOCKED_RESULT_PLACEHOLDER, OVERRIDE_BG, abnormalFont);
         }
+        if (req.sensitivityMarked()) {
+            addNoticeBox(doc, OlisNormalizedReport.CONSENT_BLOCK_MARK, OVERRIDE_BG, abnormalFont);
+        }
 
         boolean requestNotesRedacted = (req.testRequestBlocked() || report.patient().patientLevelBlocked())
                 && !report.overrideApplied();

@@ -28,6 +28,7 @@ import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.PatientSnapshot;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.PractitionerInfo;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.TestRequestRecord;
+import io.github.carlos_emr.carlos.integration.pcoi.PcoiConsentCodes;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -47,9 +48,10 @@ import java.util.Objects;
  * <p>Preserves Placer Group Number ({@code ORC-4}), Filler Order Number ({@code OBR-3}),
  * LOINC/TR nomenclature codes, abnormal/critical flags, microbiology {@code OBX-4} sub-ID
  * hierarchies, {@code NTE} comments, specimen collection/received timestamps, reporting and
- * performing laboratories ({@code ZBR}/{@code ZRP}), and consent-block/override indicators
- * ({@code ZPD}/{@code ZBX}) so FHIR-imported reports persist and render identically to
- * HL7-polled and historical OSCAR 19 {@code OLIS_HL7} records.</p>
+ * performing laboratories ({@code ZBR}/{@code ZRP}), and the patient's consent blocks
+ * ({@code ZPD-3}, {@code ZBR-1}) so FHIR-imported reports persist and render identically to
+ * HL7-polled and historical OSCAR 19 {@code OLIS_HL7} records. The segments use the positions of
+ * the OLIS interface specification; see {@link OlisHl7Layout#CARLOS_COPY}.</p>
  *
  * @since 2026-12-20
  */
@@ -81,7 +83,9 @@ public class OlisFhirToHl7Converter {
                 .append(msgTimestamp)
                 .append("||ORU^R01^ORU_R01|")
                 .append(controlId)
-                .append("|P|2.5.1\r");
+                .append("|P|2.5.1|||||||||")
+                .append(OlisHl7Layout.COPY_PROFILE)
+                .append('\r');
 
         // PID
         PatientSnapshot patient = report.patient();
@@ -105,13 +109,13 @@ public class OlisFhirToHl7Converter {
                 .append(pid19)
                 .append('\r');
 
-        // ZPD (patient-level consent block & override flags)
-        if (patient.patientLevelBlocked() || report.overrideApplied() || report.containsBlockedData()) {
-            er7.append("ZPD|1|")
-                    .append(patient.patientLevelBlocked() ? "Y" : "N")
-                    .append('|')
-                    .append(report.overrideApplied() ? "Y" : "N")
-                    .append('\r');
+        // ZPD-3 (Patient Consent Block-All), then what CARLOS did about it
+        if (patient.patientLevelBlocked() || report.consentWarnings().stream()
+                .anyMatch(w -> PcoiConsentCodes.OLIS_PATIENT_BLOCK_CODE.equals(w.code()))) {
+            er7.append("ZPD|||Y|\r");
+        }
+        if (patient.patientLevelBlocked() || report.overrideApplied()) {
+            appendConsentState(er7, 1, patient.patientLevelBlocked(), report.overrideApplied());
         }
 
         // Patient-level NTE comments + consent warnings (redact patient notes when patient-level blocked without override)
@@ -220,26 +224,27 @@ public class OlisFhirToHl7Converter {
                     .append(copiedToField)
                     .append('\r');
 
-            // ZBR (collecting, performing, reporting, destination labs)
+            // ZBR (consent block, then collecting, reporting, performing and destination labs)
             String collectingLabVal = firstNonBlank(
                     req.collectingLabName(), orgLabel(report.collectingLab()));
             String performingLabVal = firstNonBlank(
                     req.performingLabName(), orgLabel(report.performingLab()));
             String reportingLabVal = orgLabel(report.reportingLab());
             String destLabVal = orgLabel(report.destinationLab());
-            if (!collectingLabVal.isEmpty() || !performingLabVal.isEmpty()
+            boolean blockedInOlis = req.testRequestBlocked() || req.sensitivityMarked();
+            if (blockedInOlis || !collectingLabVal.isEmpty() || !performingLabVal.isEmpty()
                     || !reportingLabVal.isEmpty() || !destLabVal.isEmpty()) {
-                er7.append("ZBR|").append(setId).append('|')
+                er7.append("ZBR|").append(blockedInOlis ? "Y" : "").append("||")
                         .append(OlisHl7EscapeCodec.escapeComponent(collectingLabVal)).append('|')
-                        .append(OlisHl7EscapeCodec.escapeComponent(performingLabVal)).append('|')
-                        .append(OlisHl7EscapeCodec.escapeComponent(reportingLabVal)).append('|')
-                        .append(OlisHl7EscapeCodec.escapeComponent(destLabVal)).append('\r');
+                        .append(OlisHl7EscapeCodec.escapeComponent(reportingLabVal)).append("||")
+                        .append(OlisHl7EscapeCodec.escapeComponent(performingLabVal));
+                if (!destLabVal.isEmpty()) {
+                    er7.append("||").append(OlisHl7EscapeCodec.escapeComponent(destLabVal));
+                }
+                er7.append('\r');
             }
-
-            // Order-level ZBX when test request is blocked
             if (req.testRequestBlocked()) {
-                er7.append("ZBX|").append(setId).append("|REQ_BLOCK|Y|")
-                        .append(report.overrideApplied() ? "Y" : "N").append('\r');
+                appendConsentState(er7, setId, true, report.overrideApplied());
             }
 
             // OBR-level NTE comments (redact when request or patient is consent-blocked without override)
@@ -295,10 +300,7 @@ public class OlisFhirToHl7Converter {
                         .append('\r');
 
                 if (effectivelyBlocked || overridden) {
-                    er7.append("ZBX|").append(obxSetId).append('|')
-                            .append(OlisHl7EscapeCodec.escapeComponent(flat.subId())).append('|')
-                            .append(effectivelyBlocked ? "Y" : "N").append('|')
-                            .append(overridden ? "Y" : "N").append('\r');
+                    appendConsentState(er7, obxSetId, effectivelyBlocked, overridden);
                 }
 
                 if (!effectivelyBlocked || overridden) {
@@ -312,6 +314,12 @@ public class OlisFhirToHl7Converter {
         }
 
         return er7.toString();
+    }
+
+    private static void appendConsentState(StringBuilder er7, int setId, boolean withheld, boolean override) {
+        er7.append(OlisHl7Layout.CONSENT_STATE_SEGMENT).append('|').append(setId)
+                .append(withheld ? "|Y" : "|N")
+                .append(override ? "|Y" : "|N").append('\r');
     }
 
     private record FlatObservation(ObservationRecord observation, String subId) {

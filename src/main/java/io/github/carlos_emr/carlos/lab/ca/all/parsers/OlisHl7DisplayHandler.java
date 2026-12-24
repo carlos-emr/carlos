@@ -52,7 +52,7 @@ import org.springframework.beans.factory.BeanFactory;
  *
  * <p>Parses both newly ingested OLIS HL7 v2.5.1 {@code R01.32} / FHIR-converted reports and
  * historical OSCAR 19 migrated {@code OLIS_HL7} messages, honors blocked-result confidentiality
- * markers ({@code ZPD}/{@code ZBX}), recognizes OLIS abnormal and critical flags, and degrades
+ * markers ({@code ZPD}/{@code ZBR}), recognizes OLIS abnormal and critical flags, and degrades
  * gracefully when optional Spring nomenclature lookup services are unavailable.</p>
  *
  * @since 2026-12-20
@@ -278,7 +278,7 @@ public class OlisHl7DisplayHandler implements MessageHandler {
      * @return boolean {@code true} if critical
      */
     public boolean isOBXCritical(int i, int j) {
-        if (isTestResultBlocked(i, j)) {
+        if (isResultWithheld(i, j)) {
             return false;
         }
         ObservationRecord obs = observationAt(i, j);
@@ -351,7 +351,7 @@ public class OlisHl7DisplayHandler implements MessageHandler {
 
     @Override
     public boolean isOBXAbnormal(int i, int j) {
-        if (isTestResultBlocked(i, j)) {
+        if (isResultWithheld(i, j)) {
             return false;
         }
         ObservationRecord obs = observationAt(i, j);
@@ -364,15 +364,24 @@ public class OlisHl7DisplayHandler implements MessageHandler {
 
     @Override
     public String getOBXAbnormalFlag(int i, int j) {
-        if (isTestResultBlocked(i, j)) {
+        if (isResultWithheld(i, j)) {
             return "";
         }
         ObservationRecord obs = observationAt(i, j);
         return obs == null ? "" : obs.abnormalFlag();
     }
 
+    /**
+     * Returns {@code true} if the patient has blocked this result, whether CARLOS withholds it or
+     * OLIS released it: the pages only print the mark, the withheld value is replaced here.
+     */
     @Override
     public boolean isTestResultBlocked(int i, int j) {
+        TestRequestRecord req = orderAt(i);
+        return isResultWithheld(i, j) || (req != null && req.sensitivityMarked());
+    }
+
+    private boolean isResultWithheld(int i, int j) {
         if (report == null) {
             return false;
         }
@@ -419,7 +428,7 @@ public class OlisHl7DisplayHandler implements MessageHandler {
 
     @Override
     public Segment getOBXSegment(int i, int j) {
-        if (isTestResultBlocked(i, j)) {
+        if (isResultWithheld(i, j)) {
             return null;
         }
         if (i < 0 || i >= matchedObxByOrder.size()) {
@@ -452,7 +461,7 @@ public class OlisHl7DisplayHandler implements MessageHandler {
         if (obs == null) {
             return "";
         }
-        if (isTestResultBlocked(i, j)) {
+        if (isResultWithheld(i, j)) {
             return OlisNormalizedReport.BLOCKED_RESULT_PLACEHOLDER;
         }
         return obs.displayValue();
@@ -461,7 +470,7 @@ public class OlisHl7DisplayHandler implements MessageHandler {
     @Override
     public String getOBXReferenceRange(int i, int j) {
         ObservationRecord obs = observationAt(i, j);
-        if (obs == null || isTestResultBlocked(i, j)) {
+        if (obs == null || isResultWithheld(i, j)) {
             return "";
         }
         return obs.referenceRange();
@@ -470,7 +479,7 @@ public class OlisHl7DisplayHandler implements MessageHandler {
     @Override
     public String getOBXUnits(int i, int j) {
         ObservationRecord obs = observationAt(i, j);
-        if (obs == null || isTestResultBlocked(i, j)) {
+        if (obs == null || isResultWithheld(i, j)) {
             return "";
         }
         return obs.units();
@@ -504,16 +513,16 @@ public class OlisHl7DisplayHandler implements MessageHandler {
         if (req == null || isOrderNotesRedacted(req)) {
             return 0;
         }
-        return req.requestNotes().size();
+        return req.displayNotes().size();
     }
 
     @Override
     public String getOBRComment(int i, int j) {
         TestRequestRecord req = orderAt(i);
-        if (req == null || isOrderNotesRedacted(req) || j < 0 || j >= req.requestNotes().size()) {
+        if (req == null || isOrderNotesRedacted(req) || j < 0 || j >= req.displayNotes().size()) {
             return "";
         }
-        return req.requestNotes().get(j);
+        return req.displayNotes().get(j);
     }
 
     private boolean isOrderNotesRedacted(TestRequestRecord req) {
@@ -527,7 +536,7 @@ public class OlisHl7DisplayHandler implements MessageHandler {
     @Override
     public int getOBXCommentCount(int i, int j) {
         ObservationRecord obs = observationAt(i, j);
-        if (obs == null || isTestResultBlocked(i, j)) {
+        if (obs == null || isResultWithheld(i, j)) {
             return 0;
         }
         return obs.observationNotes().size();
@@ -536,7 +545,7 @@ public class OlisHl7DisplayHandler implements MessageHandler {
     @Override
     public String getOBXComment(int i, int j, int k) {
         ObservationRecord obs = observationAt(i, j);
-        if (obs == null || isTestResultBlocked(i, j) || k < 0 || k >= obs.observationNotes().size()) {
+        if (obs == null || isResultWithheld(i, j) || k < 0 || k >= obs.observationNotes().size()) {
             return "";
         }
         return obs.observationNotes().get(k);
@@ -751,7 +760,7 @@ public class OlisHl7DisplayHandler implements MessageHandler {
     @Override
     public String getNteForOBX(int i, int j) {
         ObservationRecord obs = observationAt(i, j);
-        if (obs == null || isTestResultBlocked(i, j) || obs.observationNotes().isEmpty()) {
+        if (obs == null || isResultWithheld(i, j) || obs.observationNotes().isEmpty()) {
             return "";
         }
         return String.join("\n", obs.observationNotes());

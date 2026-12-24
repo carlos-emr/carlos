@@ -385,7 +385,7 @@ class OlisFhirAndHl7ParserUnitTest {
         String er7Second = converter.toHl7v251OruR01(fhirReport);
 
         assertThat(er7First).isEqualTo(er7Second);
-        assertThat(er7First).contains("ORU^R01^ORU_R01").contains("|2.5.1\r");
+        assertThat(er7First).contains("ORU^R01^ORU_R01").contains("|2.5.1|");
         assertThat(er7First).contains("FAKE-PGN-2026-01").contains("FAKE-FILL-2026-01");
 
         OlisHl7v251ResponseParser hl7Parser = new OlisHl7v251ResponseParser();

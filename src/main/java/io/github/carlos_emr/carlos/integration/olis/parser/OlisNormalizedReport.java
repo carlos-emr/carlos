@@ -91,6 +91,14 @@ public record OlisNormalizedReport(
     /** Standard placeholder displayed for observations blocked by patient consent without override. */
     public static final String BLOCKED_RESULT_PLACEHOLDER = "[BLOCKED - Patient Consent Required]";
 
+    /**
+     * Note shown with a readable result that the patient has blocked in OLIS. OLIS releases such a
+     * result to the practitioners named on the order, so it is marked and not withheld.
+     */
+    public static final String CONSENT_BLOCK_MARK =
+            "SENSITIVE: the patient has blocked access to this information in OLIS. "
+                    + "Do not disclose it without the patient's explicit consent.";
+
     /** Originating OLIS transport channel. */
     public enum SourceTransport {
         /** Transport A: Ontario Health OLIS FHIR R4 Provider Query. */
@@ -524,6 +532,8 @@ public record OlisNormalizedReport(
      * @param collectingLabName  String collecting laboratory name for this request
      * @param observations       List&lt;ObservationRecord&gt; top-level observations under this request
      * @param requestNotes       List&lt;String&gt; request-level {@code NTE} comments
+     * @param sensitivityMarked  boolean {@code true} if the patient blocked this request in OLIS and
+     *                           OLIS released it all the same: readable, but to be shown as blocked
      */
     public record TestRequestRecord(
             String requestCode,
@@ -541,7 +551,8 @@ public record OlisNormalizedReport(
             String performingLabName,
             String collectingLabName,
             List<ObservationRecord> observations,
-            List<String> requestNotes) {
+            List<String> requestNotes,
+            boolean sensitivityMarked) {
 
         /** Compact constructor enforcing non-null fields and immutable lists. */
         public TestRequestRecord {
@@ -560,6 +571,37 @@ public record OlisNormalizedReport(
             collectingLabName = nonNull(collectingLabName);
             observations = observations == null ? List.of() : List.copyOf(observations);
             requestNotes = requestNotes == null ? List.of() : List.copyOf(requestNotes);
+        }
+
+        /** Creates a request that carries no consent mark. */
+        public TestRequestRecord(
+                String requestCode, String requestName, String codingSystem,
+                String fillerOrderNumber, String placerOrderNumber,
+                String specimenCollectedAt, String specimenReceivedAt,
+                String specimenType, String specimenSourceSite,
+                String resultStatus, String priority, boolean testRequestBlocked,
+                String performingLabName, String collectingLabName,
+                List<ObservationRecord> observations, List<String> requestNotes) {
+            this(requestCode, requestName, codingSystem, fillerOrderNumber, placerOrderNumber,
+                    specimenCollectedAt, specimenReceivedAt, specimenType, specimenSourceSite,
+                    resultStatus, priority, testRequestBlocked, performingLabName, collectingLabName,
+                    observations, requestNotes, false);
+        }
+
+        /**
+         * Returns the comments to show with this request, headed by {@link #CONSENT_BLOCK_MARK} when
+         * the patient has blocked it in OLIS.
+         *
+         * @return List&lt;String&gt; comments in display order
+         */
+        public List<String> displayNotes() {
+            if (!sensitivityMarked) {
+                return requestNotes;
+            }
+            List<String> notes = new ArrayList<>(requestNotes.size() + 1);
+            notes.add(CONSENT_BLOCK_MARK);
+            notes.addAll(requestNotes);
+            return List.copyOf(notes);
         }
     }
 
@@ -601,7 +643,7 @@ public record OlisNormalizedReport(
                     req.resultStatus(), req.priority(), req.testRequestBlocked(),
                     req.performingLabName(), req.collectingLabName(),
                     markObservationsOverride(req.observations(), reqOrPatientBlocked, applied),
-                    req.requestNotes()));
+                    req.requestNotes(), req.sensitivityMarked()));
         }
         String safeRawHl7 = (!applied && containsBlockedData) ? "" : rawHl7Message;
         return new OlisNormalizedReport(
@@ -698,6 +740,10 @@ public record OlisNormalizedReport(
                     .append(req.specimenCollectedAt()).append('|')
                     .append(req.resultStatus()).append('|')
                     .append(req.testRequestBlocked()).append('\n');
+            // Written only when set, so that reports without a mark keep the fingerprint they were stored with.
+            if (req.sensitivityMarked()) {
+                canonical.append("MARK\n");
+            }
             appendObservationsFingerprint(canonical, req.observations());
             for (String note : req.requestNotes()) {
                 canonical.append("RNTE|").append(note).append('\n');

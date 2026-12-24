@@ -96,6 +96,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.openpdf.text.pdf.PdfReader;
+import org.openpdf.text.pdf.parser.PdfTextExtractor;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 
@@ -406,6 +407,156 @@ class OlisConformanceHarnessUnitTest {
         OlisSoapResponse faultResp = OlisSoapEnvelopeCodec.parseSoap11Response(faultBytes, 4_194_304, 500, 8L);
         assertThat(faultResp.success()).isFalse();
         assertThat(faultResp.faultCode()).isNotBlank();
+    }
+
+    @Test
+    void shouldNameLaboratoriesAndShowConsentMark_fromPublishedZbrPositions() throws Exception {
+        String published = readFixture("hl7-published-request-mark.hl7");
+
+        OlisNormalizedReport report = hl7ResponseParser.parseSingleReport(published);
+
+        assertThat(report.collectingLab().displayLabel()).isEqualTo("FAKE Collection Centre");
+        assertThat(report.reportingLab().displayLabel()).isEqualTo("FAKE Reporting Lab");
+        assertThat(report.performingLab().displayLabel()).isEqualTo("FAKE Performing Lab");
+        assertThat(report.destinationLab().displayLabel()).isEqualTo("FAKE Destination Lab");
+        assertThat(report.performingLab().identifier()).isEqualTo("2.16.840.1.113883.3.59.1:9004");
+        assertThat(report.overrideApplied()).isFalse();
+        assertThat(report.containsBlockedData()).isFalse();
+        // Only a copy written by CARLOS can say that an override was applied.
+        assertThat(hl7ResponseParser.parseSingleReport(published + "ZCO|1|Y|Y\n").overrideApplied()).isFalse();
+
+        // OLIS released the marked request, so it is stored as received and stays readable.
+        ingestionService.ingestNormalizedReport(report, 2101, "999998", "999998");
+        String stored = decode(storedMessages.getLast());
+        assertThat(stored).contains("|88|ug/L|");
+        OlisHl7DisplayHandler page = (OlisHl7DisplayHandler) Factory.getHandler("OLIS_HL7", stored);
+        assertThat(page.getOBXResult(0, 0)).isEqualTo("135");
+        assertThat(page.isTestResultBlocked(0, 0)).isFalse();
+        assertThat(page.getOBRCommentCount(0)).isZero();
+        assertThat(page.getOBXResult(1, 0)).isEqualTo("88");
+        assertThat(page.getOBXReferenceRange(1, 0)).isEqualTo("11-307");
+        assertThat(page.isTestResultBlocked(1, 0)).isTrue();
+        assertThat(page.getOBRComment(1, 0)).isEqualTo(OlisNormalizedReport.CONSENT_BLOCK_MARK);
+
+        String pdf = pdfText(page);
+        assertThat(pdf)
+                .contains(squeeze("Reporting Lab: FAKE Reporting Lab"))
+                .contains(squeeze("Performing Lab: FAKE Performing Lab"))
+                .contains(squeeze("Collecting Lab: FAKE Collection Centre"))
+                .contains(squeeze("88 ug/L"))
+                .containsOnlyOnce(squeeze(OlisNormalizedReport.CONSENT_BLOCK_MARK))
+                .doesNotContain(squeeze(OlisNormalizedReport.BLOCKED_RESULT_PLACEHOLDER));
+    }
+
+    @Test
+    void shouldMarkOnlyTheirOwnReport_forPatientsWithPublishedZpdBlock() throws Exception {
+        OlisHl7v251ResponseParser.OlisHl7ParseResult result =
+                hl7ResponseParser.parse(readFixture("hl7-published-patient-mark.hl7"));
+
+        assertThat(result.reports()).hasSize(2);
+        assertThat(result.consentWarnings()).extracting(w -> w.code()).containsExactly("920");
+        OlisNormalizedReport marked = result.reports().getFirst();
+        OlisNormalizedReport unmarked = result.reports().getLast();
+        assertThat(marked.consentWarnings()).extracting(w -> w.code()).containsExactly("920");
+        assertThat(marked.containsBlockedData()).isFalse();
+        assertThat(marked.overrideApplied()).isFalse();
+        assertThat(unmarked.consentWarnings()).isEmpty();
+
+        // A message with two patients is stored as one copy per report, written by the converter.
+        ingestionService.ingestNormalizedReport(marked, 2102, "999998", "999998");
+        OlisHl7DisplayHandler markedPage =
+                (OlisHl7DisplayHandler) Factory.getHandler("OLIS_HL7", decode(storedMessages.getLast()));
+        assertThat(markedPage.getOBXResult(0, 0)).isEqualTo("141");
+        assertThat(markedPage.isTestResultBlocked(0, 0)).isTrue();
+        assertThat(markedPage.isSensitiveOverride()).isFalse();
+        assertThat(markedPage.getNteForPID()).contains("[OLIS 920]");
+        assertThat(markedPage.getReportingLabName()).isEqualTo("FAKE Reporting Lab");
+        assertThat(markedPage.getPerformingLabName(0, 0)).isEqualTo("FAKE Performing Lab");
+        assertThat(pdfText(markedPage))
+                .contains(squeeze("141 g/L"))
+                .contains(squeeze(OlisNormalizedReport.CONSENT_BLOCK_MARK));
+
+        ingestionService.ingestNormalizedReport(unmarked, 2103, "999998", "999998");
+        OlisHl7DisplayHandler unmarkedPage =
+                (OlisHl7DisplayHandler) Factory.getHandler("OLIS_HL7", decode(storedMessages.getLast()));
+        assertThat(unmarkedPage.getOBXResult(0, 0)).isEqualTo("150");
+        assertThat(unmarkedPage.isTestResultBlocked(0, 0)).isFalse();
+        assertThat(unmarkedPage.getNteForPID()).doesNotContain("920");
+    }
+
+    @Test
+    void shouldStoreFhirReportInPublishedPositions_withWithheldAndOverriddenResults() throws Exception {
+        String bundle = readFixture("fhir-record-block-two-requests.json");
+        for (boolean override : new boolean[] {false, true}) {
+            OlisNormalizedReport report = fhirBundleParser.parseJson(bundle, override).reports().getFirst();
+
+            String copy = fhirToHl7Converter.toHl7v251OruR01(report);
+
+            assertThat(copy.split("\\r"))
+                    .contains("ZBR|||FAKE Collection Centre|FAKE Reporting Lab||FAKE Performing Lab")
+                    .contains("ZBR|Y||FAKE Collection Centre|FAKE Reporting Lab||FAKE Performing Lab");
+            OlisHl7DisplayHandler page = (OlisHl7DisplayHandler) Factory.getHandler("OLIS_HL7", copy);
+            assertThat(page.isSensitiveOverride()).isEqualTo(override);
+            assertThat(page.getOBXResult(0, 0)).isEqualTo("135");
+            assertThat(page.getOBXResult(1, 0))
+                    .isEqualTo(override ? "88" : OlisNormalizedReport.BLOCKED_RESULT_PLACEHOLDER);
+            assertThat(page.isTestResultBlocked(1, 0)).isEqualTo(!override);
+            assertThat(page.getPerformingLabName(0, 0)).isEqualTo("FAKE Performing Lab");
+            assertThat(page.getNormalizedReport().collectingLab().displayLabel()).isEqualTo("FAKE Collection Centre");
+        }
+    }
+
+    @Test
+    void shouldStillOpenLabsStoredInTheEarlierLayout_withConsentStateAndLaboratories() throws Exception {
+        for (boolean override : new boolean[] {false, true}) {
+            OlisHl7DisplayHandler page = (OlisHl7DisplayHandler) Factory.getHandler("OLIS_HL7",
+                    readFixture(override ? "hl7-stored-copy-override.hl7" : "hl7-stored-copy-blocked.hl7"));
+
+            assertThat(page.isSensitiveOverride()).isEqualTo(override);
+            assertThat(page.getOBXResult(0, 0)).isEqualTo("135");
+            assertThat(page.getOBXResult(1, 0))
+                    .isEqualTo(override ? "88" : OlisNormalizedReport.BLOCKED_RESULT_PLACEHOLDER);
+            assertThat(page.isTestResultBlocked(1, 0)).isEqualTo(!override);
+            assertThat(pdfText(page))
+                    .contains(squeeze("Reporting Lab: FAKE Reporting Lab"))
+                    .contains(squeeze("Performing Lab: FAKE Performing Lab"))
+                    .contains(squeeze("Collecting Lab: FAKE Collection Centre"));
+        }
+    }
+
+    @Test
+    void shouldRecogniseReportAlreadyStored_inTheEarlierLayout() throws Exception {
+        ingestionService.ingestNormalizedReport(
+                hl7ResponseParser.parseSingleReport(readFixture("hl7-stored-copy-override.hl7")),
+                2104, "999998", "999998");
+        assertThat(storedMessages).hasSize(1);
+        assertThat(decode(storedMessages.getFirst())).contains("ZBR|1|FAKE Collection Centre|FAKE Performing Lab|");
+
+        OlisIngestionResult again = ingestionService.ingestFhirBundle(
+                readFixture("fhir-record-block-two-requests.json"), false, 2104, "999998", true, "999998").getFirst();
+
+        assertThat(again.status()).isEqualTo(OlisIngestionResult.Status.DUPLICATE_SKIPPED);
+        assertThat(storedMessages).hasSize(1);
+    }
+
+    private String pdfText(OlisHl7DisplayHandler page) throws IOException {
+        StringBuilder text = new StringBuilder();
+        try (PdfReader reader = new PdfReader(pdfComposer.composeFromHandler(page, FIXED_CLOCK.instant()))) {
+            PdfTextExtractor extractor = new PdfTextExtractor(reader);
+            for (int number = 1; number <= reader.getNumberOfPages(); number++) {
+                text.append(extractor.getTextFromPage(number)).append(' ');
+            }
+        }
+        return squeeze(text.toString());
+    }
+
+    /** Table cells carry no reliable spacing in extracted PDF text, so compare it without white space. */
+    private static String squeeze(String text) {
+        return text.replaceAll("\\s+", "");
+    }
+
+    private static String decode(Hl7TextMessage stored) {
+        return new String(Base64.getDecoder().decode(stored.getBase64EncodedeMessage()), StandardCharsets.UTF_8);
     }
 
     private static String readFixture(String name) throws IOException {

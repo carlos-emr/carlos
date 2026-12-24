@@ -55,8 +55,8 @@ import org.apache.struts2.ServletActionContext;
  * {@code POST olis/import}: imports selected OLIS FHIR R4 or HL7 v2.5.1 result(s) into the
  * patient chart and clinician inbox via {@link OlisInboxIngestionService} ({@code _lab w}).
  *
- * <p>Never trusts client-supplied {@code overrideApplied=true} or forged HL7 {@code ZPD}/{@code ZBX}
- * override markers; every override must be backed by an active server-recorded
+ * <p>Never trusts client-supplied {@code overrideApplied=true} or forged HL7
+ * override markers of a CARLOS copy; every override must be backed by an active server-recorded
  * {@code olis_consent_override_log} entry verified via {@link OlisConsentOverrideCoordinator}.</p>
  *
  * @since 2026-12-20

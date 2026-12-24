@@ -292,7 +292,10 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
         List<Integer> priorLabNos = extractSortedLabNumbers(existingVersions);
 
         // Idempotent deduplication across the version chain
-        Integer duplicateLabNo = findDuplicateLabNumber(existingVersions, encodedBase64, fingerprint);
+        // The second fingerprint is the report as it reads back from its stored copy. It recognises a
+        // report whose stored copy uses other field positions (see OlisHl7Layout) than a new copy.
+        Integer duplicateLabNo = findDuplicateLabNumber(existingVersions, encodedBase64,
+                List.of(fingerprint, handler.getNormalizedReport().contentFingerprint()));
         if (duplicateLabNo != null) {
             LOGGER.info("Skipping duplicate OLIS report already stored as lab {}", duplicateLabNo);
             return deliverStoredReport(report, duplicateLabNo, fingerprint, priorLabNos,
@@ -617,7 +620,7 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
     }
 
     private Integer findDuplicateLabNumber(
-            List<Hl7TextInfo> existingVersions, String incomingBase64, String incomingFingerprint) {
+            List<Hl7TextInfo> existingVersions, String incomingBase64, List<String> incomingFingerprints) {
         if (existingVersions.isEmpty()) {
             return null;
         }
@@ -637,7 +640,7 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
                 String storedEr7 = new String(Base64.getMimeDecoder().decode(storedB64), StandardCharsets.UTF_8);
                 List<OlisNormalizedReport> storedReports = hl7Parser.parse(storedEr7).reports();
                 for (OlisNormalizedReport storedReport : storedReports) {
-                    if (incomingFingerprint.equals(storedReport.contentFingerprint())) {
+                    if (incomingFingerprints.contains(storedReport.contentFingerprint())) {
                         return existing.getLabNumber();
                     }
                 }
