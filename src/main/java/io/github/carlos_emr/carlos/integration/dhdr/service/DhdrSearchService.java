@@ -299,6 +299,10 @@ public class DhdrSearchService {
                 if (page.events().isEmpty() && page.hasErrorIssue()) {
                     yield new PageReading(DhdrSearchOutcome.SERVICE_REPORTED_ERROR, page, null);
                 }
+                if (page.events().isEmpty() && page.unreadEntries() > 0) {
+                    // Records were returned, so "no records" would be untrue.
+                    yield new PageReading(DhdrSearchOutcome.UNREADABLE_RESPONSE, page, "UNREADABLE_RESPONSE");
+                }
                 yield new PageReading(
                         page.events().isEmpty() ? DhdrSearchOutcome.NO_RECORDS : DhdrSearchOutcome.RESULTS, page, null);
             }
@@ -382,6 +386,7 @@ public class DhdrSearchService {
         private String supportRef;
         private String reasonCode;
         private Long transactionId;
+        private int unreadEntries;
 
         private Attempt(String providerNo, DhdrSearchCommand command, DhdrSettings settings, Instant startedAt) {
             this.providerNo = providerNo;
@@ -436,17 +441,20 @@ public class DhdrSearchService {
             if (reading.page() != null) {
                 issues.addAll(reading.page().issues());
             }
-            boolean answered = outcome == DhdrSearchOutcome.RESULTS || outcome == DhdrSearchOutcome.NO_RECORDS;
+            // A page whose records could not be read is still an answer: another page may hold events.
+            boolean answered = outcome == DhdrSearchOutcome.RESULTS || outcome == DhdrSearchOutcome.NO_RECORDS
+                    || (outcome == DhdrSearchOutcome.UNREADABLE_RESPONSE && reading.page().readable());
             if (!followingPage || !answered) {
                 // The first call decides the outcome; a later call does only when it ends the search.
                 httpStatus = exchange.httpStatus();
                 supportRef = receipt.supportRef();
-                reasonCode = reading.emrMessage();
+                reasonCode = answered ? null : reading.emrMessage();
                 if (!followingPage || outcome == DhdrSearchOutcome.CONSENT_BLOCKED) {
                     transactionId = receipt.transactionId();
                 }
             }
             if (answered) {
+                unreadEntries += reading.page().unreadEntries();
                 events.addAll(reading.page().events());
                 if (events.size() > settings.maxEvents()) {
                     events.subList(settings.maxEvents(), events.size()).clear();
@@ -458,6 +466,7 @@ public class DhdrSearchService {
             if (outcome == DhdrSearchOutcome.CONSENT_BLOCKED || !followingPage) {
                 decided = outcome;
                 if (outcome == DhdrSearchOutcome.CONSENT_BLOCKED) {
+                    unreadEntries += reading.page().unreadEntries();
                     events.addAll(reading.page().events());
                 }
                 return true;
@@ -476,9 +485,14 @@ public class DhdrSearchService {
 
         private DhdrSearchResult finish() {
             if (decided == null) {
-                decided = events.isEmpty()
-                        ? (pageFailure != null ? pageFailure : DhdrSearchOutcome.NO_RECORDS)
-                        : DhdrSearchOutcome.RESULTS;
+                if (!events.isEmpty()) {
+                    decided = DhdrSearchOutcome.RESULTS;
+                } else if (pageFailure != null) {
+                    decided = pageFailure;
+                } else {
+                    decided = unreadEntries > 0
+                            ? DhdrSearchOutcome.UNREADABLE_RESPONSE : DhdrSearchOutcome.NO_RECORDS;
+                }
             }
             // Most recent first; an event without a dispensed date last. The sort is stable, so
             // events with the same date keep the order the repository returned them in.
@@ -526,7 +540,8 @@ public class DhdrSearchService {
                     connection == null ? null : connection.context().uaoName(),
                     clock.instant(),
                     null,
-                    settings.queryProfile() == null || settings.queryProfile().asksNewestFirst());
+                    settings.queryProfile() == null || settings.queryProfile().asksNewestFirst(),
+                    unreadEntries);
         }
     }
 }

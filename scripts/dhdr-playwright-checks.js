@@ -1118,6 +1118,7 @@ async function run(browser) {
       const reversedMark = label('dhdr.history.label.status.REVERSED');
       const notCounted = (n) => format(label('dhdr.history.label.notCounted'), [n]);
       const warning = format(label('dhdr.history.msg.notCompleted'), [4]);
+      const unread = format(label('dhdr.history.msg.unreadRecords'), [2]);
       const reversed = (values) => drugEvent({status: reversedMark, notCompleted: true, prescriber: ALPHA, ...values});
       const [d1, d4, d2] = drugEvents();
       const [s1, s2] = serviceEvents();
@@ -1132,13 +1133,15 @@ async function run(browser) {
           reversed({id: 'r5', groupKey: 'amoxicillin|500 mg|capsule', dispensedDate: '2026-08-01',
             genericName: 'AMOXICILLIN', genericSort: 'amoxicillin', strength: '500 mg'})],
         serviceEvents: [{...s1, status: reversedMark, notCompleted: true}, s2],
-        drugTotal: 3, serviceTotal: 1, notices: [notice({kind: 'NOT_COMPLETED', text: warning})]}));
+        drugTotal: 3, serviceTotal: 1, notices: [notice({kind: 'UNREAD_RECORDS', text: unread}),
+          notice({kind: 'NOT_COMPLETED', text: warning})]}));
       await search(page);
       const counts = await page.locator('[data-count]').evaluateAll((badges) =>
         badges.map((badge) => `${badge.getAttribute('data-count')}=${badge.textContent}`));
       assert.deepEqual([...new Set(counts)].sort(), ['drug=3', 'emr=2', 'service=1']);
-      assert((await page.locator('#dhdrNotices').textContent()).includes(warning));
-      const said = `${format(label('dhdr.history.label.announce.results'), [3, 1])} ${warning}`;
+      const shown = await page.locator('#dhdrNotices').textContent();
+      assert(shown.includes(warning) && shown.includes(unread));
+      const said = `${format(label('dhdr.history.label.announce.results'), [3, 1])} ${unread} ${warning}`;
       await page.waitForFunction((text) => document.getElementById('dhdrAnnouncer').textContent === text, said);
       // The newest event of each group is the reversed one: the group stands at, and is ordered by, the
       // newest that took place, and says how many it holds beside those counted.

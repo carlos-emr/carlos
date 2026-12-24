@@ -30,7 +30,8 @@ import java.util.List;
  * language, except the wording OntarioMD mandates, which is always English.
  *
  * @param kind       String what the notice is about, for the page's own behaviour: an outcome
- *                   name, ISSUE, TEMPORARY_UNBLOCK, PARTIAL or PATIENTS_DIFFER
+ *                   name, ISSUE, TEMPORARY_UNBLOCK, PARTIAL, UNREAD_RECORDS, NOT_COMPLETED or
+ *                   PATIENTS_DIFFER
  * @param level      String danger, warning or info
  * @param text       String the message
  * @param code       String the code DHDR returned with an issue, or empty

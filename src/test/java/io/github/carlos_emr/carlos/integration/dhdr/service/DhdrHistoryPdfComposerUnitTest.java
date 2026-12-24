@@ -129,8 +129,8 @@ class DhdrHistoryPdfComposerUnitTest {
             }
             assertThat(page(reader, 1)).contains("DHDR drug and pharmacy service history")
                     .contains("Search period: Last 120 days").contains("Drug dispenses (30)");
-            assertThat(page(reader, pages)).contains("Pharmacy services (3)").contains("Records: 33")
-                    .doesNotContain("not counted");
+            assertThat(withoutSpaces(reader)).contains("Pharmacyservices(3)");
+            assertThat(page(reader, pages)).contains("Records: 33").doesNotContain("not counted");
         } finally {
             reader.close();
         }

@@ -269,7 +269,7 @@ class DhdrSearchResultViewModelAssemblerUnitTest {
                 ordered.truncation(), ordered.missingPatientItems(), ordered.missingSetup(),
                 ordered.invalidFields(), ordered.pageFailure(), ordered.reasonCode(), ordered.connectUnasked(),
                 ordered.httpStatus(), ordered.supportRef(), ordered.transactionId(), ordered.organisationName(),
-                ordered.completedAt(), ordered.printToken(), false);
+                ordered.completedAt(), ordered.printToken(), false, 0);
 
         DhdrNotice partial = assemble(unordered).notices().stream()
                 .filter(notice -> "PARTIAL".equals(notice.kind())).findFirst().orElseThrow();
@@ -417,6 +417,40 @@ class DhdrSearchResultViewModelAssemblerUnitTest {
         assertThat(view.notices().get(0).text()).startsWith("Partial results: 1 events");
         assertThat(view.notices().get(0).items()).containsExactly("The limit on events per search was reached.");
         assertThat(view.notices().get(1).level()).isEqualTo(DhdrNotice.WARNING);
+    }
+
+    @Test
+    @DisplayName("should say in every language how many returned records could not be read, beside the events that were")
+    void shouldWarnOfUnreadRecords_inEveryLanguage() {
+        when(identityLoader.load(DEMO)).thenReturn(Optional.empty());
+        DhdrSearchResult read = result(DhdrSearchOutcome.RESULTS, List.of(drug("FAKE-a", null, null)), List.of(),
+                Truncation.NONE, false, false, null);
+
+        for (Locale locale : List.of(Locale.ENGLISH, Locale.FRENCH, Locale.of("es"), Locale.of("pl"),
+                Locale.of("pt", "BR"))) {
+            ResourceBundle bundle = ResourceBundle.getBundle("oscarResources", locale);
+            assertThat(assembler.assemble(unread(read, 2), DEMO, bundle, ZoneOffset.UTC, TODAY).notices())
+                    .as("%s", locale).singleElement().satisfies(notice -> {
+                        assertThat(notice.kind()).isEqualTo("UNREAD_RECORDS");
+                        assertThat(notice.level()).isEqualTo(DhdrNotice.WARNING);
+                        assertThat(notice.text()).contains("2").doesNotContain("{0}", "dhdr.history.");
+                    });
+        }
+        assertThat(assemble(unread(read, 2)).notices().get(0).text()).isEqualTo(
+                "Records DHDR returned that CARLOS could not read: 2. This list may be missing events.");
+        assertThat(assemble(unread(read, 0)).notices()).isEmpty();
+        // An answer with nothing readable has its own notice, which already says so.
+        assertThat(assemble(unread(result(DhdrSearchOutcome.UNREADABLE_RESPONSE), 2)).notices())
+                .extracting(DhdrNotice::kind).containsExactly("UNREADABLE_RESPONSE");
+    }
+
+    private static DhdrSearchResult unread(DhdrSearchResult result, int unreadEntries) {
+        return new DhdrSearchResult(result.outcome(), result.period(), result.from(), result.to(), result.events(),
+                result.dhdrPatient(), result.patientsDiffer(), result.issues(), result.truncation(),
+                result.missingPatientItems(), result.missingSetup(), result.invalidFields(), result.pageFailure(),
+                result.reasonCode(), result.connectUnasked(), result.httpStatus(), result.supportRef(),
+                result.transactionId(), result.organisationName(), result.completedAt(), result.printToken(),
+                result.newestFirst(), unreadEntries);
     }
 
     @Test

@@ -34,6 +34,7 @@ import java.util.List;
  * @param events       List&lt;DhdrDispenseEvent&gt; the events of this page, in the order returned
  * @param issues       List&lt;DhdrOutcomeIssue&gt; every OperationOutcome issue, wherever it was found
  * @param nextLink     String the Bundle's {@code next} link exactly as returned, or {@code null}
+ * @param unreadEntries int the entries that should have given an event and gave none
  * @since 2026-12-08
  */
 public record DhdrBundlePage(
@@ -43,11 +44,12 @@ public record DhdrBundlePage(
         List<String> dispenseRefs,
         List<DhdrDispenseEvent> events,
         List<DhdrOutcomeIssue> issues,
-        String nextLink) {
+        String nextLink,
+        int unreadEntries) {
 
     /** A body that was not readable FHIR. */
     public static final DhdrBundlePage UNREADABLE =
-            new DhdrBundlePage(false, null, List.of(), List.of(), List.of(), List.of(), null);
+            new DhdrBundlePage(false, null, List.of(), List.of(), List.of(), List.of(), null, 0);
 
     /** Copies the lists so the value stays immutable. */
     public DhdrBundlePage {
@@ -75,6 +77,6 @@ public record DhdrBundlePage(
     @Override
     public String toString() {
         return "DhdrBundlePage[readable=" + readable + ", events=" + events.size()
-                + ", issues=" + issues.size() + ", hasNext=" + (nextLink != null) + "]";
+                + ", issues=" + issues.size() + ", unreadEntries=" + unreadEntries + ", hasNext=" + (nextLink != null) + "]";
     }
 }

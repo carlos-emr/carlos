@@ -500,9 +500,10 @@
                 doc.getElementById('dhdrPrintForm').querySelector('input[name="printToken"]').value =
                     result.printToken || '';
                 said = text('label.announce.results', [result.drugTotal, result.serviceTotal]);
-                // The totals leave out events that are in the lists, so what they leave out is said too.
+                // The totals leave out events that are in the lists and records that could not be
+                // read, so what they leave out is said too.
                 (result.notices || []).forEach(function (notice) {
-                    if (notice.kind === 'NOT_COMPLETED') {
+                    if (notice.kind === 'NOT_COMPLETED' || notice.kind === 'UNREAD_RECORDS') {
                         said += ' ' + notice.text;
                     }
                 });

@@ -864,9 +864,10 @@ example cannot show the difference, so the plan does not depend on it.
 |---|---|
 | An OperationOutcome issue with code `suppressed`, or with detail code `CONSENT_EXISTS` | Consent block (section 6). The description is read from `details.text` and `diagnostics`; Ontario Health's two examples put it in different places. |
 | An issue with detail code `CONSENT_TEMP_UNBLOCK` | Temporary unblock in effect: an information notice above the results |
-| A successful response with no dispense events, no consent block and no issue of severity `error` or `fatal` | No records |
+| A successful response with no dispense events, no consent block, no issue of severity `error` or `fatal` and no unreadable record | No records |
 | A successful response with no dispense events and an issue of severity `error` or `fatal` that is not a consent block | The service's own error: shown with its code, description and severity, and logged as a failure, never as "no records" |
 | A successful response whose body cannot be read as a FHIR Bundle or OperationOutcome | A response CARLOS could not read: the user is told so, with the time and a support reference, and the row is logged as a failure |
+| An entry that should have given an event and gave none: one with no resource, a document without a dispense, or another kind of record. Messages, and the supporting resources an older search includes, are not counted | An unreadable record. With no event at all, the response is one CARLOS could not read; otherwise a notice above the results says how many there were |
 | Any other issue | Shown with its code, description and severity |
 
 An OperationOutcome is looked for both as the whole response and as an entry inside the result

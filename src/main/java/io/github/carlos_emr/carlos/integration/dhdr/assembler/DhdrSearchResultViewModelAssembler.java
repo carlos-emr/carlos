@@ -186,6 +186,11 @@ public class DhdrSearchResultViewModelAssembler {
                     text(bundle, "msg.partial", String.valueOf(result.events().size())),
                     "", "", Objects.toString(result.supportRef(), ""), at, why, List.of()));
         }
+        if (result.unreadEntries() > 0 && result.outcome() != DhdrSearchOutcome.UNREADABLE_RESPONSE) {
+            notices.add(new DhdrNotice("UNREAD_RECORDS", DhdrNotice.WARNING,
+                    text(bundle, "msg.unreadRecords", String.valueOf(result.unreadEntries())),
+                    "", "", Objects.toString(result.supportRef(), ""), at, List.of(), List.of()));
+        }
         if (result.patientsDiffer()) {
             notices.add(new DhdrNotice("PATIENTS_DIFFER", DhdrNotice.WARNING, text(bundle, "msg.patientsDiffer"),
                     "", "", "", at, List.of(), List.of()));

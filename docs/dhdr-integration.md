@@ -97,7 +97,9 @@ two JSON columns in the database afterwards (plan section 7).
   CARLOS's record is never changed) and the mandated disclaimer above the results. An event
   DHDR marks as reversed ("entered in error") or not completed stays in the list, marked and
   struck out: it is not counted, a group is never shown as it while another of its events
-  counts, and a notice says how many there are. **Print**
+  counts, and a notice says how many there are. A notice also says how many of the records DHDR
+  returned could not be read; when none could be, the search is reported as failed, not as "no
+  records". **Print**
   produces a PDF of what is on screen.
 - **Consent override.** When the patient has blocked access, the page shows the mandated
   message with **Continue**, **Refuse** and **Cancel**, and an optional reason of up to 512

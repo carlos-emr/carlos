@@ -332,6 +332,43 @@ class DhdrSearchServiceUnitTest {
     }
 
     @Test
+    @DisplayName("should report the reply unreadable, not empty, when it holds records but no event")
+    void shouldReturnUnreadable_whenNoReturnedRecordGivesAnEvent() {
+        reply(DhdrGatewayExchange.Kind.SUCCESS, 200, withUnreadEntries(page(null, "FAKE-Tester"), 2));
+
+        DhdrSearchResult result = service.search(request, "999998", available(), command());
+
+        assertThat(result.outcome()).isEqualTo(DhdrSearchOutcome.UNREADABLE_RESPONSE);
+        assertThat(result.supportRef()).isNotNull();
+        assertThat(loggedRows(1)).extracting(DhdrTransactionRecord::outcome)
+                .containsExactly(DhdrSearchOutcome.UNREADABLE_RESPONSE);
+        verifyNoInteractions(resultCache);
+    }
+
+    @Test
+    @DisplayName("should show the events that were read, and count the records that were not over all pages")
+    void shouldCountUnreadRecords_overEveryPage() {
+        reply(DhdrGatewayExchange.Kind.SUCCESS, 200, withUnreadEntries(page(NEXT, "FAKE-Tester"), 2));
+        reply(DhdrGatewayExchange.Kind.SUCCESS, 200, withUnreadEntries(page(null, "FAKE-Tester", "2026-11-01"), 1));
+
+        DhdrSearchResult result = service.search(request, "999998", available(), command());
+
+        assertThat(result.outcome()).isEqualTo(DhdrSearchOutcome.RESULTS);
+        assertThat(result.events()).hasSize(1);
+        assertThat(result.unreadEntries()).isEqualTo(3);
+        assertThat(result.isTruncated()).isFalse();
+        assertThat(result.withPrintToken("token-2").unreadEntries()).isEqualTo(3);
+        assertThat(result.reasonCode()).isNull();
+    }
+
+    /** The page with entries added that name an address and hold no resource. */
+    private static String withUnreadEntries(String page, int count) {
+        String unread = String.join(",",
+                java.util.Collections.nCopies(count, "{\"fullUrl\":\"urn:uuid:FAKE-no-resource\"}"));
+        return page.replace("\"entry\":[", "\"entry\":[" + unread + (page.contains("\"entry\":[]") ? "" : ","));
+    }
+
+    @Test
     @DisplayName("should follow the next link, log a row per page and combine the events")
     void shouldFollowPages_withRowPerCall() {
         replyPage(NEXT, "FAKE-Tester", "2026-11-01");

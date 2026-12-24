@@ -86,6 +86,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -104,6 +105,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *
  * <p>The parser is lenient about what it cannot use: an unknown element, an invalid code or a
  * malformed date costs that one item, not the page, because real data is not always valid FHIR.
+ * An entry that should have given an event and gave none is counted, so the user can be told.
  * A body that is not JSON, or not a Bundle or an OperationOutcome, is reported as unreadable.
  * Nothing read here is ever logged.</p>
  *
@@ -123,6 +125,10 @@ public class DhdrBundleParser {
 
     /** The most dosage instructions, reasons or identifiers kept for one event. */
     static final int MAX_REPEATS = 10;
+
+    /** What an older search returns beside its dispenses. None of these holds an event of its own. */
+    private static final Set<String> SUPPORTING_TYPES = Set.of("Medication", "MedicationRequest", "Patient",
+            "Practitioner", "PractitionerRole", "Organization", "Location");
 
     private final DhdrOperationOutcomeParser outcomeParser;
     private final ZoneId zone;
@@ -173,7 +179,7 @@ public class DhdrBundleParser {
         }
         if (resource instanceof OperationOutcome outcome) {
             return new DhdrBundlePage(true, null, List.of(), List.of(), List.of(),
-                    outcomeParser.parse(outcome), null);
+                    outcomeParser.parse(outcome), null, 0);
         }
         if (!(resource instanceof Bundle bundle)) {
             return DhdrBundlePage.UNREADABLE;
@@ -183,26 +189,43 @@ public class DhdrBundleParser {
         List<String> dispenseRefs = new ArrayList<>();
         List<DhdrDispenseEvent> events = new ArrayList<>();
         List<DhdrOutcomeIssue> issues = new ArrayList<>();
+        int unreadEntries = 0;
         Index outer = Index.of(bundle);
 
         for (Bundle.BundleEntryComponent entry : bundle.getEntry()) {
             Resource entryResource = entry.getResource();
             if (entryResource instanceof Bundle document) {
                 documentIds.add(describeDocument(document, entry.getFullUrl()));
-                readDocument(document, outer, events, dispenseRefs, issues);
+                if (!readDocument(document, outer, events, dispenseRefs, issues)) {
+                    unreadEntries++;
+                }
             } else if (entryResource instanceof MedicationDispense dispense) {
                 DhdrDispenseEvent event = readDispense(dispense, entry.getFullUrl(), null, outer, null, false);
                 events.add(event);
                 addReference(dispenseRefs, event);
             } else if (entryResource instanceof OperationOutcome outcome) {
                 issues.addAll(outcomeParser.parse(outcome));
+            } else if (shouldHoldEvent(entry)) {
+                unreadEntries++;
             }
         }
         return new DhdrBundlePage(true, text(bundle.getIdElement().getIdPart()), documentIds, dispenseRefs,
-                events, issues, nextLink(bundle));
+                events, issues, nextLink(bundle), unreadEntries);
     }
 
-    private void readDocument(
+    /** Whether an entry that is no document, dispense or message was sent as a record of its own. */
+    private static boolean shouldHoldEvent(Bundle.BundleEntryComponent entry) {
+        Bundle.SearchEntryMode mode = entry.getSearch().getMode();
+        if (mode == Bundle.SearchEntryMode.INCLUDE || mode == Bundle.SearchEntryMode.OUTCOME) {
+            return false;
+        }
+        return entry.getResource() == null || !SUPPORTING_TYPES.contains(entry.getResource().fhirType());
+    }
+
+    /**
+     * @return boolean whether the document held a dispense or a message
+     */
+    private boolean readDocument(
             Bundle document,
             Index outer,
             List<DhdrDispenseEvent> events,
@@ -219,17 +242,21 @@ public class DhdrBundleParser {
                 documentInError = true;
             }
         }
+        boolean read = false;
         for (Bundle.BundleEntryComponent entry : document.getEntry()) {
             Resource resource = entry.getResource();
             if (resource instanceof MedicationDispense dispense) {
+                read = true;
                 DhdrDispenseEvent event = readDispense(dispense, entry.getFullUrl(), inner, outer, documentPatient,
                         documentInError);
                 events.add(event);
                 addReference(dispenseRefs, event);
             } else if (resource instanceof OperationOutcome outcome) {
+                read = true;
                 issues.addAll(outcomeParser.parse(outcome));
             }
         }
+        return read;
     }
 
     /**

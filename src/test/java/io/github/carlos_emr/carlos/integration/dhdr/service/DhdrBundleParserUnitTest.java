@@ -298,6 +298,50 @@ class DhdrBundleParserUnitTest {
     }
 
     @Test
+    @DisplayName("should count the entries that should have given an event and gave none")
+    void shouldCountUnreadEntries_whenEntryGivesNoEvent() {
+        String withoutDispense = document("2", "2026-01-01", "FAKEDRUGINE", "10 MG", "TABLET", "00000001")
+                .replace("\"resourceType\":\"MedicationDispense\"", "\"resourceType\":\"MedicationAdministration\"");
+        String reply = searchset(null,
+                document("1", "2026-01-01", "FAKEDRUGINE", "10 MG", "TABLET", "00000001"), withoutDispense,
+                "{\"resourceType\":\"Bundle\",\"type\":\"document\"}",
+                "{\"resourceType\":\"MedicationStatement\",\"status\":\"active\"}")
+                .replace("\"entry\":[{\"fullUrl\":\"urn:uuid:outer-0\"",
+                        "\"entry\":[{\"fullUrl\":\"urn:uuid:no-resource\"},{\"fullUrl\":\"urn:uuid:outer-0\"");
+
+        DhdrBundlePage page = parser.parse(reply);
+
+        assertThat(page.events()).hasSize(1);
+        assertThat(page.unreadEntries()).isEqualTo(4);
+    }
+
+    @Test
+    @DisplayName("should not count messages from DHDR or the supporting resources of an older search as unread")
+    void shouldNotCountEntry_whenItNeverHoldsAnEvent() {
+        String message = """
+            {"resourceType":"OperationOutcome","issue":[{"severity":"information","code":"informational"}]}
+            """;
+        String older = """
+            {"resourceType":"Bundle","type":"searchset","entry":[
+              {"resource":{"resourceType":"MedicationDispense","id":"1","status":"completed"},"search":{"mode":"match"}},
+              {"resource":{"resourceType":"Medication","id":"2"},"search":{"mode":"include"}},
+              {"resource":{"resourceType":"Location","id":"3"},"search":{"mode":"include"}},
+              {"resource":{"resourceType":"Patient","id":"4"}},
+              {"resource":{"resourceType":"Practitioner","id":"5"}},
+              {"resource":{"resourceType":"PractitionerRole","id":"6"}},
+              {"resource":{"resourceType":"Organization","id":"7"}},
+              {"resource":{"resourceType":"MedicationRequest","id":"8","status":"active","intent":"order"}},
+              {"resource":%1$s},
+              {"resource":{"resourceType":"Bundle","type":"document","entry":[{"resource":%1$s}]}}]}
+            """.formatted(message);
+
+        assertThat(parser.parse(older).unreadEntries()).isZero();
+        assertThat(parser.parse(older).events()).hasSize(1);
+        assertThat(parser.parse(message).unreadEntries()).isZero();
+        assertThat(parser.parse(searchset(null)).unreadEntries()).isZero();
+    }
+
+    @Test
     @DisplayName("should classify a consent block, a temporary unblock and another issue wherever they appear")
     void shouldClassifyIssues_inEveryPlace() {
         String blocked = """
