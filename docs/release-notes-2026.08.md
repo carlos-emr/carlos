@@ -714,13 +714,13 @@ existing frozen draft can also use the full release qualification matrix. The
 
 ## eForm signatures
 
-A saved eForm signature is shown only when its stored address is this server's own:
-`/imageRenderingServlet?source=signature_stored` and a numeric signature id, under the deployed
-context path (read from the server, so a context such as `/clinic+east` works) or written without
-one. The form then holds that address. Any other saved value, such as one written under a different
-context path, now shows a note that the saved signature cannot be shown, instead of an empty space
-that looks unsigned, and is kept unchanged. A new signature the form cannot accept is reported the
-same way.
+A saved eForm signature is shown when its stored address is a local one:
+`/imageRenderingServlet?source=signature_stored` and a numeric signature id, written without an
+application path or under a path of one segment. That covers the deployed path, OSCAR 19's
+`/oscar`, and the path a clinic used before it was changed. An address that names another host or a
+deeper path is not used. Then, and when the image itself cannot be loaded, the form shows a note
+that the saved signature cannot be shown, instead of an empty space that looks unsigned, and the
+value is kept unchanged. A new signature the form cannot accept is reported the same way.
 
 A signature `width` or `height` passed to `signatureControl.initialize` is now applied only when it
 is a whole number of pixels (`200`) or a percentage (`50%`). Other values, such as `200px` or
@@ -861,9 +861,12 @@ behavior differently, this section is the current one.
   appointment and consultation responses carry `hin` as before. Patients the caller may
   not read are still left out of lists and totals, and SIN is still not returned.
 - **Provider billing identifiers are returned without `_billing` read.** `billingNo`,
-  `ohipNo`, `hsoNo` and `rmaNo` appear wherever a provider record is returned over REST
-  or SOAP. The older REST rule that another provider's record is a summary unless the
-  caller is that provider or an administrator is unchanged.
+  `ohipNo`, `hsoNo` and `rmaNo` appear where the answer includes the provider's record over
+  REST or SOAP. Two answers only name a provider, by number, name and type: the OAuth status
+  route (`oauth/info`) and a patient's own `provider`, `doctors`, `nurses` and `midwives`. A
+  client that needs the billing identifiers reads the provider from `providerService`. The
+  older REST rule that another provider's record is a summary unless the caller is that
+  provider or an administrator is unchanged.
 - **`X-Carlos-Appointment-Write-Mode` is honoured on a deployed server.** The header was
   read from the wrong request object behind the service proxy and ignored. `guarded`
   now requires `editVersion` (HTTP 400 without it), `legacy-echo` ignores an echoed
