@@ -97,9 +97,11 @@
    *
    * @param {string} methodName "attachOceanEReferralConsult" | "editOceanEReferralConsult"
    * @param {string} [requestId] the stored consultation; none for a new referral
-   * @returns {Promise<void>} rejected when the attachments were not taken over
+   * @param {string} [waitingBatches] see postEReferAttachments
+   * @returns {Promise<boolean>} false when attachments of another referral still wait for Ocean; rejected
+   *   when the attachments were not taken over
    */
-  async function sendAttachments(methodName, requestId) {
+  async function sendAttachments(methodName, requestId, waitingBatches) {
     const doc = root.document;
     let documents = '';
     attachmentInputs().forEach(function (input) {
@@ -116,11 +118,16 @@
     const token = doc.getElementById(CONSULTATION_FORM_ID).querySelector('input[name="CSRF-TOKEN"]');
     // A lone separator is an empty list; an empty value would leave the stored attachments as they are.
     const response = await root.CarlosOceanBridge.postEReferAttachments(resolveContextPath(doc), methodName,
-      doc.getElementById('demographicNo').value, documents || '|', 'CSRF-TOKEN', token && token.value, requestId);
+      doc.getElementById('demographicNo').value, documents || '|', 'CSRF-TOKEN', token && token.value, requestId,
+      waitingBatches);
+    if (response.status === 409) {
+      return false;
+    }
     // A lost session answers with a redirect to the login page.
     if (!response.ok || response.redirected) {
       throw new Error('The attachments were refused');
     }
+    return true;
   }
 
   function reportAttachmentFailure() {
@@ -129,6 +136,27 @@
 
   let queueingAttachments = false;
   let attachmentsQueued = false;
+  // Whether this form has queued attachments, which a later click replaces without asking.
+  let mayRemoveWaiting = false;
+
+  /**
+   * Queues the attachments of a new referral. Ocean names only the patient when it fetches attachments, so
+   * those of an earlier, unfinished referral would go along with this one, also when this one has none.
+   *
+   * @returns {Promise<boolean>} whether Ocean may open
+   */
+  async function queueAttachments() {
+    const attach = 'attachOceanEReferralConsult';
+    const hasAttachments = attachmentInputs().length > 0;
+    if (!await sendAttachments(attach, undefined, mayRemoveWaiting ? 'remove' : 'ask')) {
+      if (!root.confirm(root.document.getElementById('ocean').getAttribute('data-attachments-waiting'))) {
+        return false;
+      }
+      await sendAttachments(attach, undefined, 'remove');
+    }
+    mayRemoveWaiting = hasAttachments;
+    return true;
+  }
 
   /**
    * The toolbar binds this page function to its Refer link, ahead of its own handler, which opens Ocean
@@ -138,7 +166,7 @@
    * @param {Event} event the click on the Refer link
    */
   function eRefer(event) {
-    if (attachmentsQueued || attachmentInputs().length === 0) {
+    if (attachmentsQueued) {
       return;
     }
     event.stopImmediatePropagation();
@@ -147,10 +175,18 @@
     }
     const referLink = event.currentTarget;
     queueingAttachments = true;
-    sendAttachments('attachOceanEReferralConsult').then(function () {
-      attachmentsQueued = true;
-      referLink.click();
-      attachmentsQueued = false;
+    queueAttachments().catch(function (error) {
+      // Nothing is lost when this referral has no attachments.
+      if (attachmentInputs().length > 0) {
+        throw error;
+      }
+      return true;
+    }).then(function (mayOpen) {
+      if (mayOpen) {
+        attachmentsQueued = true;
+        referLink.click();
+        attachmentsQueued = false;
+      }
     }, reportAttachmentFailure).finally(function () {
       queueingAttachments = false;
     });

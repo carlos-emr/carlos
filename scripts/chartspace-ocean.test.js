@@ -205,7 +205,8 @@ function consultationPage(attachments) {
   form.querySelector = (selector) => (selector === 'input[name="CSRF-TOKEN"]' ? { value: 'FAKE-token' } : null);
   make(doc, form, 'input', { id: 'demographicNo' }).value = '41';
   make(doc, form, 'input', { id: 'requestId' }).value = '77';
-  make(doc, form, 'span', { id: 'ocean', 'data-attachments-failed': 'FAKE attachments failed' });
+  make(doc, form, 'span', { id: 'ocean', 'data-attachments-failed': 'FAKE attachments failed',
+    'data-attachments-waiting': 'FAKE attachments waiting' });
   make(doc, form, 'span', { id: 'oceanReferButton' });
   attachments.forEach(([name, value]) => Object.assign(make(doc, form, 'input', { className: 'delegateAttachment' }), { name, value }));
   page.requests = [];
@@ -217,6 +218,12 @@ function consultationPage(attachments) {
     return page.answer;
   };
   win.alert = (message) => page.alerts.push(message);
+  page.questions = [];
+  win.confirm = (message) => {
+    page.questions.push(message);
+    page.answer = page.afterQuestion || page.answer;
+    return page.confirmed;
+  };
   page.load('global.js');
   page.load('conreq.js');
   page.opened = 0;
@@ -249,21 +256,75 @@ test('Refer queues the chosen attachments first and opens Ocean once they are qu
   assert.equal(page.opened, 0, 'Ocean must not open before the attachments are queued');
   await page.settle();
   assert.deepEqual(page.requests, [{ url: '/carlos/encounter/eRefer', method: 'POST', token: 'FAKE-token',
-    body: { method: 'attachOceanEReferralConsult', demographicNo: '41', documents: 'D10|L20|E30|H40|' } }],
+    body: { method: 'attachOceanEReferralConsult', demographicNo: '41', documents: 'D10|L20|E30|H40|', waitingBatches: 'ask' } }],
   'a second click while they are being queued sends nothing');
   assert.equal(page.opened, 1);
   page.refer.click();
   await page.settle();
   assert.equal(page.requests.length, 2, 'a later referral queues its attachments again');
+  assert.equal(page.requests[1].body.waitingBatches, 'remove', 'they replace what this form queued before');
   assert.equal(page.opened, 2);
   assert.deepEqual(page.alerts, []);
 });
 
-test('Refer opens Ocean at once when nothing is attached', () => {
-  const page = consultationPage([]);
-  page.refer.click();
-  assert.equal(page.opened, 1);
-  assert.deepEqual(page.requests, []);
+test('Refer opens Ocean when nothing is attached, even if CARLOS cannot be asked what waits', async () => {
+  for (const answer of [{ ok: true, status: 200, redirected: false }, { ok: false, status: 500 }]) {
+    const page = consultationPage([]);
+    page.answer = answer;
+    page.refer.click();
+    await page.settle();
+    assert.equal(page.opened, 1);
+    assert.deepEqual(page.requests.map((request) => [request.body.documents, request.body.waitingBatches]), [['|', 'ask']]);
+    assert.deepEqual(page.alerts, []);
+  }
+});
+
+test('Refer asks before it goes on while attachments of an earlier referral wait for Ocean', async () => {
+  // Ocean asks only for the patient, so it would take the earlier attachments for this referral.
+  for (const attachments of [[['docNo', '10']], []]) {
+    const page = consultationPage(attachments);
+    page.answer = { ok: false, status: 409, redirected: false };
+    page.confirmed = false;
+    page.refer.click();
+    await page.settle();
+    assert.deepEqual(page.questions, ['FAKE attachments waiting']);
+    assert.equal(page.opened, 0, 'the earlier referral can be finished first');
+    assert.equal(page.requests.length, 1);
+
+    page.confirmed = true;
+    page.afterQuestion = { ok: true, status: 200, redirected: false };
+    page.refer.click();
+    await page.settle();
+    assert.equal(page.opened, 1);
+    assert.deepEqual(page.requests.map((request) => request.body.waitingBatches), ['ask', 'ask', 'remove']);
+    assert.deepEqual(page.alerts, []);
+  }
+});
+
+test('Refer asks again on a later click when this form has queued no attachments itself', async () => {
+  // What waits then was queued by another form or another user, also after a removal the user agreed to.
+  for (const removedFirst of [false, true]) {
+    const page = consultationPage([]);
+    if (removedFirst) {
+      page.answer = { ok: false, status: 409, redirected: false };
+      page.confirmed = true;
+      page.afterQuestion = { ok: true, status: 200, redirected: false };
+    }
+    page.refer.click();
+    await page.settle();
+    assert.equal(page.opened, 1);
+
+    page.requests.length = 0;
+    page.answer = { ok: false, status: 409, redirected: false };
+    page.confirmed = false;
+    page.questions.length = 0;
+    page.afterQuestion = undefined;
+    page.refer.click();
+    await page.settle();
+    assert.deepEqual(page.requests.map((request) => request.body.waitingBatches), ['ask']);
+    assert.deepEqual(page.questions, ['FAKE attachments waiting']);
+    assert.equal(page.opened, 1);
+  }
 });
 
 test('Refer keeps Ocean closed and says so when the attachments cannot be queued', async () => {
@@ -377,4 +438,5 @@ test('the consultation form loads the shared Ocean functions before its loader, 
   assert.deepEqual(Array.from(block.matchAll(/js\/custom\/ocean\/(\w+\.js)/g), (m) => m[1]), ['global.js', 'conreq.js']);
   assert.equal(CONSULTATION_FORM.match(/js\/custom\/ocean\/global\.js/g).length, 1);
   assert.match(CONSULTATION_FORM, /<span id="ocean" [^\n]*data-attachments-failed="\$\{carlos:forHtmlAttribute\(oceanAttachmentsFailed\)\}"/);
+  assert.match(CONSULTATION_FORM, /<span id="ocean" [^\n]*data-attachments-waiting="\$\{carlos:forHtmlAttribute\(oceanAttachmentsWaiting\)\}"/);
 });

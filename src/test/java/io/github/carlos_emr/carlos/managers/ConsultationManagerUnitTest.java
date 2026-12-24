@@ -1941,7 +1941,7 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
             var actor = Mockito.mock(LoggedInInfo.class);
             var batch = queued(TEST_DEMOGRAPHIC_NO, new Object[]{"D", 10});
             when(mockSecurityInfoManager.hasPrivilege(actor, "_con", "w", TEST_DEMOGRAPHIC_NO)).thenReturn(true);
-            when(eReferAttachmentDao.lockRecentByDemographic(eq(TEST_DEMOGRAPHIC_NO), any(Date.class)))
+            when(eReferAttachmentDao.lockOldestByDemographic(eq(TEST_DEMOGRAPHIC_NO), any(Date.class)))
                     .thenReturn(batch).thenReturn(null);
             when(ownershipService.findOwnedIds(eq(DocumentType.DOC), eq(TEST_DEMOGRAPHIC_NO), any())).thenReturn(Set.of(10));
             when(documentAttachmentManager.renderDocument(actor, DocumentType.DOC, 10))
@@ -1990,6 +1990,27 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
         @DisplayName("should refuse before loading the queue when the caller cannot access the patient")
         void shouldRefuseEReferAttachments_whenPatientRecordAccessDenied() {
             when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), eq(TEST_DEMOGRAPHIC_NO))).thenReturn(false);
+        @Test
+        void shouldHandOutTheOldestBatchFirst_whenTwoReferralsWait(@TempDir Path tempDir) throws Exception {
+            var actor = Mockito.mock(LoggedInInfo.class);
+            var first = queued(TEST_DEMOGRAPHIC_NO, new Object[]{"D", 10});
+            var second = queued(TEST_DEMOGRAPHIC_NO, new Object[]{"D", 11});
+            when(mockSecurityInfoManager.hasPrivilege(actor, "_con", "w", TEST_DEMOGRAPHIC_NO)).thenReturn(true);
+            lenient().when(eReferAttachmentDao.lockOldestByDemographic(eq(TEST_DEMOGRAPHIC_NO), any(Date.class)))
+                    .thenAnswer(call -> first.isArchived() ? second : first);
+            lenient().when(eReferAttachmentDao.lockRecentByDemographic(eq(TEST_DEMOGRAPHIC_NO), any(Date.class)))
+                    .thenAnswer(call -> second.isArchived() ? first : second);
+            when(ownershipService.findOwnedIds(eq(DocumentType.DOC), eq(TEST_DEMOGRAPHIC_NO), any()))
+                    .thenReturn(Set.of(10, 11));
+            Path pdf = Files.write(tempDir.resolve("doc.pdf"), new byte[]{1, 2});
+            when(documentAttachmentManager.renderDocument(eq(actor), eq(DocumentType.DOC), any())).thenReturn(pdf);
+
+            assertThat(consultationManager.consumeEReferAttachments(actor, TEST_DEMOGRAPHIC_NO))
+                    .extracting(ConsultationAttachment::getId).containsExactly(10);
+            assertThat(consultationManager.consumeEReferAttachments(actor, TEST_DEMOGRAPHIC_NO))
+                    .extracting(ConsultationAttachment::getId).containsExactly(11);
+        }
+
 
             assertThatThrownBy(() -> consultationManager.getEReferAttachments(
                     mockLoggedInInfo, null, null, TEST_DEMOGRAPHIC_NO))

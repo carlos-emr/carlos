@@ -33,6 +33,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -72,6 +73,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
@@ -136,6 +139,49 @@ class OceanEReferralAndNoteManagerCleanRoomUnitTest extends CarlosUnitTestBase {
             verify(dao).saveEntity(savedCaptor.capture());
             assertThat(savedCaptor.getValue().getDemographicNo()).isEqualTo(1001);
             assertThat(savedCaptor.getValue().getAttachments()).hasSize(4);
+        }
+
+        /** What the consultation form sends before Refer opens Ocean, while an earlier batch of the patient waits. */
+        @ParameterizedTest
+        @CsvSource({
+            "ask, D10|, 409, 0, 0",
+            "ask, |, 409, 0, 0",
+            "remove, D10|, 200, 1, 1",
+            "remove, |, 200, 1, 0",
+            ", D10|, 200, 0, 1"})
+        void shouldAskOrRemoveTheWaitingBatches_whenANewReferralIsPrepared(
+                String waitingBatches, String documents, int status, int archived, int saved) throws Exception {
+            SecurityInfoManager sec = mock(SecurityInfoManager.class);
+            EReferAttachmentDao dao = mock(EReferAttachmentDao.class);
+            AttachmentOwnershipService ownership = mock(AttachmentOwnershipService.class);
+            LoggedInInfo actor = mock(LoggedInInfo.class);
+            when(sec.hasPrivilege(eq(actor), eq("_con"), eq(SecurityInfoManager.WRITE), isNull())).thenReturn(true);
+            when(sec.hasPrivilege(eq(actor), eq("_con"), eq(SecurityInfoManager.WRITE), eq(1001))).thenReturn(true);
+            when(sec.isAllowedAccessToPatientRecord(eq(actor), eq(1001))).thenReturn(true);
+            when(ownership.allBelongToDemographic(anyMap(), eq(1001))).thenReturn(true);
+            when(dao.getRecentByDemographic(eq(1001), any())).thenReturn(new EReferAttachment(1001));
+
+            MockHttpServletRequest req = new MockHttpServletRequest("POST", "/encounter/eRefer");
+            req.setParameter("method", "attachOceanEReferralConsult");
+            req.setParameter("demographicNo", "1001");
+            req.setParameter("documents", documents);
+            if (waitingBatches != null) {
+                req.setParameter("waitingBatches", waitingBatches);
+            }
+            LoggedInInfo.setLoggedInInfoIntoSession(req.getSession(), actor);
+            MockHttpServletResponse resp = new MockHttpServletResponse();
+
+            try (MockedStatic<ServletActionContext> struts = mockStatic(ServletActionContext.class)) {
+                struts.when(ServletActionContext::getRequest).thenReturn(req);
+                struts.when(ServletActionContext::getResponse).thenReturn(resp);
+                assertThat(new OceanEReferralAttachment2Action(
+                        sec, mock(DocumentAttachmentManager.class), dao, ownership).execute())
+                        .isEqualTo(ActionSupport.NONE);
+            }
+
+            assertThat(resp.getStatus()).isEqualTo(status);
+            verify(dao, times(archived)).archiveWaiting(eq(1001), any());
+            verify(dao, times(saved)).saveEntity(any(EReferAttachment.class));
         }
 
         @Test

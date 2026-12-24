@@ -560,7 +560,7 @@ public class ConsultationManagerImpl implements ConsultationManager {
             throw new SecurityException("Missing consultation write access");
         }
         EReferAttachment eReferAttachment = consume
-                ? eReferAttachmentDao.lockRecentByDemographic(demographicNo, calendar.getTime())
+                ? eReferAttachmentDao.lockOldestByDemographic(demographicNo, calendar.getTime())
                 : eReferAttachmentDao.getRecentByDemographic(demographicNo, calendar.getTime());
         if (eReferAttachment == null) {
             return Collections.emptyList();

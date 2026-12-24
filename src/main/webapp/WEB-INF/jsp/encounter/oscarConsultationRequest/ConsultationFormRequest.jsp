@@ -2632,7 +2632,8 @@ if (userAgent != null) {
                 </span>
                 <% if ("ocean".equals(props.get("cme_js"))) { %>
                     <fmt:message var="oceanAttachmentsFailed" key="encounter.oscarConsultationRequest.ConsultationFormRequest.msgOceanAttachmentsFailed"/>
-                    <span id="ocean" style="display:none" data-attachments-failed="${carlos:forHtmlAttribute(oceanAttachmentsFailed)}"></span>
+                    <fmt:message var="oceanAttachmentsWaiting" key="encounter.oscarConsultationRequest.ConsultationFormRequest.msgOceanAttachmentsWaiting"/>
+                    <span id="ocean" style="display:none" data-attachments-failed="${carlos:forHtmlAttribute(oceanAttachmentsFailed)}" data-attachments-waiting="${carlos:forHtmlAttribute(oceanAttachmentsWaiting)}"></span>
                     <% if (requestId == null) { %>
                     <span id="oceanReferButton" class="oceanRefer"></span>
                     <% } %>

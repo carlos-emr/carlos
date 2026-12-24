@@ -24,7 +24,10 @@
 package io.github.carlos_emr.carlos.encounter.oceanEReferal.pageUtil;
 
 import java.io.IOException;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.EnumMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -70,6 +73,10 @@ public class OceanEReferralAttachment2Action extends ActionSupport {
 
     private static final String METHOD_ATTACH = "attachoceanereferralconsult";
     private static final String METHOD_EDIT = "editoceanereferralconsult";
+
+    /** What a new referral does about batches Ocean has not fetched: answer 409 for them, or remove them. */
+    private static final String WAITING_ASK = "ask";
+    private static final String WAITING_REMOVE = "remove";
 
     private static final List<DocumentType> ATTACHABLE_TYPES = List.of(
             DocumentType.DOC,
@@ -174,12 +181,26 @@ public class OceanEReferralAttachment2Action extends ActionSupport {
 
         enforcePatientConsultWriteAccess(loggedInInfo, demographicNo);
 
-        if (parsedBatch.entries.isEmpty()) {
+        // Ocean names only the patient when it fetches the attachments, so a batch left by a referral
+        // that was never finished would go along with this one. Only the user knows which it is.
+        String waitingBatches = request.getParameter("waitingBatches");
+        Date waitingSince = Date.from(Instant.now().minus(1, ChronoUnit.HOURS));
+        if (WAITING_ASK.equals(waitingBatches)
+                && eReferAttachmentDao.getRecentByDemographic(demographicNo, waitingSince) != null) {
+            writeBareStatus(response, HttpServletResponse.SC_CONFLICT);
             return;
         }
 
-        if (!attachmentOwnershipService.allBelongToDemographic(parsedBatch.idsByType, demographicNo)) {
+        if (!parsedBatch.entries.isEmpty()
+                && !attachmentOwnershipService.allBelongToDemographic(parsedBatch.idsByType, demographicNo)) {
             writeBareStatus(response, HttpServletResponse.SC_FORBIDDEN);
+            return;
+        }
+
+        if (WAITING_REMOVE.equals(waitingBatches)) {
+            eReferAttachmentDao.archiveWaiting(demographicNo, waitingSince);
+        }
+        if (parsedBatch.entries.isEmpty()) {
             return;
         }
 
