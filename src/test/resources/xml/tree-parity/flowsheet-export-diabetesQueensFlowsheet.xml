@@ -11,7 +11,7 @@
       </rule>
     </ruleset>
   </item>
-  <item measurement_type="AHGM" display_name="Anti-Hyperglycemic Medication" guideline="Review oral agents and non-insulin therapy" graphable="no" value_name="Reviewed" />
+  <item measurement_type="AHGM" display_name="Anti-Hyperglycemic Medication" guideline="Review oral agents and non-insulin therapy" graphable="no" value_name="On Therapy" />
   <item measurement_type="INSL" display_name="Insulin Therapy" guideline="Review insulin regimen and dosing" graphable="no" value_name="Using Insulin" />
   <item measurement_type="SMBG" display_name="Self-Monitoring Blood Glucose" guideline="Review home blood glucose monitoring" graphable="no" value_name="Monitoring" />
   <item measurement_type="HYPE" display_name="Hypoglycemic Episodes" guideline="Episodes since previous assessment" graphable="yes" value_name="Episodes">
@@ -67,7 +67,7 @@
   </item>
   <item measurement_type="EGFR" display_name="eGFR" guideline="Monitor estimated glomerular filtration rate" graphable="yes" value_name="eGFR" />
   <item measurement_type="EYEE" display_name="Dilated Eye Exam" guideline="Complete dilated retinal exam as scheduled" graphable="no" value_name="Exam Done" />
-  <item measurement_type="RETI" display_name="Retinopathy Assessment" guideline="Document diabetic retinopathy findings" graphable="no" value_name="Assessed" />
+  <item measurement_type="RETI" display_name="Retinopathy" guideline="Document diabetic retinopathy findings" graphable="no" value_name="Present" />
   <item measurement_type="DESM" display_name="Dental Exam" guideline="Assess routine preventive dental care" graphable="no" value_name="Exam Done" />
   <item measurement_type="EDGI" display_name="Autonomic Neuropathy" guideline="Screen for gastrointestinal or autonomic symptoms" graphable="no" value_name="Present" />
   <item measurement_type="PANE" display_name="Painful Neuropathy" guideline="Screen for neuropathic pain symptoms" graphable="no" value_name="Present" />
@@ -75,16 +75,16 @@
   <item measurement_type="FTE" display_name="Foot Exam" guideline="Inspect feet for ulcers, deformity, and pulses" graphable="no" value_name="Normal" />
   <item measurement_type="FTLS" display_name="Neurological exam: 10g monofilament" guideline="Assess protective foot sensation using a 10g monofilament" graphable="no" value_name="Normal" />
   <item measurement_type="NRTF" display_name="Neurological exam: 128Hz tuning fork D1" guideline="Assess vibratory sensation at the first toe using a 128 Hz tuning fork" graphable="no" value_name="Normal" />
-  <item measurement_type="DEPR" display_name="Depression Screening" guideline="Screen for depressive symptoms annually or as indicated" graphable="no" value_name="Screened" />
-  <item measurement_type="FICO" display_name="Financial Concerns" guideline="Assess financial barriers to diabetes care" graphable="no" value_name="Reviewed" />
+  <item measurement_type="DEPR" display_name="Depression" guideline="Screen for depressive symptoms annually or as indicated" graphable="no" value_name="Depressed" />
+  <item measurement_type="FICO" display_name="Financial Concerns" guideline="Assess financial barriers to diabetes care" graphable="no" value_name="Present" />
   <item measurement_type="DRCO" display_name="Drug Coverage" guideline="Review prescription medication insurance coverage" graphable="no" value_name="Covered" />
-  <item measurement_type="OTCO" display_name="Other Psychosocial Concerns" guideline="Document additional social or support needs" graphable="no" value_name="Reviewed" />
+  <item measurement_type="OTCO" display_name="Other Psychosocial Concerns" guideline="Document additional social or support needs" graphable="no" value_name="Present" />
   <item measurement_type="EDND" display_name="Diabetes Nutrition Education" guideline="Review individualized diabetes meal planning" graphable="no" value_name="Completed" />
   <item measurement_type="EDDD" display_name="Diabetes Diet Discussion" guideline="Discuss dietary intake and carbohydrate balance" graphable="no" value_name="Discussed" />
-  <item measurement_type="EXE" display_name="Physical Activity" guideline="Review regular aerobic and resistance exercise" graphable="no" value_name="Reviewed" />
+  <item measurement_type="EXE" display_name="Exercise" guideline="Review regular aerobic and resistance exercise" graphable="no" value_name="Exercise" />
   <item measurement_type="SKST" display_name="Smoking Status" guideline="Document current tobacco smoking status" graphable="no" value_name="Smoker" />
   <item measurement_type="POSK" display_name="Packs Smoked Per Day" guideline="Record average cigarette packs smoked per day" graphable="yes" value_name="Packs/day" />
   <item measurement_type="MCCS" display_name="Smoking Cessation Counselling" guideline="Provide motivational counselling for tobacco cessation" graphable="no" value_name="Completed" />
-  <item measurement_type="SUAB" display_name="Substance Use Assessment" guideline="Screen for alcohol or substance use concerns" graphable="no" value_name="Reviewed" />
+  <item measurement_type="SUAB" display_name="Substance Use" guideline="Screen for alcohol or substance use concerns" graphable="no" value_name="Present" />
   <item measurement_type="CGSD" display_name="Collaborative Goal Setting" guideline="Document patient-centered self-management goals" graphable="no" value_name="Goal" />
 </flowsheet>

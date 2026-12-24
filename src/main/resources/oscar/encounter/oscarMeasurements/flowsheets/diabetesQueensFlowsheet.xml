@@ -37,7 +37,7 @@
                 </rule>
             </ruleset>
         </item>
-        <item measurement_type="AHGM" display_name="Anti-Hyperglycemic Medication" guideline="Review oral agents and non-insulin therapy" graphable="no" value_name="Reviewed" />
+        <item measurement_type="AHGM" display_name="Anti-Hyperglycemic Medication" guideline="Review oral agents and non-insulin therapy" graphable="no" value_name="On Therapy" />
         <item measurement_type="INSL" display_name="Insulin Therapy" guideline="Review insulin regimen and dosing" graphable="no" value_name="Using Insulin" />
         <item measurement_type="SMBG" display_name="Self-Monitoring Blood Glucose" guideline="Review home blood glucose monitoring" graphable="no" value_name="Monitoring" />
         <item measurement_type="HYPE" display_name="Hypoglycemic Episodes" guideline="Episodes since previous assessment" graphable="yes" value_name="Episodes">
@@ -102,7 +102,7 @@
 
     <header display_name="Eyes">
         <item measurement_type="EYEE" display_name="Dilated Eye Exam" guideline="Complete dilated retinal exam as scheduled" graphable="no" value_name="Exam Done" />
-        <item measurement_type="RETI" display_name="Retinopathy Assessment" guideline="Document diabetic retinopathy findings" graphable="no" value_name="Assessed" />
+        <item measurement_type="RETI" display_name="Retinopathy" guideline="Document diabetic retinopathy findings" graphable="no" value_name="Present" />
     </header>
 
     <header display_name="Dental">
@@ -122,20 +122,20 @@
     </header>
 
     <header display_name="Psychosocial">
-        <item measurement_type="DEPR" display_name="Depression Screening" guideline="Screen for depressive symptoms annually or as indicated" graphable="no" value_name="Screened" />
-        <item measurement_type="FICO" display_name="Financial Concerns" guideline="Assess financial barriers to diabetes care" graphable="no" value_name="Reviewed" />
+        <item measurement_type="DEPR" display_name="Depression" guideline="Screen for depressive symptoms annually or as indicated" graphable="no" value_name="Depressed" />
+        <item measurement_type="FICO" display_name="Financial Concerns" guideline="Assess financial barriers to diabetes care" graphable="no" value_name="Present" />
         <item measurement_type="DRCO" display_name="Drug Coverage" guideline="Review prescription medication insurance coverage" graphable="no" value_name="Covered" />
-        <item measurement_type="OTCO" display_name="Other Psychosocial Concerns" guideline="Document additional social or support needs" graphable="no" value_name="Reviewed" />
+        <item measurement_type="OTCO" display_name="Other Psychosocial Concerns" guideline="Document additional social or support needs" graphable="no" value_name="Present" />
     </header>
 
     <header display_name="Lifestyle">
         <item measurement_type="EDND" display_name="Diabetes Nutrition Education" guideline="Review individualized diabetes meal planning" graphable="no" value_name="Completed" />
         <item measurement_type="EDDD" display_name="Diabetes Diet Discussion" guideline="Discuss dietary intake and carbohydrate balance" graphable="no" value_name="Discussed" />
-        <item measurement_type="EXE" display_name="Physical Activity" guideline="Review regular aerobic and resistance exercise" graphable="no" value_name="Reviewed" />
+        <item measurement_type="EXE" display_name="Exercise" guideline="Review regular aerobic and resistance exercise" graphable="no" value_name="Exercise" />
         <item measurement_type="SKST" display_name="Smoking Status" guideline="Document current tobacco smoking status" graphable="no" value_name="Smoker" />
         <item measurement_type="POSK" display_name="Packs Smoked Per Day" guideline="Record average cigarette packs smoked per day" graphable="yes" value_name="Packs/day" />
         <item measurement_type="MCCS" display_name="Smoking Cessation Counselling" guideline="Provide motivational counselling for tobacco cessation" graphable="no" value_name="Completed" />
-        <item measurement_type="SUAB" display_name="Substance Use Assessment" guideline="Screen for alcohol or substance use concerns" graphable="no" value_name="Reviewed" />
+        <item measurement_type="SUAB" display_name="Substance Use" guideline="Screen for alcohol or substance use concerns" graphable="no" value_name="Present" />
         <item measurement_type="CGSD" display_name="Collaborative Goal Setting" guideline="Document patient-centered self-management goals" graphable="no" value_name="Goal" />
     </header>
 
@@ -157,7 +157,7 @@
     <measurement type="LETH" typeDesc="Lethargy Assessment" typeDisplayName="Lethargy" measuringInstrc="Indicate Yes or No for persistent fatigue or lethargy">
         <validationRule name="Yes/No" regularExp="YES|yes|Yes|Y|NO|no|No|N" />
     </measurement>
-    <measurement type="DEPR" typeDesc="Depression Screening" typeDisplayName="Depression" measuringInstrc="Indicate Yes or No for positive depression screen">
+    <measurement type="DEPR" typeDesc="Depression" typeDisplayName="Depression" measuringInstrc="Indicate Yes or No for positive depression screen">
         <validationRule name="Yes/No" regularExp="YES|yes|Yes|Y|NO|no|No|N" />
     </measurement>
     <measurement type="HYPM" typeDesc="Hypoglycemia Management" typeDisplayName="Hypoglycemia Management" measuringInstrc="Indicate Yes or No when hypoglycemia prevention and treatment are reviewed">
@@ -238,7 +238,7 @@
     <measurement type="POSK" typeDesc="Packs Smoked Per Day" typeDisplayName="Packs Per Day" measuringInstrc="Enter average cigarette packs smoked per day (range 0 to 50)">
         <validationRule name="Numeric Value: 0 to 50" maxValue="50" minValue="0" isNumeric="1" />
     </measurement>
-    <measurement type="RETI" typeDesc="Diabetic Retinopathy Assessment" typeDisplayName="Retinopathy" measuringInstrc="Indicate Yes or No for diabetic retinopathy assessment">
+    <measurement type="RETI" typeDesc="Retinopathy" typeDisplayName="Retinopathy" measuringInstrc="Indicate Yes or No for diabetic retinopathy">
         <validationRule name="Yes/No" regularExp="YES|yes|Yes|Y|NO|no|No|N" />
     </measurement>
     <measurement type="EYEE" typeDesc="Dilated Eye Examination" typeDisplayName="Dilated Eye Exam" measuringInstrc="Indicate Yes or No when a dilated retinal examination is completed">
@@ -298,13 +298,13 @@
     <measurement type="DRCO" typeDesc="Drug Coverage" typeDisplayName="Drug Coverage" measuringInstrc="Indicate Yes or No for prescription medication coverage">
         <validationRule name="Yes/No" regularExp="YES|yes|Yes|Y|NO|no|No|N" />
     </measurement>
-    <measurement type="OTCO" typeDesc="Other Psychosocial Concerns" typeDisplayName="Other Psychosocial Concerns" measuringInstrc="Indicate Yes or No when additional psychosocial needs are reviewed">
+    <measurement type="OTCO" typeDesc="Other Psychosocial Concerns" typeDisplayName="Other Psychosocial Concerns" measuringInstrc="Indicate Yes or No when other psychosocial concerns are present">
         <validationRule name="Yes/No" regularExp="YES|yes|Yes|Y|NO|no|No|N" />
     </measurement>
-    <measurement type="AHGM" typeDesc="Anti-Hyperglycemic Medication" typeDisplayName="Anti-Hyperglycemic Medication" measuringInstrc="Indicate Yes or No when non-insulin anti-hyperglycemic therapy is reviewed">
+    <measurement type="AHGM" typeDesc="Anti-Hyperglycemic Medication" typeDisplayName="Anti-Hyperglycemic Medication" measuringInstrc="Indicate Yes or No when the patient takes non-insulin anti-hyperglycemic medication">
         <validationRule name="Yes/No" regularExp="YES|yes|Yes|Y|NO|no|No|N" />
     </measurement>
-    <measurement type="SUAB" typeDesc="Substance Use Assessment" typeDisplayName="Substance Use" measuringInstrc="Indicate Yes or No when alcohol or substance use is assessed">
+    <measurement type="SUAB" typeDesc="Substance Use" typeDisplayName="Substance Use" measuringInstrc="Indicate Yes or No for alcohol or substance use">
         <validationRule name="Yes/No" regularExp="YES|yes|Yes|Y|NO|no|No|N" />
     </measurement>
     <measurement type="DESM" typeDesc="Preventive Dental Examination" typeDisplayName="Dental Exam" measuringInstrc="Indicate Yes or No when preventive dental examination is up to date">
@@ -319,7 +319,7 @@
     <measurement type="SKD" typeDesc="Sick-Day Management Plan" typeDisplayName="Sick-Day Plan" measuringInstrc="Indicate Yes or No when diabetes sick-day medication plan is reviewed">
         <validationRule name="Yes/No" regularExp="YES|yes|Yes|Y|NO|no|No|N" />
     </measurement>
-    <measurement type="EXE" typeDesc="Physical Activity Assessment" typeDisplayName="Physical Activity" measuringInstrc="Indicate Yes or No when weekly physical activity goals are reviewed">
+    <measurement type="EXE" typeDesc="Exercise" typeDisplayName="Exercise" measuringInstrc="Indicate Yes or No when the patient exercises regularly">
         <validationRule name="Yes/No" regularExp="YES|yes|Yes|Y|NO|no|No|N" />
     </measurement>
 </flowsheet>
