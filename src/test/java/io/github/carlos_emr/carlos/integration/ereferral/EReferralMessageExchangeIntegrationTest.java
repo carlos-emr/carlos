@@ -738,6 +738,24 @@ class EReferralMessageExchangeIntegrationTest {
         assertThat(stored().isRevoked()).as("nobody else can block a referral by its id").isFalse();
     }
 
+    @Test
+    void shouldEraseReferral_whenWithdrawalIsSentAgainAndNowPermitted() {
+        receiveReferralOfSam();
+        Bundle withdrawal = messageAbout(EReferralEventCode.REVOKE_SERVICE_REQUEST, SAMS_SR);
+        SmartPrincipal fromJane = openedFrom(CHART, "patient/ServiceRequest.cruds");
+        SmartPrincipal fromSam = openedFrom(OTHER_CHART, "patient/ServiceRequest.cruds");
+        String first = receive(withdrawal, fromJane);
+        assertThat(receive(withdrawal, fromJane)).as("still closed to the sender").isEqualTo(first);
+
+        assertThat(replyOf(receive(withdrawal, fromSam)).getStatus()).isEqualTo(Task.TaskStatus.CANCELLED);
+
+        EReferralRequest erased = requestDao.findByFhirServiceRequestId(SAMS_SR).orElseThrow();
+        assertThat(erased.isRevoked()).isTrue();
+        assertThat(erased.getPayloadJson()).isNull();
+        assertThat(replyOf(receive(withdrawal, fromSam)).getStatus())
+                .as("from now on this answer is repeated").isEqualTo(Task.TaskStatus.CANCELLED);
+    }
+
     // ---- the state the performer reports ---------------------------------------------------------------------------
 
     @Test
@@ -937,8 +955,7 @@ class EReferralMessageExchangeIntegrationTest {
         ServiceRequest referral = referral("FAKE reason of Sam");
         referral.setId(SAMS_SR);
         receive(message(EReferralEventCode.ADD_SERVICE_REQUEST, "mh-sam", referral,
-                patient("FAKE-ROE", "SAM", "1975-11-30", OTHER_HCN)),
-                new SmartPrincipal("grant-2", "client-1", "999998", 1, OTHER_CHART, null, null, EVERY_SCOPE, null, "NATIVE_MFA"));
+                patient("FAKE-ROE", "SAM", "1975-11-30", OTHER_HCN)), openedFrom(OTHER_CHART, EVERY_SCOPE));
     }
 
     private static Patient withoutHcn(String reasonOrSystem) {
@@ -1049,7 +1066,11 @@ class EReferralMessageExchangeIntegrationTest {
 
     /** An app that a clinician opened from the chart of the referral's patient. */
     private static SmartPrincipal app(String scopes) {
-        return new SmartPrincipal("grant-1", "client-1", "999998", 1, CHART, null, null, scopes, null, "NATIVE_MFA");
+        return openedFrom(CHART, scopes);
+    }
+
+    private static SmartPrincipal openedFrom(int chart, String scopes) {
+        return new SmartPrincipal("grant-1", "client-1", "999998", 1, chart, null, null, scopes, null, "NATIVE_MFA");
     }
 
     private EReferralRequest stored() {

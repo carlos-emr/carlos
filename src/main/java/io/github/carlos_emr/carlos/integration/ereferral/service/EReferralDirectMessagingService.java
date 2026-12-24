@@ -412,7 +412,8 @@ public class EReferralDirectMessagingService {
                             && !Objects.equals(focusRef, log.getFocusRef())) {
                 throw headerIdOfAnotherMessage();
             }
-            if (bundleId != null && bundleId.equals(log.getBundleId()) && log.getResponseJson() != null) {
+            if (bundleId != null && bundleId.equals(log.getBundleId()) && log.getResponseJson() != null
+                    && !canNowBeWithdrawn(log, caller)) {
                 if (!EReferralMessageLog.OUTCOME_WITHDRAWAL_RECORDED.equals(log.getOutcome())) {
                     requirePermittedReferral(
                             requestDao.findByFhirServiceRequestId(log.getServiceRequestRef()), caller);
@@ -492,6 +493,13 @@ public class EReferralDirectMessagingService {
                 eventCode.getCode(),
                 outcome.serviceRequestId(),
                 false);
+    }
+
+    /** Whether a withdrawal erased nothing because the referral was closed to its sender, and now is not. */
+    private boolean canNowBeWithdrawn(EReferralMessageLog log, CallerAuthorization caller) {
+        return EReferralMessageLog.OUTCOME_WITHDRAWAL_RECORDED.equals(log.getOutcome())
+                && requestDao.findByFhirServiceRequestId(log.getServiceRequestRef())
+                        .filter(found -> isAuthorizedForPatient(caller, found.getDemographicNo())).isPresent();
     }
 
     private static EReferralMessageValidationException headerIdOfAnotherMessage() {
