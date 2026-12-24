@@ -198,7 +198,8 @@ jQuery(document).ready(function ($) {
         });
 
     jQuery('#searchHealthCareTeamButton').on('click', function () {
-        searchExternalProviders(this.value);
+        // The button's label is translated; the search window acts on this word.
+        searchExternalProviders('Search');
     });
 
     // The displayed option text is localized. Use the selected provider type instead.

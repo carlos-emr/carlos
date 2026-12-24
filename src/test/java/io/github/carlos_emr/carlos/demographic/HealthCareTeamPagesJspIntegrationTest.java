@@ -5,7 +5,9 @@
 package io.github.carlos_emr.carlos.demographic;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -21,6 +23,7 @@ import io.github.carlos_emr.carlos.commn.model.Contact;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicContact;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalContact;
+import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.web.Contact2Action;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
@@ -32,6 +35,7 @@ import org.jsoup.nodes.Document;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -39,7 +43,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * Renders the Health Care Team pages of the Master Record for a FAKE patient who has a family member
- * and an outside professional.
+ * and an outside professional, and the search popup its panel opens.
  *
  * @since 2026-12-24
  */
@@ -48,6 +52,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 class HealthCareTeamPagesJspIntegrationTest {
     private static final String MANAGE = "/WEB-INF/jsp/demographic/manageHealthCareTeam.jsp";
     private static final String DISPLAY = "/WEB-INF/jsp/demographic/displayHealthCareTeam.jsp";
+    private static final String SEARCH = "/WEB-INF/jsp/demographic/procontactSearch.jsp";
     private static final int PATIENT = 1001;
 
     @TempDir
@@ -71,6 +76,15 @@ class HealthCareTeamPagesJspIntegrationTest {
         ProfessionalContact professional = professional(7002, "FAKE-Professional");
         when(contacts.find(7002)).thenReturn(professional);
 
+        ProfessionalContactDao professionals = mock(ProfessionalContactDao.class);
+        when(professionals.search(any(), any(), anyString())).thenReturn(List.of(professional));
+        ProfessionalSpecialist specialist = new ProfessionalSpecialist();
+        ReflectionTestUtils.setField(specialist, "id", 7003);
+        specialist.setLastName("FAKE-Specialist");
+        specialist.setFirstName("Directory");
+        ProfessionalSpecialistDao specialists = mock(ProfessionalSpecialistDao.class);
+        when(specialists.search(anyString())).thenReturn(List.of(specialist));
+
         Demographic patient = new Demographic();
         patient.setDemographicNo(PATIENT);
         patient.setLastName("FAKE-Patient");
@@ -80,15 +94,15 @@ class HealthCareTeamPagesJspIntegrationTest {
 
         server = JspRenderServer.builder(directory)
                 .isolateClass(Contact2Action.class)
-                .jsp(MANAGE, DISPLAY)
+                .jsp(MANAGE, DISPLAY, SEARCH)
                 .grantRole("doctor", "x")
                 .bean(ContactDao.class, contacts)
-                .bean(ProfessionalContactDao.class, mock(ProfessionalContactDao.class))
+                .bean(ProfessionalContactDao.class, professionals)
                 .bean(DemographicContactDao.class, links)
                 .bean(DemographicDao.class, demographics)
                 .bean(DemographicManager.class, mock(DemographicManager.class))
                 .bean(ProviderDao.class, mock(ProviderDao.class))
-                .bean(ProfessionalSpecialistDao.class, mock(ProfessionalSpecialistDao.class))
+                .bean(ProfessionalSpecialistDao.class, specialists)
                 .bean(ContactSpecialtyDao.class, mock(ContactSpecialtyDao.class))
                 .bean(CtlRelationshipsDao.class, mock(CtlRelationshipsDao.class))
                 .start();
@@ -111,6 +125,30 @@ class HealthCareTeamPagesJspIntegrationTest {
         assertThat(team).doesNotContain("FAKE-Family").doesNotContain("Mother");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"Search", "Next Page", "Page suivante", "Derni\u00e8re page"})
+    void shouldSearchTheSpecialistDirectoryToo_whateverTheButtonIsCalled(String button) throws Exception {
+        // The popup's own buttons send their label, which is translated.
+        Document popup = open(server.request(SEARCH).parameter("list", "all").parameter("submit", button)
+                .parameter("keyword", "FAKE").header("Accept-Language", "fr-CA"));
+
+        assertThat(popup.body().text()).contains("FAKE-Professional", "FAKE-Specialist");
+    }
+
+    @Test
+    void shouldKeepSearchingTheDirectory_whenThePopupSearchesOrTurnsThePage() throws Exception {
+        Document panel = open(server.request(SEARCH).parameter("list", "all").parameter("submit", "Search")
+                .parameter("keyword", "FAKE"));
+        assertThat(panel.select("form[name=titlesearch] input[name=list]").eachAttr("value")).containsExactly("all");
+        assertThat(pageLinks(panel)).hasSize(2).allMatch(link -> link.contains("&list=all"));
+
+        // The Contacts editor asks for external professional contacts only.
+        Document editor = open(server.request(SEARCH).parameter("submit", "Search").parameter("keyword", "FAKE"));
+        assertThat(editor.body().text()).contains("FAKE-Professional").doesNotContain("FAKE-Specialist");
+        assertThat(editor.select("input[name=list]")).isEmpty();
+        assertThat(pageLinks(editor)).hasSize(2).noneMatch(link -> link.contains("list="));
+    }
+
     private static Document open(JspRenderServer.Request request) throws Exception {
         return request.render(call -> {
             call.getSession().setAttribute("user", "999998");
@@ -119,6 +157,12 @@ class HealthCareTeamPagesJspIntegrationTest {
             login.setLoggedInProvider(new Provider("999998"));
             LoggedInInfo.setLoggedInInfoIntoSession(call.getSession(), login);
         }).assertOk().document();
+    }
+
+    /** The addresses the previous and next page buttons post to. */
+    private static List<String> pageLinks(Document popup) {
+        return popup.select("script").stream().flatMap(script -> script.data().lines())
+                .filter(line -> line.contains("document.nextform.action")).toList();
     }
 
     private static DemographicContact link(int id, int contactId, String category, String role) {

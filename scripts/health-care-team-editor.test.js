@@ -77,3 +77,17 @@ test('adds a new member with the role in capitals, or with the chosen specialty 
   const picked = await withPanel('Search', handBack({ demographicContactId: '0', contactRole: '' }));
   assert.equal(picked.saves[0].get('procontact_1.role'), '12');
 });
+
+test('asks the search window to search, whatever the Search button is called', async () => {
+  // The window searches for the word Search, not for the translated label.
+  const { result } = await withPanel('Rechercher', async (page) => {
+    await page.locator('#searchHealthCareTeamInput').fill('FAKE');
+    const [popup] = await Promise.all([page.waitForEvent('popup'), page.locator('#searchHealthCareTeamButton').click()]);
+    await popup.waitForURL('**/ViewProContactSearch**');
+    return popup.url();
+  });
+  const asked = new URL(result).searchParams;
+  assert.equal(asked.get('submit'), 'Search');
+  assert.equal(asked.get('keyword'), 'FAKE');
+  assert.equal(asked.get('list'), 'all');
+});
