@@ -3,11 +3,17 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpacePhotoPersister.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 38,
-    "lines": 100.0,
+    "branches": 66.66666666666667,
+    "executableLines": 43,
     "instructions": 100.0,
-    "branches": 65.22,
-    "sourceBlob": "b2171ff46db9e4815396720f39acdee1f5373014"
+    "lines": 100.0,
+    "missedBranchLines": [
+      121,
+      124,
+      128
+    ],
+    "missedLines": [],
+    "sourceBlob": "19381d0375f6aaa1d49fdbc95ebfb74dff7315c8"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "55d393394b18d9a45354f465392ba0c6f341e15b3389aa05df8388b774fdb8b1"
 }

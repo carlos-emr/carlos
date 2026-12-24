@@ -3,11 +3,13 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/ChartSpaceStoredLayoutDaoImpl.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 32,
-    "lines": 100.0,
-    "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "6dad167765f09c27bc1c08b1755ff00243eefcda"
+    "executableLines": 61,
+    "instructions": 100.0,
+    "lines": 100.0,
+    "missedBranchLines": [],
+    "missedLines": [],
+    "sourceBlob": "9e8e228cecd6741ffbd245db895f2cbde24de350"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "55d393394b18d9a45354f465392ba0c6f341e15b3389aa05df8388b774fdb8b1"
 }

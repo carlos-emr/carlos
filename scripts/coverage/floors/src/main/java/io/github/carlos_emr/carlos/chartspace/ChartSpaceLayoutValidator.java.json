@@ -3,11 +3,35 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceLayoutValidator.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 231,
-    "lines": 97.40259740259741,
-    "instructions": 98.44,
-    "branches": 93.59,
-    "sourceBlob": "486a26b5ffce5fb1180dfd63c4d14b257b676c3f"
+    "branches": 94.0677966101695,
+    "executableLines": 236,
+    "instructions": 98.47266881028939,
+    "lines": 97.45762711864407,
+    "missedBranchLines": [
+      139,
+      159,
+      180,
+      211,
+      310,
+      323,
+      325,
+      351,
+      371,
+      385,
+      410,
+      426,
+      450,
+      476
+    ],
+    "missedLines": [
+      126,
+      127,
+      235,
+      237,
+      352,
+      372
+    ],
+    "sourceBlob": "697e51557d078b0f4fa7877c9c46a26c5be382ac"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "55d393394b18d9a45354f465392ba0c6f341e15b3389aa05df8388b774fdb8b1"
 }

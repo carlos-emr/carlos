@@ -1,10 +1,13 @@
 {
   "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
-  "baselineCommit": "bcc95bc656ee22dcbe437e3e550f25d24583e1fd",
-  "baselineLane": "Local JaCoCo run at bcc95bc656e (OpenJDK 25, Maven 3.9, JaCoCo 0.8.16, H2), focused on the 3 Java sources the review follow-ups and the merge of release/2026.08 changed (CaseManagementView2Action, CppNoteBlockLoader, PhotoMetadata): mvn -o test jacoco:report -Dtest=<the 97 test classes whose reports are hashed here: every io.github.carlos_emr.carlos.chartspace and casemgmt.web *Test, and every test naming one of the 3 sources> -Dgroups= -Dtest.forkCount=1 -Dcheckstyle.skip=true (2213 tests, 0 failures, 0 errors, 0 skipped). Measured with check-coverage-floors.py measure(); no zero-floor waiver is added. CaseManagementView2Action's missed lines are release-line changes outside this PR, which the release record also lists as missed.",
-  "baselineReportSha256": "8c909424981cc7d193f57eda9a2dc8efad15dc6679c9b2f0fb1925da0bc458e2",
+  "baselineCommit": "cf5ba1f7e6b5e336c860a8529be1da773f56e5f8",
+  "baselineLane": "Local JaCoCo run at cf5ba1f7e6b (OpenJDK 25, Maven 3.9, JaCoCo 0.8.16, H2), focused on all 19 Java sources touched by PR #7318 after merging release/2026.08 (114 Surefire report classes, 2822 tests, 0 failures, 0 errors, 0 skipped). Measured with check-coverage-floors.py measure(); higher active floors retained, no zero-floor waiver added.",
+  "baselineReportSha256": "ea73b7350d95aae2ad1ba143fac6c04955e71041f007207e371ba82b65569684",
   "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.admin.web.EchartDisplaySettings2ActionUnitTest",
+    "io.github.carlos_emr.carlos.app.contract.MutatorActionGetRejectionContractUnitTest",
     "io.github.carlos_emr.carlos.app.security.UploadActionBindingSecurityUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.Batch8b1IssueNoteSaveJsonAndAlphaHandlerCleanRoomUnitTest",
     "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementAutoSaveRegressionTest",
     "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementAutosaveContextUnitTest",
     "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementCompactSaveTransactionIntegrationTest",
@@ -12,6 +15,7 @@
     "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementDurationStrutsBindingIntegrationTest",
     "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementEmptyStateRegressionTest",
     "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementEntry2ActionSanitizationUnitTest",
+    "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementEntryBillingGateUnitTest",
     "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementEntryPatientIsolationUnitTest",
     "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementEntryRequestIsolationUnitTest",
     "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementGroupNoteDisplayRoleUnitTest",
@@ -97,29 +101,42 @@
     "io.github.carlos_emr.carlos.chartspace.ViewChartSpaceActionIntegrationTest",
     "io.github.carlos_emr.carlos.chartspace.ViewChartSpaceActionUnitTest",
     "io.github.carlos_emr.carlos.chartspace.ViewChartSpaceTemplateActionUnitTest",
+    "io.github.carlos_emr.carlos.commn.dao.ChartSpaceStoredLayoutDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.encounter.display.EchartClinicSettingsPersisterUnitTest",
+    "io.github.carlos_emr.carlos.encounter.display.EchartDisplayJspContractUnitTest",
+    "io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceIntegrationTest",
+    "io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferencePersisterUnitTest",
+    "io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolverUnitTest",
+    "io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceUnitTest",
+    "io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayRx2ActionPreferenceDatesUnitTest",
+    "io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayRx2ActionSortTest",
+    "io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayRx2ActionTitleUnitTest",
+    "io.github.carlos_emr.carlos.prescript.data.RxPrescriptionDataImportedRefillsUnitTest",
     "io.github.carlos_emr.carlos.security.InheritedHandlerLogPrivacyUnitTest",
+    "io.github.carlos_emr.carlos.security.PriorityAndInactiveRoleEnforcementUnitTest",
     "io.github.carlos_emr.carlos.struts.Consolidated3043ConstructorInjectionUnitTest",
     "io.github.carlos_emr.carlos.struts.Consolidated3043FieldShimRegressionUnitTest",
-    "io.github.carlos_emr.carlos.struts.Consolidated3043SpringLifecycleIntegrationTest"
+    "io.github.carlos_emr.carlos.struts.Consolidated3043SpringLifecycleIntegrationTest",
+    "io.github.carlos_emr.carlos.utility.SafeDiagnosticUnitTest"
   ],
-  "baselineSourceTree": "606eecc102782fc3c8a9daf6040d7042653eccd5",
+  "baselineSourceTree": "de3069238e0c62181940fa0dbade88f65919b3c7",
   "baselineTestCountFormat": "Surefire testcase elements across the hashed XML reports.",
   "baselineTestCounts": {
     "errors": 0,
     "failures": 0,
     "skipped": 0,
-    "tests": 2213
+    "tests": 2822
   },
   "baselineTestReportsHashFormat": "SHA-256 of sorted compact JSON mapping report names to SHA-256 digests, followed by LF.",
-  "baselineTestReportsSha256": "b1091f267e2c34636caf3ef526c53e1619a1b99b5aac8985e1f1a8c31c77f49a",
-  "baselineTestSourceTree": "ef9d524d8a19dec3681c4aa0904c758059de87c3",
-  "comparisonSha256": "331db47b5e605495b9b3ee5700101dea613032be38d96801ec9bf084d8a3cba2",
+  "baselineTestReportsSha256": "f74efea0c9d880c11837a5c4c8e5b45600d9d91609a9d895ac3dc0f353b80da6",
+  "baselineTestSourceTree": "3bef73e1387ed7b5116ec3b01d09930c583a272e",
+  "comparisonSha256": "c3eacab8976564267385711867fd02f90959f7e55e96d9cbb4c4e9ee659e7c00",
   "files": {
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementView2Action.java": {
       "branches": 96.25,
-      "executableLines": 125,
-      "instructions": 93.78068739770868,
-      "lines": 94.4,
+      "executableLines": 126,
+      "instructions": 93.85113268608414,
+      "lines": 94.44444444444444,
       "missedBranchLines": [
         1200,
         1365
@@ -133,7 +150,159 @@
         1380,
         1381
       ],
-      "sourceBlob": "6b54f7a97fb3fcf98ecb5d09efbd4c6d55143583"
+      "sourceBlob": "e903988b8e6d01cbbbc9c813fc1151126dd208b4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementViewAction.java": {
+      "branches": 100.0,
+      "executableLines": 15,
+      "instructions": 100.0,
+      "lines": 100.0,
+      "missedBranchLines": [],
+      "missedLines": [],
+      "sourceBlob": "f69eac62ed080f886ac49a78f034b6ed0c3788c1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/AllergyBlockLoader.java": {
+      "branches": 100.0,
+      "executableLines": 31,
+      "instructions": 100.0,
+      "lines": 100.0,
+      "missedBranchLines": [],
+      "missedLines": [],
+      "sourceBlob": "9ae2c99c5253950712ee6d0d7f22a846064b5521"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceCppPreferences.java": {
+      "branches": 100.0,
+      "executableLines": 4,
+      "instructions": 100.0,
+      "lines": 100.0,
+      "missedBranchLines": [],
+      "missedLines": [],
+      "sourceBlob": "2bc311335d70eb438501294d792b402e171d13e5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceLayoutAction.java": {
+      "branches": 100.0,
+      "executableLines": 96,
+      "instructions": 100.0,
+      "lines": 100.0,
+      "missedBranchLines": [],
+      "missedLines": [],
+      "sourceBlob": "6b7b2fd5983771c7b4ced4dbc78d22dc7891d0d1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceLayoutService.java": {
+      "branches": 94.68085106382979,
+      "executableLines": 140,
+      "instructions": 100.0,
+      "lines": 100.0,
+      "missedBranchLines": [
+        182,
+        191,
+        263,
+        279
+      ],
+      "missedLines": [],
+      "sourceBlob": "ba931475b3f46cd906be5756d84de519c2ad5040"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceLayoutValidator.java": {
+      "branches": 94.0677966101695,
+      "executableLines": 236,
+      "instructions": 98.47266881028939,
+      "lines": 97.45762711864407,
+      "missedBranchLines": [
+        139,
+        159,
+        180,
+        211,
+        310,
+        323,
+        325,
+        351,
+        371,
+        385,
+        410,
+        426,
+        450,
+        476
+      ],
+      "missedLines": [
+        126,
+        127,
+        235,
+        237,
+        352,
+        372
+      ],
+      "sourceBlob": "697e51557d078b0f4fa7877c9c46a26c5be382ac"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpacePhotoAction.java": {
+      "branches": 75.0,
+      "executableLines": 82,
+      "instructions": 86.95652173913044,
+      "lines": 82.92682926829268,
+      "missedBranchLines": [
+        104,
+        107,
+        108,
+        144,
+        150,
+        205
+      ],
+      "missedLines": [
+        104,
+        105,
+        107,
+        108,
+        110,
+        111,
+        113,
+        114,
+        115,
+        117,
+        118,
+        145,
+        228,
+        229
+      ],
+      "sourceBlob": "cdd69bbf6645ceb96bdd1d43130fa111525177d2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpacePhotoPersister.java": {
+      "branches": 66.66666666666667,
+      "executableLines": 43,
+      "instructions": 100.0,
+      "lines": 100.0,
+      "missedBranchLines": [
+        121,
+        124,
+        128
+      ],
+      "missedLines": [],
+      "sourceBlob": "19381d0375f6aaa1d49fdbc95ebfb74dff7315c8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceViewModel.java": {
+      "branches": 100.0,
+      "executableLines": 7,
+      "instructions": 100.0,
+      "lines": 100.0,
+      "missedBranchLines": [],
+      "missedLines": [],
+      "sourceBlob": "a808621cf85df8ea77b1d422146024704b1b5d8c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceViewModelAssembler.java": {
+      "branches": 100.0,
+      "executableLines": 56,
+      "instructions": 100.0,
+      "lines": 100.0,
+      "missedBranchLines": [],
+      "missedLines": [],
+      "sourceBlob": "43ea7f935f6b5f8bd65a8335fbdecbed57656c5e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartViewRoute.java": {
+      "branches": 100.0,
+      "executableLines": 16,
+      "instructions": 100.0,
+      "lines": 100.0,
+      "missedBranchLines": [],
+      "missedLines": [],
+      "sourceBlob": "3bf942154912170b756d2d694a663c6d6b4cfbdc"
     },
     "src/main/java/io/github/carlos_emr/carlos/chartspace/CppNoteBlockLoader.java": {
       "branches": 100.0,
@@ -142,18 +311,71 @@
       "lines": 100.0,
       "missedBranchLines": [],
       "missedLines": [],
-      "sourceBlob": "e00913918993daa157507e0128aa233a4df7baa1"
+      "sourceBlob": "2cf1ebd75df4268cdc7ea3cbfd88f48b9e841000"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/MedicationBlockDto.java": {
+      "branches": 90.0,
+      "executableLines": 10,
+      "instructions": 97.33333333333333,
+      "lines": 100.0,
+      "missedBranchLines": [
+        65
+      ],
+      "missedLines": [],
+      "sourceBlob": "33791ebe8fef78ee059007fd85a4278d85552581"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/MedicationBlockLoader.java": {
+      "branches": 92.5,
+      "executableLines": 60,
+      "instructions": 96.96969696969697,
+      "lines": 98.33333333333333,
+      "missedBranchLines": [
+        168,
+        170,
+        178
+      ],
+      "missedLines": [
+        78
+      ],
+      "sourceBlob": "9f957d2b61d49cc632830c98b238dbdd8d38e696"
     },
     "src/main/java/io/github/carlos_emr/carlos/chartspace/PhotoMetadata.java": {
       "branches": 100.0,
-      "executableLines": 222,
+      "executableLines": 231,
       "instructions": 100.0,
       "lines": 100.0,
       "missedBranchLines": [],
       "missedLines": [],
-      "sourceBlob": "213261c6b332b92f2a3d1e451e3fdace4c2323aa"
+      "sourceBlob": "197a6640280f172d2461600f1c304f123b1279af"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ChartSpaceStoredLayoutDao.java": {
+      "branches": 100.0,
+      "executableLines": 0,
+      "instructions": 100.0,
+      "lines": 100.0,
+      "missedBranchLines": [],
+      "missedLines": [],
+      "sourceBlob": "0b342b91e28b5547388928e533d958b8d7348b6e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ChartSpaceStoredLayoutDaoImpl.java": {
+      "branches": 100.0,
+      "executableLines": 61,
+      "instructions": 100.0,
+      "lines": 100.0,
+      "missedBranchLines": [],
+      "missedLines": [],
+      "sourceBlob": "9e8e228cecd6741ffbd245db895f2cbde24de350"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayRx2Action.java": {
+      "branches": 100.0,
+      "executableLines": 9,
+      "instructions": 100.0,
+      "lines": 100.0,
+      "missedBranchLines": [],
+      "missedLines": [],
+      "sourceBlob": "004b9a80acfb63f50946364c0a08587554250ece"
     }
   },
   "schemaVersion": 1,
-  "sourceTree": "606eecc102782fc3c8a9daf6040d7042653eccd5"
+  "sourceTree": "de3069238e0c62181940fa0dbade88f65919b3c7"
 }

@@ -3,11 +3,13 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceViewModel.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 7,
-    "lines": 100.0,
-    "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "1f578ebbcf2fad20b9c6064a12b30d083a4a4984"
+    "executableLines": 7,
+    "instructions": 100.0,
+    "lines": 100.0,
+    "missedBranchLines": [],
+    "missedLines": [],
+    "sourceBlob": "a808621cf85df8ea77b1d422146024704b1b5d8c"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "55d393394b18d9a45354f465392ba0c6f341e15b3389aa05df8388b774fdb8b1"
 }
