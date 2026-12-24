@@ -8,6 +8,7 @@ const test = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { chromium } = require('playwright');
 
 function openResolve(status = 'FAILED') {
   const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/admin/manageEmails.jsp'), 'utf8');
@@ -115,4 +116,32 @@ test('cancelling Resolve sends no request and leaves the card intact', () => {
   assert.equal(page.state.removed, false);
   assert.deepEqual(page.state.classes, classesOf('failed'));
   assert.equal(page.state.busy, false);
+});
+
+test('Reset forgets the patient of the last search', async () => {
+  const webapp = path.join(__dirname, '../src/main/webapp');
+  const source = fs.readFileSync(path.join(webapp, 'WEB-INF/jsp/admin/manageEmails.jsp'), 'utf8');
+  const start = source.indexOf('        function resetForm() {');
+  const reset = source.slice(start, source.indexOf('    </script>', start));
+  const patient = source.match(/<input[^>]*id="demographic_no"[^>]*>/);
+  assert.ok(start >= 0 && patient, 'The production reset function or patient field is unavailable');
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    // A real browser: a form reset leaves a hidden field as it is, which a stand-in would not show.
+    await page.setContent(`<form id="emailSearchForm"><input name="dateBegin"><input id="autocompletedemo">
+      ${patient[0]}</form><div id="results">FAKE result</div>`);
+    await page.addScriptTag({ path: path.join(webapp, 'library/jquery/jquery-3.7.1.min.js') });
+    await page.addScriptTag({ content: reset });
+    const search = await page.evaluate(() => {
+      $('#autocompletedemo').val('FAKE-Patient, Ann');
+      $('#demographic_no').val('1');
+      $('[name=dateBegin]').val('2026-12-01');
+      resetForm();
+      return { sent: $('#emailSearchForm').serialize(), name: $('#autocompletedemo').val(), results: $('#results').text() };
+    });
+    assert.deepEqual(search, { sent: 'dateBegin=&demographic_no=', name: '', results: '' });
+  } finally {
+    await browser.close();
+  }
 });

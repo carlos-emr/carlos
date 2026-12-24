@@ -283,6 +283,8 @@
         }
 
         function resetForm() {
+            // A form reset does not touch hidden fields, so the patient of the last search has to be cleared here.
+            $("#demographic_no").val("");
             $("#emailSearchForm").trigger("reset");
             $("#results").empty();
             return false;
