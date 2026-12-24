@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "5f064bdba141e2c7a0c3059f857d9bb56a084ccb",
+  "comparisonSha256": "87b80c20407eb02e1e60378ea6f1d7ff9e5bef1a733589dd43bd0849cc919f0a",
+  "baselineCommit": "60e10956546f3127ec1dd6d0c096530da98b2825",
+  "baselineSourceTree": "5f064bdba141e2c7a0c3059f857d9bb56a084ccb",
+  "baselineReportSha256": "fbf3c5a294dabd928317701f9c720a2933f723d22a9a5351641f8a034ca2d560",
+  "baselineLane": "schedule-workspace focused tests of dd5a45965fa",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleWorkspaceRequest.java": {
+      "executableLines": 4,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "69e4f49c5954af1a4936cd82df15bc7072ddc41c"
+    }
+  }
+}
