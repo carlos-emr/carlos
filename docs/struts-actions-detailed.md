@@ -546,7 +546,7 @@ Clinical encounter management and workflow.
 | encounter/displayDiagrams | io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayDiagram2Action | Displays clinical diagrams |
 | encounter/displayDisease | io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayDx2Action | Displays diagnoses |
 | encounter/displayDocuments | io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayDocs2Action | Displays encounter documents |
-| encounter/displayEconsultation | io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayEconsult2Action | Displays e-consultations |
+| encounter/displayEconsultation | io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayEconsult2Action | Displays the imported eConsult reports, with links that open eConsult when its launch is configured; an empty answer when there is neither |
 | encounter/displayEForms | io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayEForm2Action | Displays electronic forms |
 | encounter/displayEHR | io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayEHR2Action | Displays electronic health records |
 | encounter/displayEpisodes | io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayEpisode2Action | Displays clinical episodes |

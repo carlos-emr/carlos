@@ -38,8 +38,10 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao.DocumentType;
+import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
@@ -49,7 +51,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  */
 @Tag("unit")
 @DisplayName("DocumentBlockLoader")
-class DocumentBlockLoaderUnitTest {
+class DocumentBlockLoaderUnitTest extends CarlosUnitTestBase {
 
     private SecurityInfoManager security;
     private LoggedInInfo info;
@@ -70,6 +72,17 @@ class DocumentBlockLoaderUnitTest {
             return stored;
         }, Set.of("12")::contains);
         when(security.hasPrivilege(any(), eq("_edoc"), eq("r"), eq("2"))).thenReturn(true);
+        // The module gate of the eConsult box: no row hides it.
+        when(createAndRegisterMock(SecObjPrivilegeDao.class).findByObjectNames(any())).thenReturn(List.of());
+    }
+
+    /** Gives the reader the eConsult box, which lists the eConsult reports itself. */
+    private void showEconsultBox() {
+        when(security.isAllowedAccessToPatientRecord(info, 2)).thenReturn(true);
+        when(security.hasPrivilege(info, "_con", "r", "2")).thenReturn(true);
+        for (String object : List.of("_con", "_edoc", "_newCasemgmt.documents")) {
+            when(security.hasPrivilege(info, object, "r", null)).thenReturn(true);
+        }
     }
 
     private static EDoc document(String id, String description, String type, String date, String contentType) {
@@ -92,8 +105,9 @@ class DocumentBlockLoaderUnitTest {
     }
 
     @Test
-    @DisplayName("should list newest first, undated last, and leave eConsult documents out")
+    @DisplayName("should list newest first, undated last, and leave eConsult documents to their own box")
     void shouldListNewestFirst_withoutEconsults() {
+        showEconsultBox();
         stored.add(document("10", "FAKE old x-ray", "radiology", "2020-01-01", "application/pdf"));
         stored.add(document("11", "FAKE undated", "", "", "text/html"));
         stored.add(document("12", "FAKE recent consult", "consult", "2025-06-01", "application/pdf"));
@@ -137,8 +151,19 @@ class DocumentBlockLoaderUnitTest {
     @Test
     @DisplayName("should answer EMPTY when only eConsult documents are on file")
     void shouldReturnEmpty_whenOnlyEconsults() {
+        showEconsultBox();
         stored.add(document("13", "FAKE eConsult", DocumentType.ECONSULT.getName(), "2025-07-01", "application/pdf"));
 
         assertThat(loader.load(info, 2).status()).isEqualTo(BlockStatus.EMPTY);
+    }
+
+    @Test
+    @DisplayName("should list eConsult documents here for a reader who does not get the eConsult box")
+    void shouldListEconsults_whenTheReaderHasNoEconsultBox() {
+        stored.add(document("10", "FAKE x-ray", "radiology", "2020-01-01", "application/pdf"));
+        stored.add(document("13", "FAKE eConsult", DocumentType.ECONSULT.getName(), "2025-07-01", "application/pdf"));
+
+        assertThat(loader.load(info, 2).items()).extracting(RowBlockDto.Row::title)
+                .containsExactly("FAKE eConsult", "FAKE x-ray");
     }
 }

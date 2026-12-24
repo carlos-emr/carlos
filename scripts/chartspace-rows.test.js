@@ -33,7 +33,7 @@ const I18N = {
 
 test('every list block is registered in the browser, each loading its own id', async () => {
   assert.deepEqual(rows.LIST_BLOCKS,
-    ['documents', 'labs', 'ticklers', 'measurements', 'consultations', 'forms', 'eforms',
+    ['documents', 'labs', 'ticklers', 'measurements', 'consultations', 'econsults', 'forms', 'eforms',
       'socialHistory', 'medicalHistory', 'concerns', 'reminders', 'familyHistory', 'otherMeds', 'riskFactors',
       'familyDoctor', 'messenger', 'hrm', 'diseaseRegistry', 'unresolvedIssues', 'resolvedIssues', 'dsAlerts', 'careTeam']);
   // Under Node the module exports itself; in the browser it registers every list block.

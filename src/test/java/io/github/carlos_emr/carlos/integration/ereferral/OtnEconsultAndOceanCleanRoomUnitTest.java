@@ -287,8 +287,11 @@ class OtnEconsultAndOceanCleanRoomUnitTest {
         assertThat(action.getInfo(bean, req, new NavBarDisplayDAO())).isFalse();
         org.mockito.Mockito.verify(consultMgr, org.mockito.Mockito.never()).getEconsultDocuments(any(), org.mockito.ArgumentMatchers.anyInt());
 
-        // Authorized via BOTH _con r (demoNo) and isAllowedAccessToPatientRecord -> renders encoded title
+        // Authorized via _con r (demoNo), isAllowedAccessToPatientRecord and the rights to open a document -> renders encoded title
         when(sec.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(true);
+        for (String object : List.of("_con", "_edoc", "_newCasemgmt.documents")) {
+            when(sec.hasPrivilege(any(), eq(object), eq("r"), org.mockito.ArgumentMatchers.isNull())).thenReturn(true);
+        }
         Document doc = new Document();
         doc.setDocumentNo(77);
         doc.setDocdesc("FAKE <script>alert(1)</script> eConsult");

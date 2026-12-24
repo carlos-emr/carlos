@@ -19,6 +19,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.commn.model.Document;
+import io.github.carlos_emr.carlos.integration.launch.service.ContextualLaunchService;
 import io.github.carlos_emr.carlos.managers.ConsultationManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -52,6 +53,7 @@ class EctDisplayEconsult2ActionUnitTest extends CarlosUnitTestBase {
 
     private SecurityInfoManager security;
     private ConsultationManager consultations;
+    private ContextualLaunchService launch;
     private LoggedInInfo user;
     private MockHttpServletRequest request;
     private EctSessionBean bean;
@@ -72,6 +74,11 @@ class EctDisplayEconsult2ActionUnitTest extends CarlosUnitTestBase {
         bean.demographicNo = "1001";
         when(security.hasPrivilege(user, "_con", SecurityInfoManager.READ, "1001")).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(user, 1001)).thenReturn(true);
+        for (String object : List.of("_con", "_edoc", "_newCasemgmt.documents")) {
+            when(security.hasPrivilege(user, object, SecurityInfoManager.READ, null)).thenReturn(true);
+        }
+        launch = createAndRegisterMock(ContextualLaunchService.class);
+        when(launch.isEnabled()).thenReturn(true);
     }
 
     @AfterEach
@@ -137,6 +144,62 @@ class EctDisplayEconsult2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(panel.getItem(1).getTitle()).isEqualTo("eConsult");
         assertThat(panel.getItem(1).getDate()).isNull();
         assertThat(panel.getItem(1).getLinkTitle()).isEqualTo("eConsult");
+    }
+
+    @Test
+    void shouldListTheNewestReportFirst_withUndatedReportsLast() {
+        when(consultations.getEconsultDocuments(user, 1001)).thenReturn(List.of(
+                document(70, "FAKE undated", null, null),
+                document(71, "FAKE oldest", Date.from(Instant.parse("2026-01-05T12:00:00Z")), null),
+                document(72, "FAKE newest", Date.from(Instant.parse("2026-12-05T12:00:00Z")), null),
+                document(73, "FAKE updated in June", null, Date.from(Instant.parse("2026-06-05T12:00:00Z")))));
+        NavBarDisplayDAO panel = new NavBarDisplayDAO();
+
+        assertThat(tile(security, consultations).getInfo(bean, request, panel)).isTrue();
+
+        assertThat(java.util.stream.IntStream.range(0, panel.numItems())
+                .mapToObj(index -> panel.getItem(index).getTitle()))
+                .containsExactly("FAKE newest", "FAKE updated in June", "FAKE oldest", "FAKE undated");
+    }
+
+    @Test
+    void shouldListReportsWithoutLaunchLinks_whenTheEconsultLaunchIsNotConfigured() {
+        when(launch.isEnabled()).thenReturn(false);
+        when(consultations.getEconsultDocuments(user, 1001))
+                .thenReturn(List.of(document(77, "FAKE reply", new Date(0), null)));
+
+        assertReportWithoutLaunchLinks();
+
+        // A launch service that cannot be asked offers no link either, and never costs the reports.
+        when(launch.isEnabled()).thenThrow(new IllegalStateException("FAKE unavailable"));
+        assertReportWithoutLaunchLinks();
+        springUtilsMock.when(() -> SpringUtils.getBean(ContextualLaunchService.class)).thenReturn(null);
+        assertReportWithoutLaunchLinks();
+    }
+
+    private void assertReportWithoutLaunchLinks() {
+        NavBarDisplayDAO panel = new NavBarDisplayDAO();
+        assertThat(tile(security, consultations).getInfo(bean, request, panel)).isTrue();
+        assertThat(panel.getLeftHeading()).isEqualTo("FAKE eConsult heading");
+        assertThat(panel.getLeftPopup()).isNull();
+        assertThat(panel.getRightPopup()).isNull();
+        assertThat(panel.getRightHeadingID()).isEmpty();
+        assertThat(panel.numItems()).isEqualTo(1);
+    }
+
+    @Test
+    void shouldOfferTheLaunchWithoutReports_whenADocumentRightIsMissing() {
+        for (String object : List.of("_con", "_edoc", "_newCasemgmt.documents")) {
+            when(security.hasPrivilege(user, object, SecurityInfoManager.READ, null)).thenReturn(false);
+            NavBarDisplayDAO panel = new NavBarDisplayDAO();
+
+            assertThat(tile(security, consultations).getInfo(bean, request, panel)).as(object).isTrue();
+
+            assertThat(panel.getLeftPopup()).as(object).isNotNull();
+            assertThat(panel.numItems()).as(object).isZero();
+            when(security.hasPrivilege(user, object, SecurityInfoManager.READ, null)).thenReturn(true);
+        }
+        verify(consultations, never()).getEconsultDocuments(any(), anyInt());
     }
 
     @Test

@@ -65,7 +65,11 @@ public class EctDisplayDocs2Action extends EctDisplayAction {
         } else {
 
             String omitTypeStr = request.getParameter("omit");
-            omitTypeStr += ("," + DocumentType.ECONSULT.getName());
+            // The eConsult box lists the imported eConsult reports. A reader who does not get that box
+            // finds them here, so a report is never missing from the chart without a word.
+            if (EctDisplayEconsult2Action.listsReports(securityInfoManager, loggedInInfo, bean.demographicNo)) {
+                omitTypeStr += ("," + DocumentType.ECONSULT.getName());
+            }
             String[] omitTypes = new String[0];
             if (omitTypeStr != null) {
                 omitTypes = omitTypeStr.split(",");

@@ -112,6 +112,8 @@ autoCompleted['<carlos:encode value='<%= acItem.key() %>' context="javaScriptBlo
     }
 %>
 <input type=hidden name="reloadUrl" value="<carlos:encode value='<%= dao.getReloadUrl() %>' context="htmlAttribute"/>"/>
+<%-- The title is white, so the coloured bar holds it whether or not a '+' stands beside it. --%>
+<div class="nav-menu-heading" style="<%=getBackgroundColor(dao)%>">
 <%
     //Do we have a '+' command to display on the right of the module header?
     String rh = dao.getRightHeadingID();
@@ -123,7 +125,6 @@ autoCompleted['<carlos:encode value='<%= acItem.key() %>' context="javaScriptBlo
             LoggedInInfo.getLoggedInInfoFromSession(request), roleName$,
             "_eChart", moduleOverride, SecurityInfoManager.WRITE, null)) {
 %>
-<div class="nav-menu-heading" style="<%=getBackgroundColor(dao)%>">
     <div class="nav-menu-add-button" id='menuTitle<%=rh%>'>
 <%      NavBarDisplayDAO.PopupConfig rightCfg = dao.getRightPopup();
         String rightEvent = dao.numPopUpMenuItems() > 0 ? "onmouseover" : "onclick";
@@ -283,7 +284,7 @@ autoCompleted['<carlos:encode value='<%= acItem.key() %>' context="javaScriptBlo
 
         if (dao.isFiledInFolders()) {
             numDisplayed = displayFolders(dao, jscode, displayThreshold, reloadURL.toString(), request, out);
-        } else if ("docs".equals(navbarName)) {
+        } else if ("docs".equals(navbarName) || "eConsult".equals(navbarName)) {
             // Preserve the action's single newest-first list, including undated documents last.
             ArrayList<NavBarDisplayDAO.Item> documents = new ArrayList<>();
             for (int idx = 0; idx < numItems; idx++) documents.add(dao.getItem(idx));
@@ -314,7 +315,8 @@ autoCompleted['<carlos:encode value='<%= acItem.key() %>' context="javaScriptBlo
 
 <%!
     public String getBackgroundColor(NavBarDisplayDAO dao) {
-        if (io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayAction.validHeadingColour(dao.getHeadingColour())) {
+        // A module that shows nothing to this reader has no title, and then no coloured bar either.
+        if (!dao.getLeftHeading().isEmpty() && io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayAction.validHeadingColour(dao.getHeadingColour())) {
             return "background-color: #" + dao.getHeadingColour() + ";";
         }
         return "";

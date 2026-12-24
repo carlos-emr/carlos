@@ -75,6 +75,7 @@
 <fmt:message key="chartspace.chartSpace.titleTicklers" var="csTitleTicklers"/>
 <fmt:message key="chartspace.chartSpace.titleMeasurements" var="csTitleMeasurements"/>
 <fmt:message key="chartspace.chartSpace.titleConsultations" var="csTitleConsultations"/>
+<fmt:message key="chartspace.chartSpace.titleEconsults" var="csTitleEconsults"/>
 <fmt:message key="chartspace.chartSpace.titleForms" var="csTitleForms"/>
 <fmt:message key="chartspace.chartSpace.titleEForms" var="csTitleEForms"/>
 <fmt:message key="chartspace.chartSpace.titleSocialHistory" var="csTitleSocialHistory"/>
@@ -524,13 +525,13 @@
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-block-fetch.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-JOSsEC847AzuEKDNcgcX69gp9deUZKYjMtxUbqM7aI6Ugag/oF+Wz25HH8FCoKML"></script>
 <c:if test="${not empty csPage.sample}">
 <%-- The template editor's boxes answer invented rows (chartspace-samples.js), never a request. --%>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-samples.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-s0NpmlCJapF10GFkYX01B8NDm0DNOmOqyL+55e5/SEkQkrXRtDKEMg2U5vmFWwYS"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-samples.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-ACitocm921kusGjIu7uutoHF0hl7HSV8G0wMhFrg+i8dxpd4d7XXvZ2nixRr1MLg"></script>
 </c:if>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-tip.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-igMkr0L9dXUFGtE5t3s7vDZdiQ2cNTuJjH86U8hixtUYddyAo3hxDSsP4Rt5lEd9"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-allergies.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-yaL/0GLknhXKXKFioE57gOAUpzK0oTFSFzjJBz1njt/HJiz+HgY3Sba6pt6lf4Ra"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-medications.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-roWI6SUVQaJChz8W7WpQtCyI56FwhLKSzD4ZLi6jKkjiCOZ9G1w7T0WoX5ETN0a0"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-preventions.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-0KJGJcSBq8pftv58DK9P7Il+tMWIvWgjq/rpnKN/usPdtKLCVBDF/fTrur9Adbqw"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-rows.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-RzXbsw8GotckpXMgy/460K02k5vFGXH7REi4pRIBpihmYPPDZlndVC7pa5SRDY7M"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-rows.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-B9rCL05kTsLXJ+oyHmKQIueXvEl+E3EDC2VYpGOOWzqAz65jcsAzyelalIkuVWyS"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-ocean.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-jm7JYdttoaxqHcYBanoz4AvfRYJt9woX05G2+T2wxH8G42LfSAi8NcYw3TTmp7BF"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-photo.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-fkCe/NeEa4eOVwk5eXFFoP1tfjeG2h9casKNT+eY4We+tr7jjDv3Dbeyj+hCxB5G"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-notes.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-8Qcg+kAk5qRPOqrw4pP215LayY3PSV5AmE6PgnDaNbk4A94RESIsOKQxIAz6bLhz"></script>
@@ -760,6 +761,7 @@
     <span data-label="titles.ticklers"><carlos:encode value="${csTitleTicklers}"/></span>
     <span data-label="titles.measurements"><carlos:encode value="${csTitleMeasurements}"/></span>
     <span data-label="titles.consultations"><carlos:encode value="${csTitleConsultations}"/></span>
+    <span data-label="titles.econsults"><carlos:encode value="${csTitleEconsults}"/></span>
     <span data-label="titles.forms"><carlos:encode value="${csTitleForms}"/></span>
     <span data-label="titles.eforms"><carlos:encode value="${csTitleEForms}"/></span>
     <span data-label="titles.socialHistory"><carlos:encode value="${csTitleSocialHistory}"/></span>

@@ -424,7 +424,7 @@ public class EctDisplayAction extends ActionSupport {
         moduleRoleNames = roleNames;
         try {
             if (!getInfo(bean, request, dao)) {
-                return forward;
+                return isLeftOutWhenUnused() ? null : forward;
             }
         } finally {
             moduleLogin = null;
@@ -432,7 +432,21 @@ public class EctDisplayAction extends ActionSupport {
         }
 
         request.setAttribute("DAO", dao);
-        return resolveForward(cmd, params, dao, isJsonRequest);
+        String result = resolveForward(cmd, params, dao, isJsonRequest);
+        boolean unused = isLeftOutWhenUnused() && dao.numItems() == 0 && dao.getLeftPopup() == null;
+        return unused && "success".equals(result) ? null : result;
+    }
+
+    /**
+     * Whether the chart goes without this module when it holds nothing for the reader: no access, or
+     * neither an item nor a heading link. The answer is then an empty body, which leaves its place in
+     * the column empty, instead of an error box or an empty heading. For a module that most clinics
+     * have no use for.
+     *
+     * @return boolean {@code false} unless a module overrides it
+     */
+    protected boolean isLeftOutWhenUnused() {
+        return false;
     }
 
     /**

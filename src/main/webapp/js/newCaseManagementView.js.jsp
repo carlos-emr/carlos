@@ -1318,7 +1318,7 @@
         this.arrRightDivs = new Array();
         this.rightTotal = 0;
         this.leftTotal = 0;
-        this.leftDivs = 10;
+        this.leftDivs = 11;
         this.rightDivs = 3;
         this.leftReported = 0;
         this.rightReported = 0;
@@ -1343,10 +1343,12 @@
                 ctx + "/encounter/displayHRM?hC=" + Colour.hrmDocuments,
                 ctx + "/encounter/displayMeasurements?hC=" + Colour.measurements,
                 ctx + "/encounter/displayConsultation?hC=" + Colour.consultation,
+                // The Documents box leaves imported eConsult reports to this box; most charts get no answer.
+                ctx + "/encounter/displayEconsultation?hC=" + Colour.consultation,
                 ctx + "/encounter/displayForms?hC=" + Colour.forms,
                 ctx + "/encounter/displayEForms?hC=" + Colour.eForms,
             ];
-            var leftNavBarTitles = ["preventions", "tickler", "msgs", "docs", "labs", "HRM", "measurements", "consultation", "forms", "eforms"];
+            var leftNavBarTitles = ["preventions", "tickler", "msgs", "docs", "labs", "HRM", "measurements", "consultation", "eConsult", "forms", "eforms"];
             // Family Doctor / Referring Doctor panels go first in the column, as OSCAR 19 placed its
             // fDoc/rDoc widgets; which of them this provider sees is decided server-side above.
             for (var panelIdx = echartDoctorPanels.length - 1; panelIdx >= 0; --panelIdx) {

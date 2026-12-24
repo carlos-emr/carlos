@@ -142,12 +142,18 @@ public final class DocumentPatientLink {
         if (document == null) {
             throw new AccessDenied("Document is not available");
         }
+        if (!isWithinReadersPrograms(info, document)) {
+            throw new AccessDenied("Document program access denied");
+        }
+    }
+
+    /** Whether the document's own program restriction, if it has one, admits the reader. */
+    public static boolean isWithinReadersPrograms(LoggedInInfo info, Document document) {
         Integer program = document.getProgramId();
-        if (!Boolean.TRUE.equals(document.isRestrictToProgram()) || program == null || program == -1) return;
+        if (!Boolean.TRUE.equals(document.isRestrictToProgram()) || program == null || program == -1) return true;
         var domain = SpringUtils.getBean(ProgramManager2.class).getProgramDomain(info, info.getLoggedInProviderNo());
-        if (domain != null && domain.stream().anyMatch(link -> link.getProgramId() != null
-                && program.longValue() == link.getProgramId().longValue())) return;
-        throw new AccessDenied("Document program access denied");
+        return domain != null && domain.stream().anyMatch(link -> link.getProgramId() != null
+                && program.longValue() == link.getProgramId().longValue());
     }
 
     /**
