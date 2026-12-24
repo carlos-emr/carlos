@@ -29,6 +29,13 @@ the forward migration aligns it with the appointment column and Java's case-sens
 lookup. A binary collation still ignores padding spaces: import value verification
 compares binary strings after character-set conversion instead.
 
+The ids that a partner system chooses for its FHIR resources and messages use `utf8mb4_bin` too, because
+FHIR ids are case-sensitive: `ereferral_request.fhir_service_request_id`,
+`ereferral_communication.fhir_communication_id`, `ereferral_questionnaire_response.fhir_qr_id` and the id,
+reference and sender columns of `ereferral_message_log` (`on/V1.0.59.111`). These tables exist only on
+Ontario databases, so the exceptions are pinned by the Ontario schema contract, not by the shared policy
+file.
+
 V1.0.59.6 checks the affected shapes and complete composite/prefix unique keys
 before changing a persistent column. A collision under the proposed collation
 stops the migration with source rows untouched; it never chooses a row to delete.

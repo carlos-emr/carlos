@@ -417,7 +417,8 @@ class EReferralDirectMessagingAndRevocationUnitTest {
                 sr, patient, List.of());
         messagingService.processInboundMessage(
                 EReferralMessageBundleBuilder.encode(dcBundle), "fake-client", "999998", 1001, "corr-10");
-        assertThat(requestStore.get(srId).getStatus()).isEqualTo("data-correction-pending");
+        assertThat(requestStore.get(srId).getPendingCorrectionAt()).isNotNull();
+        assertThat(requestStore.get(srId).getStatus()).isEqualTo("active");
 
         // 11. revoke-service-request -> MANDATORY ATOMIC PHI ERASURE
         Bundle revokeBundle = EReferralMessageBundleBuilder.buildServiceRequestBundle(
@@ -435,6 +436,7 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         assertThat(tomb.getTaskStatus()).isEqualTo("cancelled");
         assertThat(tomb.getRevokedAt()).isNotNull();
         assertThat(tomb.getPayloadJson()).isNull();
+        assertThat(tomb.getPendingCorrectionJson()).isNull();
 
         for (EReferralCommunication c : commStore.values()) {
             assertThat(c.isPayloadRedacted()).isTrue();
@@ -807,9 +809,17 @@ class EReferralDirectMessagingAndRevocationUnitTest {
     private MockHttpServletRequest showWorkqueue() throws Exception {
         when(requestDao.findForWorkqueue(isNull(), eq(false), isNull(), isNull(), anyInt()))
                 .thenReturn(List.copyOf(requestStore.values()));
+<<<<<<< HEAD
         when(securityInfoManager.readOnlySnapshot(any(), any())).thenCallRealMethod();
         when(securityInfoManager.hasPrivilegeReadOnlyOrThrow(any(), eq("_demographic"), eq("r"), any())).thenReturn(true);
         when(securityInfoManager.isAllowedAccessToPatientRecord(any(), any())).thenReturn(true);
+||||||| parent of 7cbed36e90 (fix(ereferral): let a clinician decide on corrections to a referral)
+=======
+        var access = mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.PrivilegeSnapshot.class);
+        when(access.hasPrivilegeOrThrow(any(), any(), any())).thenReturn(true);
+        when(access.isAllowedAccessToPatientRecord(any())).thenReturn(true);
+        when(securityInfoManager.readOnlySnapshot(any(), any())).thenReturn(access);
+>>>>>>> 7cbed36e90 (fix(ereferral): let a clinician decide on corrections to a referral)
         return show(new ViewEReferralWorkqueue2Action(
                 securityInfoManager, onAvailability, requestDao, communicationDao,
                 mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class)), "/ereferral/viewWorkqueue");

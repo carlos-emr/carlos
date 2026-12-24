@@ -52,7 +52,8 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>When a verified {@code revoke-service-request} message is processed (or a local draft/outbound
  * referral is revoked), this service atomically erases all PHI-bearing fields across:</p>
  * <ul>
- *   <li>{@code ereferral_request.payload_json} (set to {@code null})</li>
+ *   <li>{@code ereferral_request.payload_json}, {@code appointments_json} and the waiting correction in
+ *       {@code pending_correction_json} (set to {@code null})</li>
  *   <li>{@code ereferral_communication.message_text} (set to {@code null}, {@code payload_redacted = true})</li>
  *   <li>{@code ereferral_questionnaire_response.response_json} and {@code narrative_html} (set to {@code null})</li>
  *   <li>Any staged revocation-scoped attachment blobs via an optional cleanup hook</li>
@@ -172,6 +173,8 @@ public class EReferralRevocationService {
         // Erase entity fields directly AND issue bulk DAO erasure so both in-memory/detached and DB states clear.
         req.setPayloadJson(null);
         req.setAppointmentsJson(null);
+        req.setPendingCorrectionJson(null);
+        req.setPendingCorrectionAt(null);
         req.setRevoked(true);
         req.setRevokedAt(now);
         req.setStatus(EReferralRequest.STATUS_REVOKED);

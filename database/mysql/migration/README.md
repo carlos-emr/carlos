@@ -141,6 +141,7 @@ migration/
            V1.0.59.91__track2_hrm_olis_smart_ereferral_hardening.sql
            V1.0.59.93__store_ereferral_appointments.sql
            V1.0.59.110__index_oneid_token_cleanup_by_login.sql
+           V1.0.59.111__keep_ereferral_corrections_and_message_identity.sql
   bc/      V1.0.1__bc_schema.sql            # British Columbia-only tables (structure)
            V1.0.2__bc_data.sql              # British Columbia reference data (rows)
            V1.0.6__restore_live_legacy_bc_tables_and_reference_data.sql
@@ -155,7 +156,7 @@ migration/
 ```
 
 The **genesis baseline** is `V1` + the province `V1.0.1`/`V1.0.2` files (frozen). Everything from
-`V1.0.3` onward is a forward delta. The highest migration in this branch is `on/V1.0.59.110`.
+`V1.0.3` onward is a forward delta. The highest migration in this branch is `on/V1.0.59.111`.
 Allocate new migration versions in merge order. PR #6291 (MCEDT credentials) must renumber any
 unpublished versions below the release tip before merging.
 Flyway applies pending migrations in version order. With outOfOrder disabled, a lower version merged after an applied higher version is skipped. `develop` already uses
@@ -211,8 +212,9 @@ Ontario Track 2 integrations occupy `on/V1.0.59.86` (ONE ID), `on/V1.0.59.87` (C
 reports for an eReferral. `common/V1.0.59.98` gives the measurement types GAD7 and CRL the numeric rules their
 seeded rule ids never named; `python3 scripts/test-measurement-validation-migration.py` checks it on both
 provinces' seed rows, run like the regressions below. `on/V1.0.59.110` indexes the ONE ID token clean-up queue
-by login, so that a password change does not wait for another user's token. The next available version is
-`V1.0.59.111`.
+by login, so that a password change does not wait for another user's token. `on/V1.0.59.111` keeps a partner's
+correction beside the referral until a clinician decides on it, records which sender a message id belongs to,
+and compares partner-chosen ids exactly. The next available version is `V1.0.59.112`.
 
 For these provider ID conversions, review any values longer than six characters before upgrading.
 The migration stops and reports an example if a value will not fit. It restores leading zeros

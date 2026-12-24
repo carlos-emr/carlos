@@ -24,7 +24,6 @@ import io.github.carlos_emr.carlos.integration.ereferral.retry.EReferralOutbound
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralOutboundTransport;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralPartnerCredentialService;
 import io.github.carlos_emr.carlos.integration.ereferral.web.ConvertEConsultToReferral2Action;
-import io.github.carlos_emr.carlos.integration.ereferral.web.ReconcileEReferralCorrection2Action;
 import io.github.carlos_emr.carlos.integration.ereferral.web.SaveEReferralSettings2Action;
 import io.github.carlos_emr.carlos.integration.ereferral.web.SendEReferralMessage2Action;
 import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralSettings2Action;
@@ -295,7 +294,6 @@ class EReferralSettingsUnitTest {
         when(requestDao.findByFhirServiceRequestId("fake-sr")).thenReturn(Optional.of(referral));
         when(requestDao.findByFhirServiceRequestIdForUpdate("fake-sr")).thenReturn(Optional.of(referral));
         when(requestDao.convertToReferralIfActive(any(), any(), any())).thenReturn(1);
-        when(requestDao.reconcileCorrectionIfActive(any(), any(), any())).thenReturn(1);
         EReferralCommunicationDao communicationDao = mock(EReferralCommunicationDao.class);
         List<EReferralMessageLog> rows = new ArrayList<>();
         doAnswer(call -> rows.add(call.getArgument(0))).when(messageLogDao).persist(any());
@@ -317,13 +315,6 @@ class EReferralSettingsUnitTest {
         assertThat(conversion.getMessageHeaderId()).startsWith("mh-conv-");
         assertThat(conversion.getServiceRequestRef()).isEqualTo("fake-sr");
         assertThat(isQueued(conversion)).as("kept without an address, but not queued").isEqualTo(queued == 1);
-
-        var reconcile = new ReconcileEReferralCorrection2Action(security, availability, requestDao, auditService, clock);
-        reconcile.setConfigDao(configDao);
-        reconcile.setMessageLogDao(messageLogDao);
-        reconcile.setServiceRequestId("fake-sr");
-        run(reconcile, "POST", "/ereferral/reconcileCorrection");
-        assertThat(rows.stream().filter(EReferralSettingsUnitTest::isQueued)).hasSize(3 * queued);
 
         EReferralOutboundTransport transport = mock(EReferralOutboundTransport.class);
         when(transport.redeliverViaDirectPartnerWithoutLogging(any(), any(), any(), any())).thenReturn(

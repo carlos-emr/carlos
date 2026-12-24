@@ -57,10 +57,13 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -97,6 +100,8 @@ import org.springframework.transaction.annotation.Transactional;
  *       enforcement on clinician-launched bearer tokens.</li>
  *   <li>Strict HTTP 409 immutability on already-revoked {@code EReferralRequest} tombstones.</li>
  *   <li>Idempotency keyed on {@code MessageHeader.id} via {@code ereferral_message_log}.</li>
+ *   <li>A correction, or an update that is not certainly about the same patient, waits beside the referral until a
+ *       clinician decides on it ({@link #decideOnCorrection}).</li>
  *   <li>Mandatory atomic PHI erasure via {@link EReferralRevocationService} on
  *       {@code revoke-service-request}.</li>
  *   <li>The performer's answer that the patient needs to be seen (Task extension) is stored for the
@@ -283,6 +288,45 @@ public class EReferralDirectMessagingService {
         CallerAuthorization caller = new CallerAuthorization(
                 false, false, true, clientId, actorProviderNo, defaultDemographicNo);
         return processInboundInternal(rawJson, caller, correlationId);
+    }
+
+    /**
+     * Ends the wait of a correction: takes it over into the referral, or drops it and keeps the referral as it is.
+     * The caller has checked that the clinician may change this referral.
+     *
+     * @param serviceRequestId String FHIR id of the referral
+     * @param receivedAt       LocalDateTime when the correction the clinician saw arrived
+     * @param accept           boolean whether to take the correction over
+     * @param providerNo       String the deciding clinician
+     * @return boolean false when that correction does not wait (any more), for example because a newer one replaced it
+     */
+    @Transactional
+    public boolean decideOnCorrection(
+            String serviceRequestId, LocalDateTime receivedAt, boolean accept, String providerNo) {
+        EReferralRequest entity = requestDao.findByFhirServiceRequestIdForUpdate(serviceRequestId).orElse(null);
+        if (entity == null || entity.isRevoked() || entity.getPendingCorrectionAt() == null
+                || !entity.getPendingCorrectionAt().equals(receivedAt)) {
+            return false;
+        }
+        LocalDateTime now = LocalDateTime.now(clock.withZone(ZoneOffset.UTC));
+        String actor = truncate(providerNo, MAX_ACTOR_LEN);
+        if (accept) {
+            Bundle bundle = EReferralMessageBundleBuilder.parseBundle(entity.getPendingCorrectionJson());
+            entity.setPayloadJson(entity.getPendingCorrectionJson());
+            boolean update = bundle.getEntryFirstRep().getResource() instanceof MessageHeader header
+                    && EReferralEventCode.NOTIFY_UPDATE_SERVICE_REQUEST.getCode().equals(header.getEventCoding().getCode());
+            ServiceRequest sr = requireFirstResource(bundle, ServiceRequest.class, ERR_MISSING_SR);
+            if (update && sr.hasStatus()) {
+                entity.setStatus(truncate(sr.getStatus().toCode(), MAX_STATUS_LEN));
+            }
+            persistBundleQuestionnaireResponses(bundle, entity, actor, now);
+        }
+        entity.setPendingCorrectionJson(null);
+        entity.setPendingCorrectionAt(null);
+        entity.setLastUpdateUser(actor);
+        entity.setLastUpdateDate(now);
+        requestDao.merge(entity);
+        return true;
     }
 
     private ProcessMessageResult processInboundInternal(
@@ -523,11 +567,27 @@ public class EReferralDirectMessagingService {
             LocalDateTime now) {
         ServiceRequest sr = requireFirstResource(bundle, ServiceRequest.class, ERR_MISSING_SR);
         String srId = requireBoundedResourceId(sr, ERR_MISSING_SR_ID);
-        EReferralRequest entity = requestDao.findByFhirServiceRequestId(srId).orElseThrow(() ->
+        EReferralRequest entity = requestDao.findByFhirServiceRequestIdForUpdate(srId).orElseThrow(() ->
                 new EReferralMessageValidationException(
                         404, ISSUE_NOT_FOUND, ERR_SR_NOT_FOUND, MSG_SR_NOT_FOUND));
         authorizeCallerForPatient(caller, entity.getDemographicNo());
         rejectIfRevoked(entity, "Cannot update a revoked ServiceRequest");
+        if (!isAboutPatientOf(entity, bundle, sr, caller.boundDemographicNo(), localEndpoint)) {
+            holdForDecision(entity, bundle, rawJson, actor, now);
+            return new DispatchOutcome(
+                    EReferralMessageBundleBuilder.buildTaskBundle(
+                            EReferralEventCode.NOTIFY_UPDATE_PROCESS_REQUEST,
+                            ACK_PREFIX + UUID.randomUUID(),
+                            extractResourceId(header),
+                            localEndpoint,
+                            senderEndpoint,
+                            srId,
+                            parseTaskStatusOrDefault(entity.getTaskStatus(), Task.TaskStatus.ONHOLD),
+                            entity.getWorkflowKind(),
+                            "Update not applied yet: a clinician has to confirm the patient first",
+                            false),
+                    srId, entity.getDemographicNo());
+        }
 
         // Apply authoritative Source updates without clobbering RMS Target taskStatus history.
         entity.setPayloadJson(rawJson);
@@ -566,19 +626,15 @@ public class EReferralDirectMessagingService {
             LocalDateTime now) {
         ServiceRequest sr = requireFirstResource(bundle, ServiceRequest.class, ERR_MISSING_SR);
         String srId = requireBoundedResourceId(sr, ERR_MISSING_SR_ID);
-        EReferralRequest entity = requestDao.findByFhirServiceRequestId(srId).orElseThrow(() ->
+        EReferralRequest entity = requestDao.findByFhirServiceRequestIdForUpdate(srId).orElseThrow(() ->
                 new EReferralMessageValidationException(
                         404, ISSUE_NOT_FOUND, ERR_SR_NOT_FOUND, MSG_SR_NOT_FOUND));
         authorizeCallerForPatient(caller, entity.getDemographicNo());
         rejectIfRevoked(entity, "Cannot apply data correction to a revoked ServiceRequest");
 
-        // Record pending data-correction payload & review flag without auto-overwriting patient chart demographics.
-        entity.setPayloadJson(rawJson);
-        entity.setStatus("data-correction-pending");
-        entity.setLastUpdateUser(actor);
-        entity.setLastUpdateDate(now);
-        requestDao.merge(entity);
-        persistBundleQuestionnaireResponses(bundle, entity, actor, now);
+        // A clinician decides on every correction; only one that names somebody else's chart is refused outright.
+        isAboutPatientOf(entity, bundle, sr, caller.boundDemographicNo(), localEndpoint);
+        holdForDecision(entity, bundle, rawJson, actor, now);
 
         Bundle response = EReferralMessageBundleBuilder.buildTaskBundle(
                 EReferralEventCode.NOTIFY_UPDATE_PROCESS_REQUEST,
@@ -1036,10 +1092,202 @@ public class EReferralDirectMessagingService {
         return parsed > 0 ? Integer.valueOf(parsed) : null;
     }
 
+    /**
+     * Keeps a message beside its referral, which stays as it is until a clinician decides. The newest message counts:
+     * each one carries the whole referral.
+     */
+    private void holdForDecision(
+            EReferralRequest entity, Bundle bundle, String rawJson, String actor, LocalDateTime now) {
+        // Refuses here, where the sender can be told, what could not be stored after the decision.
+        checkBundleQuestionnaireResponses(bundle, entity);
+        entity.setPendingCorrectionJson(rawJson);
+        // The column keeps milliseconds, and the decision names the correction by this time.
+        entity.setPendingCorrectionAt(now.truncatedTo(ChronoUnit.MILLIS));
+        entity.setLastUpdateUser(actor);
+        entity.setLastUpdateDate(now);
+        requestDao.merge(entity);
+    }
+
+    /**
+     * Compares everybody a message calls its patient with the chart of the referral. A changed health card number is
+     * no reason to refuse, since corrections exist to report one. Only a patient known here under another chart is.
+     *
+     * @return boolean true when the message is about the patient of the chart, false when that cannot be told
+     */
+    private boolean isAboutPatientOf(
+            EReferralRequest entity, Bundle bundle, ServiceRequest sr, Integer launchDemographicNo, String localEndpoint) {
+        List<Reference> subjects = new ArrayList<>();
+        subjects.add(sr.getSubject());
+        for (Bundle.BundleEntryComponent entry : bundle.getEntry()) {
+            if (entry.getResource() instanceof QuestionnaireResponse qr) {
+                subjects.add(qr.getSubject());
+            }
+        }
+        List<Patient> patients = new ArrayList<>();
+        for (Reference subject : subjects) {
+            if (subject.getResource() instanceof Patient patient) {
+                patients.add(patient);
+            } else if (subject.hasReference()) {
+                requireChart(entity.getDemographicNo(), chartNoOnThisServer(
+                        new IdType(subject.getReference().trim()), launchDemographicNo, localEndpoint));
+            }
+        }
+        if (patients.isEmpty() && hasResource(bundle, Patient.class)) {
+            patients.add(requireFirstResource(bundle, Patient.class, "MISSING_PATIENT"));
+        }
+        boolean certain = true;
+        for (Patient patient : patients) {
+            certain &= isPatientOf(entity, patient, launchDemographicNo, localEndpoint);
+        }
+        return certain;
+    }
+
+    private boolean isPatientOf(
+            EReferralRequest entity, Patient patient, Integer launchDemographicNo, String localEndpoint) {
+        Integer chartNo = entity.getDemographicNo();
+        Integer namedChartNo = chartNoOnThisServer(patient.getIdElement(), launchDemographicNo, localEndpoint);
+        requireChart(chartNo, namedChartNo);
+        Demographic chart = demographicDao == null ? null : demographicDao.getDemographicById(chartNo);
+        if (chart == null) {
+            return false;
+        }
+        String messageHcn = normalizeHcn(findOntarioHcn(patient));
+        if (!messageHcn.isEmpty()) {
+            if (messageHcn.equals(normalizeHcn(chart.getHin()))) {
+                return true;
+            }
+            List<Integer> holders = demographicDao.searchByHealthCard(messageHcn).stream()
+                    .map(Demographic::getDemographicNo).toList();
+            if (!holders.isEmpty()) {
+                if (!holders.contains(chartNo)) {
+                    throw patientOfAnotherChart();
+                }
+                return true;
+            }
+        }
+        Patient known = findStoredPatient(entity);
+        if (known != null && (messageHcn.isEmpty()
+                ? extractResourceId(patient) != null && extractResourceId(patient).equals(extractResourceId(known))
+                : messageHcn.equals(normalizeHcn(findOntarioHcn(known))))) {
+            return true;
+        }
+        if (hasNameAndBirthDateOf(chart, patient)) {
+            return messageHcn.isEmpty();
+        }
+        List<Integer> namesakes = findChartsByNameAndBirthDate(patient);
+        if (namesakes.size() == 1 && !namesakes.contains(chartNo)) {
+            throw patientOfAnotherChart();
+        }
+        return messageHcn.isEmpty() && chartNo.equals(namedChartNo);
+    }
+
+    private static void requireChart(Integer chartNo, Integer namedChartNo) {
+        if (namedChartNo != null && !namedChartNo.equals(chartNo)) {
+            throw patientOfAnotherChart();
+        }
+    }
+
+    private static EReferralMessageValidationException patientOfAnotherChart() {
+        return new EReferralMessageValidationException(
+                409, ISSUE_CONFLICT, "PATIENT_MISMATCH",
+                "The patient in the message is not the patient of this ServiceRequest");
+    }
+
+    /** The patient in the message the referral shows at present, or {@code null}. */
+    private static Patient findStoredPatient(EReferralRequest entity) {
+        if (entity.getPayloadJson() == null) {
+            return null;
+        }
+        return EReferralMessageBundleBuilder.parseBundle(entity.getPayloadJson()).getEntry().stream()
+                .map(Bundle.BundleEntryComponent::getResource)
+                .filter(Patient.class::isInstance)
+                .map(Patient.class::cast)
+                .findFirst()
+                .orElse(null);
+    }
+
+    private static boolean hasNameAndBirthDateOf(Demographic chart, Patient patient) {
+        String[] birthDate = splitBirthDate(patient);
+        return birthDate != null
+                && birthDate[0].equals(chart.getYearOfBirth())
+                && birthDate[1].equals(chart.getMonthOfBirth())
+                && birthDate[2].equals(chart.getDateOfBirth())
+                && patient.getName().stream().anyMatch(name -> name.hasFamily()
+                        && normalizeName(name.getFamily()).equals(normalizeName(chart.getLastName()))
+                        && isSameGivenName(name.getGivenAsSingleString(), chart.getFirstName()));
+    }
+
+    /** One side may leave the middle names out. */
+    private static boolean isSameGivenName(String one, String other) {
+        String shorter = normalizeName(one);
+        String longer = normalizeName(other);
+        if (shorter.length() > longer.length()) {
+            return isSameGivenName(other, one);
+        }
+        return !shorter.isEmpty() && (longer + " ").startsWith(shorter + " ");
+    }
+
+    private List<Integer> findChartsByNameAndBirthDate(Patient patient) {
+        String[] birthDate = splitBirthDate(patient);
+        if (birthDate == null) {
+            return List.of();
+        }
+        return patient.getName().stream()
+                .filter(name -> name.hasFamily() && name.hasGiven())
+                .flatMap(name -> demographicDao.getDemographicWithLastFirstDOBExact(
+                        name.getFamily().trim(), name.getGivenAsSingleString().trim(),
+                        birthDate[0], birthDate[1], birthDate[2]).stream())
+                .map(Demographic::getDemographicNo)
+                .distinct()
+                .toList();
+    }
+
+    /** Year, month and day as the chart keeps them, or {@code null} unless the message gives the whole date. */
+    private static String[] splitBirthDate(Patient patient) {
+        String birthDate = patient.getBirthDateElement().getValueAsString();
+        return birthDate != null && birthDate.matches("\\d{4}-\\d{2}-\\d{2}") ? birthDate.split("-") : null;
+    }
+
+    private static String normalizeName(String name) {
+        return name == null ? "" : name.trim().replaceAll("\\s+", " ").toUpperCase(Locale.ROOT);
+    }
+
     private void persistBundleQuestionnaireResponses(
             Bundle bundle, EReferralRequest entity, String actor, LocalDateTime now) {
+        for (CheckedAnswers answers : checkBundleQuestionnaireResponses(bundle, entity)) {
+            QuestionnaireResponse qr = answers.response();
+            EReferralQuestionnaireResponse row = answers.row();
+            row.setFhirQrId(answers.id());
+            row.setEreferralRequestId(entity.getId());
+            row.setQuestionnaireUrl(truncate(
+                    qr.hasQuestionnaire() ? qr.getQuestionnaire() : "urn:ontario:eforms:unknown", MAX_URL_LEN));
+            row.setStatus(truncate(qr.getStatus().toCode(), MAX_STATUS_LEN));
+            row.setAuthoredAt(qr.hasAuthored()
+                    ? LocalDateTime.ofInstant(qr.getAuthored().toInstant(), ZoneOffset.UTC)
+                    : now);
+            row.setResponseJson(EReferralMessageBundleBuilder.encode(qr));
+            row.setNarrativeHtml(answers.narrative());
+            row.setLastUpdateUser(actor);
+            row.setLastUpdateDate(now);
+            if (row.getId() == null) {
+                questionnaireResponseDao.persist(row);
+            } else {
+                questionnaireResponseDao.merge(row);
+            }
+        }
+    }
+
+    /** The answers to one form, checked, with the row they belong in: the stored one or a new one. */
+    private record CheckedAnswers(
+            QuestionnaireResponse response, String id, String narrative, EReferralQuestionnaireResponse row) {
+    }
+
+    /** Checks the forms of a message without storing them, or refuses the message. */
+    private List<CheckedAnswers> checkBundleQuestionnaireResponses(Bundle bundle, EReferralRequest entity) {
+        // A form that a message holds twice is stored once, as the last one says.
+        Map<String, CheckedAnswers> checked = new LinkedHashMap<>();
         if (entity.getId() == null) {
-            return;
+            return List.of();
         }
         for (Bundle.BundleEntryComponent entry : bundle.getEntry()) {
             if (entry.getResource() instanceof QuestionnaireResponse qr) {
@@ -1066,26 +1314,11 @@ public class EReferralDirectMessagingService {
                                 "Cannot resurrect an erased QuestionnaireResponse tombstone");
                     }
                 }
-                EReferralQuestionnaireResponse row = existingQr.orElseGet(EReferralQuestionnaireResponse::new);
-                row.setFhirQrId(qrId);
-                row.setEreferralRequestId(entity.getId());
-                row.setQuestionnaireUrl(truncate(
-                        qr.hasQuestionnaire() ? qr.getQuestionnaire() : "urn:ontario:eforms:unknown", MAX_URL_LEN));
-                row.setStatus(truncate(qr.getStatus().toCode(), MAX_STATUS_LEN));
-                row.setAuthoredAt(qr.hasAuthored()
-                        ? LocalDateTime.ofInstant(qr.getAuthored().toInstant(), ZoneOffset.UTC)
-                        : now);
-                row.setResponseJson(EReferralMessageBundleBuilder.encode(qr));
-                row.setNarrativeHtml(narrative);
-                row.setLastUpdateUser(actor);
-                row.setLastUpdateDate(now);
-                if (row.getId() == null) {
-                    questionnaireResponseDao.persist(row);
-                } else {
-                    questionnaireResponseDao.merge(row);
-                }
+                checked.put(qrId, new CheckedAnswers(
+                        qr, qrId, narrative, existingQr.orElseGet(EReferralQuestionnaireResponse::new)));
             }
         }
+        return List.copyOf(checked.values());
     }
 
     private void syncConsultationRequestExtIfLinked(EReferralRequest entity, LocalDateTime now) {
@@ -1120,15 +1353,23 @@ public class EReferralDirectMessagingService {
     }
 
     private static String validateAndExtractOntarioPatientHcn(Patient patient) {
+        String hcn = findOntarioHcn(patient);
+        if (hcn == null) {
+            throw new EReferralMessageValidationException(
+                    422, ISSUE_REQUIRED, "MISSING_ONTARIO_HCN",
+                    "Patient must include an Ontario HCN identifier");
+        }
+        return hcn;
+    }
+
+    private static String findOntarioHcn(Patient patient) {
         for (Identifier id : patient.getIdentifier()) {
             if (EReferralEventCode.ONTARIO_HCN_SYSTEM.equals(id.getSystem())
                     && id.getValue() != null && !id.getValue().isBlank()) {
                 return id.getValue().trim();
             }
         }
-        throw new EReferralMessageValidationException(
-                422, ISSUE_REQUIRED, "MISSING_ONTARIO_HCN",
-                "Patient must include an Ontario HCN identifier");
+        return null;
     }
 
     private static boolean hasResource(Bundle bundle, Class<? extends Resource> resourceType) {

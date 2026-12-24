@@ -34,6 +34,7 @@ import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralMessageL
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralQuestionnaireResponse;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralClinicalDetailLoader;
+import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralCorrectionLoader;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -164,6 +165,8 @@ public class ViewEReferralDetail2Action extends ActionSupport {
         request.setAttribute("ereferralRequest", entity);
         request.setAttribute("ereferralClinicalDetails", entity.isRevoked()
                 ? null : new EReferralClinicalDetailLoader(consultationRequestDao).load(entity));
+        request.setAttribute("ereferralCorrection", entity.isRevoked()
+                ? null : EReferralCorrectionLoader.load(entity, qrs));
         request.setAttribute("ereferralPatient", patient != null ? EReferralPatientDto.of(patient) : null);
         request.setAttribute("ereferralCommunications", comms);
         request.setAttribute("ereferralNeedsToBeSeen", !entity.isRevoked()

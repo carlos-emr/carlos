@@ -15,7 +15,7 @@ CARLOS shows no links to them.
 | Page | Where | Security object |
 |---|---|---|
 | Workqueue and details | **eReferral / eConsult Workqueue** on the consultation list, or Administration > Ontario SMART & eReferral | `_con` read, and access to the patient's chart |
-| Send a message, convert, reconcile, revoke | The details page | `_con` write, and access to the patient's chart |
+| Send a message, convert, decide on a change, revoke | The details page | `_con` write, and access to the patient's chart |
 | Settings | Administration > Ontario SMART & eReferral > eReferral / eConsult Settings | `_admin.ereferral` |
 | Partner applications and keys | Administration > Ontario SMART & eReferral > SMART-on-FHIR Clients & Keys | `_admin.smart` |
 
@@ -39,7 +39,8 @@ partner system sends one.
 ## What the workqueue shows
 
 - Open referrals, the last changed first, 50 to a page. A referral is open until it is completed
-  or revoked, so a rejected one, and one that waits for a data correction, stay on the list.
+  or revoked, so a rejected one stays on the list. A referral with the mark **Change waiting for a
+  decision** stays on the list until somebody decides, even when it is completed.
 - The patient's name, date of birth and chart number, from the CARLOS chart, on every row. They are
   also at the top of the details page and in the question asked before a referral is revoked. A
   dash stands for a value the chart does not have. Revoking erases the referral, not the chart, so
@@ -53,6 +54,29 @@ partner system sends one.
   page is filled, so a page is short only at the end of the list.
 
 `/ereferral/viewWorkqueue?demographicNo=<number>` shows the referrals of one patient.
+
+## Changes that wait for a decision
+
+A partner can change a referral after it was sent. An update (`notify-update-service-request`) is
+applied at once when it is certainly about the patient of the referral. Two kinds of message wait
+for a clinician instead:
+
+- every data correction (`notify-data-correction`);
+- an update whose patient CARLOS cannot confirm, for example because the message carries a health
+  card number that no chart here holds.
+
+Until the decision the referral, its forms and the PDF packet keep the values they had. The details
+page shows the current and the proposed values next to each other.
+
+- **Accept the Change** puts the proposed values and forms into the referral.
+- **Keep the Current Values** drops the change.
+
+Neither changes the patient's chart: if the chart is wrong too, correct it there. Neither is
+reported to the partner. A newer change replaces the one that waits. If that happens while the page
+is open, CARLOS refuses the decision with 409; open the page again to see the newer one. Nothing
+else ends the wait, except revoking the referral, which erases the waiting change as well.
+
+A message about a patient who has another chart here is refused with 409 and changes nothing.
 
 ## How long a partner can report back
 

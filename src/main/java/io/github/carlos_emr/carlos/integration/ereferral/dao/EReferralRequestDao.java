@@ -92,7 +92,8 @@ public class EReferralRequestDao extends AbstractDaoImpl<EReferralRequest> {
 
     /**
      * Reads work queue rows from the most recently changed to the oldest, either the open referrals
-     * or the closed (completed or revoked) ones. The id settles the order of rows changed at the
+     * or the closed (completed or revoked) ones. A referral with a correction that waits for a clinician is
+     * open until the decision, unless it is revoked. The id settles the order of rows changed at the
      * same time, so the place of the last row read is enough to continue after it.
      *
      * @param demographicNo Integer optional patient filter
@@ -108,7 +109,8 @@ public class EReferralRequestDao extends AbstractDaoImpl<EReferralRequest> {
         TypedQuery<EReferralRequest> query = entityManager.createQuery(
                 "SELECT r FROM EReferralRequest r WHERE "
                         + (closed ? "" : "NOT ")
-                        + "(r.revoked = TRUE OR LOWER(r.status) IN ('completed', 'revoked'))"
+                        + "(r.revoked = TRUE OR (r.pendingCorrectionAt IS NULL"
+                        + " AND LOWER(r.status) IN ('completed', 'revoked')))"
                         + (demographicNo != null ? " AND r.demographicNo = :demoNo" : "")
                         + (continued ? " AND (r.lastUpdateDate < :changed"
                                 + " OR (r.lastUpdateDate = :changed AND r.id < :afterId))" : "")
@@ -274,21 +276,6 @@ public class EReferralRequestDao extends AbstractDaoImpl<EReferralRequest> {
                 .executeUpdate();
     }
 
-    public int reconcileCorrectionIfActive(String fhirServiceRequestId, String actorUser, LocalDateTime now) {
-        if (fhirServiceRequestId == null || fhirServiceRequestId.isBlank()) {
-            return 0;
-        }
-        return entityManager.createQuery(
-                        "UPDATE EReferralRequest r "
-                                + "SET r.status = :status, r.lastUpdateUser = :actor, r.lastUpdateDate = :now "
-                                + "WHERE r.fhirServiceRequestId = :srId AND r.revoked = FALSE")
-                .setParameter("status", "active")
-                .setParameter("actor", actorUser)
-                .setParameter("now", now)
-                .setParameter("srId", fhirServiceRequestId)
-                .executeUpdate();
-    }
-
     public int erasePayloadOnRevocation(Long requestId, LocalDateTime revokedAt, String actorUser) {
         if (requestId == null) {
             return 0;
@@ -296,6 +283,7 @@ public class EReferralRequestDao extends AbstractDaoImpl<EReferralRequest> {
         return entityManager.createQuery(
                         "UPDATE EReferralRequest r "
                                 + "SET r.payloadJson = NULL, r.appointmentsJson = NULL, "
+                                + "r.pendingCorrectionJson = NULL, r.pendingCorrectionAt = NULL, "
                                 + "r.revoked = TRUE, r.revokedAt = :revokedAt, "
                                 + "r.status = :status, r.taskStatus = :taskStatus, "
                                 + "r.lastUpdateUser = :actor, r.lastUpdateDate = :revokedAt "

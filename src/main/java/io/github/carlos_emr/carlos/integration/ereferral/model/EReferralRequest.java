@@ -38,11 +38,12 @@ import org.hibernate.annotations.DynamicUpdate;
  * FHIR R4 {@code ServiceRequest} lifecycle and optional link to OSCAR 19
  * {@code consultationRequests}.
  *
- * <p>On revocation ({@code revoke-service-request}), {@link #payloadJson} and {@link #appointmentsJson}
- * MUST be atomically erased (set to {@code null}) while non-PHI tombstone metadata ({@code fhirServiceRequestId},
+ * <p>On revocation ({@code revoke-service-request}), {@link #payloadJson}, {@link #appointmentsJson} and the
+ * waiting correction ({@link #pendingCorrectionJson}, {@link #pendingCorrectionAt}) MUST be atomically erased
+ * (set to {@code null}) while non-PHI tombstone metadata ({@code fhirServiceRequestId},
  * {@code status = REVOKED}, {@code revoked = true}, {@code revokedAt}) is preserved.</p>
  *
- * <p>{@link #toString()} strictly omits both texts and patient-identifying values.</p>
+ * <p>{@link #toString()} strictly omits these texts and patient-identifying values.</p>
  *
  * <p>An update writes only the columns that changed: messages about one referral can arrive at the same
  * moment, and each must leave alone what another one has just stored.</p>
@@ -112,6 +113,21 @@ public class EReferralRequest extends AbstractModel<Long> {
     /** The appointments the partner reported, in the form that {@code EReferralAppointments} writes and reads. */
     @Column(name = "appointments_json", columnDefinition = "MEDIUMTEXT")
     private String appointmentsJson;
+
+    /**
+     * A message that changes the referral only when a clinician accepts it: a data correction, or an update that is
+     * not certainly about the same patient. Set together with {@link #pendingCorrectionAt}.
+     */
+    @Column(name = "pending_correction_json", columnDefinition = "MEDIUMTEXT")
+    private String pendingCorrectionJson;
+
+    /** When the waiting correction arrived; {@code null} when none waits. */
+    @Column(name = "pending_correction_at")
+    private LocalDateTime pendingCorrectionAt;
+
+    /** The time of the last status report that was applied, by the partner's clock. */
+    @Column(name = "task_applied_at")
+    private LocalDateTime taskAppliedAt;
 
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
@@ -241,6 +257,30 @@ public class EReferralRequest extends AbstractModel<Long> {
 
     public void setAppointmentsJson(String appointmentsJson) {
         this.appointmentsJson = appointmentsJson;
+    }
+
+    public String getPendingCorrectionJson() {
+        return pendingCorrectionJson;
+    }
+
+    public void setPendingCorrectionJson(String pendingCorrectionJson) {
+        this.pendingCorrectionJson = pendingCorrectionJson;
+    }
+
+    public LocalDateTime getPendingCorrectionAt() {
+        return pendingCorrectionAt;
+    }
+
+    public void setPendingCorrectionAt(LocalDateTime pendingCorrectionAt) {
+        this.pendingCorrectionAt = pendingCorrectionAt;
+    }
+
+    public LocalDateTime getTaskAppliedAt() {
+        return taskAppliedAt;
+    }
+
+    public void setTaskAppliedAt(LocalDateTime taskAppliedAt) {
+        this.taskAppliedAt = taskAppliedAt;
     }
 
     public LocalDateTime getCreatedAt() {

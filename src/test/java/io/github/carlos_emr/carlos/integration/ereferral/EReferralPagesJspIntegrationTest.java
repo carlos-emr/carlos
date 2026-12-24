@@ -25,6 +25,8 @@ package io.github.carlos_emr.carlos.integration.ereferral;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
+import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralCorrectionLoader.ChangedValue;
+import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralCorrectionLoader.WaitingCorrection;
 import io.github.carlos_emr.carlos.integration.ereferral.web.EReferralPatientDto;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
@@ -33,12 +35,14 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.ResourceBundle;
 import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -173,6 +177,57 @@ class EReferralPagesJspIntegrationTest {
 
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"en", "fr", "es", "pl", "pt-BR"})
+    @DisplayName("should show the present and the proposed values of a waiting change and ask for a decision")
+    void shouldAskForDecision_whileCorrectionWaits(String language) throws Exception {
+        Locale locale = Locale.forLanguageTag(language);
+        EReferralRequest referral = referral("active");
+        referral.setPendingCorrectionAt(LocalDateTime.of(2027, 1, 4, 14, 30, 0, 125_000_000));
+        WaitingCorrection correction = new WaitingCorrection("2027-01-04 09:30 EST", List.of(
+                new ChangedValue("ereferral.correction.name", null, "FAKE-DOE, JANE", "FAKE-DOE, JANET <b>"),
+                new ChangedValue(null, "FAKE question <b>", null, "FAKE answer"),
+                new ChangedValue("ereferral.correction.otherParts", null, null, "ServiceRequest.occurrenceDateTime")));
+
+        Document html = detail(locale, referral, null, Map.of("ereferralCorrection", correction));
+
+        Element card = html.selectFirst("#ereferralCorrection");
+        assertThat(card).isNotNull();
+        assertThat(card.text()).contains("2027-01-04 09:30 EST").doesNotContain("???", "{0}");
+        assertThat(card.select("tbody th").eachText()).containsExactly(
+                text(locale, "ereferral.correction.name"), "FAKE question <b>",
+                text(locale, "ereferral.correction.otherParts"));
+        assertThat(card.select("tbody td").eachText()).containsExactly(
+                "FAKE-DOE, JANE", "FAKE-DOE, JANET <b>", text(locale, "ereferral.correction.noValue"), "FAKE answer",
+                "ServiceRequest.occurrenceDateTime");
+        assertThat(card.selectFirst("form").attr("method")).isEqualTo("post");
+        assertThat(card.selectFirst("form").attr("action")).isEqualTo("/carlos/ereferral/reconcileCorrection");
+        assertThat(card.selectFirst("input[name=correctionReceived]").val()).isEqualTo("2027-01-04T14:30:00.125");
+        assertThat(card.select("button[name=decision]").eachAttr("value")).containsExactly("accept", "keep");
+    }
+
+    @Test
+    @DisplayName("should ask for no decision when no change waits")
+    void shouldOfferNoDecision_withoutWaitingCorrection() throws Exception {
+        Document html = detail(Locale.ENGLISH, referral("active"), null);
+
+        assertThat(html.select("#ereferralCorrection, form[action$=/reconcileCorrection]")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should mark the referrals whose change waits for a decision in the list")
+    void shouldMarkWaitingCorrection_inTheList() throws Exception {
+        EReferralRequest waiting = referral("active");
+        waiting.setPendingCorrectionAt(LocalDateTime.of(2027, 1, 4, 14, 30));
+
+        Document html = queue(Locale.ENGLISH, request ->
+                request.setAttribute("ereferralRequests", List.of(waiting, referral("active"))));
+
+        String mark = text(Locale.ENGLISH, "ereferral.badge.correctionWaiting");
+        assertThat(html.select("tbody tr").get(0).text()).contains("active", mark);
+        assertThat(html.select("tbody tr").get(1).text()).doesNotContain(mark);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"en", "fr", "es", "pl", "pt-BR"})
     @DisplayName("should say on the settings page where new eReferrals and eConsults are made")
     void shouldSayWhereReferralsAreCreated_onSettingsPage(String language) throws Exception {
         Locale locale = Locale.forLanguageTag(language);
@@ -246,11 +301,18 @@ class EReferralPagesJspIntegrationTest {
 
     private static Document detail(Locale locale, EReferralRequest referral, EReferralPatientDto patient)
             throws Exception {
+        return detail(locale, referral, patient, Map.of());
+    }
+
+    private static Document detail(
+            Locale locale, EReferralRequest referral, EReferralPatientDto patient, Map<String, Object> others)
+            throws Exception {
         return render(DETAIL, locale, request -> {
             request.setAttribute("ereferralRequest", referral);
             request.setAttribute("ereferralPatient", patient);
             request.setAttribute("ereferralCommunications", List.of());
             request.setAttribute("ereferralCanWrite", true);
+            others.forEach(request::setAttribute);
         });
     }
 

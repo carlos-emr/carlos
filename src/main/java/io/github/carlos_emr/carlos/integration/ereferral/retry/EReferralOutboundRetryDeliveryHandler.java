@@ -39,6 +39,7 @@ import java.util.Objects;
 import java.util.Optional;
 import org.hl7.fhir.r4.model.Bundle;
 import org.hl7.fhir.r4.model.Communication;
+import org.hl7.fhir.r4.model.MessageHeader;
 import org.hl7.fhir.r4.model.ServiceRequest;
 import org.hl7.fhir.r4.model.Task;
 
@@ -151,7 +152,7 @@ public class EReferralOutboundRetryDeliveryHandler implements EReferralRetryWork
         if (eventCode.getBundleFamily() == EReferralEventCode.BundleFamily.SERVICE_REQUEST) {
             if (req.getPayloadJson() != null && !req.getPayloadJson().isBlank()
                     && eventCode != EReferralEventCode.REVOKE_SERVICE_REQUEST) {
-                return EReferralMessageBundleBuilder.parseBundle(req.getPayloadJson());
+                return readdressStoredMessage(req, eventCode, headerId, sourceEndpoint, targetUrl);
             }
             ServiceRequest srStub = new ServiceRequest();
             srStub.setId(req.getFhirServiceRequestId());
@@ -195,6 +196,28 @@ public class EReferralOutboundRetryDeliveryHandler implements EReferralRetryWork
                 req.getWorkflowKind(),
                 "Outbound status delivery",
                 false);
+    }
+
+    /**
+     * The stored message came from the partner. Sent back as it is, it would carry the partner's own message id and
+     * sender address, so its content goes out under a header of this clinic.
+     */
+    private static Bundle readdressStoredMessage(
+            EReferralRequest req,
+            EReferralEventCode eventCode,
+            String headerId,
+            String sourceEndpoint,
+            String targetUrl) {
+        ServiceRequest referral = new ServiceRequest();
+        referral.setId(req.getFhirServiceRequestId());
+        Bundle own = EReferralMessageBundleBuilder.buildServiceRequestBundle(
+                eventCode, headerId, sourceEndpoint, targetUrl, referral, null, null);
+        Bundle message = EReferralMessageBundleBuilder.parseBundle(req.getPayloadJson());
+        message.setId(own.getIdElement().getIdPart());
+        message.setTimestamp(own.getTimestamp());
+        message.getEntry().removeIf(entry -> entry.getResource() instanceof MessageHeader);
+        message.getEntry().addFirst(own.getEntryFirstRep());
+        return message;
     }
 
     private EReferralCommunication resolveOutboundCommunication(String headerId, Long requestId) {

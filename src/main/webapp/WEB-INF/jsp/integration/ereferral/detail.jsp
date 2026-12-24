@@ -67,6 +67,68 @@
             <c:if test="${ereferralNeedsToBeSeen}">
                 <div class="alert alert-warning" role="status"><fmt:message key="ereferral.detail.needsToBeSeen"/></div>
             </c:if>
+            <c:if test="${not empty ereferralCorrection}">
+                <section id="ereferralCorrection" class="card border-warning mb-4" aria-labelledby="ereferralCorrectionTitle">
+                    <div class="card-body">
+                        <h2 id="ereferralCorrectionTitle" class="h5"><fmt:message key="ereferral.correction.title"/></h2>
+                        <fmt:message key="ereferral.correction.intro" var="correctionIntro">
+                            <fmt:param value="${ereferralCorrection.received}"/>
+                        </fmt:message>
+                        <p><carlos:encode value="${correctionIntro}"/></p>
+                        <c:choose>
+                            <c:when test="${empty ereferralCorrection.changes}">
+                                <p><fmt:message key="ereferral.correction.noChange"/></p>
+                            </c:when>
+                            <c:otherwise>
+                                <div class="table-responsive">
+                                    <table class="table table-sm align-top">
+                                        <thead>
+                                        <tr>
+                                            <th scope="col"><fmt:message key="ereferral.correction.item"/></th>
+                                            <th scope="col"><fmt:message key="ereferral.correction.current"/></th>
+                                            <th scope="col"><fmt:message key="ereferral.correction.proposed"/></th>
+                                        </tr>
+                                        </thead>
+                                        <tbody>
+                                        <c:forEach items="${ereferralCorrection.changes}" var="change">
+                                            <tr>
+                                                <th scope="row">
+                                                    <c:choose>
+                                                        <c:when test="${empty change.labelKey}"><carlos:encode value="${change.label}"/></c:when>
+                                                        <c:otherwise><fmt:message key="${change.labelKey}"/></c:otherwise>
+                                                    </c:choose>
+                                                </th>
+                                                <c:choose>
+                                                    <c:when test="${change.labelKey eq 'ereferral.correction.otherParts'}">
+                                                        <td colspan="2"><carlos:encode value="${change.proposed}"/></td>
+                                                    </c:when>
+                                                    <c:otherwise>
+                                                        <td style="white-space: pre-line"><c:choose><c:when test="${empty change.current}"><fmt:message key="ereferral.correction.noValue"/></c:when><c:otherwise><carlos:encode value="${change.current}"/></c:otherwise></c:choose></td>
+                                                        <td style="white-space: pre-line"><c:choose><c:when test="${empty change.proposed}"><fmt:message key="ereferral.correction.noValue"/></c:when><c:otherwise><carlos:encode value="${change.proposed}"/></c:otherwise></c:choose></td>
+                                                    </c:otherwise>
+                                                </c:choose>
+                                            </tr>
+                                        </c:forEach>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </c:otherwise>
+                        </c:choose>
+                        <c:if test="${ereferralCanWrite}">
+                            <form method="post" action="<c:url value='/ereferral/reconcileCorrection'/>" class="d-flex gap-2">
+                                <input type="hidden" name="serviceRequestId" value="${carlos:forHtmlAttribute(ereferralRequest.fhirServiceRequestId)}">
+                                <input type="hidden" name="correctionReceived" value="${carlos:forHtmlAttribute(ereferralRequest.pendingCorrectionAt)}">
+                                <button type="submit" name="decision" value="accept" class="btn btn-primary btn-sm">
+                                    <fmt:message key="ereferral.btn.acceptCorrection"/>
+                                </button>
+                                <button type="submit" name="decision" value="keep" class="btn btn-outline-secondary btn-sm">
+                                    <fmt:message key="ereferral.btn.keepCurrent"/>
+                                </button>
+                            </form>
+                        </c:if>
+                    </div>
+                </section>
+            </c:if>
             <c:url var="pdfUrl" value="/ereferral/printPacket">
                 <c:param name="serviceRequestId" value="${ereferralRequest.fhirServiceRequestId}"/>
             </c:url>
@@ -166,12 +228,6 @@
                             </button>
                         </form>
                     </c:if>
-                    <form method="post" action="<c:url value='/ereferral/reconcileCorrection'/>">
-                        <input type="hidden" name="serviceRequestId" value="${carlos:forHtmlAttribute(ereferralRequest.fhirServiceRequestId)}">
-                        <button type="submit" class="btn btn-outline-info btn-sm">
-                            <fmt:message key="ereferral.btn.reconcileCorrection"/>
-                        </button>
-                    </form>
                     <c:choose>
                         <c:when test="${not empty ereferralPatient.name}">
                             <fmt:message key="ereferral.confirm.revokePatient" var="confirmRevokeMsg">

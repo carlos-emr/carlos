@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "8149d8673a129891afbff5802be9dffc8273ff4fe38fdad616eb1c4a930711f9",
+ "migration_sha256": "42234435c32da161f6fd5a801b3b878c63a678b8fdf52fb9d142d12c0c714780",
  "province": "on",
  "schema": {
   "checks": [
@@ -29059,6 +29059,18 @@
    ],
    [
     "ereferral_communication",
+    "earlier_texts_json",
+    "mediumtext",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    11
+   ],
+   [
+    "ereferral_communication",
     "ereferral_request_id",
     "bigint(20)",
     "NO",
@@ -29077,7 +29089,7 @@
     null,
     "",
     "utf8mb4",
-    "utf8mb4_general_ci",
+    "utf8mb4_bin",
     null,
     2
    ],
@@ -29479,6 +29491,30 @@
    ],
    [
     "ereferral_message_log",
+    "bundle_id",
+    "varchar(128)",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    18
+   ],
+   [
+    "ereferral_message_log",
+    "client_id",
+    "varchar(128)",
+    "NO",
+    "''",
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    16
+   ],
+   [
+    "ereferral_message_log",
     "correlation_id",
     "varchar(64)",
     "NO",
@@ -29551,6 +29587,18 @@
    ],
    [
     "ereferral_message_log",
+    "focus_ref",
+    "varchar(255)",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    19
+   ],
+   [
+    "ereferral_message_log",
     "http_status",
     "int(11)",
     "YES",
@@ -29605,7 +29653,7 @@
     null,
     "",
     "utf8mb4",
-    "utf8mb4_general_ci",
+    "utf8mb4_bin",
     null,
     2
    ],
@@ -29635,6 +29683,18 @@
    ],
    [
     "ereferral_message_log",
+    "response_json",
+    "mediumtext",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    20
+   ],
+   [
+    "ereferral_message_log",
     "retry_count",
     "int(11)",
     "NO",
@@ -29653,9 +29713,21 @@
     "NULL",
     "",
     "utf8mb4",
-    "utf8mb4_general_ci",
+    "utf8mb4_bin",
     null,
     5
+   ],
+   [
+    "ereferral_message_log",
+    "source_endpoint",
+    "varchar(255)",
+    "NO",
+    "''",
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    17
    ],
    [
     "ereferral_questionnaire_response",
@@ -29689,7 +29761,7 @@
     null,
     "",
     "utf8mb4",
-    "utf8mb4_general_ci",
+    "utf8mb4_bin",
     null,
     2
    ],
@@ -29857,7 +29929,7 @@
     null,
     "",
     "utf8mb4",
-    "utf8mb4_general_ci",
+    "utf8mb4_bin",
     null,
     2
    ],
@@ -29908,6 +29980,30 @@
     "utf8mb4_general_ci",
     null,
     14
+   ],
+   [
+    "ereferral_request",
+    "pending_correction_at",
+    "datetime(3)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    20
+   ],
+   [
+    "ereferral_request",
+    "pending_correction_json",
+    "mediumtext",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    19
    ],
    [
     "ereferral_request",
@@ -29968,6 +30064,18 @@
     "utf8mb4_general_ci",
     null,
     8
+   ],
+   [
+    "ereferral_request",
+    "task_applied_at",
+    "datetime(3)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    21
    ],
    [
     "ereferral_request",
@@ -146020,9 +146128,42 @@
    ],
    [
     "ereferral_message_log",
-    "uq_ereferral_msg_header",
+    "uq_ereferral_msg_stream",
     0,
     1,
+    "direction",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "ereferral_message_log",
+    "uq_ereferral_msg_stream",
+    0,
+    2,
+    "client_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "ereferral_message_log",
+    "uq_ereferral_msg_stream",
+    0,
+    3,
+    "source_endpoint",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "ereferral_message_log",
+    "uq_ereferral_msg_stream",
+    0,
+    4,
     "message_header_id",
     "A",
     null,
@@ -156091,8 +156232,35 @@
    ],
    [
     "ereferral_message_log",
-    "uq_ereferral_msg_header",
+    "uq_ereferral_msg_stream",
     1,
+    "direction",
+    null,
+    null,
+    null
+   ],
+   [
+    "ereferral_message_log",
+    "uq_ereferral_msg_stream",
+    2,
+    "client_id",
+    null,
+    null,
+    null
+   ],
+   [
+    "ereferral_message_log",
+    "uq_ereferral_msg_stream",
+    3,
+    "source_endpoint",
+    null,
+    null,
+    null
+   ],
+   [
+    "ereferral_message_log",
+    "uq_ereferral_msg_stream",
+    4,
     "message_header_id",
     null,
     null,

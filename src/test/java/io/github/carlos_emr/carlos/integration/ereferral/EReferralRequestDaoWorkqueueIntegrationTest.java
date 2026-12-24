@@ -198,7 +198,7 @@ class EReferralRequestDaoWorkqueueIntegrationTest {
     @DisplayName("should list completed and revoked referrals after the open ones when asked for")
     void shouldListClosedAfterOpen_whenClosedAreIncluded() throws Exception {
         for (int i = 0; i < 50; i++) {
-            save("FAKE-open-" + i, 1, i % 2 == 0 ? "rejected" : "data-correction-pending", i);
+            save("FAKE-open-" + i, 1, i % 2 == 0 ? "rejected" : "on-hold", i);
         }
         save("FAKE-completed", 1, "Completed", 100);
         save("FAKE-revoked", 1, EReferralRequest.STATUS_REVOKED, 101);

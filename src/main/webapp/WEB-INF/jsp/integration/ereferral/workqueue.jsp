@@ -98,6 +98,9 @@
                                     </c:when>
                                     <c:otherwise>
                                         <span class="badge bg-primary"><carlos:encode value="${item.status}"/></span>
+                                        <c:if test="${not empty item.pendingCorrectionAt}">
+                                            <span class="badge text-bg-warning"><fmt:message key="ereferral.badge.correctionWaiting"/></span>
+                                        </c:if>
                                     </c:otherwise>
                                 </c:choose>
                             </td>

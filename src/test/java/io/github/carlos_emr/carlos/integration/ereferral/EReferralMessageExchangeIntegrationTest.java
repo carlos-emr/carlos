@@ -1,0 +1,616 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+package io.github.carlos_emr.carlos.integration.ereferral;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicationDao;
+import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao;
+import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralQuestionnaireResponseDao;
+import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestDao;
+import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralEventCode;
+import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralMessageBundleBuilder;
+import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralMessageValidationException;
+import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralCommunication;
+import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralMessageLog;
+import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralQuestionnaireResponse;
+import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
+import io.github.carlos_emr.carlos.integration.ereferral.retry.EReferralOutboundRetryDeliveryHandler;
+import io.github.carlos_emr.carlos.integration.ereferral.sdc.SdcQuestionnaireService;
+import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralCorrectionLoader.ChangedValue;
+import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralCorrectionLoader.WaitingCorrection;
+import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralDirectMessagingService;
+import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralOutboundTransport;
+import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralRevocationService;
+import io.github.carlos_emr.carlos.integration.ereferral.web.ReconcileEReferralCorrection2Action;
+import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralDetail2Action;
+import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
+import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
+import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
+import io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService;
+import io.github.carlos_emr.carlos.integration.smart.service.SmartAuthorizationService.SmartPrincipal;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.TreeMap;
+import org.apache.struts2.ActionContext;
+import org.apache.struts2.ActionSupport;
+import org.apache.struts2.ServletActionContext;
+import org.hibernate.Session;
+import org.hibernate.SessionFactory;
+import org.hibernate.cfg.Configuration;
+import org.hl7.fhir.r4.model.Appointment;
+import org.hl7.fhir.r4.model.Bundle;
+import org.hl7.fhir.r4.model.CodeableConcept;
+import org.hl7.fhir.r4.model.Communication;
+import org.hl7.fhir.r4.model.DateTimeType;
+import org.hl7.fhir.r4.model.DateType;
+import org.hl7.fhir.r4.model.InstantType;
+import org.hl7.fhir.r4.model.MessageHeader;
+import org.hl7.fhir.r4.model.Patient;
+import org.hl7.fhir.r4.model.QuestionnaireResponse;
+import org.hl7.fhir.r4.model.Reference;
+import org.hl7.fhir.r4.model.Resource;
+import org.hl7.fhir.r4.model.ServiceRequest;
+import org.hl7.fhir.r4.model.StringType;
+import org.hl7.fhir.r4.model.Task;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.test.util.ReflectionTestUtils;
+
+/**
+ * Lets a partner system and a clinician work on the same referral, with the messages stored in real tables: what a
+ * message may change, what waits for a decision and what the partner is told.
+ *
+ * @since 2026-12-24
+ */
+@Tag("integration")
+@Tag("ereferral")
+@DisplayName("eReferral message exchange")
+class EReferralMessageExchangeIntegrationTest {
+
+    private static final String SR = "fake-sr-1";
+    private static final String SAMS_SR = "fake-sr-sam";
+    private static final String PARTNER = "https://partner.example.test/fhir/r4";
+    private static final String CARLOS = "https://emr.example.test/carlos/fhir/r4";
+    private static final String HCN = "9991112222";
+    private static final String OTHER_HCN = "8882223333";
+    private static final String UNKNOWN_HCN = "7773334444";
+    private static final int CHART = 1001;
+    private static final int OTHER_CHART = 2002;
+    private static final String EVERY_SCOPE = "user/Bundle.c user/ServiceRequest.cruds";
+
+    private SessionFactory factory;
+    private Session session;
+    private Instant now = Instant.parse("2027-01-04T14:30:00Z");
+    private final Map<Integer, Demographic> charts = new TreeMap<>();
+
+    private final EReferralRequestDao requestDao = new EReferralRequestDao();
+    private final EReferralMessageLogDao messageLogDao = new EReferralMessageLogDao();
+    private final EReferralCommunicationDao communicationDao = new EReferralCommunicationDao();
+    private final EReferralQuestionnaireResponseDao qrDao = new EReferralQuestionnaireResponseDao();
+    private final SmartFeatureAvailability availability = mock(SmartFeatureAvailability.class);
+    private final SmartPlatformConfigDao configDao = mock(SmartPlatformConfigDao.class);
+    private final DemographicDao demographicDao = mock(DemographicDao.class);
+    private final SecurityInfoManager security = mock(SecurityInfoManager.class);
+    private final SmartAuditService audit = mock(SmartAuditService.class);
+    private EReferralDirectMessagingService messaging;
+
+    @BeforeEach
+    void setUp() {
+        factory = new Configuration()
+                .addAnnotatedClass(EReferralRequest.class)
+                .addAnnotatedClass(EReferralMessageLog.class)
+                .addAnnotatedClass(EReferralCommunication.class)
+                .addAnnotatedClass(EReferralQuestionnaireResponse.class)
+                .setProperty("hibernate.connection.driver_class", "org.h2.Driver")
+                .setProperty("hibernate.connection.url", "jdbc:h2:mem:ereferralExchange;MODE=MySQL")
+                .setProperty("hibernate.hbm2ddl.auto", "create-drop")
+                .buildSessionFactory();
+        session = factory.openSession();
+        session.beginTransaction();
+        for (Object dao : List.of(requestDao, messageLogDao, communicationDao, qrDao)) {
+            ReflectionTestUtils.setField(dao, "entityManager", session);
+        }
+
+        when(availability.isOntarioBillingRegion()).thenReturn(true);
+        SmartPlatformConfig config = new SmartPlatformConfig();
+        config.setEnabled(true);
+        config.setDirectMessagingEnabled(true);
+        config.setFhirBaseUrl(CARLOS);
+        config.setPccgEndpointUrl(PARTNER);
+        when(configDao.findSingleton()).thenReturn(Optional.of(config));
+
+        lenient().when(security.hasPrivilege(any(), anyString(), anyString(), any())).thenReturn(true);
+        lenient().when(security.isAllowedAccessToPatientRecord(any(), any())).thenReturn(true);
+
+        chart(CHART, "FAKE-DOE", "JANE", "1980-02-03", HCN);
+        chart(OTHER_CHART, "FAKE-ROE", "SAM", "1975-11-30", OTHER_HCN);
+        lenient().when(demographicDao.getDemographicById(any())).thenAnswer(call -> charts.get(call.getArgument(0)));
+        lenient().when(demographicDao.searchByHealthCard(anyString())).thenAnswer(call -> charts.values().stream()
+                .filter(chart -> call.getArgument(0).equals(chart.getHin())).toList());
+        lenient().when(demographicDao.getDemographicWithLastFirstDOBExact(any(), any(), any(), any(), any()))
+                .thenAnswer(call -> charts.values().stream()
+                        .filter(chart -> chart.getLastName().equalsIgnoreCase(call.getArgument(0))
+                                && chart.getFirstName().equalsIgnoreCase(call.getArgument(1))
+                                && chart.getYearOfBirth().equals(call.getArgument(2))
+                                && chart.getMonthOfBirth().equals(call.getArgument(3))
+                                && chart.getDateOfBirth().equals(call.getArgument(4)))
+                        .toList());
+
+        Clock clock = new Clock() {
+            @Override
+            public ZoneId getZone() {
+                return ZoneOffset.UTC;
+            }
+
+            @Override
+            public Clock withZone(ZoneId zone) {
+                return this;
+            }
+
+            @Override
+            public Instant instant() {
+                return now;
+            }
+        };
+        EReferralRevocationService revocation =
+                new EReferralRevocationService(requestDao, communicationDao, qrDao, null, clock);
+        revocation.setMessageLogDao(messageLogDao);
+        messaging = new EReferralDirectMessagingService(availability, configDao, requestDao, messageLogDao,
+                communicationDao, qrDao, revocation, new SdcQuestionnaireService(), null, null, null,
+                security, audit, clock);
+        messaging.setDemographicDao(demographicDao);
+    }
+
+    @AfterEach
+    void tearDown() {
+        session.getTransaction().rollback();
+        session.close();
+        factory.close();
+    }
+
+    // ---- a later message about the referral, and whose it is -------------------------------------------------------
+
+    @ParameterizedTest
+    @EnumSource(value = EReferralEventCode.class, names = {"NOTIFY_UPDATE_SERVICE_REQUEST", "NOTIFY_DATA_CORRECTION"})
+    void shouldRefuseMessage_whenPatientHasAnotherChart(EReferralEventCode event) {
+        receiveReferral();
+
+        var refusal = refused(event, "mh-2", referral("FAKE other reason"),
+                patient("FAKE-ROE", "SAM", "1975-11-30", OTHER_HCN), answers("fake-qr-roe", "FAKE answer of Sam Roe"));
+
+        assertThat(refusal.getHttpStatus()).isEqualTo(409);
+        assertThat(stored().getPayloadJson()).contains("FAKE first reason").doesNotContain("FAKE other reason");
+        assertThat(stored().getPendingCorrectionAt()).isNull();
+        assertThat(qrDao.findByEReferralRequestId(stored().getId()))
+                .as("the answers of the other patient are not kept with this referral")
+                .extracting(EReferralQuestionnaireResponse::getFhirQrId).containsExactly("fake-qr-1");
+    }
+
+    @Test
+    void shouldRefuseAnswers_whenTheyAreAboutAnotherPatientOfThisClinic() {
+        receiveReferral();
+        QuestionnaireResponse answers = answers("fake-qr-roe", "FAKE answer of Sam Roe");
+        answers.setSubject(new Reference(CARLOS + "/Patient/" + OTHER_CHART));
+
+        var refusal = refused(EReferralEventCode.NOTIFY_UPDATE_SERVICE_REQUEST, "mh-2",
+                referral("FAKE second reason"), jane(HCN), answers);
+
+        assertThat(refusal.getHttpStatus()).isEqualTo(409);
+        assertThat(qrDao.findByFhirQrId("fake-qr-roe")).isEmpty();
+    }
+
+    @Test
+    void shouldApplyUpdate_whenPatientIsTheSame() {
+        receiveReferral();
+
+        send(EReferralEventCode.NOTIFY_UPDATE_SERVICE_REQUEST, "mh-2", referral("FAKE second reason"), jane(HCN));
+        assertThat(stored().getPayloadJson()).contains("FAKE second reason");
+
+        send(EReferralEventCode.NOTIFY_UPDATE_SERVICE_REQUEST, "mh-3", referral("FAKE third reason"), jane(null));
+        assertThat(stored().getPayloadJson()).as("no number, same name and birth date").contains("FAKE third reason");
+
+        send(EReferralEventCode.NOTIFY_UPDATE_SERVICE_REQUEST, "mh-4", referral("FAKE fourth reason"), null);
+        assertThat(stored().getPayloadJson()).as("no patient named").contains("FAKE fourth reason");
+        assertThat(stored().getPendingCorrectionAt()).isNull();
+    }
+
+    @Test
+    void shouldLetUpdateWait_whenPatientCannotBeConfirmed() {
+        receiveReferral();
+
+        String reply = send(EReferralEventCode.NOTIFY_UPDATE_SERVICE_REQUEST, "mh-2",
+                referral("FAKE second reason"), jane(UNKNOWN_HCN), answers("fake-qr-2", "FAKE second answer"));
+
+        assertThat(stored().getPayloadJson()).contains("FAKE first reason", HCN).doesNotContain(UNKNOWN_HCN);
+        assertThat(stored().getPendingCorrectionJson()).contains("FAKE second reason", UNKNOWN_HCN);
+        assertThat(qrDao.findByFhirQrId("fake-qr-2")).isEmpty();
+        assertThat(reply).contains("clinician").doesNotContain("ServiceRequest updated");
+    }
+
+    @Test
+    void shouldKeepReferral_untilClinicianDecidesOnCorrection() throws Exception {
+        receiveReferral();
+        report("mh-task", Task.TaskStatus.ACCEPTED);
+
+        receiveCorrection();
+
+        assertThat(stored().getPayloadJson()).contains("FAKE first reason", HCN).doesNotContain(UNKNOWN_HCN);
+        assertThat(stored().getStatus()).as("the status of the referral itself").isEqualTo("active");
+        assertThat(stored().getPendingCorrectionAt()).isEqualTo(LocalDateTime.ofInstant(now, ZoneOffset.UTC));
+        assertThat(qrDao.findByFhirQrId("fake-qr-2")).isEmpty();
+        WaitingCorrection shown = (WaitingCorrection) openDetails().getAttribute("ereferralCorrection");
+        assertThat(shown.changes()).extracting(ChangedValue::current, ChangedValue::proposed).contains(
+                org.assertj.core.groups.Tuple.tuple(HCN, UNKNOWN_HCN),
+                org.assertj.core.groups.Tuple.tuple("FAKE-DOE, JANE", "FAKE-DOE, JANET"),
+                org.assertj.core.groups.Tuple.tuple("FAKE first reason", "FAKE corrected reason"));
+        assertThat(shown.toString()).doesNotContain(HCN, UNKNOWN_HCN, "FAKE");
+    }
+
+    @Test
+    void shouldTakeCorrectionOver_whenClinicianAccepts() throws Exception {
+        receiveReferral();
+        report("mh-task", Task.TaskStatus.ONHOLD);
+        receiveCorrection();
+        long messages = messageLogDao.findRecent(100).size();
+
+        assertThat(decide("accept", stored().getPendingCorrectionAt()).getStatus()).isEqualTo(303);
+
+        assertThat(stored().getPayloadJson()).contains("FAKE corrected reason", UNKNOWN_HCN);
+        assertThat(stored().getPendingCorrectionJson()).isNull();
+        assertThat(stored().getPendingCorrectionAt()).isNull();
+        assertThat(stored().getStatus()).as("the decision is not a status report").isEqualTo("on-hold");
+        assertThat(qrDao.findByFhirQrId("fake-qr-2")).isPresent();
+        assertThat(messageLogDao.findRecent(100))
+                .as("the partner's own message is not sent back to the partner").hasSize((int) messages);
+        assertThat(openDetails().getAttribute("ereferralCorrection")).isNull();
+    }
+
+    @Test
+    void shouldKeepPresentValues_whenClinicianDeclinesCorrection() throws Exception {
+        receiveReferral();
+        receiveCorrection();
+
+        assertThat(decide("keep", stored().getPendingCorrectionAt()).getStatus()).isEqualTo(303);
+
+        assertThat(stored().getPayloadJson()).contains("FAKE first reason", HCN).doesNotContain(UNKNOWN_HCN);
+        assertThat(stored().getPendingCorrectionAt()).isNull();
+        assertThat(qrDao.findByFhirQrId("fake-qr-2")).isEmpty();
+    }
+
+    @Test
+    void shouldRefuseDecision_whenAnotherCorrectionWaitsOrNone() throws Exception {
+        receiveReferral();
+        assertThat(decide("accept", LocalDateTime.of(2027, 1, 4, 9, 0)).getStatus()).isEqualTo(409);
+
+        receiveCorrection();
+        LocalDateTime seen = stored().getPendingCorrectionAt();
+        now = now.plus(Duration.ofMinutes(5));
+        send(EReferralEventCode.NOTIFY_DATA_CORRECTION, "mh-newer", referral("FAKE newest reason"), jane(UNKNOWN_HCN));
+
+        assertThat(decide("accept", seen).getStatus()).isEqualTo(409);
+        assertThat(stored().getPayloadJson()).contains("FAKE first reason");
+        assertThat(stored().getPendingCorrectionJson()).contains("FAKE newest reason");
+
+        assertThat(decide("something", stored().getPendingCorrectionAt()).getStatus()).isEqualTo(400);
+        assertThat(stored().getPendingCorrectionAt()).isNotNull();
+    }
+
+    @Test
+    void shouldKeepCorrectionWaiting_acrossLaterMessages() {
+        receiveReferral();
+        receiveCorrection();
+        LocalDateTime waitingSince = stored().getPendingCorrectionAt();
+
+        now = now.plus(Duration.ofHours(1));
+        report("mh-task-1", Task.TaskStatus.INPROGRESS);
+        send(EReferralEventCode.NOTIFY_UPDATE_SERVICE_REQUEST, "mh-update", referral("FAKE second reason"), jane(HCN));
+        ServiceRequest routed = referral("FAKE routed");
+        routed.setId("fake-sr-routed");
+        routed.addBasedOn(new Reference("ServiceRequest/" + SR));
+        send(EReferralEventCode.NOTIFY_ADD_SERVICE_RECORD, "mh-routed", routed, null);
+        report("mh-task-2", Task.TaskStatus.COMPLETED);
+
+        assertThat(stored().getPendingCorrectionAt()).isEqualTo(waitingSince);
+        assertThat(stored().getPendingCorrectionJson()).contains("FAKE corrected reason");
+        assertThat(stored().getStatus()).isEqualTo("completed");
+        assertThat(requestDao.findForWorkqueue(null, false, null, null, 10))
+                .as("a completed referral stays on the open list while a correction waits")
+                .extracting(EReferralRequest::getFhirServiceRequestId).containsExactly(SR);
+        assertThat(requestDao.findForWorkqueue(null, true, null, null, 10)).isEmpty();
+    }
+
+    @Test
+    void shouldEraseWaitingCorrection_whenReferralIsRevoked() throws Exception {
+        receiveReferral();
+        receiveCorrection();
+        LocalDateTime seen = stored().getPendingCorrectionAt();
+
+        send(EReferralEventCode.REVOKE_SERVICE_REQUEST, "mh-revoke", referral("FAKE"), null);
+
+        assertThat(stored().isRevoked()).isTrue();
+        assertThat(stored().getPendingCorrectionJson()).isNull();
+        assertThat(stored().getPendingCorrectionAt()).isNull();
+        assertThat(decide("accept", seen).getStatus()).isEqualTo(409);
+        assertThat(stored().getPayloadJson()).isNull();
+    }
+
+    @Test
+    void shouldSendQueuedNoticeInOwnName_whenReferralCameFromPartner() {
+        receiveReferral();
+        EReferralMessageLog notice = new EReferralMessageLog();
+        notice.setMessageHeaderId("mh-rec-fake");
+        notice.setEventCode(EReferralEventCode.NOTIFY_UPDATE_SERVICE_REQUEST.getCode());
+        notice.setServiceRequestRef(SR);
+        EReferralOutboundTransport transport = mock(EReferralOutboundTransport.class);
+        when(transport.redeliverViaDirectPartnerWithoutLogging(any(), any(), any(), any())).thenReturn(
+                new EReferralOutboundTransport.DeliveryResult(true, 200, "mh-rec-fake", "corr", null, null, false));
+
+        new EReferralOutboundRetryDeliveryHandler(transport, configDao, requestDao, communicationDao)
+                .attemptRedelivery(notice);
+
+        ArgumentCaptor<Bundle> sent = ArgumentCaptor.forClass(Bundle.class);
+        verify(transport).redeliverViaDirectPartnerWithoutLogging(any(), any(), sent.capture(), any());
+        MessageHeader header = (MessageHeader) sent.getValue().getEntryFirstRep().getResource();
+        assertThat(header.getIdElement().getIdPart()).as("not the partner's own message").isEqualTo("mh-rec-fake");
+        assertThat(header.getSource().getEndpoint()).isEqualTo(CARLOS);
+        assertThat(EReferralMessageBundleBuilder.encode(sent.getValue()))
+                .contains("FAKE first reason", HCN, "FAKE first answer").doesNotContain("mh-1\"");
+    }
+
+    // ---- what the tests are written in -----------------------------------------------------------------------------
+
+    private void chart(int demographicNo, String lastName, String firstName, String birthDate, String hcn) {
+        Demographic chart = new Demographic();
+        chart.setDemographicNo(demographicNo);
+        chart.setLastName(lastName);
+        chart.setFirstName(firstName);
+        chart.setYearOfBirth(birthDate.substring(0, 4));
+        chart.setMonthOfBirth(birthDate.substring(5, 7));
+        chart.setDateOfBirth(birthDate.substring(8));
+        chart.setHin(hcn);
+        charts.put(demographicNo, chart);
+    }
+
+    private static Patient jane(String hcn) {
+        return patient("FAKE-DOE", "JANE", "1980-02-03", hcn);
+    }
+
+    private static Patient patient(String lastName, String firstName, String birthDate, String hcn) {
+        Patient patient = new Patient();
+        patient.setId("fake-partner-record");
+        patient.addName().setFamily(lastName).addGiven(firstName);
+        patient.setBirthDateElement(new DateType(birthDate));
+        if (hcn != null) {
+            patient.addIdentifier().setSystem(EReferralEventCode.ONTARIO_HCN_SYSTEM).setValue(hcn);
+        }
+        return patient;
+    }
+
+    private static ServiceRequest referral(String reason) {
+        ServiceRequest referral = new ServiceRequest();
+        referral.setId(SR);
+        referral.setStatus(ServiceRequest.ServiceRequestStatus.ACTIVE);
+        referral.setIntent(ServiceRequest.ServiceRequestIntent.ORDER);
+        referral.addReasonCode(new CodeableConcept().setText(reason));
+        return referral;
+    }
+
+    private static QuestionnaireResponse answers(String id, String answer) {
+        QuestionnaireResponse answers = new QuestionnaireResponse();
+        answers.setId(id);
+        answers.setQuestionnaire("https://eforms.example.test/Questionnaire/fake");
+        answers.setStatus(QuestionnaireResponse.QuestionnaireResponseStatus.COMPLETED);
+        answers.addItem().setLinkId("q1").setText("FAKE question").addAnswer().setValue(new StringType(answer));
+        return answers;
+    }
+
+    private void receiveReferral() {
+        send(EReferralEventCode.ADD_SERVICE_REQUEST, "mh-1", referral("FAKE first reason"), jane(HCN),
+                answers("fake-qr-1", "FAKE first answer"));
+    }
+
+    private void receiveCorrection() {
+        send(EReferralEventCode.NOTIFY_DATA_CORRECTION, "mh-correction", referral("FAKE corrected reason"),
+                patient("FAKE-DOE", "JANET", "1980-02-03", UNKNOWN_HCN), answers("fake-qr-2", "FAKE second answer"));
+    }
+
+    private void report(String headerId, Task.TaskStatus status) {
+        receive(EReferralMessageBundleBuilder.buildTaskBundle(EReferralEventCode.NOTIFY_UPDATE_PROCESS_REQUEST,
+                headerId, null, PARTNER, CARLOS, SR, status, EReferralRequest.WORKFLOW_EREFERRAL, null, false));
+    }
+
+    private void receiveReferralOfSam() {
+        ServiceRequest referral = referral("FAKE reason of Sam");
+        referral.setId(SAMS_SR);
+        receive(message(EReferralEventCode.ADD_SERVICE_REQUEST, "mh-sam", referral,
+                patient("FAKE-ROE", "SAM", "1975-11-30", OTHER_HCN)),
+                new SmartPrincipal("grant-2", "client-1", "999998", 1, OTHER_CHART, null, null, EVERY_SCOPE, null, "NATIVE_MFA"));
+    }
+
+    private static Patient withoutHcn(String reasonOrSystem) {
+        Patient patient = jane(null);
+        if (reasonOrSystem.contains("StructureDefinition")) {
+            patient.addExtension(reasonOrSystem, new CodeableConcept().setText("FAKE not registered"));
+        } else {
+            patient.addIdentifier().setSystem(reasonOrSystem).setValue("FAKE12345678");
+        }
+        return patient;
+    }
+
+    private static Bundle taskOf(String headerId, Task.TaskStatus status, String lastModified, String sent) {
+        Bundle message = EReferralMessageBundleBuilder.buildTaskBundle(
+                EReferralEventCode.NOTIFY_UPDATE_PROCESS_REQUEST, headerId, null, PARTNER, CARLOS, SR, status,
+                EReferralRequest.WORKFLOW_EREFERRAL, null, false);
+        message.setTimestampElement(sent == null ? null : new InstantType(sent));
+        message.getEntry().stream().map(Bundle.BundleEntryComponent::getResource)
+                .filter(Task.class::isInstance).map(Task.class::cast)
+                .forEach(task -> task.setLastModifiedElement(lastModified == null ? null : new DateTimeType(lastModified)));
+        return message;
+    }
+
+    private static Bundle communication(String headerId, String id, String text) {
+        Communication communication = new Communication();
+        communication.setId(id);
+        communication.setStatus(Communication.CommunicationStatus.COMPLETED);
+        communication.addPayload().setContent(new StringType(text));
+        return EReferralMessageBundleBuilder.buildCommunicationBundle(
+                EReferralEventCode.SEND_COMMUNICATION_FROM_PROVIDER, headerId, PARTNER, CARLOS, SR, communication, null);
+    }
+
+    /** A complete message of any kind about one referral. */
+    private static Bundle messageAbout(EReferralEventCode event, String serviceRequestId) {
+        String headerId = "mh-" + event + "-" + serviceRequestId;
+        return switch (event.getBundleFamily()) {
+            case TASK -> EReferralMessageBundleBuilder.buildTaskBundle(event, headerId, null, PARTNER, CARLOS,
+                    serviceRequestId, Task.TaskStatus.ACCEPTED, EReferralRequest.WORKFLOW_EREFERRAL, null, false);
+            case APPOINTMENT -> {
+                Appointment appointment = new Appointment();
+                appointment.setId("fake-appointment");
+                appointment.setStatus(Appointment.AppointmentStatus.BOOKED);
+                yield EReferralMessageBundleBuilder.buildAppointmentBundle(
+                        headerId, PARTNER, CARLOS, serviceRequestId, appointment);
+            }
+            case COMMUNICATION -> {
+                Communication communication = new Communication();
+                communication.setId("fake-comm-any");
+                communication.addPayload().setContent(new StringType("FAKE text"));
+                yield EReferralMessageBundleBuilder.buildCommunicationBundle(
+                        event, headerId, PARTNER, CARLOS, serviceRequestId, communication, null);
+            }
+            case SERVICE_REQUEST -> {
+                ServiceRequest referral = referral("FAKE first reason");
+                referral.setId(serviceRequestId);
+                if (event == EReferralEventCode.NOTIFY_ADD_SERVICE_RECORD
+                        || event == EReferralEventCode.NOTIFY_UPDATE_SERVICE_RECORD) {
+                    referral.setId("fake-sr-routed");
+                    referral.addBasedOn(new Reference("ServiceRequest/" + serviceRequestId));
+                }
+                yield message(event, headerId, referral,
+                        event == EReferralEventCode.ADD_SERVICE_REQUEST ? jane(HCN) : null);
+            }
+        };
+    }
+
+    private static Task replyOf(String reply) {
+        return EReferralMessageBundleBuilder.parseBundle(reply).getEntry().stream()
+                .map(Bundle.BundleEntryComponent::getResource)
+                .filter(Task.class::isInstance).map(Task.class::cast).findFirst().orElseThrow();
+    }
+
+    private static Bundle message(
+            EReferralEventCode event, String headerId, ServiceRequest referral, Patient patient, Resource... others) {
+        return EReferralMessageBundleBuilder.buildServiceRequestBundle(
+                event, headerId, PARTNER, CARLOS, referral, patient, List.of(others));
+    }
+
+    private String send(
+            EReferralEventCode event, String headerId, ServiceRequest referral, Patient patient, Resource... others) {
+        return receive(message(event, headerId, referral, patient, others));
+    }
+
+    private String receive(Bundle message) {
+        return receive(message, app(EVERY_SCOPE));
+    }
+
+    private String receive(Bundle message, SmartPrincipal app) {
+        String reply = messaging.processInboundMessage(
+                EReferralMessageBundleBuilder.encode(message), app, "corr").responseJson();
+        session.flush();
+        session.clear();
+        return reply;
+    }
+
+    private EReferralMessageValidationException refused(
+            EReferralEventCode event, String headerId, ServiceRequest referral, Patient patient, Resource... others) {
+        return refused(message(event, headerId, referral, patient, others), app(EVERY_SCOPE));
+    }
+
+    private EReferralMessageValidationException refused(Bundle message, SmartPrincipal app) {
+        var refusal = catchThrowableOfType(EReferralMessageValidationException.class, () -> receive(message, app));
+        // The container rolls the transaction back; what had not been written yet must not be written later.
+        session.clear();
+        assertThat(refusal).as("the message is refused").isNotNull();
+        return refusal;
+    }
+
+    /** An app that a clinician opened from the chart of the referral's patient. */
+    private static SmartPrincipal app(String scopes) {
+        return new SmartPrincipal("grant-1", "client-1", "999998", 1, CHART, null, null, scopes, null, "NATIVE_MFA");
+    }
+
+    private EReferralRequest stored() {
+        session.flush();
+        session.clear();
+        return requestDao.findByFhirServiceRequestId(SR).orElseThrow();
+    }
+
+    private MockHttpServletResponse decide(String decision, LocalDateTime correctionReceived) throws Exception {
+        var action = new ReconcileEReferralCorrection2Action(
+                security, availability, requestDao, messaging, audit);
+        action.setServiceRequestId(SR);
+        action.setDecision(decision);
+        action.setCorrectionReceived(correctionReceived.toString());
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        run(action, new MockHttpServletRequest("POST", "/ereferral/reconcileCorrection"), response);
+        return response;
+    }
+
+    private MockHttpServletRequest openDetails() throws Exception {
+        var action = new ViewEReferralDetail2Action(
+                security, availability, requestDao, communicationDao, qrDao, messageLogDao, demographicDao);
+        action.setServiceRequestId(SR);
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/ereferral/viewDetail");
+        assertThat(run(action, request, new MockHttpServletResponse())).isEqualTo("success");
+        return request;
+    }
+
+    private static String run(ActionSupport action, MockHttpServletRequest request, MockHttpServletResponse response)
+            throws Exception {
+        LoggedInInfo clinician = new LoggedInInfo();
+        clinician.setLoggedInProvider(new Provider("999998"));
+        request.getSession(true).setAttribute(clinician.LOGGED_IN_INFO_KEY, clinician);
+        ActionContext.of().bind();
+        try {
+            ServletActionContext.setRequest(request);
+            ServletActionContext.setResponse(response);
+            return action.execute();
+        } finally {
+            ActionContext.clear();
+        }
+    }
+}
