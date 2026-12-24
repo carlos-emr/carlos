@@ -5,6 +5,13 @@
 package io.github.carlos_emr.carlos.inboxhub.inboxdata;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.InboxCategoryDao;
@@ -17,8 +24,10 @@ import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemo
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
 import io.github.carlos_emr.carlos.inboxhub.query.InboxhubQuery;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.lang.reflect.InvocationTargetException;
@@ -28,6 +37,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -35,6 +45,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -141,6 +152,39 @@ class HrmInboxVersionsIntegrationTest extends CarlosTestBase {
         assertThat(row.getSegmentID()).isEqualTo(String.valueOf(third));
         assertThat(row.getDuplicateLabIds()).as("the earlier versions the viewer can open")
                 .containsExactly(second, first);
+    }
+
+    @Test
+    void shouldLoadOnToTheReadableReport_whenAPageHoldsOnlyHiddenOnes() throws Exception {
+        int readable = report("FAKE-1", "20261201080000", "S", 1);
+        route(readable, PROVIDER, 0);
+        for (int day : new int[] {5, 6}) {
+            int hidden = report("FAKE-" + day, "2026120" + day + "080000", "S", day);
+            HRMDocumentToDemographic link = patientLinks.findByHrmDocumentId(hidden).get(0);
+            link.setDemographicNo(patient + 1);
+            patientLinks.merge(link);
+            route(hidden, PROVIDER, 0);
+        }
+        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        when(security.hasPrivilegeReadOnly(any(), anyString(), anyString(), anyString())).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(any(), eq(patient))).thenReturn(true);
+
+        List<Integer> listed = new ArrayList<>();
+        List<Object> onlyHidden = new ArrayList<>();
+        try (var beans = mockStatic(SpringUtils.class, CALLS_REAL_METHODS);
+             var struts = mockStatic(ServletActionContext.class)) {
+            beans.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
+            for (int number = 1; number <= 3; number++) {
+                MockHttpServletRequest request = new MockHttpServletRequest();
+                struts.when(ServletActionContext::getRequest).thenReturn(request);
+                page(PROVIDER, NEW, number, 2).forEach(row -> listed.add(Integer.valueOf(row.getSegmentID())));
+                onlyHidden.add(request.getAttribute("inboxPageFiltered"));
+            }
+        }
+
+        assertThat(listed).containsExactly(readable);
+        assertThat(onlyHidden).as("only the first page was full of hidden reports; the third is the end")
+                .containsExactly(true, null, null);
     }
 
     @Test

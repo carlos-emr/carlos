@@ -402,6 +402,7 @@ public class LabDataController {
             String searchProvider = query.getProviderSearchFilter().equals(ProviderSearchFilter.ANY_PROVIDER) ? "" : query.getSearchProviderNo();
             labDocs.addAll(hrmResult.populateHRMdocumentsResultsData(loggedInInfo, searchProvider, query.getPatientFirstName(),
                 query.getPatientLastName(), query.getPatientHealthNumber(), query.getDemographicNo(), query.getStatusFilter().getValue(), newest, startDate, isPaged, page, pageSize, acknowledgedSince));
+            sourcePageOccupied |= hrmResult.isPageOccupied();
         }
         if (sourcePageOccupied && labDocs.isEmpty()) {
             org.apache.struts2.ServletActionContext.getRequest().setAttribute("inboxPageFiltered", true);
