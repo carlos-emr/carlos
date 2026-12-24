@@ -162,6 +162,7 @@ class OlisWebActionsUnitTest {
         featureAvailability = mock(OlisFeatureAvailability.class);
         configDao = mock(OlisConfigDao.class);
         demographicDao = mock(DemographicDao.class);
+        when(demographicDao.clientExists(1001)).thenReturn(true);
 
         when(featureAvailability.isAvailable()).thenReturn(true);
 
@@ -673,7 +674,7 @@ class OlisWebActionsUnitTest {
         request.setParameter("payload", hl7);
         ImportOlisResult2Action importAction = new ImportOlisResult2Action(
                 securityInfoManager, featureAvailability, configDao, ingestion,
-                new OlisHl7v251ResponseParser(), mock(OlisConsentOverrideCoordinator.class));
+                new OlisHl7v251ResponseParser(), mock(OlisConsentOverrideCoordinator.class), demographicDao);
         assertThat(importAction.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentAsString()).contains("777");
@@ -768,7 +769,7 @@ class OlisWebActionsUnitTest {
         request.setParameter("payload", forgedHl7);
         ImportOlisResult2Action importAction = new ImportOlisResult2Action(
                 securityInfoManager, featureAvailability, configDao, ingestion,
-                new OlisHl7v251ResponseParser(), coordinator);
+                new OlisHl7v251ResponseParser(), coordinator, demographicDao);
 
         assertThat(importAction.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(403);
@@ -878,10 +879,66 @@ class OlisWebActionsUnitTest {
 
         ImportOlisResult2Action importAction = new ImportOlisResult2Action(
                 securityInfoManager, featureAvailability, configDao, ingestion,
-                new OlisHl7v251ResponseParser(), coordinator);
+                new OlisHl7v251ResponseParser(), coordinator, demographicDao);
         assertThat(importAction.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(importResp.getStatus()).isEqualTo(200);
         assertThat(importResp.getContentAsString()).contains("\"labNumber\":909");
+    }
+
+    @Test
+    void shouldRefuseTheImport_whenTheChartDoesNotExist() throws Exception {
+        when(securityInfoManager.hasPrivilege(any(), eq("_lab"), eq("w"), eq("1099"))).thenReturn(true);
+        String handle = storeFhirSearchResult(1099);
+        OlisInboxIngestionService ingestion = mock(OlisInboxIngestionService.class);
+        when(ingestion.ingestNormalizedReport(any(), any(), any(), any())).thenReturn(ingestedInto(1099));
+        request.setMethod("POST");
+        request.setParameter("demographicNo", "1099");
+        request.setParameter("resultHandle", handle);
+
+        assertThat(importAction(ingestion, mock(OlisConsentOverrideCoordinator.class)).execute())
+                .isEqualTo(ActionSupport.NONE);
+
+        verifyNoInteractions(ingestion);
+        assertThat(response.getStatus()).isEqualTo(400);
+        JsonNode reply = new ObjectMapper().readTree(response.getContentAsString());
+        assertThat(reply.path("ok").asBoolean()).isFalse();
+        assertThat(reply.path("errorCode").asText()).isEqualTo("CHART_NOT_FOUND");
+        assertThat(reply.path("message").asText()).isEqualTo(LocaleUtils.getMessage(request, "olis.search.import.noChart"));
+    }
+
+    @Test
+    void shouldImportTheSearchResult_whenTheChartExists() throws Exception {
+        when(securityInfoManager.hasPrivilege(any(), eq("_lab"), eq("w"), eq("1001"))).thenReturn(true);
+        String handle = storeFhirSearchResult(1001);
+        OlisInboxIngestionService ingestion = mock(OlisInboxIngestionService.class);
+        when(ingestion.ingestNormalizedReport(any(), eq(1001), eq("999998"), eq("999998"))).thenReturn(ingestedInto(1001));
+        request.setMethod("POST");
+        request.setParameter("demographicNo", "1001");
+        request.setParameter("resultHandle", handle);
+
+        importAction(ingestion, mock(OlisConsentOverrideCoordinator.class)).execute();
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentAsString()).contains("\"matchedDemographicNo\":1001");
+    }
+
+    private ImportOlisResult2Action importAction(
+            OlisInboxIngestionService ingestion, OlisConsentOverrideCoordinator coordinator) {
+        return new ImportOlisResult2Action(securityInfoManager, featureAvailability, configDao, ingestion,
+                new OlisHl7v251ResponseParser(), coordinator, demographicDao);
+    }
+
+    private static OlisIngestionResult ingestedInto(int demographicNo) {
+        return new OlisIngestionResult(OlisIngestionResult.Status.INGESTED, 811, "FAKE-FP-811", demographicNo,
+                List.of("999998"), List.of(), false, 1, LabAttachmentReference.stored("HL7", 811));
+    }
+
+    /** Keeps the FAKE chemistry report as the result of a FHIR search for the chart. */
+    private String storeFhirSearchResult(int demographicNo) throws Exception {
+        String bundle = Files.readString(Path.of("src/test/resources/olis/conformance/fhir-chemistry-final.json"));
+        return OlisSearchSessionStore.storeResult(request.getSession(), "999998", demographicNo,
+                OlisTransactionLog.Transport.FHIR_R4, new OlisFhirBundleParser().parseJson(bundle, false).reports(),
+                false, Instant.now());
     }
 
     @Test

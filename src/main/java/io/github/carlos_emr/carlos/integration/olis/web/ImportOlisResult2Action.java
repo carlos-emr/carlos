@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.integration.olis.web;
 
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisPrivileges;
 import io.github.carlos_emr.carlos.integration.olis.consent.OlisConsentOverrideCoordinator;
@@ -36,6 +37,7 @@ import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.TestRequestRecord;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisParseException;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -71,6 +73,7 @@ public class ImportOlisResult2Action extends ActionSupport {
     private final transient OlisInboxIngestionService ingestionService;
     private final transient OlisHl7v251ResponseParser hl7Parser;
     private final transient OlisConsentOverrideCoordinator consentCoordinator;
+    private final transient DemographicDao demographicDao;
 
     /**
      * Constructs the OLIS result import action.
@@ -81,6 +84,7 @@ public class ImportOlisResult2Action extends ActionSupport {
      * @param ingestionService    OlisInboxIngestionService OSCAR 19 inbox ingestion service
      * @param hl7Parser           OlisHl7v251ResponseParser HL7 v2.5.1 parser
      * @param consentCoordinator  OlisConsentOverrideCoordinator server-side consent override verifier
+     * @param demographicDao      DemographicDao patient chart DAO
      */
     public ImportOlisResult2Action(
             SecurityInfoManager securityInfoManager,
@@ -88,13 +92,15 @@ public class ImportOlisResult2Action extends ActionSupport {
             OlisConfigDao configDao,
             OlisInboxIngestionService ingestionService,
             OlisHl7v251ResponseParser hl7Parser,
-            OlisConsentOverrideCoordinator consentCoordinator) {
+            OlisConsentOverrideCoordinator consentCoordinator,
+            DemographicDao demographicDao) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.featureAvailability = Objects.requireNonNull(featureAvailability, "featureAvailability");
         this.configDao = Objects.requireNonNull(configDao, "configDao");
         this.ingestionService = Objects.requireNonNull(ingestionService, "ingestionService");
         this.hl7Parser = Objects.requireNonNull(hl7Parser, "hl7Parser");
         this.consentCoordinator = Objects.requireNonNull(consentCoordinator, "consentCoordinator");
+        this.demographicDao = Objects.requireNonNull(demographicDao, "demographicDao");
     }
 
     /**
@@ -124,6 +130,14 @@ public class ImportOlisResult2Action extends ActionSupport {
         OlisConfig config = configDao.findSingleton().orElse(null);
         if (config == null || !config.isEnabled()) {
             OlisWebReplies.sendError(response, HttpServletResponse.SC_NOT_FOUND);
+            return NONE;
+        }
+        // A lab routed to a number without a chart can be opened by nobody and is listed as matched.
+        if (demographicNo != null && !demographicDao.clientExists(demographicNo)) {
+            OlisWebReplies.writeJson(response, HttpServletResponse.SC_BAD_REQUEST,
+                    Map.of("ok", false,
+                            "errorCode", "CHART_NOT_FOUND",
+                            "message", LocaleUtils.getMessage(request, "olis.search.import.noChart")));
             return NONE;
         }
 
