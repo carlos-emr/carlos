@@ -48,7 +48,7 @@ import java.util.function.Supplier;
  * sessions (whenever {@link SessionConstants#ONEID_PRIMARY_GRANT_HANDLE} is absent from the
  * session). For Direct ONE ID primary sessions, delegates to
  * {@link OneIdGrantEnforcementService#enforceDirectPrimarySession(HttpServletRequest, HttpServletResponse)}
- * whose transaction completes strictly <em>before</em> {@code chain.doFilter(...)} runs (preserving
+ * whose transactions complete strictly <em>before</em> {@code chain.doFilter(...)} runs (preserving
  * {@code DbConnectionFilter} invariants).</p>
  *
  * @since 2026-12-05

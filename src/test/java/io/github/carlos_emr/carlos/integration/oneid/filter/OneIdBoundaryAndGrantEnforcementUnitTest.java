@@ -53,6 +53,7 @@ import io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompl
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
+import jakarta.persistence.PersistenceException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
@@ -60,12 +61,21 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.InOrder;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.orm.jpa.JpaSystemException;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -76,10 +86,13 @@ import java.util.concurrent.atomic.AtomicReference;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -294,9 +307,7 @@ class OneIdBoundaryAndGrantEnforcementUnitTest extends CarlosUnitTestBase {
         String rawHandle = "active-direct-handle";
         OneIdBrowserGrant grant = arrangeLiveDirectGrant(rawHandle);
         grant.setBrokerExpiresAt(grant.getAbsoluteExpiresAt());
-        MockHttpServletRequest click = new MockHttpServletRequest("GET", "/carlos/demographic/DemographicSearch");
-        click.setContextPath("/carlos");
-        click.getSession(true).setAttribute(SessionConstants.ONEID_PRIMARY_GRANT_HANDLE, rawHandle);
+        MockHttpServletRequest click = clickWith(rawHandle);
         CarlosProperties properties = mock(CarlosProperties.class);
         when(properties.getProperty("INACTIVITY_LIMIT_MINS")).thenReturn("45");
 
@@ -314,6 +325,121 @@ class OneIdBoundaryAndGrantEnforcementUnitTest extends CarlosUnitTestBase {
                     .isEqualTo(OneIdGrantEnforcementService.EnforcementAction.ALLOW);
             verify(grantDao).advanceIdleExpiryIfActive(55L, NOW.plusSeconds(1200), NOW);
         }
+    }
+
+    @Test
+    @DisplayName("should keep the session and serve the request when an overlapping request moved the idle time first")
+    void shouldKeepTheSession_whenAnOverlappingRequestMovedTheIdleTime() throws Exception {
+        arrangeLiveDirectGrant("active-direct-handle");
+        // MariaDB error 1020, as the losing transaction of two overlapping requests gets it.
+        when(grantDao.advanceIdleExpiryIfActive(any(), any(), any())).thenThrow(
+                new JpaSystemException(new PersistenceException("Record has changed since last read")));
+        MockHttpServletRequest click = clickWith("active-direct-handle");
+        AtomicBoolean served = new AtomicBoolean(false);
+
+        new OneIdGrantEnforcementFilter(enforcementService)
+                .doFilter(click, new MockHttpServletResponse(), (r, s) -> served.set(true));
+
+        assertThat(served.get()).isTrue();
+        assertThat(((MockHttpSession) click.getSession(false)).isInvalid()).isFalse();
+    }
+
+    @ParameterizedTest(name = "the update fails: {0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("should end the session when the write that came first was a revocation")
+    void shouldEndTheSession_whenTheGrantWasRevokedMeanwhile(boolean updateFails) {
+        OneIdBrowserGrant grant = arrangeLiveDirectGrant("active-direct-handle");
+        when(grantDao.advanceIdleExpiryIfActive(any(), any(), any())).thenAnswer(invocation -> {
+            grant.setStatus(PrimarySessionCompletionService.GRANT_STATUS_REVOKED);
+            if (updateFails) {
+                throw new JpaSystemException(new PersistenceException("Record has changed since last read"));
+            }
+            return 0;
+        });
+        MockHttpServletRequest click = clickWith("active-direct-handle");
+        MockHttpSession session = (MockHttpSession) click.getSession(false);
+
+        assertThat(enforcementService.enforceDirectPrimarySession(click, new MockHttpServletResponse()))
+                .isEqualTo(OneIdGrantEnforcementService.EnforcementAction.REJECT_UNAUTHENTICATED);
+        assertThat(session.isInvalid()).isTrue();
+    }
+
+    @Test
+    @DisplayName("should end the session when the grant cannot be read again after a failed update")
+    void shouldEndTheSession_whenTheGrantCannotBeReadAgain() {
+        OneIdBrowserGrant grant = arrangeLiveDirectGrant("active-direct-handle");
+        when(grantDao.findByGrantHandleSha256(any())).thenReturn(Optional.of(grant))
+                .thenThrow(new JpaSystemException(new PersistenceException("FAKE store failure")));
+        when(grantDao.advanceIdleExpiryIfActive(any(), any(), any())).thenThrow(
+                new JpaSystemException(new PersistenceException("FAKE store failure")));
+
+        assertThat(enforcementService.enforceDirectPrimarySession(
+                clickWith("active-direct-handle"), new MockHttpServletResponse()))
+                .isEqualTo(OneIdGrantEnforcementService.EnforcementAction.REJECT_UNAUTHENTICATED);
+    }
+
+    @Test
+    @DisplayName("should move the idle time in a transaction of its own that has read nothing before")
+    void shouldMoveTheIdleTime_inATransactionOfItsOwn() {
+        PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
+        OneIdGrantEnforcementService service = new OneIdGrantEnforcementService(
+                profileLoader, grantDao, linkDao, epochDao, denyLatch, securityDao, providerDao,
+                securityInfoManager, cdsMaintenanceService, uaoAuthorityDao, CLOCK, transactions);
+        arrangeLiveDirectGrant("active-direct-handle");
+        when(grantDao.advanceIdleExpiryIfActive(any(), any(), any())).thenReturn(1);
+
+        assertThat(service.enforceDirectPrimarySession(
+                clickWith("active-direct-handle"), new MockHttpServletResponse()))
+                .isEqualTo(OneIdGrantEnforcementService.EnforcementAction.ALLOW);
+
+        InOrder order = inOrder(transactions, grantDao, linkDao);
+        order.verify(transactions).getTransaction(any());
+        order.verify(grantDao).findByGrantHandleSha256(any());
+        order.verify(linkDao).findByDeploymentAndSecurityNo(any(), any());
+        order.verify(transactions).commit(any());
+        order.verify(transactions).getTransaction(argThat(definition ->
+                definition.getPropagationBehavior() == TransactionDefinition.PROPAGATION_REQUIRES_NEW));
+        order.verify(grantDao).advanceIdleExpiryIfActive(eq(55L), any(), any());
+        order.verify(transactions).commit(any());
+        order.verifyNoMoreInteractions();
+    }
+
+    @ParameterizedTest(name = "limit {0} min, idle time moved {1} s ago: written again = {2}")
+    @CsvSource({"60, 59, false", "60, 60, true", "2, 11, false", "2, 12, true"})
+    @DisplayName("should write the idle time at most about once a minute, and more often only for a short limit")
+    void shouldLeaveTheIdleTimeAlone_whenItWasMovedJustBefore(int limitMinutes, int movedSecondsAgo, boolean written) {
+        OneIdBrowserGrant grant = arrangeLiveDirectGrant("active-direct-handle");
+        grant.setIdleExpiresAt(NOW.plusSeconds(limitMinutes * 60L - movedSecondsAgo));
+        CarlosProperties properties = mock(CarlosProperties.class);
+        when(properties.getProperty("INACTIVITY_LIMIT_MINS")).thenReturn(String.valueOf(limitMinutes));
+
+        try (MockedStatic<CarlosProperties> carlosProperties = mockStatic(CarlosProperties.class)) {
+            carlosProperties.when(CarlosProperties::getInstance).thenReturn(properties);
+            assertThat(enforcementService.enforceDirectPrimarySession(
+                    clickWith("active-direct-handle"), new MockHttpServletResponse()))
+                    .isEqualTo(OneIdGrantEnforcementService.EnforcementAction.ALLOW);
+        }
+
+        verify(grantDao, times(written ? 1 : 0)).advanceIdleExpiryIfActive(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("should give the enforcement bean the application's transaction manager")
+    void shouldWireTheTransactionManager_forTheEnforcementBean() throws Exception {
+        String context = Files.readString(Path.of("src/main/resources/applicationContextOneId.xml"));
+        int bean = context.indexOf("<bean id=\"oneIdGrantEnforcementService\"");
+
+        assertThat(bean).isPositive();
+        assertThat(context.substring(bean, context.indexOf("</bean>", bean)))
+                .contains("<constructor-arg ref=\"transactionManager\"/>");
+    }
+
+    /** A request that counts as the user's own activity, in a session opened with the given grant. */
+    private static MockHttpServletRequest clickWith(String rawHandle) {
+        MockHttpServletRequest click = new MockHttpServletRequest("GET", "/carlos/demographic/DemographicSearch");
+        click.setContextPath("/carlos");
+        click.getSession(true).setAttribute(SessionConstants.ONEID_PRIMARY_GRANT_HANDLE, rawHandle);
+        return click;
     }
 
     /** An active direct sign-in grant 55 of login 202, eight hours from its end, with a live link and account. */

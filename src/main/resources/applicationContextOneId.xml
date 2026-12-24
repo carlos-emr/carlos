@@ -285,6 +285,7 @@
         <constructor-arg ref="cdsImportMaintenanceService"/>
         <constructor-arg ref="oneIdUaoAuthorityDaoImpl"/>
         <constructor-arg ref="oneIdClock"/>
+        <constructor-arg ref="transactionManager"/>
     </bean>
 
     <bean id="oneIdLogoutService"
