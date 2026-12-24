@@ -1975,6 +1975,11 @@
           function inColumn(item) {
             return item.resourceId === provider.id && String(item.start).slice(0, 10) === key;
           }
+          // A visit of the night before is on this day from midnight, if it goes on into its hours.
+          function goesOn(event) {
+            return event.resourceId === provider.id && String(event.start).slice(0, 10) < key
+              && String(event.end) > key + 'T' + range.slotMinTime;
+          }
           columns.push({
             heading: week ? [weekHeading(date, render.el(doc, 'span', '',
               dateName(date, {weekday: 'short', month: 'numeric', day: 'numeric'})))] : headingNodes(provider, date),
@@ -1985,11 +1990,6 @@
             }).map(function (event) {
               return {start: inColumn(event) ? event.start : key + 'T00:00:00', end: event.end,
                 colour: event.color, name: event.title, nodes: visitNodes(event.extendedProps.sw)};
-          // A visit of the night before is on this day from midnight, if it goes on into its hours.
-          function goesOn(event) {
-            return event.resourceId === provider.id && String(event.start).slice(0, 10) < key
-              && String(event.end) > key + 'T' + range.slotMinTime;
-          }
             })
           });
         });
