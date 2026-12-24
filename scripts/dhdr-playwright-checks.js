@@ -1178,6 +1178,38 @@ async function run(browser) {
       watch.assertClean();
     });
 
+    await check('a dispense is named by its product and ingredients when DHDR sends no generic name', async () => {
+      const product = label('dhdr.history.col.productName');
+      const ingredients = label('dhdr.history.col.ingredients');
+      const event = (id, dispensedDate, values) => drugEvent({id, groupKey: id, dispensedDate, prescriber: ALPHA,
+        strength: '5 mg', genericName: '', genericSort: '', ...values});
+      state.searchReplies.push(searchResult({
+        drugEvents: [
+          event('p1', '2026-11-20', {genericName: 'FAKEDRUGINE', genericSort: 'fakedrugine', productName: 'FAKE-BRAND'}),
+          event('p2', '2026-11-19', {productName: 'FAKE-BRAND'}),
+          event('p3', '2026-11-18', {ingredients: 'FAKE-ONE 1 %; FAKE-TWO'}),
+          event('p4', '2026-11-17', {genericName: 'FAKEDRUGOL', genericSort: 'fakedrugol'})],
+        serviceEvents: [], drugTotal: 4, serviceTotal: 0,
+        drugFilters: build('viewmodel/DhdrFilterOptions.java', 'DhdrFilterOptions',
+          {genericNames: ['FAKEDRUGINE', 'FAKEDRUGOL', ''], prescribers: [ALPHA], dispensedDates: ['2026-11-20']})}));
+      await search(page);
+      const names = await page.locator(`${DRUG_SUMMARY} tbody tr[data-row]`).evaluateAll((rows) =>
+        rows.map((row) => [...row.cells[3].childNodes].map((node) => node.textContent)));
+      assert.deepEqual(names, [['FAKEDRUGINE', `${product}: FAKE-BRAND`], ['FAKE-BRAND', product],
+        ['FAKE-ONE 1 %; FAKE-TWO', ingredients], ['FAKEDRUGOL']]);
+      await page.locator(`${DRUG_SUMMARY} tr[data-row="p1"] [data-detail]`).click();
+      await page.locator(`${DRUG_SUMMARY} tr[data-row="p3"] [data-detail]`).click();
+      const detail = page.locator(`${DRUG_SUMMARY} tr.dhdr-detail`);
+      const first = await detail.nth(0).textContent();
+      assert(first.includes(`${product}FAKE-BRAND`) && !first.includes(ingredients));
+      assert((await detail.nth(1).textContent()).includes(`${ingredients}FAKE-ONE 1 %; FAKE-TWO`));
+      // The product name is not a generic name, so it is not offered as one.
+      await page.locator('#dhdrFilterGeneric').selectOption('__none__');
+      assert.deepEqual(await rowIds(page, DRUG_SUMMARY), ['p2', 'p3', 'dhdr-detail']);
+      await search(page);
+      watch.assertClean();
+    });
+
     await check('save default, and the printout opens as a PDF', async () => {
       await page.locator('#dhdrSaveDefault').click();
       await page.locator('#dhdrDefaultSaved').waitFor({state: 'visible'});

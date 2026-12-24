@@ -43,6 +43,9 @@ package io.github.carlos_emr.carlos.integration.dhdr.viewmodel;
  * @param genericName         String c: the generic name
  * @param genericSort         String the name to sort and filter by: the generic name, else for a
  *                            service its description, in lower case
+ * @param productName         String the product's own name, usually its brand name, shown beside the generic
+ *                            name and in its place when DHDR sent none
+ * @param ingredients         String the ingredients of a compound, each with its strength
  * @param strength            String d: the strength, or the product description when the event
  *                            carries only that
  * @param strengthIsProductDescription boolean whether {@code strength} is a product description
@@ -86,6 +89,8 @@ public record DhdrEventRow(
         String pickupDate,
         String genericName,
         String genericSort,
+        String productName,
+        String ingredients,
         String strength,
         boolean strengthIsProductDescription,
         String dosageForm,

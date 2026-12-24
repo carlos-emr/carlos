@@ -342,6 +342,8 @@ public class DhdrSearchResultViewModelAssembler {
                 event.pickedUp() == null ? "" : clean(event.pickedUp().display()),
                 genericName,
                 genericSort.toLowerCase(Locale.ROOT),
+                clean(event.productName()),
+                joined(event.ingredients()),
                 clean(event.strength()),
                 event.strengthIsProductDescription(),
                 clean(event.dosageForm()),

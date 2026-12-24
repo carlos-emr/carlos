@@ -598,6 +598,23 @@ class DhdrSearchResultViewModelAssemblerUnitTest {
     }
 
     @Test
+    @DisplayName("should show the product name and the ingredients as items of their own, not as a generic name")
+    void shouldShowProductName_apartFromGenericName() {
+        when(identityLoader.load(DEMO)).thenReturn(Optional.empty());
+        DhdrDispenseEvent brandOnly = DhdrDispenseEvent.builder().productName(" FAKE-BRAND ")
+                .ingredients(List.of("FAKE-ONE 1 %", "FAKE-TWO")).build();
+
+        DhdrSearchResultViewModel view = assemble(result(DhdrSearchOutcome.RESULTS,
+                List.of(brandOnly, drug("FAKE-a", null, null)), List.of(), Truncation.NONE, false, false, null));
+
+        assertThat(view.drugEvents()).extracting(DhdrEventRow::productName).containsExactly("FAKE-BRAND", "");
+        assertThat(view.drugEvents()).extracting(DhdrEventRow::ingredients)
+                .containsExactly("FAKE-ONE 1 %; FAKE-TWO", "");
+        assertThat(view.drugEvents()).extracting(DhdrEventRow::genericName).containsExactly("", "FAKE-a");
+        assertThat(view.drugFilters().genericNames()).containsExactly("FAKE-a", "");
+    }
+
+    @Test
     @DisplayName("should list the CARLOS prescriptions beside DHDR's when DHDR answered")
     void shouldListEmrMedications_whenAnswered() {
         when(identityLoader.load(DEMO)).thenReturn(Optional.empty());

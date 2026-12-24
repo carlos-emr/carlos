@@ -69,6 +69,7 @@ import org.hl7.fhir.r4.model.Ratio;
 import org.hl7.fhir.r4.model.Reference;
 import org.hl7.fhir.r4.model.Resource;
 import org.hl7.fhir.r4.model.StringType;
+import org.hl7.fhir.r4.model.Substance;
 import org.hl7.fhir.r4.model.Timing;
 import org.hl7.fhir.r4.model.Type;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -88,6 +89,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
@@ -291,7 +293,8 @@ public class DhdrBundleParser {
                 : null;
         CodeableConcept drugCode = drugCode(dispense, medication);
         DrugCodes codes = drugCodes(drugCode);
-        event.genericName(codes.genericName());
+        event.genericName(codes.genericName()).productName(codes.productName());
+        event.ingredients(medication == null ? List.of() : ingredients(medication, references));
         if (codes.din() != null) {
             event.drugIdentifier(codes.din(), DhdrDispenseEvent.DrugIdentifierType.DIN);
         } else if (codes.pin() != null) {
@@ -299,7 +302,7 @@ public class DhdrBundleParser {
         }
 
         String strength = medication == null ? null : strength(medication);
-        String dosageForm = medication == null ? null : dosageForm(medication);
+        String dosageForm = medication == null ? null : conceptText(medication.getForm());
         // Ontario Health's published example carries neither strength nor form, only a product
         // description that includes both. It is shown whole and never taken apart.
         boolean strengthIsDescription = strength == null && dosageForm == null && codes.productDescription() != null;
@@ -342,7 +345,8 @@ public class DhdrBundleParser {
     }
 
     /** The drug's names and product numbers, each the first its coding of that kind carries. */
-    private record DrugCodes(String genericName, String productDescription, String din, String pin, Coding pinCoding) {
+    private record DrugCodes(String genericName, String productName, String productDescription, String din, String pin,
+            Coding pinCoding) {
     }
 
     /** A pharmacy service's type code and description. */
@@ -404,9 +408,12 @@ public class DhdrBundleParser {
 
     private static DrugCodes drugCodes(CodeableConcept drugCode) {
         if (drugCode == null) {
-            return new DrugCodes(null, null, null, null, null);
+            return new DrugCodes(null, null, null, null, null, null);
         }
         String genericName = null;
+        String dinName = null;
+        String pinName = null;
+        String olderName = null;
         String productDescription = null;
         String din = null;
         String pin = null;
@@ -420,29 +427,76 @@ public class DhdrBundleParser {
                 productDescription = text(coding.getDisplay());
             } else if (din == null && DhdrFhirSystems.isDin(system)) {
                 din = text(coding.getCode());
+                dinName = text(coding.getDisplay());
             } else if (pin == null && DhdrFhirSystems.isPin(system)) {
                 pin = text(coding.getCode());
+                pinName = text(coding.getDisplay());
                 pinCoding = coding;
+            } else if (olderName == null
+                    && DhdrFhirSystems.endsWith(system, DhdrFhirSystems.PRODUCT_DESCRIPTION_LEGACY_SUFFIX)) {
+                olderName = text(coding.getDisplay());
             }
         }
         if (genericName == null) {
             genericName = text(drugCode.getText());
         }
-        return new DrugCodes(genericName, productDescription, din, pin, pinCoding);
+        // The profile makes the brand name mandatory and the generic name optional. The brand name is
+        // kept as an item of its own: as a generic name it would split one drug over two groups.
+        String productName = Stream.of(dinName, pinName, productDescription, olderName)
+                .filter(Objects::nonNull).findFirst().orElse(null);
+        return new DrugCodes(genericName, productName, productDescription, din, pin, pinCoding);
     }
 
-    /** The form's text, or else the first of its codings that has a display. */
-    private static String dosageForm(Medication medication) {
-        String dosageForm = text(medication.getForm().getText());
-        if (dosageForm == null) {
-            for (Coding coding : medication.getForm().getCoding()) {
-                dosageForm = text(coding.getDisplay());
-                if (dosageForm != null) {
+    /** A concept's text, or else the first of its codings that has a display. */
+    private static String conceptText(CodeableConcept concept) {
+        String conceptText = text(concept.getText());
+        if (conceptText == null) {
+            for (Coding coding : concept.getCoding()) {
+                conceptText = text(coding.getDisplay());
+                if (conceptText != null) {
                     break;
                 }
             }
         }
-        return dosageForm;
+        return conceptText;
+    }
+
+    /**
+     * What a compound is made of: each ingredient DHDR names, with its strength. A list too long to
+     * keep ends in an ellipsis, so it never reads as complete.
+     */
+    private static List<String> ingredients(Medication medication, References references) {
+        List<String> ingredients = new ArrayList<>();
+        for (Medication.MedicationIngredientComponent ingredient : medication.getIngredient()) {
+            String name = ingredientName(ingredient.getItem(), references);
+            if (name == null) {
+                continue;
+            }
+            if (ingredients.size() == MAX_REPEATS) {
+                ingredients.add("\u2026");
+                break;
+            }
+            String strength = ingredient.hasStrength() ? ratio(ingredient.getStrength()) : null;
+            ingredients.add(strength == null ? name : cut(name + " " + strength));
+        }
+        return ingredients;
+    }
+
+    private static String ingredientName(Type item, References references) {
+        if (item instanceof CodeableConcept concept) {
+            return conceptText(concept);
+        }
+        if (item instanceof Reference reference) {
+            Resource named = references.find(reference, Resource.class);
+            String name = null;
+            if (named instanceof Substance substance) {
+                name = conceptText(substance.getCode());
+            } else if (named instanceof Medication medication) {
+                name = conceptText(medication.getCode());
+            }
+            return name != null ? name : text(reference.getDisplay());
+        }
+        return null;
     }
 
     /** The refills and the quantity remaining, each read from its current or its legacy extension. */

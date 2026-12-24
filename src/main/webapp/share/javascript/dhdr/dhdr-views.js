@@ -102,7 +102,8 @@
     /** Everything a drug dispense's detail shows: summary a to p and detail b to h (DHDR06.01). */
     var DRUG_DETAIL = [
         ['status', 'col.status'], ['dispensedDate', 'col.dispensedDate'], ['pickupDate', 'col.pickupDate'],
-        ['genericName', 'col.genericName'], ['strength', 'col.strength'], ['dosageForm', 'col.dosageForm'],
+        ['genericName', 'col.genericName'], ['productName', 'col.productName'],
+        ['ingredients', 'col.ingredients'], ['strength', 'col.strength'], ['dosageForm', 'col.dosageForm'],
         ['dose', 'col.dose'], ['frequency', 'col.frequency'], ['instructions', 'col.instructions'],
         ['daysSupply', 'col.daysSupply'], ['quantity', 'col.quantity'],
         ['refillsRemaining', 'col.refillsRemaining'], ['quantityRemaining', 'col.quantityRemaining'],
@@ -120,7 +121,8 @@
         ['serviceType', 'col.serviceType'], ['serviceDescription', 'col.serviceDescription'],
         ['rxNumber', 'col.rxNumber'], ['otherRxNumber', 'col.otherRxNumber'], ['pharmacyName', 'col.pharmacy'],
         ['pharmacist', 'col.pharmacist'], ['pharmacyFax', 'col.pharmacyFax'], ['pharmacyPhone', 'col.pharmacyPhone'],
-        ['genericName', 'col.genericName'], ['prescriber', 'col.prescriber'], ['drugIdentifier', 'col.din'],
+        ['genericName', 'col.genericName'], ['productName', 'col.productName'], ['ingredients', 'col.ingredients'],
+        ['prescriber', 'col.prescriber'], ['drugIdentifier', 'col.din'],
         ['category', 'col.category']
     ];
 
@@ -234,12 +236,25 @@
         }
     }
 
+    /**
+     * The generic name with the product's own name and its ingredients beneath it. Without a generic
+     * name the first of those stands in the cell, under its own label: it is not a generic name.
+     */
     function genericNameCell(td, row, labels) {
-        td.appendChild(doc.createTextNode(value(row, 'genericName')));
+        var others = [['productName', 'col.productName'], ['ingredients', 'col.ingredients']].filter(function (item) {
+            return value(row, item[0]);
+        });
+        var generic = value(row, 'genericName');
+        td.appendChild(doc.createTextNode(generic || (others.length ? value(row, others[0][0]) : '')));
         if (row.category) {
             td.appendChild(doc.createTextNode(' '));
             td.appendChild(element('span', 'badge text-bg-light border', row.category));
         }
+        others.forEach(function (item, index) {
+            var name = text(labels, item[1]);
+            td.appendChild(element('div', 'small text-body-secondary',
+                generic || index > 0 ? name + ': ' + value(row, item[0]) : name));
+        });
     }
 
     function strengthCell(td, row, labels) {
@@ -469,7 +484,7 @@
             (scope === 'service' ? SERVICE_DETAIL : DRUG_DETAIL).forEach(function (item) {
                 var field = item[0];
                 var key = item[1];
-                if (field === 'status' && !row.status) {
+                if ((field === 'status' || field === 'ingredients') && !row[field]) {
                     return;
                 }
                 if (field === 'drugIdentifier' && row.drugIdentifierType === 'PIN') {

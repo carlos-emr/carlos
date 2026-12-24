@@ -770,6 +770,8 @@ entries in the same document, contained resources, and direct references.
 | a Dispensed date | `MedicationDispense.whenPrepared` |
 | b Pickup date | `MedicationDispense.whenHandedOver` |
 | c Generic name | `Medication.code.coding` with system `…/ca-drug-gen-name`, `display`; else `Medication.code.text` |
+| Product name (not in OntarioMD's lists) | The brand name Ontario's profile makes mandatory: the `display` of the DIN coding, else of the PIN coding, else of the `hc-CCDD` coding or its older name `canadianclinicaldrugdataset`. It is an item of its own and stands in the name column only when there is no generic name; it is never offered as a generic name to filter by, and never groups. |
+| Ingredients (not in OntarioMD's lists) | `Medication.ingredient.item`, each with its strength, for a compound |
 | d Strength | Medication extension `ext-medication-strength-description`, or the older `ca-on-medications-ext-medication-strength` named in OntarioMD's mapping workbook; else `Medication.ingredient.strength`; else `Medication.amount`. The last two are ratios and are shown with their units, for example "500 mg / 5 mL". |
 | e Dosage form | `Medication.form.text`; else `Medication.form.coding.display` |
 | f Dose | `dosageInstruction.doseAndRate.dose[x]`, value with unit |

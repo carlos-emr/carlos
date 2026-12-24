@@ -218,9 +218,11 @@ public class DhdrHistoryPdfComposer {
             items.add(pair(bundle, "col.pharmacist", row.pharmacist()));
             items.add(pair(bundle, "col.pharmacyFax", row.pharmacyFax()));
             items.add(pair(bundle, "col.genericName", row.genericName()));
+            items.add(pair(bundle, "col.productName", row.productName()));
             items.add(pair(bundle, "col.prescriber", row.prescriber()));
         } else {
             items.add(pair(bundle, "col.genericName", row.genericName()));
+            items.add(pair(bundle, "col.productName", row.productName()));
             items.add(pair(bundle, row.strengthIsProductDescription() ? "col.productDescription" : "col.strength",
                     row.strength()));
             items.add(pair(bundle, "col.dosageForm", row.dosageForm()));
@@ -245,6 +247,9 @@ public class DhdrHistoryPdfComposer {
             items.add(pair(bundle, "col.regulatoryBody", row.regulatoryBody()));
             items.add(pair(bundle, "col.pharmacist", row.pharmacist()));
             items.add(pair(bundle, "col.pharmacyPhone", row.pharmacyPhone()));
+        }
+        if (!row.ingredients().isEmpty()) {
+            items.add(pair(bundle, "col.ingredients", row.ingredients()));
         }
         if (!row.category().isEmpty()) {
             items.add(pair(bundle, "col.category", row.category()));

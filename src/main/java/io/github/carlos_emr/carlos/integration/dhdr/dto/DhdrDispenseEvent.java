@@ -37,6 +37,9 @@ import java.util.List;
  * @param dispensed                    DhdrEventDate the dispensed date, or {@code null}
  * @param pickedUp                     DhdrEventDate the pickup date, or {@code null}
  * @param genericName                  String the generic name, or {@code null}
+ * @param productName                  String the product's own name, usually its brand name, or {@code null}.
+ *                                     It is never put in {@code genericName}, which groups and filters
+ * @param ingredients                  List&lt;String&gt; the ingredients a compound lists, each with its strength
  * @param strength                     String the strength, or {@code null}
  * @param strengthIsProductDescription boolean whether {@code strength} holds the whole product
  *                                     description because neither strength nor form was returned
@@ -67,6 +70,8 @@ public record DhdrDispenseEvent(
         DhdrEventDate dispensed,
         DhdrEventDate pickedUp,
         String genericName,
+        String productName,
+        List<String> ingredients,
         String strength,
         boolean strengthIsProductDescription,
         String dosageForm,
@@ -107,6 +112,7 @@ public record DhdrDispenseEvent(
 
     /** Copies the lists so the value stays immutable. */
     public DhdrDispenseEvent {
+        ingredients = ingredients == null ? List.of() : List.copyOf(ingredients);
         dosages = dosages == null ? List.of() : List.copyOf(dosages);
         reasonsForUse = reasonsForUse == null ? List.of() : List.copyOf(reasonsForUse);
         rxNumbers = rxNumbers == null ? List.of() : List.copyOf(rxNumbers);
@@ -145,6 +151,8 @@ public record DhdrDispenseEvent(
         private DhdrEventDate dispensed;
         private DhdrEventDate pickedUp;
         private String genericName;
+        private String productName;
+        private List<String> ingredients = List.of();
         private String strength;
         private boolean strengthIsProductDescription;
         private String dosageForm;
@@ -200,6 +208,16 @@ public record DhdrDispenseEvent(
 
         public Builder genericName(String value) {
             this.genericName = value;
+            return this;
+        }
+
+        public Builder productName(String value) {
+            this.productName = value;
+            return this;
+        }
+
+        public Builder ingredients(List<String> value) {
+            this.ingredients = value;
             return this;
         }
 
@@ -299,7 +317,7 @@ public record DhdrDispenseEvent(
          */
         public DhdrDispenseEvent build() {
             return new DhdrDispenseEvent(reference, pharmacyService, category, status, dispensed, pickedUp,
-                    genericName, strength, strengthIsProductDescription, dosageForm, dosages,
+                    genericName, productName, ingredients, strength, strengthIsProductDescription, dosageForm, dosages,
                     daysSupply, quantity, refillsRemaining, quantityRemaining, prescriber, pharmacy,
                     pharmacistName, drugIdentifier, drugIdentifierType, reasonsForUse, rxNumbers,
                     serviceType, serviceDescription, groupKey, patient);

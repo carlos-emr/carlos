@@ -181,6 +181,80 @@ class DhdrBundleParserUnitTest {
                 .containsExactly(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 5, 1), LocalDate.of(2026, 5, 6));
     }
 
+    /** One dispense of the older shape, whose contained Medication holds these JSON members. */
+    private DhdrDispenseEvent product(String members) {
+        return parser.parse("""
+            {"resourceType":"Bundle","type":"searchset","entry":[{"resource":{"resourceType":"MedicationDispense",
+             "id":"1","status":"completed","medicationReference":{"reference":"#m"},"contained":[
+              {"resourceType":"Substance","id":"s","code":{"coding":[{"code":"1"},{"code":"2","display":"FAKE-THREE"}]}},
+              {"resourceType":"Medication","id":"m",%s}]}}]}
+            """.formatted(members)).events().get(0);
+    }
+
+    private static final String DIN_CODING =
+            "{\"system\":\"http://hl7.org/fhir/NamingSystem/ca-hc-din\",\"code\":\"00000001\"%s}";
+    private static final String CCDD_CODING = "{\"system\":\"https://fhir.infoway-inforoute.ca/CodeSystem/hc-ccdd\","
+            + "\"code\":\"1\",\"display\":\"FAKEDRUGINE 5 mg tablet\"}";
+
+    @Test
+    @DisplayName("should keep the brand name of the DIN apart from the generic name, and never group by it")
+    void shouldReadProductName_apartFromGenericName() {
+        String brand = DIN_CODING.formatted(",\"display\":\"FAKE-BRAND\"");
+        DhdrDispenseEvent both = parser.parse(searchset(null,
+                document("1", "2026-01-01", "FAKEDRUGINE", "10 MG", "TABLET", "00000001")
+                        .replace(DIN_CODING.formatted(""), brand))).events().get(0);
+
+        assertThat(both.genericName()).isEqualTo("FAKEDRUGINE");
+        assertThat(both.productName()).isEqualTo("FAKE-BRAND");
+        assertThat(both.groupKey()).isEqualTo("drug|fakedrugine|10 mg|tablet");
+
+        // The Ontario profile makes the brand name mandatory and the generic name and the text optional.
+        DhdrDispenseEvent brandOnly = product("\"code\":{\"coding\":[" + CCDD_CODING + "," + brand + "]},"
+                + "\"form\":{\"text\":\"tablet\"},\"amount\":{\"numerator\":{\"value\":5,\"unit\":\"mg\"}}");
+
+        assertThat(brandOnly.productName()).isEqualTo("FAKE-BRAND");
+        assertThat(brandOnly.genericName()).isNull();
+        assertThat(brandOnly.strength()).isEqualTo("5 mg");
+        assertThat(brandOnly.groupKey()).startsWith("single|");
+    }
+
+    @Test
+    @DisplayName("should name the product by its PIN or its drug data set text when the DIN carries no name")
+    void shouldReadProductName_fromPinOrDataSet() {
+        assertThat(product("\"code\":{\"coding\":[" + CCDD_CODING + "," + DIN_CODING.formatted("") + "]}")
+                .productName()).isEqualTo("FAKEDRUGINE 5 mg tablet");
+        assertThat(product("\"code\":{\"coding\":[" + CCDD_CODING + ",{\"system\":"
+                + "\"http://ehealthontario.ca/fhir/NamingSystem/ca-on-local-pin\",\"code\":\"09999999\","
+                + "\"display\":\"FAKE COMPOUND CREAM\"}]}").productName()).isEqualTo("FAKE COMPOUND CREAM");
+
+        // Ontario's older examples give the brand name under the data set's older system name.
+        DhdrDispenseEvent older = product("\"code\":{\"coding\":[{\"system\":"
+                + "\"https://fhir.infoway-inforoute.ca/CodeSystem/canadianclinicaldrugdataset\",\"code\":\"1\","
+                + "\"display\":\"FAKE-BRAND\"}]}");
+        assertThat(older.productName()).isEqualTo("FAKE-BRAND");
+        assertThat(older.strength()).isNull();
+        assertThat(product("\"code\":{\"text\":\"FAKEDRUGINE\"}").productName()).isNull();
+    }
+
+    @Test
+    @DisplayName("should list each ingredient of a compound with its own strength")
+    void shouldReadIngredients_ofCompound() {
+        DhdrDispenseEvent compound = product("""
+            "code":{"text":"FAKE cream"},"ingredient":[
+              {"itemCodeableConcept":{"text":"FAKE-ONE"},"strength":{"numerator":{"value":1,"unit":"%"}}},
+              {"itemCodeableConcept":{"coding":[{"display":"FAKE-TWO"}]}},
+              {"itemReference":{"reference":"#s"},
+               "strength":{"numerator":{"value":2,"unit":"mg"},"denominator":{"value":1,"unit":"mL"}}},
+              {"itemReference":{"reference":"#none","display":"FAKE-FOUR"}},
+              {"strength":{"numerator":{"value":9,"unit":"mg"}},"itemCodeableConcept":{"coding":[{"code":"9"}]}}]
+            """);
+
+        assertThat(compound.ingredients())
+                .containsExactly("FAKE-ONE 1 %", "FAKE-TWO", "FAKE-THREE 2 mg / 1 mL", "FAKE-FOUR");
+        assertThat(compound.genericName()).isEqualTo("FAKE cream");
+        assertThat(product("\"code\":{\"text\":\"FAKEDRUGINE\"}").ingredients()).isEmpty();
+    }
+
     @Test
     @DisplayName("should group the same drug, strength and form and give an ungroupable event a key of its own")
     void shouldGroupEvents_byDrugStrengthAndForm() {
