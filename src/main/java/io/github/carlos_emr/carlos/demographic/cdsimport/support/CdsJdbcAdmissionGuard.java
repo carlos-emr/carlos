@@ -949,6 +949,8 @@ public final class CdsJdbcAdmissionGuard implements InvocationHandler {
                                                     "uuid_short",
                                                     "connection_id",
                                                     "database",
+                                                    // MariaDB's documented synonym of DATABASE()
+                                                    "schema",
                                                     "version",
                                                     "current_user",
                                                     "get_lock",

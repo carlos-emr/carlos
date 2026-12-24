@@ -298,6 +298,37 @@ class CdsJdbcAdmissionGuardUnitTest {
                 .isInstanceOf(SQLException.class);
     }
 
+    /** The statements are taken from the report itself, so a changed query is checked again. */
+    @Test
+    void shouldAdmitTheAntenatalPlannerSchemaReads_whenTheMaintenanceGuardIsInstalled()
+            throws Exception {
+        var entityManager = mock(jakarta.persistence.EntityManager.class);
+        var flags = mock(jakarta.persistence.Query.class);
+        var available = mock(jakarta.persistence.Query.class);
+        when(entityManager.createNativeQuery(anyString(), eq(String.class))).thenReturn(flags);
+        when(entityManager.createNativeQuery(anyString())).thenReturn(available);
+        when(available.getSingleResult()).thenReturn(0L);
+        var report = new io.github.carlos_emr.carlos.commn.dao.AntenatalReportDao();
+        org.springframework.test.util.ReflectionTestUtils.setField(report, "entityManager", entityManager);
+        assertThat(report.findPlanner(1, 1)).isNull();
+        var sql = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(entityManager).createNativeQuery(sql.capture(), eq(String.class));
+        verify(entityManager).createNativeQuery(sql.capture());
+        assertThat(sql.getAllValues()).hasSize(2);
+        for (String read : sql.getAllValues())
+            assertThat(CdsJdbcAdmissionGuard.clinical(read)).as(read).isFalse();
+    }
+
+    @Test
+    void shouldAdmitSchemaLikeDatabase_whenNoRoutineOrQualifierIsInvolved() throws Exception {
+        // MariaDB documents SCHEMA() as a synonym of DATABASE().
+        assertThat(CdsJdbcAdmissionGuard.clinical("select schema() from cds_import_run")).isFalse();
+        assertThat(CdsJdbcAdmissionGuard.clinical("select Schema() from demographic")).isTrue();
+        assertThatThrownBy(
+                        () -> CdsJdbcAdmissionGuard.clinical("select other.schema() from cds_import_run"))
+                .isInstanceOf(SQLException.class);
+    }
+
     @Test
     void shouldPreserveUnicodeSqlValuesAndIdentifiers_withoutChangingTheExecutedStatement()
             throws Exception {
