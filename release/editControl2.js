@@ -1287,10 +1287,39 @@ function submitFaxButton() {
 		}
 	});
 
+	/**
+	 * The name of a provider with the credential recorded for that provider.
+	 *
+	 * The credential must belong to the name before it. Signers are not all physicians: nurse
+	 * practitioners and midwives sign their own letters, and the MRP can be one of them. The
+	 * server derives it from the College type recorded for the provider. When that names no
+	 * credential the value is empty, and the letter claims none either.
+	 *
+	 * @param {string} nameKey - AP key of the name
+	 * @param {string} credentialKey - AP key of the same provider's credential
+	 * @returns {string} The name, with the credential when one is recorded; empty without a name
+	 */
+	function nameWithCredential(nameKey, credentialKey) {
+		if (cache.isEmpty(nameKey)) { return ""; }
+		return cache.get(nameKey) + (cache.isEmpty(credentialKey) ? "" : ", " + cache.get(credentialKey));
+	}
+
+	// For a letter template that ends with the main provider's name instead of the closing below.
+	// A template cannot hold the credential's own key: a field without a value makes the editor ask
+	// the clinician for one, and many providers have no credential recorded.
+	cache.addMapping({
+		name: "_ProviderNameWithCredential",
+		values: ["provider_name_first_init", "doctor_credentials"],
+		storeInCacheHandler: function() {
+			cache.put(this.name, nameWithCredential("provider_name_first_init", "doctor_credentials"));
+		}
+	});
+
 	cache.addMapping({
 		name: "_ClosingSalutation", 
 		values: ["provider_name_first_init", "current_user_fname_lname", "doctor", "current_user",
-			"current_user_id", "current_user_ohip_no", "doctor_provider_no"],	
+			"current_user_id", "current_user_ohip_no", "doctor_provider_no",
+			"current_user_credentials", "doctor_credentials"],	
 		storeInCacheHandler: function (key,value) {		
 			// The identity may only have arrived with this lookup (a form_html predating the hidden
 			// inputs), so re-run the existence probe now that it is known.
@@ -1314,14 +1343,10 @@ function submitFaxButton() {
 					}
 				}
 			}
-			var signerName = "";
-			if (signsAsCurrentUser && !cache.isEmpty("current_user_fname_lname")) {
-				signerName = cache.get("current_user_fname_lname");
-			} else if (!cache.isEmpty("provider_name_first_init")) {
-				signerName = cache.get("provider_name_first_init");
-			}
-			var salutation = signerName.length > 0 ? (frag + signerName + ", MD") : frag;
-			cache.put(this.name, salutation);
+			var signerName = signsAsCurrentUser && !cache.isEmpty("current_user_fname_lname")
+				? nameWithCredential("current_user_fname_lname", "current_user_credentials")
+				: nameWithCredential("provider_name_first_init", "doctor_credentials");
+			cache.put(this.name, frag + signerName);
 		},
 		cacheResponseHandler:function () {
 			if (checkKeyResponse(this.name)) {				

@@ -337,6 +337,27 @@ The same AP keys are listed on the `stamp` and `_ClosingSalutation` cache mappin
 whose stored `form_html` predates those inputs — a clinic that customized the Rich Text Letter row,
 or one that has not run the migration — still resolves them over APCache.
 
+**Name and credential.** The closing names whoever the stamp signs as, and writes a credential only
+when the provider record says which one that person holds. The AP keys `current_user_credentials` and
+`doctor_credentials` derive it from the College Type on the provider's Administration page:
+
+| College Type | Credential |
+|---|---|
+| CPSO, CPSBC, for a provider of type doctor or resident | MD |
+| CNORNP / CNORN / CNORPN | NP / RN / RPN |
+| CMO, CMBC | RM |
+| any other College, or none recorded | none |
+
+A physician whose letters should end with ", MD" therefore needs the College Type in the provider
+record. A clinic that replaces the bundled AP file with its own (`eform_databaseap_config`) must copy
+both keys into it: without them the closing has no credential and the page reports the two fields.
+
+A letter template that names the main provider without the closing uses
+`##_ProviderNameWithCredential##`, as `release/Document/carlos/eform/images/MissedAppointment.rtl`
+does: the name, with the credential when there is one. Do not put `##doctor_credentials##` into a
+template, because the editor asks the clinician for a field that is empty. A clinic's own template
+that has ", MD" typed after a name keeps it until the clinic changes the template.
+
 **Fallbacks.** `Start()` probes the per-provider file once at load. If it is absent, `pickStamp()`
 falls back to `stamps.js` (a clinic-authored `ImgArray` of `"doctor|SignatureFile.png"` pairs in
 the eForm images directory, matched against `current_user` first and then the MRP) and finally to a

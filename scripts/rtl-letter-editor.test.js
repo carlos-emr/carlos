@@ -105,17 +105,22 @@ async function withEditor(setup, run) {
         new URL(image.src).searchParams.get('imagefile'))),
       markers: () => editor.locator('[data-carlos-stamp]').count(),
       press: async (key) => {
-        const before = requests.length;
-        await page.evaluate((name) => printKey(name), key);
-        await page.waitForLoadState('networkidle');
-        return requests.slice(before);
+        await page.evaluate((name) => {
+          window.inserted = false;
+          const insert = window.doHtml;
+          window.doHtml = (html) => { window.doHtml = insert; insert(html); window.inserted = true; };
+          printKey(name);
+        }, key);
+        await page.waitForFunction(() => window.inserted);
       },
       choose: async (template) => {
         await page.selectOption('#template', template);
         await page.evaluate(() => loadTemplate('template'));
         await page.waitForFunction(() => !measurementHistoryStillLoading());
-        await page.waitForLoadState('networkidle');
       },
+      /** Waits until the letter shows a picture that has really loaded, not one that may still fail. */
+      loaded: (file) => page.waitForFunction((name) => Array.from(document.getElementById('edit').contentDocument.images)
+        .some((image) => image.src.endsWith(name) && image.naturalWidth > 0), file, { timeout: 5000 }),
     });
     assert.deepEqual(errors, []);
   } finally {
@@ -132,16 +137,17 @@ for (const key of ['stamp', '_ClosingSalutation']) {
       await page.waitForSelector(NOTICE, { timeout: 5000 });
       assert.match(await page.textContent(NOTICE), /signature stamp picture is missing/);
       assert.deepEqual(await pictures(), []);
-      // The second press is answered from the cache, without a new lookup.
+      // Again, when the existence check of the first press has already answered.
       await press(key);
-      await page.waitForFunction(() => !document.getElementById('edit').contentDocument.querySelector('img'));
-      assert.equal(await page.isVisible(NOTICE), true);
+      await page.waitForSelector(NOTICE, { timeout: 5000 });
+      assert.deepEqual(await pictures(), []);
     });
   });
 
   test(`${key}: the clinic's stamp replaces a missing provider stamp without a message`, async () => {
-    await withEditor({ files: ['stamp.png'] }, async ({ page, press, pictures, markers }) => {
+    await withEditor({ files: ['stamp.png'] }, async ({ page, press, loaded, pictures, markers }) => {
       await press(key);
+      await loaded('stamp.png');
       assert.deepEqual(await pictures(), ['stamp.png']);
       assert.equal(await markers(), 0);
       assert.equal(await page.locator(NOTICE).isVisible(), false);
@@ -150,8 +156,9 @@ for (const key of ['stamp', '_ClosingSalutation']) {
 }
 
 test('the provider stamp stays in the letter when its file exists', async () => {
-  await withEditor({ files: ['consult_sig_900001.png'] }, async ({ page, press, pictures, markers }) => {
+  await withEditor({ files: ['consult_sig_900001.png'] }, async ({ page, press, loaded, pictures, markers }) => {
     await press('stamp');
+    await loaded('consult_sig_900001.png');
     assert.deepEqual(await pictures(), ['consult_sig_900001.png']);
     assert.equal(await markers(), 0);
     assert.equal(await page.locator(NOTICE).isVisible(), false);
@@ -159,6 +166,7 @@ test('the provider stamp stays in the letter when its file exists', async () => 
 });
 
 test('a template that writes the closing gets the same message, each time it is chosen', async () => {
+  // The second time the closing comes out of the cache, without a new lookup.
   await withEditor({ templates: CLOSING }, async ({ page, editor, choose, pictures, markers }) => {
     for (let time = 0; time < 2; time++) {
       await choose('closing.rtl');
@@ -174,12 +182,9 @@ test('a template that writes the closing gets the same message, each time it is 
 });
 
 test('a template that writes the closing gets the clinic stamp when only that exists', async () => {
-  await withEditor({ files: ['stamp.png'], templates: CLOSING }, async ({ page, choose, pictures, markers }) => {
+  await withEditor({ files: ['stamp.png'], templates: CLOSING }, async ({ page, choose, loaded, pictures, markers }) => {
     await choose('closing.rtl');
-    await page.waitForFunction(() => {
-      const image = document.getElementById('edit').contentDocument.querySelector('img');
-      return image && image.naturalWidth > 0;
-    }, null, { timeout: 5000 });
+    await loaded('stamp.png');
     assert.deepEqual(await pictures(), ['stamp.png']);
     assert.equal(await markers(), 0);
     assert.equal(await page.locator(NOTICE).isVisible(), false);
@@ -212,7 +217,6 @@ test('a saved letter keeps its stamp as it was saved, also when the file is gone
   const letter = '<p>FAKE saved letter</p><img src="../eform/displayImage.do?imagefile=consult_sig_900003.png"'
     + ' data-carlos-stamp="1" width="200" height="100">';
   await withEditor({ letter }, async ({ page, press, pictures, markers }) => {
-    await page.waitForLoadState('networkidle');
     assert.deepEqual(await pictures(), ['consult_sig_900003.png']);
     assert.equal(await markers(), 0);
     assert.equal(await page.locator(NOTICE).isVisible(), false);
@@ -221,4 +225,51 @@ test('a saved letter keeps its stamp as it was saved, also when the file is gone
     await page.waitForSelector(NOTICE, { timeout: 5000 });
     assert.deepEqual(await pictures(), ['consult_sig_900003.png']);
   });
+});
+
+/** The line under the signature: what the closing says about who signed. */
+async function signedAs(ap) {
+  let line;
+  await withEditor({ ap, files: ['stamp.png', 'consult_sig_900001.png', 'consult_sig_900002.png'] },
+    async ({ press, editor }) => {
+      await press('_ClosingSalutation');
+      line = (await editor.locator('body').textContent()).replace('Yours Sincerely', '').trim();
+    });
+  return line;
+}
+
+test('the closing gives the signer the credential recorded for the signer', async () => {
+  const physician = { current_user_credentials: 'MD', doctor_credentials: 'NP' };
+  assert.equal(await signedAs(physician), 'Amy FAKE-Jones, MD');
+  const nursePractitioner = { current_user_credentials: 'NP', doctor_credentials: 'MD' };
+  assert.equal(await signedAs(nursePractitioner), 'Amy FAKE-Jones, NP');
+});
+
+test('a letter written for the main provider carries that provider\'s credential, not the writer\'s', async () => {
+  // No billing number: the letter is signed with the main provider's name and stamp.
+  const writer = { current_user_ohip_no: '', current_user_credentials: 'RN' };
+  assert.equal(await signedAs({ ...writer, doctor_credentials: 'RM' }), 'B. FAKE-Smith, RM');
+  assert.equal(await signedAs({ ...writer, doctor_credentials: '' }), 'B. FAKE-Smith');
+});
+
+test('the missed appointment letter gives the main provider the credential recorded for that provider', async () => {
+  const letter = fs.readFileSync(path.join(__dirname,
+    '../release/Document/carlos/eform/images/MissedAppointment.rtl'), 'utf8');
+  const templates = { 'missed.rtl': letter.slice(letter.indexOf('##label##'), letter.indexOf('</body>')) };
+  const patient = { label: 'FAKE label', today: '2026-12-24', first_last_name: 'FAKE Patient', clinic_name: 'FAKE Clinic' };
+  const signatures = [];
+  for (const credential of ['NP', 'MD', '']) {
+    await withEditor({ templates, ap: { ...patient, doctor_credentials: credential, current_user_credentials: 'RN' } },
+      async ({ page, editor, choose }) => {
+        // The editor asks the clinician for every field that has no value; this letter must not ask.
+        page.on('dialog', (dialog) => { signatures.push(dialog.message()); return dialog.dismiss(); });
+        await choose('missed.rtl');
+        signatures.push((await editor.locator('body').textContent()).split('Yours Sincerely')[1].trim());
+      });
+  }
+  assert.deepEqual(signatures, ['B. FAKE-Smith, NP', 'B. FAKE-Smith, MD', 'B. FAKE-Smith']);
+});
+
+test('the closing gives no credential when none is recorded', async () => {
+  assert.equal(await signedAs({}), 'Amy FAKE-Jones');
 });

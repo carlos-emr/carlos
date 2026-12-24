@@ -52,6 +52,23 @@
 		</ap-sql>
 		<ap-output>${first_name} ${last_name}${credentials}</ap-output>
 	</databaseap>
+	<!-- What a letter may write after the signer's name, from the College type in the provider record.
+		 Empty when that does not say one title: the physicians' colleges register other professions as
+		 well, and the nursing register of BC does not tell nurse practitioners from other nurses.
+		 doctor_credentials below must follow the same rule. -->
+	<databaseap>
+		<ap-name>current_user_credentials</ap-name>
+		<ap-sql>SELECT CASE
+			WHEN provider.practitionerNoType IN ('CPSO', 'CPSBC') AND provider.provider_type IN ('doctor', 'resident') THEN 'MD'
+			WHEN provider.practitionerNoType = 'CNORNP' THEN 'NP'
+			WHEN provider.practitionerNoType = 'CNORN' THEN 'RN'
+			WHEN provider.practitionerNoType = 'CNORPN' THEN 'RPN'
+			WHEN provider.practitionerNoType IN ('CMO', 'CMBC') THEN 'RM'
+			ELSE '' END AS signer_credential
+			FROM provider WHERE provider.provider_no='${provider}'
+		</ap-sql>
+		<ap-output>${signer_credential}</ap-output>
+	</databaseap>
 	<databaseap>
 		<ap-name>current_user_ohip_no</ap-name>
 		<ap-sql>SELECT provider.ohip_no FROM provider WHERE provider.provider_no='${provider}'</ap-sql>
@@ -559,6 +576,21 @@
 		<ap-name>doctor_provider_no</ap-name>
 		<ap-sql>SELECT provider_no FROM demographic WHERE demographic_no=${demographic}</ap-sql>
 		<ap-output>${provider_no}</ap-output>
+	</databaseap>
+	<!-- The same rule as current_user_credentials above, for the patient's main provider. -->
+	<databaseap>
+		<ap-name>doctor_credentials</ap-name>
+		<ap-sql>SELECT CASE
+			WHEN provider.practitionerNoType IN ('CPSO', 'CPSBC') AND provider.provider_type IN ('doctor', 'resident') THEN 'MD'
+			WHEN provider.practitionerNoType = 'CNORNP' THEN 'NP'
+			WHEN provider.practitionerNoType = 'CNORN' THEN 'RN'
+			WHEN provider.practitionerNoType = 'CNORPN' THEN 'RPN'
+			WHEN provider.practitionerNoType IN ('CMO', 'CMBC') THEN 'RM'
+			ELSE '' END AS signer_credential
+			FROM provider, demographic WHERE demographic.demographic_no=${demographic} AND
+			demographic.provider_no=provider.provider_no
+		</ap-sql>
+		<ap-output>${signer_credential}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>doctor_ohip_no</ap-name>
