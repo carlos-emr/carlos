@@ -350,8 +350,12 @@ public class LabPDFCreator extends PdfPageEventHelper {
         if ((handler instanceof MEDITECHHandler && ((MEDITECHHandler) handler).isReportData())
                 || (handler instanceof PATHL7Handler && ((PATHL7Handler) handler).isReportData())) {
 
-            table = new PdfPTable(2);
+            // The last column holds only the date beside the first line of the report.
+            table = new PdfPTable(new float[] {50f, 28f, 22f});
             table.setWidthPercentage(100);
+            // A long result starts below the patient information; moved to the next page as a whole, it
+            // would leave a first page that looks like an empty report.
+            table.setSplitLate(false);
             this.isReportData = Boolean.TRUE;
 
 			
@@ -587,7 +591,7 @@ public class LabPDFCreator extends PdfPageEventHelper {
                         Font lineFont = new Font(bf, 9, Font.NORMAL, getTextColor(handler, j, k));
 
                         if (this.isReportData) {
-                            cell.setColspan(2);
+                            cell.setColspan(3);
                             cell.setBorder(Rectangle.NO_BORDER);
                             cell.setBorderColor(Color.WHITE);
                             cell.setPadding(0);
@@ -597,22 +601,32 @@ public class LabPDFCreator extends PdfPageEventHelper {
                                     StringUtils.isEmpty(((PATHL7Handler) handler).getOBXSubId(j, k))) {
                                 PdfPTable infoTable = new PdfPTable(2);
                                 infoTable.setWidthPercentage(100);
+                                // A long value may go on over the page; its name is never left alone at the foot of one.
+                                infoTable.setSplitLate(false);
+                                infoTable.setHeaderRows(1);
                                 cell.setPhrase(PdfFonts.phrase(handler.getOBXName(j, k).replaceAll("<br\\s*/*>", " "), lineFont));
                                 infoTable.addCell(cell);
                                 cell.setPhrase(PdfFonts.phrase(resultText(handler, j, k).replaceAll("<br\\s*/*>", " "), lineFont));
                                 infoTable.addCell(cell);
-                                table.addCell(infoTable);
+                                // The row spans every column: a half-filled last row is never printed.
+                                PdfPCell infoCell = new PdfPCell(infoTable);
+                                infoCell.setBorder(Rectangle.NO_BORDER);
+                                infoCell.setPaddingBottom(4);
+                                infoCell.setColspan(3);
+                                table.addCell(infoCell);
                             } else {
                                 String data = resultText(handler, j, k);
                                 if (data.isEmpty()) {
                                     data = "\n";
                                 }
+                                data = data.replaceAll("<br\\s*/*>", "\n");
                                 int colspan = cell.getColspan();
 
                                 if (j == 0 && k == 0) {
+                                    // Only the first line gives room to the date; the lines below it keep the full width.
+                                    String[] firstLineAndRest = data.split("\n", 2);
                                     cell.setColspan(colspan - 1);
-                                    cell.setNoWrap(true);
-                                    cell.setPhrase(PdfFonts.phrase(data.replaceAll("<br\\s*/*>", "\n"), lineFont));
+                                    cell.setPhrase(PdfFonts.phrase(firstLineAndRest[0], lineFont));
                                     table.addCell(cell);
 
                                     cell.setColspan(1);
@@ -621,9 +635,14 @@ public class LabPDFCreator extends PdfPageEventHelper {
                                     cell.setPhrase(PdfFonts.phrase(handler.getTimeStamp(j, k), lineFont));
                                     table.addCell(cell);
                                     cell.setHorizontalAlignment(ha);
+
+                                    if (firstLineAndRest.length > 1 && !firstLineAndRest[1].isEmpty()) {
+                                        cell.setColspan(colspan);
+                                        cell.setPhrase(PdfFonts.phrase(firstLineAndRest[1], lineFont));
+                                        table.addCell(cell);
+                                    }
                                 } else {
-                                    cell.setNoWrap(false);
-                                    cell.setPhrase(PdfFonts.phrase(data.replaceAll("<br\\s*/*>", "\n"), lineFont));
+                                    cell.setPhrase(PdfFonts.phrase(data, lineFont));
                                     table.addCell(cell);
                                 }
 
@@ -927,6 +946,9 @@ public class LabPDFCreator extends PdfPageEventHelper {
                     }
             } // for (j)
 
+        // OpenPDF leaves out an unfinished last row without notice; fill it so nothing is lost.
+        table.getDefaultCell().setBorder(Rectangle.NO_BORDER);
+        table.completeRow();
         document.add(table);
 
     }
