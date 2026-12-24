@@ -43,7 +43,6 @@ import jakarta.persistence.SqlResultSetMapping;
 import jakarta.persistence.Table;
 import jakarta.persistence.Temporal;
 
-import io.github.carlos_emr.carlos.util.UtilMisc;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
@@ -459,7 +458,7 @@ public class Billingmaster {
         if (firstName.length() < 1) {
             firstName += "   ";
         }
-        nameVerify = UtilMisc.mysqlEscape(firstName.substring(0, 1) + " " + lastName.substring(0, 2));
+        nameVerify = firstName.substring(0, 1) + " " + lastName.substring(0, 2);
     }
 
     /**

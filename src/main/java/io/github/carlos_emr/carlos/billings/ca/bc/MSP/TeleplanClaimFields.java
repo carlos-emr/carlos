@@ -100,7 +100,10 @@ public final class TeleplanClaimFields {
         if (!bm.getOinInsurerCode().isBlank()) {
             return "0".repeat(16);
         }
-        return Misc.forwardZero(bm.getPhn(), 10) + Misc.forwardSpace(bm.getNameVerify(), 4)
+        // A stored name check can end in a backslash: an apostrophe that was escaped for SQL and then cut to
+        // the column's four characters. P16 allows the apostrophe but not the backslash (code AP).
+        String nameVerify = bm.getNameVerify().replace("\\'", "'").replace('\\', '\'');
+        return Misc.forwardZero(bm.getPhn(), 10) + Misc.forwardSpace(nameVerify, 4)
                 + Misc.forwardSpace(bm.getDependentNum(), 2);
     }
 

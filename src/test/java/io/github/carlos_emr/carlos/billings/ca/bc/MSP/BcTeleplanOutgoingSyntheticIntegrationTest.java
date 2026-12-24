@@ -33,6 +33,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 
@@ -93,6 +95,32 @@ class BcTeleplanOutgoingSyntheticIntegrationTest extends CarlosTestBase {
         em.flush();
         assertThat(em.createNativeQuery("SELECT appointment_no FROM billingmaster WHERE billingmaster_no = ?1")
                 .setParameter(1, folio).getSingleResult()).isNull();
+    }
+
+    @ParameterizedTest
+    @CsvSource(quoteCharacter = '"', value = {
+            // The last column is what SQL escaping, cut to name_verify's four characters, left in a stored claim.
+            "SEAN-FAKE, O'NEIL-FAKE, S O', S O\\",
+            "LIAM-FAKE, D'ARCY-FAKE, L D', L D\\"})
+    void shouldSendTheApostrophe_whenItIsTheSecondCharacterOfTheSurname(String first, String last, String sent,
+                                                                       String stored) throws Exception {
+        assertNameCheck(first, last, sent, stored);
+    }
+
+    /** P14, P16 and P18 of a new claim, then of a claim stored earlier with {@code stored} as its name check. */
+    private void assertNameCheck(String first, String last, String sent, String stored) throws Exception {
+        em.createNativeQuery("INSERT INTO billingvisit (visittype, visit_desc, region) VALUES ('E','TEST','BC')").executeUpdate();
+        LocalDate date = LocalDate.of(2026, 4, 1);
+        line(invoice("91002", date, "MSP", "O"), 0, 1, 1234, "O").setNameVerify(first, last);
+        line(invoice("91003", date, "MSP", "O"), 0, 1, 1234, "O").setNameVerify(stored);
+        em.flush();
+        em.clear();
+        for (String practitioner : List.of("91002", "91003")) {
+            String claim = export(practitioner).getMspFile().lines().filter(row -> row.startsWith("C02"))
+                    .findFirst().orElseThrow();
+            assertThat(claim).hasSize(424);
+            assertThat(claim.substring(25, 41)).isEqualTo("9012372173" + sent + "00");
+        }
     }
 
     @Test
