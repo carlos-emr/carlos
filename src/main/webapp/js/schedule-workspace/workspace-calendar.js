@@ -173,8 +173,10 @@
     // Appointments whose move the server has not answered: held where they were dropped, so a
     // second drag cannot start from a position the first move's revert would undo.
     var moving = {};
-    // Appointments whose status was just changed: held until a range brings their new version.
+    // Appointments whose status was just changed: held until a range brings their new version. UNANSWERED
+    // marks one whose change was never answered: until then nobody knows whether it was stored.
     var outdated = {};
+    var UNANSWERED = 'unanswered';
     // Appointments moved, or perhaps moved, since the range was read, each with the kinds of its links that
     // still say the date, time or provider it had (ScheduleAppointmentComposer.links).
     var staleMovedLinks = {};
@@ -377,6 +379,10 @@
     function moveUnknown() {
       notice('moveUnknown', {level: 'warning', closed: function () {
         if (Object.keys(unconfirmed).length) {
+          // Read again now that it has been looked at, and held until then.
+          Object.keys(unconfirmed).forEach(function (id) {
+            outdated[id] = UNANSWERED;
+          });
           unconfirmed = {};
           load();
         }
@@ -964,7 +970,7 @@
         if (api.unanswered(failure)) {
           // The status drawn may no longer be the stored one: hold the appointment until it is read.
           appointment.nextStatus = null;
-          outdated[appointment.id] = true;
+          outdated[appointment.id] = UNANSWERED;
           load();
         }
       });
@@ -1189,7 +1195,7 @@
           // missing appointment has already been reloaded by reportChange().
           if (!failure || api.unanswered(failure)) {
             // Held until then: the place it was put back to may no longer be its own.
-            outdated[appointment.id] = true;
+            outdated[appointment.id] = UNANSWERED;
             holdStaleLinks();
             if (api.unanswered(failure)) {
               unconfirmed[appointment.id] = {version: fields.editVersion, kinds: staleKinds};
@@ -1939,7 +1945,9 @@
         told.unshift(busy > 0 ? doc.getElementById('sw-loading').textContent
           : label('loadFailed', 'The schedule could not be loaded.'));
       }
-      if (Object.keys(moving).length || Object.keys(statusPending).length) {
+      if (Object.keys(moving).length || Object.keys(statusPending).length || Object.keys(outdated).some(function (id) {
+        return outdated[id] === UNANSWERED;
+      })) {
         told.push(label('changeWaiting',
           'CARLOS had not confirmed a change to an appointment when this was printed. Print the schedule again.'));
       }

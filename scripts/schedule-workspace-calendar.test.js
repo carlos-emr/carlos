@@ -2463,6 +2463,20 @@ test('paper says so when a move or a status change has not been answered yet', a
   assert.equal(onPaper(page).note.includes('FAKE unconfirmed'), false, 'refused: nothing is open any more');
 });
 
+test('paper goes on saying so after an unanswered move until the schedule has been read again', async () => {
+  const page = await shown({config: {labels: {changeWaiting: 'FAKE unconfirmed', moveUnknown: 'FAKE unknown'}}});
+  const closeAll = () => all(page.byId('sw-notices'), (node) => node.className === 'sw-notice-close')
+    .forEach((close) => close.fire('click'));
+  drop(page, page.calendar.drawn[0].event.extendedProps.sw);
+  page.posts[0].reject({kind: 'network', status: 0});
+  await page.settle();
+  await page.refuse({kind: 'network', status: 0});
+  closeAll();
+  assert.match(onPaper(page).note, /FAKE unconfirmed/, 'the read after the move failed, and the messages are closed');
+  await page.answer(rangeAnswer({appointments: [appointment()]}));
+  assert.equal(onPaper(page).note.includes('FAKE unconfirmed'), false, 'what is on the screen is what the server has');
+});
+
 test('an accepted move updates the tooltip and spoken time even when the range reload fails', async () => {
   const dto = appointment({
     tooltip: [
