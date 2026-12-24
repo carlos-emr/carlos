@@ -57,6 +57,7 @@ import ca.uhn.hl7v2.HL7Exception;
 import ca.uhn.hl7v2.model.Message;
 import ca.uhn.hl7v2.model.Segment;
 import ca.uhn.hl7v2.model.Structure;
+import ca.uhn.hl7v2.parser.GenericModelClassFactory;
 import ca.uhn.hl7v2.parser.Parser;
 import ca.uhn.hl7v2.parser.PipeParser;
 import ca.uhn.hl7v2.util.Terser;
@@ -153,7 +154,9 @@ public class DefaultGenericHandler implements MessageHandler {
 
     public void init(String hl7Body) throws HL7Exception {
 
-        Parser p = new PipeParser();
+        // Orders and results are looked up by name directly under the message. HAPI puts them into
+        // groups for every HL7 version whose structure classes are installed, and none would be found.
+        Parser p = new PipeParser(new GenericModelClassFactory());
         p.setValidationContext(new NoValidation());
 
         hl7Body = normalizeSegments(hl7Body);

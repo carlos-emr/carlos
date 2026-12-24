@@ -108,11 +108,18 @@ These are what the comparison still shows, none of them in clinical field values
 - **TX values lose trailing blanks; they keep leading blanks.** HL7 v2 defines trailing blanks in
   `TX` as insignificant and leading blanks as significant. 1.0.1 did the reverse. In the sample
   data the only effect is Epsilon's `Clinical History: ` now reading `Clinical History:`.
-- **HL7 2.4 and 2.5.1 messages are accepted as generic messages.** There are no 2.4 or 2.5.1
-  structure jars, so 1.0.1 refused such a message with an `HL7Exception` and the factory fell back
-  to a `null` handler. 2.x parses it as a generic message, so `DefaultGenericHandler`,
-  `HHSEmrDownloadHandler` and `IHAHandler` now read it. The version-specific handlers still reject
-  it, now with a `ClassCastException` that `Factory` already catches.
+- **HL7 2.4 messages are accepted as generic messages.** There is no 2.4 structure jar, so 1.0.1
+  refused such a message with an `HL7Exception` and the factory fell back to a `null` handler. 2.x
+  parses it as a generic message, so `DefaultGenericHandler`, `HHSEmrDownloadHandler` and
+  `IHAHandler` now read it. The version-specific handlers still reject it, now with a
+  `ClassCastException` that `Factory` already catches. The same held for 2.5.1 until its structure
+  jar was added for OLIS.
+- **`DefaultGenericHandler` reads every version as a generic message.** It finds orders and results
+  by name directly under the message, and HAPI puts them into groups for every version whose
+  structure jar is installed, where that lookup finds none. `init` therefore parses with
+  `GenericModelClassFactory`, so adding or removing a structure jar never changes what the fallback
+  reader shows. `MessageUploader.routeReport` also refuses a message that has results when its
+  reader finds none of them: nothing is stored, and the same file can be sent again.
 - **`getXML()` on the MEDITECH, PATHL7 and IHAPOI handlers** now writes
   `<?xml version="1.0" encoding="UTF-8"?>` and no newline after it. Nothing in CARLOS calls it.
 - **`SpireHandler.getZDSName` / `getZDSResultStatus`** return an empty string where they returned
