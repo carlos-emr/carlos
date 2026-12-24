@@ -486,7 +486,7 @@ class OlisConformanceHarnessUnitTest {
 
     @Test
     void shouldStoreFhirReportInPublishedPositions_withWithheldAndOverriddenResults() throws Exception {
-        String bundle = readFixture("fhir-record-block-two-requests.json");
+        String bundle = readFixture("fhir-request-block-two-requests.json");
         for (boolean override : new boolean[] {false, true}) {
             OlisNormalizedReport report = fhirBundleParser.parseJson(bundle, override).reports().getFirst();
 
@@ -533,7 +533,7 @@ class OlisConformanceHarnessUnitTest {
         assertThat(decode(storedMessages.getFirst())).contains("ZBR|1|FAKE Collection Centre|FAKE Performing Lab|");
 
         OlisIngestionResult again = ingestionService.ingestFhirBundle(
-                readFixture("fhir-record-block-two-requests.json"), false, 2104, "999998", true, "999998").getFirst();
+                readFixture("fhir-request-block-two-requests.json"), false, 2104, "999998", true, "999998").getFirst();
 
         assertThat(again.status()).isEqualTo(OlisIngestionResult.Status.DUPLICATE_SKIPPED);
         assertThat(storedMessages).hasSize(1);

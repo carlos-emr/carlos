@@ -752,7 +752,7 @@ class OlisFhirAndHl7ParserUnitTest {
     void shouldNotNameOrganism_whenCultureIsWithheld() throws Exception {
         String bundle = readFixture("fhir-two-organisms.json").replaceFirst("\"id\": \"cult\",",
                 "\"id\": \"cult\", \"extension\": [{\"url\": \"http://ehealthontario.ca/fhir/StructureDefinition/"
-                        + "ca-on-lab-ext-record-block\", \"valueBoolean\": true}],");
+                        + "ca-on-olis-ext-test-request-level-block\", \"valueBoolean\": true}],");
         OlisNormalizedReport overridden = new OlisFhirBundleParser().parseJson(bundle, true).reports().getFirst();
         assertThat(overridden.testRequests().get(1).heading()).contains("Staphylococcus aureus");
 
@@ -777,7 +777,7 @@ class OlisFhirAndHl7ParserUnitTest {
         results.remove(0);
         entries.addObject().set("resource", new ObjectMapper().readTree("""
                 {"resourceType": "Observation", "id": "group", "status": "final", "code": {"text": "Culture"},
-                 "extension": [{"url": "http://ehealthontario.ca/fhir/StructureDefinition/ca-on-lab-ext-record-block",
+                 "extension": [{"url": "http://ehealthontario.ca/fhir/StructureDefinition/ca-on-olis-ext-test-request-level-block",
                                 "valueBoolean": %s}],
                  "hasMember": [{"reference": "Observation/org1"}, {"reference": "Observation/org2"}]}
                 """.formatted(blocked)));
