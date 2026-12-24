@@ -46,6 +46,8 @@ import org.apache.struts2.ServletActionContext;
  * ({@code /WEB-INF/jsp/admin/olis/settings.jsp}) displaying endpoints, non-secret
  * {@link OlisVaultStatus} credential badges (never raw secrets or passphrases), provider/clinic
  * polling targets, active outage alerts, recent poll runs, and nomenclature table counts.
+ * While {@link OlisFeatureAvailability#isHl7TransportOffered()} says that the HL7 connection and
+ * polling are not offered, the page leaves both out and the polling tables are not read.
  *
  * <p>Requires {@code _admin.olis r} and Ontario region ({@code 404} outside Ontario); answers even
  * while OLIS is disabled so administrators can configure and enable the integration.</p>
@@ -58,7 +60,7 @@ public class ViewOlisSettings2Action extends ActionSupport {
     private static final int MAX_RECENT_RUNS = 20;
     private static final int MAX_ACTIVE_ALERTS = 25;
     private static final Set<String> VALID_OUTCOMES = Set.of(
-            "SAVED", "POLLED", "NOMENCLATURE_UPLOADED", "INVALID", "ERROR");
+            "SAVED", "POLLED", "POLL_NOT_OFFERED", "NOMENCLATURE_UPLOADED", "INVALID", "ERROR");
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient OlisFeatureAvailability featureAvailability;
@@ -134,9 +136,13 @@ public class ViewOlisSettings2Action extends ActionSupport {
         request.setAttribute("olisStatus", status);
         request.setAttribute("olisCanWrite", canWrite);
         request.setAttribute("olisOutcome", outcome);
-        request.setAttribute("olisPollTargets", pollStateDao.findAllTargets());
-        request.setAttribute("olisRecentRuns", pollRunDao.findRecent(MAX_RECENT_RUNS));
-        request.setAttribute("olisActiveAlerts", alertEventDao.findUnacknowledged(MAX_ACTIVE_ALERTS));
+        boolean hl7Offered = featureAvailability.isHl7TransportOffered();
+        request.setAttribute("olisHl7Offered", hl7Offered);
+        if (hl7Offered) {
+            request.setAttribute("olisPollTargets", pollStateDao.findAllTargets());
+            request.setAttribute("olisRecentRuns", pollRunDao.findRecent(MAX_RECENT_RUNS));
+            request.setAttribute("olisActiveAlerts", alertEventDao.findUnacknowledged(MAX_ACTIVE_ALERTS));
+        }
         request.setAttribute("olisRequestNomenclatureCount", requestNomenclatureDao.countAll());
         request.setAttribute("olisResultNomenclatureCount", resultNomenclatureDao.countAll());
         return SUCCESS;

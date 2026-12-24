@@ -325,7 +325,7 @@
         <action name="olis/pdf" class="io.github.carlos_emr.carlos.integration.olis.web.PrintOlisReport2Action"/>
 
         <!-- OntarioMD OLIS v4.4 administration routes (_admin.olis r/w, Ontario-only, available even
-             while OLIS polling is disabled so administrators can configure endpoints and credentials). -->
+             while OLIS is disabled so administrators can configure endpoints and credentials). -->
         <action name="admin/olis/settings" class="io.github.carlos_emr.carlos.integration.olis.web.ViewOlisSettings2Action">
             <result name="success">/WEB-INF/jsp/admin/olis/settings.jsp</result>
         </action>

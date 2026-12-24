@@ -34,6 +34,8 @@ import org.springframework.context.SmartLifecycle;
  * Eager Ontario-guarded {@link SmartLifecycle} bootstrapper that starts
  * {@link OlisPollingScheduler} automatically on Ontario ({@code billregion=ON}) deployments
  * while remaining a zero-DB, zero-DAO, zero-thread no-op on BC and generic installations.
+ * It is the same no-op in Ontario while {@link OlisFeatureAvailability#isHl7TransportOffered()}
+ * says that polling is not offered.
  *
  * @since 2026-12-20
  */
@@ -66,7 +68,7 @@ public class OlisPollingBootstrap implements SmartLifecycle, ApplicationContextA
 
     @Override
     public synchronized void start() {
-        if (!featureAvailability.isAvailable()) {
+        if (!featureAvailability.isAvailable() || !featureAvailability.isHl7TransportOffered()) {
             return;
         }
         ApplicationContext ctx = this.applicationContextRef.get();

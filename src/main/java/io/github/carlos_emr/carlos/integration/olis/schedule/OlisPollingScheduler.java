@@ -39,7 +39,8 @@ import org.apache.logging.log4j.Logger;
  * Single-daemon background scheduler invoking {@link OlisPollingOrchestrator#runScheduledPoll()}
  * on Ontario ({@code billregion=ON}) deployments. Dynamically honors
  * {@code olis_config.poll_interval_minutes} after each tick and remains completely inactive
- * outside Ontario.
+ * outside Ontario, and everywhere while {@link OlisFeatureAvailability#isHl7TransportOffered()}
+ * says that polling is not offered.
  *
  * @since 2026-12-20
  */
@@ -121,10 +122,10 @@ public class OlisPollingScheduler {
     }
 
     /**
-     * Starts the daemon scheduler strictly on Ontario deployments.
+     * Starts the daemon scheduler strictly on Ontario deployments, and only when polling is offered.
      */
     public synchronized void start() {
-        if (!featureAvailability.isAvailable()) {
+        if (!featureAvailability.isAvailable() || !featureAvailability.isHl7TransportOffered()) {
             return;
         }
         if (!running.compareAndSet(false, true)) {

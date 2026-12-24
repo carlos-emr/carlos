@@ -30,6 +30,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -54,6 +55,7 @@ import io.github.carlos_emr.carlos.integration.cms.service.CmsUserContextLoader;
 import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrConsentCodes;
 import io.github.carlos_emr.carlos.integration.dhdr.dto.PcoiViewletLaunch;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability;
+import io.github.carlos_emr.carlos.integration.olis.config.OlisTransportException;
 import io.github.carlos_emr.carlos.integration.olis.consent.OlisConsentOverrideCoordinator;
 import io.github.carlos_emr.carlos.integration.olis.crypto.OlisCredentialVaultService;
 import io.github.carlos_emr.carlos.integration.olis.crypto.OlisVaultStatus;
@@ -89,7 +91,9 @@ import io.github.carlos_emr.carlos.integration.oneid.service.OneIdGrantEnforceme
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLaunchContextResolver;
 import io.github.carlos_emr.carlos.integration.pcoi.PcoiConsentCodes;
 import io.github.carlos_emr.carlos.integration.pcoi.PcoiFramePolicyResolver;
+import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Parameter;
@@ -112,7 +116,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.MockedStatic;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Primary;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -206,6 +214,7 @@ class OlisWebActionsUnitTest {
 
     @Test
     void shouldEmitPcoiFrameSrcCsp_whenViewingOlisSearchInOntario() throws Exception {
+        when(featureAvailability.isHl7TransportOffered()).thenReturn(true);
         when(securityInfoManager.hasPrivilege(any(), eq("_lab"), eq("r"), eq("1001"))).thenReturn(true);
         when(securityInfoManager.hasPrivilege(any(), eq("_lab"), eq("w"), eq("1001"))).thenReturn(true);
 
@@ -314,6 +323,169 @@ class OlisWebActionsUnitTest {
                 .contains("\"blocked320\":true")
                 .contains("\"transactionLogId\":88")
                 .contains("\"supportRef\":\"FAKE-SUP-001\"");
+    }
+
+    @Test
+    void shouldOfferOnlyFhirOnTheSearchPage_whenAnOlderSettingStillHasHl7SwitchedOn() throws Exception {
+        when(securityInfoManager.hasPrivilege(any(), eq("_lab"), eq("r"), isNull())).thenReturn(true);
+        request.setMethod("GET");
+
+        ViewOlisSearch2Action action = new ViewOlisSearch2Action(
+                securityInfoManager, asReleased(), configDao, demographicDao,
+                mock(OlisNomenclatureLoaderService.class), mock(PcoiFramePolicyResolver.class));
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(request.getAttribute("olisFhirEnabled")).isEqualTo(true);
+        assertThat(request.getAttribute("olisHl7SoapEnabled")).isEqualTo(false);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"HL7_SOAP", " hl7_soap ", "SOAP"})
+    void shouldRefuseAnyOtherTransportBeforeAnythingIsSent_whenOnlyFhirIsOffered(String transport) throws Exception {
+        when(securityInfoManager.hasPrivilege(any(), eq("_lab"), eq("r"), eq("1001"))).thenReturn(true);
+        Demographic patient = fakePatient();
+        when(demographicDao.getDemographicById(1001)).thenReturn(patient);
+        OlisTransportException sent = new OlisTransportException("FAKE", "FAKE", "FAKE query was sent");
+        OlisQueryGateway gateway = mock(OlisQueryGateway.class);
+        when(gateway.executeHl7ClinicianQuery(any(), any())).thenThrow(sent);
+        when(gateway.executeFhirPatientQuery(any(), any(), any(), any())).thenThrow(sent);
+        request.setMethod("POST");
+        request.setParameter("demographicNo", "1001");
+        request.setParameter("transport", transport);
+        request.setParameter("profile", "Z01");
+        request.setParameter("startDate", "2026-01-01");
+
+        assertThat(queryAction(asReleased(), gateway).execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        JsonNode reply = new ObjectMapper().readTree(response.getContentAsString());
+        assertThat(reply.get("ok").asBoolean()).isFalse();
+        assertThat(reply.get("errorCode").asText()).isEqualTo("TRANSPORT_NOT_OFFERED");
+        assertThat(reply.get("message").asText())
+                .isEqualTo(LocaleUtils.getMessage(request, "olis.search.transport.notOffered"));
+        verifyNoInteractions(gateway, demographicDao);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "FHIR_R4", "fhir_r4"})
+    void shouldStillSearchOverFhir_whenHl7IsNotOffered(String transport) throws Exception {
+        when(securityInfoManager.hasPrivilege(any(), eq("_lab"), eq("r"), eq("1001"))).thenReturn(true);
+        Demographic patient = fakePatient();
+        when(demographicDao.getDemographicById(1001)).thenReturn(patient);
+        OlisQueryGateway gateway = mock(OlisQueryGateway.class);
+        when(gateway.executeFhirPatientQuery(any(), any(), any(), isNull())).thenReturn(new OlisFhirQueryResult(
+                OlisTransactionLog.Outcome.SUCCESS, 200, List.of(), List.of(),
+                new OlisFhirConsentDetector.ConsentDetectionResult(false, false, List.of(), List.of()),
+                "FAKE-REQ-002", "FAKE-CORR-002", "FAKE-GTWY-002", "FAKE-LOB-002", "FAKE-SUP-002",
+                false, null, null, 1, 0, 12L, 89L));
+        request.setMethod("POST");
+        request.setParameter("demographicNo", "1001");
+        request.setParameter("startDate", "2026-01-01");
+        if (transport != null) {
+            request.setParameter("transport", transport);
+        }
+
+        assertThat(queryAction(asReleased(), gateway).execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentAsString())
+                .contains("\"ok\":true")
+                .contains("\"transport\":\"FHIR_R4\"")
+                .contains("\"transactionLogId\":89");
+    }
+
+    @Test
+    void shouldSaveFhirSettingsWithoutAPollingTarget_whenPollingIsNotOffered() throws Exception {
+        when(securityInfoManager.hasPrivilege(any(), eq("_admin.olis"), eq("w"), isNull())).thenReturn(true);
+        when(configDao.findSingletonForUpdate()).thenReturn(Optional.of(enabledConfig));
+        when(configDao.saveOrUpdate(any())).thenAnswer(inv -> inv.getArgument(0));
+        OlisProviderPollStateDao pollStateDao = mock(OlisProviderPollStateDao.class);
+        OlisCredentialVaultService vaultService = new OlisCredentialVaultService(
+                configDao, securityInfoManager, asReleased(), () -> true, FIXED_CLOCK);
+        request.setMethod("POST");
+        request.setParameter("enabled", "true");
+        request.setParameter("fhirEnabled", "true");
+        request.setParameter("hl7SoapEnabled", "true");
+        // A page from before the change always sends the scope of a target, whatever else is left blank.
+        request.setParameter("pollTargetScopeType", "PROVIDER_Z04");
+        request.setParameter("pollTargetLicenseType", "");
+        request.setParameter("pollTargetLicenseNumber", "");
+        request.setParameter("pollTargetEnabled", "true");
+
+        SaveOlisSettings2Action action = new SaveOlisSettings2Action(
+                securityInfoManager, asReleased(), vaultService, pollStateDao, FIXED_CLOCK);
+        try (MockedStatic<LogAction> audit = mockStatic(LogAction.class)) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(303);
+            assertThat(response.getHeader("Location")).isEqualTo("/carlos/admin/olis/settings?outcome=SAVED");
+            audit.verify(() -> LogAction.addLogSynchronous(
+                    loggedInInfo, "olis.config.save", "enabled=true,fhirEnabled=true,hl7SoapEnabled=false"));
+        }
+
+        assertThat(enabledConfig.isHl7SoapEnabled()).isFalse();
+        assertThat(enabledConfig.isFhirEnabled()).isTrue();
+        verifyNoInteractions(pollStateDao);
+    }
+
+    @Test
+    void shouldAnswerWithAPlainMessageAndNotPoll_whenPollingIsNotOffered() throws Exception {
+        when(securityInfoManager.hasPrivilege(any(), eq("_admin.olis"), eq("w"), isNull())).thenReturn(true);
+        OlisPollingOrchestrator orchestrator = mock(OlisPollingOrchestrator.class);
+        request.setMethod("POST");
+
+        TriggerOlisPoll2Action action = new TriggerOlisPoll2Action(securityInfoManager, asReleased(), orchestrator);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(303);
+        assertThat(response.getHeader("Location"))
+                .isEqualTo("/carlos/admin/olis/settings?outcome=POLL_NOT_OFFERED");
+        verifyNoInteractions(orchestrator);
+    }
+
+    @Test
+    void shouldLeaveThePollingTablesAlone_whenViewingSettingsWithoutPolling() throws Exception {
+        when(securityInfoManager.hasPrivilege(any(), eq("_admin.olis"), eq("r"), isNull())).thenReturn(true);
+        OlisProviderPollStateDao pollStateDao = mock(OlisProviderPollStateDao.class);
+        OlisPollRunDao pollRunDao = mock(OlisPollRunDao.class);
+        OlisAlertEventDao alertEventDao = mock(OlisAlertEventDao.class);
+        request.setMethod("GET");
+        request.setParameter("outcome", "POLL_NOT_OFFERED");
+
+        ViewOlisSettings2Action action = new ViewOlisSettings2Action(
+                securityInfoManager, asReleased(), mock(OlisCredentialVaultService.class), pollStateDao,
+                pollRunDao, alertEventDao, mock(OlisRequestNomenclatureDao.class),
+                mock(OlisResultNomenclatureDao.class));
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(request.getAttribute("olisHl7Offered")).isEqualTo(false);
+        assertThat(request.getAttribute("olisOutcome")).isEqualTo("POLL_NOT_OFFERED");
+        verifyNoInteractions(pollStateDao, pollRunDao, alertEventDao);
+    }
+
+    private static Demographic fakePatient() {
+        Demographic patient = new Demographic();
+        patient.setDemographicNo(1001);
+        patient.setLastName("FAKE-DOE");
+        patient.setFirstName("FAKE-JANE");
+        patient.setSex("F");
+        patient.setHin("9999999901");
+        patient.setYearOfBirth("1984");
+        patient.setMonthOfBirth("05");
+        patient.setDateOfBirth("14");
+        return patient;
+    }
+
+    /** What the application itself answers on an Ontario site: OLIS is available, HL7 and polling are not. */
+    private static OlisFeatureAvailability asReleased() {
+        return new OlisFeatureAvailability(() -> "ON");
+    }
+
+    private ExecuteOlisQuery2Action queryAction(OlisFeatureAvailability availability, OlisQueryGateway gateway) {
+        return new ExecuteOlisQuery2Action(
+                securityInfoManager, availability, configDao, demographicDao, gateway,
+                new OlisFhirBundleParser(), new OlisHl7v251ResponseParser(),
+                mock(OlisConsentOverrideCoordinator.class));
     }
 
     @Test
@@ -501,6 +673,7 @@ class OlisWebActionsUnitTest {
         assertThat(response.getContentAsString()).contains("\"overrideGranted\":true");
 
         // TriggerOlisPoll2Action PRG redirect
+        when(featureAvailability.isHl7TransportOffered()).thenReturn(true);
         OlisPollingOrchestrator orchestrator = mock(OlisPollingOrchestrator.class);
         request = new MockHttpServletRequest("POST", "/carlos/admin/olis/pollNow");
         request.setContextPath("/carlos");
@@ -585,6 +758,7 @@ class OlisWebActionsUnitTest {
 
     @Test
     void shouldOmitRawHl7MessageAndReturnSessionHandle_whenExecutingHl7Query() throws Exception {
+        when(featureAvailability.isHl7TransportOffered()).thenReturn(true);
         when(securityInfoManager.hasPrivilege(any(), eq("_lab"), eq("r"), eq("1001"))).thenReturn(true);
         when(securityInfoManager.hasPrivilege(any(), eq("_lab"), eq("w"), eq("1001"))).thenReturn(true);
 

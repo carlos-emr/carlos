@@ -94,6 +94,7 @@
           lazy-init="true">
         <constructor-arg ref="olisConfigDao"/>
         <constructor-arg ref="securityInfoManagerImpl"/>
+        <constructor-arg ref="olisFeatureAvailability"/>
         <constructor-arg ref="oneIdProfileRuntimeLoader"/>
         <constructor-arg ref="olisClock"/>
     </bean>
@@ -223,7 +224,8 @@
 
     <!--
       Eager SmartLifecycle bootstrapper: starts olisPollingScheduler automatically on Ontario
-      (billregion=ON) deployments while remaining a zero-DB, zero-DAO, zero-thread no-op outside ON.
+      (billregion=ON) deployments while remaining a zero-DB, zero-DAO, zero-thread no-op outside ON
+      and while OlisFeatureAvailability.isHl7TransportOffered() says that polling is not offered.
     -->
     <bean id="olisPollingBootstrap"
           class="io.github.carlos_emr.carlos.integration.olis.schedule.OlisPollingBootstrap"

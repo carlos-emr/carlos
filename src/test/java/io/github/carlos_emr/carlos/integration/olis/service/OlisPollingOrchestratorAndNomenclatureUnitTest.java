@@ -46,6 +46,7 @@ import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailabili
 import io.github.carlos_emr.carlos.integration.olis.config.OlisTransportException;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisValidationException;
 import io.github.carlos_emr.carlos.integration.olis.consent.OlisConsentOverrideCoordinator;
+import io.github.carlos_emr.carlos.integration.olis.crypto.OlisCredentialVaultService;
 import io.github.carlos_emr.carlos.integration.olis.dao.OlisConfigDao;
 import io.github.carlos_emr.carlos.integration.olis.dao.OlisPollLockDao;
 import io.github.carlos_emr.carlos.integration.olis.dao.OlisPollRunDao;
@@ -63,8 +64,10 @@ import io.github.carlos_emr.carlos.integration.olis.model.OlisResultNomenclature
 import io.github.carlos_emr.carlos.integration.olis.nomenclature.OlisNomenclatureImportResult;
 import io.github.carlos_emr.carlos.integration.olis.nomenclature.OlisNomenclatureLoaderService;
 import io.github.carlos_emr.carlos.integration.olis.schedule.OlisPollingBootstrap;
+import io.github.carlos_emr.carlos.integration.olis.schedule.OlisPollingScheduler;
 import io.github.carlos_emr.carlos.integration.olis.soap.OlisSoapResponse;
 import io.github.carlos_emr.carlos.integration.oneid.dto.OneIdLaunchParameters;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader;
 import io.github.carlos_emr.carlos.integration.pcoi.PcoiConsentCodes;
 import io.github.carlos_emr.carlos.integration.pcoi.PcoiFramePolicyResolver;
 import io.github.carlos_emr.carlos.integration.pcoi.PcoiViewletSettings;
@@ -79,7 +82,9 @@ import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.xml.XmlBeanDefinitionReader;
 import org.springframework.context.ApplicationContext;
+import org.springframework.context.support.GenericApplicationContext;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.TransactionStatus;
@@ -123,6 +128,33 @@ class OlisPollingOrchestratorAndNomenclatureUnitTest {
         bootstrap.start();
         assertThat(bootstrap.isRunning()).isFalse();
         verifyNoInteractions(appCtx);
+    }
+
+    @Test
+    void shouldNotStartPollingWithTheApplication_whenTheReleaseDoesNotOfferIt() {
+        OlisConfigDao configDao = mock(OlisConfigDao.class);
+        OlisPollingOrchestrator orchestrator = mock(OlisPollingOrchestrator.class);
+        try (GenericApplicationContext context = new GenericApplicationContext()) {
+            new XmlBeanDefinitionReader(context).loadBeanDefinitions("classpath:applicationContextOlis.xml");
+            context.registerBean("olisFeatureAvailability", OlisFeatureAvailability.class,
+                    () -> new OlisFeatureAvailability(() -> "ON"));
+            context.registerBean("olisConfigDao", OlisConfigDao.class, () -> configDao);
+            context.registerBean("olisPollingOrchestrator", OlisPollingOrchestrator.class, () -> orchestrator,
+                    definition -> definition.setLazyInit(true));
+            context.registerBean("securityInfoManagerImpl", SecurityInfoManager.class,
+                    () -> mock(SecurityInfoManager.class));
+            context.registerBean("oneIdProfileRuntimeLoader", OneIdProfileRuntimeLoader.class,
+                    () -> mock(OneIdProfileRuntimeLoader.class));
+
+            context.refresh();
+
+            assertThat(context.getBean(OlisPollingBootstrap.class).isRunning()).isFalse();
+            assertThat(context.getBeanFactory().containsSingleton(OlisPollingBootstrap.SCHEDULER_BEAN_NAME)).isFalse();
+            // The bean itself starts when it is created, so it has to ask as well.
+            assertThat(context.getBean(OlisPollingScheduler.class).isRunning()).isFalse();
+            assertThat(context.getBean(OlisCredentialVaultService.class)).isNotNull();
+            verifyNoInteractions(configDao, orchestrator);
+        }
     }
 
     @Test

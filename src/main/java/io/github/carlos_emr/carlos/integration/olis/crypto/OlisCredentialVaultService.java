@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.integration.olis.crypto;
 
+import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisPrivileges;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisValidationException;
 import io.github.carlos_emr.carlos.integration.olis.dao.OlisConfigDao;
@@ -61,6 +62,10 @@ import org.springframework.transaction.annotation.Transactional;
  * keystores and truststore PEM certificates strictly in memory, and validates fail-closed before
  * allowing {@code enabled = true}.</p>
  *
+ * <p>While {@link OlisFeatureAvailability#isHl7TransportOffered()} says that the HL7 connection and
+ * polling are not offered, a stored HL7 switch counts as off, a save stores it as off and leaves the
+ * other HL7 and polling values as they are, and the SOAP credentials are not handed out.</p>
+ *
  * @since 2026-12-20
  */
 public class OlisCredentialVaultService {
@@ -79,6 +84,7 @@ public class OlisCredentialVaultService {
 
     private final OlisConfigDao configDao;
     private final SecurityInfoManager securityInfoManager;
+    private final OlisFeatureAvailability featureAvailability;
     private final BooleanSupplier oneIdProfileAvailableSupplier;
     private final Clock clock;
 
@@ -87,17 +93,20 @@ public class OlisCredentialVaultService {
      *
      * @param configDao           OlisConfigDao singleton configuration DAO
      * @param securityInfoManager SecurityInfoManager RBAC evaluator
+     * @param featureAvailability OlisFeatureAvailability says whether the HL7 transport is offered
      * @param oneIdProfileLoader  OneIdProfileRuntimeLoader optional ONE ID active-profile loader
      * @param clock               Clock UTC clock
      */
     public OlisCredentialVaultService(
             OlisConfigDao configDao,
             SecurityInfoManager securityInfoManager,
+            OlisFeatureAvailability featureAvailability,
             OneIdProfileRuntimeLoader oneIdProfileLoader,
             Clock clock) {
         this(
                 configDao,
                 securityInfoManager,
+                featureAvailability,
                 oneIdProfileLoader == null
                         ? () -> false
                         : () -> oneIdProfileLoader.loadActiveProfile().isPresent(),
@@ -109,16 +118,19 @@ public class OlisCredentialVaultService {
      *
      * @param configDao                     OlisConfigDao singleton configuration DAO
      * @param securityInfoManager           SecurityInfoManager RBAC evaluator
+     * @param featureAvailability           OlisFeatureAvailability says whether the HL7 transport is offered
      * @param oneIdProfileAvailableSupplier BooleanSupplier returning {@code true} when ONE ID is active
      * @param clock                         Clock UTC clock
      */
     public OlisCredentialVaultService(
             OlisConfigDao configDao,
             SecurityInfoManager securityInfoManager,
+            OlisFeatureAvailability featureAvailability,
             BooleanSupplier oneIdProfileAvailableSupplier,
             Clock clock) {
         this.configDao = Objects.requireNonNull(configDao, "configDao");
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
+        this.featureAvailability = Objects.requireNonNull(featureAvailability, "featureAvailability");
         this.oneIdProfileAvailableSupplier = Objects.requireNonNull(
                 oneIdProfileAvailableSupplier, "oneIdProfileAvailableSupplier");
         this.clock = Objects.requireNonNull(clock, "clock");
@@ -188,29 +200,57 @@ public class OlisCredentialVaultService {
         if (request == null) {
             throw new OlisCredentialVaultException("OLIS configuration update request must not be null");
         }
+        boolean hl7Offered = featureAvailability.isHl7TransportOffered();
         validateSettings(request);
+        if (hl7Offered) {
+            validateHl7AndPollingSettings(request);
+        }
 
         Instant now = clock.instant();
         OlisConfig config = configDao.findSingletonForUpdate().orElseGet(OlisConfig::new);
         config.setId(OlisConfig.SINGLETON_ID);
 
         config.setFhirEnabled(request.isFhirEnabled());
-        config.setHl7SoapEnabled(request.isHl7SoapEnabled());
+        config.setHl7SoapEnabled(hl7Offered && request.isHl7SoapEnabled());
         config.setFhirServiceCode(defaultIfBlank(request.getFhirServiceCode(), OlisConfig.DEFAULT_FHIR_SERVICE_CODE));
         config.setFhirEndpointPath(defaultIfBlank(request.getFhirEndpointPath(), OlisConfig.DEFAULT_FHIR_ENDPOINT_PATH));
+        config.setConnectTimeoutSeconds(request.getConnectTimeoutSeconds());
+        config.setReadTimeoutSeconds(request.getReadTimeoutSeconds());
+        config.setPcoiToolbarKey(defaultIfBlank(request.getPcoiToolbarKey(), OlisConfig.DEFAULT_PCOI_TOOLBAR_KEY));
+        config.setFhirIssuerToolbarKey(
+                defaultIfBlank(request.getFhirIssuerToolbarKey(), OlisConfig.DEFAULT_FHIR_ISSUER_TOOLBAR_KEY));
+
+        if (hl7Offered) {
+            applyHl7AndPollingSettings(config, request);
+        }
+
+        if (request.isClearCustomClientSecret()) {
+            config.setEncryptedClientSecret(null);
+        } else if (hasText(request.getCustomClientSecret())) {
+            config.setEncryptedClientSecret(encryptSecret(request.getCustomClientSecret(), "custom client secret"));
+        }
+
+        if (request.isEnabled()) {
+            validateReadyToEnable(config);
+        }
+        config.setEnabled(request.isEnabled());
+        config.setLastUpdateUser(trimToNull(actor));
+        config.setLastUpdateDate(now);
+
+        OlisConfig persisted = configDao.saveOrUpdate(config);
+        return toVaultStatus(persisted);
+    }
+
+    /** Takes over the values that only the HL7/SOAP transport and polling use. */
+    private void applyHl7AndPollingSettings(OlisConfig config, OlisConfigUpdateRequest request) {
         config.setSoapEndpointUrl(trimToNull(request.getSoapEndpointUrl()));
         config.setSendingApplication(trimToNull(request.getSendingApplication()));
         config.setSendingFacility(trimToNull(request.getSendingFacility()));
         config.setHicId(trimToNull(request.getHicId()));
         config.setHicName(trimToNull(request.getHicName()));
         config.setPollIntervalMinutes(request.getPollIntervalMinutes());
-        config.setConnectTimeoutSeconds(request.getConnectTimeoutSeconds());
-        config.setReadTimeoutSeconds(request.getReadTimeoutSeconds());
         config.setMaxResponseBytes(request.getMaxResponseBytes());
         config.setOutageAlertThreshold(request.getOutageAlertThreshold());
-        config.setPcoiToolbarKey(defaultIfBlank(request.getPcoiToolbarKey(), OlisConfig.DEFAULT_PCOI_TOOLBAR_KEY));
-        config.setFhirIssuerToolbarKey(
-                defaultIfBlank(request.getFhirIssuerToolbarKey(), OlisConfig.DEFAULT_FHIR_ISSUER_TOOLBAR_KEY));
 
         if (hasText(request.getTruststorePem())) {
             String trimmedPem = request.getTruststorePem().trim();
@@ -235,34 +275,22 @@ public class OlisCredentialVaultService {
                 "WS-Security keystore",
                 config::setEncryptedWssKeystore,
                 config::setEncryptedWssPassword);
-
-        if (request.isClearCustomClientSecret()) {
-            config.setEncryptedClientSecret(null);
-        } else if (hasText(request.getCustomClientSecret())) {
-            config.setEncryptedClientSecret(encryptSecret(request.getCustomClientSecret(), "custom client secret"));
-        }
-
-        if (request.isEnabled()) {
-            validateReadyToEnable(config);
-        }
-        config.setEnabled(request.isEnabled());
-        config.setLastUpdateUser(trimToNull(actor));
-        config.setLastUpdateDate(now);
-
-        OlisConfig persisted = configDao.saveOrUpdate(config);
-        return toVaultStatus(persisted);
     }
 
     /**
      * Loads and decrypts the active OLIS HL7 SOAP credential bundle strictly for transport
-     * execution. Fails closed if configuration is absent, HL7 SOAP is disabled, or any secret
-     * column is missing or stored unencrypted.
+     * execution. Fails closed if the HL7 transport is not offered, configuration is absent, HL7 SOAP
+     * is disabled, or any secret column is missing or stored unencrypted.
      *
      * @return OlisDecryptedSoapCredentials short-lived auto-closeable credential bundle
      * @throws OlisCredentialVaultException if credentials are unavailable or invalid
      */
     @Transactional(readOnly = true)
     public OlisDecryptedSoapCredentials loadDecryptedSoapCredentials() {
+        // Every HL7 message needs these credentials first, so this also stops a caller that did not ask.
+        if (!featureAvailability.isHl7TransportOffered()) {
+            throw new OlisCredentialVaultException("OLIS HL7 SOAP transport is not offered in this release");
+        }
         OlisConfig config = configDao.findSingleton()
                 .orElseThrow(() -> new OlisCredentialVaultException("OLIS configuration row is missing"));
         if (!config.isEnabled() || !config.isHl7SoapEnabled()) {
@@ -438,10 +466,6 @@ public class OlisCredentialVaultService {
     }
 
     private void validateSettings(OlisConfigUpdateRequest request) {
-        if (request.getPollIntervalMinutes() < MIN_POLL_INTERVAL_MINUTES
-                || request.getPollIntervalMinutes() > MAX_POLL_INTERVAL_MINUTES) {
-            throw new OlisCredentialVaultException("Poll interval must be between 1 and 1440 minutes");
-        }
         if (request.getConnectTimeoutSeconds() < MIN_TIMEOUT_SECONDS
                 || request.getConnectTimeoutSeconds() > MAX_CONNECT_TIMEOUT_SECONDS) {
             throw new OlisCredentialVaultException("Connect timeout must be between 1 and 60 seconds");
@@ -449,6 +473,22 @@ public class OlisCredentialVaultService {
         if (request.getReadTimeoutSeconds() < MIN_TIMEOUT_SECONDS
                 || request.getReadTimeoutSeconds() > MAX_READ_TIMEOUT_SECONDS) {
             throw new OlisCredentialVaultException("Read timeout must be between 1 and 120 seconds");
+        }
+        String serviceCode = defaultIfBlank(request.getFhirServiceCode(), OlisConfig.DEFAULT_FHIR_SERVICE_CODE);
+        if (!SERVICE_CODE_PATTERN.matcher(serviceCode).matches()) {
+            throw new OlisCredentialVaultException("FHIR serviceCode must match [A-Za-z0-9_-]{1,32}");
+        }
+        String endpointPath = defaultIfBlank(request.getFhirEndpointPath(), OlisConfig.DEFAULT_FHIR_ENDPOINT_PATH);
+        validateRelativeFhirPath(endpointPath);
+        validateMaxLength(endpointPath, 255, "FHIR endpoint path");
+        validateMaxLength(request.getPcoiToolbarKey(), 64, "PCOI toolbar key");
+        validateMaxLength(request.getFhirIssuerToolbarKey(), 64, "FHIR issuer toolbar key");
+    }
+
+    private static void validateHl7AndPollingSettings(OlisConfigUpdateRequest request) {
+        if (request.getPollIntervalMinutes() < MIN_POLL_INTERVAL_MINUTES
+                || request.getPollIntervalMinutes() > MAX_POLL_INTERVAL_MINUTES) {
+            throw new OlisCredentialVaultException("Poll interval must be between 1 and 1440 minutes");
         }
         if (request.getMaxResponseBytes() < MIN_MAX_RESPONSE_BYTES
                 || request.getMaxResponseBytes() > HARD_MAX_SOAP_RESPONSE_BYTES) {
@@ -458,12 +498,6 @@ public class OlisCredentialVaultService {
                 || request.getOutageAlertThreshold() > MAX_OUTAGE_THRESHOLD) {
             throw new OlisCredentialVaultException("Outage alert threshold must be between 1 and 100");
         }
-        String serviceCode = defaultIfBlank(request.getFhirServiceCode(), OlisConfig.DEFAULT_FHIR_SERVICE_CODE);
-        if (!SERVICE_CODE_PATTERN.matcher(serviceCode).matches()) {
-            throw new OlisCredentialVaultException("FHIR serviceCode must match [A-Za-z0-9_-]{1,32}");
-        }
-        String endpointPath = defaultIfBlank(request.getFhirEndpointPath(), OlisConfig.DEFAULT_FHIR_ENDPOINT_PATH);
-        validateRelativeFhirPath(endpointPath);
         if (hasText(request.getSoapEndpointUrl())) {
             if (request.getSoapEndpointUrl().trim().length() > 512) {
                 throw new OlisCredentialVaultException("SOAP endpoint URL must not exceed 512 characters");
@@ -478,9 +512,6 @@ public class OlisCredentialVaultService {
         validateMaxLength(request.getSendingFacility(), 64, "Sending facility");
         validateMaxLength(request.getHicId(), 64, "HIC ID");
         validateMaxLength(request.getHicName(), 128, "HIC name");
-        validateMaxLength(endpointPath, 255, "FHIR endpoint path");
-        validateMaxLength(request.getPcoiToolbarKey(), 64, "PCOI toolbar key");
-        validateMaxLength(request.getFhirIssuerToolbarKey(), 64, "FHIR issuer toolbar key");
     }
 
     private static void validateMaxLength(String value, int maxLen, String fieldLabel) {
@@ -605,7 +636,7 @@ public class OlisCredentialVaultService {
         return new OlisVaultStatus(
                 config.isEnabled(),
                 config.isFhirEnabled(),
-                config.isHl7SoapEnabled(),
+                featureAvailability.isHl7TransportOffered() && config.isHl7SoapEnabled(),
                 config.getFhirServiceCode(),
                 config.getFhirEndpointPath(),
                 config.getSoapEndpointUrl(),

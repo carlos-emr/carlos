@@ -21,10 +21,13 @@
     https://github.com/carlos-emr/carlos
 
     Purpose:
-    Administration > Ontario OLIS > Settings & Polling.
-    Displays non-secret OlisVaultStatus metadata, FHIR/HL7 endpoint configuration, write-only
-    encrypted credential upload fields, provider/facility polling targets, manual poll trigger,
-    nomenclature TSV/CSV upload, active alerts, and recent poll runs.
+    Administration > Ontario OLIS > Settings.
+    Displays non-secret OlisVaultStatus metadata, FHIR endpoint configuration, the write-only
+    encrypted client secret, and nomenclature TSV/CSV upload.
+
+    The HL7 connection and polling are not offered in this release (request attribute
+    olisHl7Offered, from OlisFeatureAvailability): their endpoint, keystore, polling target, manual
+    poll, alert and poll run parts stay in this page behind that attribute, and a notice says so.
 
     Security:
     Stored keystores, passphrases, and client secrets are NEVER echoed into the DOM. Every POST
@@ -54,6 +57,10 @@
         <fmt:message key="olis.settings.heading"/>
     </h1>
 
+    <c:if test="${not olisHl7Offered}">
+        <div id="olisNotOffered" class="alert alert-info" role="note"><fmt:message key="olis.settings.notOffered"/></div>
+    </c:if>
+
     <c:if test="${not empty olisOutcome}">
         <c:choose>
             <c:when test="${olisOutcome eq 'SAVED'}">
@@ -64,6 +71,9 @@
             </c:when>
             <c:when test="${olisOutcome eq 'POLLED'}">
                 <div class="alert alert-success" role="status"><fmt:message key="olis.settings.outcome.pollTriggered"/></div>
+            </c:when>
+            <c:when test="${olisOutcome eq 'POLL_NOT_OFFERED'}">
+                <div class="alert alert-warning" role="alert"><fmt:message key="olis.settings.outcome.pollNotOffered"/></div>
             </c:when>
             <c:when test="${olisOutcome eq 'ERROR'}">
                 <div class="alert alert-danger" role="alert"><fmt:message key="olis.settings.outcome.pollError"/></div>
@@ -83,6 +93,7 @@
         </div>
         <div class="card-body small">
             <div class="row g-2">
+                <c:if test="${olisHl7Offered}">
                 <div class="col-md-3">
                     <strong><fmt:message key="olis.settings.vault.mtls"/>:</strong>
                     <span class="badge ${olisStatus.mtlsKeystoreConfigured() ? 'text-bg-success' : 'text-bg-secondary'}">
@@ -107,7 +118,9 @@
                         <div class="text-body-secondary font-monospace"><carlos:encode value="${olisStatus.wssCertSubject()}"/></div>
                     </c:if>
                 </div>
+                </c:if>
                 <div class="col-md-3">
+                    <c:if test="${olisHl7Offered}">
                     <strong><fmt:message key="olis.settings.vault.truststore"/>:</strong>
                     <span class="badge ${olisStatus.truststoreConfigured() ? 'text-bg-success' : 'text-bg-secondary'}">
                         <c:choose>
@@ -115,6 +128,7 @@
                             <c:otherwise><fmt:message key="olis.settings.status.notConfigured"/></c:otherwise>
                         </c:choose>
                     </span>
+                    </c:if>
                     <div class="mt-1">
                         <strong><fmt:message key="olis.settings.vault.clientSecret"/>:</strong>
                         <span class="badge ${olisStatus.customClientSecretConfigured() ? 'text-bg-success' : 'text-bg-secondary'}">
@@ -158,6 +172,7 @@
                             <label class="form-check-label" for="olisFhirEnabled"><fmt:message key="olis.settings.label.fhirEnabled"/></label>
                         </div>
                     </div>
+                    <c:if test="${olisHl7Offered}">
                     <div class="col-md-4">
                         <div class="form-check form-switch">
                             <input id="olisHl7SoapEnabled" name="hl7SoapEnabled" value="true" type="checkbox" role="switch" class="form-check-input"
@@ -165,6 +180,7 @@
                             <label class="form-check-label" for="olisHl7SoapEnabled"><fmt:message key="olis.settings.label.hl7SoapEnabled"/></label>
                         </div>
                     </div>
+                    </c:if>
 
                     <div class="col-md-4">
                         <label for="fhirServiceCode" class="form-label small mb-1"><fmt:message key="olis.settings.label.fhirServiceCode"/></label>
@@ -176,6 +192,7 @@
                         <input id="fhirEndpointPath" name="fhirEndpointPath" type="text" class="form-control form-control-sm font-monospace"
                                value="${carlos:forHtmlAttribute(olisStatus.fhirEndpointPath())}"/>
                     </div>
+                    <c:if test="${olisHl7Offered}">
                     <div class="col-md-12">
                         <label for="soapEndpointUrl" class="form-label small mb-1"><fmt:message key="olis.settings.label.soapEndpointUrl"/></label>
                         <input id="soapEndpointUrl" name="soapEndpointUrl" type="url" class="form-control form-control-sm font-monospace"
@@ -206,6 +223,7 @@
                         <input id="pollIntervalMinutes" name="pollIntervalMinutes" type="number" min="1" max="1440" class="form-control form-control-sm"
                                value="${carlos:forHtmlAttribute(olisStatus.pollIntervalMinutes())}"/>
                     </div>
+                    </c:if>
                     <div class="col-md-2">
                         <label for="connectTimeoutSeconds" class="form-label small mb-1"><fmt:message key="olis.settings.label.connectTimeoutSeconds"/></label>
                         <input id="connectTimeoutSeconds" name="connectTimeoutSeconds" type="number" min="1" max="60" class="form-control form-control-sm"
@@ -216,6 +234,7 @@
                         <input id="readTimeoutSeconds" name="readTimeoutSeconds" type="number" min="1" max="120" class="form-control form-control-sm"
                                value="${carlos:forHtmlAttribute(olisStatus.readTimeoutSeconds())}"/>
                     </div>
+                    <c:if test="${olisHl7Offered}">
                     <div class="col-md-3">
                         <label for="maxResponseBytes" class="form-label small mb-1"><fmt:message key="olis.settings.label.maxResponseBytes"/></label>
                         <input id="maxResponseBytes" name="maxResponseBytes" type="number" min="65536" class="form-control form-control-sm"
@@ -226,6 +245,7 @@
                         <input id="outageAlertThreshold" name="outageAlertThreshold" type="number" min="1" max="100" class="form-control form-control-sm"
                                value="${carlos:forHtmlAttribute(olisStatus.outageAlertThreshold())}"/>
                     </div>
+                    </c:if>
                     <div class="col-md-6">
                         <label for="pcoiToolbarKey" class="form-label small mb-1"><fmt:message key="olis.settings.label.pcoiToolbarKey"/></label>
                         <input id="pcoiToolbarKey" name="pcoiToolbarKey" type="text" class="form-control form-control-sm"
@@ -244,6 +264,7 @@
                     <h2 id="olisCredentialsHeading" class="h6 mb-0"><fmt:message key="olis.settings.section.credentials"/></h2>
                 </div>
                 <div class="card-body row g-3">
+                    <c:if test="${olisHl7Offered}">
                     <div class="col-md-8">
                         <label for="mtlsKeystoreBase64" class="form-label small mb-1"><fmt:message key="olis.settings.label.mtlsKeystoreBase64"/></label>
                         <textarea id="mtlsKeystoreBase64" name="mtlsKeystoreBase64" rows="2" class="form-control form-control-sm font-monospace"></textarea>
@@ -260,6 +281,7 @@
                         <label for="wssPassword" class="form-label small mb-1"><fmt:message key="olis.settings.label.wssPassword"/></label>
                         <input id="wssPassword" name="wssPassword" type="password" value="" class="form-control form-control-sm"/>
                     </div>
+                    </c:if>
                     <div class="col-md-6">
                         <label for="customClientSecret" class="form-label small mb-1"><fmt:message key="olis.settings.label.customClientSecret"/></label>
                         <input id="customClientSecret" name="customClientSecret" type="password" value="" class="form-control form-control-sm"/>
@@ -270,13 +292,16 @@
                             <label class="form-check-label small" for="clearCustomClientSecret"><fmt:message key="olis.settings.label.clearCustomClientSecret"/></label>
                         </div>
                     </div>
+                    <c:if test="${olisHl7Offered}">
                     <div class="col-md-12">
                         <label for="truststorePem" class="form-label small mb-1"><fmt:message key="olis.settings.label.truststorePem"/></label>
                         <textarea id="truststorePem" name="truststorePem" rows="3" class="form-control form-control-sm font-monospace"></textarea>
                     </div>
+                    </c:if>
                 </div>
             </section>
 
+            <c:if test="${olisHl7Offered}">
             <section class="card mb-3" aria-labelledby="olisPollTargetHeading">
                 <div class="card-header">
                     <h2 id="olisPollTargetHeading" class="h6 mb-0"><fmt:message key="olis.settings.section.pollTarget"/></h2>
@@ -309,6 +334,7 @@
                     </div>
                 </div>
             </section>
+            </c:if>
         </fieldset>
 
         <c:if test="${olisCanWrite}">
@@ -323,6 +349,7 @@
 
     <c:if test="${olisCanWrite}">
         <div class="row g-3 mb-3">
+            <c:if test="${olisHl7Offered}">
             <div class="col-md-4">
                 <section class="card h-100" aria-labelledby="olisPollNowHeading">
                     <div class="card-header">
@@ -338,7 +365,8 @@
                     </div>
                 </section>
             </div>
-            <div class="col-md-8">
+            </c:if>
+            <div class="${olisHl7Offered ? 'col-md-8' : 'col-12'}">
                 <section class="card h-100" aria-labelledby="olisNomenclatureHeading">
                     <div class="card-header">
                         <h2 id="olisNomenclatureHeading" class="h6 mb-0"><fmt:message key="olis.settings.section.nomenclature"/></h2>
@@ -374,6 +402,7 @@
         </div>
     </c:if>
 
+    <c:if test="${olisHl7Offered}">
     <section class="card mb-3" aria-labelledby="olisTargetsHeading">
         <div class="card-header"><h2 id="olisTargetsHeading" class="h6 mb-0"><fmt:message key="olis.settings.section.targets"/></h2></div>
         <div class="table-responsive">
@@ -468,6 +497,7 @@
             </table>
         </div>
     </section>
+    </c:if>
 </main>
 </body>
 </html>

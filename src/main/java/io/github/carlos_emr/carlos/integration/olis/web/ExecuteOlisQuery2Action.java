@@ -48,6 +48,7 @@ import io.github.carlos_emr.carlos.integration.olis.soap.OlisSoapResponse;
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdReturnDestination;
 import io.github.carlos_emr.carlos.integration.pcoi.PcoiConsentCodes;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import jakarta.servlet.http.HttpServletRequest;
@@ -76,6 +77,8 @@ import org.hl7.fhir.r4.model.Bundle;
  * {@link OlisQueryGateway}, normalizes results into redacted response DTOs (never exposing
  * {@code rawHl7Message}), binds an opaque server-side {@code resultHandle} in the session for
  * import/PDF, surfaces {@code 320}/{@code 920} consent warnings, and enforces chart HIN binding.
+ * Any transport but FHIR is refused before anything is sent or logged while
+ * {@link OlisFeatureAvailability#isHl7TransportOffered()} says that HL7 is not offered.
  *
  * @since 2026-12-20
  */
@@ -153,9 +156,17 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
             return NONE;
         }
 
-        String transport = request.getParameter("transport");
-        boolean useHl7 = transport != null
-                && "HL7_SOAP".equals(transport.trim().toUpperCase(Locale.ROOT));
+        String rawTransport = request.getParameter("transport");
+        String transport = rawTransport == null ? "" : rawTransport.trim().toUpperCase(Locale.ROOT);
+        boolean useHl7 = "HL7_SOAP".equals(transport) && featureAvailability.isHl7TransportOffered();
+        if (!useHl7 && !transport.isEmpty() && !"FHIR_R4".equals(transport)) {
+            Map<String, Object> refused = new LinkedHashMap<>();
+            refused.put("ok", false);
+            refused.put("errorCode", "TRANSPORT_NOT_OFFERED");
+            refused.put("message", LocaleUtils.getMessage(request, "olis.search.transport.notOffered"));
+            OlisWebReplies.writeJson(response, HttpServletResponse.SC_BAD_REQUEST, refused);
+            return NONE;
+        }
 
         try {
             if (useHl7) {

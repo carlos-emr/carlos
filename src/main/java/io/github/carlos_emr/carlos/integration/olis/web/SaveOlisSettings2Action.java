@@ -50,6 +50,10 @@ import org.springframework.beans.factory.annotation.Qualifier;
  * polling targets, redirecting via validated PRG ({@code 303 See Other}) to
  * {@code /admin/olis/settings}.
  *
+ * <p>While {@link OlisFeatureAvailability#isHl7TransportOffered()} says that the HL7 connection and
+ * polling are not offered, a posted polling target is ignored and the vault service keeps the stored
+ * HL7 and polling values and stores the HL7 switch as off.</p>
+ *
  * @since 2026-12-20
  */
 public class SaveOlisSettings2Action extends ActionSupport {
@@ -113,7 +117,8 @@ public class SaveOlisSettings2Action extends ActionSupport {
 
         try {
             OlisConfigUpdateRequest update = bindUpdateRequest(request);
-            ValidatedPollTarget pollTarget = parseAndValidatePollTarget(request);
+            ValidatedPollTarget pollTarget = featureAvailability.isHl7TransportOffered()
+                    ? parseAndValidatePollTarget(request) : null;
             vaultService.saveConfig(loggedInInfo, update);
             if (pollTarget != null) {
                 persistPollTarget(pollTarget, loggedInInfo.getLoggedInProviderNo());

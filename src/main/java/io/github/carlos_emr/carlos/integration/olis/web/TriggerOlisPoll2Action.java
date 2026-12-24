@@ -37,7 +37,9 @@ import org.apache.struts2.ServletActionContext;
 /**
  * {@code POST admin/olis/pollNow}: triggers an administrator-initiated OLIS HL7 v2.5.1 polling
  * cycle via {@link OlisPollingOrchestrator#runManualPoll} and redirects via PRG ({@code 303}) to
- * {@code /admin/olis/settings?outcome=POLLED}.
+ * {@code /admin/olis/settings?outcome=POLLED}. While
+ * {@link OlisFeatureAvailability#isHl7TransportOffered()} says that polling is not offered, nothing
+ * runs and the settings page says so ({@code outcome=POLL_NOT_OFFERED}).
  *
  * @since 2026-12-20
  */
@@ -87,6 +89,12 @@ public class TriggerOlisPoll2Action extends ActionSupport {
         }
         if (!featureAvailability.isAvailable()) {
             OlisWebReplies.sendError(response, HttpServletResponse.SC_NOT_FOUND);
+            return NONE;
+        }
+
+        if (!featureAvailability.isHl7TransportOffered()) {
+            OlisWebReplies.sendValidatedPrgRedirect(
+                    request, response, "/admin/olis/settings?outcome=POLL_NOT_OFFERED");
             return NONE;
         }
 

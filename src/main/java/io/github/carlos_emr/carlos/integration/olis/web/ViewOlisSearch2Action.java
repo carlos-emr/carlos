@@ -135,7 +135,8 @@ public class ViewOlisSearch2Action extends ActionSupport {
         List<OlisResultNomenclature> resultCodes = nomenclatureService.searchResultCodes("", MAX_FILTER_OPTIONS);
 
         request.setAttribute("olisFhirEnabled", config.isFhirEnabled());
-        request.setAttribute("olisHl7SoapEnabled", config.isHl7SoapEnabled());
+        request.setAttribute("olisHl7SoapEnabled",
+                featureAvailability.isHl7TransportOffered() && config.isHl7SoapEnabled());
         request.setAttribute("olisPatient", patient);
         request.setAttribute("olisPatientBirthDate", formatIsoBirthDate(patient));
         request.setAttribute("olisDemographicNo", demographicNo);

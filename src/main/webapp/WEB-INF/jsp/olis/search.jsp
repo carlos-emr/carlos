@@ -95,6 +95,10 @@
             <h2 id="olisQueryFormHeading" class="h6 mb-0"><fmt:message key="olis.search.title"/></h2>
         </div>
         <div class="card-body">
+            <c:set var="olisNoTransport" value="${not olisFhirEnabled and not olisHl7SoapEnabled}"/>
+            <c:if test="${olisNoTransport}">
+                <div id="olisNoTransport" class="alert alert-warning" role="alert"><fmt:message key="olis.search.transport.none"/></div>
+            </c:if>
             <form id="olisQueryForm" method="post" action="${carlos:forHtmlAttribute(ctx)}/olis/query"
                   class="row g-3" autocomplete="off" novalidate>
                 <div class="col-md-2">
@@ -177,7 +181,7 @@
                     </select>
                 </div>
                 <div class="col-12 d-flex gap-2">
-                    <button id="olisSearchSubmitBtn" type="submit" class="btn btn-primary btn-sm">
+                    <button id="olisSearchSubmitBtn" type="submit" class="btn btn-primary btn-sm" ${olisNoTransport ? 'disabled' : ''}>
                         <i class="fa-solid fa-magnifying-glass me-1" aria-hidden="true"></i>
                         <fmt:message key="olis.search.btn.search"/>
                     </button>

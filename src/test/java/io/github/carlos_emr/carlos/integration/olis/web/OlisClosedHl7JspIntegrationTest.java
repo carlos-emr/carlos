@@ -1,0 +1,136 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (c) 2026 CARLOS Contributors
+ */
+package io.github.carlos_emr.carlos.integration.olis.web;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability;
+import io.github.carlos_emr.carlos.integration.olis.crypto.OlisVaultStatus;
+import io.github.carlos_emr.carlos.test.web.JspRenderServer;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Locale;
+import java.util.ResourceBundle;
+import org.jsoup.nodes.Document;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+/**
+ * Renders the OLIS settings and search pages the way the release answers: over FHIR only, with the
+ * HL7 connection and polling closed by {@link OlisFeatureAvailability#isHl7TransportOffered()}.
+ */
+@Tag("integration")
+@Tag("olis")
+@DisplayName("OLIS pages without the HL7 connection and polling")
+class OlisClosedHl7JspIntegrationTest {
+
+    private static final String SETTINGS = "/WEB-INF/jsp/admin/olis/settings.jsp";
+    private static final String SEARCH = "/WEB-INF/jsp/olis/search.jsp";
+    private static final List<String> CLOSED_FIELDS = List.of(
+            "hl7SoapEnabled", "soapEndpointUrl", "sendingApplication", "sendingFacility", "hicId", "hicName",
+            "pollIntervalMinutes", "maxResponseBytes", "outageAlertThreshold", "mtlsKeystoreBase64", "mtlsPassword",
+            "wssKeystoreBase64", "wssPassword", "truststorePem", "pollTargetScopeType", "pollTargetProviderNo",
+            "pollTargetLicenseType", "pollTargetLicenseNumber", "pollTargetEnabled");
+    private static final List<String> FHIR_FIELDS = List.of(
+            "enabled", "fhirEnabled", "fhirServiceCode", "fhirEndpointPath", "connectTimeoutSeconds",
+            "readTimeoutSeconds", "pcoiToolbarKey", "fhirIssuerToolbarKey", "customClientSecret",
+            "clearCustomClientSecret");
+    private static final List<String> CLOSED_PARTS = List.of(
+            "olisPollTargetHeading", "olisPollNowBtn", "olisTargetsHeading", "olisAlertsHeading", "olisRunsHeading");
+
+    @TempDir
+    static Path directory;
+    private static JspRenderServer server;
+
+    @BeforeAll
+    static void startServer() throws Exception {
+        server = JspRenderServer.builder(directory).jsp(SETTINGS, SEARCH).start();
+    }
+
+    @AfterAll
+    static void stopServer() throws Exception {
+        if (server != null) {
+            server.close();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"en-CA", "fr-CA", "es", "pl", "pt-BR"})
+    void shouldHideHl7AndPollingAndSaySo_whenTheReleaseDoesNotOfferThem(String tag) throws Exception {
+        ResourceBundle labels = ResourceBundle.getBundle("oscarResources", Locale.forLanguageTag(tag));
+        Document page = settings(tag, new OlisFeatureAvailability(() -> "ON").isHl7TransportOffered(), "POLL_NOT_OFFERED");
+
+        assertThat(page.select("#olisNotOffered").text()).isEqualTo(labels.getString("olis.settings.notOffered"));
+        assertThat(page.select("main > .alert").eachText())
+                .contains(labels.getString("olis.settings.outcome.pollNotOffered"));
+        assertThat(page.select("#olisSettingsForm [name]").eachAttr("name")).containsExactlyInAnyOrderElementsOf(FHIR_FIELDS);
+        assertThat(page.select("form").eachAttr("action")).containsExactly(
+                "/carlos/admin/olis/settings/save", "/carlos/admin/olis/nomenclature/upload");
+        assertThat(page.select("#" + String.join(", #", CLOSED_PARTS))).isEmpty();
+        assertThat(page.select("main").text())
+                .doesNotContain(labels.getString("olis.settings.vault.mtls"))
+                .doesNotContain(labels.getString("olis.settings.vault.wss"))
+                .doesNotContain(labels.getString("olis.settings.vault.truststore"))
+                .contains(labels.getString("olis.settings.vault.clientSecret"))
+                .doesNotContain("???");
+    }
+
+    @Test
+    void shouldStillShowTheHl7AndPollingFields_whenATransportIsOfferedAgain() throws Exception {
+        Document page = settings("en-CA", true, null);
+
+        assertThat(page.select("#olisSettingsForm [name]").eachAttr("name")).containsAll(CLOSED_FIELDS).containsAll(FHIR_FIELDS);
+        assertThat(CLOSED_PARTS).allSatisfy(id -> assertThat(page.getElementById(id)).isNotNull());
+        assertThat(page.getElementById("olisNotOffered")).isNull();
+    }
+
+    @Test
+    void shouldOfferOnlyFhir_onTheSearchPage() throws Exception {
+        Document page = search("en-CA", true);
+
+        assertThat(page.select("#olisTransport option").eachAttr("value")).containsExactly("FHIR_R4");
+        assertThat(page.getElementById("olisSearchSubmitBtn").hasAttr("disabled")).isFalse();
+        assertThat(page.getElementById("olisNoTransport")).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"en-CA", "fr-CA", "es", "pl", "pt-BR"})
+    void shouldSayWhySearchingIsNotPossible_whenFhirIsSwitchedOff(String tag) throws Exception {
+        ResourceBundle labels = ResourceBundle.getBundle("oscarResources", Locale.forLanguageTag(tag));
+        Document page = search(tag, false);
+
+        assertThat(page.select("#olisNoTransport").text()).isEqualTo(labels.getString("olis.search.transport.none"));
+        assertThat(page.getElementById("olisSearchSubmitBtn").hasAttr("disabled")).isTrue();
+    }
+
+    private static Document settings(String tag, boolean hl7Offered, String outcome) throws Exception {
+        OlisVaultStatus status = new OlisVaultStatus(
+                true, true, false, "OLIS", "/DiagnosticReport", "https://hial.example.invalid/olis",
+                "FAKE-APP", "FAKE-CLINIC", "FAKE-HIC", "FAKE HIC NAME", 15, 10, 60, 4_194_304, 3, 0,
+                "pcoi", "fhir", true, "CN=FAKE-MTLS", null, true, "CN=FAKE-WSS", null, true, true, null, null, null);
+        return server.request(SETTINGS).header("Accept-Language", tag).render(request -> {
+            request.setAttribute("olisStatus", status);
+            request.setAttribute("olisCanWrite", true);
+            request.setAttribute("olisOutcome", outcome);
+            request.setAttribute("olisHl7Offered", hl7Offered);
+            request.setAttribute("olisRequestNomenclatureCount", 12L);
+            request.setAttribute("olisResultNomenclatureCount", 24L);
+        }).assertOk().document();
+    }
+
+    private static Document search(String tag, boolean fhirEnabled) throws Exception {
+        return server.request(SEARCH).header("Accept-Language", tag).render(request -> {
+            request.setAttribute("olisFhirEnabled", fhirEnabled);
+            request.setAttribute("olisHl7SoapEnabled", false);
+            request.setAttribute("olisDemographicNo", 1001);
+        }).assertOk().document();
+    }
+}
