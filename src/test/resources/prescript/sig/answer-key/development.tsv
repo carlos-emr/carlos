@@ -1034,7 +1034,7 @@ Take 500 mg BID x 7 days	SUSPENSION	250.0mg/5.0ml		140		10	BID	7 D		10*2*7	same	
 1 tab BID x 7 days	AEROSOL	100mcg/act		none	DOSE_FORM		BID	7 D			same		14 (1, BID, 7 D)	form-contradicts
 1 lozenge BID x 7 days	ORAL SUSPENSION	250mg/5mL		none	DOSE_FORM		BID	7 D			same		14 (1, BID, 7 D)	form-contradicts
 Take 1 tab q2months x 12 months	TABLET			6		1	every 60 days	12 M		1*12/2	same		none (1, -, 12 M)	frequency-wording
-4 capsules, 2 AM and 2 PM x 7 days	CAPSULE			28		2	BID	7 D		(2+2)*7	same, unsure		none (4, -, 7 D)	times-of-the-day
+6 capsules, 3 AM and 3 PM x 7 days	CAPSULE			42		3	BID	7 D		(3+3)*7	none, unsure	3 in the morning and 3 in the evening make the 6 written in front. Read as the clock times 3 AM and 3 PM it would be 84.	none (6, -, 7 D)	times-of-the-day
 Take 2 tabs daily x 3 days, then 1 tab daily x 4 days	TABLET			10		2	OD	7 D		2*1*3+1*1*4	same		same	
 Take 1 tab TID throughout winter x 7 days	TABLET			21		1	TID	7 D		1*3*7	none, unsure	The written length counts.	same	
 2 tabs PO 1/day x 7 days	TABLET			none	UNREAD_TEXT: 1	2		7 D			2*1*7		same	
@@ -1202,7 +1202,7 @@ Take 2 tabs po BID x 7 days then daily x 7 days	TABLET			42		2	BID	14 D		2*2*7+2
 1 tab BID x 7 days	SOLUTION	100unit/mL		none	DOSE_FORM		BID	7 D			same		14 (1, BID, 7 D)	form-contradicts
 Take 1 tab BID. Please dispense #60	TABLET			60		1	BID			60	same		none (1, BID, -)	written-count
 Take 1 Tylenol No. 3 q4h x 5 days	TABLET	300.0mg 30.0mg 15.0mg	TYLENOL WITH CODEINE NO. 3 TAB	30		1	q4h	5 D		1*6*5	same		90 (3, q4h, 5 D)	name-is-no-dose
-5 mg 2X/DAY (M-F DAILY, S/S BID) x 28 days	TABLET	5mg		none	TWO_READINGS	1		28 D			same		same	
+10 mg 2x/day (M-F daily, S/S BID) x 28 days	TABLET	10mg		none	TWO_READINGS	1		28 D			same		same	
 2 pumps BID x 7 days	CAPSULE	250mg		none	DOSE_FORM		BID	7 D			same		28 (2, BID, 7 D)	form-contradicts
 Take 1 tab BID x 30 days. Do not take on sick days	TABLET			60		1	BID	30 D		1*2*30	same		same	
 500 mg tablet, take 1 BID x 7 days	TABLET			14		1	BID	7 D		1*2*7	same		same	
@@ -1359,3 +1359,18 @@ Take 1 tab when awake at night x 7 days	TABLET			none	NO_FREQUENCY	1		7 D					sa
 Take 1 tab if awake at midnight x 7 days	TABLET			none	NO_FREQUENCY	1		7 D					same	
 Take 1 tab q4h in 7 days	TABLET			none	NO_LENGTH	1	q4h						same	
 Take 4 tabs throughout the day x 7 days	TABLET			none	NO_FREQUENCY	4		7 D					same	
+Take 2 or 3 4 times/day for 10 days				120		2-3	QID	10 D		3*4*10		own wording for a rule first seen in a published list	120 (3, QID, 10 D)	fields-changed
+Use 1 or 2 as directed for 14 days				none	UNREAD_TEXT: 1			14 D				own wording for a rule first seen in a published list	same	
+1 or 2 every 8hrly if needed for 5 days				30		1-2	Q8H	5 D		2*3*5		own wording for a rule first seen in a published list	none (1-2, -, 5 D)	range-at-the-highest
+1 four times a day if needed for 5 days				20		1	QID	5 D		1*4*5		own wording for a rule first seen in a published list	same	
+Take one 3 times/day for 10 days				30		1	TID	10 D		1*3*10		own wording for a rule first seen in a published list	same	
+Take one 4 times a day for 7 days				28		1	QID	7 D		1*4*7		own wording for a rule first seen in a published list	same	
+1 or 2 capsules three times a day for 10 days				60		1-2	TID	10 D		2*3*10		own wording for a rule first seen in a published list	same	
+one or two three times a day if needed for 14 days				84		1-2	TID	14 D		2*3*14		own wording for a rule first seen in a published list	same	
+1-2 up to three times a day if needed for 10 days				60		1-2	TID	10 D		2*3*10		own wording for a rule first seen in a published list	none (1-2, TID, 10 D)	up-to-the-maximum
+Take 2-3 twice a day for 10 days				60		2-3	BID	10 D		3*2*10		own wording for a rule first seen in a published list	same	
+Use as directed for 30 days				none	NO_DOSE			30 D				own wording for a rule first seen in a published list	same	
+Apply 1 weekly for 8 weeks				8		1	Q1Week	8 W		1*8		own wording for a rule first seen in a published list	same	
+one twice a day if needed for 14 days				28		1	BID	14 D		1*2*14		own wording for a rule first seen in a published list	same	
+3 twice a day for 10 days				60		3	BID	10 D		3*2*10		own wording for a rule first seen in a published list	same	
+1 three times a day for 10 days				30		1	TID	10 D		1*3*10		own wording for a rule first seen in a published list	same	

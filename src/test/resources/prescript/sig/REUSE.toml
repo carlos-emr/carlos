@@ -1,0 +1,96 @@
+version = 1
+
+# Copyright and licences of the directions in this folder and of their answers. A table cannot carry a notice in
+# its first line, so every file is named here. README.md gives the full credit for each source and says what was
+# changed. A new file is added by name; do not add "**".
+
+# The guide to this folder. "override" because the table in it names the copyright of others.
+[[annotations]]
+path = "README.md"
+precedence = "override"
+SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+# Directions, answers and decisions written for CARLOS in 2026.
+[[annotations]]
+path = [
+  "answer-key/blind-1.tsv",
+  "answer-key/blind-2.tsv",
+  "answer-key/development.tsv",
+  "answer-key/review-7327.tsv",
+  "answer-key/round-1.tsv",
+  "answer-key/round-2.tsv",
+  "answer-key/round-3.tsv",
+  "answer-key/tests-2026.08.tsv",
+  "answer-key/tests-7327.tsv",
+  "decisions.tsv",
+]
+SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+# In every entry below the directions are the work of the people named first and stay under the licence named first.
+# Only the answers, the notes and the selection are the work of CARLOS and under AGPL-3.0-or-later.
+
+# R package doseminer 0.2.1, list example_prescriptions. https://cran.r-project.org/package=doseminer
+# The permission notice of the MIT licence is in LICENSES/MIT.txt. Changed: a length was added to 21 of 25 texts.
+[[annotations]]
+path = "answer-key/published-doseminer.tsv"
+SPDX-FileCopyrightText = ["2021 David Selby", "2026 CARLOS Contributors"]
+SPDX-License-Identifier = "MIT AND AGPL-3.0-or-later"
+
+# Example resources of HL7 FHIR R4 (4.0.1) and R5 (5.0.0). https://hl7.org/fhir/R4/ and https://hl7.org/fhir/R5/
+# Changed: a length was added to 17 of 26 texts; one of them is shortened. No SNOMED CT or LOINC content is copied.
+[[annotations]]
+path = "answer-key/published-fhir.tsv"
+SPDX-FileCopyrightText = ["2011+ HL7", "2026 CARLOS Contributors"]
+SPDX-License-Identifier = "CC0-1.0 AND AGPL-3.0-or-later"
+
+# Directions quoted in Karystianis et al. 2016 and its Additional file 1.
+# https://link.springer.com/article/10.1186/s12911-016-0255-x
+# Changed: a length was added to all 25 texts; one of them is shortened.
+[[annotations]]
+path = "answer-key/published-karystianis.tsv"
+SPDX-FileCopyrightText = [
+  "2016 Karystianis et al. (George Karystianis, Therese Sheppard, William G. Dixon and Goran Nenadic)",
+  "2026 CARLOS Contributors",
+]
+SPDX-License-Identifier = "CC-BY-4.0 AND AGPL-3.0-or-later"
+
+# Directions quoted in McTaggart et al. 2018, Table 3. https://doi.org/10.1093/ije/dyx264
+# Changed: a length was added to all 4 texts.
+[[annotations]]
+path = "answer-key/published-mctaggart.tsv"
+SPDX-FileCopyrightText = [
+  "2018 The Authors (Stuart McTaggart, Clifford Nangle, Jacqueline Caldwell, Samantha Alvarez-Madrazo, Helen Colhoun and Marion Bennie). Published by Oxford University Press on behalf of the International Epidemiological Association",
+  "2026 CARLOS Contributors",
+]
+SPDX-License-Identifier = "CC-BY-4.0 AND AGPL-3.0-or-later"
+
+# Examples of the NHS "Dose Syntax Implementation" guide. https://nhsconnect.github.io/Dose-Syntax-Implementation/
+# Contains public sector information licensed under the Open Government Licence v3.0.
+# Changed: product names were removed from all 12 texts, a length was added to 8, one other is shortened.
+[[annotations]]
+path = "answer-key/published-nhs.tsv"
+SPDX-FileCopyrightText = ["2022 NHS Digital", "2026 CARLOS Contributors"]
+SPDX-License-Identifier = "OGL-UK-3.0 AND AGPL-3.0-or-later"
+
+# French directions of PxCorpus (PxSLU), version of 25 April 2022. https://doi.org/10.5281/zenodo.6482587
+# The authors ask to cite their LREC 2022 paper, https://arxiv.org/abs/2207.08292. Changed: repeated texts are left
+# out; the texts themselves are word for word. The key holds a selection of 233.
+[[annotations]]
+path = ["answer-key/pxcorpus.tsv", "recorded/pxcorpus.tsv"]
+SPDX-FileCopyrightText = [
+  "2022 Ali Can Kocabiyikoglu, François Portet, Prudence Gibert, Hervé Blanchon, Jean-Marc Babouchkine and Gaëtan Gavazzi",
+  "2026 CARLOS Contributors",
+]
+SPDX-License-Identifier = "CC-BY-4.0 AND AGPL-3.0-or-later"
+
+# Dosage texts (column dose_vbm) of the FDA adverse event files, quarters 2014 Q4, 2016 Q1, 2018 Q2, 2019 Q1, 2020 Q2,
+# 2021 Q4, 2022 Q3, 2024 Q3 and 2026 Q3. https://fis.fda.gov/extensions/FPD-QDE-FAERS/FPD-QDE-FAERS.html
+# Public domain, CC0 1.0: https://open.fda.gov/license/, stated for this database at https://open.fda.gov/data/faers/.
+# Data provided by the U.S. Food and Drug Administration (https://open.fda.gov). Changed: several spaces became one.
+# The answers are recorded, not reviewed.
+[[annotations]]
+path = "recorded/faers.tsv"
+SPDX-FileCopyrightText = ["U.S. Food and Drug Administration, no copyright claimed", "2026 CARLOS Contributors"]
+SPDX-License-Identifier = "CC0-1.0 AND AGPL-3.0-or-later"

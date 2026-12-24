@@ -803,6 +803,22 @@ git diff src/test/resources/prescript/sig docs/rx/sig-parser-behaviour-changes.m
 | `SigLexerUnitTest`, `SigPhraseParserUnitTest`, `SigStepComposerUnitTest`, … | one stage or class at a time |
 | `RxUtil*UnitTest`, `RxCardQuantityResolverUnitTest` | what the card gets |
 
+### Published directions
+
+Directions that other people have published are the outside check of the parser: their wording is not ours.
+
+| Source | Licence | In the answer key | With recorded answers |
+| --- | --- | --- | --- |
+| NHS Digital, *Dose Syntax Implementation for FHIR* | OGL v3.0 | 12 | |
+| HL7 FHIR R4 and R5, example resources | CC0 1.0 | 26 | |
+| Selby, R package *doseminer* | MIT | 25 | |
+| Karystianis et al. 2016 | CC BY 4.0 | 25 | |
+| McTaggart et al. 2018 | CC BY 4.0 | 4 | |
+| PxCorpus, Kocabiyikoglu et al. 2022 (French) | CC BY 4.0 | 233 | 1,727 |
+| U.S. Food and Drug Administration, adverse event files | public domain, CC0 1.0 | | 27,978 |
+
+The [`README.md`](../src/test/resources/prescript/sig/README.md) of the test folder gives the authors, the links and what was changed, and `REUSE.toml` beside it records copyright and licence of every file. After a change, count these sets apart from our own directions. A change that improves our own rows and makes these worse fits only the rows it was written for.
+
 ### The classes
 
 A class uses the classes of its own layer and of the layers above it in this table. `SigArchitectureUnitTest` holds this and fails on a cycle.
