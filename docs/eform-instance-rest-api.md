@@ -28,11 +28,27 @@ In `values`, a string sets the field, `""` clears the template default (a checkb
 width of `eform_values.var_name`) and the subject at most 255; longer ones are refused rather than
 cut, since a cut name could not be read back or sent back.
 
-Each name must be a text, hidden or date input, a checkbox, a radio group, a textarea or a select
-owned by the submitted form. Disabled controls are excluded, including controls disabled by their fieldset.
-Text inputs, including inputs without a type, reject carriage returns and line feeds.
+Each name must be a text-like input (`text`, `search`, `tel`, `email`, `url` or no type), a hidden
+input, a `number`, `range`, `date`, `time`, `datetime-local`, `week` or `month` input, a checkbox, a
+radio group, a textarea or a select owned by the submitted form. Disabled controls are excluded,
+including controls disabled by their fieldset.
+Text-like inputs reject carriage returns and line feeds.
 Use a textarea for multiline content. Browsers would silently remove the breaks in a text input.
-Dates must be real calendar dates in `yyyy-MM-dd` format or an empty string to clear the field.
+
+The other inputs show a value only in their own HTML format, so any other value is refused
+(`EFormInputValue`). An empty string clears each of them except a slider.
+
+| Input | Accepted value |
+|-------|----------------|
+| `number` | a decimal number such as `72.5`, `-1` or `1e3`; no comma, unit, spaces or leading `+` |
+| `range` | a number from the slider's `min` (0 when absent) to its `max` (100 when absent), on one of the steps counted from its `min`; never `""`, because a slider always shows a position |
+| `date` | a real calendar date, `yyyy-MM-dd` |
+| `time` | `HH:mm`, optionally with seconds and up to three decimals |
+| `datetime-local` | `yyyy-MM-ddTHH:mm`, with seconds only when they are not zero |
+| `week` | `yyyy-Www`, a week the ISO year has, such as `2026-W53` |
+| `month` | `yyyy-MM` |
+| `email`, `url` | text without blanks at either end; whether it is a valid address is not checked |
+
 Names shared by several enabled controls are writable only for radio and checkbox groups. A radio
 or select value must match one of its choices. A new nonblank select value must match an enabled
 option outside any disabled option group. A single `<select>`
@@ -40,8 +56,8 @@ accepts `""` when one of its options has an empty value. An unselected single-se
 contributes no chart value. For a `<select multiple>`, `""` clears all selections except when echoing a blank first choice as described below. A checked
 checkbox or radio submits its `value` attribute, or `"on"` when the attribute is absent.
 An empty value unchecks every box of that name. A new nonempty value needs a unique checkbox
-name. A revision can also echo a stored group selection as described below. Any other value (a name not on the template, `type="number"`, a control the form
-fills by inserting text into its markup, a checkbox value other than the box's own) is refused with
+name. A revision can also echo a stored group selection as described below. Any other value (a name
+not on the template, a button, a password box, a checkbox value other than the box's own) is refused with
 `"EForm field is not on the template or cannot be set through the API"`, rather than stored as a
 value the form never shows.
 
@@ -63,9 +79,12 @@ A GET returns each stored value, and `""` for each field the instance cleared fr
 template default (a radio group whose checked choice has a blank value and a single `<select>` whose
 implicit first enabled option is nonblank included), so sending the
 `values` back keeps those fields as they were. For an ordinary revision, send the GET values back in the PUT. A
-stored value the current template cannot show (a browser save also stores values such as a
-`type="number"` field) is carried forward to the new revision unchanged, whether it is sent back or
-left out. It cannot be changed through the API; a different value for such a field is refused. When
+stored value the current template has no control or choice for (a field removed from the template, or
+a password box, whose value a browser save also stores) is carried forward to the new revision
+unchanged, whether it is sent back or left out. It cannot be changed through the API; a different
+value for such a field is refused. A stored value that does not fit the format of its input, such as
+`2 mg` when a text field has become a `number` input, cannot be carried: the PUT is refused with
+`UNSUPPORTED_FIELD`, and the form has to be revised in the chart. When
 the field's control is still on the template, the revision shows the carried value the way a browser
 re-save of the same instance shows it: a radio value that is no longer one of the choices (the
 template was edited) leaves every choice unchecked. The revision checks authored checkbox IDs even for a unique value.
@@ -76,7 +95,7 @@ with the stored value, the API refuses the echo with **409**.
 
 PUT returns **409** when the checked boxes can no longer be identified, when reordering them
 would change the first submitted answer, or when the current template would display a different
-nonblank answer for a carried value. For example, changing a text field to a numeric input
+nonblank answer for a carried value. For example, a template that now has two fields named `dose`
 with a default of `1` cannot replace a saved dose of `2`. This check also applies to removed
 dropdown options and to values the caller omits. The source stays current and no chart entry is written.
 Review the form in the chart or explicitly submit an available choice.
@@ -169,7 +188,7 @@ that rule:
 - The revision is rebuilt from the template **as it is now** plus the submitted `values`, the same
   way a browser re-save works. PUT replaces all values the current template can show: leaving such a
   field out gives it the template default, not its earlier value (stored values the current template
-  cannot show — such as a removed option or a `type="number"` field — are carried forward unchanged
+  cannot show — such as a removed option or a removed field — are carried forward unchanged
   even when left out). To change one field, GET the instance and send back all of its `values` with
   the change. `fid` and `demographicNo` cannot be changed; server-set fields in the body are
   ignored, so a GET response can be sent back as is.

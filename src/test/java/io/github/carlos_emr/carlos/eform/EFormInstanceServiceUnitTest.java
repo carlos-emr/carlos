@@ -642,6 +642,60 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
             assertThat(persistedValues()).hasSize(date.isEmpty() ? 0 : 1);
         }
 
+        @ParameterizedTest(name = "{0}")
+        @CsvSource({"number,120.5", "range,70", "time,14:30", "datetime-local,2026-12-07T14:30", "week,2026-W50",
+                "month,2026-12", "email,fake@example.org", "tel,416-555-0100", "url,https://example.org/a?b=c",
+                "search,FAKE term"})
+        void shouldShowAndStoreTheValue_forEveryKindOfTextBox(String type, String value) {
+            EForm form = template(true, null);
+            form.setFormHtml("<input type=" + type + " name=answer value=1>");
+            when(eFormDao.findById(FID)).thenReturn(form);
+            EFormData saved = service.create(loggedInInfo, FID, DEMOGRAPHIC_NO, null, Map.of("answer", value), CONTEXT);
+            assertThat(Jsoup.parse(saved.getFormData()).select("input[name=answer]").val()).isEqualTo(value);
+            assertThat(persistedValues()).extracting(EFormValue::getVarValue).containsExactly(value);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"number", "time", "datetime-local", "week", "month", "email", "tel", "url", "search"})
+        void shouldClearTheDefault_whenAnyKindOfTextBoxIsSentBlank(String type) {
+            EForm form = template(true, null);
+            form.setFormHtml("<input type=" + type + " name=answer value=1>");
+            when(eFormDao.findById(FID)).thenReturn(form);
+            EFormData saved = service.create(loggedInInfo, FID, DEMOGRAPHIC_NO, null, Map.of("answer", ""), CONTEXT);
+            assertThat(Jsoup.parse(saved.getFormData()).select("input[name=answer]").val()).isEmpty();
+            assertThat(persistedValues()).isEmpty();
+        }
+
+        @ParameterizedTest(name = "{0} {1}")
+        @CsvSource({"number,'1,5'", "number,5 mg", "time,9:30", "datetime-local,2026-12-07 14:30", "week,2025-W53",
+                "month,2026-13", "range,101", "range,''", "email,' fake@example.org'", "tel,'1\n2'", "search,'1\n2'"})
+        void shouldRefuseValuesTheBoxWouldNotShow_beforeWritingAnything(String type, String value) {
+            EForm form = template(true, null);
+            form.setFormHtml("<input type=" + type + " name=answer>");
+            when(eFormDao.findById(FID)).thenReturn(form);
+            Map<String, String> values = Map.of("answer", value);
+            assertThatThrownBy(() -> service.create(loggedInInfo, FID, DEMOGRAPHIC_NO, null, values, CONTEXT))
+                    .isInstanceOf(EFormInstanceException.class)
+                    .extracting(e -> ((EFormInstanceException) e).getReason()).isEqualTo(Reason.UNSUPPORTED_FIELD);
+            verifyNoInteractions(eformDataManager, eFormValueDao);
+        }
+
+        @Test
+        void shouldNotFileATemplateDefault_whenItsBoxCannotShowIt() {
+            // A browser shows and submits nothing for these defaults.
+            EForm form = template(true, null);
+            form.setFormHtml("<input type=number name=dose value='5 mg'><input type=time name=at value=9>"
+                    + "<input type=number name=count value=3>");
+            when(eFormDao.findById(FID)).thenReturn(form);
+            try (var writer = org.mockito.Mockito.mockStatic(EFormUtil.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
+                service.create(loggedInInfo, FID, DEMOGRAPHIC_NO, null, NO_VALUES, CONTEXT);
+                ArgumentCaptor<List<String>> names = ArgumentCaptor.captor();
+                writer.verify(() -> EFormUtil.writeInstanceTemplate(eq(loggedInInfo), names.capture(), any(),
+                        any(), anyString(), nullable(String.class), eq(CONTEXT)));
+                assertThat(names.getValue()).containsExactly("count");
+            }
+        }
+
         @ParameterizedTest
         @ValueSource(strings = {"<option disabled>IV</option>",
                 "<optgroup disabled><option>IV</option></optgroup>"})
@@ -771,7 +825,7 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
         @Test
         @DisplayName("should refuse without saving when a value names a field the renderer cannot fill")
         void shouldRefuseWithoutSaving_whenFieldUnsupported() {
-            for (String name : List.of("absent", "count", "script")) {
+            for (String name : List.of("absent", "script")) {
                 Map<String, String> values = Map.of(name, "7");
                 assertThatThrownBy(() -> service.create(loggedInInfo, FID, DEMOGRAPHIC_NO, null, values, CONTEXT))
                         .as(name)
@@ -1329,7 +1383,7 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
         }
 
         @ParameterizedTest
-        @ValueSource(strings = {"<input type=number name=dose value=1>",
+        @ValueSource(strings = {"<input type=password name=dose value=1>",
                 "<input name=dose value=1><textarea name=dose></textarea>"})
         void shouldRefuseBeforeFiling_whenTemplateDefaultConflictsWithCarriedDose(String controls) {
             String template = "<form>" + controls + "</form>"
@@ -1351,12 +1405,47 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
             assertThat(persistedValues()).isEmpty();
         }
 
-        @Test
-        void shouldKeepDose_whenNumericDefaultMatchesCarriedValue() {
-            storedChoice("dose", "2", "<input name=dose value=2>", "<input type=number name=dose value=2>");
-            EFormData revision = service.revise(loggedInInfo, 5, null, Map.of("dose", "2"), CONTEXT);
+        @ParameterizedTest
+        @ValueSource(strings = {"2", "1"})
+        void shouldShowTheStoredDose_whenItsBoxBecameANumberBox(String templateDefault) {
+            storedChoice("dose", "2", "<input name=dose value=2>",
+                    "<input type=number name=dose value=" + templateDefault + ">");
+            EFormData revision = service.revise(loggedInInfo, 5, null, service.get(loggedInInfo, 5).values(), CONTEXT);
             assertThat(Jsoup.parse(revision.getFormData()).select("input[name=dose]").val()).isEqualTo("2");
             assertThat(persistedValues()).extracting(EFormValue::getVarValue).containsExactly("2");
+        }
+
+        @Test
+        void shouldTreatANumberBoxAsATextBox_whenItsValueIsChangedOrLeftOut() {
+            String box = "<input type=number name=dose value=1>";
+            storedChoice("dose", "2", box.replace("=1", "=2"), box);
+            assertThat(Jsoup.parse(service.revise(loggedInInfo, 5, null, Map.of("dose", "3"), CONTEXT).getFormData())
+                    .select("input[name=dose]").val()).isEqualTo("3");
+            storedChoice("dose", "2", box.replace("=1", "=2"), box);
+            assertThat(Jsoup.parse(service.revise(loggedInInfo, 5, null, NO_VALUES, CONTEXT).getFormData())
+                    .select("input[name=dose]").val()).isEqualTo("1");
+            assertThat(persistedValues()).extracting(EFormValue::getVarValue).containsExactly("3");
+        }
+
+        @Test
+        void shouldReportAClearedNumberBox_whenItsTemplateHasADefault() {
+            storedChoice("dose", null, "<input type=number name=dose value=''>", "<input type=number name=dose value=1>");
+            Map<String, String> echo = service.get(loggedInInfo, 5).values();
+            assertThat(echo).containsExactly(Map.entry("dose", ""));
+            EFormData revision = service.revise(loggedInInfo, 5, null, echo, CONTEXT);
+            assertThat(Jsoup.parse(revision.getFormData()).select("input[name=dose]").val()).isEmpty();
+        }
+
+        @Test
+        void shouldKeepTheSourceCurrent_whenAStoredAnswerCannotFitTheNumberBox() {
+            EFormData previous = storedChoice("dose", "2 mg", "<input name=dose value='2 mg'>", "<input type=number name=dose>");
+            for (Map<String, String> values : List.of(NO_VALUES, Map.of("dose", "2 mg"))) {
+                assertThatThrownBy(() -> service.revise(loggedInInfo, 5, null, values, CONTEXT))
+                        .isInstanceOf(EFormInstanceException.class)
+                        .extracting(e -> ((EFormInstanceException) e).getReason()).isEqualTo(Reason.UNSUPPORTED_FIELD);
+            }
+            assertThat(previous.isCurrent()).isTrue();
+            verifyNoInteractions(eformDataManager);
         }
 
         @Test
@@ -1504,30 +1593,30 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
         @DisplayName("should carry forward a stored value the template cannot show, sent back or omitted")
         void shouldCarryForwardStoredUnsupportedValue_whenSentBackOrOmitted() {
             EFormValue stored = new EFormValue();
-            stored.setVarName("count");
+            stored.setVarName("script");
             stored.setVarValue("7");
             when(eFormValueDao.findByFormDataId(5)).thenReturn(List.of(stored));
             when(eFormDataDao.lockForAttachmentSync(5)).thenAnswer(call -> instance(5, true));
 
-            service.revise(loggedInInfo, 5, null, Map.of("count", "7", "bp", "1"), CONTEXT);
+            service.revise(loggedInInfo, 5, null, Map.of("script", "7", "bp", "1"), CONTEXT);
             service.revise(loggedInInfo, 5, null, Map.of("bp", "2"), CONTEXT);
 
             assertThat(persistedValues()).extracting(EFormValue::getVarName, EFormValue::getVarValue)
-                    .containsExactly(org.assertj.core.groups.Tuple.tuple("bp", "1"), org.assertj.core.groups.Tuple.tuple("count", "7"),
-                            org.assertj.core.groups.Tuple.tuple("bp", "2"), org.assertj.core.groups.Tuple.tuple("count", "7"));
+                    .containsExactly(org.assertj.core.groups.Tuple.tuple("bp", "1"), org.assertj.core.groups.Tuple.tuple("script", "7"),
+                            org.assertj.core.groups.Tuple.tuple("bp", "2"), org.assertj.core.groups.Tuple.tuple("script", "7"));
         }
 
         @Test
         @DisplayName("should refuse a changed value for a field the template cannot show")
         void shouldRefuse_whenUnsupportedStoredValueChanged() {
             EFormValue stored = new EFormValue();
-            stored.setVarName("count");
+            stored.setVarName("script");
             stored.setVarValue("7");
             when(eFormValueDao.findByFormDataId(5)).thenReturn(List.of(stored));
             EFormData previous = instance(5, true);
             when(eFormDataDao.lockForAttachmentSync(5)).thenReturn(previous);
 
-            Map<String, String> changed = Map.of("count", "8");
+            Map<String, String> changed = Map.of("script", "8");
             assertThatThrownBy(() -> service.revise(loggedInInfo, 5, null, changed, CONTEXT))
                     .isInstanceOf(EFormInstanceException.class)
                     .extracting(e -> ((EFormInstanceException) e).getReason())

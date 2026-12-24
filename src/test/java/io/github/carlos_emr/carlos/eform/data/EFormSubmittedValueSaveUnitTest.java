@@ -38,6 +38,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import io.github.carlos_emr.carlos.managers.NioFileManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -270,6 +273,54 @@ class EFormSubmittedValueSaveUnitTest extends CarlosUnitTestBase {
 
         Document saved = Jsoup.parse(form.getFormHtml());
         assertThat(field(saved, "go").attr("value")).isEqualTo("Print");
+        assertThat(field(saved, "after").attr("value")).isEqualTo("typed");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({"number,120.5", "range,70", "time,14:30", "datetime-local,2026-12-07T14:30", "week,2026-W50",
+            "month,2026-12", "email,fake@example.org", "tel,416-555-0100", "url,https://example.org/a?b=c&d=e",
+            "search,FAKE term", "Number,7", "text4,misspelled type"})
+    @DisplayName("should show what was entered in every kind of text box")
+    void shouldWriteValue_forEveryKindOfTextBox(String type, String entered) {
+        // Without the write the saved form shows the template's own value, or nothing.
+        EForm form = formOf("", "<input type=\"" + type + "\" name=\"withDefault\" value=\"1\" />"
+                + "<input type=\"" + type + "\" name=\"empty\" /><input type=\"text\" name=\"after\" />");
+
+        form.setValues(list("withDefault", "empty", "after"), list(entered, entered, "typed"));
+
+        Document saved = Jsoup.parse(form.getFormHtml());
+        assertThat(field(saved, "withDefault").attr("value")).isEqualTo(entered);
+        assertThat(field(saved, "empty").attr("value")).isEqualTo(entered);
+        assertThat(field(saved, "after").attr("value")).isEqualTo("typed");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"number", "time", "datetime-local", "week", "month", "email", "tel", "url", "search"})
+    @DisplayName("should keep every kind of text box empty when its default was cleared")
+    void shouldClearDefault_whenAnyKindOfTextBoxIsSubmittedBlank(String type) {
+        EForm form = formOf("", "<input type=\"" + type + "\" name=\"cleared\" value=\"1\" />"
+                + "<input type=\"" + type + "\" name=\"notSubmitted\" value=\"1\" />"
+                + "<input type=\"" + type + "\" name=\"link\" value=\"x?fdid=${fdid}\" />");
+
+        form.setValues(list("cleared", "link"), list("", ""));
+
+        Document saved = Jsoup.parse(form.getFormHtml());
+        assertThat(field(saved, "cleared").attr("value")).isEmpty();
+        assertThat(field(saved, "notSubmitted").attr("value")).isEqualTo("1");
+        // The instance-id marker is not a default the user cleared: a new form has no id to show yet.
+        assertThat(field(saved, "link").attr("value")).isEqualTo("x?fdid=${fdid}");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"button", "submit", "reset", "image", "file", "password"})
+    @DisplayName("should leave buttons, file pickers and password boxes as the template has them")
+    void shouldLeaveControlAlone_forTypesThatShowNoSavedValue(String type) {
+        EForm form = formOf("", "<input type=\"" + type + "\" name=\"x\" value=\"authored\" /><input name=\"after\" />");
+
+        form.setValues(list("x", "after"), list("posted", "typed"));
+
+        Document saved = Jsoup.parse(form.getFormHtml());
+        assertThat(field(saved, "x").attr("value")).isEqualTo("authored");
         assertThat(field(saved, "after").attr("value")).isEqualTo("typed");
     }
 

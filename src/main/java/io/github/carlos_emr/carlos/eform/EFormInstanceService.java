@@ -77,17 +77,18 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  * the same way {@code AddEForm2Action} builds it ({@link EForm#setValues}, {@link EForm#setAction()},
  * {@link EForm#setNowDateTime()}). Values are written through jsoup attribute and text setters, so
  * caller text is escaped and cannot add markup to the stored record. Only values the renderer
- * actually writes are accepted: each name must be a text, hidden, date, checkbox or radio input,
- * a textarea or a select on the template, a radio or select value must match one of its choices,
+ * actually writes are accepted: each name must be one of the {@link #SETTABLE_INPUT_TYPES}, a
+ * textarea or a select on the template, a number, slider, date or time must have the format its
+ * input shows ({@link EFormInputValue}), a radio or select value must match one of its choices,
  * and a checkbox value must be the box's own {@code value} ({@code "on"} when it has none), as a
- * browser submits it. Anything else (an unknown name, {@code type="number"}, a control the
- * renderer would fill by inserting text into its markup) is refused rather than stored as a value
- * the form never shows. The one exception is a revision: a value the template cannot show that is
- * exactly what the revised row stored (a browser save keeps such values too) is carried forward as
- * a value row, sent back or omitted, unless the form would show a different choice. A blank
- * value clears the template default in the rendered form (a checkbox included) but
- * gets no {@code eform_values} row. That is the same nonblank-only contract the browser save keeps
- * for downstream readers; a read reports such a clear as {@code ""} so it survives a round trip.</p>
+ * browser submits it. Anything else (an unknown name, a button, a password box) is refused rather
+ * than stored as a value the form never shows. The one exception is a revision: a value the
+ * template has no settable control or choice for, but which is exactly what the revised row stored
+ * (a browser save keeps such values too), is carried forward as a value row, sent back or omitted,
+ * unless the form would show a different choice. A blank value clears the template default in the
+ * rendered form (a checkbox included; a slider cannot be cleared) but gets no {@code eform_values}
+ * row. That is the same nonblank-only contract the browser save keeps for downstream readers; a
+ * read reports such a clear as {@code ""} so it survives a round trip.</p>
  *
  * <p><b>What a save does, as the browser save does it.</b> A new instance gets the template's
  * {@code oscarDB=} prefill (patient and provider fields) for every field the caller does not send,
@@ -797,8 +798,12 @@ public class EFormInstanceService {
                 yield switch (type) {
                     case "button", "submit", "reset", "image", "file", "onclick" -> "";
                     case CONTROL_CHECKBOX, CONTROL_RADIO -> control.hasAttr(CHECKED) ? checkboxValue(control) : "";
-                    case "text" -> singleLine(control.attr(VALUE_ATTRIBUTE));
-                    default -> control.attr(VALUE_ATTRIBUTE);
+                    case "text", "search", "tel", "email", "url" -> singleLine(control.attr(VALUE_ATTRIBUTE));
+                    // A default or prefill the input cannot show is not on the form, so it is no answer.
+                    default -> {
+                        String value = control.attr(VALUE_ATTRIBUTE);
+                        yield EFormInputValue.isShown(control, type, value) ? value : "";
+                    }
                 };
             }
             default -> "";
@@ -967,9 +972,13 @@ public class EFormInstanceService {
         }
     }
 
-    /** The input types {@link EForm#setValues} writes a value into (its jsoup setter cases). */
+    /** The input types a caller may set. {@link EForm#setValues} writes a value into each of them. */
     private static final Set<String> SETTABLE_INPUT_TYPES =
-            Set.of("text", "hidden", "date", CONTROL_CHECKBOX, CONTROL_RADIO);
+            Set.of("text", "search", "tel", "email", "url", "hidden", "number", "range", "date", "time",
+                    "datetime-local", "week", "month", CONTROL_CHECKBOX, CONTROL_RADIO);
+
+    /** The settable input types from which a browser strips line breaks. */
+    private static final Set<String> SINGLE_LINE_TYPES = Set.of("text", "search", "tel", "email", "url");
 
     /**
      * How the submitted values are saved.
@@ -998,15 +1007,17 @@ public class EFormInstanceService {
 
     /**
      * Refuses any submitted value the renderer would not show: a name with no control on the
-     * template, a control type {@link EForm#setValues} skips (such as {@code type="number"}) or
-     * fills by inserting text into its markup, controls of mixed types under one name, a radio or
-     * select value that matches none of its choices, and a checkbox value other than the box's
-     * own. Null values are not submitted and pass. A refused value that equals the revised row's
-     * stored value is carried instead, and so is such a stored value when it is not sent back, so
-     * a revision never loses what a browser save stored. A stored value left out of the request is
-     * carried the same way when the template cannot show it: it has no control, or its value is no
-     * longer one of the control's choices. A left-out value the template can show gets the template
-     * default, as documented. A carried value whose control is still on the template is rendered.
+     * template, a control type that is not settable (such as a button or a password box), controls
+     * of mixed types under one name, a value outside the format its input shows, a radio or select
+     * value that matches none of its choices, and a checkbox value other than the box's own. Null
+     * values are not submitted and pass. A refused value that equals the revised row's stored value
+     * is carried instead, and so is such a stored value when it is not sent back, so a revision
+     * never loses what a browser save stored. A stored value left out of the request is carried the
+     * same way when the template cannot show it: it has no control, or its value is no longer one
+     * of the control's choices. A stored value outside the format of its control (text that became
+     * a number input) cannot be carried either: the revision is refused. A left-out value the
+     * template can show gets the template default, as documented. A carried value whose control is
+     * still on the template is rendered.
      */
     private static ValuePlan planValues(String templateHtml, Map<String, String> values,
                                         Map<String, String> previousValues, String previousHtml) {
@@ -1036,7 +1047,7 @@ public class EFormInstanceService {
             }
             String name = entry.getKey();
             String type = settableType(template, name);
-            if ("text".equals(type)) {
+            if (type != null && SINGLE_LINE_TYPES.contains(type)) {
                 // Check before rendering, including a GET echo after a textarea became an input.
                 singleLine(value);
             }
@@ -1084,7 +1095,7 @@ public class EFormInstanceService {
     /** Records a carried value and how the revision shows it: see {@link ValuePlan}. */
     private static void carry(ControlIndex template, ControlIndex previousDoc, String name, String value,
                               String type, ValuePlan plan) {
-        if ("date".equals(type) && !validDate(value)) {
+        if (type != null && !EFormInputValue.isShown(template.named(name).getFirst(), type, value)) {
             throw new EFormInstanceException(EFormInstanceException.Reason.UNSUPPORTED_FIELD);
         }
         plan.carried().put(name, value);
@@ -1172,22 +1183,11 @@ public class EFormInstanceService {
         return box.nextSibling() instanceof org.jsoup.nodes.TextNode text ? text.text().strip() : "";
     }
 
-    private static boolean validDate(String value) {
-        if (value.isEmpty()) return true;
-        if (value.length() != 10) return false;
-        try {
-            return java.time.LocalDate.parse(value).getYear() > 0;
-        } catch (java.time.format.DateTimeParseException invalid) {
-            return false;
-        }
-    }
-
     /** Whether {@link EForm#setValues} shows this value in the named control of this type. */
     private static boolean applies(ControlIndex template, String name, String type, String value,
                                    Set<String> checkboxClears, Map<String, List<String>> submittedSelections) {
         boolean blank = value.trim().isEmpty();
         return switch (type) {
-            case "date" -> validDate(value);
             case CONTROL_CHECKBOX -> {
                 if (blank) {
                     if (checkboxClears != null) {
@@ -1204,7 +1204,7 @@ public class EFormInstanceService {
                     .anyMatch(radio -> value.equals(checkboxValue(radio)));
             case CONTROL_SELECT -> selectAcceptsValue(template.named(name).getFirst(), name, value, blank,
                     submittedSelections);
-            default -> true;
+            default -> EFormInputValue.isShown(template.named(name).getFirst(), type, value);
         };
     }
 
@@ -1408,8 +1408,8 @@ public class EFormInstanceService {
             /** A revision named no values; it replaces every field, so they are required. */
             VALUES_REQUIRED("values is required: a revision replaces every field of the form"),
             /**
-             * A value names no control on the template, a control the API cannot fill (such as
-             * {@code type="number"}), or a radio or select choice that does not exist.
+             * A value names no control on the template, a control the API cannot fill (such as a
+             * button), a radio or select choice that does not exist, or does not fit its input.
              */
             UNSUPPORTED_FIELD("EForm field is not on the template or cannot be set through the API"),
             /**

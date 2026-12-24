@@ -1292,17 +1292,11 @@ public class EForm extends EFormBase {
      *
      * @param field the field that holds the value: the first field of that name
      * @param fieldName the submitted name
-     * @param type the kind of control being written; a kind not listed here is left alone
+     * @param type the kind of control being written; buttons, file and password boxes are left alone
      * @param value the submitted value
      */
     private void writeSubmittedValue(Element field, String fieldName, String type, String value, List<Element> eligible) {
         switch (type) {
-            case "text":
-            case HIDDEN_INPUT_TYPE:
-            case "date":
-                if (keepsFdidMarker(field.attr(VALUE_ATTRIBUTE), value)) break;
-                field.attr(VALUE_ATTRIBUTE, value);
-                break;
             case "textarea":
                 if (keepsFdidMarker(field.wholeText(), value)) break;
                 field.text(value);
@@ -1320,8 +1314,14 @@ public class EForm extends EFormBase {
                 boolean singleValue = submitted == null || (submitted.isEmpty() && !field.hasAttr(MULTIPLE_ATTRIBUTE));
                 selectSubmittedOptions(field, singleValue ? List.of(value) : submitted);
                 break;
+            case "button", "submit", "reset", "image", "file", "password":
+                // Buttons keep their label, and a file or password box never shows a saved value.
+                break;
             default:
-                // Do nothing for unknown types
+                // Every other input holds one line of text in its value: number, time, email, a slider
+                // and so on, and any type HTML does not know, which a browser shows as a text box.
+                if (keepsFdidMarker(field.attr(VALUE_ATTRIBUTE), value)) break;
+                field.attr(VALUE_ATTRIBUTE, value);
         }
     }
 
