@@ -951,6 +951,10 @@ public final class CdsJdbcAdmissionGuard implements InvocationHandler {
                                                     "database",
                                                     // MariaDB's documented synonym of DATABASE()
                                                     "schema",
+                                                    // Phone searches and the prevention report
+                                                    "char",
+                                                    "regexp_replace",
+                                                    "regexp_substr",
                                                     "version",
                                                     "current_user",
                                                     "get_lock",

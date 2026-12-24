@@ -104,6 +104,7 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
         if (!java.util.Set.of("start_time", "name", "phone", "sex", "hin", "ver", "chart_no", "roster_status").contains(sort)) {
             throw new IllegalArgumentException("Invalid day-sheet sort");
         }
+        // CAST gives the exact byte comparison and is understood by the CDS SQL parser.
         String sql = "SELECT concat(d.year_of_birth,'/',d.month_of_birth,'/',d.date_of_birth), d.family_doctor,"
                 + " CAST(a.appointment_date AS CHAR), a.provider_no, CAST(a.start_time AS CHAR), CAST(a.end_time AS CHAR),"
                 + " a.reason, a.name, a.bookingSource, p.last_name, p.first_name, d.sex, d.hin, d.ver, d.provider_no,"
@@ -111,10 +112,11 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
                 + " FROM appointment a JOIN provider p ON a.provider_no=p.provider_no"
                 + " LEFT JOIN demographic d ON a.demographic_no=d.demographic_no"
                 + " LEFT JOIN provider p2 ON d.provider_no=p2.provider_no WHERE "
-                + (newOnly ? "a.appointment_date=:start AND a.status LIKE BINARY 't'"
+                + (newOnly ? "a.appointment_date=:start AND a.status LIKE CAST('t' AS BINARY)"
                         : "a.appointment_date>=:start AND a.appointment_date<=:end AND a.start_time>=:fromTime"
                                 + " AND a.end_time<:untilTime"
-                                + " AND (a.status IS NULL OR (BINARY a.status NOT LIKE 'C%' AND BINARY a.status <> 'D'))")
+                                + " AND (a.status IS NULL OR (CAST(a.status AS BINARY) NOT LIKE 'C%'"
+                                + " AND CAST(a.status AS BINARY) <> 'D'))")
                 + (providerNo == null ? "" : " AND a.provider_no=:provider")
                 + " ORDER BY " + (providerNo == null ? "p.last_name, p.first_name, " : "")
                 + "a.appointment_date, " + sort;
@@ -1176,7 +1178,8 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
     findBillingOnNewReportUnbilledRows(String providerNo, String startDate, String endDate) {
         String sql = "select appointment_no, provider_no, appointment_date, start_time, demographic_no, name, reason, location "
                 + "from appointment where provider_no=?1 and appointment_date >=?2 and appointment_date<=?3 "
-                + "and (status IS NULL OR (BINARY status NOT LIKE 'B%' AND BINARY status NOT LIKE 'C%' AND BINARY status NOT LIKE 'N%' AND BINARY status <> 'D')) "
+                + "and (status IS NULL OR (CAST(status AS BINARY) NOT LIKE 'B%' AND CAST(status AS BINARY) NOT LIKE 'C%' "
+                + "AND CAST(status AS BINARY) NOT LIKE 'N%' AND CAST(status AS BINARY) <> 'D')) "
                 + "and demographic_no != 0 order by appointment_date, start_time";
         Query query = entityManager.createNativeQuery(sql);
         query.setParameter(1, providerNo);

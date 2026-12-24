@@ -93,7 +93,7 @@ public class PhoneReviewDao {
                     SELECT c.TABLE_NAME, c.COLUMN_NAME, c.COLUMN_KEY
                     FROM information_schema.COLUMNS c
                     JOIN information_schema.TABLES t ON t.TABLE_SCHEMA=c.TABLE_SCHEMA
-                        AND BINARY t.TABLE_NAME=BINARY c.TABLE_NAME
+                        AND CAST(t.TABLE_NAME AS BINARY)=CAST(c.TABLE_NAME AS BINARY)
                     WHERE c.TABLE_SCHEMA=DATABASE() AND t.TABLE_TYPE='BASE TABLE'
                     """); var rows = query.executeQuery()) {
                 while (rows.next()) {
@@ -148,7 +148,7 @@ public class PhoneReviewDao {
             // replaced it with a view after Reader took its column snapshot.
             String sql = "SELECT " + pk + "," + select + " FROM " + quote(table.name)
                     + " WHERE EXISTS (SELECT 1 FROM information_schema.TABLES t"
-                    + " WHERE t.TABLE_SCHEMA=DATABASE() AND BINARY t.TABLE_NAME=BINARY ?"
+                    + " WHERE t.TABLE_SCHEMA=DATABASE() AND CAST(t.TABLE_NAME AS BINARY)=CAST(? AS BINARY)"
                     + " AND t.TABLE_TYPE='BASE TABLE')";
             List<String> keys = fields.stream().map(PhoneField::key).filter(java.util.Objects::nonNull).toList();
             if (!keys.isEmpty()) {

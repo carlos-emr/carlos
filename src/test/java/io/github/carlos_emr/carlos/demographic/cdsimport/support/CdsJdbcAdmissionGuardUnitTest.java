@@ -319,6 +319,115 @@ class CdsJdbcAdmissionGuardUnitTest {
             assertThat(CdsJdbcAdmissionGuard.clinical(read)).as(read).isFalse();
     }
 
+    /** The day sheet and the Ontario list of unbilled visits, as the DAO sends them. */
+    @Test
+    void shouldAdmitTheAppointmentReports_whenTheMaintenanceGuardIsInstalled() throws Exception {
+        var entityManager = mock(jakarta.persistence.EntityManager.class);
+        var query = mock(jakarta.persistence.Query.class, org.mockito.Answers.RETURNS_SELF);
+        doReturn(java.util.List.of()).when(query).getResultList();
+        when(entityManager.createNativeQuery(anyString())).thenReturn(query);
+        when(entityManager.createNativeQuery(anyString(), eq(Object[].class))).thenReturn(query);
+        var appointments = new io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDaoImpl();
+        org.springframework.test.util.ReflectionTestUtils.setField(appointments, "entityManager", entityManager);
+        appointments.findDaySheet("2026-01-15", "2026-01-15", "00:00:00", "24:00:00", "999998", false, "name");
+        appointments.findDaySheet("2026-01-15", "2026-01-15", "00:00:00", "24:00:00", null, true, "name");
+        appointments.findBillingOnNewReportUnbilledRows("999998", "2026-01-15", "2026-01-15");
+        var sql = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(entityManager, times(2)).createNativeQuery(sql.capture(), eq(Object[].class));
+        verify(entityManager).createNativeQuery(sql.capture());
+        for (String read : sql.getAllValues())
+            assertThat(CdsJdbcAdmissionGuard.clinical(positional(read))).as(read).isTrue();
+    }
+
+    /** The patient pickers that search by telephone number, as the DAO sends them. */
+    @Test
+    void shouldAdmitTheNativePhoneSearches_whenTheMaintenanceGuardIsInstalled() throws Exception {
+        var entityManager = mock(jakarta.persistence.EntityManager.class);
+        var query = mock(org.hibernate.query.NativeQuery.class, org.mockito.Answers.RETURNS_SELF);
+        doReturn(java.util.List.of()).when(query).getResultList();
+        doReturn(java.util.List.of()).when(query).list();
+        doReturn(query).when(query).unwrap(any());
+        when(entityManager.createNativeQuery(anyString())).thenReturn(query);
+        when(entityManager.createNativeQuery(anyString(), eq(Object[].class))).thenReturn(query);
+        var patients = new io.github.carlos_emr.carlos.commn.dao.DemographicDaoImpl();
+        org.springframework.test.util.ReflectionTestUtils.setField(patients, "entityManager", entityManager);
+        patients.findLabPatientChoices("search_phone", "555-0100", null, 0, 10);
+        patients.searchDemographicByExtKeyAndValueLikeAndStatus(
+                io.github.carlos_emr.carlos.commn.model.DemographicExt.DemographicProperty.demo_cell,
+                "555-0100", null, 10, 0, null, "999998", false);
+        var sql = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(entityManager).createNativeQuery(sql.capture(), eq(Object[].class));
+        verify(entityManager).createNativeQuery(sql.capture());
+        for (String read : sql.getAllValues())
+            assertThat(CdsJdbcAdmissionGuard.clinical(positional(read).replace("{de.*}", "de.*"))).as(read).isTrue();
+    }
+
+    /** The driver receives a bound parameter as a question mark. */
+    private static String positional(String sql) {
+        return sql.replaceAll(":[A-Za-z]+|\\?[0-9]+", "?");
+    }
+
+    /** The Phone review page reads the catalogue and then every contact table through one connection. */
+    @Test
+    void shouldAdmitThePhoneReviewReads_whenTheMaintenanceGuardIsInstalled() throws Exception {
+        Connection database = mock(Connection.class);
+        var catalogue = mock(java.sql.PreparedStatement.class);
+        var columns = mock(java.sql.ResultSet.class);
+        when(columns.next()).thenReturn(true, true, false);
+        when(columns.getString(1)).thenReturn("demographic");
+        when(columns.getString(2)).thenReturn("demographic_no", "phone");
+        when(columns.getString(3)).thenReturn("PRI", "");
+        when(catalogue.executeQuery()).thenReturn(columns);
+        var reads = mock(java.sql.PreparedStatement.class);
+        when(reads.executeQuery()).thenReturn(mock(java.sql.ResultSet.class));
+        when(database.prepareStatement(contains("information_schema.COLUMNS"))).thenReturn(catalogue);
+        when(database.prepareStatement(contains("`demographic`"))).thenReturn(reads);
+        var entityManager = mock(jakarta.persistence.EntityManager.class);
+        var session = mock(org.hibernate.Session.class);
+        when(entityManager.unwrap(org.hibernate.Session.class)).thenReturn(session);
+        when(session.doReturningWork(any())).thenAnswer(
+                call -> call.<org.hibernate.jdbc.ReturningWork<?>>getArgument(0).execute(database));
+        var review = new io.github.carlos_emr.carlos.phone.review.PhoneReviewDao();
+        org.springframework.test.util.ReflectionTestUtils.setField(review, "entityManager", entityManager);
+        review.page(new io.github.carlos_emr.carlos.phone.review.PhoneReviewViewModel.Query(
+                io.github.carlos_emr.carlos.phone.review.PhoneReviewViewModel.ListName.toReview,
+                1, false, false, false, "demographic", null), false, true, id -> true, null);
+        var sql = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(database, times(2)).prepareStatement(sql.capture());
+        assertThat(CdsJdbcAdmissionGuard.clinical(sql.getAllValues().get(0))).isFalse();
+        assertThat(CdsJdbcAdmissionGuard.clinical(sql.getAllValues().get(1))).isTrue();
+    }
+
+    /** JPQL reaches a database function only through function('name', ...). */
+    @Test
+    void shouldAdmitEveryDatabaseFunction_thatJpqlOfTheApplicationCalls() throws Exception {
+        var call = java.util.regex.Pattern.compile("(?i)\\bfunction\\(\\s*'([a-z0-9_]+)'");
+        var names = new java.util.TreeSet<String>();
+        try (var sources = java.nio.file.Files.walk(java.nio.file.Path.of("src/main/java"))) {
+            for (var source : sources.filter(path -> path.toString().endsWith(".java")).toList())
+                call.matcher(java.nio.file.Files.readString(source)).results()
+                        .forEach(found -> names.add(found.group(1).toLowerCase(java.util.Locale.ROOT)));
+        }
+        assertThat(names).contains("regexp_replace");
+        for (String name : names)
+            assertThatCode(() -> CdsJdbcAdmissionGuard.clinical("select " + name + "(phone) from demographic"))
+                    .as(name).doesNotThrowAnyException();
+    }
+
+    @Test
+    void shouldAdmitTheRegularExpressionFunctions_withoutWideningQueryByExample() throws Exception {
+        assertThat(CdsJdbcAdmissionGuard.clinical(
+                "select d.demographic_no from demographic d where regexp_replace(d.phone,'[^0-9]','') like ?")).isTrue();
+        assertThat(CdsJdbcAdmissionGuard.clinical(
+                "select regexp_substr(d.year_of_birth,'^[0-9]+') from demographic d")).isTrue();
+        for (String name : new String[] {"char", "regexp_replace", "regexp_substr"})
+            assertThat(io.github.carlos_emr.carlos.report.data.QueryByExampleSqlValidator
+                    .isKnownReadOnlyBuiltin(name)).as(name).isFalse();
+        assertThatThrownBy(() -> CdsJdbcAdmissionGuard.clinical(
+                "select clinic.regexp_replace(phone,'[^0-9]','') from demographic"))
+                .isInstanceOf(SQLException.class);
+    }
+
     @Test
     void shouldAdmitSchemaLikeDatabase_whenNoRoutineOrQualifierIsInvolved() throws Exception {
         // MariaDB documents SCHEMA() as a synonym of DATABASE().
