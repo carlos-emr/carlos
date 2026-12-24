@@ -26,6 +26,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import io.github.carlos_emr.carlos.commn.dao.EFormValueDao;
 import io.github.carlos_emr.carlos.eform.EFormLoader;
@@ -703,6 +704,17 @@ class EFormSelectApPrefillUnitTest extends CarlosUnitTestBase {
                 "", "Pick")).isEqualTo("Typed");
         // Inputs alone are read without the HTML parser's select reading.
         assertThat(boundValue("<form>" + typed + "</form>", "", "Pick")).isEqualTo("Typed");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"</textarea>", "</TEXTAREA>", "</Textarea >", ""})
+    void shouldReadTextarea_whateverSpellingItsEndTagHas(String endTag) throws Exception {
+        // Tag names have no case in HTML, and white space may follow them. A text area without an end tag runs to
+        // the end of the form.
+        String text = boundValue("<form><textarea name=\"Note\">FAKE note" + endTag, "", "Note");
+
+        assertThat(text).startsWith("FAKE note");
+        if (!endTag.isEmpty()) assertThat(text).isEqualTo("FAKE note");
     }
 
     @Test

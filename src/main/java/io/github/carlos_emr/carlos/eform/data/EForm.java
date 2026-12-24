@@ -114,6 +114,12 @@ public class EForm extends EFormBase {
     private static final String SCRIPT_TAG = "script";
     private static final String LEGACY_JQUERY_SOURCE = "jquery-1.12.0.min.js";
     private static final String LEGACY_JQUERY_DISPLAY_PATH = "/eform/jquery-1.12.0.min.js";
+    /**
+     * A text area's end tag in every spelling a browser accepts: tag names have no case and white space may follow
+     * them. A text area without one runs to the end of the form.
+     */
+    private static final Pattern TEXTAREA_END_TAG = Pattern.compile("</textarea[\\s/>]", Pattern.CASE_INSENSITIVE);
+
     /** A whole opening tag, including any {@code >} characters inside quoted attribute values. */
     private static final Pattern ALIASED_SCRIPT_TAG =
             Pattern.compile("<script(?=[\\t\\n\\f\\r />])(?:[^\"'>]++|\"[^\"]*\"|'[^']*')*+>",
@@ -1830,8 +1836,10 @@ public class EForm extends EFormBase {
             fieldReadings.add(new FieldReading(name.toLowerCase(), null, fieldIndex));
             return;
         } else if (header.toLowerCase().startsWith("<textarea ")) {
-            int fieldEnd = html.indexOf("</textarea>", fieldIndex);
-            value = html.substring(fieldIndex + header.length(), fieldEnd).trim();
+            int contentStart = fieldIndex + header.length();
+            Matcher endTag = TEXTAREA_END_TAG.matcher(html);
+            int fieldEnd = endTag.find(contentStart) ? endTag.start() : html.length();
+            value = html.substring(contentStart, fieldEnd).trim();
             if (value.startsWith("\n")) value = value.substring(1); // remove 1st line break, UNIX style
             else if (value.startsWith("\r\n")) value = value.substring(2); // remove 1st line break, WINDOWS style
         }
