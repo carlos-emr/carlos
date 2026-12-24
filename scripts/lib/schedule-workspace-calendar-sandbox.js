@@ -28,6 +28,12 @@ const toolbar = require(path.join(moduleDir, 'workspace-toolbar.js'));
  */
 const focused = {body: null, node: null, keyboard: true};
 
+/** Whether an element has the attribute, or attribute and value, of a selector: the one form the calendar uses. */
+function selected(node, selector) {
+  const [, name, value] = /^\[([\w-]+)(?:="([^"]*)")?\]$/.exec(selector);
+  return value === undefined ? node.getAttribute(name) !== null : node.getAttribute(name) === value;
+}
+
 /** Elements with just what the calendar and the renderers touch. */
 function element(tag) {
   const attributes = {};
@@ -53,10 +59,12 @@ function element(tag) {
       if (name === 'tabindex' && name in attributes && focused.node === node) focused.node = null;
       delete attributes[name];
     },
-    /** The one form the calendar uses: every element that has an attribute. */
-    querySelectorAll(selector) {
-      const name = /^\[([\w-]+)\]$/.exec(selector)[1];
-      return all(node, (child) => child.getAttribute(name) !== null);
+    hasAttribute(name) { return Object.hasOwn(attributes, name); },
+    querySelectorAll(selector) { return all(node, (child) => selected(child, selector)); },
+    querySelector(selector) { return node.querySelectorAll(selector)[0] || null; },
+    closest(selector) {
+      for (let at = node; at; at = at.parentNode) if (at.getAttribute && selected(at, selector)) return at;
+      return null;
     },
     contains(other) {
       for (let at = other; at; at = at.parentNode) {

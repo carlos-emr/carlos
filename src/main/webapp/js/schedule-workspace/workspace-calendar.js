@@ -2661,7 +2661,44 @@
     /** All the times, once the providers or the choice among them change. */
     function markTimes() {
       Array.prototype.forEach.call(host.querySelectorAll('[data-sw-minute]'), markTime);
+      exposeTimes();
       markChosen(onTime());
+    }
+
+    /**
+     * FullCalendar hides its scale of times from a screen reader, whose table names the times in words.
+     * While the times book, that would hide buttons the keyboard reaches: the scale is shown then, as
+     * what the heading beside it holds. The heading keeps its own words as its name, or every cell of
+     * its row would be read with the whole list of times.
+     */
+    function exposeTimes() {
+      var cell = host.querySelectorAll('[data-sw-minute]')[0];
+      var scale = cell && (cell.closest('[data-sw-times]') || cell.closest('[aria-hidden="true"]'));
+      if (!scale || !host.contains(scale)) {
+        return;
+      }
+      scale.setAttribute('data-sw-times', '');
+      if (!timeProvider()) {
+        scale.setAttribute('aria-hidden', 'true');
+        return;
+      }
+      scale.removeAttribute('aria-hidden');
+      var heading = scale.closest('[role="rowheader"]');
+      if (!heading) {
+        // The timeline's stands beside its scale, not around it.
+        heading = scale.parentNode.querySelector('[role="columnheader"]');
+        if (heading) {
+          scale.id = scale.id || 'sw-times';
+          heading.setAttribute('aria-owns', scale.id);
+        }
+      }
+      if (heading && !heading.hasAttribute('aria-label')) {
+        heading.setAttribute('aria-label', Array.prototype.filter.call(heading.childNodes, function (node) {
+          return !node.contains(scale);
+        }).map(function (node) {
+          return node.textContent;
+        }).join(' ').trim());
+      }
     }
 
     function chooseProvider(step) {
@@ -2913,6 +2950,7 @@
         // but the press of a screen reader (a click without a pointer, detail 0) counts as Enter.
         arg.el.setAttribute('data-sw-minute', String(slotMinute(arg)));
         markTime(arg.el);
+        exposeTimes();
         arg.el.addEventListener('click', function (event) {
           if (timeProviders().length === 1 || event.detail === 0) {
             bookTime(arg.el);

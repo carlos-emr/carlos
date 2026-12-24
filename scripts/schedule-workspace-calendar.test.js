@@ -427,6 +427,51 @@ function booked(page) {
   });
 }
 
+/** The scale of times as FullCalendar draws it, hidden from a screen reader beside or inside its heading. */
+function timeScale(page, role) {
+  const table = page.byId('sw-calendar').appendChild(element('div'));
+  const heading = element('div');
+  heading.setAttribute('role', role);
+  heading.appendChild(element('div')).textContent = 'FAKE heading';
+  table.appendChild(heading);
+  const scale = (role === 'rowheader' ? heading : table).appendChild(element('div'));
+  scale.setAttribute('aria-hidden', 'true');
+  const cell = scale.appendChild(element('div')).appendChild(element('div'));
+  cell.textContent = '09:00';
+  page.calendar.options.slotHeaderDidMount({el: cell, time: {milliseconds: 9 * 3600000}});
+  return {scale, heading, cell};
+}
+
+test('a screen reader finds the times while they book, under a heading that keeps its own name', async () => {
+  const page = await shown({config: {weekProvider: '999998'}});
+  const {scale, heading, cell} = timeScale(page, 'rowheader');
+  assert.equal(cell.getAttribute('role'), 'button');
+  assert.equal(scale.getAttribute('aria-hidden'), null);
+  assert.equal(heading.getAttribute('aria-label'), 'FAKE heading', 'not the whole list of times');
+  assert.equal(heading.getAttribute('aria-owns'), null, 'it is around them already');
+
+  page.controller.changeMode('week');
+  await page.answer(rangeAnswer({mode: 'week', appointments: [appointment()]}));
+  assert.equal(cell.getAttribute('role'), null);
+  assert.equal(scale.getAttribute('aria-hidden'), 'true', 'nothing to press: the table names the times in words');
+
+  page.controller.changeMode('timeline');
+  await page.answer(rangeAnswer({mode: 'timeline', appointments: [appointment()]}));
+  assert.equal(scale.getAttribute('aria-hidden'), null);
+});
+
+test('the timeline\'s times belong to the heading beside them', async () => {
+  const page = await shown();
+  const {scale, heading} = timeScale(page, 'columnheader');
+  assert.equal(scale.getAttribute('aria-hidden'), null);
+  assert.ok(scale.id);
+  assert.equal(heading.getAttribute('aria-owns'), scale.id);
+  assert.equal(heading.getAttribute('aria-label'), 'FAKE heading');
+
+  const reader = await shown({config: {canEdit: false}});
+  assert.equal(timeScale(reader, 'columnheader').scale.getAttribute('aria-hidden'), 'true', 'without the right to book');
+});
+
 test('with several providers the arrow keys choose whose time the keyboard books', async () => {
   const page = await twoProviders();
   const cell = timeCell(page, 9);
