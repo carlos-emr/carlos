@@ -253,6 +253,27 @@ class OscarAppointmentDaoProviderRangeIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    @DisplayName("should not take a visit whose end is earlier only by its seconds for one past midnight")
+    void shouldCompareWholeMinutes_whenStoredTimesHaveSeconds() {
+        Appointment sameMinute = persist(PROVIDER_A, monday, 9, 0, "t", null);
+        sameMinute.setStartTime(seconds(time(9, 0), 30));
+        sameMinute.setEndTime(time(9, 0));
+        Appointment night = persist(PROVIDER_A, monday, 23, 0, "t", null);
+        night.setStartTime(seconds(time(23, 0), 30));
+        night.setEndTime(seconds(time(22, 59), 45));
+        entityManager.flush();
+
+        assertThat(oscarAppointmentDao.findByProvidersAndDateRange(List.of(PROVIDER_A), tuesday, tuesday, 0, null))
+                .extracting(Appointment::getId).containsExactly(night.getId());
+        assertThat(oscarAppointmentDao.findByProvidersAndDateRange(List.of(PROVIDER_A), monday, monday, 0, null))
+                .extracting(Appointment::getId).containsExactly(sameMinute.getId(), night.getId());
+    }
+
+    private static Date seconds(Date time, int seconds) {
+        return new Date(time.getTime() + seconds * 1000L);
+    }
+
+    @Test
     @DisplayName("should return an empty list without querying for no providers")
     void shouldReturnEmptyList_forNoProviders() {
         assertThat(oscarAppointmentDao.findByProvidersAndDateRange(List.of(), monday, monday, 0, null)).isEmpty();

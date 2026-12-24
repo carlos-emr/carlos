@@ -72,9 +72,9 @@ function element(tag) {
       }
       return false;
     },
-    /** As the browser's: an element outside the page gets no focus, and one in it takes it and says so. */
+    /** As the browser's: an element outside the page gets no focus, and one in it takes it and says so, once. */
     focus() {
-      if (!focused.body.contains(node)) return;
+      if (focused.node === node || !focused.body.contains(node)) return;
       focused.node = node;
       for (let at = node; at; at = at.parentNode) if (at.fire) at.fire('focusin', {target: node});
     },
@@ -196,6 +196,15 @@ class FakeCalendar {
       this.options.eventDidMount({event, el});
     });
   }
+  /** Draws the part of a visit that a week shows in the next day, after midnight. */
+  drawAfterMidnight(id) {
+    const {event} = this.drawn.find((entry) => entry.event.id === id);
+    const el = element('div');
+    this.options.eventContent({event, isStart: false}).domNodes.forEach((node) => el.appendChild(node));
+    this.host.appendChild(el);
+    this.options.eventDidMount({event, el, isStart: false});
+    return el;
+  }
   /** Draws a visit's content again inside the same element, as FullCalendar does when a drag begins and ends. */
   redrawContent(id) {
     const {event, el} = this.drawn.find((entry) => entry.event.id === id);
@@ -211,8 +220,9 @@ class FakeCalendar {
  * alerts shown are kept in popups and alerts, the questions asked in questions. Others: token (the
  * CSRF token's promise), navigationMode ('tab' or 'popup'), reviewTab (the menu's Schedule tab),
  * groups (the group selector's values; the first is selected). What the toolbar was given is kept in
- * shownMessages and shownWeek, the readings of the menu's counts in alertReads and the time that
- * passes for the page in clock.now.
+ * shownMessages and shownWeek, the readings of the menu's counts in alertReads, the visits a chart was
+ * opened for in visitsStored (visitStore answers for the server, else each is stored) and the time
+ * that passes for the page in clock.now.
  */
 function startCalendar(options = {}) {
   focused.node = null;
@@ -259,10 +269,15 @@ function startCalendar(options = {}) {
   const posts = [];
   const popups = [];
   const alerts = [];
+  const visitsStored = [];
   const pending = (list, entry) => new Promise((resolve, reject) => list.push(Object.assign(entry, {resolve, reject})));
   const fakeApi = Object.assign({}, api, {
     getJson: (url, signal) => pending(requests, {url, signal}),
-    postForm: (url, fields) => pending(posts, {url, fields}),
+    postForm(url, fields) {
+      if (!url.endsWith('/provider/ViewStoreApptInSession')) return pending(posts, {url, fields});
+      visitsStored.push(fields.appointment_no);
+      return options.visitStore ? options.visitStore(fields.appointment_no) : Promise.resolve(null);
+    },
     csrfToken: options.token || (() => Promise.resolve('FAKE-token'))
   });
   const questions = [];
@@ -348,8 +363,8 @@ function startCalendar(options = {}) {
           syncOptions = installed;
           return {
             mode: () => options.navigationMode || 'popup',
-            openWindow: (height, width, url, name) => popups.push({kind: name, url}),
-            openTab: (url) => popups.push({kind: 'tab', url})
+            openWindow: (height, width, url, name) => (blocked.popups ? null : popups.push({kind: name, url})),
+            openTab: (url) => (blocked.popups ? null : popups.push({kind: 'tab', url}))
           };
         },
         features: (height, width) => 'height=' + height + ',width=' + width
@@ -365,7 +380,7 @@ function startCalendar(options = {}) {
   const settle = () => new Promise((resolve) => setImmediate(resolve));
   return {
     config, doc, byId, sandbox, calendar, requests, posts, popups, alerts, questions, reloads, opened, submitted, settle,
-    shownMessages, shownWeek, alertReads, clock,
+    shownMessages, shownWeek, alertReads, clock, visitsStored,
     /** Whether the browser blocks the windows this page opens from now on. */
     blockPopups: (block) => { blocked.popups = block; },
     /** Something that happens on the page as a whole. */

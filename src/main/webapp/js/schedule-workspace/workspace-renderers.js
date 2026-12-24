@@ -751,14 +751,18 @@
     return [holder];
   }
 
-  /** A number that does something when the login may (a button), else the plain number. */
-  function miniLink(doc, text, action, date, title, control) {
+  /**
+   * A number that does something when the login may (a button), else the plain number. The button is
+   * announced by its name: read out on its own, a number says neither its month nor what it opens.
+   */
+  function miniLink(doc, text, action, date, name, control, title) {
     if (!action) {
       return el(doc, 'span', 'sw-mini-text', text);
     }
     var button = el(doc, 'button', 'sw-mini-link', text);
     button.type = 'button';
     button.setAttribute('data-sw-control', control);
+    button.setAttribute('aria-label', name);
     if (title) {
       button.title = title;
     }
@@ -777,9 +781,9 @@
    * @param {Document} doc the page
    * @param {number} year the year
    * @param {number} month the month, 0 for January
-   * @param {Object} options weekdays (seven names from Sunday), weekLabel, weekTitle, dayTitle,
-   *     highlightDay, side ('prev' or 'next', which starts the name of each control), onWeek(date) and
-   *     onDay(date)
+   * @param {Object} options weekdays (seven names from Sunday), weekLabel, weekTitle, highlightDay,
+   *     side ('prev' or 'next', which starts the key of each control), onWeek(date) and onDay(date),
+   *     and with them weekName(date, number) and dayName(date): what each is announced as
    * @returns {HTMLTableElement} the month
    */
   function miniMonthGrid(doc, year, month, options) {
@@ -804,10 +808,11 @@
       var line = el(doc, 'tr');
       // Any day of the row opens its week; the first row starts on the 1st, as the legacy strip.
       var rowStart = Math.max(1, row * 7 - lead + 1);
+      var weekDate = new Date(Date.UTC(year, month, rowStart));
       var week = el(doc, 'th', 'sw-mini-week');
       week.scope = 'row';
-      week.appendChild(miniLink(doc, String(row + 1), options.onWeek, new Date(Date.UTC(year, month, rowStart)),
-        options.weekTitle, options.side + ' week ' + isoDate(new Date(Date.UTC(year, month, rowStart)))));
+      week.appendChild(miniLink(doc, String(row + 1), options.onWeek, weekDate,
+        options.onWeek && options.weekName(weekDate, row + 1), options.side + ' week ' + isoDate(weekDate), options.weekTitle));
       line.appendChild(week);
       for (var dow = 0; dow < 7; dow++) {
         var day = row * 7 + dow - lead + 1;
@@ -816,8 +821,9 @@
           continue;
         }
         var cell = el(doc, 'td', day === options.highlightDay ? 'sw-mini-day sw-mini-current' : 'sw-mini-day');
-        cell.appendChild(miniLink(doc, String(day), options.onDay, new Date(Date.UTC(year, month, day)), options.dayTitle,
-          options.side + ' ' + isoDate(new Date(Date.UTC(year, month, day)))));
+        var date = new Date(Date.UTC(year, month, day));
+        cell.appendChild(miniLink(doc, String(day), options.onDay, date, options.onDay && options.dayName(date),
+          options.side + ' ' + isoDate(date)));
         line.appendChild(cell);
       }
       body.appendChild(line);

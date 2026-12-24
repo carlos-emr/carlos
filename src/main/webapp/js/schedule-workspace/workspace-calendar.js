@@ -508,26 +508,37 @@
       }
     }
 
+    // The links whose pages ask the session which visit their patient was opened for.
+    var VISIT_LINKS = ['encounter', 'master', 'rx'];
+    // Those waiting for the server, so that a double click opens one window.
+    var openingVisit = {};
+
     /**
-     * Records the appointment the next chart opens for (/provider/ViewStoreApptInSession). Best
-     * effort, as on the legacy page: without it the chart names no current visit. The answer is
-     * empty, so it is read and dropped rather than parsed.
+     * Opens a chart, master record or prescription page once the server has stored which visit it is
+     * for (/provider/ViewStoreApptInSession). Health Tracker saves to that visit and the prescription
+     * page takes its site from it: opened sooner, or after a failure, they would find the visit that
+     * the same patient was opened for before. So a failure opens nothing, and its notice says why.
      */
-    function storeAppointment(appointmentNo) {
-      return api.csrfToken().then(function (token) {
-        return root.fetch(ctx + '/provider/ViewStoreApptInSession', {
-          method: 'POST', credentials: 'same-origin', cache: 'no-store',
-          headers: {
-            'Content-Type': 'application/x-www-form-urlencoded',
-            'X-Requested-With': 'XMLHttpRequest',
-            'CSRF-TOKEN': token
-          },
-          body: 'appointment_no=' + encodeURIComponent(appointmentNo)
-        });
-      }).then(function (response) {
-        return response.text();
-      }).catch(function () {
-        // The chart still opens; it just names no current visit.
+    function openForVisit(link, appointment, open) {
+      var key = appointment.id + ' ' + link.kind;
+      if (openingVisit[key]) {
+        return;
+      }
+      openingVisit[key] = true;
+      clearNotice('windowBlocked');
+      function show() {
+        clearNotice('windowBlocked');
+        if (!open()) {
+          // The answer took longer than the browser counts a click. On the button, it is one again.
+          notice('windowBlocked', {actions: [{label: label('retry', 'Retry'), run: show}]});
+        }
+      }
+      api.postForm(ctx + '/provider/ViewStoreApptInSession', {appointment_no: appointment.appointmentNo}).then(function () {
+        delete openingVisit[key];
+        show();
+      }).catch(function (failure) {
+        delete openingVisit[key];
+        report(failure, 'link');
       });
     }
 
@@ -613,14 +624,15 @@
         }
         return;
       }
-      if (appointment && (link.kind === 'encounter' || link.kind === 'master' || link.kind === 'rx')) {
-        storeAppointment(appointment.appointmentNo);
+      function open() {
+        return link.kind === 'encounter' && sync.mode() === 'tab' ? sync.openTab(link.url)
+          : sync.openWindow(height, width, link.url, link.window || (link.width ? 'apptProvider' : 'apptProviderSearch'));
       }
-      if (link.kind === 'encounter' && sync.mode() === 'tab') {
-        sync.openTab(link.url);
+      if (appointment && VISIT_LINKS.indexOf(link.kind) >= 0) {
+        openForVisit(link, appointment, open);
         return;
       }
-      sync.openWindow(height, width, link.url, link.window || (link.width ? 'apptProvider' : 'apptProviderSearch'));
+      open();
     }
 
     // -------------------------------------------------------------- booking
@@ -1113,23 +1125,21 @@
 
       /** Updates the mounted cell's spoken time and disables its stale links until reload. */
       function syncMovedDom(movedAppointment) {
-        var visit = drawn['a' + movedAppointment.id];
-        if (!visit || typeof visit.querySelectorAll !== 'function') {
-          return;
-        }
-        Array.prototype.forEach.call(visit.querySelectorAll('[data-sw-spoken]'), function (node) {
-          node.textContent = render.spokenText(movedAppointment);
-        });
-        Array.prototype.forEach.call(visit.querySelectorAll('[data-sw-control]'), function (node) {
-          var control = node.getAttribute('data-sw-control') || '';
-          if (staleKinds.indexOf(control.split(' ')[0]) >= 0) {
-            node.removeAttribute('href');
-            if (Object.prototype.hasOwnProperty.call(node, 'href')) {
-              delete node.href;
+        drawnVisit(movedAppointment.id).forEach(function (visit) {
+          Array.prototype.forEach.call(visit.querySelectorAll('[data-sw-spoken]'), function (node) {
+            node.textContent = render.spokenText(movedAppointment);
+          });
+          Array.prototype.forEach.call(visit.querySelectorAll('[data-sw-control]'), function (node) {
+            var control = node.getAttribute('data-sw-control') || '';
+            if (staleKinds.indexOf(control.split(' ')[0]) >= 0) {
+              node.removeAttribute('href');
+              if (Object.prototype.hasOwnProperty.call(node, 'href')) {
+                delete node.href;
+              }
+              node.setAttribute('aria-disabled', 'true');
+              node.classList.add('sw-link-disabled');
             }
-            node.setAttribute('aria-disabled', 'true');
-            node.classList.add('sw-link-disabled');
-          }
+          });
         });
       }
 
@@ -1159,9 +1169,9 @@
           }
           holdStaleLinks();
           // Drawn with its old provider's choice, it would show the reason in a column that hides reasons.
-          if (drawn['a' + appointment.id]) {
-            render.showReasons(drawn['a' + appointment.id], reasonShown(target));
-          }
+          drawnVisit(appointment.id).forEach(function (visit) {
+            render.showReasons(visit, reasonShown(target));
+          });
           // The pointer that let it go may have opened the tooltip before this answer, with the old time.
           hideTooltip();
           notice('moved', {level: 'success'});
@@ -1372,6 +1382,18 @@
 
     // The element each visit, provider heading and day heading is drawn in, by a key it keeps.
     var drawn = {};
+    // Ends the key of the part of a visit that goes on after midnight: a week draws it in the next day.
+    var AFTER_MIDNIGHT = ' next';
+
+    /** The key of the part of a visit that FullCalendar draws, or draws the content of. */
+    function partKey(arg) {
+      return arg.event.id + (arg.isStart === false ? AFTER_MIDNIGHT : '');
+    }
+
+    /** The elements a visit is drawn in: one, or two for one that a week shows on both sides of midnight. */
+    function drawnVisit(id) {
+      return [drawn['a' + id], drawn['a' + id + AFTER_MIDNIGHT]].filter(Boolean);
+    }
 
     /** What has the keyboard focus: the visit or heading, and which of its controls. Else null. */
     function focusHeld() {
@@ -1404,17 +1426,18 @@
         entry.target.classList.toggle('sw-appt-cut', entry.target.scrollWidth > entry.target.clientWidth);
       });
     });
+    // The lines measured, by the key of the part of the visit they are in (partKey).
     var observedLines = {};
 
-    function unobserveLine(id, expected) {
-      var node = observedLines[id];
+    function unobserveLine(key, expected) {
+      var node = observedLines[key];
       if (!node || (expected && expected !== node)) {
         return;
       }
       if (typeof lineSizes.unobserve === 'function') {
         lineSizes.unobserve(node);
       }
-      delete observedLines[id];
+      delete observedLines[key];
     }
 
     /** Drops provider and day headings that no longer belong to the view shown. */
@@ -1450,12 +1473,12 @@
     }
 
     /** A visit's content on the calendar: its line is measured, and its "…" opens it. */
-    function lineNodes(dto) {
+    function lineNodes(dto, key) {
       var nodes = visitNodes(dto);
       var more = nodes[0].querySelectorAll('[data-sw-more]')[0];
-      unobserveLine(dto.id);
+      unobserveLine(key);
       if (more) {
-        observedLines[dto.id] = nodes[0];
+        observedLines[key] = nodes[0];
         lineSizes.observe(nodes[0]);
         more.addEventListener('click', function (event) {
           // Not the visit's own click, which opens its edit form.
@@ -1950,6 +1973,10 @@
       })) {
         told.push(label('changeWaiting',
           'CARLOS had not confirmed a change to an appointment when this was printed. Print the schedule again.'));
+      } else if (Object.keys(outdated).length) {
+        // The visit has its new status letter, and still the old one's colour.
+        told.push(label('changeUnread',
+          'An appointment was changed, and the schedule had not been read again when this was printed. Print the schedule again.'));
       }
       return told.join(' ');
     }
@@ -2097,6 +2124,13 @@
           weekdays: weekdays,
           weekLabel: label('miniWeek', 'Week'),
           weekTitle: label('weekView', 'Week view'),
+          weekName: function (date, number) {
+            return goTo(label('miniWeek', 'Week') + ' ' + number + ', '
+              + dateName(date, {year: 'numeric', month: 'long', day: 'numeric'}));
+          },
+          dayName: function (date) {
+            return goTo(dateName(date, {weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'}));
+          },
           highlightDay: shown.getUTCDate(),
           side: offset < 0 ? 'prev' : 'next',
           onWeek: allowed('week') ? openWeek : null,
@@ -2117,6 +2151,11 @@
           return !!control;
         });
       }
+    }
+
+    /** What a link to a date is announced as, in the words FullCalendar has for its own (navLinkHint). */
+    function goTo(target) {
+      return label('goTo', 'Go to $0').split('$0').join(target);
     }
 
     /** Whether this login may show a mode: the month sheet needs _month, the others _day. */
@@ -2813,7 +2852,7 @@
         var dto = arg.event.extendedProps.sw;
         if (kind === 'appointment') {
           // Not the copy that follows the pointer during a drag.
-          return {domNodes: arg.isMirror ? visitNodes(dto) : lineNodes(dto)};
+          return {domNodes: arg.isMirror ? visitNodes(dto) : lineNodes(dto, partKey(arg))};
         }
         if (kind === 'shift') {
           return {domNodes: render.shiftNodes(doc, dto)};
@@ -3017,19 +3056,20 @@
       eventDidMount: function (arg) {
         // Not the copy that follows the pointer during a drag.
         if (arg.event.extendedProps.kind === 'appointment' && !arg.isMirror) {
-          drawn[arg.event.id] = arg.el;
+          drawn[partKey(arg)] = arg.el;
           openableLine(arg.el, arg.event);
         }
       },
       eventWillUnmount: function (arg) {
-        if (drawn[arg.event.id] === arg.el) {
-          delete drawn[arg.event.id];
+        var key = partKey(arg);
+        if (drawn[key] === arg.el) {
+          delete drawn[key];
         }
         var dto = arg.event.extendedProps && arg.event.extendedProps.sw;
         if (dto && arg.el) {
           var cell = arg.el.querySelectorAll('[data-sw-appointment]')[0];
           if (cell) {
-            unobserveLine(dto.id, cell);
+            unobserveLine(key, cell);
           }
         }
       },

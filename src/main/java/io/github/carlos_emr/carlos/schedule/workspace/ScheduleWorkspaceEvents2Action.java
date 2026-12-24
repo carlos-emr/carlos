@@ -106,7 +106,7 @@ public class ScheduleWorkspaceEvents2Action extends ActionSupport {
                     ScheduleRangeComposer.ALL_SITES.equals(site) ? null : site, session.getCreationTime()));
         }
         byte[] body = JSON.writeValueAsBytes(range);
-        audit(request, validated.get(), range);
+        audit(request, ContainerRequestPath.of(request).endsWith("/poll"), validated.get(), range);
         response.setContentType("application/json;charset=UTF-8");
         response.setHeader("Cache-Control", "no-store");
         response.setHeader("X-Content-Type-Options", "nosniff");
@@ -117,7 +117,7 @@ public class ScheduleWorkspaceEvents2Action extends ActionSupport {
     }
 
     /** Before the answer is written: patients who may have been seen are on record even if it breaks off. */
-    private void audit(HttpServletRequest request, ScheduleWorkspaceRequest asked, ScheduleRangeDto range) {
+    private void audit(HttpServletRequest request, boolean refresh, ScheduleWorkspaceRequest asked, ScheduleRangeDto range) {
         if (asked.mode() == ScheduleWorkspaceMode.MONTH) {
             // Shifts and holidays only: it shows no patient.
             return;
@@ -128,7 +128,7 @@ public class ScheduleWorkspaceEvents2Action extends ActionSupport {
         // A visit whose patient is hidden from the caller has no patient number here: nobody was shown.
         List<Integer> patients = range.appointments().stream()
                 .map(ScheduleRangeDto.AppointmentEventDto::demographicNo).filter(Objects::nonNull).toList();
-        if (ContainerRequestPath.of(request).endsWith("/poll")) {
+        if (refresh) {
             auditService.recordRefreshed(request, asked.loggedInInfo(), view, patients);
         } else {
             auditService.recordOpened(request, asked.loggedInInfo(), view, patients);

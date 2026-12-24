@@ -5,6 +5,7 @@
 package io.github.carlos_emr.carlos.schedule.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -29,11 +30,13 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpSession;
 
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.schedule.service.ScheduleViewAuditService.View;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
@@ -55,12 +58,19 @@ class ScheduleViewAuditServiceUnitTest {
     /** Each row as "contentId | data". */
     private final List<String> rows = new ArrayList<>();
     private MockedStatic<LogAction> log;
+    /** What writing a row fails with, or {@code null}. */
+    private RuntimeException failure;
 
     @BeforeEach
     void setUp() {
         log = mockStatic(LogAction.class);
-        log.when(() -> LogAction.addLog(eq(info), eq("read"), eq("schedule"), any(), isNull(), any()))
-                .thenAnswer(call -> rows.add(call.getArgument(3) + " | " + call.getArgument(5)));
+        log.when(() -> LogAction.addLogStrictInNewTransaction(eq(info), eq("read"), eq("schedule"), any(), isNull(), any()))
+                .thenAnswer(call -> {
+                    if (failure != null) {
+                        throw failure;
+                    }
+                    return rows.add(call.getArgument(3) + " | " + call.getArgument(5));
+                });
     }
 
     @AfterEach
@@ -156,7 +166,69 @@ class ScheduleViewAuditServiceUnitTest {
         refresh(day(MONDAY, "101"), 5001);
         refresh(day(MONDAY.plusDays(1), "101"));
 
-        assertThat(rows).containsExactly("day 2026-12-21 | schedule=workspace; providers=101; demographicIds=5001");
+        assertThat(rows).containsExactly("day 2026-12-21 | schedule=workspace; providers=101; demographicIds=5001",
+                "day 2026-12-22 | schedule=workspace; providers=101");
+        refresh(day(MONDAY.plusDays(1), "101"));
+        assertThat(rows).hasSize(2);
+    }
+
+    @Test
+    @DisplayName("a row that was not written is written by the view's next read, opened again or refreshed")
+    void shouldWriteRowOnTheNextRead_whenItWasNotWritten() {
+        View monday = day(MONDAY, "999998");
+        View tuesday = day(MONDAY.plusDays(1), "999998");
+        String mondayRow = "day 2026-12-21 | schedule=workspace; providers=999998; demographicIds=5001,5002";
+        try (LogCapture logged = LogCapture.forLogger(ScheduleViewAuditService.class)) {
+            failure = new DataAccessResourceFailureException("FAKE no connection");
+            open(monday, 5001);
+            refresh(monday, 5001);
+            assertThat(rows).isEmpty();
+            assertThat(logged.events()).hasSize(2);
+            assertThat(logged.messages()).noneMatch(message -> message.contains("5001"));
+        }
+        failure = null;
+        refresh(monday, 5001, 5002);
+        refresh(monday, 5001, 5002);
+        assertThat(rows).containsExactly(mondayRow);
+
+        failure = new DataAccessResourceFailureException("FAKE no connection");
+        open(tuesday);
+        failure = null;
+        open(tuesday);
+        open(tuesday);
+        assertThat(rows).containsExactly(mondayRow, "day 2026-12-22 | schedule=workspace; providers=999998");
+    }
+
+    @Test
+    @DisplayName("new patients whose row was not written are recorded later, and the schedule is shown meanwhile")
+    void shouldRecordNewPatientsLater_whenTheirRowWasNotWritten() {
+        View monday = day(MONDAY, "999998");
+        open(monday, 5001);
+        failure = new IllegalStateException("FAKE");
+        assertThatCode(() -> refresh(monday, 5001, 5002)).doesNotThrowAnyException();
+        failure = null;
+        rows.clear();
+
+        refresh(monday, 5001, 5002);
+
+        assertThat(rows).singleElement().asString().endsWith("demographicIds=5001,5002");
+    }
+
+    @Test
+    @DisplayName("a row that was not written fails nothing without a session or after it ended")
+    void shouldNotFail_whenTheRowIsNotWrittenWithoutASession() {
+        failure = new DataAccessResourceFailureException("FAKE no connection");
+        assertThatCode(() -> service.recordOpened(new MockHttpServletRequest("GET", "/x"), info,
+                day(MONDAY, "999998"), List.of(5001))).doesNotThrowAnyException();
+
+        HttpServletRequest ended = request("GET");
+        log.when(() -> LogAction.addLogStrictInNewTransaction(any(), any(), any(), any(), any(), any()))
+                .thenAnswer(call -> {
+                    session.invalidate();
+                    throw failure;
+                });
+        assertThatCode(() -> service.recordOpened(ended, info, day(MONDAY, "999998"), List.of(5001)))
+                .doesNotThrowAnyException();
     }
 
     @Test

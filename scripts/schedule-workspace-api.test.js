@@ -19,6 +19,7 @@ test('classify reports every refusal the workspace routes and the guards can giv
   const cases = [
     [{status: 200, contentType: json, body: {}}, 'ok'],
     [{status: 204, contentType: json, body: null}, 'ok'],
+    [{status: 204, contentType: '', write: true}, 'ok'],
     [{status: 401, contentType: json, body: {error: 'unauthorized'}}, 'session'],
     [{status: 200, redirected: true, url: 'https://clinic.example/carlos/logoutPage', contentType: 'text/html'}, 'session'],
     [{status: 200, redirected: true, url: 'https://clinic.example/carlos/index.jsp?x=1', contentType: 'text/html'}, 'session'],

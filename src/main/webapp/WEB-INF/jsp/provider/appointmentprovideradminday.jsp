@@ -1850,7 +1850,11 @@
                                                           // One that runs past midnight takes the rest of its own day, and the next day up to its end.
                                                           java.time.LocalDate visitDate = ScheduleWallClock.localDate(appointment.getAppointmentDate());
                                                           ScheduleWallClock.Interval taken = ScheduleWallClock.occupied(shownDate, visitDate,
-                                                                  ScheduleWallClock.localTime(appointment.getStartTime()), ScheduleWallClock.localTime(appointment.getEndTime())).orElseThrow();
+                                                                  ScheduleWallClock.localTime(appointment.getStartTime()), ScheduleWallClock.localTime(appointment.getEndTime())).orElse(null);
+                                                          if (taken == null) { // none of it is on this day: get to the next appointment
+                                                            bFirstTimeRs=true;
+                                                            continue;
+                                                          }
                                                           int firstMinute = taken.firstMinute();
                                                           int lastMinute = taken.lastMinute();
 

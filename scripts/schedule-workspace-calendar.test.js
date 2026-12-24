@@ -2035,6 +2035,7 @@ test('the keyboard opens the line of the visit it is on, and a mouse click does 
   page.keyboard(false);
   button.focus();
   assert.equal(open(), false);
+  page.doc.body.appendChild(element('input')).focus();
   page.keyboard(true);
   button.focus();
   assert.equal(open(), true);
@@ -2261,6 +2262,7 @@ test('the keyboard shows a visit\'s details as the mouse does, and a mouse click
   page.keyboard(false);
   button.focus();
   assert.equal(tooltip.hidden, true);
+  page.doc.body.appendChild(element('input')).focus();
   page.keyboard(true);
   button.focus();
   assert.equal(tooltip.hidden, false);
@@ -2528,6 +2530,18 @@ test('paper says so when a move or a status change has not been answered yet', a
   assert.equal(onPaper(page).note.includes('FAKE unconfirmed'), false, 'refused: nothing is open any more');
 });
 
+test('paper says so when a visit has its new status and still its old colour', async () => {
+  const page = await shown({config: {labels: {changeUnread: 'FAKE unread'}}});
+  assert.equal(onPaper(page).note, '');
+  statusButton(page, appointment()).fire('click');
+  page.posts[0].resolve({status: 'H'});
+  await page.settle();
+  assert.equal(page.unanswered().length, 1, 'the schedule is being read again');
+  assert.deepEqual(onPaper(page), {note: 'FAKE unread', table: true, rows: ['09:00']});
+  await page.answer(rangeAnswer({appointments: [appointment({status: 'H'})]}));
+  assert.equal(onPaper(page).note, '');
+});
+
 test('paper goes on saying so after an unanswered move until the schedule has been read again', async () => {
   const page = await shown({config: {labels: {changeWaiting: 'FAKE unconfirmed', moveUnknown: 'FAKE unknown'}}});
   const closeAll = () => all(page.byId('sw-notices'), (node) => node.className === 'sw-notice-close')
@@ -2632,13 +2646,18 @@ async function movedVisit(change, outcome) {
   });
   move(change);
   /** The kinds of links that open something, from the visit as it is drawn now. */
-  const opening = () => dtoLinks.filter((kind) => {
-    const before = page.popups.length;
-    all(page.visit('aa-1'), (node) => node.classList.contains('sw-link-' + kind)).forEach((node) => node.fire('click'));
-    return page.popups.length > before;
-  });
-  const dtoLinks = dto.links.map((entry) => entry.kind);
-  const unanswered = opening();
+  const kinds = dto.links.map((entry) => entry.kind);
+  const opening = async () => {
+    const opened = [];
+    for (const kind of kinds) {
+      const before = page.popups.length;
+      all(page.visit('aa-1'), (node) => node.classList.contains('sw-link-' + kind)).forEach((node) => node.fire('click'));
+      await page.settle();
+      if (page.popups.length > before) opened.push(kind);
+    }
+    return opened;
+  };
+  const unanswered = await opening();
   if (outcome) page.posts[0].reject(outcome);
   else page.posts[0].resolve({appointmentNo: 1, editVersion: '1766300099000'});
   await page.settle();
@@ -2648,33 +2667,33 @@ async function movedVisit(change, outcome) {
 test('a moved visit keeps every link that says neither its old time nor its old provider', async () => {
   const sameProvider = await movedVisit({hour: 10});
   assert.deepEqual(sameProvider.unanswered, ['master', 'form', 'rx'], 'the server may put it at its new time any moment');
-  assert.deepEqual(sameProvider.opening(), ['master', 'form', 'rx']);
+  assert.deepEqual(await sameProvider.opening(), ['master', 'form', 'rx']);
   const otherProvider = await movedVisit({hour: 10, provider: '999997'});
   assert.deepEqual(otherProvider.unanswered, ['rx']);
-  assert.deepEqual(otherProvider.opening(), ['rx'], 'the master record and the forms name the provider too');
+  assert.deepEqual(await otherProvider.opening(), ['rx'], 'the master record and the forms name the provider too');
 
   // Moved on within the new column before any range was read, it still names the first provider there.
   await otherProvider.page.refuse({kind: 'network', status: 0});
   otherProvider.move({hour: 11, provider: '999997'});
   otherProvider.page.posts[1].resolve({appointmentNo: 1, editVersion: '1766300100000'});
   await otherProvider.page.settle();
-  assert.deepEqual(otherProvider.opening(), ['rx']);
+  assert.deepEqual(await otherProvider.opening(), ['rx']);
 });
 
 test('a click on a link that waits for the schedule says so, and asks for the schedule if nothing has', async () => {
   const {page, opening} = await movedVisit({hour: 10});
   await page.refuse({kind: 'network', status: 0});
   assert.equal(page.unanswered().length, 0);
-  assert.deepEqual(opening(), ['master', 'form', 'rx']);
+  assert.deepEqual(await opening(), ['master', 'form', 'rx']);
   assert.match(page.byId('sw-notices').textContent, /rangeLoading/);
   assert.equal(page.unanswered().length, 1);
 });
 
 test('the links wait after a move whose answer was lost, and not after a refused one', async () => {
   const lost = await movedVisit({hour: 10}, {kind: 'network', status: 0});
-  assert.deepEqual(lost.opening(), ['master', 'form', 'rx'], 'it may have been moved');
+  assert.deepEqual(await lost.opening(), ['master', 'form', 'rx'], 'it may have been moved');
   const refused = await movedVisit({hour: 10}, {kind: 'invalid', status: 422, error: 'siteMismatch'});
-  assert.deepEqual(refused.opening(), ['encounter', 'billing', 'master', 'form', 'rx']);
+  assert.deepEqual(await refused.opening(), ['encounter', 'billing', 'master', 'form', 'rx']);
 });
 
 test('after a lost answer the time and provider links wait for the move to be seen, not only for a read', async () => {
@@ -2704,7 +2723,7 @@ test('after a lost answer the time and provider links wait for the move to be se
   // The link of a visit drawn before the read says why it opens nothing.
   const waiting = await movedVisit({hour: 10}, {kind: 'network', status: 0});
   waiting.page.byId('sw-notices').childNodes.slice().forEach((node) => waiting.page.byId('sw-notices').removeChild(node));
-  assert.deepEqual(waiting.opening(), ['master', 'form', 'rx']);
+  assert.deepEqual(await waiting.opening(), ['master', 'form', 'rx']);
   assert.deepEqual(noticesShown(waiting.page), ['moveUnknown']);
 });
 
@@ -2741,6 +2760,7 @@ test('an accepted move disables encounter and billing links until reload while e
   assert.equal(billing.href, undefined);
   encounter.fire('click');
   billing.fire('click');
+  await page.settle();
   assert.deepEqual(page.popups, [], 'stale encounter and billing links must not open before reload succeeds');
 
   // Edit reads from the stored appointment by appointment_no and remains openable.
@@ -2762,6 +2782,7 @@ test('an accepted move disables encounter and billing links until reload while e
   const refreshedVisit = page.visit('aa-1');
   const refreshedEncounter = refreshedVisit.querySelectorAll('[data-sw-control]').find((n) => n.getAttribute('data-sw-control') === 'encounter E');
   refreshedEncounter.fire('click');
+  await page.settle();
   assert.equal(page.popups.at(-1).url, freshEncounter);
 });
 
@@ -2801,6 +2822,98 @@ test('a visit line is unobserved from ResizeObserver when replaced or unmounted'
   page.controller.refresh();
   await page.answer(rangeAnswer({appointments: []}));
   assert.deepEqual(page.watchedSizes(), [], 'unmounted visit line is unobserved');
+});
+
+test('the two parts of a visit across midnight are measured and found again on their own', async () => {
+  const page = await shown();
+  const line = (part) => all(part, (node) => node.className.split(' ').includes('sw-appt'))[0];
+  const evening = page.visit('aa-1');
+  const morning = page.calendar.drawAfterMidnight('aa-1');
+  assert.deepEqual(page.watchedSizes(), [line(evening), line(morning)]);
+
+  page.calendar.redrawContent('aa-1');
+  assert.deepEqual(new Set(page.watchedSizes()), new Set([line(evening), line(morning)]), 'each gives up its own line only');
+
+  drop(page, page.calendar.drawn[0].event.extendedProps.sw);
+  page.posts[0].resolve({appointmentNo: 1, editVersion: 'FAKE-2'});
+  await page.settle();
+  for (const part of [evening, morning]) {
+    assert.match(all(part, (node) => node.hasAttribute('data-sw-spoken'))[0].textContent, /10:00/, 'both say the new time');
+  }
+
+  page.calendar.options.eventWillUnmount({event: page.calendar.drawn[0].event, el: morning, isStart: false});
+  assert.deepEqual(page.watchedSizes(), [line(evening)]);
+});
+
+const chartLinks = () => ['encounter', 'master', 'rx', 'billing']
+  .map((kind) => ({kind, label: kind, url: '/carlos/' + kind, window: 'FAKE-' + kind}));
+const clickLink = (page, kind, id = 'aa-1') => all(page.visit(id), (node) => node.classList.contains('sw-link-' + kind))[0].fire('click');
+
+test('a chart opens once the server knows which visit it is for, and a double click opens it once', async () => {
+  const stores = [];
+  const page = startCalendar({visitStore: () => new Promise((resolve, reject) => stores.push({resolve, reject}))});
+  await page.answer(rangeAnswer({appointments: [appointment({appointmentNo: 41, links: chartLinks()})]}));
+  for (const [index, kind] of ['encounter', 'master', 'rx'].entries()) {
+    clickLink(page, kind);
+    clickLink(page, kind);
+    await page.settle();
+    assert.equal(page.popups.length, index, kind + ' waits: it would find the visit the patient was opened for before');
+    assert.equal(stores.length, index + 1);
+    stores[index].resolve(null);
+    await page.settle();
+    assert.deepEqual(page.popups.at(-1), {kind: 'FAKE-' + kind, url: '/carlos/' + kind});
+  }
+  assert.deepEqual(page.visitsStored, [41, 41, 41]);
+  clickLink(page, 'billing');
+  assert.equal(page.popups.length, 4, 'billing names its own visit and does not wait');
+  assert.equal(page.visitsStored.length, 3);
+});
+
+test('a chart whose visit could not be stored does not open, says why, and opens on the next click', async () => {
+  for (const [failure, said] of [[{kind: 'network', status: 0}, 'networkError'], [{kind: 'failed', status: 500}, 'networkError'],
+    [{kind: 'csrf', status: 403}, 'csrfFailed'], [{kind: 'session', status: 401}, 'sessionExpired']]) {
+    const answers = [() => Promise.reject(failure), () => Promise.resolve(null)];
+    const page = startCalendar({visitStore: () => answers.shift()()});
+    await page.answer(rangeAnswer({appointments: [appointment({links: chartLinks()})]}));
+    clickLink(page, 'rx');
+    await page.settle();
+    assert.deepEqual(page.popups, [], failure.kind);
+    assert.deepEqual(noticesShown(page), [said]);
+    clickLink(page, 'rx');
+    await page.settle();
+    assert.equal(page.popups.length, 1, failure.kind);
+  }
+});
+
+test('a chart the browser blocks after the wait is offered under a button', async () => {
+  for (const navigationMode of ['popup', 'tab']) {
+    const page = startCalendar({navigationMode});
+    await page.answer(rangeAnswer({appointments: [appointment({links: chartLinks()})]}));
+    page.blockPopups(true);
+    clickLink(page, 'encounter');
+    await page.settle();
+    assert.deepEqual(noticesShown(page), ['windowBlocked']);
+    const retry = () => all(page.byId('sw-notices'), (node) => node.tagName === 'BUTTON' && node.className !== 'sw-notice-close')[0];
+    retry().fire('click');
+    assert.deepEqual(noticesShown(page), ['windowBlocked'], 'still blocked');
+    page.blockPopups(false);
+    retry().fire('click');
+    assert.deepEqual(page.popups, [{kind: navigationMode === 'tab' ? 'tab' : 'FAKE-encounter', url: '/carlos/encounter'}]);
+    assert.deepEqual(noticesShown(page), []);
+    assert.equal(page.visitsStored.length, 1);
+  }
+});
+
+test('the weeks and days below the month are announced with their month and what they open', async () => {
+  const page = startCalendar({config: {mode: 'month', labels: {goTo: 'FAKE vers $0', miniWeek: 'FAKE semaine'}}});
+  await page.answer(rangeAnswer({mode: 'month'}));
+  const {weekLinks, dayLinks} = strip(page);
+  const name = (link) => link.getAttribute('aria-label');
+  assert.deepEqual([name(weekLinks[0][1]), name(dayLinks[0][0]), name(dayLinks[1][0])],
+    ['FAKE vers FAKE semaine 2, November 8, 2026', 'FAKE vers Sunday, November 1, 2026', 'FAKE vers Friday, January 1, 2027']);
+  const names = weekLinks.concat(dayLinks).flat().map(name);
+  assert.equal(new Set(names).size, names.length, 'no two sound the same');
+  assert.equal(weekLinks[0][1].textContent, '2');
 });
 
 test('focusin on a visit whose content is momentarily absent does not fail', async () => {

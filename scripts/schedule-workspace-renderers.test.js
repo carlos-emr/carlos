@@ -492,7 +492,8 @@ test('the month strip lays a month out by week, with week and day links only whe
   const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   // December 2026 starts on a Tuesday and has 31 days: five rows.
   const table = render.miniMonthGrid(doc, 2026, 11, {weekdays, weekLabel: 'Week', weekTitle: 'Week view',
-    highlightDay: 21, onWeek: (date) => weeks.push(date), onDay: (date) => days.push(date)});
+    highlightDay: 21, onWeek: (date) => weeks.push(date), onDay: (date) => days.push(date),
+    weekName: (date, number) => 'FAKE week ' + number + ' of ' + render.isoDate(date), dayName: (date) => 'FAKE ' + render.isoDate(date)});
   const head = all([table], node => node.tagName === 'TH' && node.scope === 'col');
   assert.deepEqual(head.map(node => node.textContent), ['Week'].concat(weekdays));
   assert.equal(head[1].className, 'sw-dow-sun');
@@ -506,6 +507,8 @@ test('the month strip lays a month out by week, with week and day links only whe
   const weekLinks = byClass([table], 'sw-mini-week').map(cell => cell.childNodes[0]);
   assert.deepEqual(weekLinks.map(link => link.textContent), ['1', '2', '3', '4', '5']);
   assert.equal(weekLinks[0].title, 'Week view');
+  assert.equal(weekLinks[1].getAttribute('aria-label'), 'FAKE week 2 of 2026-12-06');
+  assert.equal(byClass([table], 'sw-mini-day')[0].childNodes[0].getAttribute('aria-label'), 'FAKE 2026-12-01');
   weekLinks.forEach(link => link.fire('click'));
   assert.deepEqual(weeks.map(date => date.getUTCDate()), [1, 6, 13, 20, 27], 'each row opens its own week');
 

@@ -262,8 +262,9 @@ its dates as `contentId` and `schedule=...; providers=...; demographicIds=...` a
   instead of `/events` does not avoid the row.
 - A restricted visit shows no patient, so it names none. The month views show no patient and write
   no row.
-- The row is written in the background and best effort, like the other `LogAction.addLog` rows: a
-  failure is logged and does not keep the clinic from its schedule.
+- A row that cannot be written does not keep the clinic from its schedule: the failure is logged, and
+  the session forgets that view, so its next read writes a row with everyone it then shows. For that
+  the row is written before the answer and in a transaction of its own, not in the background.
 
 ## The write path
 

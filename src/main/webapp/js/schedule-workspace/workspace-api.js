@@ -131,8 +131,8 @@
     }
     if (status >= 200 && status < 300) {
       // A JSON route that answers with a page was sent somewhere else on the way (the CSRF guard's
-      // error page, or a sign-in page the redirect check did not recognise).
-      if (!json) {
+      // error page, or a sign-in page the redirect check did not recognise). A 204 holds no page.
+      if (!json && status !== 204) {
         return {kind: answer.write ? 'csrf' : 'failed', error: '', confirm: []};
       }
       return {kind: 'ok', error: '', confirm: []};
@@ -321,7 +321,7 @@
   }
 
   /**
-   * POSTs form fields with the CSRF token and returns the JSON answer. The signal, if any, cancels it,
+   * POSTs form fields with the CSRF token and returns the JSON answer, null for a 204. The signal, if any, cancels it,
    * the wait for the token included (an AbortError is passed through, not converted).
    */
   async function postForm(url, fields, signal) {

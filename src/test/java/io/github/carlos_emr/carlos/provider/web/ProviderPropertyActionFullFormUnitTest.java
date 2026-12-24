@@ -395,7 +395,7 @@ class ProviderPropertyActionFullFormUnitTest {
 
     /** The attributes of every {@code <input>} tag of a JSP fragment, whatever their order. */
     private static List<Map<String, String>> inputs(String markup) {
-        Pattern attribute = Pattern.compile("([\\w-]+)\\s*=\\s*\"([^\"]*)\"");
+        Pattern attribute = Pattern.compile("([\\w-]++)\\s*+=\\s*+\"([^\"]*+)\"");
         List<Map<String, String>> found = new ArrayList<>();
         Matcher tag = Pattern.compile("<input\\b([^>]*)>").matcher(markup);
         while (tag.find()) {

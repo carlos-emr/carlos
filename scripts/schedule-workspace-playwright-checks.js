@@ -1467,6 +1467,13 @@ async function workflow(s) {
         VALUES (${owner},${h.sqlString(today)},'16:00:00','08:29:00',${h.sqlString(`${marker},Workflow`)},
           ${patient},${h.sqlString(`${marker} night`)},'','t',NOW(),NOW(),${h.sqlString(s.provider)},${h.sqlString(s.provider)})`,
       'overnight appointment');
+      // As an import or a repeated booking can store it: its end is earlier only by the seconds, and it
+      // runs into no other day.
+      const short = h.insertId(sql, `INSERT INTO appointment (provider_no,appointment_date,start_time,end_time,name,
+          demographic_no,reason,notes,status,createdatetime,updatedatetime,creator,lastupdateuser)
+        VALUES (${owner},${h.sqlString(today)},'11:00:30','11:00:00',${h.sqlString(`${marker},Workflow`)},
+          ${patient},${h.sqlString(`${marker} short`)},'','t',NOW(),NOW(),${h.sqlString(s.provider)},${h.sqlString(s.provider)})`,
+      'appointment within a minute');
       try {
         for (const date of [today, tomorrow]) {
           await assertNoViolations(page, 'the workspace before a day of the overnight visit');
@@ -1474,6 +1481,7 @@ async function workflow(s) {
           await settled(page);
           await cell(night).waitFor({ state: 'attached' });
           h.assert(await event(night).count() === 1, `The workspace draws the overnight visit ${await event(night).count()} times on ${date}`);
+          h.assert(await event(short).count() === (date === today ? 1 : 0), `The workspace draws a visit within a minute wrongly on ${date}`);
           // Its first minute on its own day and its last on the next, against the time beside it.
           const [edge, minute] = date === today ? ['top', 16 * 60] : ['bottom', 8 * 60 + 30];
           const off = await event(night).evaluate((visit, [side, at]) => Math.round(visit.getBoundingClientRect()[side]
@@ -1486,6 +1494,8 @@ async function workflow(s) {
           await page.goto(address('legacy', date), { waitUntil: 'domcontentloaded' });
           const edit = page.locator(`a[onclick*="/appointment/editappointment?appointment_no=${night}&"]`);
           h.assert(await edit.count() > 0, `The legacy day sheet does not draw the overnight visit on ${date}`);
+          const others = await page.locator(`a[onclick*="/appointment/editappointment?appointment_no=${short}&"]`).count();
+          h.assert(others > 0 === (date === today), `The legacy day sheet draws a visit within a minute wrongly on ${date}`);
           const link = await edit.first().getAttribute('onclick');
           h.assert(link.includes(dated(today)), `On ${date} the legacy link of the overnight visit names another day than ${today}`);
           if (date === tomorrow) {
@@ -1495,14 +1505,14 @@ async function workflow(s) {
           }
         }
       } finally {
-        sql.execute(`DELETE FROM appointment WHERE appointment_no=${h.sqlString(night)}`);
+        sql.execute(`DELETE FROM appointment WHERE appointment_no IN (${h.sqlString(night)},${h.sqlString(short)})`);
       }
     });
 
     await s.step(STEP.audit, async () => {
       const rows = () => sql.rows(`SELECT action,contentId,data FROM log WHERE provider_no=${owner} AND content='schedule' ORDER BY id`)
         .map(entry => entry.join(' | '));
-      // The row is written beside the answer: wait for the one that is due, then for any that is not.
+      // Wait for the row that is due, then for any that is not.
       const added = async (from, due) => {
         for (let reads = 0; reads < 40 && rows().length < from + due; reads++) await page.waitForTimeout(100);
         await page.waitForTimeout(500);
@@ -1515,7 +1525,10 @@ async function workflow(s) {
             : `a[onclick*="appointment_no=${seeded.first}&"]`).first().waitFor({ state: 'attached' });
         };
         await page.goto(address(schedule, tomorrow), { waitUntil: 'load' });
-        if (schedule === 'workspace') await settled(page);
+        if (schedule === 'workspace') {
+          await settled(page);
+          await assertNoViolations(page, `the workspace on ${tomorrow}`);
+        }
         await page.waitForTimeout(500);
         let from = rows().length;
         await page.goto(address(schedule, today), { waitUntil: 'load' });
@@ -1536,6 +1549,7 @@ async function workflow(s) {
         await drawn();
         const again = await added(from, 0);
         h.assert(again.length === 0, `Reading ${today} again on the ${schedule} schedule recorded ${JSON.stringify(again)}`);
+        if (schedule === 'workspace') await assertNoViolations(page, `the workspace on ${today} and its refresh`);
       }
       await page.goto(`${String(config.baseUrl).replace(/\/$/, '')}/schedule/workspace`, { waitUntil: 'domcontentloaded' });
       await settled(page);

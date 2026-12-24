@@ -22,12 +22,14 @@ import java.util.stream.Collectors;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 
+import org.apache.logging.log4j.Logger;
 import org.springframework.stereotype.Service;
 import org.springframework.web.util.WebUtils;
 
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 /**
  * Writes the audit row that says which patients a login was shown on a schedule (#7452), for the
@@ -40,9 +42,13 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  * record yet are recorded whichever way they were read.</p>
  *
  * <p>The row is a {@code read} of {@code schedule}: {@code contentId} is the view and its dates,
- * {@code data} its schedule, providers and patients. It is written in the background and best effort,
- * as {@link LogAction#addLog(LoggedInInfo, String, String, String, String, String)} is. The month
- * views show no patient, so nothing is recorded for them.</p>
+ * {@code data} its schedule, providers and patients. The month views show no patient, so nothing is
+ * recorded for them.</p>
+ *
+ * <p>A row that cannot be written keeps nobody from the schedule: the failure is logged, and the
+ * session forgets the view, so that its next read writes a row with everyone it then shows. The row is
+ * written in the calling thread for that reason: a row handed to the background would count as
+ * written when it was not.</p>
  *
  * @since 2026-12-24
  */
@@ -51,6 +57,8 @@ public class ScheduleViewAuditService {
 
     /** The views a session remembers. The one looked at longest ago gives way: opened again, it is recorded again. */
     static final int REMEMBERED_VIEWS = 20;
+
+    private static final Logger LOGGER = MiscUtils.getLogger();
 
     private static final String SESSION_ATTRIBUTE = ScheduleViewAuditService.class.getName() + ".trail";
 
@@ -86,7 +94,9 @@ public class ScheduleViewAuditService {
     }
 
     /**
-     * Records the patients a background refresh brought who are not on record for the view yet.
+     * Records the patients a background refresh brought who are not on record for the view yet, or the
+     * whole view when the session has no record of it: its page may have been opened before this session,
+     * or its row was not written.
      *
      * @param request      the request that is answered
      * @param loggedInInfo who looks
@@ -109,12 +119,38 @@ public class ScheduleViewAuditService {
                 shown.add(patient);
             }
         }
-        SortedSet<Integer> toRecord = notOnRecord(request.getSession(false), view, shown, opened);
+        HttpSession session = request.getSession(false);
+        SortedSet<Integer> toRecord = notOnRecord(session, view, shown, opened);
         if (toRecord == null) {
             return;
         }
-        LogAction.addLog(loggedInInfo, LogConst.READ, LogConst.CON_SCHEDULE, contentId(view), null,
-                data(view, toRecord));
+        try {
+            // In a transaction of its own: whatever becomes of the page, these patients may have been seen.
+            LogAction.addLogStrictInNewTransaction(loggedInInfo, LogConst.READ, LogConst.CON_SCHEDULE, contentId(view),
+                    null, data(view, toRecord));
+        } catch (RuntimeException notWritten) {
+            // Neither the view nor its patients: the application log names nobody.
+            LOGGER.error("The audit row of a schedule view was not written; the view's next read writes it", notWritten);
+            forget(session, view);
+        }
+    }
+
+    /** Takes a view whose row was not written off the session's record. */
+    private static void forget(HttpSession session, View view) {
+        if (session == null) {
+            return;
+        }
+        try {
+            synchronized (WebUtils.getSessionMutex(session)) {
+                if (session.getAttribute(SESSION_ATTRIBUTE) instanceof Trail trail) {
+                    trail.recorded.remove(view);
+                    session.setAttribute(SESSION_ATTRIBUTE, trail);
+                }
+            }
+        } catch (IllegalStateException ended) {
+            // The record ended with the session.
+            LOGGER.debug("The session ended before its schedule view could be forgotten");
+        }
     }
 
     /** @return the patients the row must name, or {@code null} when no row is due */
@@ -160,13 +196,13 @@ public class ScheduleViewAuditService {
 
         /** @return the patients to record now, or {@code null} for no row */
         private SortedSet<Integer> add(View view, Set<Integer> shown, boolean opened) {
-            boolean another = opened && !view.equals(showing.get(view.schedule()));
+            // Taken out and put back, so that the first of the map is the view looked at longest ago.
+            HashSet<Integer> known = recorded.remove(view);
+            boolean another = known == null || opened && !view.equals(showing.get(view.schedule()));
             if (opened) {
                 showing.put(view.schedule(), view);
             }
-            // Taken out and put back, so that the first of the map is the view looked at longest ago.
-            HashSet<Integer> known = recorded.remove(view);
-            if (another || known == null) {
+            if (another) {
                 known = new HashSet<>();
             }
             SortedSet<Integer> due = new TreeSet<>(shown);

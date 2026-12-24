@@ -1014,10 +1014,13 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
         }
         boolean bySite = StringUtils.isNotBlank(selectedSite) && !"none".equalsIgnoreCase(selectedSite);
         boolean byProgram = io.github.carlos_emr.CarlosProperties.getInstance().isProgramsEnabled();
-        // The date's lower bound is one day earlier, for the rows that run past midnight into the range.
+        // The date's lower bound is one day earlier, for the rows that run past midnight into the range. The
+        // schedules draw whole minutes (ScheduleWallClock), so a visit whose end is earlier only by its
+        // seconds, as an import or a repeated booking can store it, ends in the minute it starts and does not.
         String where = "appt.providerNo IN (:providers) AND appt.appointmentDate >= :previous"
                 + " AND appt.appointmentDate <= :end"
-                + " AND (appt.appointmentDate >= :start OR appt.endTime < appt.startTime)"
+                + " AND (appt.appointmentDate >= :start OR hour(appt.endTime) * 60 + minute(appt.endTime)"
+                + " < hour(appt.startTime) * 60 + minute(appt.startTime))"
                 + DAY_SHEET_STATUS
                 + (byProgram ? DAY_SHEET_PROGRAM : "")
                 + (bySite ? " AND appt.location = :site" : "")
