@@ -219,6 +219,34 @@ public class ConsultRequestDaoIntegrationTest extends CarlosTestBase {
 
         @Test
         @Tag("search")
+        @DisplayName("should follow the asked sort direction when no sort field is given")
+        void shouldFollowTheAskedDirection_whenNoSortFieldIsGiven() throws Exception {
+            Demographic patient = new Demographic();
+            EntityDataGenerator.generateTestDataForModelClass(patient);
+            patient.setDemographicNo(null);
+            hibernateTemplate.save(patient);
+            hibernateTemplate.flush();
+            Date earlier = DateUtils.parseDate("2015-03-05", "yyyy-MM-dd");
+            Date later = DateUtils.parseDate("2015-03-26", "yyyy-MM-dd");
+            for (Date referred : List.of(later, earlier)) {
+                hibernateTemplate.save(createConsultRequest(-1, patient.getDemographicNo(), later, referred, "1", "clinical", "1"));
+            }
+            hibernateTemplate.flush();
+            ConsultationRequestSearchFilter filter = new ConsultationRequestSearchFilter();
+            filter.setDemographicNo(patient.getDemographicNo());
+            filter.setNumToReturn(10);
+            filter.setSortMode(null);
+
+            filter.setSortDir(ConsultationRequestSearchFilter.SORTDIR.desc);
+            assertThat(consultDao.search(filter)).extracting(row -> ((ConsultationRequest) row[0]).getReferralDate())
+                    .usingElementComparator(java.util.Comparator.comparing(Date::getTime)).containsExactly(later, earlier);
+            filter.setSortDir(ConsultationRequestSearchFilter.SORTDIR.asc);
+            assertThat(consultDao.search(filter)).extracting(row -> ((ConsultationRequest) row[0]).getReferralDate())
+                    .usingElementComparator(java.util.Comparator.comparing(Date::getTime)).containsExactly(earlier, later);
+        }
+
+        @Test
+        @Tag("search")
         @DisplayName("should return search results filtered by demographic, status, team, urgency")
         void shouldReturnSearchResults_filteredByDemographicStatusTeamUrgency() throws Exception {
             Demographic d1 = new Demographic();

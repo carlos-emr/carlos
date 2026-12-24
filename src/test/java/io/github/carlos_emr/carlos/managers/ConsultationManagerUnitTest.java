@@ -962,6 +962,44 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        @DisplayName("should return the appointment date and say that it has no time when only the date is set")
+        void shouldReturnTheAppointmentDate_whenItHasNoTime() {
+            Date day = java.sql.Timestamp.valueOf("2026-07-15 00:00:00");
+            Date time = java.sql.Timestamp.valueOf("1970-01-01 13:45:00");
+            Object[] dateOnly = buildRequestSearchRow(TEST_REQUEST_ID, new Date());
+            ((ConsultationRequest) dateOnly[0]).setAppointmentDate(day);
+            Object[] dateAndTime = buildRequestSearchRow(TEST_REQUEST_ID, new Date());
+            ((ConsultationRequest) dateAndTime[0]).setAppointmentDate(day);
+            ((ConsultationRequest) dateAndTime[0]).setAppointmentTime(time);
+            Object[] noAppointment = buildRequestSearchRow(TEST_REQUEST_ID, new Date());
+            ConsultationRequestSearchFilter requests = new ConsultationRequestSearchFilter();
+            when(mockConsultRequestDao.search(requests)).thenReturn(List.of(dateOnly, dateAndTime, noAppointment));
+
+            Object[] responseDateOnly = buildResponseSearchRow(TEST_RESPONSE_ID);
+            ((ConsultationResponse) responseDateOnly[0]).setAppointmentDate(day);
+            Object[] responseDateAndTime = buildResponseSearchRow(TEST_RESPONSE_ID);
+            ((ConsultationResponse) responseDateAndTime[0]).setAppointmentDate(day);
+            ((ConsultationResponse) responseDateAndTime[0]).setAppointmentTime(time);
+            Object[] responseNoAppointment = buildResponseSearchRow(TEST_RESPONSE_ID);
+            ConsultationResponseSearchFilter responses = new ConsultationResponseSearchFilter();
+            when(mockConsultResponseDao.search(responses))
+                    .thenReturn(List.of(responseDateOnly, responseDateAndTime, responseNoAppointment));
+
+            for (List<?> found : List.of(consultationManager.search(mockLoggedInInfo, requests),
+                    consultationManager.search(mockLoggedInInfo, responses))) {
+                // Read as the REST client does.
+                var wire = new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(found);
+                assertThat(wire.at("/0/appointmentDate").longValue()).isEqualTo(day.getTime());
+                assertThat(wire.at("/0/appointmentTimeSet").asText()).isEqualTo("false");
+                assertThat(wire.at("/1/appointmentDate").longValue())
+                        .isEqualTo(java.sql.Timestamp.valueOf("2026-07-15 13:45:00").getTime());
+                assertThat(wire.at("/1/appointmentTimeSet").asText()).isEqualTo("true");
+                assertThat(wire.at("/2/appointmentDate").isNull()).isTrue();
+                assertThat(wire.at("/2/appointmentTimeSet").asText()).isEqualTo("false");
+            }
+        }
+
+        @Test
         @DisplayName("should check read privilege before searching requests")
         void shouldCheckReadPrivilege_whenSearchingRequests() {
             // Given
@@ -1953,6 +1991,27 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        void shouldHandOutTheOldestBatchFirst_whenTwoReferralsWait(@TempDir Path tempDir) throws Exception {
+            var actor = Mockito.mock(LoggedInInfo.class);
+            var first = queued(TEST_DEMOGRAPHIC_NO, new Object[]{"D", 10});
+            var second = queued(TEST_DEMOGRAPHIC_NO, new Object[]{"D", 11});
+            when(mockSecurityInfoManager.hasPrivilege(actor, "_con", "w", TEST_DEMOGRAPHIC_NO)).thenReturn(true);
+            lenient().when(eReferAttachmentDao.lockOldestByDemographic(eq(TEST_DEMOGRAPHIC_NO), any(Date.class)))
+                    .thenAnswer(call -> first.isArchived() ? second : first);
+            lenient().when(eReferAttachmentDao.lockRecentByDemographic(eq(TEST_DEMOGRAPHIC_NO), any(Date.class)))
+                    .thenAnswer(call -> second.isArchived() ? first : second);
+            when(ownershipService.findOwnedIds(eq(DocumentType.DOC), eq(TEST_DEMOGRAPHIC_NO), any()))
+                    .thenReturn(Set.of(10, 11));
+            Path pdf = Files.write(tempDir.resolve("doc.pdf"), new byte[]{1, 2});
+            when(documentAttachmentManager.renderDocument(eq(actor), eq(DocumentType.DOC), any())).thenReturn(pdf);
+
+            assertThat(consultationManager.consumeEReferAttachments(actor, TEST_DEMOGRAPHIC_NO))
+                    .extracting(ConsultationAttachment::getId).containsExactly(10);
+            assertThat(consultationManager.consumeEReferAttachments(actor, TEST_DEMOGRAPHIC_NO))
+                    .extracting(ConsultationAttachment::getId).containsExactly(11);
+        }
+
+        @Test
         @DisplayName("should render only attachments owned by the requested patient")
         void shouldRenderOnlyOwnedAttachments_whenQueueContainsForeignIds(@TempDir Path tempDir) throws Exception {
             Path pdf = Files.write(tempDir.resolve("doc.pdf"), "%PDF-1.4".getBytes());
@@ -1990,27 +2049,6 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
         @DisplayName("should refuse before loading the queue when the caller cannot access the patient")
         void shouldRefuseEReferAttachments_whenPatientRecordAccessDenied() {
             when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), eq(TEST_DEMOGRAPHIC_NO))).thenReturn(false);
-        @Test
-        void shouldHandOutTheOldestBatchFirst_whenTwoReferralsWait(@TempDir Path tempDir) throws Exception {
-            var actor = Mockito.mock(LoggedInInfo.class);
-            var first = queued(TEST_DEMOGRAPHIC_NO, new Object[]{"D", 10});
-            var second = queued(TEST_DEMOGRAPHIC_NO, new Object[]{"D", 11});
-            when(mockSecurityInfoManager.hasPrivilege(actor, "_con", "w", TEST_DEMOGRAPHIC_NO)).thenReturn(true);
-            lenient().when(eReferAttachmentDao.lockOldestByDemographic(eq(TEST_DEMOGRAPHIC_NO), any(Date.class)))
-                    .thenAnswer(call -> first.isArchived() ? second : first);
-            lenient().when(eReferAttachmentDao.lockRecentByDemographic(eq(TEST_DEMOGRAPHIC_NO), any(Date.class)))
-                    .thenAnswer(call -> second.isArchived() ? first : second);
-            when(ownershipService.findOwnedIds(eq(DocumentType.DOC), eq(TEST_DEMOGRAPHIC_NO), any()))
-                    .thenReturn(Set.of(10, 11));
-            Path pdf = Files.write(tempDir.resolve("doc.pdf"), new byte[]{1, 2});
-            when(documentAttachmentManager.renderDocument(eq(actor), eq(DocumentType.DOC), any())).thenReturn(pdf);
-
-            assertThat(consultationManager.consumeEReferAttachments(actor, TEST_DEMOGRAPHIC_NO))
-                    .extracting(ConsultationAttachment::getId).containsExactly(10);
-            assertThat(consultationManager.consumeEReferAttachments(actor, TEST_DEMOGRAPHIC_NO))
-                    .extracting(ConsultationAttachment::getId).containsExactly(11);
-        }
-
 
             assertThatThrownBy(() -> consultationManager.getEReferAttachments(
                     mockLoggedInInfo, null, null, TEST_DEMOGRAPHIC_NO))
