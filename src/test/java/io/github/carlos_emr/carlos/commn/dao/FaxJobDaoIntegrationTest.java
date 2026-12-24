@@ -361,6 +361,45 @@ public class FaxJobDaoIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    @Tag("filter")
+    @DisplayName("should list an account's received faxes by its line and its sent faxes by its user")
+    void shouldListReceivedAndSentFaxes_byAccount() {
+        for (String[] account : new String[][] {{"770077", FAX_LINE}, {"880088", "4165550122"}, {"990099", null}}) {
+            var config = new FaxConfig();
+            config.setFaxUser(account[0]);
+            config.setFaxNumber(account[1]);
+            config.setActive(true);
+            config.setProviderType(FaxConfig.ProviderType.SRFAX);
+            faxConfigDao.persist(config);
+        }
+        var received = persistFaxJob(FaxJob.STATUS.RECEIVED, FAX_LINE, 91L, FaxJob.Direction.IN);
+        var receivedLongForm = persistFaxJob(FaxJob.STATUS.ERROR, "1" + FAX_LINE, 92L, FaxJob.Direction.IN);
+        var sent = persistFaxJob(FaxJob.STATUS.SENT, FAX_LINE, 93L, FaxJob.Direction.OUT);
+        sent.setUser("770077");
+        // The line belonged to another account when this one was sent.
+        var sentByFormerOwner = persistFaxJob(FaxJob.STATUS.SENT, FAX_LINE, 94L, FaxJob.Direction.OUT);
+        sentByFormerOwner.setUser("660066");
+        var legacySent = persistFaxJob(FaxJob.STATUS.SENT, null, 95L, null);
+        legacySent.setUser("770077");
+        var otherReceived = persistFaxJob(FaxJob.STATUS.RECEIVED, "4165550122", 96L, FaxJob.Direction.IN);
+        var sentWithoutLine = persistFaxJob(FaxJob.STATUS.SENT, null, 97L, FaxJob.Direction.OUT);
+        sentWithoutLine.setUser("990099");
+        faxJobDao.flush();
+
+        assertThat(faxesOf("770077", null)).containsExactlyInAnyOrder(
+                received.getId(), receivedLongForm.getId(), sent.getId(), legacySent.getId());
+        assertThat(faxesOf("880088", null)).containsExactly(otherReceived.getId());
+        assertThat(faxesOf("990099", null)).containsExactly(sentWithoutLine.getId());
+        assertThat(faxesOf("770077", "RECEIVED")).containsExactly(received.getId());
+        assertThat(faxesOf("unknown", null)).isEmpty();
+    }
+
+    private List<Integer> faxesOf(String account, String status) {
+        return faxJobDao.getFaxStatusByDateDemographicProviderStatusTeam(null, null, status, account, null, null)
+                .stream().map(FaxJob::getId).toList();
+    }
+
+    @Test
     @Tag("query")
     @DisplayName("should omit formatted legacy blocked lines from status sweeps and allow local cancellation")
     void shouldBlockAndCancelFormattedLegacyLines_inStatusSweepAndLocalCancellation() {
