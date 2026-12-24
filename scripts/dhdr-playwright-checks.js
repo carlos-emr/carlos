@@ -1178,6 +1178,52 @@ async function run(browser) {
       watch.assertClean();
     });
 
+    await check('an event sent for another patient says so, also from inside a closed group', async () => {
+      const patientItem = (name, shown, mark = '') => build('viewmodel/DhdrEventPatient.java', 'Item',
+        {label: label(`dhdr.history.label.item.${name}`), value: shown, mark});
+      const differs = label('dhdr.history.label.identity.mismatch');
+      const missing = label('dhdr.history.label.identity.missing');
+      const serious = label('dhdr.history.label.eventPatient.danger');
+      const mild = label('dhdr.history.label.eventPatient.warning');
+      const other = build('viewmodel/DhdrEventPatient.java', 'DhdrEventPatient', {level: 'danger', text: serious,
+        items: [patientItem('LAST_NAME', 'FAKE-<b>OTHER</b>', differs),
+          patientItem('HEALTH_CARD_NUMBER', '8888888888', differs), patientItem('GENDER', '', missing),
+          patientItem('BIRTH_DATE', '1980-01-01')]});
+      const respelled = build('viewmodel/DhdrEventPatient.java', 'DhdrEventPatient', {level: 'warning', text: mild,
+        items: [patientItem('LAST_NAME', 'FAKE-PATIENTE', differs)]});
+      const [d1, d4, d2, d5, d3] = drugEvents();
+      const [s1, s2] = serviceEvents();
+      state.searchReplies.push(searchResult({drugEvents: [d1, {...d4, patient: respelled}, {...d2, patient: other}, d5, d3],
+        serviceEvents: [{...s1, patient: other}, s2]}));
+      await search(page);
+      const line = (selector) => page.locator(`${selector} tr.dhdr-event-patient`);
+      // The group shows its newest event, which is the chart's patient's own; the group says it holds another's.
+      const group = page.locator(`${DRUG_SUMMARY} tr.dhdr-group`);
+      const check1 = format(label('dhdr.history.label.eventPatient.group'), [1]);
+      assert.equal(await group.locator('.badge.text-bg-danger').textContent(), check1);
+      assert.equal(await line(DRUG_SUMMARY).count(), 1);
+      assert.equal(await line(DRUG_SUMMARY).textContent(),
+        ` ${mild} ${label('dhdr.history.label.item.LAST_NAME')}: FAKE-PATIENTE (${differs})`);
+      await page.locator('#dhdrExpandAll').click();
+      const marked = await page.locator(`${DRUG_SUMMARY} tbody tr`).evaluateAll((rows) => rows
+        .filter((row) => row.classList.contains('dhdr-event-patient'))
+        .map((row) => [row.previousElementSibling.getAttribute('data-row'), row.className, row.cells[0].textContent,
+          [...row.querySelectorAll('strong')].slice(1).map((node) => node.textContent)]));
+      const item = (name) => label(`dhdr.history.label.item.${name}`);
+      const wrong = [`${item('LAST_NAME')}: FAKE-<b>OTHER</b> (${differs})`,
+        `${item('HEALTH_CARD_NUMBER')}: 8888888888 (${differs})`, `${item('GENDER')}: ${missing}`];
+      assert.deepEqual(marked, [
+        ['d2', 'dhdr-event-patient table-danger',
+          ` ${serious} ${wrong.join(' | ')} | ${item('BIRTH_DATE')}: 1980-01-01`, wrong],
+        ['d4', 'dhdr-event-patient table-warning', ` ${mild} ${item('LAST_NAME')}: FAKE-PATIENTE (${differs})`,
+          [`${item('LAST_NAME')}: FAKE-PATIENTE (${differs})`]]]);
+      assert.equal(await line('#dhdrPaneDrugComparative table[data-list="drug"]').count(), 2);
+      assert.equal(await line('#dhdrPaneServiceSummary table[data-list="service"]').count(), 1);
+      await page.locator('#dhdrCollapseAll').click();
+      await search(page);
+      watch.assertClean();
+    });
+
     await check('a dispense is named by its product and ingredients when DHDR sends no generic name', async () => {
       const product = label('dhdr.history.col.productName');
       const ingredients = label('dhdr.history.col.ingredients');

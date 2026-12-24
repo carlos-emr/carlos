@@ -745,7 +745,7 @@ class DhdrConsentActionsUnitTest {
         void shouldRecordOutcome_withSearchThatFollowed() throws Exception {
             posting("overrideRef", "7", "ending", "MESSAGE", "successCode", "PCOI_CONSENT_SUCCESS_02");
             DhdrSearchResult search = new DhdrSearchResult(DhdrSearchOutcome.NO_RECORDS, DhdrSearchPeriod.daysBack(30),
-                    TODAY.minusDays(30), null, List.of(), null, false, List.of(), DhdrSearchResult.Truncation.NONE,
+                    TODAY.minusDays(30), null, List.of(), null, List.of(), DhdrSearchResult.Truncation.NONE,
                     List.of(), List.of(), List.of(), null, null, false, null, "REF-1", 5L, "FAKE Clinic",
                     Instant.parse("2026-12-08T15:30:00Z"), "token-1");
             recorded(step(DhdrConsentStep.Status.OUTCOME_RECORDED)

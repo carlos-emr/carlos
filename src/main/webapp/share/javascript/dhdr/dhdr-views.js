@@ -506,6 +506,32 @@
             return tr;
         }
 
+        /**
+         * Whose record the event above it is, when that is not the chart's patient. Always shown: a
+         * user cannot check what is behind a button nothing points to.
+         */
+        function patientRow(patient, span) {
+            var danger = patient.level === 'danger';
+            var tr = element('tr', 'dhdr-event-patient ' + (danger ? 'table-danger' : 'table-warning'));
+            var td = element('td', 'small');
+            td.colSpan = span;
+            var line = element('div');
+            line.appendChild(icon(danger ? 'fa-triangle-exclamation' : 'fa-not-equal'));
+            line.appendChild(doc.createTextNode(' '));
+            line.appendChild(element('strong', null, patient.text));
+            (patient.items || []).forEach(function (item, index) {
+                var shown = item.value || '';
+                if (item.mark) {
+                    shown = shown ? shown + ' (' + item.mark + ')' : item.mark;
+                }
+                line.appendChild(doc.createTextNode(index ? ' | ' : ' '));
+                line.appendChild(element(item.mark ? 'strong' : 'span', null, item.label + ': ' + shown));
+            });
+            td.appendChild(line);
+            tr.appendChild(td);
+            return tr;
+        }
+
         function eventRow(tbody, row, scope, summary, tableId, span, child) {
             var tr = element('tr', child ? 'dhdr-group-member' : '');
             tr.classList.toggle('dhdr-not-completed', !counts(row));
@@ -518,6 +544,9 @@
             last.appendChild(detailButton(row, scope, tableId));
             tr.appendChild(last);
             tbody.appendChild(tr);
+            if (row.patient) {
+                tbody.appendChild(patientRow(row.patient, span));
+            }
             if (state.scopes[scope].details[tableId + row.id]) {
                 tbody.appendChild(detailRow(row, scope, span));
             }
@@ -542,6 +571,17 @@
                 button.appendChild(doc.createTextNode(' '));
                 button.appendChild(element('span', 'badge text-bg-danger',
                     text(labels, 'label.notCounted', [entry.members.length - counted])));
+            }
+            var patients = entry.members.filter(function (member) {
+                return member.patient;
+            });
+            if (patients.length) {
+                var danger = patients.some(function (member) {
+                    return member.patient.level === 'danger';
+                });
+                button.appendChild(doc.createTextNode(' '));
+                button.appendChild(element('span', 'badge ' + (danger ? 'text-bg-danger' : 'text-bg-warning'),
+                    text(labels, 'label.eventPatient.group', [patients.length])));
             }
             button.appendChild(element('span', 'visually-hidden',
                 text(labels, open ? 'label.group.collapse' : 'label.group.expand', [entry.members.length])));

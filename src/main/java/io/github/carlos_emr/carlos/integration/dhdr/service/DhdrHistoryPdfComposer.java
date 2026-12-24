@@ -26,6 +26,7 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.printing.PdfFonts;
 import io.github.carlos_emr.carlos.integration.dhdr.support.DhdrMessages;
 import io.github.carlos_emr.carlos.integration.dhdr.support.DhdrText;
+import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrEventPatient;
 import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrEventRow;
 import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrIdentityComparison;
 import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrNotice;
@@ -58,6 +59,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.ResourceBundle;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 /**
  * The DHDR printout (plan section 11.4, DHDR10). Every page carries the CARLOS and the DHDR
@@ -268,6 +270,11 @@ public class DhdrHistoryPdfComposer {
             mark.setColspan(table.getNumberOfColumns());
             table.addCell(mark);
         }
+        if (row.patient() != null) {
+            PdfPCell patient = cell(patientText(row.patient()), PdfFonts.getFont(BaseFont.HELVETICA_BOLD, 8), true);
+            patient.setColspan(table.getNumberOfColumns());
+            table.addCell(patient);
+        }
         for (String[] item : items) {
             table.addCell(cell(item[0], label, true));
             table.addCell(cell(item[1], value, false));
@@ -278,6 +285,20 @@ public class DhdrHistoryPdfComposer {
             table.addCell(cell("", value, false));
         }
         return table;
+    }
+
+    /** What is wrong with the event's patient, then each item DHDR sent with the event, marked where it differs. */
+    private static String patientText(DhdrEventPatient patient) {
+        String items = patient.items().stream().map(item -> item.label() + ": " + marked(item.value(), item.mark()))
+                .collect(Collectors.joining(" | "));
+        return items.isEmpty() ? patient.text() : patient.text() + " " + items;
+    }
+
+    private static String marked(String value, String mark) {
+        if (mark.isEmpty()) {
+            return value;
+        }
+        return value.isEmpty() ? mark : value + " (" + mark + ")";
     }
 
     private static String joinedRx(DhdrEventRow row) {

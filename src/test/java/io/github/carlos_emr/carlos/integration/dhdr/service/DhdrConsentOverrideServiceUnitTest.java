@@ -3136,7 +3136,7 @@ class DhdrConsentOverrideServiceUnitTest {
 
     private static DhdrSearchResult searchResult(DhdrSearchOutcome outcome, Long transactionId) {
         return new DhdrSearchResult(outcome, DhdrSearchPeriod.daysBack(120), TODAY.minusDays(120), null, List.of(),
-                null, false, List.of(), DhdrSearchResult.Truncation.NONE, List.of(), List.of(), List.of(), null,
+                null, List.of(), DhdrSearchResult.Truncation.NONE, List.of(), List.of(), List.of(), null,
                 null, false, 200, "SR-FAKE-2", transactionId, "FAKE Clinic", NOW, null);
     }
 }

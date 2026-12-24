@@ -310,7 +310,6 @@ class DhdrSearchServiceUnitTest {
         assertThat(result.transactionId()).isEqualTo(100L);
         assertThat(result.organisationName()).isEqualTo("FAKE Clinic");
         assertThat(result.printToken()).isEqualTo("token-1");
-        assertThat(result.patientsDiffer()).isFalse();
         assertThat(result.dhdrPatient().familyName()).isEqualTo("FAKE-Tester");
         DhdrTransactionRecord row = loggedRows(1).get(0);
         assertThat(row.outcome()).isEqualTo(DhdrSearchOutcome.RESULTS);
@@ -570,8 +569,8 @@ class DhdrSearchServiceUnitTest {
     }
 
     @Test
-    @DisplayName("should say when the documents describe more than one person")
-    void shouldFlagPatientsDiffer_whenDocumentsDisagree() {
+    @DisplayName("should keep every event with its own patient when the documents describe more than one person")
+    void shouldKeepEachPatient_whenDocumentsDisagree() {
         String two = "{\"resourceType\":\"Bundle\",\"type\":\"searchset\",\"entry\":["
                 + entryOf(page(null, "FAKE-Tester", "2026-11-01")) + ","
                 + entryOf(page(null, "FAKE-Other", "2026-11-02")) + "]}";
@@ -579,8 +578,9 @@ class DhdrSearchServiceUnitTest {
 
         DhdrSearchResult result = service.search(request, "999998", available(), command());
 
-        assertThat(result.events()).hasSize(2);
-        assertThat(result.patientsDiffer()).isTrue();
+        assertThat(result.events()).extracting(event -> event.patient().familyName())
+                .containsExactly("FAKE-Other", "FAKE-Tester");
+        assertThat(result.dhdrPatient().familyName()).isEqualTo("FAKE-Other");
     }
 
     /** The single entry of a one-event page, for building a page of mixed events. */
@@ -623,20 +623,6 @@ class DhdrSearchServiceUnitTest {
     @DisplayName("should treat no status as no response")
     void shouldMapMissingStatus_toNotResponding() {
         assertThat(DhdrSearchService.httpOutcome(null)).isEqualTo(DhdrSearchOutcome.NOT_RESPONDING);
-    }
-
-    @Test
-    @DisplayName("should compare two identities without regard to letter case, spaces or a version code")
-    void shouldCompareIdentities_ignoringCaseAndVersionCode() {
-        DhdrPatientIdentity a = new DhdrPatientIdentity(List.of("FAKE-Ada"), "FAKE-Tester", "9999999999AB",
-                "female", LocalDate.of(1980, 2, 29));
-        DhdrPatientIdentity b = new DhdrPatientIdentity(List.of(" fake-ada "), "fake-tester", "9999999999",
-                "FEMALE", LocalDate.of(1980, 2, 29));
-        DhdrPatientIdentity c = new DhdrPatientIdentity(List.of("FAKE-Ada"), "FAKE-Tester", "9999999999",
-                "female", LocalDate.of(1980, 3, 1));
-
-        assertThat(DhdrSearchService.samePerson(a, b)).isTrue();
-        assertThat(DhdrSearchService.samePerson(a, c)).isFalse();
     }
 
     /** A clock the scripted gateway moves forward by the time each call takes. */

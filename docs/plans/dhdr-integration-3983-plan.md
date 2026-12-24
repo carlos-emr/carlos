@@ -830,9 +830,7 @@ code `service`, whichever code-system address accompanies it. Every other event,
 labelled with its category when that is not `drug`.
 
 **DHDR patient identity** (DHDR03.02): the `Patient` resource of the most recent event's
-document: given and family name, the health-card identifier, gender, birth date. Every other
-document's Patient is compared with it, and a difference between documents is reported as a
-notice, since one search should describe one person.
+document: given and family name, the health-card identifier, gender, birth date.
 
 The comparison with the EMR values: names ignore letter case and surrounding spaces, and the
 EMR first name must equal the DHDR given names joined by a space or the first of them; the
@@ -840,6 +838,14 @@ health card number is compared as ten digits without the version code; gender co
 EMR's male or female with FHIR's, and any other pairing with a value on both sides is a
 mismatch; the birth date must be the same day. A value missing on either side is shown as
 missing and marked.
+
+One search should describe one person, but nothing in a reply guarantees it, so **every event's**
+Patient is compared with the EMR patient by the same rules; a value the EMR itself lacks is not
+held against an event. An event that differs, or that came without a Patient, stays in the list
+and in the count, and carries the DHDR name, health card number, gender and birth date with the
+differing ones marked, on the page and on the printout. A group's row says how many of its events
+are marked. A different health card number or birth date can mean another person, so it is worded
+and coloured more strongly than a name spelling; a notice for each kind says how many there are.
 
 **EMR medications** (DHDR05.02 a to j), from the patient's current and past prescriptions
 (`Drug`), most recent first: a written date, else start date; b DIN (`regionalIdentifier`);
@@ -1819,7 +1825,7 @@ The new pages follow the current CARLOS page standard
 |---|---|---|
 | Header | `page-header-bar`; `fa-prescription-bottle-medical` | "DHDR" and the patient's name; the ONE ID organisation; a connection badge with `fa-plug` |
 | Alert banner | the standard `jsAlertBanner` | Page-level failures |
-| Patient identity | `card` with a compact `table table-sm` | EMR values in one row, DHDR values in the next: first name, last name, health card number, gender, date of birth with age. A cell that differs gets `table-warning`, `fa-not-equal` and the words "does not match". EMR data is never updated from DHDR. |
+| Patient identity | `card` with a compact `table table-sm` | EMR values in one row, DHDR values in the next: first name, last name, health card number, gender, date of birth with age. A cell that differs gets `table-warning`, `fa-not-equal` and the words "does not match". EMR data is never updated from DHDR. An event sent for a patient who differs from the EMR's has a row under it with that patient's details, always open. |
 | Search | `card`; `btn-check` toggle group; `form-control-sm`; flatpickr; `fa-magnifying-glass`, `fa-calendar-days`, `fa-floppy-disk` | Last N days, a date range, or all available events; **Search**; a separate **Save as my default**, shown only to users who may change their own preferences. The period searched is printed beside the results. |
 | Disclaimer | `alert alert-warning`, not dismissible; `fa-triangle-exclamation`; link with `fa-up-right-from-square` | The mandated text with a working link, above the results. It never overlays them and never needs closing. |
 | Notices | `alert-danger` with `fa-circle-xmark`, `alert-warning` with `fa-triangle-exclamation`, `alert-info` with `fa-circle-info` | Each message from DHDR with code, description, severity, date and time, a support reference, and what to do next |
@@ -2363,7 +2369,7 @@ test; the encrypted-data inventory tests.
 | DHDR02.04 | Tell the user when no records are returned | The suggested wording, also for an empty result with no outcome | `DhdrSearchService`, `DhdrMessages` |
 | DHDR02.05 | Show the search period with the results | Period text in the result model, also with zero results; "All available events" shown as such | `DhdrSearchResultViewModelAssembler` |
 | DHDR03.01 | Five views; total count on each; most recent first | Tabs with counts; in-place detail; server-side ordering | `history.jsp`, `dhdr-views.js` |
-| DHDR03.02 | Identify the patient from both EMR and DHDR; flag differences; never update the EMR; no navigating away | Two-row identity card with markers on the same page | `DhdrIdentityComparison` |
+| DHDR03.02 | Identify the patient from both EMR and DHDR; flag differences; never update the EMR; no navigating away | Two-row identity card with markers on the same page; each event of a patient who differs is marked with that patient's details | `DhdrIdentityComparison`, `DhdrEventPatient` |
 | DHDR03.03 | Disclaimer on summary and comparative views with a working link; never overlaying | Static banner above the views | `history.jsp` |
 | DHDR03.04 | Filter by generic name, dispensed date, prescriber in all summary and comparative views; show and remove active filters; values pre-filled | Filter controls and chips on every tab | `DhdrFilterOptions`, `dhdr-views.js` |
 | DHDR03.05 | Sort DHDR events and EMR records by generic name and dispensed date, both directions; show the active sort | Sort controls on both lists | `dhdr-views.js` |

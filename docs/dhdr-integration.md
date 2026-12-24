@@ -99,7 +99,10 @@ two JSON columns in the database afterwards (plan section 7).
   struck out: it is not counted, a group is never shown as it while another of its events
   counts, and a notice says how many there are. A notice also says how many of the records DHDR
   returned could not be read; when none could be, the search is reported as failed, not as "no
-  records". The product name DHDR sends is shown with the generic name, and in its place, marked
+  records". Every event's patient is compared with the chart: one that differs, or that came
+  without a patient, stays in the list with the details DHDR sent and the differing ones marked,
+  and a health card number or date of birth that is not this patient's is worded more strongly
+  than the spelling of a name. The product name DHDR sends is shown with the generic name, and in its place, marked
   as such, when there is none. **Print**
   produces a PDF of what is on screen.
 - **Consent override.** When the patient has blocked access, the page shows the mandated

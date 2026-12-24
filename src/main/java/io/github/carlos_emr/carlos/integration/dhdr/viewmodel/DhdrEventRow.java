@@ -77,6 +77,8 @@ package io.github.carlos_emr.carlos.integration.dhdr.viewmodel;
  * @param pharmacyPhone       String detail h: the pharmacy's phone number
  * @param serviceType         String service c: the service type code
  * @param serviceDescription  String service d: the service description
+ * @param patient             DhdrEventPatient what is wrong with the event's patient, or {@code null}
+ *                            when DHDR sent it for the patient of the chart
  * @since 2026-12-08
  */
 public record DhdrEventRow(
@@ -122,5 +124,6 @@ public record DhdrEventRow(
         String pharmacist,
         String pharmacyPhone,
         String serviceType,
-        String serviceDescription) {
+        String serviceDescription,
+        DhdrEventPatient patient) {
 }

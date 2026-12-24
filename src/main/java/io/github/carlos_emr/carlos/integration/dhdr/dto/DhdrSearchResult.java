@@ -38,7 +38,6 @@ import java.util.Objects;
  * @param to                  LocalDate the last day sent to DHDR, or {@code null} when none was sent
  * @param events              List&lt;DhdrDispenseEvent&gt; every event collected, most recent first
  * @param dhdrPatient         DhdrPatientIdentity the Patient of the most recent event's document, or {@code null}
- * @param patientsDiffer      boolean whether two documents of this result described different patients
  * @param issues              List&lt;DhdrOutcomeIssue&gt; every issue DHDR returned
  * @param truncation          Truncation why the list is incomplete, or {@link Truncation#NONE}
  * @param missingPatientItems List&lt;DhdrPatientIdentity.Item&gt; for {@link DhdrSearchOutcome#MISSING_PATIENT_DATA}
@@ -71,7 +70,6 @@ public record DhdrSearchResult(
         LocalDate to,
         List<DhdrDispenseEvent> events,
         DhdrPatientIdentity dhdrPatient,
-        boolean patientsDiffer,
         List<DhdrOutcomeIssue> issues,
         Truncation truncation,
         List<DhdrPatientIdentity.Item> missingPatientItems,
@@ -123,12 +121,12 @@ public record DhdrSearchResult(
      */
     @SuppressWarnings("java:S107") // the record's own components, less the two it defaults
     public DhdrSearchResult(DhdrSearchOutcome outcome, DhdrSearchPeriod period, LocalDate from, LocalDate to,
-            List<DhdrDispenseEvent> events, DhdrPatientIdentity dhdrPatient, boolean patientsDiffer,
+            List<DhdrDispenseEvent> events, DhdrPatientIdentity dhdrPatient,
             List<DhdrOutcomeIssue> issues, Truncation truncation, List<DhdrPatientIdentity.Item> missingPatientItems,
             List<String> missingSetup, List<String> invalidFields, DhdrSearchOutcome pageFailure, String reasonCode,
             boolean connectUnasked, Integer httpStatus, String supportRef, Long transactionId,
             String organisationName, Instant completedAt, String printToken) {
-        this(outcome, period, from, to, events, dhdrPatient, patientsDiffer, issues, truncation,
+        this(outcome, period, from, to, events, dhdrPatient, issues, truncation,
                 missingPatientItems, missingSetup, invalidFields, pageFailure, reasonCode, connectUnasked,
                 httpStatus, supportRef, transactionId, organisationName, completedAt, printToken, true, 0);
     }
@@ -142,7 +140,7 @@ public record DhdrSearchResult(
      */
     public static DhdrSearchResult invalidRequest(List<String> invalidFields, Instant completedAt) {
         return new DhdrSearchResult(DhdrSearchOutcome.INVALID_REQUEST, null, null, null, List.of(), null,
-                false, List.of(), Truncation.NONE, List.of(), List.of(), invalidFields,
+                List.of(), Truncation.NONE, List.of(), List.of(), invalidFields,
                 null, null, false, null, null, null, null, completedAt, null);
     }
 
@@ -151,7 +149,7 @@ public record DhdrSearchResult(
      * @return DhdrSearchResult this result with the key
      */
     public DhdrSearchResult withPrintToken(String printToken) {
-        return new DhdrSearchResult(outcome, period, from, to, events, dhdrPatient, patientsDiffer, issues,
+        return new DhdrSearchResult(outcome, period, from, to, events, dhdrPatient, issues,
                 truncation, missingPatientItems, missingSetup, invalidFields, pageFailure, reasonCode,
                 connectUnasked, httpStatus, supportRef, transactionId, organisationName, completedAt, printToken,
                 newestFirst, unreadEntries);

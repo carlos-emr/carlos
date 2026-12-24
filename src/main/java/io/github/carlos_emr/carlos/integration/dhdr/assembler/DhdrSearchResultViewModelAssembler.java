@@ -40,6 +40,7 @@ import io.github.carlos_emr.carlos.integration.dhdr.support.DhdrDisplayDates;
 import io.github.carlos_emr.carlos.integration.dhdr.support.DhdrMessages;
 import io.github.carlos_emr.carlos.integration.dhdr.support.DhdrRegulatoryBodies;
 import io.github.carlos_emr.carlos.integration.dhdr.support.DhdrText;
+import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrEventPatient;
 import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrEventRow;
 import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrFilterOptions;
 import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrNotice;
@@ -61,6 +62,7 @@ import java.util.ResourceBundle;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
@@ -130,7 +132,8 @@ public class DhdrSearchResultViewModelAssembler {
         List<DhdrEventRow> services = new ArrayList<>();
         int index = 0;
         for (DhdrDispenseEvent event : result.events()) {
-            DhdrEventRow row = row("e" + index++, event, bundle);
+            DhdrEventRow row = row("e" + index++, event,
+                    DhdrIdentityComparisons.eventPatient(emrPatient, event.patient(), bundle, today), bundle);
             (event.pharmacyService() ? services : drugs).add(row);
         }
 
@@ -147,7 +150,7 @@ public class DhdrSearchResultViewModelAssembler {
                 periodText(period, periodFrom, periodTo, bundle),
                 at,
                 Objects.toString(result.organisationName(), ""),
-                notices(result, at, bundle),
+                notices(result, Stream.concat(drugs.stream(), services.stream()).toList(), at, bundle),
                 DhdrIdentityComparisons.compare(emrPatient, result.dhdrPatient(), !result.events().isEmpty(),
                         bundle, today),
                 drugs,
@@ -169,7 +172,8 @@ public class DhdrSearchResultViewModelAssembler {
 
     // ------------------------------------------------------------------ notices
 
-    private List<DhdrNotice> notices(DhdrSearchResult result, String at, ResourceBundle bundle) {
+    private List<DhdrNotice> notices(
+            DhdrSearchResult result, List<DhdrEventRow> rows, String at, ResourceBundle bundle) {
         List<DhdrNotice> notices = new ArrayList<>();
         DhdrNotice main = outcomeNotice(result, at, bundle);
         if (main != null) {
@@ -191,10 +195,13 @@ public class DhdrSearchResultViewModelAssembler {
                     text(bundle, "msg.unreadRecords", String.valueOf(result.unreadEntries())),
                     "", "", Objects.toString(result.supportRef(), ""), at, List.of(), List.of()));
         }
-        if (result.patientsDiffer()) {
-            notices.add(new DhdrNotice("PATIENTS_DIFFER", DhdrNotice.WARNING, text(bundle, "msg.patientsDiffer"),
-                    "", "", "", at, List.of(), List.of()));
-        }
+        List<DhdrEventPatient> patients = rows.stream().map(DhdrEventRow::patient).filter(Objects::nonNull).toList();
+        long others = patients.stream().filter(patient -> DhdrNotice.DANGER.equals(patient.level())).count();
+        long notGiven = patients.stream().filter(patient -> patient.items().isEmpty()).count();
+        addPatientNotice(notices, "PATIENTS_DIFFER", DhdrNotice.DANGER, "msg.patientsDiffer", others, at, bundle);
+        addPatientNotice(notices, "PATIENT_DETAILS_DIFFER", DhdrNotice.WARNING, "msg.patientDetailsDiffer",
+                patients.size() - others - notGiven, at, bundle);
+        addPatientNotice(notices, "PATIENT_NOT_GIVEN", DhdrNotice.WARNING, "msg.patientNotGiven", notGiven, at, bundle);
         long notCompleted = result.events().stream().filter(DhdrDispenseEvent::notCompleted).count();
         if (notCompleted > 0 && result.outcome() == DhdrSearchOutcome.RESULTS) {
             notices.add(new DhdrNotice("NOT_COMPLETED", DhdrNotice.WARNING,
@@ -218,6 +225,15 @@ public class DhdrSearchResultViewModelAssembler {
                     List.of(), List.of()));
         }
         return notices;
+    }
+
+    /** Says how many events are marked for one reason. Each is marked in the list and stays in it (DHDR03.01). */
+    private static void addPatientNotice(List<DhdrNotice> notices, String kind, String level, String key, long events,
+            String at, ResourceBundle bundle) {
+        if (events > 0) {
+            notices.add(new DhdrNotice(kind, level, text(bundle, key, String.valueOf(events)), "", "", "", at,
+                    List.of(), List.of()));
+        }
     }
 
     /** The notice that says how the search ended (plan section 12), or none for results. */
@@ -314,7 +330,8 @@ public class DhdrSearchResultViewModelAssembler {
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    private static DhdrEventRow row(String id, DhdrDispenseEvent event, ResourceBundle bundle) {
+    private static DhdrEventRow row(
+            String id, DhdrDispenseEvent event, DhdrEventPatient patient, ResourceBundle bundle) {
         DhdrPrescriber prescriber = event.prescriber();
         DhdrPharmacy pharmacy = event.pharmacy();
         List<DhdrDosage> dosages = event.dosages();
@@ -373,7 +390,8 @@ public class DhdrSearchResultViewModelAssembler {
                 clean(event.pharmacistName()),
                 pharmacy == null ? "" : clean(pharmacy.phone()),
                 clean(event.serviceType()),
-                clean(event.serviceDescription()));
+                clean(event.serviceDescription()),
+                patient);
     }
 
     /** How an event is marked; a completed dispense is not marked. */

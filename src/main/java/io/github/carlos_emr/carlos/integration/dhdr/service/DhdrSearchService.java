@@ -52,7 +52,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -345,27 +344,6 @@ public class DhdrSearchService {
         return DhdrSearchOutcome.UNEXPECTED_STATUS;
     }
 
-    /**
-     * Whether two documents describe the same person: the same health card number, date of
-     * birth, family name, given names and gender, letter case and surrounding spaces aside.
-     */
-    static boolean samePerson(DhdrPatientIdentity a, DhdrPatientIdentity b) {
-        return Objects.equals(hcn(a.healthCardNumber()), hcn(b.healthCardNumber()))
-                && Objects.equals(a.birthDate(), b.birthDate())
-                && Objects.equals(folded(a.familyName()), folded(b.familyName()))
-                && Objects.equals(folded(a.givenNamesJoined()), folded(b.givenNamesJoined()))
-                && Objects.equals(folded(a.gender()), folded(b.gender()));
-    }
-
-    private static String hcn(String value) {
-        String digits = DhdrPatientIdentity.ontarioHealthCardDigits(value);
-        return digits != null ? digits : value;
-    }
-
-    private static String folded(String value) {
-        return value == null ? null : value.trim().toLowerCase(Locale.ROOT);
-    }
-
     /** The state of one search while its pages are read. */
     private final class Attempt {
         private final String providerNo;
@@ -505,18 +483,8 @@ public class DhdrSearchService {
         }
 
         private DhdrSearchResult result(List<String> missingSetup) {
-            DhdrPatientIdentity dhdrPatient = null;
-            boolean patientsDiffer = false;
-            for (DhdrDispenseEvent event : events) {
-                if (event.patient() == null) {
-                    continue;
-                }
-                if (dhdrPatient == null) {
-                    dhdrPatient = event.patient();
-                } else if (!samePerson(dhdrPatient, event.patient())) {
-                    patientsDiffer = true;
-                }
-            }
+            DhdrPatientIdentity dhdrPatient = events.stream().map(DhdrDispenseEvent::patient)
+                    .filter(Objects::nonNull).findFirst().orElse(null);
             DhdrSearchPeriod period = command.period();
             return new DhdrSearchResult(
                     decided,
@@ -525,7 +493,6 @@ public class DhdrSearchService {
                     to,
                     events,
                     dhdrPatient,
-                    patientsDiffer,
                     issues,
                     truncation,
                     missingPatientItems,

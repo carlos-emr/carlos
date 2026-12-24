@@ -42,6 +42,7 @@ import io.github.carlos_emr.carlos.integration.dhdr.dto.EmrMedicationRecord;
 import io.github.carlos_emr.carlos.integration.dhdr.service.DhdrEmrMedicationLoader;
 import io.github.carlos_emr.carlos.integration.dhdr.service.DhdrPatientIdentityLoader;
 import io.github.carlos_emr.carlos.integration.dhdr.support.DhdrMessages;
+import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrEventPatient;
 import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrEventRow;
 import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrIdentityComparison;
 import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrNotice;
@@ -90,6 +91,9 @@ class DhdrSearchResultViewModelAssemblerUnitTest {
     private static final String PHYSICIANS =
             "https://ehealthontario.ca/fhir/NamingSystem/ca-on-license-physician";
 
+    private static final DhdrPatientIdentity CHART = new DhdrPatientIdentity(List.of("FAKE-Ada"), "FAKE-Tester",
+            "9999999999", "female", LocalDate.of(1980, 2, 29));
+
     private final DhdrPatientIdentityLoader identityLoader = mock(DhdrPatientIdentityLoader.class);
     private final DhdrEmrMedicationLoader medicationLoader = mock(DhdrEmrMedicationLoader.class);
     private final DhdrSearchResultViewModelAssembler assembler =
@@ -97,15 +101,15 @@ class DhdrSearchResultViewModelAssemblerUnitTest {
 
     private static DhdrSearchResult result(DhdrSearchOutcome outcome, List<DhdrDispenseEvent> events,
                                            List<DhdrOutcomeIssue> issues, Truncation truncation,
-                                           boolean patientsDiffer, boolean connectUnasked, Long transactionId) {
+                                           boolean connectUnasked, Long transactionId) {
         return new DhdrSearchResult(outcome, DhdrSearchPeriod.daysBack(120), TODAY.minusDays(120), null, events,
-                null, patientsDiffer, issues, truncation, List.of(DhdrPatientIdentity.Item.HEALTH_CARD_NUMBER),
+                null, issues, truncation, List.of(DhdrPatientIdentity.Item.HEALTH_CARD_NUMBER),
                 List.of("ENDPOINT_VALUE"), List.of("DAYS_INVALID"), null, null, connectUnasked, 418, "REF-1",
                 transactionId, "FAKE Clinic", AT, "token-1");
     }
 
     private static DhdrSearchResult result(DhdrSearchOutcome outcome) {
-        return result(outcome, List.of(), List.of(), Truncation.NONE, false, false, 77L);
+        return result(outcome, List.of(), List.of(), Truncation.NONE, false, 77L);
     }
 
     private DhdrSearchResultViewModel assemble(DhdrSearchResult result) {
@@ -122,11 +126,13 @@ class DhdrSearchResultViewModelAssemblerUnitTest {
                 .dispensed(dispensed == null ? null : day(dispensed))
                 .prescriber(prescriberLast == null ? null
                         : new DhdrPrescriber("Test", prescriberLast, null, null, null))
+                .patient(CHART)
                 .build();
     }
 
     private static DhdrDispenseEvent withStatus(String name, DispenseStatus status, boolean service) {
-        return DhdrDispenseEvent.builder().genericName(name).pharmacyService(service).status(status).build();
+        return DhdrDispenseEvent.builder().genericName(name).pharmacyService(service).status(status)
+                .patient(CHART).build();
     }
 
     private static DhdrDispenseEvent service() {
@@ -136,6 +142,7 @@ class DhdrSearchResultViewModelAssemblerUnitTest {
                 .serviceType("FAKE-Review")
                 .serviceDescription("FAKE medication review")
                 .dispensed(day(LocalDate.of(2026, 10, 2)))
+                .patient(CHART)
                 .build();
     }
 
@@ -147,7 +154,7 @@ class DhdrSearchResultViewModelAssemblerUnitTest {
 
         DhdrSearchResultViewModel view = assemble(result(DhdrSearchOutcome.RESULTS,
                 List.of(drug("FAKE-amoxicillin", "FAKE-Doctor", LocalDate.of(2026, 11, 1)), service()),
-                List.of(), Truncation.NONE, false, false, 77L));
+                List.of(), Truncation.NONE, false, 77L));
 
         assertThat(view.outcome()).isEqualTo("RESULTS");
         assertThat(view.status()).isEqualTo("SUCCESS");
@@ -184,7 +191,7 @@ class DhdrSearchResultViewModelAssemblerUnitTest {
                 withStatus("FAKE-service", DispenseStatus.REVERSED, true));
 
         DhdrSearchResultViewModel view = assemble(result(DhdrSearchOutcome.RESULTS, events, List.of(),
-                Truncation.NONE, false, false, 77L));
+                Truncation.NONE, false, 77L));
 
         assertThat(view.drugEvents()).extracting(DhdrEventRow::genericName).containsExactly(
                 "FAKE-reversed", "FAKE-completed", "FAKE-stopped", "FAKE-no-status");
@@ -248,7 +255,7 @@ class DhdrSearchResultViewModelAssemblerUnitTest {
         }
 
         DhdrSearchResultViewModel view = assemble(result(DhdrSearchOutcome.RESULTS, List.of(), List.of(),
-                truncation, false, false, 77L));
+                truncation, false, 77L));
 
         DhdrNotice partial = view.notices().stream().filter(notice -> "PARTIAL".equals(notice.kind()))
                 .findFirst().orElseThrow();
@@ -264,9 +271,9 @@ class DhdrSearchResultViewModelAssemblerUnitTest {
                     .containsKey("dhdr.history.msg.partial.unordered")).as("%s", locale).isTrue();
         }
         DhdrSearchResult ordered = result(DhdrSearchOutcome.RESULTS, List.of(), List.of(),
-                Truncation.EVENT_LIMIT, false, false, 77L);
+                Truncation.EVENT_LIMIT, false, 77L);
         DhdrSearchResult unordered = new DhdrSearchResult(ordered.outcome(), ordered.period(), ordered.from(),
-                ordered.to(), ordered.events(), ordered.dhdrPatient(), ordered.patientsDiffer(), ordered.issues(),
+                ordered.to(), ordered.events(), ordered.dhdrPatient(), ordered.issues(),
                 ordered.truncation(), ordered.missingPatientItems(), ordered.missingSetup(),
                 ordered.invalidFields(), ordered.pageFailure(), ordered.reasonCode(), ordered.connectUnasked(),
                 ordered.httpStatus(), ordered.supportRef(), ordered.transactionId(), ordered.organisationName(),
@@ -289,7 +296,7 @@ class DhdrSearchResultViewModelAssemblerUnitTest {
                 "suppressed", "ERR_CONSENT", "FAKE consent text from DHDR");
 
         DhdrSearchResultViewModel view = assemble(result(DhdrSearchOutcome.NOT_AVAILABLE, List.of(),
-                List.of(block), Truncation.NONE, false, false, 77L));
+                List.of(block), Truncation.NONE, false, 77L));
 
         assertThat(view.notices()).extracting(DhdrNotice::kind).containsExactly("NOT_AVAILABLE", "ISSUE");
         assertThat(view.notices().get(1).text()).isEqualTo("FAKE consent text from DHDR");
@@ -316,7 +323,7 @@ class DhdrSearchResultViewModelAssemblerUnitTest {
                 "suppressed", "ERR_CONSENT", "FAKE text from DHDR");
 
         DhdrSearchResultViewModel view = assemble(result(DhdrSearchOutcome.CONSENT_BLOCKED, List.of(),
-                List.of(block), Truncation.NONE, false, false, 77L));
+                List.of(block), Truncation.NONE, false, 77L));
 
         assertThat(view.notices()).hasSize(1);
         assertThat(view.notices().get(0).text()).isEqualTo(DhdrMessages.CONSENT_BLOCKED);
@@ -359,11 +366,11 @@ class DhdrSearchResultViewModelAssemblerUnitTest {
     @DisplayName("should offer to connect, and to connect unasked only on a reconnect outcome")
     void shouldOfferConnect_forReconnectOutcomes() {
         DhdrSearchResultViewModel connect = assemble(result(DhdrSearchOutcome.CONNECT_REQUIRED, List.of(), List.of(),
-                Truncation.NONE, false, true, null));
+                Truncation.NONE, true, null));
         DhdrSearchResultViewModel unauthorized = assemble(result(DhdrSearchOutcome.UNAUTHORIZED, List.of(), List.of(),
-                Truncation.NONE, false, false, null));
+                Truncation.NONE, false, null));
         DhdrSearchResultViewModel busy = assemble(result(DhdrSearchOutcome.BUSY, List.of(), List.of(),
-                Truncation.NONE, false, true, null));
+                Truncation.NONE, true, null));
 
         assertThat(connect.connectRequired()).isTrue();
         assertThat(connect.connectUnasked()).isTrue();
@@ -399,7 +406,7 @@ class DhdrSearchResultViewModelAssemblerUnitTest {
     @DisplayName("should name the setup reason when no setup item is listed")
     void shouldUseReasonCode_whenNoSetupItems() {
         DhdrSearchResult result = new DhdrSearchResult(DhdrSearchOutcome.NOT_SET_UP, null, null, null, List.of(),
-                null, false, List.of(), Truncation.NONE, List.of(), List.of(), List.of(), null, "ISSUER_MISSING",
+                null, List.of(), Truncation.NONE, List.of(), List.of(), List.of(), null, "ISSUER_MISSING",
                 false, null, null, null, null, AT, null);
 
         assertThat(assemble(result).notices().get(0).items()).containsExactly("The FHIR issuer in the ONE ID toolbar");
@@ -408,16 +415,105 @@ class DhdrSearchResultViewModelAssemblerUnitTest {
     @Test
     @DisplayName("should warn of a partial list and of records for different patients")
     void shouldWarn_forPartialAndPatientsDiffer() {
-        when(identityLoader.load(DEMO)).thenReturn(Optional.empty());
+        when(identityLoader.load(DEMO)).thenReturn(Optional.of(CHART));
+        DhdrPatientIdentity other = new DhdrPatientIdentity(List.of("FAKE-Beth"), "FAKE-Other", "8888888888",
+                "female", LocalDate.of(1980, 2, 29));
 
         DhdrSearchResultViewModel view = assemble(result(DhdrSearchOutcome.RESULTS,
-                List.of(drug("FAKE-a", null, null)), List.of(), Truncation.EVENT_LIMIT, true, false, null));
+                List.of(sentFor(other)), List.of(), Truncation.EVENT_LIMIT, false, null));
 
         assertThat(view.partial()).isTrue();
         assertThat(view.notices()).extracting(DhdrNotice::kind).containsExactly("PARTIAL", "PATIENTS_DIFFER");
         assertThat(view.notices().get(0).text()).startsWith("Partial results: 1 events");
         assertThat(view.notices().get(0).items()).containsExactly("The limit on events per search was reached.");
-        assertThat(view.notices().get(1).level()).isEqualTo(DhdrNotice.WARNING);
+        assertThat(view.notices().get(1).level()).isEqualTo(DhdrNotice.DANGER);
+    }
+
+    private static DhdrDispenseEvent sentFor(DhdrPatientIdentity patient) {
+        return DhdrDispenseEvent.builder().genericName("FAKE-a").patient(patient).build();
+    }
+
+    private static List<String> marked(DhdrEventRow row) {
+        return row.patient().items().stream().filter(item -> !item.mark().isEmpty())
+                .map(item -> item.label() + "=" + item.value() + " " + item.mark()).toList();
+    }
+
+    @Test
+    @DisplayName("should show whose record each event is when it is not the chart's patient's")
+    void shouldFlagEachEvent_whosePatientDiffersFromChart() {
+        when(identityLoader.load(DEMO)).thenReturn(Optional.of(CHART));
+        LocalDate born = CHART.birthDate();
+        List<DhdrDispenseEvent> events = List.of(
+                sentFor(new DhdrPatientIdentity(List.of("fake-ada", "FAKE-May"), "FAKE-TESTER", "9999999999AB",
+                        "female", born)),
+                sentFor(new DhdrPatientIdentity(List.of("FAKE-Beth"), "FAKE-Tester", "8888888888", "male",
+                        LocalDate.of(1990, 1, 2))),
+                sentFor(new DhdrPatientIdentity(List.of("FAKE-Ada"), "FAKE-Testor", "9999999999", "female", born)),
+                sentFor(new DhdrPatientIdentity(List.of("FAKE-Ada"), "FAKE-Tester", "9999999999", null, born)),
+                sentFor(null));
+
+        DhdrSearchResultViewModel view = assemble(result(DhdrSearchOutcome.RESULTS, events, List.of(),
+                Truncation.NONE, false, null));
+
+        List<DhdrEventRow> rows = view.drugEvents();
+        assertThat(rows).hasSize(5);
+        assertThat(view.drugTotal()).isEqualTo(5);
+        assertThat(rows.get(0).patient()).as("a middle name alone").isNull();
+        assertThat(rows.get(1).patient().level()).isEqualTo(DhdrNotice.DANGER);
+        assertThat(rows.get(1).patient().items()).extracting(DhdrEventPatient.Item::value)
+                .containsExactly("FAKE-Beth", "FAKE-Tester", "8888888888", "Male", "1990-01-02");
+        assertThat(marked(rows.get(1))).containsExactly("First name=FAKE-Beth Does not match",
+                "Health card number=8888888888 Does not match", "Gender=Male Does not match",
+                "Date of birth=1990-01-02 Does not match");
+        assertThat(rows.get(2).patient().level()).isEqualTo(DhdrNotice.WARNING);
+        assertThat(marked(rows.get(2))).containsExactly("Last name=FAKE-Testor Does not match");
+        assertThat(rows.get(2).patient().text()).isNotEqualTo(rows.get(1).patient().text());
+        assertThat(marked(rows.get(3))).containsExactly("Gender= Missing");
+        assertThat(rows.get(4).patient().level()).isEqualTo(DhdrNotice.WARNING);
+        assertThat(rows.get(4).patient().items()).isEmpty();
+        assertThat(rows.get(4).patient().text()).isEqualTo("DHDR sent no patient with this event.");
+        assertThat(view.notices()).extracting(DhdrNotice::kind)
+                .containsExactly("PATIENTS_DIFFER", "PATIENT_DETAILS_DIFFER", "PATIENT_NOT_GIVEN");
+        assertThat(view.notices()).extracting(DhdrNotice::level)
+                .containsExactly(DhdrNotice.DANGER, DhdrNotice.WARNING, DhdrNotice.WARNING);
+        assertThat(view.notices().get(0).text()).contains(": 1.").contains("another person");
+        assertThat(view.notices().get(1).text()).contains(": 2.").doesNotContain("another person");
+        assertThat(view.notices().get(2).text()).contains(": 1.");
+    }
+
+    @Test
+    @DisplayName("should not flag an event for a value CARLOS itself lacks")
+    void shouldNotFlagEvent_whenChartLacksValue() {
+        when(identityLoader.load(DEMO)).thenReturn(Optional.of(new DhdrPatientIdentity(CHART.givenNames(),
+                CHART.familyName(), CHART.healthCardNumber(), null, CHART.birthDate())));
+
+        DhdrSearchResultViewModel view = assemble(result(DhdrSearchOutcome.RESULTS, List.of(sentFor(CHART)),
+                List.of(), Truncation.NONE, false, null));
+
+        assertThat(view.drugEvents().get(0).patient()).isNull();
+        assertThat(view.notices()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should word every patient notice and mark in every language")
+    void shouldWordPatientMarks_inEveryLanguage() {
+        when(identityLoader.load(DEMO)).thenReturn(Optional.of(CHART));
+        DhdrPatientIdentity respelled = new DhdrPatientIdentity(CHART.givenNames(), "FAKE-Testor",
+                CHART.healthCardNumber(), "female", CHART.birthDate());
+        DhdrPatientIdentity other = new DhdrPatientIdentity(CHART.givenNames(), "FAKE-Tester", "8888888888",
+                "female", CHART.birthDate());
+        DhdrSearchResult search = result(DhdrSearchOutcome.RESULTS,
+                List.of(sentFor(other), sentFor(respelled), sentFor(null)), List.of(), Truncation.NONE, false, null);
+
+        for (Locale locale : List.of(Locale.FRENCH, Locale.of("es"), Locale.of("pl"), Locale.of("pt", "BR"))) {
+            DhdrSearchResultViewModel view = assembler.assemble(search, DEMO,
+                    ResourceBundle.getBundle("oscarResources", locale), ZoneOffset.UTC, TODAY);
+            assertThat(view.notices()).as("%s", locale).hasSize(3).extracting(DhdrNotice::text)
+                    .allSatisfy(text -> assertThat(text).contains(": 1.").doesNotContain("dhdr.", "{0}", "Events"));
+            assertThat(view.drugEvents()).as("%s", locale).extracting(row -> row.patient().text())
+                    .doesNotHaveDuplicates()
+                    .allSatisfy(text -> assertThat(text).isNotBlank().doesNotContain("dhdr.", "event."));
+        }
     }
 
     @Test
@@ -425,7 +521,7 @@ class DhdrSearchResultViewModelAssemblerUnitTest {
     void shouldWarnOfUnreadRecords_inEveryLanguage() {
         when(identityLoader.load(DEMO)).thenReturn(Optional.empty());
         DhdrSearchResult read = result(DhdrSearchOutcome.RESULTS, List.of(drug("FAKE-a", null, null)), List.of(),
-                Truncation.NONE, false, false, null);
+                Truncation.NONE, false, null);
 
         for (Locale locale : List.of(Locale.ENGLISH, Locale.FRENCH, Locale.of("es"), Locale.of("pl"),
                 Locale.of("pt", "BR"))) {
@@ -447,7 +543,7 @@ class DhdrSearchResultViewModelAssemblerUnitTest {
 
     private static DhdrSearchResult unread(DhdrSearchResult result, int unreadEntries) {
         return new DhdrSearchResult(result.outcome(), result.period(), result.from(), result.to(), result.events(),
-                result.dhdrPatient(), result.patientsDiffer(), result.issues(), result.truncation(),
+                result.dhdrPatient(), result.issues(), result.truncation(),
                 result.missingPatientItems(), result.missingSetup(), result.invalidFields(), result.pageFailure(),
                 result.reasonCode(), result.connectUnasked(), result.httpStatus(), result.supportRef(),
                 result.transactionId(), result.organisationName(), result.completedAt(), result.printToken(),
@@ -465,7 +561,7 @@ class DhdrSearchResultViewModelAssemblerUnitTest {
                 new DhdrOutcomeIssue(DhdrOutcomeIssue.Kind.OTHER, "information", null, null, "FAKE note"));
 
         List<DhdrNotice> notices = assemble(result(DhdrSearchOutcome.RESULTS, List.of(), issues, Truncation.NONE,
-                false, false, null)).notices();
+                false, null)).notices();
 
         assertThat(notices).extracting(DhdrNotice::kind)
                 .containsExactly("ISSUE", "TEMPORARY_UNBLOCK", "ISSUE", "ISSUE");
@@ -492,7 +588,7 @@ class DhdrSearchResultViewModelAssemblerUnitTest {
                 .build();
 
         List<DhdrEventRow> rows = assemble(result(DhdrSearchOutcome.RESULTS,
-                List.of(doseThenFrequency, sameDoseTwoFrequencies), List.of(), Truncation.NONE, false, false, null))
+                List.of(doseThenFrequency, sameDoseTwoFrequencies), List.of(), Truncation.NONE, false, null))
                 .drugEvents();
 
         assertThat(rows.get(0).dose()).isEqualTo("1 TAB; \u2014");
@@ -505,7 +601,7 @@ class DhdrSearchResultViewModelAssemblerUnitTest {
     private DhdrEventRow rowOf(ResourceBundle bundle, DhdrDosage... dosages) {
         return assembler.assemble(result(DhdrSearchOutcome.RESULTS,
                 List.of(DhdrDispenseEvent.builder().genericName("FAKEDRUGINE").dosages(List.of(dosages)).build()),
-                List.of(), Truncation.NONE, false, false, null), DEMO, bundle, ZoneOffset.UTC, TODAY)
+                List.of(), Truncation.NONE, false, null), DEMO, bundle, ZoneOffset.UTC, TODAY)
                 .drugEvents().get(0);
     }
 
@@ -606,7 +702,7 @@ class DhdrSearchResultViewModelAssemblerUnitTest {
                 .build();
 
         DhdrEventRow row = assemble(result(DhdrSearchOutcome.RESULTS, List.of(event), List.of(), Truncation.NONE,
-                false, false, null)).drugEvents().get(0);
+                false, null)).drugEvents().get(0);
 
         assertThat(row.id()).isEqualTo("e0");
         assertThat(row.groupKey()).isEqualTo("e0");
@@ -666,7 +762,7 @@ class DhdrSearchResultViewModelAssemblerUnitTest {
         events.add(drug(null, null, null));
 
         DhdrSearchResultViewModel view = assemble(result(DhdrSearchOutcome.RESULTS, events, List.of(),
-                Truncation.NONE, false, false, null));
+                Truncation.NONE, false, null));
 
         assertThat(view.drugFilters().genericNames()).containsExactly("A-drug", "b-drug", "");
         assertThat(view.drugFilters().prescribers()).containsExactly("FAKE-Able, Test", "FAKE-Zed, Test", "");
@@ -682,7 +778,7 @@ class DhdrSearchResultViewModelAssemblerUnitTest {
                 .ingredients(List.of("FAKE-ONE 1 %", "FAKE-TWO")).build();
 
         DhdrSearchResultViewModel view = assemble(result(DhdrSearchOutcome.RESULTS,
-                List.of(brandOnly, drug("FAKE-a", null, null)), List.of(), Truncation.NONE, false, false, null));
+                List.of(brandOnly, drug("FAKE-a", null, null)), List.of(), Truncation.NONE, false, null));
 
         assertThat(view.drugEvents()).extracting(DhdrEventRow::productName).containsExactly("FAKE-BRAND", "");
         assertThat(view.drugEvents()).extracting(DhdrEventRow::ingredients)
@@ -721,10 +817,10 @@ class DhdrSearchResultViewModelAssemblerUnitTest {
     void shouldWordPeriod_forRangeAndAllEvents() {
         DhdrSearchResult range = new DhdrSearchResult(DhdrSearchOutcome.BUSY,
                 DhdrSearchPeriod.dateRange(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 2, 1)),
-                LocalDate.of(2026, 1, 1), LocalDate.of(2026, 2, 1), List.of(), null, false, List.of(),
+                LocalDate.of(2026, 1, 1), LocalDate.of(2026, 2, 1), List.of(), null, List.of(),
                 Truncation.NONE, List.of(), List.of(), List.of(), null, null, false, null, null, null, null, AT, null);
         DhdrSearchResult all = new DhdrSearchResult(DhdrSearchOutcome.BUSY, DhdrSearchPeriod.allEvents(),
-                LocalDate.of(1900, 1, 1), null, List.of(), null, false, List.of(), Truncation.NONE, List.of(),
+                LocalDate.of(1900, 1, 1), null, List.of(), null, List.of(), Truncation.NONE, List.of(),
                 List.of(), List.of(), null, null, false, null, null, null, null, AT, null);
 
         assertThat(assemble(range).periodText()).isEqualTo("2026-01-01 to 2026-02-01");

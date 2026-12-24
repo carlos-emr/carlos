@@ -154,7 +154,7 @@ class DhdrWebActionsUnitTest {
 
     private static DhdrSearchResult outcome(DhdrSearchOutcome outcome) {
         return new DhdrSearchResult(outcome, DhdrSearchPeriod.daysBack(30), TODAY.minusDays(30), null, List.of(),
-                null, false, List.of(), DhdrSearchResult.Truncation.NONE, List.of(), List.of(), List.of(), null,
+                null, List.of(), DhdrSearchResult.Truncation.NONE, List.of(), List.of(), List.of(), null,
                 null, false, null, "REF-1", 5L, "FAKE Clinic", AT, "token-1");
     }
 

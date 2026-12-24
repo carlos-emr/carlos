@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.integration.dhdr.service;
 
 import io.github.carlos_emr.carlos.integration.dhdr.assembler.DhdrIdentityComparisons;
 import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrPatientIdentity;
+import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrEventPatient;
 import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrEventRow;
 import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrNotice;
 import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrFilterOptions;
@@ -64,6 +65,11 @@ class DhdrHistoryPdfComposerUnitTest {
     }
 
     private static DhdrEventRow row(int n, boolean service, String status, boolean notCompleted) {
+        return row(n, service, status, notCompleted, null);
+    }
+
+    private static DhdrEventRow row(int n, boolean service, String status, boolean notCompleted,
+            DhdrEventPatient patient) {
         String name = "FAKE-drug-" + n;
         return new DhdrEventRow("e" + n, "e" + n, service, "", status, notCompleted, "2026-11-01", "2026-11-01",
                 20_000L, "",
@@ -71,7 +77,7 @@ class DhdrHistoryPdfComposerUnitTest {
                 "30 TAB", "1", "30 TAB", "Test", "FAKE-Doctor", "FAKE-Doctor, Test", "555-0100", "FAKE Pharmacy",
                 "555-0102", "02345678", "DIN", "", "RX-" + n, "", "12345",
                 "College of Physicians and Surgeons of Ontario", "FAKE-Pharmacist", "555-0101",
-                service ? "FAKE-Review" : "", service ? "FAKE service " + n : "");
+                service ? "FAKE-Review" : "", service ? "FAKE service " + n : "", patient);
     }
 
     private static DhdrSearchResultViewModel view(int drugs, int services) {
@@ -251,6 +257,31 @@ class DhdrHistoryPdfComposerUnitTest {
             assertThat(withoutSpaces(reader)).contains("ProductnameFAKE-BRAND-0", "ProductnameFAKE-BRAND-1000",
                     "IngredientsFAKE-ONE1%;FAKE-TWO").containsOnlyOnce("Ingredients")
                     .containsOnlyOnce("RouteFAKEoral").containsOnlyOnce("PatientinstructionFAKEwithfood");
+        } finally {
+            reader.close();
+        }
+    }
+
+    @Test
+    @DisplayName("should print whose record an event is when it is not the chart's patient's")
+    void shouldPrintEventPatient_whenItDiffers() throws Exception {
+        DhdrHistoryPdfComposer composer = new DhdrHistoryPdfComposer(() -> "FAKE clinic confidentiality statement");
+        DhdrEventPatient other = new DhdrEventPatient(DhdrNotice.DANGER, "FAKE check whose record this is.", List.of(
+                new DhdrEventPatient.Item("Last name", "FAKE-Other", "FAKE differs"),
+                new DhdrEventPatient.Item("Health card number", "8888888888", "FAKE differs"),
+                new DhdrEventPatient.Item("Gender", "", "FAKE missing"),
+                new DhdrEventPatient.Item("Date of birth", "1980-06-15", "")));
+
+        byte[] pdf = composer.compose(view(List.of(row(1, false, "", false, other), row(2, false)), List.of(),
+                List.of(), false), null, "2026-12-08 10:05", EN);
+
+        PdfReader reader = new PdfReader(pdf);
+        try {
+            assertThat(page(reader, 1)).containsSubsequence("FAKE check whose record this is. Last name: FAKE-Other"
+                    + " (FAKE differs) | Health card number: 8888888888 (FAKE differs) | Gender: FAKE missing"
+                    + " | Date of birth: 1980-06-15", "FAKE-drug-1", "FAKE-drug-2")
+                    .containsOnlyOnce("FAKE check whose record this is.");
+            assertThat(withoutSpaces(reader)).contains("Records:2");
         } finally {
             reader.close();
         }
