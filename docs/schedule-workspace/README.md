@@ -229,7 +229,8 @@ free, and it is not shown at all.
   the two small months open their week and day, as on the legacy month page. With the keyboard, the
   focus stays on the button you pressed while the months change.
 - Pointing at an appointment shows its details, and so does coming to it with the keyboard. A screen
-  reader reads its time and the patient's whole name.
+  reader reads its time and the patient's whole name. It finds the times that book as buttons, each with the
+  minutes it books, and the week's day headings as buttons that open the day.
 - Print the page (Ctrl+P) for the schedule on paper, headed with the day, the month, or the week's
   provider and month. The toolbar and the links stay off it, and each appointment keeps its status
   icon.
@@ -297,6 +298,10 @@ density. Each appointment is painted in its status colour, as on the legacy day 
   every visit is drawn at its time, and the last slot, 23:45, ends with the day.
 - [A computer whose own clocks skip 02:00 that night, before and after](../images/schedule-workspace/27-workspace-clock-change.png):
   a visit let go at 02:30 is stored at 02:30. Times are the clinic's, whatever zone the computer is in.
+- A visit from 17:00 to 09:29 the next morning, before and after, in
+  [the workspace](../images/schedule-workspace/29-workspace-overnight-visit.png) and on
+  [the legacy schedule](../images/schedule-workspace/28-legacy-overnight-visit.png): both draw it on both
+  days. The legacy schedule had counted it in the heading and drawn it on neither.
 - [Two visits at the same time in narrow columns](../images/schedule-workspace/20-workspace-side-by-side.png):
   each line ends in **…**, and the second one has been opened. The message at the bottom right lies
   over the schedule.
@@ -357,6 +362,9 @@ density. Each appointment is painted in its status colour, as on the legacy day 
   session still times out, while the page and the ranges you ask for (`/schedule/workspace` and
   `/schedule/workspace/events`) count as activity. The refresh only starts the timer of a session that
   has none.
+- **The audit log says who looked.** Opening a day, timeline or week on either schedule leaves one entry in
+  **Administration > Security Log Report**: whose schedule, which dates, and the numbers of the patients
+  shown, never their names. A page that refreshes itself adds an entry only for patients it had not shown.
 - **A visit with no status is white, with an edge.** So is one whose status the clinic has since removed.
   It has no status icon to click: open the visit and choose a status there.
   Signing its chart note leaves it without one.
