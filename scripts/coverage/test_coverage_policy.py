@@ -1,5 +1,7 @@
-# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
+import contextlib
 import hashlib
+import io
 import json
 from pathlib import Path
 import subprocess
@@ -307,3 +309,128 @@ class CoveragePolicyTest(unittest.TestCase):
         (manifest.parent / 'evidence' / (seed + '.json')).write_text('{}')
         self.assertNotEqual(subprocess.run([*command, '--freshness-only'], capture_output=True).returncode, 0)
         self.assertFalse(output.exists(), 'A failed load retained an earlier result')
+
+    def test_cleanroom_rebaseline_establishes_fresh_floors_and_refusals_without_legacy_mapping(self):
+        self.policy['files'][self.source]['requiredRefusalLines'] = [1]
+        manifest = self.migrate()
+        (self.root / self.source).write_text('// FAKE clean-room rewrite\nclass Guard { int value = 9; }\n')
+        self.git('commit', '-qam', 'clean-room rewrite')
+        incoming = self.measure(self.source, 85)
+        incoming['files'][self.source]['requiredRefusalLines'] = [2]
+        incoming_path = self.root / 'cleanroom-incoming.json'
+        policy.write_json(incoming_path, incoming)
+        # Default mode still rejects unmapped shifted refusal lines on a changed blob.
+        with self.assertRaisesRegex(ValueError, 'refusal-line mapping'):
+            policy.import_sources(manifest, incoming_path, [self.source])
+        # Clean-room rebaseline bypasses legacy max() carry-over and legacy refusal mapping while preserving fresh refusals.
+        manager = Path(policy.__file__).with_name('manage-coverage-floors.py')
+        res = subprocess.run(
+            [sys.executable, str(manager), '--floors', str(manifest),
+             '--import-from', str(incoming_path), '--allow-cleanroom-rebaseline',
+             '--source', self.source],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(res.returncode, 0, res.stderr)
+        loaded = policy.load_policy(manifest)
+        self.assertEqual(loaded['files'][self.source]['lines'], 85)
+        self.assertEqual(loaded['files'][self.source]['requiredRefusalLines'], [2])
+        self.assertTrue(floors.check_freshness(loaded, self.base)['ready'])
+
+    def test_remove_cli_emits_tombstone_preventing_seed_fallback_for_deleted_source(self):
+        other = 'src/main/java/example/CleanReplacement.java'
+        (self.root / other).write_text('class CleanReplacement { int value = 1; }\n')
+        self.git('add', other); self.git('commit', '-qm', 'add replacement source')
+        manifest = self.migrate()
+        self.import_source(manifest, other)
+        self.git('rm', '-q', self.source)
+        self.git('commit', '-qm', 'delete Tier C class')
+        manager = Path(policy.__file__).with_name('manage-coverage-floors.py')
+        res = subprocess.run(
+            [sys.executable, str(manager), '--floors', str(manifest),
+             '--remove', '--source', self.source],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(res.returncode, 0, res.stderr)
+        tombstone = policy.read_json(self.record_path(manifest))
+        self.assertEqual(tombstone, {'schemaVersion': 1, 'kind': 'remove', 'path': self.source})
+        loaded = policy.load_policy(manifest)
+        self.assertNotIn(self.source, loaded['files'])
+        self.assertIn(other, loaded['files'])
+        self.assertTrue(floors.check_freshness(loaded, self.base)['ready'])
+
+    def test_measure_jacoco_and_cross_verification_reject_fabricated_floors(self):
+        manifest = self.migrate()
+        (self.root / self.source).write_text('// FAKE clean-room rewrite\nclass Guard { int value = 42; }\n')
+        report = self.root / 'jacoco.xml'
+        report.write_text(
+            '<report><package name="example"><sourcefile name="Guard.java">'
+            '<line nr="2" ci="4" mi="0" cb="0" mb="0"/>'
+            '</sourcefile></package></report>',
+            encoding='utf-8',
+        )
+        # Dirty src/main/java must fail closed
+        with self.assertRaisesRegex(ValueError, 'dirty src/main/java'):
+            policy.measure_from_jacoco(manifest, report, [self.source], 'FAKE lane', allow_cleanroom_rebaseline=True)
+        self.git('commit', '-qam', 'commit rewrite')
+        # Clean HEAD measurement succeeds and records exact executableLines=1
+        policy.measure_from_jacoco(manifest, report, [self.source], 'FAKE lane', allow_cleanroom_rebaseline=True)
+        loaded = policy.load_policy(manifest)
+        self.assertEqual(loaded['files'][self.source]['executableLines'], 1)
+        self.assertEqual(loaded['files'][self.source]['lines'], 100.0)
+        self.assertTrue(floors.check_freshness(loaded, self.base)['ready'])
+        # Fabricated executableLines=0 is rejected when --jacoco cross-check is supplied
+        bad_incoming = self.measure(self.source, 100)
+        bad_incoming['baselineReportSha256'] = hashlib.sha256(report.read_bytes()).hexdigest()
+        bad_incoming['files'][self.source]['executableLines'] = 0
+        bad_path = self.root / 'fabricated.json'
+        policy.write_json(bad_path, bad_incoming)
+        with self.assertRaisesRegex(ValueError, 'Fabricated executableLines'):
+            policy.import_sources(manifest, bad_path, [self.source], allow_cleanroom_rebaseline=True, jacoco_xml=report)
+
+    def test_a_measured_floor_is_the_share_the_checker_computes_from_the_same_report(self):
+        self.policy['files'][self.source].update(lines=50, instructions=50, branches=50)
+        manifest = self.migrate()
+        exact = floors.percentage(11, 1)
+        self.assertLess(exact, 91.67, 'rounded, the floor is more than what it was measured from')
+        report = self.root / 'jacoco.xml'
+        # Over an older lower floor; over its own rounding only when asked to; and never over a higher one.
+        for covered, previous, correct, expected in ((11, None, False, exact), (11, 91.67, False, 91.67),
+                                                     (11, 91.67, True, exact), (10, None, True, exact),
+                                                     (11, 91.68, True, 91.68)):
+            with self.subTest(covered=covered, previous=previous, correct=correct):
+                if previous is not None:
+                    self.import_source(manifest, self.source, self.measure(self.source, previous))
+                    self.assertEqual(policy.load_policy(manifest)['files'][self.source]['branches'], previous)
+                report.write_text('<report><package name="example"><sourcefile name="Guard.java">'
+                                  f'<line nr="1" ci="1" mi="0" cb="{covered}" mb="{12 - covered}"/></sourcefile></package></report>')
+                said = io.StringIO()
+                with contextlib.redirect_stderr(said):
+                    policy.measure_from_jacoco(manifest, report, [self.source], 'FAKE lane', correct_rounded_floors=correct)
+                self.assertEqual(policy.load_policy(manifest)['files'][self.source]['branches'], expected)
+                self.assertEqual('kept the branches floor 91.67' in said.getvalue(), previous == 91.67 and not correct)
+
+    def test_an_exact_floor_is_kept_when_a_new_gap_rounds_to_it(self):
+        self.policy['files'][self.source].update(lines=50, instructions=50, branches=50)
+        manifest = self.migrate()
+        self.import_source(manifest, self.source, self.measure(self.source, 90))
+        report = self.root / 'jacoco.xml'
+        report.write_text('<report><package name="example"><sourcefile name="Guard.java">'
+                          '<line nr="1" ci="22499" mi="2501" cb="22499" mb="2501"/></sourcefile></package></report>')
+        self.assertEqual(round(floors.percentage(22499, 2501), 2), 90)
+        with contextlib.redirect_stderr(io.StringIO()):
+            policy.measure_from_jacoco(manifest, report, [self.source], 'FAKE lane')
+        measured = policy.load_policy(manifest)['files'][self.source]
+        self.assertEqual((measured['instructions'], measured['branches']), (90, 90))
+
+    def test_a_full_floor_is_not_the_rounding_of_a_share_just_below_it(self):
+        self.policy['files'][self.source].update(lines=50, instructions=50, branches=50)
+        manifest = self.migrate()
+        self.import_source(manifest, self.source, self.measure(self.source, 100))
+        report = self.root / 'jacoco.xml'
+        report.write_text('<report><package name="example"><sourcefile name="Guard.java">'
+                          '<line nr="1" ci="24999" mi="1" cb="24999" mb="1"/></sourcefile></package></report>')
+        self.assertEqual(round(floors.percentage(24999, 1), 2), 100)
+        policy.measure_from_jacoco(manifest, report, [self.source], 'FAKE lane', correct_rounded_floors=True)
+        measured = policy.load_policy(manifest)['files'][self.source]
+        self.assertEqual((measured['instructions'], measured['branches']), (100, 100))
+

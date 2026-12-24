@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/EmbeddedDemographicExtTo1.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 20,
+    "lines": 90.0,
+    "instructions": 92.86,
+    "branches": 100.0,
+    "sourceBlob": "358e1d903cc7c17eab67a8622b72a935c3874f67"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

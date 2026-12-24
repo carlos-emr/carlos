@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 """Run one disposable Ubuntu/systemd package lifecycle; retain failures in place.
 
 Invoked only by the host controller. The same read-only /source clients execute

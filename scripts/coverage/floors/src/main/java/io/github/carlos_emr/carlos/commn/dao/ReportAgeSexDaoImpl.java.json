@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/ReportAgeSexDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 39,
+    "lines": 30.77,
+    "instructions": 24.18,
+    "branches": 100.0,
+    "sourceBlob": "23eda394b311d25aaf3e41514d8f6efcba431aed"
+  },
+  "evidenceSha256": "7ab2295f0933eae426272258060315faba1cc92780398032b4d6a3ed5ecf415d"
+}

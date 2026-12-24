@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -61,14 +61,20 @@ Charlie Livingston
 Adrian Starzynski
 
 released under
-AGPL v2+
+AGPL v3+
 and other liscences (MIT, LGPL etc) as indicated
 -->
 
 <%@page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.eform.EFormLoader" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<%-- Messages written into JavaScript strings. Each is captured here (var= writes nothing) and
+     encoded where it is used: a translation may contain a quote (French "charger l'image"),
+     which ended the string, so the script failed to parse in that language. --%>
+<fmt:message key="eFormGenerator.loadFileAgain" var="loadImageAgainMessage"/>
+<fmt:message key="eFormGenerator.Again" var="loadImageAgainSuffix"/>
 <%
     boolean eformGeneratorIndivicaPrintEnabled = CarlosProperties.getInstance().isPropertyActive("eform_generator_indivica_print_enabled");
     boolean eformGeneratorIndivicaFaxEnabled = CarlosProperties.getInstance().isPropertyActive("eform_generator_indivica_fax_enabled");
@@ -273,7 +279,7 @@ and other liscences (MIT, LGPL etc) as indicated
                 return;
             }
             if (bg.src.indexOf(encodeURIComponent(img.value)) > 0) {
-                var r = confirm('<fmt:message key="eFormGenerator.loadFileAgain"/> ' + img.value + ' <fmt:message key="eFormGenerator.Again"/>');
+                var r = confirm('${carlos:forJavaScript(loadImageAgainMessage)} ' + img.value + ' ${carlos:forJavaScript(loadImageAgainSuffix)}');
                 if (r != true) {
                     return;
                 }

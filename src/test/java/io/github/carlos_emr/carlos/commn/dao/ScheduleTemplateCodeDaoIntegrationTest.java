@@ -1,10 +1,12 @@
 /**
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
  *
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -31,7 +33,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.*;
 
@@ -102,6 +106,22 @@ public class ScheduleTemplateCodeDaoIntegrationTest extends CarlosTestBase {
             assertThat(result).extracting(ScheduleTemplateCode::getId)
                     .contains(code1.getId(), code2.getId(), code3.getId());
         }
+
+        @Test
+        @Tag("read")
+        @DisplayName("should list codes in id order, so that a page's map keeps the row getByCode answers")
+        void shouldListLastRowLast_whenLetterHasTwoRows() throws Exception {
+            createCode('Q');
+            createCode('B');
+            ScheduleTemplateCode last = createCode('Q');
+
+            List<ScheduleTemplateCode> result = dao.findAll();
+
+            assertThat(result).extracting(ScheduleTemplateCode::getId).isSorted();
+            Map<Character, ScheduleTemplateCode> byLetter = new HashMap<>();
+            result.forEach(code -> byLetter.put(code.getCode(), code));
+            assertThat(byLetter.get('Q').getId()).isEqualTo(last.getId()).isEqualTo(dao.getByCode('Q').getId());
+        }
     }
 
     @Nested
@@ -112,17 +132,34 @@ public class ScheduleTemplateCodeDaoIntegrationTest extends CarlosTestBase {
         @Tag("query")
         @DisplayName("should return matching template code when searching by char code")
         void shouldReturnMatchingTemplateCode_whenSearchingByCharCode() throws Exception {
-            // Given
-            createCode('s');
-            ScheduleTemplateCode expected = createCode('a');
-            createCode('b');
+            // Given: letters the Flyway seed data has in neither case (it has a, s and S), so the
+            // lookup cannot find a seeded row first on a migrated database.
+            createCode('j');
+            ScheduleTemplateCode expected = createCode('k');
+            createCode('l');
 
             // When
-            ScheduleTemplateCode result = dao.getByCode('a');
+            ScheduleTemplateCode result = dao.getByCode('k');
 
             // Then
             assertThat(result).isNotNull();
             assertThat(result.getId()).isEqualTo(expected.getId());
+        }
+
+        @Test
+        @Tag("query")
+        @DisplayName("should return the code in the case asked for when both cases of a letter exist")
+        void shouldReturnTheCodeInTheRequestedCase_whenBothCasesOfALetterExist() throws Exception {
+            // Given: a letter in both cases, as the seed data has s (15 minutes) and S (30). The
+            // column's case-insensitive collation on MariaDB answers code = 'Q' with both rows (#6920).
+            ScheduleTemplateCode lower = createCode('q');
+            ScheduleTemplateCode upper = createCode('Q');
+
+            // When / Then: each case finds its own row, whichever was saved first.
+            assertThat(dao.getByCode('Q').getId()).isEqualTo(upper.getId());
+            assertThat(dao.getByCode('q').getId()).isEqualTo(lower.getId());
+            assertThat(dao.findByCode("Q").getId()).isEqualTo(upper.getId());
+            assertThat(dao.findByCode("q").getId()).isEqualTo(lower.getId());
         }
     }
 

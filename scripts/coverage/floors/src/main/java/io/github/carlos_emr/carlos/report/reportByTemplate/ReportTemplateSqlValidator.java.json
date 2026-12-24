@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/report/reportByTemplate/ReportTemplateSqlValidator.java",
   "kind": "floor",
   "floor": {
-    "lines": 88.88888888888889,
-    "instructions": 96.47058823529412,
+    "executableLines": 46,
+    "lines": 93.48,
+    "instructions": 96.55,
     "branches": 100.0,
-    "sourceBlob": "25be4fa5afbf86451c5eb146604bfa5b9508839f"
+    "sourceBlob": "6a2da601287fdd3b545efbbf034c747d5b08beeb"
   },
-  "evidenceSha256": "76e0bf8415f293c98b806ea6c14db045d73b0efed76c277898b9c45a65c1e819"
+  "evidenceSha256": "97a9503788d655a5243c02a6b26a6e64d3ef6e01b32e47fc083c4eb79c1ea9b9"
 }

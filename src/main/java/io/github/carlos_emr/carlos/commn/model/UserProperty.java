@@ -1,9 +1,11 @@
 /**
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
  * Copyright (c) 2005-2012. Centre for Research on Inner City Health, St. Michael's Hospital, Toronto. All Rights Reserved.
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -187,6 +189,22 @@ public class UserProperty extends AbstractModel<Integer> implements Serializable
     public static final String EMAIL_COMMUNICATION = "email_communication";
 
     public static final String SCHEDULE_WEEK_VIEW_WEEKENDS = "schedule.week_view_weekends";
+
+    /**
+     * Provider preference key (Preferences &gt; Schedule, #7452): {@code "true"} opens the schedule in
+     * the Schedule Workspace ({@code /schedule/workspace}) instead of the legacy day and month pages,
+     * {@code "false"} keeps the legacy pages. With no saved value the clinic default
+     * ({@code SystemPreferences.SCHEDULE_PREFERENCE_KEYS.schedule_workspace_default_enabled}) applies,
+     * and that is off unless an administrator turned it on.
+     */
+    public static final String SCHEDULE_WORKSPACE_ENABLED = "schedule_open_workspace";
+
+    /**
+     * Provider preference key (Preferences &gt; Schedule, #7452): {@code "false"} lets the Schedule
+     * Workspace move a billed appointment, or move one to another provider, without asking first.
+     * Any other value, including none, asks.
+     */
+    public static final String SCHEDULE_CONFIRM_RISKY_DRAG = "schedule_confirm_risky_drag";
 
 
     @Id

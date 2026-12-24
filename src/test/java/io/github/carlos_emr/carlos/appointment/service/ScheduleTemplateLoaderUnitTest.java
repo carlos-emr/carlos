@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.appointment.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -61,8 +61,8 @@ class ScheduleTemplateLoaderUnitTest {
     void shouldCountAndRenderTheSameAppointmentRows_inTheDayAndWeekJsp() throws Exception {
         String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/provider/appointmentprovideradminday.jsp"));
         assertThat(jsp.indexOf("if (nProvider != me) continue;")).isPositive()
-                .isLessThan(jsp.indexOf("appointmentDao.searchappointmentday("));
-        assertThat(jsp).containsOnlyOnce("appointmentDao.searchappointmentday(")
+                .isLessThan(jsp.indexOf("appointmentDao.findByProvidersAndDateRange("));
+        assertThat(jsp).containsOnlyOnce("appointmentDao.findByProvidersAndDateRange(")
                 .containsOnlyOnce("scheduleTemplateCodeDao.findAll()")
                 .contains("for (Appointment appointment : appointments)", "Iterator<Appointment> it = appointments.iterator()")
                 .doesNotContain("scheduleDateDao.search_appttimecode(");

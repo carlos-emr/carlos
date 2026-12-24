@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2026 CARLOS Contributors
  */
 package io.github.carlos_emr.carlos.managers;
@@ -17,7 +17,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.commn.dao.ConsultRequestDao;
+import io.github.carlos_emr.carlos.commn.dao.ConsultResponseDao;
 import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
+import io.github.carlos_emr.carlos.consultations.ConsultationRequestSearchFilter;
+import io.github.carlos_emr.carlos.consultations.ConsultationResponseSearchFilter;
 import io.github.carlos_emr.carlos.commn.exception.PatientDirectiveException;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
@@ -102,7 +106,8 @@ class SecurityPrivilegeSnapshotUnitTest extends CarlosUnitTestBase {
                 for (String target : targets)
                     assertThat(snapshot.hasPrivilege(object, right, target))
                             .as("%s %s %s", object, right, target)
-                            .isEqualTo(security.hasPrivilegeReadOnly(info, object, right, target));
+                            .isEqualTo(security.hasPrivilegeReadOnly(info, object, right, target))
+                            .isEqualTo(snapshot.hasPrivilegeOrThrow(object, right, target));
         for (String patient : patients)
             assertThat(snapshot.isAllowedAccessToPatientRecord(Integer.valueOf(patient)))
                     .as("record %s", patient)
@@ -206,6 +211,55 @@ class SecurityPrivilegeSnapshotUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should throw a failed read to a caller that asked to be told, and read again for the next question")
+    void shouldThrowAndReadAgain_whenTheCallerAskedToBeTold() {
+        grant("_lab", "doctor", "r", 0);
+        var outage = new IllegalStateException("synthetic outage");
+        when(roles.findActiveByProviderNo("900001"))
+                .thenThrow(outage)
+                .thenReturn(List.of(role("doctor")));
+        var snapshot = security.readOnlySnapshot(info, names());
+
+        assertThatThrownBy(() -> snapshot.hasPrivilegeOrThrow("_lab", "r", null)).isSameAs(outage);
+        assertThat(snapshot.hasPrivilegeOrThrow("_lab", "r", null)).isTrue();
+        assertThat(snapshot.hasPrivilegeOrThrow("_lab", "w", null)).isFalse();
+    }
+
+    @Test
+    @DisplayName("should throw a failed read of the grants as it does one of the roles, and read again")
+    void shouldThrowAndReadAgain_whenTheGrantsCannotBeRead() {
+        grant("_lab", "doctor", "r", 0);
+        var outage = new IllegalStateException("synthetic outage");
+        var rows = privileges.findByObjectNames(names());
+        doThrow(outage).doReturn(rows).when(privileges).findByObjectNames(any());
+        var snapshot = security.readOnlySnapshot(info, names());
+
+        assertThatThrownBy(() -> snapshot.hasPrivilegeOrThrow("_lab", "r", null)).isSameAs(outage);
+        assertThat(snapshot.hasPrivilegeOrThrow("_lab", "r", null)).isTrue();
+    }
+
+    @Test
+    @DisplayName("should answer as hasPrivilege does when an implementation cannot tell a failure from a refusal")
+    void shouldAnswerAsHasPrivilege_forAnImplementationWithoutTheDistinction() {
+        var snapshot = new SecurityInfoManager.PrivilegeSnapshot() {
+            /** {@inheritDoc} */
+            @Override
+            public boolean hasPrivilege(String objectName, String privilege, String demographicNo) {
+                return "_lab".equals(objectName);
+            }
+
+            /** {@inheritDoc} */
+            @Override
+            public boolean isAllowedAccessToPatientRecord(Integer demographicNo) {
+                return false;
+            }
+        };
+
+        assertThat(snapshot.hasPrivilegeOrThrow("_lab", "r", null)).isTrue();
+        assertThat(snapshot.hasPrivilegeOrThrow("_rx", "r", null)).isFalse();
+    }
+
+    @Test
     @DisplayName("should refuse while the security objects cannot be read, without reading them one by one")
     void shouldRefuseWithoutSingleReads_whenTheObjectReadFails() {
         grant("_lab", "doctor", "r", 0);
@@ -302,9 +356,43 @@ class SecurityPrivilegeSnapshotUnitTest extends CarlosUnitTestBase {
         assertThat(snapshot.hasPrivilege("_lab", "r", "10")).isTrue();
         assertThat(snapshot.hasPrivilege("_lab", "r", "10")).isTrue();
         assertThat(snapshot.hasPrivilege("_lab", "w", "10")).isFalse();
+        when(plain.hasPrivilegeReadOnlyOrThrow(info, "_lab", "r", "10")).thenReturn(true);
+        assertThat(snapshot.hasPrivilegeOrThrow("_lab", "r", "10")).isTrue();
+        assertThat(snapshot.hasPrivilegeOrThrow("_lab", "w", "10")).isFalse();
         assertThat(snapshot.isAllowedAccessToPatientRecord(10)).isTrue();
 
         verify(plain, times(2)).hasPrivilegeReadOnly(info, "_lab", "r", "10");
         verify(plain, times(1)).isAllowedAccessToPatientRecord(info, 10);
+    }
+
+    @Test
+    void shouldBatchConsultationVisibility_whenMorePatientsMatchTheSamePageSize() {
+        var manager = new ConsultationManagerImpl();
+        injectDependency(manager, "securityInfoManager", security);
+        var requests = mock(ConsultRequestDao.class);
+        var responses = mock(ConsultResponseDao.class);
+        manager.consultationRequestDao = requests;
+        manager.consultationResponseDao = responses;
+        var request = new ConsultationRequestSearchFilter();
+        var response = new ConsultationResponseSearchFilter();
+        request.setNumToReturn(1);
+        response.setNumToReturn(1);
+        grant("_con", "doctor", "r", 0);
+        grant("_con$2", "doctor", "o", 1);
+        grant("_eChart$3", "doctor", "o", 1);
+
+        for (int size : List.of(1, 100)) {
+            var groups = new ArrayList<Object[]>();
+            for (int id = 1; id <= size; id++) groups.add(new Object[]{id, 1L});
+            when(requests.countsByPatient(request)).thenReturn(groups);
+            when(responses.countsByPatient(response)).thenReturn(groups);
+            clearInvocations(roles, privileges);
+            int visible = size == 1 ? 1 : size - 2;
+            assertThat(manager.searchPage(info, request).total()).isEqualTo(visible);
+            assertThat(manager.searchPage(info, response).total()).isEqualTo(visible);
+            // One general grant check and one batch per operation, including patient overrides.
+            verify(roles, times(4)).findActiveByProviderNo("900001");
+            verify(privileges, times(4)).findByObjectNames(any());
+        }
     }
 }

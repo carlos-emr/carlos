@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/GenerateRaSummaryViewModelAssembler.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 133,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "0d06abea91a119dbfd51991deb889961bd2566c9"
+    "sourceBlob": "00bc864529960ac2ecdad8948494c2fe5738e391"
   },
-  "evidenceSha256": "2463617f13dc20015c388393abe0ddd473f98cb59ba328b7b669fa8c15627415"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

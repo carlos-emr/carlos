@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 CARLOS Contributors
 // Retest one exposure at a time. Three otherwise identical histories with
 // the event absent, active, or archived. Independent of recall.js fixtures.

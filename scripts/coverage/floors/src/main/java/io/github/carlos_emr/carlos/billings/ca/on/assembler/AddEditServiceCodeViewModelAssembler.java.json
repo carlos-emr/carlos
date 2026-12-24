@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/AddEditServiceCodeViewModelAssembler.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 124,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "49bef60654e33f4743ba962eb242025cecad2f66"
+    "sourceBlob": "67c3523d2034122904599d6194488c8274e09cec"
   },
-  "evidenceSha256": "2463617f13dc20015c388393abe0ddd473f98cb59ba328b7b669fa8c15627415"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 CARLOS Contributors
 // Matched cohorts. Three readings on every date: midnight, afternoon and
 // end-of-day. All dates are five days apart, so tomorrow is an empty control.

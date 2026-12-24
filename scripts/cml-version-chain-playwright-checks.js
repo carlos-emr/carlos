@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * The versions of a CML report (issue #4568, finding 197 of docs/ui-tests/app-findings-log.md).
  *
@@ -281,19 +281,13 @@ async function workflow(s) {
   }
 
   /**
-   * A window that closes, or navigates, ends with a script load Chromium abandons (the CSRFGuard client script the
-   * response filter injects). It is the browser giving up a load because its document went away, not an application
-   * failure; excuse exactly that, proven by navigatedAway(), and nothing else.
+   * A window that closes, or navigates, ends with script loads Chromium abandons (the CSRFGuard client script the
+   * response filter injects and, since #7156, the logout broadcast script LogoutBroadcastFilter adds). It is the
+   * browser giving up a load because its document went away, not an application failure; excuse exactly that,
+   * proven by navigatedAway(), and nothing else. Scanned from the start: a late abort lands after its own step.
    */
   function excuseAbandonedLoads() {
-    for (let i = recorder.requestFailures.length - 1; i >= 0; i -= 1) {
-      const entry = recorder.requestFailures[i];
-      if (entry.resourceType === 'script' && /ERR_ABORTED/.test(entry.errorText || '')
-        && new URL(entry.url).pathname.endsWith('/csrfguard')
-        && typeof entry.navigatedAway === 'function' && entry.navigatedAway()) {
-        recorder.requestFailures.splice(i, 1);
-      }
-    }
+    h.excuseAbandonedScriptLoads(recorder, 0);
   }
 
   /** The "Version:" row of a report page: its text, and its links as { text, segmentID, multiID } (own version is not a link). */

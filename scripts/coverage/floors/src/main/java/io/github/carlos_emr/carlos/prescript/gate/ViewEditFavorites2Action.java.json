@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/gate/ViewEditFavorites2Action.java",
   "kind": "floor",
   "floor": {
-    "sourceBlob": "b6bcbd7f1d4f99589f6f4ec9c1503c9e01f7765b",
+    "executableLines": 11,
     "lines": 100.0,
     "instructions": 100.0,
-    "branches": 100.0
+    "branches": 100.0,
+    "sourceBlob": "016587eebd3ab55b877d6f8ff4ecf01e10b891c4"
   },
-  "evidenceSha256": "e2ae86e0170dd6b0015340769510204cc0d9f22ef57df159d42fdbaff53c9774"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -133,7 +133,7 @@ public final class CdsExportPreventionClassifier {
     /** Where each configured item {@link #configured} cannot place is placed ({@link #place}). */
     private final Map<String, Kind> placements;
     private final Set<String> catchAll;
-    private final Set<String> vaccineNames, vaccineCodes, unresolvedMappings;
+    private final Set<String> vaccineNames, vaccineCodes, unresolvedMappings, unconfiguredGenerics;
 
     public static CdsExportPreventionClassifier fromCaptured(
             String sourceManifestSha256,
@@ -342,20 +342,13 @@ public final class CdsExportPreventionClassifier {
         }
         var names = new HashSet<String>();
         var codes = new HashSet<String>();
-        for (var row : rows.values())
-            if (row.table().equals("CVCImmunization")) {
-                add(names, row.fields().get("picklistName"));
-                add(codes, row.fields().get("snomedConceptId"));
-            }
-        var unresolved = new HashSet<String>();
-        var mappedNames = new HashSet<String>();
-        for (var row : rows.values())
-            if (row.table().equals("CVCMapping")) {
-                String name = row.fields().get("oscarName"), code = row.fields().get("cvcSnomedId");
-                if (name == null || name.isEmpty() || !mappedNames.add(name)) invalid();
-                if (code != null && !code.isEmpty() && codes.contains(code)) names.add(name);
-                else unresolved.add(name);
-            }
+        var generics = collectVaccines(rows.values(), names, codes);
+        var unresolved = resolveMappings(rows.values(), names, codes);
+        // Only an unambiguous generic with no XML declaration can prove
+        // the importer's exact picklist-name fallback. Never use an alias.
+        generics.keySet().removeAll(definitions.keySet());
+        generics.keySet().removeAll(unresolved);
+        unconfiguredGenerics = Set.copyOf(generics.keySet());
         vaccineNames = Set.copyOf(names);
         vaccineCodes = Set.copyOf(codes);
         unresolvedMappings = Set.copyOf(unresolved);
@@ -376,6 +369,49 @@ public final class CdsExportPreventionClassifier {
         catalogueSha256 = HexFormat.of().formatHex(digest.digest());
     }
 
+    private static Map<String, String> collectVaccines(
+            Collection<CdsExportCapturedTextRowDto> rows, Set<String> names, Set<String> codes) {
+        var generics = new HashMap<String, String>();
+        for (var row : rows) {
+            if (!row.table().equals("CVCImmunization")) continue;
+            String name = row.fields().get("picklistName"), code = row.fields().get("snomedConceptId");
+            add(names, name);
+            add(codes, code);
+            if ("1".equals(row.fields().get("generic"))
+                    && org.apache.commons.lang3.StringUtils.isNotBlank(name)) {
+                // As in PreventionCatalogue, a missing code on any row makes the name uncertain.
+                generics.merge(name, org.apache.commons.lang3.StringUtils.defaultIfBlank(code, ""),
+                        (first, next) -> first.equals(next) ? first : "");
+            }
+        }
+        generics.values().removeIf(String::isEmpty);
+        return generics;
+    }
+
+    private static Set<String> resolveMappings(
+            Collection<CdsExportCapturedTextRowDto> rows, Set<String> names, Set<String> codes)
+            throws IOException {
+        var unresolved = new HashSet<String>();
+        // Distinct physical rows still belong to the catalogue digest. For
+        // classification, only identical codes and nullable preferences agree.
+        record Mapping(String code, String preference) {}
+        var mappings = new HashMap<String, Mapping>();
+        for (var row : rows) {
+            if (!row.table().equals("CVCMapping")) continue;
+            String name = row.fields().get("oscarName"), code = row.fields().get("cvcSnomedId");
+            if (name == null || name.isEmpty())
+                throw new IOException("CDS_EXPORT_PREVENTION_CLASSIFICATION_INVALID");
+            var mapping = new Mapping(code, row.fields().get("preferCVC"));
+            var previous = mappings.putIfAbsent(name, mapping);
+            if (previous != null && !previous.equals(mapping)) unresolved.add(name);
+        }
+        mappings.forEach((name, mapping) -> {
+            if (codes.contains(mapping.code()) && !unresolved.contains(name)) names.add(name);
+            else unresolved.add(name);
+        });
+        return unresolved;
+    }
+
     public String sourceManifestSha256() {
         if (sourceManifestSha256 == null)
             throw new IllegalStateException("CDS_EXPORT_PREVENTION_CLASSIFIER_UNBOUND");
@@ -393,6 +429,13 @@ public final class CdsExportPreventionClassifier {
     public java.util.Optional<Definition> definition(String nativeType) {
         return java.util.Optional.ofNullable(
                 nativeType == null ? null : definitions.get(nativeType));
+    }
+
+    /** Type evidence for an unchanged imported row only. Native exports use the XML declaration. */
+    String importedType(String nativeType) {
+        if (nativeType == null) return null;
+        if (unconfiguredGenerics.contains(nativeType)) return nativeType;
+        return definition(nativeType).map(Definition::healthCanadaType).orElse(null);
     }
 
     public Decision classify(String nativeType, String nativeSnomed) {
@@ -445,8 +488,8 @@ public final class CdsExportPreventionClassifier {
         if (decision.kind() != Kind.REQUIRES_REVIEW) return decision;
         Kind configuredKind = nativeType == null ? null : configured.get(nativeType);
         if (configuredKind == Kind.IMMUNIZATION)
-            // A configured vaccine whose catalogue mapping names a missing concept: the mapping
-            // is not used (no CARLOS screen writes CVCMapping, and the migration does not copy it).
+            // The configured vaccine determines placement even when imported
+            // mappings disagree or refer to a missing catalogue concept.
             return new Decision(
                     Kind.IMMUNIZATION,
                     catchAll.contains(nativeType)

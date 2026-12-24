@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -107,6 +107,17 @@ public final class DemographicPhonePostback extends SimpleTagSupport {
             String[] values = request.getParameterValues(name);
             if (control.normalName().equals("select")) {
                 if (values != null || control.hasAttr("multiple")) {
+                    // The ISO lists are populated asynchronously. Keep an explicit blank
+                    // distinct from an absent control so the configured default stays cleared.
+                    if (values != null && values.length > 0 && Set.of("province", "residentialProvince",
+                            "country", "residentialCountry", "fNationCom", "paper_chart_archived").contains(name)) {
+                        // Replaying an unchanged Yes would replace the original archive program
+                        // with the current user's program when record-actions.js runs.
+                        if ("paper_chart_archived".equals(name) && "YES".equals(values[0])
+                                && control.selectFirst("option[value=YES][selected]") != null) continue;
+                        control.attr("data-phone-postback", values[0]);
+                        replaceOpening(edits, control, "");
+                    }
                     List<String> selected = values == null ? List.of() : Arrays.asList(values);
                     for (Element option : control.select("option")) {
                         if (option.closest("[disabled]") != null) continue;

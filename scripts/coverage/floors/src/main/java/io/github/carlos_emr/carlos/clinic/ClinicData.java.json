@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/clinic/ClinicData.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 99,
+    "lines": 54.55,
+    "instructions": 50.65,
+    "branches": 33.33,
+    "sourceBlob": "d6805507db3888652b1437ef069bcefb7f8b16cc"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

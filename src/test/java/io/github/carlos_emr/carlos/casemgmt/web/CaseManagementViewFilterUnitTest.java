@@ -1,9 +1,13 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 package io.github.carlos_emr.carlos.casemgmt.web;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 import io.github.carlos_emr.carlos.casemgmt.common.ChartSessionKeys;
+import io.github.carlos_emr.carlos.casemgmt.dao.IssueDAO;
+import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
+import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.service.NoteSelectionCriteria;
 import io.github.carlos_emr.carlos.casemgmt.service.NoteSelectionResult;
@@ -12,9 +16,12 @@ import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.List;
+import java.util.Locale;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
+import org.junit.jupiter.api.parallel.Resources;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -63,6 +70,33 @@ class CaseManagementViewFilterUnitTest extends CarlosUnitTestBase {
         noteService = mock(NoteService.class);
         ReflectionTestUtils.setField(action, "noteService", noteService);
         when(noteService.findNotes(eq(user), any(NoteSelectionCriteria.class))).thenReturn(new NoteSelectionResult());
+    }
+
+    @Test
+    @ResourceLock(Resources.LOCALE)
+    void shouldKeepIssueFilterCodeTypeStable_whenServerUsesTurkishLocale() {
+        var dao = mock(IssueDAO.class);
+        when(dao.getIssue(7L)).thenReturn(new Issue());
+        ReflectionTestUtils.setField(action, "issueDao", dao);
+        var legacy = mock(CaseManagementViewAction.class, CALLS_REAL_METHODS);
+        ReflectionTestUtils.setField(legacy, "issueDao", dao);
+        var issue = new CaseManagementIssue();
+        issue.setIssue_id(7L);
+        var properties = mock(CarlosProperties.class);
+        when(properties.getProperty("COMMUNITY_ISSUE_CODETYPE")).thenReturn("icd10");
+        Locale previous = Locale.getDefault();
+        Locale format = Locale.getDefault(Locale.Category.FORMAT);
+        Locale display = Locale.getDefault(Locale.Category.DISPLAY);
+        try (var config = mockStatic(CarlosProperties.class)) {
+            config.when(CarlosProperties::getInstance).thenReturn(properties);
+            Locale.setDefault(Locale.forLanguageTag("tr-TR"));
+            assertThat(action.getIssueDisplay("4249", null, issue).getCodeType()).isEqualTo("ICD10");
+            assertThat(legacy.getIssueDisplay("4249", null, issue).getCodeType()).isEqualTo("ICD10");
+        } finally {
+            Locale.setDefault(previous);
+            Locale.setDefault(Locale.Category.FORMAT, format);
+            Locale.setDefault(Locale.Category.DISPLAY, display);
+        }
     }
 
     private NoteSelectionCriteria loadNotes() {

@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -119,21 +119,6 @@ public class OscarJobManagerImpl implements OscarJobManager {
         }
 
         return job;
-    }
-
-    public OscarJobType addIfNotLoaded(LoggedInInfo loggedInInfo, OscarJobType jobType) {
-        List<OscarJobType> allJobs = getAllJobTypes();
-        boolean loaded = false;
-        for (OscarJobType ojt : allJobs) {
-            if (ojt.getName().equals(jobType.getName()) && ojt.getClassName().equals(jobType.getClassName())) {
-                return ojt;
-            }
-        }
-        if (!loaded) {
-            saveJobType(loggedInInfo, jobType);
-            return jobType;
-        }
-        return null;
     }
 
     public OscarJobType getJobType(LoggedInInfo loggedInInfo, Integer id) {

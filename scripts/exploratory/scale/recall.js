@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 CARLOS Contributors
 // Mixed rosters. The same people return at rollover, eligibility and grace boundaries.
 // Model the demo report policies, not clinical guidance.

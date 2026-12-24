@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 // Shared with the classic chart and ChartSpace's notes frame.
 var encounter = document.currentScript.dataset;
 var chartSpaceNotesOnly = encounter.notesOnly === 'true';

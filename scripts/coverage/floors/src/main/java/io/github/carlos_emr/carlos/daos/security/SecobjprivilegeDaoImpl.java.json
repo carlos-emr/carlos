@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/daos/security/SecobjprivilegeDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 51,
+    "lines": 46.81,
+    "instructions": 54.1,
+    "branches": 47.37,
+    "sourceBlob": "22ab021cb6b1b9e3c5cae738a541c49c17f3c183"
+  },
+  "evidenceSha256": "7ab2295f0933eae426272258060315faba1cc92780398032b4d6a3ed5ecf415d"
+}

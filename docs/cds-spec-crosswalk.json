@@ -37461,7 +37461,7 @@
     "fields": 407,
     "fixtures": 4,
     "manifest": "src/test/resources/cds-spec/coverage.json",
-    "sha256": "a5293b8377bf7dd0f3e6036d54dd6f628fefa8cac76e46c5adbebc4e37336006"
+    "sha256": "c013b1986582decca53db7889c638bc2193e6b0b1d3c85ee3e0d5ae04634f873"
   },
   "formatVersion": 1,
   "globalTypes": [
@@ -39039,9 +39039,13 @@
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalNormalizationService.java",
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImmunizationPersister.java",
           "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/dto/CdsTemporalDto.java",
-          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportNativeService.java"
+          "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportNativeService.java",
+          "src/main/java/io/github/carlos_emr/carlos/prevention/PreventionCatalogue.java",
+          "src/main/java/io/github/carlos_emr/carlos/prevention/PreventionTypeAliases.java",
+          "src/main/java/io/github/carlos_emr/carlos/commn/dao/CVCMappingDao.java",
+          "src/main/java/io/github/carlos_emr/carlos/commn/dao/CVCMappingDaoImpl.java"
         ],
-        "normalization": "RefusedFlag required, both enum/Boolean choices precise. Optional unknown date stays null; year/month anchors require partial_date and precision-aware readers. No importing-provider attribution as administering clinician; only a CARLOS sender's free-text Other provider and reminder date are restored, from CARLOS.Prevention.Source.v1 (immunization-native-residual-extensions). Calendar-only dates use strict native civil anchors without asserting a source clock/instant; year/month precision remains separate. Exact timestamps must retain their reverse native instant, including DST folds, or require preflight review. DATETIME(0) floors seconds with full-source subsecond diagnostics; no blanket year-1000 minimum is imposed. ImmunizationType selects a configured PREVENTION_ITEMS injection key through healthCanadaType, matching native CVC preference and generic overrides; absent/unmapped types use OtherA. The source name remains cdsName, not a native prevention key.",
+        "normalization": "RefusedFlag required, both enum/Boolean choices precise. Optional unknown date stays null; year/month anchors require partial_date and precision-aware readers. No importing-provider attribution as administering clinician; only a CARLOS sender's free-text Other provider and reminder date are restored, from CARLOS.Prevention.Source.v1 (immunization-native-residual-extensions). Calendar-only dates use strict native civil anchors without asserting a source clock/instant; year/month precision remains separate. Exact timestamps must retain their reverse native instant, including DST folds, or require preflight review. DATETIME(0) floors seconds with full-source subsecond diagnostics; no blanket year-1000 minimum is imposed. ImmunizationType selects the configured injection through healthCanadaType. Import retains its configured key so export can verify the declared type even when the clinic prefers a different picklist label. Outside configured names, an eligible generic can supply its exact picklist name. Re-export of that fallback requires a matching unchanged baseline and an unambiguous generic concept in the captured catalogue. Conflicting mappings cannot supply this proof. Absent or unmapped types use OtherA. The original product name remains in cdsName.",
         "normativeBasis": [
           "EMR Data Migration Implementation Guide v1.1 section 11 (Immunizations)",
           "EMR Data Migration Requirements v1.1 DP02.01",
@@ -39065,7 +39069,10 @@
           "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsTemporalUnitTest.java",
           "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalPersisterUnitTest.java#shouldRefuseUnrepresentableNativeDatesInCompletePreflight_beforeAnyClinicalDaoWrite",
           "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalStorageMariaDbIntegrationTest.java#shouldPreserveEarlyCivilDatesAndRecordedPrecision_throughNativeImmunizationWriter",
-          "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImmunizationProjectionIntegrationTest.java"
+          "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImmunizationProjectionIntegrationTest.java",
+          "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalPersisterUnitTest.java#shouldUseLocalPreventionNames_andRetainCvcOverrideBehavior",
+          "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImmunizationProjectionIntegrationTest.java#shouldStoreRecognizedType_whenImportedPreferenceNeedsACatalogueMatch",
+          "src/test/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsClinicalPersisterUnitTest.java#shouldKeepAvailableTypes_whenOnlyOneCvcDaoIsProvided"
         ],
         "transaction": "All source/native units are sealed before writes. Category anchor/native child and <=32-field preservation pages have independent short owning transactions with epoch fence, strict audit, exact target receipts and source checkpoint; chart hold releases only after expected-key reconciliation. Source-only disposition is not a native clinical fact."
       },
@@ -40192,7 +40199,7 @@
       }
     },
     "scope": "Reachable leaf/attribute/choice contract of the two pinned wire XSDs, shared by explicitly selected PCON-2024-02 and OntarioMD-5.2 logical profiles; documentary review is not certification of all CDS-S logical requirements. Reviewed path groups distinguish native projections from protected generic source preservation. Native projection eligibility can be conditional, as described. On 2026-11-05, Codex independently reviewed the FrmSetupForm2Action reader update for PR #5602: the ongoing-concerns prefill changed, while the reviewed medication dose, pharmacy-instruction and timing mappings and their getDrugList/medicationLine reader behavior remain unchanged. On 2026-11-10, the shared CPP archive and authored PersonalHistory residual contract, sealed-payload defaults and receiving importer were reviewed together with native export round-trip evidence. This documents conditional CARLOS extensions, not standard receiver support for those extensions.",
-    "sha256": "9da4240a89add72ea4c2e49eb5d32a5d0d8d70eaf60ac3b8ade540dab6df5e0d"
+    "sha256": "ec36d9beaed0dca1a18ed782d3d57c98ccb19ad016e63851249f4277f25d61d8"
   },
   "root": "cds:OmdCds",
   "schemas": [

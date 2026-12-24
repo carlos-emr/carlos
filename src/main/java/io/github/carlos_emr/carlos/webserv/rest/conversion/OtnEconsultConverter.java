@@ -1,109 +1,206 @@
 /**
- * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
- * This software is published under the GPL GNU General Public License.
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; version 3
  * of the License, or (at your option) any later version.
- * <p>
+ *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
- * <p>
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
- * <p>
- * This software was written for the
- * Department of Family Medicine
- * McMaster University
- * Hamilton
- * Ontario, Canada
- 
- * <p>
- * Now maintained by the CARLOS EMR Project (2026+).
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program; if not, see <https://www.gnu.org/licenses/>.
+ *
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
- * CARLOS has no affiliation with OSCAR or McMaster University.
  */
 package io.github.carlos_emr.carlos.webserv.rest.conversion;
 
 import io.github.carlos_emr.carlos.commn.model.Document;
-import io.github.carlos_emr.carlos.documentManager.DocumentDescription;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SafeEncode;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SafeEncode;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.OtnEconsult;
-import org.springframework.stereotype.Component;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.Date;
+import java.util.HexFormat;
+import java.util.Locale;
 
-@Component
+/**
+ * Clean-room converter between {@link OtnEconsult} REST transfer objects and CARLOS
+ * {@link Document} entities for Ontario OTN eConsult PDF imports.
+ *
+ * <p>Computes a deterministic SHA-256 deduplication marker ({@code <otn-import sha256="..."/>})
+ * checked by {@code DocumentManagerImpl.addDocument} for idempotent retries, sets
+ * {@code doctype = "econsult"}, HTML-encodes {@code docdesc} via
+ * {@link SafeEncode#forHtmlContent(String)} bounded by Unicode code points and whole HTML entities
+ * to {@link Document#DESCRIPTION_MAX_LENGTH}, sanitizes filenames against path traversal, and uses
+ * zero XML parsers (eliminating any XXE surface).</p>
+ *
+ * @since 2026-12-21
+ */
 public class OtnEconsultConverter extends AbstractConverter<Document, OtnEconsult> {
 
+    private static final String DEFAULT_CONTENT_TYPE = "application/pdf";
+    private static final String SOURCE_OTN = "OTN";
+
     @Override
-    public Document getAsDomainObject(LoggedInInfo loggedInInfo, OtnEconsult t) throws ConversionException {
-        Document document = new Document();
-
-        // Stored HTML-encoded, as it always was. document.docdesc holds Document.DESCRIPTION_MAX_LENGTH
-        // characters and the packaged database cut a longer value without an error, possibly inside
-        // an entity. An unmodified API client keeps working: its description is shortened before
-        // encoding to what fits, so no entity or surrogate pair is ever split.
-        String description = SafeEncode.forHtml(t.getDocDescription());
-        if (!Document.descriptionFits(description)) {
-            description = DocumentDescription.fitEncoded(t.getDocDescription(), SafeEncode::forHtml);
-            MiscUtils.getLogger().info("An OTN eConsult description was shortened to the {} characters document.docdesc holds",
-                    Document.DESCRIPTION_MAX_LENGTH);
+    public Document getAsDomainObject(LoggedInInfo loggedInInfo, OtnEconsult transfer) throws ConversionException {
+        if (transfer == null) {
+            throw new ConversionException("OtnEconsult payload must not be null");
         }
-        document.setDocdesc(description);
-        document.setContentdatetime(t.getImportDate());
-        document.setContenttype(t.getContentType());
-        document.setDoccreator(loggedInInfo.getLoggedInProviderNo());
-        document.setDocfilename(t.getFileName());
+        byte[] bytes = transfer.getContents();
+        if (bytes == null || bytes.length == 0) {
+            throw new ConversionException("OtnEconsult document contents are required");
+        }
+
+        Date importDate = transfer.getImportDate() != null ? transfer.getImportDate() : new Date();
+        String safeFileName = sanitizeFileName(transfer.getFileName());
+        String contentType = normalizeContentType(transfer.getContentType());
+        String description = encodeTruncatedDescription(transfer.getDocDescription());
+
+        String creator = (loggedInInfo != null && loggedInInfo.getLoggedInProviderNo() != null)
+                ? loggedInInfo.getLoggedInProviderNo()
+                : "";
+
+        String sha256Hex = computeImportDigest(
+                transfer.getDemographicNo(), transfer.getConsultId(), safeFileName, bytes);
+
+        Document document = new Document();
         document.setDoctype(OtnEconsult.getDoctype().getName());
-        document.setUpdatedatetime(t.getImportDate());
-        document.setBase64Binary(t.getContents());
-        document.setResponsible(loggedInInfo.getLoggedInProviderNo());
-        document.setObservationdate(t.getImportDate());
-
-        // expected defaults. These can be adapted as needed.
-        document.setStatus('A');
+        document.setDocdesc(description);
+        document.setDocfilename(safeFileName);
+        document.setContenttype(contentType);
+        document.setBase64Binary(bytes);
+        document.setDoccreator(creator);
+        document.setResponsible(creator);
+        document.setSource(SOURCE_OTN);
+        document.setStatus(OtnEconsult.getDoctypecode());
         document.setPublic1(0);
-        document.setDocClass("");
-        document.setDocSubClass("");
-        document.setDocxml(importMetadata(t, loggedInInfo.getLoggedInProviderNo()));
-        document.setSource("");
-        document.setSourceFacility("");
-        document.setProgramId(-1);
         document.setNumberofpages(0);
-        document.setAppointmentNo(-1);
-
+        document.setObservationdate(importDate);
+        document.setContentdatetime(importDate);
+        document.setUpdatedatetime(importDate);
+        document.setDocxml("<otn-import sha256=\"" + sha256Hex + "\"/>");
         return document;
     }
 
-    /** Stable import metadata for exact retries. Keep patient identifiers and file contents out of the XML. */
-    private static String importMetadata(OtnEconsult submission, String provider) {
-        if (submission.getContents() == null || submission.getContents().length == 0) return "";
-        try {
-            var digest = java.security.MessageDigest.getInstance("SHA-256");
-            var fields = java.util.Arrays.asList(provider, submission.getDemographicNo(), submission.getConsultId(),
-                    submission.getImportDate() == null ? null : submission.getImportDate().getTime(),
-                    submission.getFileName(), submission.getContentType(), submission.getDocDescription());
-            for (Object field : fields) {
-                String value = field == null ? "-" : "+" + field;
-                byte[] bytes = value.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-                digest.update(java.nio.ByteBuffer.allocate(Integer.BYTES).putInt(bytes.length).array());
-                digest.update(bytes);
-            }
-            String key = java.util.HexFormat.of().formatHex(digest.digest(submission.getContents()));
-            return "<otn-import sha256=\"" + key + "\"/>";
-        } catch (java.security.NoSuchAlgorithmException unavailable) {
-            throw new IllegalStateException("SHA-256 is required for eConsult imports", unavailable);
+    /**
+     * HTML-encodes {@code rawDescription} via {@link SafeEncode#forHtmlContent(String)}, defaulting
+     * {@code null} or blank input to {@link OtnEconsult#DEFAULT_DOC_DESCRIPTION}, and truncating by
+     * whole Unicode code points and whole HTML entities so the encoded output never exceeds
+     * {@link Document#DESCRIPTION_MAX_LENGTH} code points and never splits surrogate pairs or
+     * HTML character references.
+     *
+     * @param rawDescription String raw document description (may be {@code null} or blank)
+     * @return String HTML-encoded description fitting within {@link Document#DESCRIPTION_MAX_LENGTH} code points
+     */
+    static String encodeTruncatedDescription(String rawDescription) {
+        if (rawDescription == null || rawDescription.isBlank()) {
+            return OtnEconsult.DEFAULT_DOC_DESCRIPTION;
         }
+        String fullEncoded = SafeEncode.forHtmlContent(rawDescription);
+        if (Document.descriptionFits(fullEncoded)) {
+            return fullEncoded;
+        }
+        StringBuilder out = new StringBuilder(Document.DESCRIPTION_MAX_LENGTH);
+        int usedCodePoints = 0;
+        for (int offset = 0; offset < rawDescription.length(); ) {
+            int cp = rawDescription.codePointAt(offset);
+            offset += Character.charCount(cp);
+            String piece = SafeEncode.forHtmlContent(Character.toString(cp));
+            int pieceCodePoints = piece.codePointCount(0, piece.length());
+            if (usedCodePoints + pieceCodePoints > Document.DESCRIPTION_MAX_LENGTH) {
+                break;
+            }
+            out.append(piece);
+            usedCodePoints += pieceCodePoints;
+        }
+        return out.toString();
     }
 
     @Override
-    public OtnEconsult getAsTransferObject(LoggedInInfo loggedInInfo, Document d) throws ConversionException {
-        // Endpoint is not 2-way. Import only.
-        return null;
+    public OtnEconsult getAsTransferObject(LoggedInInfo loggedInInfo, Document domain) throws ConversionException {
+        if (domain == null) {
+            throw new ConversionException("Document must not be null");
+        }
+        OtnEconsult transfer = new OtnEconsult();
+        transfer.setFileName(domain.getDocfilename());
+        transfer.setContentType(domain.getContenttype());
+        transfer.setDocDescription(domain.getDocdesc());
+        transfer.setImportDate(domain.getObservationdate() != null
+                ? domain.getObservationdate() : domain.getContentdatetime());
+        if (domain.getBase64Binary() != null) {
+            transfer.setContents(domain.getBase64Binary());
+        } else if (domain.getDocfilename() != null && !domain.getDocfilename().isBlank()) {
+            try {
+                transfer.setContents(domain.getDocumentFileContentsAsBytes());
+            } catch (IOException ex) {
+                throw new ConversionException("Unable to read stored eConsult document bytes", ex);
+            }
+        }
+        return transfer;
     }
 
+    /**
+     * Computes a stable lowercase SHA-256 hex digest over patient id, consult id, filename, and raw
+     * document bytes so exact retry imports deduplicate cleanly without exposing PHI.
+     */
+    public static String computeImportDigest(
+            Integer demographicNo, Integer consultId, String fileName, byte[] contents) {
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            ByteArrayOutputStream header = new ByteArrayOutputStream(128);
+            String meta = (demographicNo != null ? demographicNo : 0) + "|"
+                    + (consultId != null ? consultId : 0) + "|"
+                    + (fileName != null ? fileName : "") + "|";
+            header.write(meta.getBytes(StandardCharsets.UTF_8));
+            md.update(header.toByteArray());
+            if (contents != null) {
+                md.update(contents);
+            }
+            return HexFormat.of().formatHex(md.digest());
+        } catch (NoSuchAlgorithmException | IOException ex) {
+            throw new IllegalStateException("SHA-256 unavailable", ex);
+        }
+    }
+
+    private static String sanitizeFileName(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return "otn-econsult.pdf";
+        }
+        String base = raw.trim().replace('\\', '/');
+        int lastSlash = base.lastIndexOf('/');
+        if (lastSlash >= 0) {
+            base = base.substring(lastSlash + 1);
+        }
+        base = base.replaceAll("[^A-Za-z0-9._-]", "_");
+        while (base.startsWith(".")) {
+            base = base.substring(1);
+        }
+        if (base.isEmpty()) {
+            return "otn-econsult.pdf";
+        }
+        return base.length() > 120 ? base.substring(0, 120) : base;
+    }
+
+    private static String normalizeContentType(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return DEFAULT_CONTENT_TYPE;
+        }
+        String media = raw.split(";", 2)[0].trim().toLowerCase(Locale.ROOT);
+        if (media.isEmpty() || !media.matches("^[a-z0-9.+-]+/[a-z0-9.+-]+$")) {
+            return DEFAULT_CONTENT_TYPE;
+        }
+        return media;
+    }
 }

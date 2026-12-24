@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -150,6 +150,10 @@ public class SecurityAddSecurityHelper {
         String password = request.getParameter("password");
         String passwordError = validatePassword(password, request.getParameter("conPassword"));
         if (passwordError != null) return passwordError;
+        String pin = request.getParameter("pin");
+        if (pin != null && !pin.isEmpty() && !io.github.carlos_emr.carlos.security.PinCredentials.validForLogin(pin)) {
+            return "admin.securityrecord.msgPinInvalid";
+        }
 
         String providerNo = request.getParameter("provider_no");
         boolean isUserRecordAlreadyCreatedForProvider = !securityDao.findByProviderNo(providerNo).isEmpty();

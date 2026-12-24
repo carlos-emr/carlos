@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportAbandonService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 138,
+    "lines": 84.78260869565217,
+    "instructions": 88.15533980582525,
+    "branches": 81.57894736842105,
+    "sourceBlob": "96fe084a4839bb350042453e698c480b2c6841fc"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

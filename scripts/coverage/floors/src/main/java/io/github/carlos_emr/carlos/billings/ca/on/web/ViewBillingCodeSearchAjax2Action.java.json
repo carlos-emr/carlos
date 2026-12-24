@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ViewBillingCodeSearchAjax2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 32,
+    "lines": 90.62,
+    "instructions": 94.78,
+    "branches": 100.0,
+    "sourceBlob": "494477c46344927782cacc5f1ff0c4d81d38a976"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

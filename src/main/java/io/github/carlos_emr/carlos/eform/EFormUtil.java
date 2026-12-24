@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -1208,7 +1208,16 @@ public class EFormUtil {
             systemMessage.setSubject(subject);
             systemMessage.setMessage(message);
 
-            messagingManager.sendSystemMessage(loggedInInfo, systemMessage);
+            if (strict) {
+                // requireMessageRecipients read the providers, and the send reads them again. A
+                // revision reads committed rows, so a provider deactivated in between would be left
+                // out while the form is filed. The send writes nothing unless every recipient receives
+                // the message, and the form is refused, as the check above refuses it.
+                requireChartWrite(true,
+                        messagingManager.sendSystemMessageToEveryRecipient(loggedInInfo, systemMessage) != null);
+            } else {
+                messagingManager.sendSystemMessage(loggedInInfo, systemMessage);
+            }
         }
 
         /* write to ticklers

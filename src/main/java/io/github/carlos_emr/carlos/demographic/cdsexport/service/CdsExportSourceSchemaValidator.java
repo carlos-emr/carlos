@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.demographic.cdsexport.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.commn.dao.CdsExportO19ArchiveReadSupport;
 import io.github.carlos_emr.carlos.commn.dto.CdsExportTableSchemaDto;
 import java.io.IOException;
 import java.security.MessageDigest;
@@ -166,6 +167,8 @@ public final class CdsExportSourceSchemaValidator {
             actual = new CdsExportTableSchemaDto(
                     actual.table(), actual.engine(), portableColumns, actual.primaryKeyColumns());
         }
+        // The captured fields and digest stay identical across the OSCAR copy.
+        actual = CdsExportO19ArchiveReadSupport.nativeSchema(actual);
         var allColumns =
                 Set.copyOf(
                         actual.columns().stream()

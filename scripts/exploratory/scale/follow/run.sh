@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (c) 2026 CARLOS Contributors
 # Each suite has a fresh login. The notes instance uses the same demo database.
 set -euo pipefail

@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -105,8 +105,14 @@ public class PreventionPrintLoader {
      * @param historyLayout whether the type uses the history layout (Smoking, PHV), whose status
      *        codes read Yes, Never and Previous
      * @param entries the records, never empty
+     * @param catalogueUncertain whether the recorded label has no unambiguous vaccine code
      */
-    public record Section(String preventionType, boolean screening, boolean historyLayout, List<Entry> entries) {
+    public record Section(String preventionType, boolean screening, boolean historyLayout, List<Entry> entries,
+                          boolean catalogueUncertain) {
+        public Section(String preventionType, boolean screening, boolean historyLayout, List<Entry> entries) {
+            this(preventionType, screening, historyLayout, entries, false);
+        }
+
         public Section {
             entries = List.copyOf(entries);
         }
@@ -206,7 +212,8 @@ public class PreventionPrintLoader {
                         .map(row -> entry(row, withComments)).toList();
                 if (!entries.isEmpty()) {
                     (screening ? screenings : immunizations)
-                            .add(new Section(name, screening, "history".equals(type.get("layout")), entries));
+                            .add(new Section(name, screening, "history".equals(type.get("layout")), entries,
+                                    Boolean.parseBoolean(type.get("catalogueUncertain"))));
                 }
             }
         }

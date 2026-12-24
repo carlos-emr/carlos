@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/ca/ontario/health/ebs/EbsHeader.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 7,
+    "lines": 14.29,
+    "instructions": 17.65,
+    "branches": 100.0,
+    "sourceBlob": "aa4d747aeeb8ed8d934bf7b2de5b12dde996d613"
+  },
+  "evidenceSha256": "54e72db46835facd6e89a869635f5bfe859f455d1dd43eb516972e8e1af69249"
+}

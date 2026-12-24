@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2026 CARLOS Contributors
  */
 package io.github.carlos_emr.carlos.security;
@@ -607,6 +607,49 @@ class AccountAccessRevocationServiceUnitTest extends CarlosUnitTestBase {
             assertThat(changes.change(actor, request)).isFalse();
         }
         assertThat(verified.getPin()).isEqualTo("525043");
+        verify(securityArchives, never()).archiveRecord(any());
+    }
+
+    /**
+     * A login whose stored password is blank (the column's default is empty) has no current
+     * password to prove, so neither self-service form may set one from an empty or blank "current
+     * password" (#7055). Sign-in refuses such a login before its plaintext rule; these forms never
+     * had that rule: they refuse an empty entry and check any other through the real encoder,
+     * which this test uses.
+     */
+    @Test
+    void shouldRefusePasswordChange_whenStoredPasswordIsBlank() {
+        for (String stored : new String[] {"", " "}) {
+            Security verified = actor.getLoggedInSecurity();
+            verified.setPassword(stored);
+            when(securityDao.findForUpdate(99)).thenReturn(verified);
+            var passwords = org.mockito.Mockito.spy(new io.github.carlos_emr.carlos.managers.SecurityManager());
+            // Should the current-password check ever let an attempt through, the reuse check after
+            // it refuses the change without touching a database, and the verification below names
+            // the call.
+            org.mockito.Mockito.doReturn(true).when(passwords).checkPasswordAgainstPrevious(any(), any());
+            // A new service per stored value: each starts below the five-attempt limit, and its
+            // four refusals stay under it, so the current-password check refused every one.
+            var changes = new SelfServiceCredentialService(securityDao, passwords, service);
+            for (String current : new String[] {"", " "}) {
+                var provider = new MockHttpServletRequest();
+                provider.setParameter("oldpassword", current);
+                provider.setParameter("mypassword", "SyntheticChange1!");
+                provider.setParameter("confirmpassword", "SyntheticChange1!");
+                assertThat(changes.change(actor, provider))
+                        .as("provider form, stored [%s], current [%s]", stored, current).isFalse();
+                var preferences = new MockHttpServletRequest();
+                preferences.setParameter("current_password", current);
+                preferences.setParameter("new_password", "SyntheticChange1!");
+                assertThat(changes.changePreferencePassword(actor, preferences))
+                        .as("preferences form, stored [%s], current [%s]", stored, current).isFalse();
+            }
+            // The empty entry is refused before the encoder; the blank one reaches it once per form.
+            verify(passwords, org.mockito.Mockito.times(2)).matchesPassword(" ", stored);
+            verify(passwords, never()).checkPasswordAgainstPrevious(any(), any());
+            verify(passwords, never()).encodePassword(any());
+            assertThat(verified.getPassword()).isEqualTo(stored);
+        }
         verify(securityArchives, never()).archiveRecord(any());
     }
 }

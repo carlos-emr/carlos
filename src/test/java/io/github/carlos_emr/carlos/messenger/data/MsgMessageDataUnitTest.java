@@ -1,3 +1,21 @@
+/**
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (c) 2025. Magenta Health. All Rights Reserved.
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ */
 package io.github.carlos_emr.carlos.messenger.data;
 
 import io.github.carlos_emr.carlos.commn.dao.MessageListDao;
@@ -7,6 +25,7 @@ import io.github.carlos_emr.carlos.commn.model.MessageTbl;
 import io.github.carlos_emr.carlos.commn.model.OscarCommLocations;
 import io.github.carlos_emr.carlos.managers.MessengerGroupManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -141,5 +160,63 @@ class MsgMessageDataUnitTest extends CarlosUnitTestBase {
         ArgumentCaptor<MessageTbl> stored = ArgumentCaptor.forClass(MessageTbl.class);
         verify(messageTblDao).persist(stored.capture());
         assertThat(stored.getValue().getPdfAttachment()).isNull();
+    }
+
+    @Test
+    @DisplayName("should record the location marked current as the one a message is sent from")
+    void shouldSendFromTheCurrentLocation_whenOneIsMarkedCurrent() {
+        sendMessageReview(null);
+
+        ArgumentCaptor<MessageTbl> stored = ArgumentCaptor.forClass(MessageTbl.class);
+        verify(messageTblDao).persist(stored.capture());
+        assertThat(stored.getValue().getSentByLocation()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("should send from location 0, not fail, when no Messenger location is marked current")
+    void shouldSendFromLocationZero_whenNoLocationIsMarkedCurrent() {
+        OscarCommLocationsDao none = mock(OscarCommLocationsDao.class);
+        when(none.findByCurrent1(1)).thenReturn(List.of());
+        registerMock(OscarCommLocationsDao.class, none);
+        MsgMessageData messageData = new MsgMessageData();
+
+        assertThat(messageData.getCurrentLocationId()).isZero();
+        messageData.sendMessageReview("FAKE body", "FAKE subject", "FAKE sender", "FAKE recipient", "999998",
+                new ArrayList<>(), null, null, 1, null);
+
+        ArgumentCaptor<MessageTbl> stored = ArgumentCaptor.forClass(MessageTbl.class);
+        verify(messageTblDao).persist(stored.capture());
+        assertThat(stored.getValue().getSentByLocation()).isZero();
+    }
+
+    @Test
+    @DisplayName("should send from location 0 when the location lookup answers null")
+    void shouldSendFromLocationZero_whenTheLocationLookupAnswersNull() {
+        OscarCommLocationsDao unanswered = mock(OscarCommLocationsDao.class);
+        when(unanswered.findByCurrent1(1)).thenReturn(null);
+        registerMock(OscarCommLocationsDao.class, unanswered);
+
+        assertThat(new MsgMessageData().getCurrentLocationId()).isZero();
+    }
+
+    @Test
+    @DisplayName("should leave out a deactivated recipient instead of adding an empty entry")
+    void shouldLeaveOutDeactivatedRecipient_whenBuildingTheRecipientList() {
+        MessengerGroupManager groups = mock(MessengerGroupManager.class);
+        registerMock(MessengerGroupManager.class, groups);
+        MsgProviderData active = mock(MsgProviderData.class);
+        when(active.getFirstName()).thenReturn("FAKE");
+        when(active.getLastName()).thenReturn("Active");
+        LoggedInInfo user = mock(LoggedInInfo.class);
+        when(groups.getMemberData(any(LoggedInInfo.class), any(ContactIdentifier.class))).thenAnswer(call -> {
+            ContactIdentifier contact = call.getArgument(1);
+            return "999101".equals(contact.getContactId()) ? active : null;
+        });
+        MsgMessageData messageData = new MsgMessageData();
+
+        List<MsgProviderData> recipients = messageData.getProviderStructure(user, new String[] {"999101", "999102"});
+
+        assertThat(recipients).containsExactly(active);
+        assertThat(messageData.createSentToString(new ArrayList<>(recipients))).isEqualTo("FAKE Active.");
     }
 }

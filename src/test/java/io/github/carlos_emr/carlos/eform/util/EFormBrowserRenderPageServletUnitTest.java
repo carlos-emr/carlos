@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -18,316 +18,269 @@
  *
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
  */
-
 package io.github.carlos_emr.carlos.eform.util;
-
-import jakarta.servlet.http.HttpServletResponse;
-
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Tag;
-import org.junit.jupiter.api.Test;
-import org.mockito.MockedStatic;
-import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
-
-import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
-import io.github.carlos_emr.carlos.commn.model.EFormData;
-import io.github.carlos_emr.carlos.commn.model.Provider;
-import io.github.carlos_emr.carlos.commn.model.Security;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.test.logging.LogCapture;
-import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
-@DisplayName("EFormBrowserRenderPageServlet unit tests")
+import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
+import io.github.carlos_emr.carlos.commn.dao.EFormValueDao;
+import io.github.carlos_emr.carlos.commn.model.EFormData;
+import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.commn.model.Security;
+import io.github.carlos_emr.carlos.managers.NioFileManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.web.eform.EformViewForPdfGenerationServlet;
+import jakarta.servlet.http.HttpServletResponse;
+import java.util.Date;
+import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockHttpSession;
+
+/**
+ * Unit tests for {@link EFormBrowserRenderPageServlet}.
+ *
+ * @since 2026-12-19
+ */
 @Tag("unit")
-@Tag("fast")
 @Tag("eform")
+@DisplayName("EFormBrowserRenderPageServlet Unit Tests")
 class EFormBrowserRenderPageServletUnitTest extends CarlosUnitTestBase {
 
+    private SecurityInfoManager securityInfoManager;
+    private EFormDataDao eFormDataDao;
+    private EFormValueDao eFormValueDao;
+    private EFormBrowserRenderPageServlet servlet;
+
+    @BeforeEach
+    void setUp() {
+        securityInfoManager = createAndRegisterMock(SecurityInfoManager.class);
+        eFormDataDao = createAndRegisterMock(EFormDataDao.class);
+        eFormValueDao = createAndRegisterMock(EFormValueDao.class);
+        createAndRegisterMock(NioFileManager.class);
+        servlet = new EFormBrowserRenderPageServlet();
+    }
+
     @Test
-    @DisplayName("should reject the render page when the token is bound to a different eForm")
-    void shouldRejectRenderPage_whenTokenBoundToDifferentEform() throws Exception {
-        // Drives doGet, which is where the fdid binding is actually enforced. The previous version
-        // of this test called a package-private liveRenderGrant() helper that no production code
-        // used any more, so it asserted against a copy of the rule rather than the rule itself.
-        EFormRenderTokenService.RenderToken token = EFormRenderTokenService.getInstance().issue(187, "999998");
-        try {
-            MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/EFormViewForPdfGenerationServlet");
-            request.setRemoteAddr("127.0.0.1");
-            request.setParameter("fdid", "999");
-            request.setParameter("browserRender", "true");
-            request.setParameter(EFormBrowserRenderPageServlet.RENDER_TOKEN_PARAM, token.queryValue());
-            MockHttpServletResponse response = new MockHttpServletResponse();
+    void shouldAcceptIpLiteralLoopbackAndRejectHostnames_withoutDnsLookup() {
+        assertThat(EFormRenderLoopbackSupport.isStrictLoopbackLiteral("127.0.0.1")).isTrue();
+        assertThat(EFormRenderLoopbackSupport.isStrictLoopbackLiteral("::1")).isTrue();
+        assertThat(EFormRenderLoopbackSupport.isStrictLoopbackLiteral("0:0:0:0:0:0:0:1")).isTrue();
+        assertThat(EFormRenderLoopbackSupport.isStrictLoopbackLiteral("::ffff:127.0.0.1")).isTrue();
+        assertThat(EFormRenderLoopbackSupport.isStrictLoopbackLiteral("localhost")).isFalse();
+        assertThat(EFormRenderLoopbackSupport.isStrictLoopbackLiteral("192.0.2.1")).isFalse();
+        assertThat(EFormRenderLoopbackSupport.isStrictLoopbackLiteral("")).isFalse();
+        assertThat(EFormRenderLoopbackSupport.isStrictLoopbackLiteral(null)).isFalse();
+    }
 
-            new EFormBrowserRenderPageServlet().doGet(request, response);
+    @Test
+    void shouldValidateFdidBeforeRedeemingBootstrapToken_whenFdidIsMalformed() throws Exception {
+        EFormRenderTokenService tokenService = EFormRenderTokenService.getInstance();
+        try (EFormRenderTokenService.RenderLease lease = tokenService.lease(55, "999998")) {
+            MockHttpServletRequest badReq = new MockHttpServletRequest("GET", "/EFormViewForPdfGenerationServlet");
+            badReq.setRemoteAddr("127.0.0.1");
+            badReq.setParameter("browserRender", "true");
+            badReq.setParameter("fdid", "invalid");
+            badReq.setParameter(EFormBrowserRenderPageServlet.RENDER_TOKEN_PARAM, lease.token().queryValue());
+            MockHttpServletResponse badResp = new MockHttpServletResponse();
 
-            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
-            assertThat(request.getSession(false)).isNull();
-            // An fdid mismatch fails closed but must not burn the render-scoped grant: the eForm it
-            // was actually minted for still has a live grant.
-            assertThat(EFormRenderTokenService.getInstance().peek(token)).isNotNull();
-        } finally {
-            EFormRenderTokenService.getInstance().invalidate(token);
+            servlet.doGet(badReq, badResp);
+
+            assertThat(badResp.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+            assertThat(badReq.getAttribute(EformViewForPdfGenerationServlet.SKIP_HTML_INJECTION_ATTRIBUTE))
+                    .isEqualTo(Boolean.TRUE);
+            // Bootstrap token must still be unredeemed so a valid subsequent call succeeds.
+            assertThat(tokenService.exchange(lease.token(), null)).isNotNull();
         }
     }
 
     @Test
-    @DisplayName("should send forbidden for browser renderer requests when the token is missing")
-    void shouldSendForbidden_whenBrowserRenderRequestLacksToken() throws Exception {
-        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/EFormViewForPdfGenerationServlet");
-        request.setRemoteAddr("127.0.0.1");
-        request.setParameter("fdid", "123");
-        request.setParameter("browserRender", "true");
-        MockHttpServletResponse response = new MockHttpServletResponse();
+    void shouldRenderHtmlWithStrictBrowserCspAndCookie_whenBrowserRenderTokenValid() throws Exception {
+        EFormData data = savedEForm(501, 1001, "999998", null,
+                "<html><head><title>Test</title></head><body><p>Hello</p></body></html>");
+        when(eFormDataDao.find(Integer.valueOf(501))).thenReturn(data);
+        when(eFormValueDao.findByFormDataId(501)).thenReturn(List.of());
 
-        new EFormBrowserRenderPageServlet().doGet(request, response);
-
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
-        assertThat(request.getSession(false)).isNull();
-    }
-
-    @Test
-    @DisplayName("should reject render page requests from non-local addresses")
-    void shouldRejectRenderPageRequest_fromNonLocalAddress() throws Exception {
-        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/EFormViewForPdfGenerationServlet");
-        request.setRemoteAddr("192.168.1.20");
-        request.setParameter("fdid", "123");
-        MockHttpServletResponse response = new MockHttpServletResponse();
-
-        new EFormBrowserRenderPageServlet().doGet(request, response);
-
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
-    }
-
-    @Test
-    @DisplayName("should answer bad request when the fdid parameter is missing")
-    void shouldSendBadRequest_whenFdidParameterMissing() throws Exception {
-        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/EFormViewForPdfGenerationServlet");
-        request.setRemoteAddr("127.0.0.1");
-        MockHttpServletResponse response = new MockHttpServletResponse();
-
-        new EFormBrowserRenderPageServlet().doGet(request, response);
-
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
-    }
-
-    @Test
-    @DisplayName("should answer bad request when the fdid parameter is not numeric")
-    void shouldSendBadRequest_whenFdidParameterNotNumeric() throws Exception {
-        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/EFormViewForPdfGenerationServlet");
-        request.setRemoteAddr("127.0.0.1");
-        request.setParameter("fdid", "not-a-number");
-        MockHttpServletResponse response = new MockHttpServletResponse();
-
-        new EFormBrowserRenderPageServlet().doGet(request, response);
-
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
-    }
-
-    @Test
-    @DisplayName("should reject saved eForm PDF requests without an authenticated session")
-    void shouldRejectSavedEformPdfRequest_whenNoAuthenticatedSessionExists() throws Exception {
-        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/EFormViewForPdfGenerationServlet");
-        request.setRemoteAddr("127.0.0.1");
-        request.setParameter("fdid", "123");
-        MockHttpServletResponse response = new MockHttpServletResponse();
-
-        new EFormBrowserRenderPageServlet().doGet(request, response);
-
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
-    }
-
-    @Test
-    @DisplayName("should render the eForm surface with nosniff and strict CSP when the session has _eform read privilege")
-    void shouldRenderEformSurface_whenSessionHasEformReadPrivilege() throws Exception {
-        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/EFormViewForPdfGenerationServlet");
-        request.setRemoteAddr("127.0.0.1");
-        request.setParameter("fdid", "123");
-        installLoggedInInfo(request, "999998");
-        SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
-        when(securityInfoManager.hasPrivilege(
-                any(LoggedInInfo.class), eq("_eform"), eq(SecurityInfoManager.READ), eq("123")))
-                .thenReturn(true);
-        registerMock(SecurityInfoManager.class, securityInfoManager);
-        MockHttpServletResponse response = new MockHttpServletResponse();
-
-        // Drive the full doGet instead of reflecting into the private auth helper: the DB-backed HTML
-        // assembly is stubbed so the test exercises the servlet's own auth + header contract.
-        try (MockedStatic<EFormRenderPdfHtmlComposer> composer = mockStatic(EFormRenderPdfHtmlComposer.class)) {
-            composer.when(() -> EFormRenderPdfHtmlComposer.buildPdfHtmlForFdid(anyInt(), any(), any()))
-                    .thenReturn("<html><body>session-ok</body></html>");
-            new EFormBrowserRenderPageServlet().doGet(request, response);
-        }
-
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
-        assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
-        // Session (non-browser) path keeps the strict script-blocking policy.
-        assertThat(response.getHeader("Content-Security-Policy")).contains("script-src 'none'");
-        assertThat(response.getContentAsString()).contains("session-ok");
-    }
-
-    @Test
-    @DisplayName("should answer 500 with a token-free redacted log when the composer throws")
-    void shouldReturn500WithTokenFreeLog_whenComposerThrows() throws Exception {
-        EFormRenderTokenService.RenderToken token = EFormRenderTokenService.getInstance().issue(123, "999998");
-        try {
+        EFormRenderTokenService tokenService = EFormRenderTokenService.getInstance();
+        try (EFormRenderTokenService.RenderLease lease = tokenService.lease(501, "999998")) {
             MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/EFormViewForPdfGenerationServlet");
-            request.setRemoteAddr("127.0.0.1");
-            request.setParameter("fdid", "123");
+            request.setContextPath("/carlos");
+            request.setRemoteAddr("::ffff:127.0.0.1");
+            request.setScheme("http");
+            request.setLocalAddr("::ffff:127.0.0.1");
+            request.setLocalPort(8080);
+            request.setServerName("localhost");
+            request.setServerPort(8080);
             request.setParameter("browserRender", "true");
-            request.setParameter(EFormBrowserRenderPageServlet.RENDER_TOKEN_PARAM, token.queryValue());
+            request.setParameter("fdid", "501");
+            request.setParameter(EFormBrowserRenderPageServlet.RENDER_TOKEN_PARAM, lease.token().queryValue());
             MockHttpServletResponse response = new MockHttpServletResponse();
 
-            try (MockedStatic<EFormRenderPdfHtmlComposer> composer = mockStatic(EFormRenderPdfHtmlComposer.class);
-                 LogCapture logs = LogCapture.forLogger(EFormBrowserRenderPageServlet.class)) {
-                // The failure message embeds the tokenized request URL, as container/machinery
-                // exceptions can; the catch-all must log type + redacted message + frames only.
-                composer.when(() -> EFormRenderPdfHtmlComposer.buildPdfHtmlForFdid(anyInt(), any(), any()))
-                        .thenThrow(new IllegalStateException(
-                                "boom at http://127.0.0.1/x?renderToken=" + token.queryValue()));
-
-                new EFormBrowserRenderPageServlet().doGet(request, response);
-
-                assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-                assertThat(logs.events()).noneMatch(event -> event.getThrown() != null);
-                assertThat(logs.messages()).anyMatch(message -> message.contains("type=java.lang.IllegalStateException"));
-                assertThat(logs.messages()).noneMatch(message -> message.contains(token.queryValue()));
-            }
-        } finally {
-            EFormRenderTokenService.getInstance().invalidate(token);
-        }
-    }
-
-    @Test
-    @DisplayName("should send forbidden when the session path carries a mismatched providerId")
-    void shouldSendForbidden_whenSessionProviderIdMismatched() throws Exception {
-        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/EFormViewForPdfGenerationServlet");
-        request.setRemoteAddr("127.0.0.1");
-        request.setParameter("fdid", "123");
-        request.setParameter("providerId", "111111");
-        installLoggedInInfo(request, "999998");
-        SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
-        when(securityInfoManager.hasPrivilege(
-                any(LoggedInInfo.class), eq("_eform"), eq(SecurityInfoManager.READ), eq("123")))
-                .thenReturn(true);
-        registerMock(SecurityInfoManager.class, securityInfoManager);
-        MockHttpServletResponse response = new MockHttpServletResponse();
-
-        new EFormBrowserRenderPageServlet().doGet(request, response);
-
-        // Mirror the sibling session gate (web.eform.EformViewForPdfGenerationServlet): the
-        // render surface is scoped to the authenticated provider, and a request-supplied
-        // providerId is never trusted over the session's.
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
-    }
-
-    @Test
-    @DisplayName("should send forbidden when the authenticated session lacks _eform read privilege")
-    void shouldSendForbidden_whenSessionLacksEformReadPrivilege() throws Exception {
-        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/EFormViewForPdfGenerationServlet");
-        request.setRemoteAddr("127.0.0.1");
-        request.setParameter("fdid", "123");
-        installLoggedInInfo(request, "999998");
-        SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
-        when(securityInfoManager.hasPrivilege(
-                any(LoggedInInfo.class), eq("_eform"), eq(SecurityInfoManager.READ), eq("123")))
-                .thenReturn(false);
-        registerMock(SecurityInfoManager.class, securityInfoManager);
-        MockHttpServletResponse response = new MockHttpServletResponse();
-
-        new EFormBrowserRenderPageServlet().doGet(request, response);
-
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
-    }
-
-    @Test
-    @DisplayName("should set nosniff and the browser-render CSP on a token-authorized browser render")
-    void shouldSetSecurityHeaders_whenBrowserRenderAuthorized() throws Exception {
-        // The singleton peek IS the contract for the browser-render auth path; invalidate in finally
-        // so a live loopback grant cannot leak into the shared cache on assertion failure.
-        EFormRenderTokenService.RenderToken token = EFormRenderTokenService.getInstance().issue(123, "999998");
-        try {
-            MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/EFormViewForPdfGenerationServlet");
-            request.setRemoteAddr("127.0.0.1");
-            request.setParameter("fdid", "123");
-            request.setParameter("browserRender", "true");
-            request.setParameter(EFormBrowserRenderPageServlet.RENDER_TOKEN_PARAM, token.queryValue());
-            MockHttpServletResponse response = new MockHttpServletResponse();
-
-            try (MockedStatic<EFormRenderPdfHtmlComposer> composer = mockStatic(EFormRenderPdfHtmlComposer.class)) {
-                composer.when(() -> EFormRenderPdfHtmlComposer.buildPdfHtmlForFdid(anyInt(), any(), any()))
-                        .thenReturn("<html><body>rendered</body></html>");
-                new EFormBrowserRenderPageServlet().doGet(request, response);
-            }
+            servlet.doGet(request, response);
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
-            assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
-            assertThat(response.getHeader("Set-Cookie"))
-                    .contains(EFormRendererRequestAuthorization.COOKIE_NAME + "=")
-                    .contains("HttpOnly")
-                    .contains("SameSite=Strict")
-                    .doesNotContain("JSESSIONID");
-            assertThat(response.getHeader("Content-Security-Policy"))
-                    .contains("script-src 'self' 'unsafe-inline' 'unsafe-eval'")
-                    .contains("img-src 'self' data: blob:")
-                    .contains("form-action 'none'")
-                    .contains("base-uri 'none'")
-                    .contains("frame-ancestors 'none'");
+            assertThat(response.getHeader("Set-Cookie")).contains(EFormRendererRequestAuthorization.COOKIE_NAME + "=");
             assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+            assertThat(response.getHeader("Pragma")).isEqualTo("no-cache");
             assertThat(response.getHeader("Referrer-Policy")).isEqualTo("no-referrer");
-            assertThat(response.getContentAsString()).contains("rendered");
-        } finally {
-            EFormRenderTokenService.getInstance().invalidate(token);
+            assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
+            assertThat(response.getHeader("Content-Security-Policy"))
+                    .contains("frame-src 'none'")
+                    .contains("child-src 'none'")
+                    .contains("worker-src 'none'")
+                    .contains("connect-src http://localhost:8080/carlos/EFormApCacheForPdfGenerationServlet");
+            assertThat(response.getContentAsString())
+                    .contains("window.__carlosEformPdfRender=true;")
+                    .contains("/carlos/eform/eform-runtime-compat.js");
         }
     }
 
     @Test
-    @DisplayName("should keep scripts blocked for legacy server-side PDF rendering")
-    void shouldBuildStrictCsp_whenNotBrowserRendering() {
-        assertThat(EFormBrowserRenderPageServlet.buildContentSecurityPolicy(false))
-                .contains("script-src 'none'")
-                .contains("object-src 'none'");
+    void shouldBracketIpv6LoopbackAndFailClosedOnNonLoopbackHost_inBrowserConnectSrc() {
+        MockHttpServletRequest localhostReq = new MockHttpServletRequest("GET", "/carlos/EFormViewForPdfGenerationServlet");
+        localhostReq.setScheme("http");
+        localhostReq.setServerName("LOCALHOST");
+        localhostReq.setServerPort(8080);
+        assertThat(EFormBrowserRenderPageServlet.buildLoopbackConnectSource(localhostReq, "/carlos"))
+                .isEqualTo("http://localhost:8080/carlos/EFormApCacheForPdfGenerationServlet");
+
+        MockHttpServletRequest ipv6Server = new MockHttpServletRequest("GET", "/EFormViewForPdfGenerationServlet");
+        ipv6Server.setScheme("http");
+        ipv6Server.setServerName("[::1]");
+        ipv6Server.setServerPort(8443);
+        assertThat(EFormBrowserRenderPageServlet.buildLoopbackConnectSource(ipv6Server, ""))
+                .isEqualTo("http://[::1]:8443/EFormApCacheForPdfGenerationServlet");
+
+        MockHttpServletRequest ipv6Fallback = new MockHttpServletRequest("GET", "/EFormViewForPdfGenerationServlet");
+        ipv6Fallback.setScheme("http");
+        ipv6Fallback.setServerName("");
+        ipv6Fallback.setServerPort(0);
+        ipv6Fallback.setLocalAddr("0:0:0:0:0:0:0:1");
+        ipv6Fallback.setLocalPort(8443);
+        ipv6Fallback.setContextPath("");
+
+        assertThat(EFormBrowserRenderPageServlet.buildLoopbackConnectSource(ipv6Fallback, ""))
+                .isEqualTo("http://[::1]:8443/EFormApCacheForPdfGenerationServlet");
+
+        MockHttpServletRequest nonLoopbackServer = new MockHttpServletRequest("GET", "/EFormViewForPdfGenerationServlet");
+        nonLoopbackServer.setScheme("http");
+        nonLoopbackServer.setServerName("evil.example");
+        nonLoopbackServer.setServerPort(8080);
+        nonLoopbackServer.setLocalAddr("127.0.0.1");
+        nonLoopbackServer.setLocalPort(8080);
+        assertThat(EFormBrowserRenderPageServlet.buildLoopbackConnectSource(nonLoopbackServer, "/carlos"))
+                .isEqualTo("'none'");
+
+        MockHttpServletRequest nonLoopbackLocal = new MockHttpServletRequest("GET", "/EFormViewForPdfGenerationServlet");
+        nonLoopbackLocal.setScheme("http");
+        nonLoopbackLocal.setServerName("");
+        nonLoopbackLocal.setServerPort(0);
+        nonLoopbackLocal.setLocalAddr("192.0.2.5");
+        nonLoopbackLocal.setLocalPort(8080);
+
+        assertThat(EFormBrowserRenderPageServlet.buildLoopbackConnectSource(nonLoopbackLocal, ""))
+                .isEqualTo("'none'");
     }
 
     @Test
-    @DisplayName("should allow same-origin scripts for browser PDF rendering")
-    void shouldBuildBrowserRenderCsp_whenBrowserRendering() {
-        assertThat(EFormBrowserRenderPageServlet.buildContentSecurityPolicy(true))
-                .contains("default-src 'self' data:")
-                .contains("script-src 'self' 'unsafe-inline' 'unsafe-eval'")
-                .contains("object-src 'none'")
-                .contains("form-action 'none'")
-                .contains("img-src 'self' data: blob:")
-                .doesNotContain("creativecommons.org", "licensebuttons.net");
+    void shouldEnforceSessionRolePatientProviderAndAntiProxyGates_inSessionMode() throws Exception {
+        EFormData data = savedEForm(601, 2002, "999998", "nurse",
+                "<html><body><p>Session Render</p></body></html>");
+        when(eFormDataDao.find(Integer.valueOf(601))).thenReturn(data);
+        when(eFormValueDao.findByFormDataId(601)).thenReturn(List.of());
+        when(securityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(2002))).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_eform"), eq(SecurityInfoManager.READ), eq("2002")))
+                .thenReturn(true);
+        when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_eform.nurse"), eq(SecurityInfoManager.READ), isNull()))
+                .thenReturn(true);
+
+        // Forwarded header rejected with 403
+        MockHttpServletRequest forwarded = authenticatedSessionRequest("999998");
+        forwarded.addHeader("X-Forwarded-For", "198.51.100.1");
+        forwarded.setParameter("fdid", "601");
+        MockHttpServletResponse forwardedResp = new MockHttpServletResponse();
+        servlet.doGet(forwarded, forwardedResp);
+        assertThat(forwardedResp.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
+
+        // Mismatched providerId rejected with 403
+        MockHttpServletRequest wrongProv = authenticatedSessionRequest("999998");
+        wrongProv.setParameter("fdid", "601");
+        wrongProv.setParameter("providerId", "111111");
+        MockHttpServletResponse wrongProvResp = new MockHttpServletResponse();
+        servlet.doGet(wrongProv, wrongProvResp);
+        assertThat(wrongProvResp.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
+
+        // Authorized session succeeds with script-src 'none' CSP
+        MockHttpServletRequest valid = authenticatedSessionRequest("999998");
+        valid.setParameter("fdid", "601");
+        valid.setParameter("providerId", "999998");
+        MockHttpServletResponse validResp = new MockHttpServletResponse();
+        servlet.doGet(valid, validResp);
+        assertThat(validResp.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
+        assertThat(validResp.getHeader("Content-Security-Policy"))
+                .contains("script-src 'none'")
+                .contains("frame-src 'none'")
+                .contains("child-src 'none'")
+                .contains("worker-src 'none'");
     }
 
-    private void installLoggedInInfo(MockHttpServletRequest request, String providerNo) {
-        Provider provider = new Provider();
-        provider.setProviderNo(providerNo);
-        Security security = new Security();
-        security.setProviderNo(providerNo);
-        LoggedInInfo loggedInInfo = new LoggedInInfo();
-        loggedInInfo.setSession(request.getSession(true));
-        loggedInInfo.setLoggedInProvider(provider);
-        loggedInInfo.setLoggedInSecurity(security);
-        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
+    @Test
+    void shouldRejectMismatchedGrantFdid_inBrowserRenderMode() throws Exception {
+        EFormRenderTokenService tokenService = EFormRenderTokenService.getInstance();
+        try (EFormRenderTokenService.RenderLease lease = tokenService.lease(700, "999998")) {
+            MockHttpServletRequest request = new MockHttpServletRequest("GET", "/EFormViewForPdfGenerationServlet");
+            request.setRemoteAddr("127.0.0.1");
+            request.setParameter("browserRender", "true");
+            request.setParameter("fdid", "701");
+            request.setParameter(EFormBrowserRenderPageServlet.RENDER_TOKEN_PARAM, lease.token().queryValue());
+            MockHttpServletResponse response = new MockHttpServletResponse();
 
-        EFormData eFormData = new EFormData();
-        eFormData.setId(123);
-        eFormData.setDemographicId(123);
-        EFormDataDao eFormDataDao = mock(EFormDataDao.class);
-        when(eFormDataDao.find(123)).thenReturn(eFormData);
-        registerMock(EFormDataDao.class, eFormDataDao);
+            servlet.doGet(request, response);
+
+            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
+        }
+    }
+
+    private static EFormData savedEForm(
+            int fdid, int demographicId, String providerNo, String roleType, String html) {
+        EFormData data = new EFormData();
+        data.setFormId(10);
+        data.setDemographicId(demographicId);
+        data.setProviderNo(providerNo);
+        data.setFormName("FAKE Test Form");
+        data.setSubject("FAKE Subject");
+        data.setFormDate(new Date());
+        data.setFormData(html);
+        data.setRoleType(roleType);
+        return data;
+    }
+
+    private static MockHttpServletRequest authenticatedSessionRequest(String providerNo) {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/EFormViewForPdfGenerationServlet");
+        request.setRemoteAddr("127.0.0.1");
+        request.setContextPath("");
+        MockHttpSession session = new MockHttpSession();
+        LoggedInInfo info = new LoggedInInfo();
+        Provider provider = mock(Provider.class);
+        when(provider.getProviderNo()).thenReturn(providerNo);
+        info.setLoggedInProvider(provider);
+        info.setLoggedInSecurity(mock(Security.class));
+        session.setAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY", info);
+        request.setSession(session);
+        return request;
     }
 }

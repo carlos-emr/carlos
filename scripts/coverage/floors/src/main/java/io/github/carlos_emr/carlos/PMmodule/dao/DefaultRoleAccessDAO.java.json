@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/PMmodule/dao/DefaultRoleAccessDAO.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 0,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "db09c47f8101d9db2c4f9d9ab3f5852eeae3e71f"
+  },
+  "evidenceSha256": "7ab2295f0933eae426272258060315faba1cc92780398032b4d6a3ed5ecf415d"
+}

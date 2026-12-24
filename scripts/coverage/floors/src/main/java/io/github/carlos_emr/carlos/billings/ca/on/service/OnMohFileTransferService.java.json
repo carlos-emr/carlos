@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/OnMohFileTransferService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 138,
+    "lines": 71.01,
+    "instructions": 70.21,
+    "branches": 75.0,
+    "sourceBlob": "6caca3d6551bcbd7eaa15f1d9a9e045f91ca7790"
+  },
+  "evidenceSha256": "f348eae8c36348babcdc3fea90beb20bb5ca91a30e84cc74ce06335056bcbb32"
+}

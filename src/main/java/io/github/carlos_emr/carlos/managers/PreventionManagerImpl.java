@@ -1,10 +1,12 @@
 /**
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
  * Copyright (c) 2024. Magenta Health. All Rights Reserved.
  * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -44,6 +46,7 @@ import io.github.carlos_emr.carlos.commn.dao.PreventionExtDao;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.interfaces.Immunization.ImmunizationProperty;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Prevention;
 import io.github.carlos_emr.carlos.commn.model.PreventionExt;
 import io.github.carlos_emr.carlos.commn.model.Property;
@@ -320,37 +323,50 @@ public class PreventionManagerImpl implements Serializable, PreventionManager {
     public String getWarnings(LoggedInInfo loggedInInfo, String demo) {
         io.github.carlos_emr.carlos.prevention.Prevention prev = PreventionData.getPrevention(loggedInInfo,
                 Integer.parseInt(demo));
-        String message = "";
-
+        StringBuilder message = new StringBuilder();
         try {
-            /*
-             * Get defined messages for each prevention from Drools
-             * This method populates the given Prevention class
-             */
-            preventionDS.getMessages(prev);
-
-            /*
-             * get the populated prevention warnings from the Prevention class
-             */
-            Map<String, Object> warningMsgs = prev.getWarningMsgs();
-            Set<String> keySet = warningMsgs.keySet();
-
-            /*
-             * check if display of each warning message has been disabled
-             */
-            String value;
-            for (String key : keySet) {
-                value = (String) warningMsgs.get(key);
-                if (!isPrevDisabled(key)) {
-                    message += "[" + key + "=" + value + "]" + "\n";
-                }
-            }
+            appendWarnings(prev, message);
         } catch (Exception e) {
             MiscUtils.getLogger().error("Error", e);
         }
+        return message.toString();
+    }
 
-        return message;
+    @Override
+    public String getWarnings(Demographic demographic) {
+        StringBuilder message = new StringBuilder();
+        try {
+            appendWarnings(PreventionData.getPreventionOf(demographic, demographic.getDemographicNo()), message);
+        } catch (RuntimeException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IllegalStateException("Prevention rules could not be evaluated", e);
+        }
+        return message.toString();
+    }
 
+    private void appendWarnings(io.github.carlos_emr.carlos.prevention.Prevention prev, StringBuilder message)
+            throws Exception {
+        /*
+         * Get defined messages for each prevention from Drools
+         * This method populates the given Prevention class
+         */
+        preventionDS.getMessages(prev);
+
+        /*
+         * get the populated prevention warnings from the Prevention class
+         */
+        Map<String, Object> warningMsgs = prev.getWarningMsgs();
+
+        /*
+         * check if display of each warning message has been disabled
+         */
+        for (Map.Entry<String, Object> warning : warningMsgs.entrySet()) {
+            if (!isPrevDisabled(warning.getKey())) {
+                message.append('[').append(warning.getKey()).append('=').append((String) warning.getValue())
+                        .append("]\n");
+            }
+        }
     }
 
     @Override

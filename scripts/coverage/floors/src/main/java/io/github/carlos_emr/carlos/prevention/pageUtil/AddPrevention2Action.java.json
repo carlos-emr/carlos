@@ -3,22 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prevention/pageUtil/AddPrevention2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 235,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [
-      417,
-      418,
-      419,
-      420,
-      422,
-      424
-    ],
-    "missedBranchLines": [
-      419
-    ],
-    "executableLines": 41,
-    "sourceBlob": "6bcb98de5cbafa1389b0a2c3bde48df142f30090"
+    "sourceBlob": "7dba6e86cf5c7f76c3798abb9b3d45ccea932a68"
   },
-  "evidenceSha256": "f0f3dba1a3487412112a1dd09b5a3568a37f8ca13352fffdacb10cfa4304d8e4"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -23,7 +23,7 @@ package io.github.carlos_emr.carlos.encounter.oscarMeasurements.util;
 
 import java.util.List;
 
-import org.jdom2.Element;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -65,7 +65,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>Tests are organized into three nested classes:</p>
  * <ul>
  *   <li>{@link GetRuleBaseElement} &mdash; DRL rule text generation for each strength level</li>
- *   <li>{@link GetFlowsheetXML} &mdash; JDOM2 XML serialization</li>
+ *   <li>{@link GetFlowsheetXML} &mdash; XML tree serialization</li>
  *   <li>{@link Constructors} &mdash; XML deserialization and programmatic construction</li>
  * </ul>
  *
@@ -236,7 +236,7 @@ class RecommendationUnitTest {
 
     /**
      * Tests for {@link Recommendation#getFlowsheetXML()}, which serializes the
-     * recommendation to a JDOM2 XML element for flowsheet configuration persistence.
+     * recommendation to an XML tree element for flowsheet configuration persistence.
      *
      * <p>The XML format is:</p>
      * <pre>
@@ -260,7 +260,7 @@ class RecommendationUnitTest {
             rec.setStrength("warning");
             rec.setText("Check A1C");
 
-            Element xml = rec.getFlowsheetXML();
+            XmlElement xml = rec.getFlowsheetXML();
 
             assertThat(xml.getName()).isEqualTo("recommendation");
             assertThat(xml.getAttributeValue("strength")).isEqualTo("warning");
@@ -286,10 +286,10 @@ class RecommendationUnitTest {
             rec.getRecommendationCondition().add(cond1);
             rec.getRecommendationCondition().add(cond2);
 
-            Element xml = rec.getFlowsheetXML();
+            XmlElement xml = rec.getFlowsheetXML();
 
             // Both conditions should appear as child elements
-            List<Element> conditions = xml.getChildren("condition");
+            List<XmlElement> conditions = xml.getChildren("condition");
             assertThat(conditions).hasSize(2);
         }
     }
@@ -311,10 +311,10 @@ class RecommendationUnitTest {
         @DisplayName("should parse attributes and conditions from XML element")
         void shouldParseAttributesAndConditions_fromXmlElement() {
             // Manually build an XML element simulating stored flowsheet config
-            Element recElement = new Element("recommendation");
+            XmlElement recElement = new XmlElement("recommendation");
             recElement.setAttribute("strength", "warning");
             recElement.setAttribute("message", "Overdue");
-            Element cond = new Element("condition");
+            XmlElement cond = new XmlElement("condition");
             cond.setAttribute("type", "monthrange");
             cond.setAttribute("value", ">6");
             recElement.addContent(cond);
@@ -359,11 +359,11 @@ class RecommendationUnitTest {
         @Test
         @DisplayName("should store ruleName and measurement from three-arg XML constructor")
         void shouldStoreRuleNameAndMeasurement_fromThreeArgXmlConstructor() {
-            Element recElement = new Element("recommendation");
+            XmlElement recElement = new XmlElement("recommendation");
             recElement.setAttribute("strength", "recommendation");
             recElement.setAttribute("message", "Check BP");
 
-            recElement.addContent(new Element("condition").setAttribute("type", "monthrange").setAttribute("value", "-1"));
+            recElement.addContent(new XmlElement("condition").setAttribute("type", "monthrange").setAttribute("value", "-1"));
 
             // Construct with explicit rule name and measurement context
             Recommendation rec = new Recommendation(recElement, "BP_REC_1", "BP");

@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -55,7 +55,7 @@ public class DemographicCustArchive extends AbstractModel<Integer> {
     private String resident;
 
     /**
-     * The archived patient alert, TEXT like demographiccust.cust3 (V1.0.59.84). The length only
+     * The archived patient alert, TEXT like demographiccust.cust3 (V1.0.59.92). The length only
      * shapes schemas Hibernate generates for tests ({@link DemographicCust#ALERT_COLUMN_CAPACITY}).
      */
     @Column(name = "cust3", length = DemographicCust.ALERT_COLUMN_CAPACITY)

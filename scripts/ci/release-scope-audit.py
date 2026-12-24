@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 """Inventory complete Git comparisons without GitHub's compare-file cap.
 
 Candidate test names are discovery aids. Only explicit path bindings with real
@@ -44,6 +44,12 @@ RELEASE_BUILD_INPUTS = frozenset({
     "scripts/migration/o19/export-medication-floats.py",
     "scripts/migration/o19/generate_manifests.py",
     "scripts/ci/check-release-base-image.sh",
+    # Every release Maven build refuses a download whose SHA-512 is not on this list.
+    "scripts/maven_trusted_checksums.py",
+    # The release builds' Maven, and the mirror it may use with the list above enforced.
+    "scripts/release-maven/mvn",
+    "scripts/release-maven/central-mirror-settings.xml",
+    ".mvn/checksums/checksums.sha512",
     ".github/workflows/deb-packages.yml",
     ".github/workflows/publish-release.yml",
 })

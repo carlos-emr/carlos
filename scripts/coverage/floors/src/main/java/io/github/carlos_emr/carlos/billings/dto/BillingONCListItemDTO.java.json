@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/dto/BillingONCListItemDTO.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 52,
+    "lines": 3.85,
+    "instructions": 1.81,
+    "branches": 100.0,
+    "sourceBlob": "8aa0f2f000579d0967e44d65fb5e34abe3977ade"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Chart > Episodes > Add > ICD9 autocomplete > Submit > reopen > edit.
 // The lifecycle check uses uncoded, unpunctuated descriptions; these independent
 // cases cover selecting a diagnosis and reopening ordinary apostrophes in prose.

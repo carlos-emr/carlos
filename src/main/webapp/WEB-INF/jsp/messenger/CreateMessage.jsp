@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -266,6 +266,7 @@
     <script src="<%=request.getContextPath() %>/library/dompurify/purify.min.js"></script>
     <script src="<%=request.getContextPath() %>/library/toastui/toastui-editor-all.min.js"></script>
     <script src="<%= request.getContextPath() %>/messenger/messenger-common.js"></script>
+    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/messengerMarkdown.js"></script>
     <c:set var="langCode"><fmt:message key="global.i18nLanguagecode"/></c:set>
     <c:if test="${langCode != 'en-GB'}">
     <script src="<%=request.getContextPath() %>/library/toastui/i18n/${fn:escapeXml(langCode)}.js"></script>
@@ -341,10 +342,24 @@ function checkGroup(group) {
     });
 }
 
+/**
+ * The editor's Markdown, with every typed entity such as "&amp;" escaped so the viewer shows it as
+ * typed rather than decoding it (#7425). The escape is applied here, on the way in, because only the
+ * compose page knows what the provider typed: bodies written elsewhere (an eForm stores its message
+ * HTML-encoded) must still be decoded when they are shown.
+ * Only the WYSIWYG tab needs this. In the Markdown tab the provider writes Markdown and its preview
+ * already decodes entities, exactly as the viewer will, so that body is sent as written.
+ */
+function editorMarkdown() {
+    var markdown = editor.getMarkdown();
+    return editor.isWysiwygMode() && typeof carlosMessengerMarkdown !== 'undefined'
+        ? carlosMessengerMarkdown.literalEntities(markdown) : markdown;
+}
+
 function validateFields() {
     // Sync editor content to hidden textarea before validation
     if (typeof editor !== 'undefined') {
-        document.getElementsByName("message")[0].value = editor.getMarkdown();
+        document.getElementsByName("message")[0].value = editorMarkdown();
     }
     // Check if message body is empty
     if (document.forms[0].message.value.length === 0) {
@@ -729,7 +744,7 @@ function validateFields() {
 
     function writeToMessage() {
         if (typeof editor !== 'undefined') {
-            document.getElementsByName("message")[0].value = editor.getMarkdown();
+            document.getElementsByName("message")[0].value = editorMarkdown();
         }
     }
 

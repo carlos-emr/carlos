@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/report/oscarMeasurements/pageUtil/CdmReportSelectionValidator.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 54,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "c9636e1c63d051d7a4bb0563c3bca96e8c54b76f"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

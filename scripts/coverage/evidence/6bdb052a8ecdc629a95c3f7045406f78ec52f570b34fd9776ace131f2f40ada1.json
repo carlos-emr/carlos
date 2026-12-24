@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "2a5ba8922f3bf75b071380443b0474e1b472c3cb",
+  "comparisonSha256": "f73e84d68bcd86a109066425aef051550994ef0d2708d0a957454e0b144d9fc0",
+  "baselineCommit": "2c8ebb8ec2ecb13d93dd47ebb15bce2c28029fc9",
+  "baselineSourceTree": "2a5ba8922f3bf75b071380443b0474e1b472c3cb",
+  "baselineReportSha256": "7eab03e792d693486121cd06431deb7a18041fd77d73413d2f8c1b64c46c02b0",
+  "baselineLane": "schedule-workspace focused tests of 2c8ebb8ec2e",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleDayDataLoader.java": {
+      "executableLines": 109,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 96.7741935483871,
+      "sourceBlob": "d943ba8cc48f6cc4b9dd9422c85b12dc81583dae"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleWorkspaceContextAction.java": {
+      "executableLines": 98,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 98.88888888888889,
+      "sourceBlob": "9349c66a70c19c573c52001e4a68feb42a7fbec4"
+    }
+  }
+}

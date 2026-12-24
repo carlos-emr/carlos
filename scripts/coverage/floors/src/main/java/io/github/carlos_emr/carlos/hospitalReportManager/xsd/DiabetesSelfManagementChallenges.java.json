@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/DiabetesSelfManagementChallenges.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 10,
+    "lines": 10.0,
+    "instructions": 12.5,
+    "branches": 100.0,
+    "sourceBlob": "4b11df51ff2b636733fb586371152accb2f9b291"
+  },
+  "evidenceSha256": "2385d1a5c7d548ae7a189bf5cf24b0b4d816c9123c518beee3bbd4dea44843a8"
+}

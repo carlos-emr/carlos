@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -27,6 +27,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.reportByTemplate.ReportManager;
 import io.github.carlos_emr.carlos.report.reportByTemplate.ReportTemplateAuthoring;
@@ -56,6 +57,18 @@ public final class ViewReport2Action extends ActionSupport {
     @Override
     public String execute() throws Exception {
         return view(false);
+    }
+
+    /** Gate for Ontario-only administration reports (returns 404 outside billregion=ON). */
+    public String ontarioOnly() throws Exception {
+        String result = view(false);
+        if (SUCCESS.equals(result) && !CarlosProperties.getInstance().isOntarioBillingRegion()) {
+            ServletActionContext.getResponse().sendError(
+                    HttpServletResponse.SC_NOT_FOUND,
+                    "Report is only available under the Ontario billing profile");
+            return NONE;
+        }
+        return result;
     }
 
     /** The template editor also serves delegated authors without report-run permissions. */

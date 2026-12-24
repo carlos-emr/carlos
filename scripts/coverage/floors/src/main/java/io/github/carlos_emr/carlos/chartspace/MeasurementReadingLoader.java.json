@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/chartspace/MeasurementReadingLoader.java",
   "kind": "floor",
   "floor": {
-    "lines": 86.66666666666667,
-    "instructions": 85.94594594594595,
-    "branches": 66.66666666666667,
-    "sourceBlob": "026b0944e6023d8d87e4631202169d2c87bb142b"
+    "executableLines": 30,
+    "lines": 86.67,
+    "instructions": 85.95,
+    "branches": 66.67,
+    "sourceBlob": "af9e578f075f5d7f048215b888863e4db5fad369"
   },
-  "evidenceSha256": "9cbcf4680657d2eb77c73981dbde2483d0165b3bb94eaa9e65ce7403150aa0b6"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

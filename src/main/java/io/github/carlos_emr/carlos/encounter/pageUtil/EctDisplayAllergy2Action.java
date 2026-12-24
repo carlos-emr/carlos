@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -108,9 +108,10 @@ public class EctDisplayAllergy2Action extends EctDisplayAction {
         item.setDate(entryDate);
 
         String customDescription = buildCustomDescription(description, locale, prefsBean, startDate, severityDescription);
-        String encodedDescription = SafeEncode.forHtmlContent(customDescription);
-        item.setTitle(encodedDescription);
-        item.setLinkTitle(encodedDescription);
+        // The navbar prints the title as HTML, so it is encoded here. It attribute-encodes the link title
+        // (the tooltip) itself, so that gets the plain text: encoding it here too showed "&amp;" on hover.
+        item.setTitle(SafeEncode.forHtmlContent(customDescription));
+        item.setLinkTitle(customDescription);
         item.setURL("return false;");
 
         return (item);

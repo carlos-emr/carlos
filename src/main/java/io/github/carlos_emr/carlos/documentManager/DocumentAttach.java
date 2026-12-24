@@ -1,3 +1,25 @@
+/**
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ * Copyright (c) 2023. Magenta Health. All Rights Reserved.
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ * <p>
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ * <p>
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ * <p>
+ * This software was written for
+ * Magenta Health
+ * Toronto, Ontario, Canada
+ */
 package io.github.carlos_emr.carlos.documentManager;
 
 import io.github.carlos_emr.carlos.commn.dao.ConsultDocsDao;
@@ -13,6 +35,7 @@ import io.github.carlos_emr.carlos.encounter.oceanEReferal.pageUtil.OceanEReferr
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.LinkedHashSet;
 import java.util.Set;
@@ -318,6 +341,21 @@ public class DocumentAttach {
         }
     }
 
+    /**
+     * The picker submits source and number, so a repeated unresolved key cannot identify
+     * an individual attachment. Only an in-place edit can leave all matching rows untouched.
+     * Call under the link locks after checking access, before copying or deleting any row.
+     */
+    static void requireDistinctUnresolvedLinks(List<EFormDocs> rows, Set<LabAttachmentReference> unchanged) {
+        Set<Integer> seen = new HashSet<>();
+        for (EFormDocs row : rows) {
+            var ref = LabAttachmentReference.stored(row.getLabType(), row.getDocumentNo());
+            if (LabAttachmentReference.UNRESOLVED.equals(ref.source()) && !unchanged.contains(ref) && !seen.add(ref.id())) {
+                throw new DocumentAttachmentManager.AmbiguousLabLinksException();
+            }
+        }
+    }
+
     private void syncEFormLabs(String[] values, String providerNo, int fdid, int patient) {
         List<EFormDocs> rows = eFormDocsDao.findByFdidIdDocTypeForUpdate(fdid, DocumentType.LAB.getType());
         Set<LabAttachmentReference> existing = new LinkedHashSet<>();
@@ -325,6 +363,7 @@ public class DocumentAttach {
         if (!validateSelection(DocumentType.LAB, patient, Arrays.asList(values),
                 existing.stream().map(LabAttachmentReference::key).toList())) return;
         Set<LabAttachmentReference> wanted = selectedLabs(values, patient, existing);
+        requireDistinctUnresolvedLinks(rows, wanted);
         for (EFormDocs row : rows) {
             LabAttachmentReference ref = LabAttachmentReference.stored(row.getLabType(), row.getDocumentNo());
             if (!wanted.contains(ref)) {

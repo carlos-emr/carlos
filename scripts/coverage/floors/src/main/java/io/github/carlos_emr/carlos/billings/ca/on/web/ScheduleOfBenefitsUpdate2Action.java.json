@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ScheduleOfBenefitsUpdate2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 61,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "ff5a0ca178ce83dfbeed063655072a525653386c"
+    "sourceBlob": "53fcc0e52086a72aa5bf0444984f0d60162d4fd4"
   },
-  "evidenceSha256": "2463617f13dc20015c388393abe0ddd473f98cb59ba328b7b669fa8c15627415"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

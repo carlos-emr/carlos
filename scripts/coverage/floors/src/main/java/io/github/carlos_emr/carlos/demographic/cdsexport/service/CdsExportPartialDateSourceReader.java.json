@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportPartialDateSourceReader.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 16,
+    "lines": 93.75,
+    "instructions": 87.91208791208791,
+    "branches": 100.0,
+    "sourceBlob": "b2e61fa0885041ef68d1662437b8746e74480d21"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

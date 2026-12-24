@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -117,7 +117,9 @@ public final class CdsExportNativeMetadataReadSupport {
                 }
                 for (int i = 1; i <= metadata.getColumnCount(); i++) {
                     String name = metadata.getColumnName(i);
-                    if (!CdsNativeRowDigest.usesColumn(table.name, name)) continue;
+                    // The physical schema check verifies these before the receipt is read.
+                    if (!CdsNativeRowDigest.usesColumn(table.name, name)
+                            || CdsExportO19ArchiveReadSupport.isArchived(table.name, name)) continue;
                     columns.add(
                             new Column(
                                     name,

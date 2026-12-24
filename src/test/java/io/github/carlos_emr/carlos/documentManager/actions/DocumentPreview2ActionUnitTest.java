@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -465,6 +465,22 @@ class DocumentPreview2ActionUnitTest extends CarlosUnitTestBase {
 
         assertThat(result).isEqualTo("fetchDocuments");
         verifyNoInteractions(mockSecurityInfoManager);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void shouldGateStoredLabNumbers_whenEformHasNoAvailableLabResults(boolean canReadLabs) {
+        observeFallbackReadersWithoutTouchingDatabase();
+        request.setParameter("method", "fetchEFormDocuments");
+        request.setParameter("demographicNo", "123");
+        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_lab", SecurityInfoManager.READ, "123"))
+                .thenReturn(canReadLabs);
+
+        assertThat(action.execute()).isEqualTo("fetchDocuments");
+        assertThat(request.getAttribute("canReadLabs")).isEqualTo(canReadLabs);
+        assertThat((java.util.Collection<?>) request.getAttribute("allLabsSortedByVersions")).isEmpty();
+        verify(mockDocumentAttachmentManager, org.mockito.Mockito.times(canReadLabs ? 1 : 0))
+                .getAllLabsSortedByVersions(mockLoggedInInfo, "123");
     }
 
     @Test
@@ -1175,6 +1191,7 @@ class DocumentPreview2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(action.execute()).isEqualTo("fetchDocuments");
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(request.getAttribute("canManageAttachments")).isEqualTo(false);
+        assertThat(request.getAttribute("canReadLabs")).isEqualTo(false);
         for (String list : new String[]{"allDocuments", "allHRMDocuments", "allLabsSortedByVersions", "allForms", "allEForms"}) {
             assertThat((java.util.Collection<?>) request.getAttribute(list)).isEmpty();
         }

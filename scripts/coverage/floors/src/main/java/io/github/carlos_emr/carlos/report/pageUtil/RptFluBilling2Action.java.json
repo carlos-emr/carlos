@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/report/pageUtil/RptFluBilling2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 15,
+    "lines": 60.0,
+    "instructions": 64.29,
+    "branches": 50.0,
+    "sourceBlob": "6e4d5e3aafbc819b85695f3b198731a9845249c2"
+  },
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+}

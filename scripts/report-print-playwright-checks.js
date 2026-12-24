@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /**
  * Copyright (c) 2026 CARLOS Contributors.
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
- * You may redistribute it and/or modify it under version 2 of the License,
+ * This software is published under the GNU Affero General Public License.
+ * You may redistribute it and/or modify it under version 3 of the License,
  * or (at your option) any later version.
  *
  * CARLOS EMR Project
@@ -409,7 +409,7 @@ async function main() {
           // Row actions (Error/Summary/Report, Settle/S35) are workflow controls, not
           // report content. With no RA rows this is vacuously true; seed an RA row
           // in raheader to exercise it.
-          const rowControls = await scope('table.table tbody a').evaluateAll(links =>
+          const rowControls = await scope('table.table tbody a, table.table tbody button').evaluateAll(links =>
             links.filter(link => link.getClientRects().length > 0).map(link => link.textContent.trim()));
           assert(!rowControls.length, `Reconciliation prints row controls: ${rowControls.join(', ')}`);
           // The demo dataset has no RA files, so the table may legitimately be empty.

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ImagePDFCreator.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 166,
+    "lines": 76.69,
+    "instructions": 76.42,
+    "branches": 58.14,
+    "sourceBlob": "44582dd6be4032dac78ea8873795e198079408d1"
+  },
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+}

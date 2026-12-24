@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -121,7 +121,7 @@
         <title>
             <fmt:message key="encounter.Index.measurements"/>
         </title><!--I18n-->
-        <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>">
+        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
         <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/share/css/OscarStandardLayout.css">
         <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/calendar/calendar.css"
               title="win2k-cold-1"/>
@@ -749,42 +749,6 @@
     </body>
 </html>
 <%!
-
-    String completed(boolean b) {
-        String ret = "";
-        if (b) {
-            ret = "checked";
-        }
-        return ret;
-    }
-
-    String refused(boolean b) {
-        String ret = "";
-        if (!b) {
-            ret = "checked";
-        }
-        return ret;
-    }
-
-    String str(String first, String second) {
-        String ret = "";
-        if (first != null) {
-            ret = first;
-        } else if (second != null) {
-            ret = second;
-        }
-        return ret;
-    }
-
-    String checked(String first, String second) {
-        String ret = "";
-        if (first != null && second != null) {
-            if (first.equals(second)) {
-                ret = "checked";
-            }
-        }
-        return ret;
-    }
 
     String sel(String first, String second) {
         String ret = "";

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationPreviewOverlay.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 45,
+    "lines": 73.33,
+    "instructions": 75.78,
+    "branches": 61.11,
+    "sourceBlob": "02dffe68eeb2300773474749578d2291df7ba0ef"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

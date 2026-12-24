@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Issue #4576 (app-findings-log.md finding 215): the Penicillin and Sulfa allergy shortcuts record a
  * drug CLASS, named by its ATC code, and a prescription in that class warns.

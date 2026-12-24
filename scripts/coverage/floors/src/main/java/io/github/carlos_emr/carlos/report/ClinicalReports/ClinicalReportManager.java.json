@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/report/ClinicalReports/ClinicalReportManager.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 216,
     "lines": 100.0,
-    "sourceBlob": "85b0e586f140c860b59b591ea58c63504799dca1",
     "instructions": 100.0,
-    "branches": 100.0
+    "branches": 100.0,
+    "sourceBlob": "d38569228c674117d9ad2c2262fc88df7dd45ec7"
   },
-  "evidenceSha256": "ae329f6b7503098b8629e04f31649d0fc33fd699aed5f175b1057963271d6d3e"
+  "evidenceSha256": "97a9503788d655a5243c02a6b26a6e64d3ef6e01b32e47fc083c4eb79c1ea9b9"
 }

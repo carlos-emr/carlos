@@ -6,7 +6,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -132,16 +132,6 @@ public interface ConsultationRequestDao extends AbstractDao<ConsultationRequest>
     ConsultationRequest getConsultation(Integer requestId);
 
     List<ConsultationRequest> getReferrals(String providerId, Date cutoffDate);
-
-    List<Object[]> findRequests(Date timeLimit, String providerNo);
-
-    List<ConsultationRequest> findRequestsByDemoNo(Integer demoId, Date cutoffDate);
-
-    List<ConsultationRequest> findByDemographicAndService(Integer demographicNo, String serviceName);
-
-    List<ConsultationRequest> findByDemographicAndServices(Integer demographicNo, List<String> serviceNameList);
-
-    List<Integer> findNewConsultationsSinceDemoKey(String keyName);
 
     /**
      * Returns lightweight consultation request DTOs for a demographic, eliminating

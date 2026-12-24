@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Issue #4370, the consultant letter (Letterhead, form/formConsultant): Print shows the print view, prints, then asks
 // "Do you wish to make changes?". OK used to send the form with submit=save, so going back to editing saved the letter
 // although the clinician never pressed Save. Print now never saves: OK returns to the editor, Cancel stays on the print

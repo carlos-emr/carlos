@@ -3,15 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/appointment/search/filters/OpenAccessFilter.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 23,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 87.5,
-    "missedLines": [],
-    "missedBranchLines": [
-      71
-    ],
-    "executableLines": 5,
-    "sourceBlob": "88618ca82758c956dd9328930c76a39133cbf3fd"
+    "sourceBlob": "257c891057beb8723613d67058eb1bafccddbc7f"
   },
-  "evidenceSha256": "8dc96595ee3be73c938d9716378a18212dabdbbe5cc97cbf12bb6337e3c2e21a"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

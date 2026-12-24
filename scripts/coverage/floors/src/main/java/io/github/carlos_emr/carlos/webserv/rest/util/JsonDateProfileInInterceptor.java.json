@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/util/JsonDateProfileInInterceptor.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 21,
+    "lines": 95.24,
+    "instructions": 94.19,
+    "branches": 66.67,
+    "sourceBlob": "6c98016af08135c4ab9092219794498d0aef28ea"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

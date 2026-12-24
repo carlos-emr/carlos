@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -34,6 +34,7 @@ import java.util.Comparator;
 
 import io.github.carlos_emr.carlos.commn.dao.ConsentDao;
 import io.github.carlos_emr.carlos.commn.dao.CVCImmunizationDao;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.transaction.annotation.Transactional;
 
 import io.github.carlos_emr.carlos.commn.dao.DHIRSubmissionLogDao;
@@ -90,9 +91,9 @@ public class DHIRSubmissionManager {
             var consent = consents.findByDemographicAndConsentType(row.getDemographicNo(), type);
             if (consent == null || !consent.getPatientConsented()) return false;
             for (var prior : dhirSubmissionDao.findByPreventionId(row.getPreventionId())) {
-                String status = prior.getStatus();
-                if (status != null && (Ascii.equalsIgnoreCase("pending", status)
-                        || Ascii.equalsIgnoreCase("Submitted", status))) {
+                // Older imports may predate the normalization of the live status column.
+                String status = StringUtils.trimToEmpty(prior.getStatus());
+                if (Ascii.equalsIgnoreCase("pending", status) || Ascii.equalsIgnoreCase("Submitted", status)) {
                     return false;
                 }
             }

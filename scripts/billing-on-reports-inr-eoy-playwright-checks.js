@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 
 /*
  * Ontario billing reports: billed report, INR batch billing, end-of-year statement, MOH L report.
@@ -34,6 +34,8 @@ const { statementInvoiceRows } = require('./lib/end-year-statement-pdf');
 const { seedOwnedBill } = require('./billing-on-invoice-third-party-playwright-checks');
 // Administration ▸ <xlink> into the #dynamic-content iframe: one shared copy of the helper.
 const { openAdminFrame } = require('./billing-on-ohip-simulation-report-playwright-checks');
+/** The INR update form's label while it saves and closes itself (see h.excuseAbandonedScriptLoads). */
+const INR_EDITOR = 'billing-on-reports-inr-editor';
 
 const INR_CODE = 'G271A';
 const INR_DX = '286';
@@ -409,6 +411,8 @@ async function workflow(s) {
     ]);
     await popup.waitForLoadState('domcontentloaded');
     inrEditor = popup;
+    // The form closes itself after a save; its own label lets only its abandoned loads be excused.
+    h.relabelStrictPage(popup, INR_EDITOR);
     h.assert(answer.status() === 200, `The INR update form answered HTTP ${answer.status()} to its opener's ${answer.request().method()}`);
     h.assert(await popup.locator('input[name="billinginr_no"]').inputValue() === ids.inr
       && await popup.locator('input[name="diag_code"]').inputValue() === INR_DX, 'The INR update form did not load the row');
@@ -427,6 +431,7 @@ async function workflow(s) {
 
   await s.step('INR edit ▸ Update persists the diagnosis through the mapped POST action', async () => {
     const claimCount = sql.value(`SELECT COUNT(*) FROM billing_on_cheader1 WHERE demographic_no=${patient}`);
+    const since = s.recorder.requestFailures.length;
     await inrEditor.locator('input[name="diag_code"]').fill('250');
     const refreshed = admin.waitForEvent('framenavigated', { predicate: frame => frame === inr, timeout: 30000 });
     const closed = inrEditor.waitForEvent('close', { timeout: 30000 });
@@ -443,6 +448,10 @@ async function workflow(s) {
     h.assert(sql.value(`SELECT COUNT(*) FROM billing_on_cheader1 WHERE demographic_no=${patient}`) === claimCount,
       'Editing the INR row created a duplicate claim');
     await Promise.all([refreshed, closed]);
+    // The saved form refreshes its opener and closes itself while the logout broadcast script that
+    // LogoutBroadcastFilter adds (#7156) may still be loading; Chromium reports that abandoned load
+    // as ERR_ABORTED. This step was unreachable while the MOH report failed (#7425).
+    h.excuseAbandonedScriptLoads(s.recorder, since, INR_EDITOR);
     await inr.waitForLoadState('domcontentloaded');
     const row = inr.locator('tr').filter({ has: inr.locator(`input[name="inrbilling${ids.inr}"]`) });
     h.assert((await row.innerText()).includes('250'), 'The INR list did not refresh with the saved diagnosis');

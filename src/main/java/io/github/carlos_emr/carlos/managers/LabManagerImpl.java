@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -78,9 +78,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  */
 @Service
 public class LabManagerImpl implements LabManager {
-
-    private static final String TEMP_PDF_DIRECTORY = "hl7PDF";
-    private static final String DEFAULT_FILE_SUFFIX = ".pdf";
 
     @Autowired
     Hl7TextInfoDao hl7textInfoDao;

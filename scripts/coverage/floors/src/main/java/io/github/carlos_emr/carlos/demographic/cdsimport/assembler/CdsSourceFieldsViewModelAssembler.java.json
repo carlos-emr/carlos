@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/assembler/CdsSourceFieldsViewModelAssembler.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 47,
+    "lines": 97.87,
+    "instructions": 88.59,
+    "branches": 70.83333333333333,
+    "sourceBlob": "c82bb2f03f734abdd9b4d26a4d00833f6527dbe1"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

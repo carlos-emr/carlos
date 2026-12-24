@@ -1,4 +1,4 @@
-// Copyright (c) 2026 CARLOS Contributors. Licensed under GPL-2.0-or-later.
+// Copyright (c) 2026 CARLOS Contributors. Licensed under GPL-3.0-or-later.
 document.addEventListener('DOMContentLoaded', function () {
 
     // True once the user has explicitly chosen "--" in the community select.
@@ -79,6 +79,9 @@ document.addEventListener('DOMContentLoaded', function () {
             document.getElementById('labelfNationCom').value = communitySelect.value ? selectedOption.text.trim() : '';
             communityClearedByUser = !communitySelect.value;
         });
+        if (communitySelect.dataset?.phonePostback !== undefined) {
+            communitySelect.dispatchEvent(new Event('change'));
+        }
     }
 
 });

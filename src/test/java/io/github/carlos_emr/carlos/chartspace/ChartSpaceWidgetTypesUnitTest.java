@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -31,6 +32,7 @@ import static org.mockito.Mockito.when;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.commn.dao.EFormDao;
+import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.commn.model.EForm;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
@@ -222,6 +224,7 @@ class ChartSpaceWidgetTypesUnitTest {
         private EFormDao eForms;
         private ChartSpaceRoleChecks roles;
         private LinksWidgetType widget;
+        private final OscarAppointmentDao appointments = mock(OscarAppointmentDao.class);
 
         @BeforeEach
         void setUp() {
@@ -234,7 +237,7 @@ class ChartSpaceWidgetTypesUnitTest {
             when(eForms.findById(3)).thenReturn(echo);
             when(eForms.findById(4)).thenReturn(retired);
             when(eForms.findById(5)).thenReturn(adminOnly);
-            widget = new LinksWidgetType(security, eForms, roles);
+            widget = new LinksWidgetType(security, eForms, appointments, roles);
         }
 
         private EForm form(int id, String name, boolean current, String roleType) {
@@ -277,6 +280,19 @@ class ChartSpaceWidgetTypesUnitTest {
 
             assertThat(dto.items()).extracting(RowBlockDto.Row::title).containsExactly("Echo Requisition");
             assertThat(dto.items().get(0).path()).isEqualTo("/eform/efmformadd_data?fid=3&demographic_no=2");
+        }
+
+        @Test
+        void shouldIncludeOnlyThePatientsOwnVisit_whenLaunchingLinkedForms() {
+            var visit = new io.github.carlos_emr.carlos.commn.model.Appointment();
+            visit.setDemographicNo(2);
+            when(appointments.find(17)).thenReturn(visit);
+            var chart = new ChartSpaceBlockContext(info, 2, null, 17);
+            assertThat(widget.load(chart, Map.of("eforms", List.of(3))).items().getFirst().path())
+                    .endsWith("&demographic_no=2&appointment=17");
+            visit.setDemographicNo(3);
+            assertThat(widget.load(chart, Map.of("eforms", List.of(3))).items().getFirst().path())
+                    .endsWith("&demographic_no=2");
         }
 
         @Test

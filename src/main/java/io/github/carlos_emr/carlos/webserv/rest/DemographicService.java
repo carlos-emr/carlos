@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -689,9 +689,10 @@ public class DemographicService extends AbstractServiceImpl {
                     .build());
         }
         Demographic demographic = demoConverter.getAsDomainObject(loggedInInfo, data);
-        validateFieldLengths(demographic);
+        refuseFieldLengthErrors(demographic.validateFieldLengths(false));
         var phones = new RestPatientPhones(demographic, loggedInInfo.getLoggedInProviderNo(), List.of());
         phones.apply(new Demographic(), data);
+        validateFieldLengths(demographic);
         try {
             demographicManager.createDemographic(loggedInInfo, demographic, data.getAdmissionProgramId());
             phones.record();
@@ -740,6 +741,7 @@ public class DemographicService extends AbstractServiceImpl {
         // Reject the whole request before custom fields or waiting-list entries can be changed.
         validateFieldLengths(demographic, data);
         var phones = applyIdentifierWritePolicy(loggedInInfo, data, demographic);
+        validateFieldLengths(demographic);
         //update demographiccust
         if (data.getNurse() != null || data.getResident() != null || data.getAlert() != null || data.getMidwife() != null || data.getNotes() != null) {
             // The stored row used to be read here and changed in place. Inside this transaction that
@@ -856,7 +858,7 @@ public class DemographicService extends AbstractServiceImpl {
      * both are VARCHAR(255) and are checked with the patient row before anything is written (#5869).
      */
     private static void validateFieldLengths(Demographic demographic, DemographicTo1 data) {
-        List<String> errors = new ArrayList<>(demographic.validateFieldLengths());
+        List<String> errors = new ArrayList<>(demographic.validateFieldLengths(false));
         DemographicCust posted = new DemographicCust();
         posted.setNurse(data.getNurse());
         posted.setResident(data.getResident());

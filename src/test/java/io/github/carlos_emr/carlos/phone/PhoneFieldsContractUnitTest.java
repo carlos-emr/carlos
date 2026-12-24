@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2026 CARLOS Contributors
  */
 package io.github.carlos_emr.carlos.phone;
@@ -10,12 +10,16 @@ import io.github.carlos_emr.carlos.phone.PhoneField.Category;
 import io.github.carlos_emr.carlos.phone.PhoneField.Store;
 import jakarta.persistence.Entity;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -265,6 +269,35 @@ class PhoneFieldsContractUnitTest {
                 assertThat(PhoneFields.find(field.notesTable(), key)).get()
                         .extracting(PhoneField::category).isEqualTo(Category.FREE_TEXT);
             }
+        }
+    }
+
+    @Test
+    @DisplayName("every contact column and key/value store column is widened across V1.0.59.71 and V1.0.59.71.1")
+    void shouldWidenEveryContactPhoneColumn_acrossPhoneSchemaMigrations() throws IOException {
+        Pattern widenCall = Pattern.compile(
+                "CALL\\s+carlos_widen_phone_711?\\s*\\(\\s*'([^']+)'\\s*,\\s*'([^']+)'\\s*,\\s*(\\d+)\\s*\\)");
+        Map<String, Integer> widened = new HashMap<>();
+        for (String file : List.of(
+                "database/mysql/migration/common/V1.0.59.71__phone_number_columns_and_archive.sql",
+                "database/mysql/migration/common/V1.0.59.71.1__complete_adopted_phone_columns.sql")) {
+            Matcher matcher = widenCall.matcher(Files.readString(Path.of(file)));
+            while (matcher.find()) {
+                String key = matcher.group(1) + "." + matcher.group(2);
+                widened.merge(key, Integer.parseInt(matcher.group(3)), Math::max);
+            }
+        }
+        assertThat(widened).containsEntry("program.fax", 32);
+        for (PhoneField field : PhoneFields.contact()) {
+            if (field.store() != Store.COLUMN && field.store() != Store.KEY_VALUE) {
+                continue;
+            }
+            int expectedMin = field.store() == Store.COLUMN && field.kind() == PhoneFieldKind.EXTENSION ? 10 : 32;
+            String column = field.table() + "." + field.column();
+            assertThat(widened.get(column))
+                    .as("widening call for adopted contact column %s", column)
+                    .isNotNull()
+                    .isGreaterThanOrEqualTo(expectedMin);
         }
     }
 

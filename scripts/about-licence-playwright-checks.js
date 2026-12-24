@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Follow Chart -> Calculators -> About / Licence through actual popup links.
 // Check the deployed build identity and close controls, not merely HTTP 200.
 // EXPECTED_BUILD_VERSION optionally pins the exact WAR version under test.
@@ -22,8 +22,10 @@ async function workflow(s) {
   const toggle = chart.locator('#chartCalculatorsToggle');
   await toggle.waitFor({ state: 'visible', timeout: 20000 });
   await toggle.click();
+  // Since #7156 a menu item carries its target in data-url and chartNotes.js opens it (no inline onclick).
   const index = await s.popup(chart,
-    chart.locator('#chartCalculatorsMenu [role="menuitem"][onclick*="ViewGeneralCalculators"]'), 'about-conversions');
+    chart.locator('#chartCalculatorsMenu [role="menuitem"][data-note-action="calculator"][data-url*="ViewGeneralCalculators"]'),
+    'about-conversions');
   await s.step('general conversions calculate and calibrate without silent errors', async () => {
     const forms = index.locator('form');
     const convert = async (formIndex, input, value, output, expected, tolerance) => {

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/ServiceClient.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 23,
+    "lines": 86.96,
+    "instructions": 87.72,
+    "branches": 100.0,
+    "sourceBlob": "a3f4e1f5418b9544cebdfa975f5f1f058de424b8"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

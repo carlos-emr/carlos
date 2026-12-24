@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Reach the disease registry through a new synthetic patient's chart. ICHPPC
 // uses a different DAO from ICD9; the existing diagnosis workflow cannot catch
 // its historical ClassCastException (#3741), failed lookup, or missing save.

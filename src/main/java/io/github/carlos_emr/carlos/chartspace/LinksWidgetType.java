@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -23,6 +23,7 @@ package io.github.carlos_emr.carlos.chartspace;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import io.github.carlos_emr.carlos.commn.dao.EFormDao;
+import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.EForm;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -61,15 +62,18 @@ public class LinksWidgetType implements ChartSpaceWidgetType {
 
     private final SecurityInfoManager securityInfoManager;
     private final EFormDao eForms;
+    private final OscarAppointmentDao appointments;
     private final ChartSpaceRoleChecks roles;
 
     @Autowired
-    public LinksWidgetType(SecurityInfoManager securityInfoManager, EFormDao eForms) {
-        this(securityInfoManager, eForms, ChartSpaceRoleChecks.legacy(securityInfoManager));
+    public LinksWidgetType(SecurityInfoManager securityInfoManager, EFormDao eForms, OscarAppointmentDao appointments) {
+        this(securityInfoManager, eForms, appointments, ChartSpaceRoleChecks.legacy(securityInfoManager));
     }
 
     /** Test seam: {@code roles} replaces the legacy role checks. */
-    LinksWidgetType(SecurityInfoManager securityInfoManager, EFormDao eForms, ChartSpaceRoleChecks roles) {
+    LinksWidgetType(SecurityInfoManager securityInfoManager, EFormDao eForms, OscarAppointmentDao appointments,
+                    ChartSpaceRoleChecks roles) {
+        this.appointments = appointments;
         this.securityInfoManager = securityInfoManager;
         this.eForms = eForms;
         this.roles = roles;
@@ -124,6 +128,13 @@ public class LinksWidgetType implements ChartSpaceWidgetType {
         if (!securityInfoManager.hasPrivilege(context.loggedInInfo(), "_eform", "r", String.valueOf(patient))) {
             return new RowBlockDto(BlockStatus.NO_ACCESS, List.of());
         }
+        String visit = "";
+        if (context.appointmentNo() != null && context.appointmentNo() > 0) {
+            var appointment = appointments.find(context.appointmentNo().intValue());
+            if (appointment != null && appointment.getDemographicNo() == patient && !"D".equals(appointment.getStatus())) {
+                visit = "&appointment=" + context.appointmentNo();
+            }
+        }
         List<RowBlockDto.Row> rows = new ArrayList<>();
         Object ids = settings.get("eforms");
         if (ids instanceof List<?> list) {
@@ -134,7 +145,7 @@ public class LinksWidgetType implements ChartSpaceWidgetType {
                 }
                 String name = form.getFormName() == null ? "" : form.getFormName();
                 rows.add(new RowBlockDto.Row(name, "", "", form.getSubject() == null ? name : form.getSubject(),
-                        "/eform/efmformadd_data?fid=" + form.getId() + "&demographic_no=" + patient, List.of()));
+                        "/eform/efmformadd_data?fid=" + form.getId() + "&demographic_no=" + patient + visit, List.of()));
             }
         }
         return RowBlockDto.of(rows);

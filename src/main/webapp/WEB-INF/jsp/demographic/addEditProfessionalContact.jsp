@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -59,7 +59,7 @@
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js" integrity="sha384-h817gA2qqzZn0X4k+9mCnwEHyMZV1+vd4xYqH1xAfYTWsp7dFcg+RtSTf0wA/aYC"></script>
         <title><fmt:message key="demographic.profContactForm.title"/></title>
-        <script src="${pageContext.request.contextPath}/js/demographic/professional-contact-editor.js" integrity="sha384-VBJPh2/nXxhb0TBqPHSy1llUO35zNe0UrnXFcX9b/Xc43itd3YhoJpWq/PxK1/1n"
+        <script src="${pageContext.request.contextPath}/js/demographic/professional-contact-editor.js" integrity="sha384-DHpicjVJShRyhi1Sky51ZIxtsxHmMsRkk3Ha4Vh56iBA5aAA+PSkN4Iq5MRXlS6D"
                 data-keyword="${carlos:forHtmlAttribute(param.keyword)}"
                 data-first-name="${carlos:forHtmlAttribute(pcontact.firstName)}"
                 data-last-name="${carlos:forHtmlAttribute(pcontact.lastName)}"
@@ -112,7 +112,7 @@
         </c:if>
 
         <input type="hidden" name="method" value="saveProContact"/>
-        <input type="hidden" name="demographicContactId" value="${ demographicContactId }"/>
+        <input type="hidden" name="demographicContactId" value="${carlos:forHtmlAttribute(requestScope.demographicContactId)}"/>
         <input type="hidden" name="keywordFirstName" id="keywordFirstName" value=""/>
         <input type="hidden" name="keywordLastName" id="keywordLastName" value=""/>
         <c:set var="phoneContactType" value="${not empty requestScope.contactType ? requestScope.contactType : param.contactType}"/>
@@ -222,7 +222,7 @@
                     <input data-carlos-phone="phone" data-carlos-phone-ext="pcontact.workPhoneExtension" data-carlos-phone-notes="contactNotes" type="text" name="pcontact.workPhone" id="pcontact.workPhone"
                            value="${carlos:forHtmlAttribute(pcontact.workPhone)}" size="15"/>
                     <label for="pcontact.workPhoneExtension"><fmt:message key="demographic.contactForm.ext"/></label> <input data-carlos-phone="ext" data-carlos-phone-notes="contactNotes" type="text" name="pcontact.workPhoneExtension" id="pcontact.workPhoneExtension"
-                                data-carlos-phone-joined-base="${phoneContactType eq 3 ? 'pcontact.workPhone' : ''}"
+                                data-carlos-phone-joined-base="${phoneContactType eq '3' ? 'pcontact.workPhone' : ''}"
                                 value="${carlos:forHtmlAttribute(pcontact.workPhoneExtension)}" size="10"/>
                 </td>
             </tr>

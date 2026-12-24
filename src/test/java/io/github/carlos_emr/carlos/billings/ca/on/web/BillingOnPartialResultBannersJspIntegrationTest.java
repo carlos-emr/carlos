@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2026 CARLOS Contributors
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
@@ -189,7 +189,7 @@ class BillingOnPartialResultBannersJspIntegrationTest {
     @Test
     void shouldRenderUsablePatientAndInvoiceLinks_whenTheStatusReportListsABill() throws Exception {
         var bill = new BillingOnStatusViewModel.BillRow("1", "", "42&v=2", "Synthetic & Co", "", "", "", "",
-                "", "", "", "", "", "107/2", "ERR", "", "", 1, "", "", "", "", false, false, "");
+                "", "", "", "", "", "107/2", "ERR", "", "", "1.5", "", "", "", "", false, false, "");
         var model = BillingOnStatusViewModel.builder().billRows(List.of(bill)).build();
         var html = server.render(PAGES + "billingONStatus.jsp", request -> request.setAttribute("statusModel", model))
                 .assertOk().document();
@@ -201,6 +201,8 @@ class BillingOnPartialResultBannersJspIntegrationTest {
         // The CSV exporter reads the full cell text, including the Edit link and the adjacent code.
         assertThat(links).extracting(link -> link.parent().wholeText())
                 .containsExactly("Synthetic & Co", "107/2", "Edit ERR");
+        assertThat(html.select("#bListTable tbody td[data-export-number='1.5']"))
+                .singleElement().satisfies(cell -> assertThat(cell.text()).isEqualTo("1.5"));
     }
 
     @Test

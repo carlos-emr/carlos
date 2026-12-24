@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 CARLOS Contributors
 """The packaged nginx front door rate-limits the /ws OAuth surfaces (issue #4429).
 
@@ -21,8 +21,11 @@ ROOT = Path(__file__).resolve().parents[3]
 SITE = ROOT / "debian" / "assets" / "nginx" / "carlos-emr.conf"
 LIMITS = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-limits.conf"
 SITE_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-site-http.conf"
+# Declarations added after 2026.08.0-beta11 shipped carlos-emr-site-http.conf.
+ONEID_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-oneid-http.conf"
+SMART_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-smart-http.conf"
 # Every http-level file the package installs in /etc/nginx/conf.d.
-HTTP_FILES = (LIMITS, SITE_HTTP)
+HTTP_FILES = (LIMITS, SITE_HTTP, ONEID_HTTP, SMART_HTTP)
 
 # The zones carlos-emr-limits.conf declared in the last published release
 # (2026.08.0-beta10). The file is a conffile: an operator who edited it keeps
@@ -38,7 +41,11 @@ PUBLISHED_LIMITS_ZONES = frozenset({
 # Zones builds of 2026.08 that were never released declared in their
 # carlos-emr-limits.conf. Such a build's edited copy can be kept on upgrade, and
 # nginx refuses a zone declared twice, so these names are never declared again.
-UNRELEASED_LIMITS_ZONES = frozenset({"carlos_wsapi_conn", "carlos_wsconsent_conn"})
+UNRELEASED_LIMITS_ZONES = frozenset({"carlos_wsapi_conn", "carlos_wsconsent_conn",
+                                     # 2026.09 development builds (ONE ID, #6440)
+                                     "carlos_oneid", "carlos_oneid_conn"})
+# Log formats such builds declared there: nginx refuses a log format declared twice too.
+UNRELEASED_LOG_FORMATS = frozenset({"carlos_redacted"})
 
 
 def strip_comments(text):
@@ -113,9 +120,15 @@ class TestWsRateLimits(unittest.TestCase):
         self.assertNotRegex(limits, r"(?m)^\s*map\s",
                             "a map the site needs belongs in carlos-emr-site-http.conf")
         self.assertFalse(set(declared) & UNRELEASED_LIMITS_ZONES)
+        log_formats = []
+        for f in HTTP_FILES:
+            log_formats += re.findall(r"(?m)^\s*log_format\s+(\w+)", strip_comments(f.read_text(encoding="utf-8")))
+        self.assertEqual(len(log_formats), len(set(log_formats)))
+        self.assertFalse(set(log_formats) & UNRELEASED_LOG_FORMATS)
         # nginx uses the last of two maps for one variable: the new file must be
         # read after a kept limits file that still carries a stale copy.
         self.assertGreater(SITE_HTTP.name, LIMITS.name)
+        self.assertGreater(SMART_HTTP.name, SITE_HTTP.name)
 
     def test_issue_4429_routes_are_throttled(self):
         for path in (

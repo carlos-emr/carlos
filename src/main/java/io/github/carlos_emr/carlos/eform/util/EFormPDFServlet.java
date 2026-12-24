@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -190,8 +190,11 @@ public class EFormPDFServlet extends HttpServlet {
             }
             String filename = "filename_.pdf";
 
-            // set the Cache-Control header
-            res.setHeader("Cache-Control", "max-age=0");
+            // The PDF is patient data, so no browser or intermediary may store it. This is the
+            // value ResponseDefaultsFilter gives an extensionless route; it is set here as well
+            // because that default depends on the request path. The max-age=0 it replaces let a
+            // browser write the PDF to its disk cache.
+            res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
             res.setDateHeader("Expires", 0);
             res.setContentType("application/pdf");
 

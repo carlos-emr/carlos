@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/chartspace/AllergyBlockLoader.java",
   "kind": "floor",
   "floor": {
-    "branches": 100.0,
-    "instructions": 100.0,
+    "executableLines": 28,
     "lines": 100.0,
-    "sourceBlob": "dccedd272768b581893a6961530ab08193ed6953"
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "7766d8c55ea77a9f7024918212d76935eee8fef3"
   },
-  "evidenceSha256": "aa0e593a93a579bddf442aae32059a07e41dd91bb92bc807c0f8d22d35c942fd"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

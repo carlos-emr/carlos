@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Issue #5316: /eform/createpdf opened `EFORM_IMAGES_DIR + "/" + __template + ".pdf"` with no
  * validation, so any eForm reader could name `../` or an absolute path and get back any PDF the

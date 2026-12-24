@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.prevention;
 
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
@@ -59,6 +59,21 @@ class PreventionDataExtensionLookupUnitTest extends CarlosUnitTestBase {
                 PreventionData.class, "preventionExtDao", originalExtensionDao);
         ReflectionTestUtils.setField(
                 PreventionData.class, "partialDateDao", originalPartialDateDao);
+    }
+
+    @Test
+    void shouldPreserveTheReason_whenAStoredTestResultIsNull() {
+        var screening = injection(41);
+        screening.setPreventionType("PAP");
+        when(preventionDao.find(Integer.valueOf(41))).thenReturn(screening);
+        when(extensionDao.findByPreventionId(41)).thenReturn(
+                List.of(field(41, "result", null), field(41, "reason", "pending")));
+        try (MockedStatic<ProviderData> providers = mockStatic(ProviderData.class)) {
+            var row = PreventionData.getPreventionById("41");
+            assertThat(row).containsEntry("reason", "pending").doesNotContainKey("result");
+            assertThat(row.get("summary")).asString().contains("Result: ", "Reason: pending")
+                    .doesNotContain("Result: null");
+        }
     }
 
     @Test

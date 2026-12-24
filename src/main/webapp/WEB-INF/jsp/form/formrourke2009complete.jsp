@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -45,7 +45,12 @@
 %>
 
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<%-- Messages written into JavaScript strings. Each is captured here (var= writes nothing) and
+     encoded where it is used: a translation may contain a quote (French "dates d'observation"),
+     which ended the string, so the form script failed to parse in that language. --%>
+<fmt:message key="encounter.formRourke2006.frmError" var="rourkeMeasurementError"/>
 <%@ page import="io.github.carlos_emr.carlos.form.*" %>
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecord" %>
@@ -286,7 +291,7 @@
                     var elem = document.forms["frmP1"].elements[measurements[dateIdx][elemIdx]];
 
                     if (elem.value.length > 0 && (isNaN(elem.value) || document.getElementById(date).value.length == 0)) {
-                        alert('<fmt:message key='encounter.formRourke2006.frmError'/>');
+                        alert('${carlos:forJavaScript(rourkeMeasurementError)}');
                         return false;
                     }
                 }

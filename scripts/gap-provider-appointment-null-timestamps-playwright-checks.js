@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * gap-provider-appointment-null-timestamps — opening an appointment that has no "last updated" (or
  * no "created") timestamp. appointment.createdatetime/updatedatetime are nullable, and appointments

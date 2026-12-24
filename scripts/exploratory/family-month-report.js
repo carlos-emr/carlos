@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 CARLOS Contributors
 // Compare the family physician's local OHIP simulation with the saved services.
 // Includes both identical dates and one-day-earlier From controls on both systems.

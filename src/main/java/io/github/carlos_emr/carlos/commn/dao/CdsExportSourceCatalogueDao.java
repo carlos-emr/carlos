@@ -3,7 +3,7 @@
  *
  * <p>This software is published under the GPL GNU General Public License. This program is free
  * software; you can redistribute it and/or modify it under the terms of the GNU General Public
- * License as published by the Free Software Foundation; either version 2 of the License, or (at
+ * License as published by the Free Software Foundation; either version 3 of the License, or (at
  * your option) any later version.
  *
  * <p>This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
@@ -175,13 +175,13 @@ public class CdsExportSourceCatalogueDao {
             var fields = columns.get(key);
             if (fields == null) review();
             fields.sort(Comparator.comparing(CdsExportTableSchemaDto.Column::name));
-            if (!entry.getValue()
-                    .equals(
-                            new CdsExportTableSchemaDto(
-                                    table,
-                                    engines.get(key),
-                                    fields,
-                                    primary.getOrDefault(key, List.of())))) review();
+            var actual = new CdsExportTableSchemaDto(
+                    table, engines.get(key), fields, primary.getOrDefault(key, List.of()));
+            if (!entry.getValue().equals(CdsExportO19ArchiveReadSupport.nativeSchema(actual))) {
+                var reason = CdsExportReviewException.Reason.CLINIC_SOURCE_UNREVIEWED;
+                sourceNotice(reason, List.of(table));
+                throw new CdsExportReviewException(reason);
+            }
         }
     }
 

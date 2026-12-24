@@ -5,7 +5,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -476,22 +476,6 @@ public class BillingOnLookupService {
     }
 
     /**
-
-     * Updates appt status.
-
-     *
-
-     * @param apptNo String
-
-     * @param status String
-
-     * @param userNo String
-
-     * @return boolean
-
-     */
-
-    /**
      * Locks appointment {@code apptNo}'s row ({@code SELECT ... FOR UPDATE}) until the caller's
      * transaction ends, and loads its current version into that transaction.
      *
@@ -514,6 +498,14 @@ public class BillingOnLookupService {
         appointmentDao.findForUpdate(Integer.valueOf(apptNo));
     }
 
+    /**
+     * Updates appt status.
+     *
+     * @param apptNo String
+     * @param status String
+     * @param userNo String
+     * @return boolean
+     */
     @org.springframework.transaction.annotation.Transactional
     public boolean updateApptStatus(String apptNo, String status, String userNo) {
         // Method-level @Transactional overrides the class-level

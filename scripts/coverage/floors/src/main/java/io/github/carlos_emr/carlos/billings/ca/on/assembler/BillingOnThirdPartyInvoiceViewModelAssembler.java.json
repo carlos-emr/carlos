@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/BillingOnThirdPartyInvoiceViewModelAssembler.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 185,
     "lines": 92.3076923076923,
     "instructions": 80.26315789473684,
     "branches": 66.66666666666667,
-    "sourceBlob": "1d476743a206232b9ffdc3b15280a72867d03cd4"
+    "sourceBlob": "1d67118926b621b0d851f1889218fbea2da535de"
   },
-  "evidenceSha256": "9411203d3eb3e3920b4666154859173ba413f233dfbc072a8133635e9d5b3b09"
+  "evidenceSha256": "7ab2295f0933eae426272258060315faba1cc92780398032b4d6a3ed5ecf415d"
 }

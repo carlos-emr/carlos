@@ -5,7 +5,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -43,7 +43,16 @@ import java.util.function.Function;
  */
 
 public final class BillingOnConstants {
-    public static final int FIELD_SERVICE_NUM = 10;
+    /**
+     * Service-code rows on the bill entry page ({@code serviceCode0} to {@code serviceCode11}).
+     *
+     * <p>The validator, the review step, the form echo and billing favourites read this many rows.
+     * OSCAR 19 rendered ten rows from this constant; CARLOS's page renders twelve, and its scripts
+     * (single-click codes, favourites, code search) fill all twelve. While the constant stayed at
+     * ten, codes in the last two rows were dropped from the bill without a message (#7168).
+     * {@code BillingOnServiceRowCountUnitTest} keeps the page and this constant in step.</p>
+     */
+    public static final int FIELD_SERVICE_NUM = 12;
     public static final int FIELD_MAX_SERVICE_NUM = 20;
 
     public static final String BATCHHEADER_TRANSACTIONIDENTIFIER = "HE";
@@ -71,6 +80,12 @@ public final class BillingOnConstants {
     /** Matches the billing database's Ontario region code, including legacy ASCII casing. */
     public static boolean isOntarioRegion(String region) {
         return region != null && Ascii.equalsIgnoreCase("ON", region);
+    }
+
+    /** Recognizes province-tagged Ontario fees and public Ontario codes from untagged legacy rows. */
+    public static boolean isOntarioFeeForEditing(String region, String serviceCode) {
+        return isOntarioRegion(region)
+                || (region == null && serviceCode != null && serviceCode.matches("[A-Za-z][0-9]{3}[AaBbCc]"));
     }
 
     // UH: update billing_on_cheader1, refer to issue#233 https://github.com/oscaremr/oscar/issues/233

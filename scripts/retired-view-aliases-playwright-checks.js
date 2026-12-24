@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 
 // Issue #3665 findings 2 and 4: two unused view aliases must be absent, while
 // the shared JSP fragment and the working immunization configuration stay.

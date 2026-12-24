@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Schedule > Report > Waiting List > row Update / Remove. Independent scenarios
 // cover the manager's own actions; the older check edits/removes from Master Record.
 const h = require('./lib/playwright-harness');

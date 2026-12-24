@@ -5,7 +5,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -46,7 +46,33 @@ public interface ProviderDataDao extends AbstractDao<ProviderData> {
 
     List<ProviderData> findByProviderNo(String providerNo, String status, int limit, int offset);
 
+    /**
+     * Finds providers matching a provider-number prefix with deterministic SQL ordering before pagination.
+     *
+     * @param providerNo String provider-number prefix
+     * @param status String provider status filter ({@code "1"} or {@code "0"}), or {@code null} for all statuses
+     * @param limit int maximum rows to return
+     * @param offset int zero-based row offset
+     * @param orderBy String sort key: {@code "last_name"}, {@code "first_name"}, or {@code "provider_no"};
+     *        {@code null} or unsupported values default to {@code provider_no} order
+     * @return List&lt;ProviderData&gt; matching providers ordered in SQL prior to pagination
+     */
+    List<ProviderData> findByProviderNo(String providerNo, String status, int limit, int offset, String orderBy);
+
     List<ProviderData> findByProviderName(String searchStr, String status, int limit, int offset);
+
+    /**
+     * Finds providers matching a name search string with deterministic SQL ordering before pagination.
+     *
+     * @param searchStr String comma-delimited {@code lastName, firstName} or last-name prefix
+     * @param status String provider status filter ({@code "1"} or {@code "0"}), or {@code null} for all statuses
+     * @param limit int maximum rows to return
+     * @param offset int zero-based row offset
+     * @param orderBy String sort key: {@code "last_name"}, {@code "first_name"}, or {@code "provider_no"};
+     *        {@code null} or unsupported values default to {@code last_name, first_name, provider_no} order
+     * @return List&lt;ProviderData&gt; matching providers ordered in SQL prior to pagination
+     */
+    List<ProviderData> findByProviderName(String searchStr, String status, int limit, int offset, String orderBy);
 
     List<ProviderData> findAllOrderByLastName();
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * rx-print-profile — coverage plan §3.2 (`rx-print-profile` and `rx-write-to-encounter`).
  *
@@ -27,6 +27,8 @@
  * Replaying Rx from that older revision refuses without consuming the protected draft.
  * With the owned first-program membership temporarily absent, a further native Save from
  * the second window retains the historical program and team and preserves the historical reporter in clinic mode.
+ * Programs are off since #7199, so there the membership is inert: removing it must not stop the
+ * Save or change the reporter role it files.
  * A chart reload and native Edit prove the revision remains visible and readable there.
  * Native New Note navigation refuses an invalid compact-save acknowledgment, then a real
  * owned-draft DELETE failure proves MariaDB rollback without losing the editor or clinical
@@ -919,7 +921,7 @@ async function workflow(s) {
           return values.length && values.every(value => value === values[0]) ? values[0] : null;
         };
         return { method: param('method'), provider: param('providerNo'), patient: param('demographicNo'),
-          noteId: param('noteId'), chart: tokens.indexOf(param('chartContext')),
+          noteId: param('noteId'), editor: param('encounterDraftEditor'), chart: tokens.indexOf(param('chartContext')),
           csrfPresent: Boolean(param('CSRF-TOKEN')) };
       };
       const observePing = request => {
@@ -994,8 +996,10 @@ async function workflow(s) {
         sql.execute(`DELETE FROM program_provider WHERE id=${membershipId} AND ${membershipWhere}`);
         h.assert(sql.value(`SELECT COUNT(*) FROM program_provider WHERE ${membershipWhere}`) === '0',
           'The first-program membership was not removed before the native Save');
-        // ProgramManager queries this membership through fresh, uncached JPQL on every request.
-        // Its absence here makes the native Save exercise the originating-program role fallback.
+        // With Programs on, ProgramManager reads this membership uncached on every request, so its
+        // absence makes the native Save exercise the originating-program role fallback. With
+        // Programs off (#7199) no membership gates a chart write or picks its role: the Save must
+        // still succeed and keep the historical reporter (writerRole above).
         await page.waitForFunction(() => !window.autoSaveXhr && !window.autoSaveOperation
           && window.issueUpdatesPending === 0);
         await page.evaluate(() => clearAutoSaveTimer());
@@ -1070,20 +1074,25 @@ async function workflow(s) {
             const accepted = nativeBeacon.call(this, url, blob);
             const target = new URL(url, location.href);
             if (target.pathname.endsWith('/CaseManagementEntry')) {
-              const body = new URLSearchParams(payloads.get(blob) || '');
+              // The lock release is a Blob; the pagehide cleanup (#7301) passes URLSearchParams.
+              const form = blob instanceof URLSearchParams;
+              const body = new URLSearchParams(form ? blob.toString() : payloads.get(blob) || '');
               const param = name => {
                 const values = [...target.searchParams.getAll(name), ...body.getAll(name)];
                 return values.length && values.every(value => value === values[0]) ? values[0] : null;
               };
               console.debug(prefix + JSON.stringify({ path: target.pathname,
-                bodyKnown: payloads.has(blob), method: param('method'), provider: param('providerNo'),
-                patient: param('demographicNo'), noteId: param('noteId'),
+                bodyKnown: form || payloads.has(blob), method: param('method'), provider: param('providerNo'),
+                patient: param('demographicNo'), noteId: param('noteId'), editor: param('encounterDraftEditor'),
                 chartMatches: param('chartContext') === token, csrfPresent: Boolean(param('CSRF-TOKEN')), accepted }));
             }
             return accepted;
           };
         }, { prefix: beaconPrefix, token: tokens[1] });
+        const departingEditor = await page.locator('#caseManagementEntryForm [name="encounterDraftEditor"]').inputValue();
+        h.assert(departingEditor, 'The Y-only chart editor has no server form identity');
         departurePhases.set(page, 'owned-Y-reload');
+        const failuresBeforeReload = new Set(s.recorder.requestFailures);
         await page.reload({ waitUntil: 'domcontentloaded' });
         await waitForNavbars(page, 30000);
         h.assert(await page.locator('#caseManagementEntryForm input[name="chartContext"]').inputValue() === tokens[1],
@@ -1130,24 +1139,47 @@ async function workflow(s) {
         await page.evaluate(() => clearAutoSaveTimer());
         h.assert(otherDrafts() === draftsBefore && providerAndPatients() === identitiesBefore,
           'The Y-only readback changed other drafts, provider or patient rows');
-        h.assert(failedPingRequests.length <= 1, 'More than one ping failed during the owned window departures');
+        // The layout calls onClosing from beforeunload and pagehide, so one or two owned releases.
+        // Since fbda1e1fa64 (#7301) pagehide also sends this unchanged editor's own method=cleanup,
+        // naming only its encounterDraftEditor; that is the one other beacon allowed.
+        const releaseBeacons = nativeBeacons.filter(beacon => beacon.method === 'releaseNoteLock');
+        const cleanupBeacons = nativeBeacons.filter(beacon => beacon.method === 'cleanup');
+        const isCleanupPing = ping => ping.method === 'cleanup' && ping.patient === patient
+          && ping.editor === departingEditor && ping.provider === null && ping.noteId === null;
+        h.assert(failedPingRequests.length <= 2
+          && failedPingRequests.filter(({ ping }) => isCleanupPing(ping)).length <= 1
+          && failedPingRequests.filter(({ ping }) => !isCleanupPing(ping)).length <= 1,
+        'More than one release or cleanup ping failed during the owned window departures');
+        // The release and the cleanup share one signed URL, so their recorder entries are told
+        // apart only by being this reload's own: count them together, then consume one per ping.
+        const reloadFailures = s.recorder.requestFailures.filter(entry => !failuresBeforeReload.has(entry)
+          && entry.label === 'rx-program-isolation' && entry.resourceType === 'ping' && entry.errorText === 'net::ERR_ABORTED'
+          && failedPingRequests.some(({ request }) => request.url() === entry.url));
+        h.assert(reloadFailures.length === failedPingRequests.length,
+          'The proved reload beacons do not match exactly one recorder failure each');
         for (const { request, ping } of failedPingRequests) {
-          // The layout calls onClosing from beforeunload and pagehide. Both native
-          // calls must be the same owned release; only its one known abort is consumed.
+          // Only each kind's one known abort is consumed.
           h.assert(ping.originPage === page && ping.phase === 'owned-Y-reload'
             && request.failure()?.errorText === 'net::ERR_ABORTED' && ping.verb === 'POST' && ping.chart === 1
-            && nativeBeacons.length >= 1 && nativeBeacons.length <= 2 && reloadPings.includes(request)
-            && reloadPings.length <= nativeBeacons.length && nativeBeacons.every(beacon => beacon.bodyKnown
-              && beacon.path === ping.path && beacon.method === 'releaseNoteLock'
-              && beacon.provider === login.providerNo && beacon.patient === patient
-              && beacon.noteId === revision && beacon.chartMatches && beacon.csrfPresent && beacon.accepted),
-          `The failed ping is not the exact owned reload lock-release beacon: ${JSON.stringify({
+            && releaseBeacons.length >= 1 && releaseBeacons.length <= 2 && cleanupBeacons.length <= 1
+            && releaseBeacons.length + cleanupBeacons.length === nativeBeacons.length
+            && (isCleanupPing(ping) ? cleanupBeacons.length === 1 && ping.csrfPresent
+              : ping.method === null || ping.method === 'releaseNoteLock')
+            && reloadPings.includes(request) && reloadPings.length <= nativeBeacons.length
+            && releaseBeacons.every(beacon => beacon.bodyKnown
+              && beacon.path === ping.path && beacon.provider === login.providerNo && beacon.patient === patient
+              && beacon.noteId === revision && beacon.chartMatches && beacon.csrfPresent && beacon.accepted)
+            && cleanupBeacons.every(beacon => beacon.bodyKnown
+              && beacon.path === ping.path && beacon.provider === null && beacon.patient === patient
+              && beacon.noteId === null && beacon.editor === departingEditor
+              && beacon.chartMatches && beacon.csrfPresent && beacon.accepted),
+          `The failed ping is not an exact owned reload lock-release or cleanup beacon: ${JSON.stringify({
             failedPings, nativeBeacons, reloadPings: reloadPings.length })}`);
-          const recorded = s.recorder.requestFailures.filter(entry => entry.label === 'rx-program-isolation'
-            && entry.url === request.url() && entry.resourceType === 'ping' && entry.errorText === 'net::ERR_ABORTED');
-          h.assert(recorded.length === 1, 'The proved reload beacon does not match exactly one recorder failure');
-          s.recorder.requestFailures.splice(s.recorder.requestFailures.indexOf(recorded[0]), 1);
-          console.log('  CHECK rx-print-profile: acknowledged only the proved owned reload lock-release beacon abort');
+          const recorded = reloadFailures.findIndex(entry => entry.url === request.url());
+          h.assert(recorded >= 0, 'The proved reload beacon does not match a recorder failure of its own');
+          s.recorder.requestFailures.splice(s.recorder.requestFailures.indexOf(reloadFailures.splice(recorded, 1)[0]), 1);
+          console.log(`  CHECK rx-print-profile: acknowledged only the proved owned reload ${
+            isCleanupPing(ping) ? 'cleanup' : 'lock-release'} beacon abort`);
         }
         await s.step('native duration-only save-on-note-switch preserves the shared note and recovers from an invalid save acknowledgment', async () => {
           await page.waitForFunction(() => !window.autoSaveXhr && !window.autoSaveOperation

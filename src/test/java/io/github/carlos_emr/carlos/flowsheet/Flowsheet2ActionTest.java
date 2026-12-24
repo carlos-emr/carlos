@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * CARLOS EMR Project
@@ -145,7 +145,7 @@ class Flowsheet2ActionTest extends CarlosWebTestBase {
         assertThat(executeAction(new Flowsheet2Action())).isEqualTo(ActionSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(200);
         verify(mockFlowSheetUserCreatedDao).merge(flowsheet);
-        var root = XmlUtils.createSecureSAXBuilder().build(new StringReader(flowsheet.getXmlContent())).getRootElement();
+        var root = XmlUtils.createSecureXmlTreeParser().parse(new StringReader(flowsheet.getXmlContent())).getRootElement();
         var namespace = root.getNamespace();
         assertThat(root.getChild("header", namespace).getChild("item", namespace)
                 .getChild("rules", namespace).getChild("recommendation", namespace).getAttributeValue("message"))
@@ -172,7 +172,7 @@ class Flowsheet2ActionTest extends CarlosWebTestBase {
         assertThat(executeAction(new Flowsheet2Action())).isEqualTo(ActionSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(200);
         verify(mockFlowSheetUserCreatedDao).merge(flowsheet);
-        var root = XmlUtils.createSecureSAXBuilder().build(new StringReader(flowsheet.getXmlContent())).getRootElement();
+        var root = XmlUtils.createSecureXmlTreeParser().parse(new StringReader(flowsheet.getXmlContent())).getRootElement();
         var namespace = root.getNamespace();
         var targets = root.getChild("header", namespace).getChild("item", namespace)
                 .getChild("ruleset", namespace).getChildren("rule", namespace);

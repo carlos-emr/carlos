@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -36,7 +36,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version. *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
@@ -61,6 +61,10 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<%-- Messages written into JavaScript strings. Each is captured here (var= writes nothing) and
+     encoded where it is used: a translation may contain a quote (French "vos données d'entrée"),
+     which ended the string, so the script failed to parse in that language. --%>
+<fmt:message key="schedule.scheduleholidaysetting.msgCheckInput" var="checkInputMessage"/>
 
 
 <jsp:useBean id="scheduleHolidayBean" class="java.util.Hashtable" scope="session"/>
@@ -158,7 +162,7 @@
 
             function checkInput() {
                 if (document.schedule.holiday_name.value == "") {
-                    alert('<fmt:message key="schedule.scheduleholidaysetting.msgCheckInput"/>');
+                    alert('${carlos:forJavaScript(checkInputMessage)}');
                     return false;
                 } else {
                     return true;

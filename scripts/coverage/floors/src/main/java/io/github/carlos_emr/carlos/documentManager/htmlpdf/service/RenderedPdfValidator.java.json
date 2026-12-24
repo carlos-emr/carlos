@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/htmlpdf/service/RenderedPdfValidator.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 34,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 95.83,
+    "sourceBlob": "cdcf69c5298f6f7c27e51542337edae5db8b9064"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -156,6 +156,8 @@ class ProviderPrivilegeRoleWriteGuardUnitTest extends CarlosUnitTestBase {
         void shouldAllow_whenWriteIsPosted(String param) throws Exception {
             request.setMethod("POST");
             request.addParameter(param, "Update");
+            when(providerPrivilegeService.updatePrivilege(any(), any(), any(), any(), any(), any(), any()))
+                    .thenReturn(new ProviderPrivilegeService.PrivilegeWriteResult("", false));
 
             assertThat(new ProviderPrivilege2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
             assertThat(response.getStatus()).isEqualTo(200);
@@ -224,7 +226,7 @@ class ProviderPrivilegeRoleWriteGuardUnitTest extends CarlosUnitTestBase {
             ProviderRole2Action action = new ProviderRole2Action();
             assertThatThrownBy(action::execute)
                     .isInstanceOf(SecurityException.class)
-                    .hasMessage("missing required sec object (_admin or _admin.userAdmin)");
+                    .hasMessage("missing required sec object (_admin or _admin.userAdmin with write privilege)");
         }
 
         @ParameterizedTest

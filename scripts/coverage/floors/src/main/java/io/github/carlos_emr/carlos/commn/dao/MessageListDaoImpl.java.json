@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/MessageListDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 78,
+    "lines": 87.18,
+    "instructions": 88.63,
+    "branches": 59.18,
+    "sourceBlob": "da0e032abb7631f0a40f4950f1e8a7618d9b79e3"
+  },
+  "evidenceSha256": "7ab2295f0933eae426272258060315faba1cc92780398032b4d6a3ed5ecf415d"
+}

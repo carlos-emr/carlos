@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/CtlFrequency.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 13,
+    "lines": 15.38,
+    "instructions": 19.35,
+    "branches": 100.0,
+    "sourceBlob": "c2e84ff34e9159174e4a81e9e93fd7b3c313fd23"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

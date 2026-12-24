@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -361,6 +361,9 @@ Properties oscarVariables = CarlosProperties.getInstance();
 					<form id="ageSexForm" method="post" action="${carlos:forHtmlAttribute(ctx)}/oscarReport/DbReportAgeSex" target="myFrame" class="visually-hidden"></form>
 					</li>
 					
+					<%
+						if (oscarVariables.getProperty("billregion", "").equals("ON")) {
+					%>
 					<li><a href="${ctx}/oscarReport/ViewOscarReportVisitControl" class="contentLink defaultvisitreport">
 						<fmt:message key="admin.admin.btnVisitReport"/>
 						</a>
@@ -370,6 +373,9 @@ Properties oscarVariables = CarlosProperties.getInstance();
 					<li><a href="${ctx}/oscarReport/FluBilling?orderby="
 						class="contentLink"><fmt:message key="admin.admin.btnFluBillingReport"/></a></li>
 					<li><a href="${ctx}/oscarReport/obec" class="contentLink"><fmt:message key="admin.admin.overnightBatch"/></a></li>
+					<%
+						}
+					%>
 								
 					<li><a href="${ctx}/oscarReport/ViewPatientlist"
 						class="contentLink"><fmt:message key="admin.admin.exportPatientbyAppt"/></a></li>
@@ -878,6 +884,146 @@ Properties oscarVariables = CarlosProperties.getInstance();
 
 
 
+
+<!-- #Ontario ONE ID -->
+<oscar:oscarPropertiesCheck property="billregion" value="ON">
+	<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.oneid.config,_admin.oneid.audit,_admin.oneid.recovery" rights="r" reverse="<%=false%>">
+			<div class="accordion-item">
+			<h2 class="accordion-header">
+			<button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseOneId" aria-expanded="false" aria-controls="collapseOneId">
+			<fmt:message key="oneid.admin.nav.title"/>
+			</button>
+			</h2>
+			<div id="collapseOneId" class="accordion-collapse collapse" data-bs-parent="#adminNav">
+			<div class="accordion-body">
+			<ul>
+				<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.oneid.config" rights="r" reverse="<%=false%>">
+					<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/admin/oneId/settings"><fmt:message key="oneid.admin.nav.settings"/></a></li>
+					<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/admin/oneId/uao"><fmt:message key="oneid.admin.nav.uao"/></a></li>
+				</security:oscarSec>
+				<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.oneid.audit" rights="r" reverse="<%=false%>">
+					<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/admin/oneId/audit"><fmt:message key="oneid.admin.nav.audit"/></a></li>
+					<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/admin/oneId/gatewayLog"><fmt:message key="oneid.admin.nav.gatewayLog"/></a></li>
+				</security:oscarSec>
+				<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.oneid.recovery" rights="w" reverse="<%=false%>">
+					<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/admin/oneId/recovery"><fmt:message key="oneid.admin.nav.recovery"/></a></li>
+				</security:oscarSec>
+			</ul>
+			</div>
+			</div>
+			</div>
+	</security:oscarSec>
+</oscar:oscarPropertiesCheck>
+<!-- #Ontario ONE ID END -->
+
+<!-- #Ontario DHDR (issue #3983). The expression form of the privilege tag keeps the page's pinned
+     scriptlet count unchanged; it names the same role as the scriptlet form above. -->
+<oscar:oscarPropertiesCheck property="billregion" value="ON">
+	<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin.dhdr.config,_admin.dhdr.audit" rights="r" reverse="${false}">
+			<div class="accordion-item">
+			<h2 class="accordion-header">
+			<button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseDhdr" aria-expanded="false" aria-controls="collapseDhdr">
+			<fmt:message key="dhdr.admin.nav.title"/>
+			</button>
+			</h2>
+			<div id="collapseDhdr" class="accordion-collapse collapse" data-bs-parent="#adminNav">
+			<div class="accordion-body">
+			<ul>
+				<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin.dhdr.config" rights="r" reverse="${false}">
+					<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/admin/dhdr/settings"><fmt:message key="dhdr.admin.nav.settings"/></a></li>
+				</security:oscarSec>
+				<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin.dhdr.audit" rights="r" reverse="${false}">
+					<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/admin/dhdr/consentReport"><fmt:message key="dhdr.admin.nav.consentReport"/></a></li>
+					<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/admin/dhdr/transactionLog"><fmt:message key="dhdr.admin.nav.transactionLog"/></a></li>
+				</security:oscarSec>
+			</ul>
+			</div>
+			</div>
+			</div>
+	</security:oscarSec>
+</oscar:oscarPropertiesCheck>
+<!-- #Ontario DHDR END -->
+
+<!-- #Ontario OLIS v4.4 Administration (expression form preserves pinned scriptlet baseline) -->
+<oscar:oscarPropertiesCheck property="billregion" value="ON">
+	<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin.olis" rights="r" reverse="${false}">
+			<div class="accordion-item">
+			<h2 class="accordion-header">
+			<button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseOlis" aria-expanded="false" aria-controls="collapseOlis">
+			<fmt:message key="olis.admin.nav.title"/>
+			</button>
+			</h2>
+			<div id="collapseOlis" class="accordion-collapse collapse" data-bs-parent="#adminNav">
+			<div class="accordion-body">
+			<ul>
+				<li><a href='javascript:void(0);' class="xlink" rel="${carlos:forHtmlAttribute(ctx)}/admin/olis/settings"><fmt:message key="olis.admin.nav.settings"/></a></li>
+				<li><a href='javascript:void(0);' class="xlink" rel="${carlos:forHtmlAttribute(ctx)}/admin/olis/transactionLog"><fmt:message key="olis.admin.nav.transactionLog"/></a></li>
+				<li><a href='javascript:void(0);' class="xlink" rel="${carlos:forHtmlAttribute(ctx)}/admin/olis/consentReport"><fmt:message key="olis.admin.nav.consentReport"/></a></li>
+			</ul>
+			</div>
+			</div>
+			</div>
+	</security:oscarSec>
+</oscar:oscarPropertiesCheck>
+<!-- #Ontario OLIS END -->
+
+<!-- #Ontario HRM v4.3 Administration (expression form preserves pinned scriptlet baseline) -->
+<oscar:oscarPropertiesCheck property="billregion" value="ON">
+	<c:set var="canSeeHrmAdmin" value="${false}" />
+	<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin.hrm" rights="r"><c:set var="canSeeHrmAdmin" value="${true}" /></security:oscarSec>
+	<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_hrm.administrator" rights="r"><c:set var="canSeeHrmAdmin" value="${true}" /></security:oscarSec>
+	<c:if test="${canSeeHrmAdmin}">
+			<div class="accordion-item">
+			<h2 class="accordion-header">
+			<button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseHrmAdmin" aria-expanded="false" aria-controls="collapseHrmAdmin">
+			<fmt:message key="hrm.admin.nav.title"/>
+			</button>
+			</h2>
+			<div id="collapseHrmAdmin" class="accordion-collapse collapse" data-bs-parent="#adminNav">
+			<div class="accordion-body">
+			<ul>
+				<li><a href='javascript:void(0);' class="xlink" rel="${carlos:forHtmlAttribute(ctx)}/admin/ViewHrmConfig"><fmt:message key="hrm.admin.nav.config"/></a></li>
+				<li><a href='javascript:void(0);' class="xlink" rel="${carlos:forHtmlAttribute(ctx)}/admin/ViewHrmCategories"><fmt:message key="hrm.admin.nav.categories"/></a></li>
+			</ul>
+			</div>
+			</div>
+			</div>
+	</c:if>
+</oscar:oscarPropertiesCheck>
+<!-- #Ontario HRM v4.3 Administration END -->
+
+<!-- #Ontario SMART-on-FHIR & eReferral/eConsult Administration (expression form preserves pinned scriptlet baseline) -->
+<oscar:oscarPropertiesCheck property="billregion" value="ON">
+	<c:set var="canSeeEReferralNav" value="${false}" />
+	<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin.smart" rights="r"><c:set var="canSeeEReferralNav" value="${true}" /></security:oscarSec>
+	<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin.ereferral" rights="r"><c:set var="canSeeEReferralNav" value="${true}" /></security:oscarSec>
+	<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_con" rights="r"><c:set var="canSeeEReferralNav" value="${true}" /></security:oscarSec>
+	<c:if test="${canSeeEReferralNav}">
+			<div class="accordion-item">
+			<h2 class="accordion-header">
+			<button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseEReferralAdmin" aria-expanded="false" aria-controls="collapseEReferralAdmin">
+			<fmt:message key="ereferral.admin.nav.title"/>
+			</button>
+			</h2>
+			<div id="collapseEReferralAdmin" class="accordion-collapse collapse" data-bs-parent="#adminNav">
+			<div class="accordion-body">
+			<ul>
+				<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin.smart" rights="r" reverse="${false}">
+					<li><a href='javascript:void(0);' class="xlink" rel="${carlos:forHtmlAttribute(ctx)}/admin/smart/viewClients"><fmt:message key="ereferral.admin.nav.smartClients"/></a></li>
+				</security:oscarSec>
+				<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin.ereferral" rights="r" reverse="${false}">
+					<li><a href='javascript:void(0);' class="xlink" rel="${carlos:forHtmlAttribute(ctx)}/admin/ereferral/viewSettings"><fmt:message key="ereferral.admin.nav.settings"/></a></li>
+				</security:oscarSec>
+				<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_con" rights="r" reverse="${false}">
+					<li><a href='javascript:void(0);' class="xlink" rel="${carlos:forHtmlAttribute(ctx)}/ereferral/viewWorkqueue"><fmt:message key="ereferral.admin.nav.workqueue"/></a></li>
+				</security:oscarSec>
+			</ul>
+			</div>
+			</div>
+			</div>
+	</c:if>
+</oscar:oscarPropertiesCheck>
+<!-- #Ontario SMART-on-FHIR & eReferral/eConsult Administration END -->
 
 	</div> <!-- ACCORDION END -->
 	

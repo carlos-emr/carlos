@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/event/DemographicCreateEvent.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 7,
+    "lines": 57.14,
+    "instructions": 58.82,
+    "branches": 100.0,
+    "sourceBlob": "86c3d3763fea3fddb9ef445b7dc632b18dbc9532"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

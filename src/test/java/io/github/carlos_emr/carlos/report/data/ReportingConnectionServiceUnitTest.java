@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -412,6 +412,16 @@ class ReportingConnectionServiceUnitTest {
             assertThat(ReportingConnectionService.refusalReason(
                     "GRANT SELECT ON `carlos`.`DigitalSignature` TO `carlos_report`@`localhost`", audit))
                     .hasValueSatisfying(reason -> assertThat(reason).contains("every column of DigitalSignature"));
+        }
+
+        @Test
+        @DisplayName("refuses stale whole-table and preservation grants on imported consultation history")
+        void shouldRequireNamedLiveColumns_whenArchiveFieldsCanBeAdded() {
+            String target = " ON `carlos`.`consultationRequestsArchive` TO `carlos_report`@`localhost`";
+            assertThat(ReportingConnectionService.refusalReason("GRANT SELECT" + target, audit)).isPresent();
+            assertThat(ReportingConnectionService.refusalReason(
+                    "GRANT SELECT (`Id`, `import_archived_clinicField`)" + target, audit)).isPresent();
+            assertThat(ReportingConnectionService.refusalReason("GRANT SELECT (`Id`)" + target, audit)).isEmpty();
         }
 
         @Test

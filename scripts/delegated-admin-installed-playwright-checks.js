@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Installed-deployment companion to delegated-admin-boundaries (#6860). That check reads the
  * sources and drives a loopback fixture; this one signs in to a real installation as a delegated
@@ -83,15 +83,17 @@ async function workflow(s) {
   s.cleanup(() => delegated.cleanup());
   s.cleanup(() => target.cleanup());
 
-  // Each role copies doctor's sign-in rights minus any _admin grant, then adds its own.
-  for (const [role, object, right] of [[D, '_admin.userAdmin', 'x'], [U, '_admin.unlockAccount', 'r'],
-    [R, '_admin.reporting', 'r']]) {
+  // Each role copies doctor's sign-in rights minus any _admin grant, then adds its own. The seeded
+  // doctor role holds a bare `o` on _admin.unlockAccount, and since #6958 a bare `o` beats any grant
+  // of the same priority, so the unlock grant sits at priority 1 to outrank it.
+  for (const [role, object, right, priority] of [[D, '_admin.userAdmin', 'x', 0],
+    [U, '_admin.unlockAccount', 'r', 1], [R, '_admin.reporting', 'r', 0]]) {
     sql.execute(`INSERT INTO secRole (role_name,description) VALUES (${role},${role});
       INSERT INTO secObjPrivilege (roleUserGroup,objectName,privilege,priority,provider_no)
         SELECT ${role},objectName,privilege,priority,provider_no FROM secObjPrivilege
         WHERE roleUserGroup='doctor' AND LEFT(objectName,6)<>'_admin' AND objectName<>'_all';
       INSERT INTO secObjPrivilege (roleUserGroup,objectName,privilege,priority,provider_no)
-        VALUES (${role},${q(object)},${q(right)},0,${q(adminProvider)})`);
+        VALUES (${role},${q(object)},${q(right)},${priority},${q(adminProvider)})`);
   }
   // The boundary treats only the _admin and _all objects themselves as full authority (the seed
   // doctor role legitimately holds sub-objects such as _admin.document), so check exactly those.

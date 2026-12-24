@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "bdc765246cd7bb3074348d094f515ca5133140de",
+  "comparisonSha256": "ebd1c8c1605237fd4307384e511ccb493c27cf51321784d800f487bd694dbb98",
+  "baselineCommit": "2176bcff1ccce63d7638da7a5858c14bc06b7d6d",
+  "baselineSourceTree": "bdc765246cd7bb3074348d094f515ca5133140de",
+  "baselineReportSha256": "2d10085f6790ecf9bd8ee32ada3d004fbb3c822f18daf2e00c4ab8fe82201c81",
+  "baselineLane": "focused JaCoCo measurement",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/integration/fhir/utils/FhirJsonCompatibility.java": {
+      "executableLines": 61,
+      "lines": 93.44,
+      "instructions": 96.36,
+      "branches": 88.1,
+      "sourceBlob": "e8bb69db3ceea7d7c0fca31538541545a9e34080"
+    }
+  }
+}

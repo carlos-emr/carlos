@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingClaimBatchAcknowledgementReportParser.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 45,
+    "lines": 97.78,
+    "instructions": 97.34,
+    "branches": 75.0,
+    "sourceBlob": "f3507aee38ee5d1bc7d546c880313f59087c9116"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

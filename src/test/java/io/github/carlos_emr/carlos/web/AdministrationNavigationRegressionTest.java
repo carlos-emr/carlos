@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -22,15 +23,19 @@
 package io.github.carlos_emr.carlos.web;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -252,18 +257,64 @@ class AdministrationNavigationRegressionTest {
                 .doesNotContainPattern("objectName=\"[^\"]*,");
     }
 
+    /**
+     * The user search pages repeat their action's read check. Each once asked for the legacy
+     * {@code "*"} right on {@code _admin,_admin.userAdmin}, which only full access holds, so a
+     * delegated user administrator (for example {@code _admin.userAdmin} write) passed the action
+     * and the Administration menu and was then sent to the security error page.
+     */
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({
+            "securitysearchrecordshtm.jsp, gate/ViewSecuritySearchRecordsHtm2Action.java",
+            "securitysearchresults.jsp, web/SecuritySearchResults2Action.java",
+            "providersearchrecordshtm.jsp, gate/ViewProviderSearchRecordsHtm2Action.java",
+            "providersearchresults.jsp, gate/ViewProviderSearchResults2Action.java"})
+    @DisplayName("User search pages should admit the same read grants as their actions")
+    void shouldAdmitUserSearchPage_forReadOnEitherObject(String page, String action) throws IOException {
+        String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/admin/" + page));
+        int check = jsp.indexOf("if (!authed)");
+        assertThat(check).as(page + " should end its page check with the authed test").isPositive();
+        String gate = jsp.substring(0, check);
+
+        // Deny by default; each object's read grant admits on its own, as in the action.
+        assertThat(gate)
+                .contains("boolean authed = false;")
+                .contains("<security:oscarSec roleName=\"<%=roleName$%>\" objectName=\"_admin\" rights=\"r\">")
+                .contains("<security:oscarSec roleName=\"<%=roleName$%>\" objectName=\"_admin.userAdmin\" rights=\"r\">")
+                .doesNotContainPattern("objectName=\"[^\"]*,");
+        assertThat(jsp.substring(check, jsp.indexOf("%>", check)))
+                .contains("response.sendRedirect(request.getContextPath() + \"/securityError?type=_admin&type=_admin.userAdmin\");")
+                .contains("return;");
+
+        String java = Files.readString(Path.of("src/main/java/io/github/carlos_emr/carlos/admin/" + action));
+        assertThat(java)
+                .as(action + " should admit read on either object, the grants its page repeats")
+                .contains("hasPrivilege(loggedInInfo, \"_admin\", \"r\", null)")
+                .contains("hasPrivilege(loggedInInfo, \"_admin.userAdmin\", \"r\", null)");
+    }
+
     @Test
-    @DisplayName("security and provider search pages should admit delegated user admins with read")
-    void shouldGateUserSearchPages_withReadOnUserAdmin() throws IOException {
-        // rights="*" means exactly "x" since the unified evaluator, which refused a delegate holding
-        // the documented _admin.userAdmin write. The gate actions require read; the views match them.
-        for (String page : List.of("securitysearchrecordshtm", "securitysearchresults",
-                "providersearchrecordshtm", "providersearchresults")) {
-            String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/admin/" + page + ".jsp"));
-            assertThat(jsp).as(page)
-                    .contains("objectName=\"_admin,_admin.userAdmin\" rights=\"r\" reverse=\"<%=true%>\"")
-                    .doesNotContain("rights=\"*\"");
+    @DisplayName("No page should ask for the legacy * right, which only full access holds")
+    void shouldNotAskForLegacyStarRight_onAnyPage() throws IOException {
+        // OscarRoleObjectPrivilege matches "*" only for an x (full access) grant, so the spelling
+        // reads as "any right" but refuses every read, update and write grant. Name the right.
+        Pattern starRight = Pattern.compile("rights\\s*=\\s*[\"']\\*[\"']");
+        List<String> pages;
+        try (Stream<Path> files = Files.walk(Path.of("src/main/webapp"))) {
+            pages = files.filter(Files::isRegularFile)
+                    .filter(path -> path.toString().matches(".*\\.(?:jspf?|tagf?)$"))
+                    .filter(path -> {
+                        try {
+                            return starRight.matcher(Files.readString(path)).find();
+                        } catch (IOException e) {
+                            throw new UncheckedIOException(e);
+                        }
+                    })
+                    .map(Path::toString)
+                    .sorted()
+                    .toList();
         }
+        assertThat(pages).as("pages that ask for rights=\"*\"").isEmpty();
     }
 
     @Test

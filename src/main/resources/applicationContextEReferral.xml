@@ -1,0 +1,388 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+
+  This software is published under the GNU Affero General Public License.
+  This program is free software; you can redistribute it and/or
+  modify it under the terms of the GNU Affero General Public License
+  as published by the Free Software Foundation; version 3
+  of the License, or (at your option) any later version.
+
+  This program is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+  GNU Affero General Public License for more details.
+
+  You should have received a copy of the GNU Affero General Public License
+  along with this program; if not, see <https://www.gnu.org/licenses/>.
+
+  SPDX-License-Identifier: AGPL-3.0-or-later
+
+  CARLOS EMR Project
+  https://github.com/carlos-emr/carlos
+-->
+<beans xmlns="http://www.springframework.org/schema/beans"
+       xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:schemaLocation="http://www.springframework.org/schema/beans
+                           http://www.springframework.org/schema/beans/spring-beans.xsd"
+       default-lazy-init="true">
+
+    <!--
+      SMART-on-FHIR v2.0 Authorization Server, OntarioMD Contextual Launch Service, and
+      Ontario eReferral-eConsult foundation beans.
+
+      All beans are lazy-init so non-Ontario deployments and pre-Flyway installs start cleanly
+      with zero SQL against fhir_smart_* or ereferral_* tables.
+    -->
+
+    <bean id="smartClock"
+          class="java.time.Clock"
+          factory-method="systemUTC"
+          lazy-init="true"/>
+
+    <bean id="smartFeatureAvailability"
+          class="io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability"
+          lazy-init="true"/>
+
+    <bean id="smartOriginValidator"
+          class="io.github.carlos_emr.carlos.integration.smart.protocol.SmartOriginValidator"
+          lazy-init="true"/>
+
+    <!-- DAOs -->
+    <bean id="smartClientDao"
+          class="io.github.carlos_emr.carlos.integration.smart.dao.SmartClientDao"
+          lazy-init="true"/>
+
+    <bean id="smartLaunchContextDao"
+          class="io.github.carlos_emr.carlos.integration.smart.dao.SmartLaunchContextDao"
+          lazy-init="true"/>
+
+    <bean id="smartAuthorizationDao"
+          class="io.github.carlos_emr.carlos.integration.smart.dao.SmartAuthorizationDao"
+          lazy-init="true"/>
+
+    <bean id="smartJtiReplayDao"
+          class="io.github.carlos_emr.carlos.integration.smart.dao.SmartJtiReplayDao"
+          lazy-init="true"/>
+
+    <bean id="smartSigningKeyDao"
+          class="io.github.carlos_emr.carlos.integration.smart.dao.SmartSigningKeyDao"
+          lazy-init="true"/>
+
+    <bean id="smartPlatformConfigDao"
+          class="io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao"
+          lazy-init="true"/>
+
+    <bean id="smartCredentialVaultDao"
+          class="io.github.carlos_emr.carlos.integration.smart.dao.SmartCredentialVaultDao"
+          lazy-init="true"/>
+
+    <bean id="smartAuditLogDao"
+          class="io.github.carlos_emr.carlos.integration.smart.dao.SmartAuditLogDao"
+          lazy-init="true"/>
+
+    <!-- Cryptography & Protocol Services -->
+    <bean id="smartKeyEnvelopeService"
+          class="io.github.carlos_emr.carlos.integration.smart.crypto.SmartKeyEnvelopeService"
+          lazy-init="true"/>
+
+    <bean id="smartReplayProtectionService"
+          class="io.github.carlos_emr.carlos.integration.smart.service.SmartReplayProtectionService"
+          lazy-init="true">
+        <constructor-arg ref="smartAuthorizationDao"/>
+        <constructor-arg ref="smartJtiReplayDao"/>
+    </bean>
+
+    <bean id="smartJwtAssertionVerifier"
+          class="io.github.carlos_emr.carlos.integration.smart.crypto.SmartJwtAssertionVerifier"
+          lazy-init="true">
+        <constructor-arg ref="smartReplayProtectionService"/>
+        <constructor-arg ref="smartClock"/>
+    </bean>
+
+    <bean id="smartIdTokenIssuer"
+          class="io.github.carlos_emr.carlos.integration.smart.crypto.SmartIdTokenIssuer"
+          lazy-init="true">
+        <constructor-arg ref="smartSigningKeyDao"/>
+        <constructor-arg ref="smartKeyEnvelopeService"/>
+    </bean>
+
+    <!-- Core SMART Services -->
+    <bean id="smartAuditService"
+          class="io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService"
+          lazy-init="true">
+        <constructor-arg ref="smartAuditLogDao"/>
+        <constructor-arg ref="smartClock"/>
+    </bean>
+
+    <bean id="smartDirectOneIdVerifier"
+          class="io.github.carlos_emr.carlos.integration.smart.service.SmartDirectOneIdVerifier"
+          lazy-init="true">
+        <constructor-arg ref="oneIdGrantEnforcementService"/>
+    </bean>
+
+    <bean id="smartGrantRevocationCollaborator"
+          class="io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator"
+          lazy-init="true">
+        <constructor-arg ref="smartFeatureAvailability"/>
+        <constructor-arg ref="smartAuthorizationDao"/>
+        <constructor-arg ref="smartLaunchContextDao"/>
+        <constructor-arg ref="smartClock"/>
+    </bean>
+
+    <bean id="smartEhrLaunchService"
+          class="io.github.carlos_emr.carlos.integration.smart.service.SmartEhrLaunchService"
+          lazy-init="true">
+        <constructor-arg ref="smartFeatureAvailability"/>
+        <constructor-arg ref="smartLaunchContextDao"/>
+        <constructor-arg ref="securityInfoManagerImpl"/>
+        <constructor-arg ref="smartAuditService"/>
+        <constructor-arg ref="smartClock"/>
+    </bean>
+
+    <bean id="smartAuthorizationService"
+          class="io.github.carlos_emr.carlos.integration.smart.service.SmartAuthorizationService"
+          lazy-init="true">
+        <constructor-arg ref="smartFeatureAvailability"/>
+        <constructor-arg ref="smartPlatformConfigDao"/>
+        <constructor-arg ref="smartClientDao"/>
+        <constructor-arg ref="smartLaunchContextDao"/>
+        <constructor-arg ref="smartAuthorizationDao"/>
+        <constructor-arg ref="smartReplayProtectionService"/>
+        <constructor-arg ref="smartJwtAssertionVerifier"/>
+        <constructor-arg ref="smartIdTokenIssuer"/>
+        <constructor-arg ref="smartDirectOneIdVerifier"/>
+        <constructor-arg ref="smartOriginValidator"/>
+        <constructor-arg ref="securityInfoManagerImpl"/>
+        <constructor-arg ref="smartAuditService"/>
+        <constructor-arg ref="smartClock"/>
+        <property name="accountLivenessResolver" ref="accountLivenessResolver"/>
+    </bean>
+
+    <bean id="smartAdminService"
+          class="io.github.carlos_emr.carlos.integration.smart.service.SmartAdminService"
+          lazy-init="true">
+        <constructor-arg ref="smartFeatureAvailability"/>
+        <constructor-arg ref="smartClientDao"/>
+        <constructor-arg ref="smartSigningKeyDao"/>
+        <constructor-arg ref="smartKeyEnvelopeService"/>
+        <constructor-arg ref="smartOriginValidator"/>
+        <constructor-arg ref="securityInfoManagerImpl"/>
+        <constructor-arg ref="smartAuditService"/>
+        <constructor-arg ref="smartClock"/>
+    </bean>
+
+    <!-- Tier 1 & Tier 2 DelegatingFilterProxy Targets -->
+    <bean id="fhirSmartProtocol"
+          class="io.github.carlos_emr.carlos.integration.smart.web.FhirSmartProtocolFilter"
+          lazy-init="true">
+        <constructor-arg ref="smartAuthorizationService"/>
+        <constructor-arg ref="smartAdminService"/>
+        <constructor-arg>
+            <list>
+                <ref bean="fhirProcessMessageDispatcher"/>
+                <ref bean="fhirR4RestEndpointDispatcher"/>
+            </list>
+        </constructor-arg>
+        <constructor-arg ref="smartClock"/>
+        <property name="accountLivenessResolver" ref="accountLivenessResolver"/>
+    </bean>
+
+    <bean id="fhirSmartAuthorize"
+          class="io.github.carlos_emr.carlos.integration.smart.web.FhirSmartAuthorizeFilter"
+          lazy-init="true">
+        <constructor-arg ref="smartAuthorizationService"/>
+        <constructor-arg ref="smartDirectOneIdVerifier"/>
+        <constructor-arg ref="securityInfoManagerImpl"/>
+    </bean>
+
+    <!-- OntarioMD Contextual Launch Service -->
+    <bean id="contextualLaunchService"
+          class="io.github.carlos_emr.carlos.integration.launch.service.ContextualLaunchService"
+          lazy-init="true">
+        <constructor-arg ref="smartFeatureAvailability"/>
+        <constructor-arg ref="smartPlatformConfigDao"/>
+        <constructor-arg ref="oneIdGrantEnforcementService"/>
+        <constructor-arg ref="oneIdLaunchContextResolver"/>
+        <constructor-arg ref="oneIdBrowserGrantDaoImpl"/>
+        <constructor-arg ref="contextManagementService"/>
+        <constructor-arg ref="cmsEndpointResolver"/>
+        <constructor-arg ref="cmsUserContextLoader"/>
+        <constructor-arg ref="smartEhrLaunchService"/>
+        <constructor-arg ref="smartOriginValidator"/>
+        <constructor-arg ref="demographicDao"/>
+        <constructor-arg ref="providerDao"/>
+        <constructor-arg ref="securityInfoManagerImpl"/>
+        <constructor-arg ref="smartAuditService"/>
+        <constructor-arg ref="smartClock"/>
+    </bean>
+
+    <!-- Ontario eReferral-eConsult DAOs (Batch 11b) -->
+    <bean id="eReferralRequestDao"
+          class="io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestDao"
+          lazy-init="true"/>
+
+    <bean id="eReferralMessageLogDao"
+          class="io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao"
+          lazy-init="true"/>
+
+    <bean id="eReferralCommunicationDao"
+          class="io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicationDao"
+          lazy-init="true"/>
+
+    <bean id="eReferralQuestionnaireResponseDao"
+          class="io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralQuestionnaireResponseDao"
+          lazy-init="true"/>
+
+    <!-- SDC eForms, Consolidated PDF Composer, CWM Analytics & Revocation PHI Erasure -->
+    <bean id="sdcQuestionnaireService"
+          class="io.github.carlos_emr.carlos.integration.ereferral.sdc.SdcQuestionnaireService"
+          lazy-init="true"/>
+
+    <bean id="eReferralPdfComposer"
+          class="io.github.carlos_emr.carlos.integration.ereferral.pdf.EReferralPdfComposer"
+          lazy-init="true"/>
+
+    <bean id="cwmAnalyticsContributorService"
+          class="io.github.carlos_emr.carlos.integration.ereferral.analytics.CwmAnalyticsContributorService"
+          lazy-init="true">
+        <constructor-arg ref="smartFeatureAvailability"/>
+        <constructor-arg ref="smartPlatformConfigDao"/>
+        <constructor-arg ref="smartClock"/>
+    </bean>
+
+    <bean id="eReferralStagedAttachmentPurger"
+          class="io.github.carlos_emr.carlos.integration.ereferral.service.EReferralStagedAttachmentPurger"
+          lazy-init="true">
+        <constructor-arg ref="eReferralRequestDao"/>
+        <constructor-arg ref="jpaEReferAttachmentDao"/>
+        <constructor-arg ref="EReferAttachmentDataDaoImpl"/>
+    </bean>
+
+    <bean id="eReferralRevocationService"
+          class="io.github.carlos_emr.carlos.integration.ereferral.service.EReferralRevocationService"
+          lazy-init="true">
+        <constructor-arg ref="eReferralRequestDao"/>
+        <constructor-arg ref="eReferralCommunicationDao"/>
+        <constructor-arg ref="eReferralQuestionnaireResponseDao"/>
+        <constructor-arg ref="smartAuditService"/>
+        <constructor-arg ref="smartClock"/>
+        <property name="stagedAttachmentPurger" ref="eReferralStagedAttachmentPurger"/>
+        <property name="messageLogDao" ref="eReferralMessageLogDao"/>
+        <property name="consultationRequestDao" ref="consultationRequestDao"/>
+    </bean>
+
+    <bean id="eReferralDirectMessagingService"
+          class="io.github.carlos_emr.carlos.integration.ereferral.service.EReferralDirectMessagingService"
+          lazy-init="true">
+        <constructor-arg ref="smartFeatureAvailability"/>
+        <constructor-arg ref="smartPlatformConfigDao"/>
+        <constructor-arg ref="eReferralRequestDao"/>
+        <constructor-arg ref="eReferralMessageLogDao"/>
+        <constructor-arg ref="eReferralCommunicationDao"/>
+        <constructor-arg ref="eReferralQuestionnaireResponseDao"/>
+        <constructor-arg ref="eReferralRevocationService"/>
+        <constructor-arg ref="sdcQuestionnaireService"/>
+        <constructor-arg ref="cwmAnalyticsContributorService"/>
+        <constructor-arg ref="consultationRequestDao"/>
+        <constructor-arg ref="consultationRequestExtDaoImpl"/>
+        <constructor-arg ref="securityInfoManagerImpl"/>
+        <constructor-arg ref="smartAuditService"/>
+        <constructor-arg ref="smartClock"/>
+        <property name="demographicDao" ref="demographicDao"/>
+    </bean>
+
+    <bean id="eReferralOutboundTransport"
+          class="io.github.carlos_emr.carlos.integration.ereferral.service.EReferralOutboundTransport"
+          lazy-init="true">
+        <constructor-arg ref="smartFeatureAvailability"/>
+        <constructor-arg ref="smartPlatformConfigDao"/>
+        <constructor-arg ref="smartCredentialVaultDao"/>
+        <constructor-arg ref="smartKeyEnvelopeService"/>
+        <constructor-arg ref="eReferralMessageLogDao"/>
+        <constructor-arg ref="oneAccessGatewayClient"/>
+        <constructor-arg ref="smartClock"/>
+        <property name="transactionManager" ref="transactionManager"/>
+    </bean>
+
+    <bean id="fhirProcessMessageDispatcher"
+          class="io.github.carlos_emr.carlos.integration.ereferral.web.FhirProcessMessageDispatcher"
+          lazy-init="true">
+        <constructor-arg ref="eReferralDirectMessagingService"/>
+    </bean>
+
+    <!-- Batch 11c: SMART-Protected FHIR R4 RESTful Read/Search & Retry/Dead-Letter Worker -->
+    <bean id="fhirR4RestService"
+          class="io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4RestService"
+          lazy-init="true">
+        <constructor-arg ref="smartFeatureAvailability"/>
+        <constructor-arg ref="demographicDao"/>
+        <constructor-arg ref="providerDao"/>
+        <constructor-arg ref="documentDaoImpl"/>
+        <constructor-arg ref="ctlDocumentDaoImpl"/>
+        <constructor-arg ref="clinicDAOImpl"/>
+        <constructor-arg ref="eReferralRequestDao"/>
+        <constructor-arg ref="eReferralCommunicationDao"/>
+        <constructor-arg ref="eReferralQuestionnaireResponseDao"/>
+        <constructor-arg ref="securityInfoManagerImpl"/>
+        <constructor-arg ref="smartAuditService"/>
+    </bean>
+
+    <bean id="fhirR4RestEndpointDispatcher"
+          class="io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4RestEndpointDispatcher"
+          lazy-init="true">
+        <constructor-arg ref="fhirR4RestService"/>
+    </bean>
+
+    <bean id="eReferralOutboundRetryDeliveryHandler"
+          class="io.github.carlos_emr.carlos.integration.ereferral.retry.EReferralOutboundRetryDeliveryHandler"
+          lazy-init="true">
+        <constructor-arg ref="eReferralOutboundTransport"/>
+        <constructor-arg ref="smartPlatformConfigDao"/>
+        <constructor-arg ref="eReferralRequestDao"/>
+        <constructor-arg ref="eReferralCommunicationDao"/>
+    </bean>
+
+    <bean id="eReferralMaintenanceActiveSupplier"
+          class="io.github.carlos_emr.carlos.integration.ereferral.retry.EReferralMaintenanceActiveSupplier"
+          lazy-init="true">
+        <constructor-arg ref="cdsImportMaintenanceService"/>
+    </bean>
+
+    <bean id="eReferralRetryWorkerService"
+          class="io.github.carlos_emr.carlos.integration.ereferral.retry.EReferralRetryWorkerService"
+          lazy-init="true">
+        <constructor-arg ref="smartFeatureAvailability"/>
+        <constructor-arg ref="smartPlatformConfigDao"/>
+        <constructor-arg ref="eReferralMessageLogDao"/>
+        <constructor-arg ref="smartAuditService"/>
+        <constructor-arg ref="smartClock"/>
+        <property name="retryDeliveryHandler" ref="eReferralOutboundRetryDeliveryHandler"/>
+        <property name="maintenanceActiveSupplier" ref="eReferralMaintenanceActiveSupplier"/>
+        <property name="transactionManager" ref="transactionManager"/>
+        <property name="jtiReplayDao" ref="smartJtiReplayDao"/>
+        <property name="authorizationDao" ref="smartAuthorizationDao"/>
+        <property name="launchContextDao" ref="smartLaunchContextDao"/>
+    </bean>
+
+    <bean id="eReferralRetryScheduler"
+          class="io.github.carlos_emr.carlos.integration.ereferral.schedule.EReferralRetryScheduler"
+          lazy-init="true"
+          init-method="start"
+          destroy-method="stop">
+        <constructor-arg ref="smartFeatureAvailability"/>
+        <constructor-arg ref="eReferralRetryWorkerService"/>
+    </bean>
+
+    <!--
+      Eager Ontario-only SmartLifecycle bootstrapper: starts eReferralRetryScheduler automatically
+      on Ontario (billregion=ON) deployments while remaining a zero-DB, zero-DAO, zero-thread no-op
+      outside Ontario.
+    -->
+    <bean id="eReferralRetryBootstrap"
+          class="io.github.carlos_emr.carlos.integration.ereferral.schedule.EReferralRetryBootstrap"
+          lazy-init="false">
+        <constructor-arg ref="smartFeatureAvailability"/>
+    </bean>
+
+</beans>

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Health Care Team: a new external professional added through the panel's search, then that member's Edit.
  * gap-records-health-care-team-panel covers Add and Remove of an internal provider only.
@@ -75,17 +75,39 @@ async function workflow(s) {
 
   await s.step('a new external professional is saved and put on the team with its specialty, listed with an edit control', async () => {
     const editor = await newEditor(plainName, first[0]);
-    // Return the old table once, without writing a link. A 200 with no new row
-    // must leave the editor open, bound to the already saved specialist.
-    const oldTable = await list.evaluate(table => table.outerHTML);
+    // Lose the response only after the server has committed the new association.
     const path = /\/demographic\/Contact(?:\?|$)/;
-    const once = route => route.fulfill({contentType: 'text/html', body: oldTable});
+    const lost = [];
+    const mark = { failures: s.recorder.requestFailures.length, console: s.recorder.consoleIssues.length };
+    const once = async route => {
+      const response = await route.fetch();
+      h.assert(response.ok(), 'The first team link was not committed');
+      lost.push(route.request().url());
+      await route.abort();
+    };
     await master.route(path, once, {times: 1});
     try {
       await editor.locator('input[name="submitbtn"]').click();
       await editor.locator('#contactReturnError').waitFor({state: 'visible', timeout: TIMEOUT});
+      // The strict gate (since 1fb17605ea8) records the response this step lost on purpose: one
+      // ERR_FAILED XHR and Chromium's console line for it. Remove exactly those two, nothing else.
+      h.assert(lost.length === 1, 'The team handoff response was not lost exactly once');
+      const own = () => ({
+        failures: s.recorder.requestFailures.slice(mark.failures).filter(entry => entry.label === 'master-record'
+          && entry.url === lost[0] && entry.resourceType === 'xhr' && entry.errorText === 'net::ERR_FAILED'),
+        console: s.recorder.consoleIssues.slice(mark.console).filter(entry => entry.label === 'master-record'
+          && entry.type === 'error' && entry.text === 'Failed to load resource: net::ERR_FAILED' && entry.location?.url === lost[0]),
+      });
+      for (const deadline = Date.now() + TIMEOUT; own().failures.length + own().console.length < 2 && Date.now() < deadline;) {
+        await new Promise(resolve => setTimeout(resolve, 50));
+      }
+      const entries = own();
+      h.assert(entries.failures.length === 1 && entries.console.length === 1,
+        `The lost team handoff left ${entries.failures.length} request failures and ${entries.console.length} console errors`);
+      s.recorder.requestFailures.splice(s.recorder.requestFailures.indexOf(entries.failures[0]), 1);
+      s.recorder.consoleIssues.splice(s.recorder.consoleIssues.indexOf(entries.console[0]), 1);
       const saved = specialist(plainName);
-      h.assert(saved.length === 1 && team(saved[0][0]).length === 0, 'The unconfirmed team handoff changed the wrong rows');
+      h.assert(saved.length === 1 && team(saved[0][0]).length === 1, 'The team handoff did not commit before the response was lost');
       h.assert(await editor.locator('[name="pcontact.id"]').inputValue() === saved[0][0]
         && await editor.locator('[name="specialistEditVersion"]').inputValue(), 'The saved specialist lost its retry identity');
     } finally {

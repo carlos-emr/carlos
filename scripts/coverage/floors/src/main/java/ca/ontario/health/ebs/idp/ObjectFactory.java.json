@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/ca/ontario/health/ebs/idp/ObjectFactory.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 5,
+    "lines": 0.0,
+    "instructions": 0.0,
+    "branches": 100.0,
+    "sourceBlob": "f16649e3018f5e3b831213922056e6ddd8ff5623"
+  },
+  "evidenceSha256": "54e72db46835facd6e89a869635f5bfe859f455d1dd43eb516972e8e1af69249"
+}

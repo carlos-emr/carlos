@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/dashboard/admin/TicklerSubmission.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 40,
+    "lines": 95.0,
+    "instructions": 96.52,
+    "branches": 86.67,
+    "sourceBlob": "f6b0f36c40e50ec3fc1c0910128274e0798c9569"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

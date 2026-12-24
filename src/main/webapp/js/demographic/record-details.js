@@ -1,4 +1,4 @@
-// Copyright (c) 2026 CARLOS Contributors. Licensed under GPL-2.0-or-later.
+// Copyright (c) 2026 CARLOS Contributors. Licensed under GPL-3.0-or-later.
 const recordDetailsData = document.currentScript.dataset;
 
 function showEdit() {
@@ -164,7 +164,7 @@ jQuery(document).ready(function () {
                 demographicNo: demographicNo
             },
             function (response) {
-                if (response instanceof Array) {
+                if (Array.isArray(response)) {
                     addresses = response;
                 } else {
                     var arr = new Array();

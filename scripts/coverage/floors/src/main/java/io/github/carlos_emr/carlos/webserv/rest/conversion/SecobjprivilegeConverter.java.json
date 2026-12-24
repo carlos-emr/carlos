@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/SecobjprivilegeConverter.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 6,
+    "lines": 16.67,
+    "instructions": 15.79,
+    "branches": 100.0,
+    "sourceBlob": "df80e36c4d60178d387df881c32bec17c53317f7"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

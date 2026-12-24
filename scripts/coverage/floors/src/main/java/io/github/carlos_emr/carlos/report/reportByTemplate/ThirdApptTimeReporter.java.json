@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/report/reportByTemplate/ThirdApptTimeReporter.java",
   "kind": "floor",
   "floor": {
-    "lines": 87.5,
-    "instructions": 89.16876574307305,
-    "branches": 64.86486486486487,
-    "sourceBlob": "53184302e60e67bd9abeb17d0750bee22598d1a3"
+    "executableLines": 129,
+    "lines": 91.47,
+    "instructions": 92.14,
+    "branches": 74.36,
+    "sourceBlob": "b8265edbbe5833dcf8ca96aedb144ce1ff7b2b83"
   },
-  "evidenceSha256": "2e6a18bd114da444c834485ee5905212bad57612ec55dec4b234816908a580f0"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

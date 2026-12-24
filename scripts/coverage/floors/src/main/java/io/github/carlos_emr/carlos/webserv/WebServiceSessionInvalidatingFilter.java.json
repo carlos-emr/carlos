@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/WebServiceSessionInvalidatingFilter.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 10,
+    "lines": 0.0,
+    "instructions": 0.0,
+    "branches": 0.0,
+    "sourceBlob": "33e0ed6be5e5b3ac6cf37714644830d540df75d0"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

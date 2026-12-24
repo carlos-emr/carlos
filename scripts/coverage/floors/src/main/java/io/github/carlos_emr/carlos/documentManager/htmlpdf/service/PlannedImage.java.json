@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/htmlpdf/service/PlannedImage.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 12,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 66.67,
+    "sourceBlob": "be35cb59dfca552c7e7ec955c6f8c2ca0b5f597a"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

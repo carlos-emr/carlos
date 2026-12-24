@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/oneid/service/OneIdLifecycleInvalidationService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 167,
+    "lines": 48.37,
+    "instructions": 48.75,
+    "branches": 18.92,
+    "sourceBlob": "079b20158e9a21d5a25bc6b5b8b0654bfab756dd"
+  },
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+}

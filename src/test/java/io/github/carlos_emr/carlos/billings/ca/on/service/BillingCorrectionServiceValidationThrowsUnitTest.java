@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -46,7 +47,9 @@ import java.math.BigDecimal;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -305,8 +308,8 @@ class BillingCorrectionServiceValidationThrowsUnitTest extends CarlosUnitTestBas
         mockRequest.setParameter("payMethod", "CASH");
         mockRequest.setParameter("payType", "P");
         // The fields a stored invoice always has: the payment's extension rows are keyed on them.
-        BillingONCHeader1 bCh1 = Mockito.spy(new BillingONCHeader1());
-        Mockito.doReturn(12345).when(bCh1).getId();
+        BillingONCHeader1 bCh1 = spy(new BillingONCHeader1());
+        doReturn(12345).when(bCh1).getId();
         bCh1.setDemographicNo(700052);
         bCh1.setPaid(new BigDecimal("100.00"));
         when(bCh1Dao.findForUpdate(Integer.valueOf(12345))).thenReturn(bCh1);
@@ -325,7 +328,7 @@ class BillingCorrectionServiceValidationThrowsUnitTest extends CarlosUnitTestBas
                 Mockito.eq("CASH"),
                 Mockito.eq("999998"));
         inOrder.verify(bCh1Dao).merge(Mockito.same(bCh1));
-        Mockito.verify(billExtDao).setExtItem(Mockito.eq(12345), Mockito.eq(700052),
+        verify(billExtDao).setExtItem(Mockito.eq(12345), Mockito.eq(700052),
                 Mockito.eq(BillingONExtDao.KEY_PAYMENT), Mockito.eq("100.00"), Mockito.any(), Mockito.eq('1'));
     }
 

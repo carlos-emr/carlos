@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/fhir/builder/FhirBundleBuilder.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 25,
+    "lines": 72.0,
+    "instructions": 74.36,
+    "branches": 100.0,
+    "sourceBlob": "db6d791d7381c2924fe21d1a8a0eaa4dda2b9ce2"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -87,7 +87,12 @@ public final class ChartSpaceIssuedWidgets implements Serializable {
         ChartSpaceIssuedWidgets issued;
         synchronized (CREATE_LOCK) {
             Object held = session.getAttribute(SESSION_ATTRIBUTE);
-            issued = held instanceof ChartSpaceIssuedWidgets existing ? existing : new ChartSpaceIssuedWidgets();
+            if (held instanceof ChartSpaceIssuedWidgets existing) {
+                issued = existing;
+            } else {
+                issued = new ChartSpaceIssuedWidgets();
+                session.setAttribute(SESSION_ATTRIBUTE, issued);
+            }
         }
         layout.widgets().forEach((id, widget) -> {
             String key = ChartSpaceWidgetKey.of(widget);

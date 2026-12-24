@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Issue #5693, the 2004 rehabilitation-study questionnaires after their Frm*Record classes were replaced by one
 // JPA entity per table and RehabStudyFormService. form-catalog-smoke drives fifteen of the eighteen through the
 // Forms menu, and form-checkbox-reopen reads seeded rows of the other three; this check drives what neither does.

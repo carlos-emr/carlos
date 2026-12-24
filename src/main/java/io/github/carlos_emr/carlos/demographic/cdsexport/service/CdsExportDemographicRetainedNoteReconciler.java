@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -192,7 +192,7 @@ public final class CdsExportDemographicRetainedNoteReconciler {
             else if (!witness.partial()) {
                 if (reference.reason() == Reason.UNCHANGED_ROW) baseline = witness.state();
                 else {
-                    // Receipted before V1.0.59.84 widened the alert: the row is unchanged when,
+                    // Receipted before V1.0.59.92 widened the alert: the row is unchanged when,
                     // described as it was then, it has the receipt's digest.
                     var before = CdsExportPatientAlertColumnHistory.beforeWidening(witness.state());
                     if (before != null && before.digest().equals(reference.expected().digest()))

@@ -1,6 +1,22 @@
 /**
- * Copyright (c) 2026. CARLOS EMR Project. All Rights Reserved.
- * Maintained by the CARLOS EMR Project (2026+).
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
  */
 package io.github.carlos_emr.carlos.appointment;
@@ -27,6 +43,17 @@ class AppointmentJspRoutingTest {
             "(?:(?:var|let|const)\\s+)?(?:window\\.)?forceWindowPaths\\s*=\\s*(?:(?:window\\.)?forceWindowPaths\\s*\\|\\|\\s*)?\\[(?<body>[\\s\\S]*?)]\\s*;?");
     private static final Pattern POPUP_FOCUS_PAGE_RETURN_PATTERN = Pattern.compile(
             "function\\s+popupFocusPage\\s*\\([^)]*\\)\\s*\\{[\\s\\S]*?return\\s+popup;\\s*}");
+
+    @Test
+    void shouldUseTheSavedAppointmentIdAndRefuseStaleEditsOnTheRecordCard() throws Exception {
+        String card = readJspContent("src/main/webapp/WEB-INF/jsp/appointment/appointmentaddrecordcard.jsp");
+        assertThat(card).containsSubsequence("schedule.addAppointment(", "savedApptId = a.getId()",
+                "Appointment updated = schedule.updateAppointment(", "savedApptId = updated.getId()",
+                "catch (AppointmentUpdateException", "AppointmentEditConflict.refuse(request, response)",
+                "pageContext.forward(AppointmentEditConflict.VIEW)", "return;",
+                "OtherIdManager.saveIdAppointment(savedApptId,", "appointmentCreated(this, savedApptId.toString()")
+                .doesNotContain("search_appt_no(");
+    }
 
     @Test
     void shouldRouteLiveAppointmentCallers_directlyToFinalTargets() throws IOException {

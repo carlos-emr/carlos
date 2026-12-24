@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/oneid/model/OneIdExactBytes.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 7,
+    "lines": 85.71,
+    "instructions": 86.27,
+    "branches": 56.25,
+    "sourceBlob": "82a1dd575082d01ce55cc8006b0b8fa40ba653bd"
+  },
+  "evidenceSha256": "a5c69e4bd4cf13abea60f129413052ab85d1db9f3b2f473b0da03d986bf3941a"
+}

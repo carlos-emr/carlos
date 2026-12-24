@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2026 CARLOS Contributors
  */
 package io.github.carlos_emr.carlos.eform.util;
@@ -202,6 +202,36 @@ class EFormPrintPDFUtilUnitTest extends CarlosUnitTestBase {
                         assertThat(refusal.getStatus()).isEqualTo(409);
                         assertThat(refusal.getMessageKey()).isEqualTo("eform.growthChart.noBirthDate");
                         assertThat(refusal.getAdviceKey()).isEqualTo("eform.growthChart.noBirthDateAdvice");
+                    });
+        }
+        verifyNoInteractions(growthDao);
+    }
+
+    @Test
+    @DisplayName("should ask for a date of birth when the record holds the no-date placeholders or a date that does not exist")
+    void shouldRefuseGraph_whenBirthDateIsAPlaceholderOrNoRealDate() {
+        // DemographicEdit2Action stores 0000-00-00 for a record saved without a date of birth; the
+        // calendar would roll it into a date in the year before year 1 rather than refuse it.
+        List<String[]> birthDates = List.of(
+                new String[] {"0000", "00", "00"},
+                new String[] {"2026", "01", null},
+                new String[] {"2026", "00", "15"},
+                new String[] {"2026", "01", "00"},
+                new String[] {"2026", "13", "01"},
+                new String[] {"2026", "02", "30"});
+
+        for (String[] parts : birthDates) {
+            Demographic patient = new Demographic();
+            patient.setYearOfBirth(parts[0]);
+            patient.setMonthOfBirth(parts[1]);
+            patient.setDateOfBirth(parts[2]);
+            when(demographicManager.getDemographic(actor, Integer.valueOf(PATIENT))).thenReturn(patient);
+
+            assertThatThrownBy(() -> EFormPrintPDFUtil.getFrmRourkeGraph(actor, graphRequest()))
+                    .as("birth date %s-%s-%s", (Object[]) parts)
+                    .isInstanceOfSatisfying(GrowthGraphUnavailableException.class, refusal -> {
+                        assertThat(refusal.getStatus()).isEqualTo(409);
+                        assertThat(refusal.getMessageKey()).isEqualTo("eform.growthChart.noBirthDate");
                     });
         }
         verifyNoInteractions(growthDao);

@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "c919b8a9f7c20edf0f406670ef1e5ce1b75d68d7",
+  "comparisonSha256": "637b4768863cbfbf735bbedf188bf5dd5994d21c24ca943992126c093435883e",
+  "baselineCommit": "05efcf322184779ce0f25439bfc3701d4e225b20",
+  "baselineSourceTree": "c919b8a9f7c20edf0f406670ef1e5ce1b75d68d7",
+  "baselineTestSourceTree": "a18bdc543b97945a0da70a02d3811d3d5b9650e9",
+  "baselineReportSha256": "2ba8428a6c0ded9d3d07052f90032b987c22844c1afa7d2a8a6676e3f78bf049",
+  "baselineTestCounts": {
+    "tests": 644,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineLane": "OpenJDK 25.0.5.1 (Temurin), one focused Maven Surefire run with H2 and JaCoCo 0.8.16 on PR #7415 at 05efcf322: the 24 test classes that name MessagingManager, MessagingManagerImpl or MsgMessageData, 644 tests, no failures, errors or skips. Not the release-lane union.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/messenger/data/MsgMessageData.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 5,
+      "sourceBlob": "df1d186c416b457135f7164bf8790f7da592f3a8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/MessagingManagerImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 19,
+      "sourceBlob": "887442f922a3b4034908950e59d7213b93b9ef53"
+    }
+  }
+}

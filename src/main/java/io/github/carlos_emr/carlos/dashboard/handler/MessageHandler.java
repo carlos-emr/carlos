@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -46,12 +46,19 @@ public class MessageHandler {
     private static final String SYSTEM_USER_ID = "-1";
     private static final String SYSTEM_USER_NAME = "System";
 
-    public void notifyProvider(
+    /**
+     * Sends a notice from the CARLOS system user to one provider.
+     *
+     * @return {@code true} when the notice was written for the provider; {@code false} when nothing
+     *         was sent because the provider is not an active provider
+     * @see #notifyProvider(String, String, String, List)
+     */
+    public boolean notifyProvider(
             String subject,
             String messageBody,
             String providerNo
     ) {
-        notifyProvider(
+        return notifyProvider(
                 subject,
                 messageBody,
                 providerNo,
@@ -59,7 +66,16 @@ public class MessageHandler {
     }
 
     // This is based on EaapsHandler.notifyProvider
-    public void notifyProvider(
+    /**
+     * Sends a notice from the CARLOS system user to one provider, linked to the given patients.
+     * A provider who is no longer active cannot receive it ({@link MessagingManager#sendSystemMessage}),
+     * so callers report from the answer, not from having called.
+     *
+     * @param linkedDemographicNumbers patients to link to the notice, or {@code null} for none
+     * @return {@code true} when the notice was written for the provider; {@code false} when nothing
+     *         was sent because the provider is not an active provider
+     */
+    public boolean notifyProvider(
             String subject,
             String messageBody,
             String providerNo,
@@ -87,7 +103,6 @@ public class MessageHandler {
             systemMessage.setAttachedDemographicNo(linkedDemographicNumbers.toArray(new Integer[linkedDemographicNumbers.size()]));
         }
 
-        messagingManager.sendSystemMessage(loggedInInfo, systemMessage);
-
+        return messagingManager.sendSystemMessage(loggedInInfo, systemMessage) != null;
     }
 }

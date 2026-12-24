@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL version 2 or later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL version 3 or later. */
 package io.github.carlos_emr.carlos.deb;
 
 import java.io.ByteArrayOutputStream;
@@ -26,7 +26,7 @@ public final class FlywayRunnerNotesTest {
             + "does not exist (SQL State:  - Error Code: 1305)";
     private static final String FORM_PROCEDURE = "DB: PROCEDURE carlos.carlos_widen_form_76 does not exist "
             + "(SQL State:  - Error Code: 1305)";
-    private static final String ALERT_PROCEDURE = "DB: PROCEDURE carlos.carlos_patient_alert_text_1_0_59_84 "
+    private static final String ALERT_PROCEDURE = "DB: PROCEDURE carlos.carlos_patient_alert_text_1_0_59_92 "
             + "does not exist (SQL State:  - Error Code: 1305)";
 
     public static void main(String[] args) {
@@ -75,7 +75,8 @@ public final class FlywayRunnerNotesTest {
                 FORM_PROCEDURE.replace("form_76", "form_760"),
                 FORM_PROCEDURE.replace("form_76", "form_76_clinic"),
                 FORM_PROCEDURE.replace("1305", "1304"),
-                ALERT_PROCEDURE.replace("1_0_59_84", "1_0_59_84_local"),
+                ALERT_PROCEDURE.replace("1_0_59_92", "1_0_59_92_local"),
+                FORM_PROCEDURE.replace("State:  ", "State: 45000 "),
                 PROCEDURE.replace("1305", "1304"), INDEX.replace("State:  ", "State: 01000 "),
                 COLUMN.replace("1060", "1062"),
                 "different prefix: " + INDEX, INDEX + " more details", "duplicate key", "DB: other warning");
@@ -91,6 +92,10 @@ public final class FlywayRunnerNotesTest {
         Exception cause = new IllegalStateException("migration failed");
         logger.error(PROCEDURE);
         require(sink.events.getLast().equals("error:" + PROCEDURE), "missing procedure errors must pass through");
+        Exception callFailure = new IllegalStateException("form procedure failed");
+        logger.error(FORM_PROCEDURE, callFailure);
+        require(sink.events.getLast().equals("error:" + FORM_PROCEDURE) && sink.cause == callFailure,
+                "failed form procedure calls must retain their exception");
         logger.error(FORM_PROCEDURE);
         require(sink.events.getLast().equals("error:" + FORM_PROCEDURE), "missing form procedure errors must pass through");
         logger.error(COLUMN, cause);
@@ -130,8 +135,10 @@ public final class FlywayRunnerNotesTest {
         LogFactory.setConfiguration(configuration);
         Log refetched = LogFactory.getLog(ErrorOverridesSupportStub.class);
         refetched.warn(COLUMN);
+        refetched.warn(FORM_PROCEDURE.replace("State:  ", "State: 42000 "));
         require(resetSink.events.isEmpty(), "expected notes must remain summarized after configuration resets");
         require(summary(resetNotes).contains("1 index(es) and 1 column(s)"), "both notes must survive reset");
+        require(summary(resetNotes).contains("1 temporary procedure(s)"), "explicit procedure state must be recognized");
         refetched.warn("retained warning after reset");
         require(resetSink.events.equals(List.of("warn:retained warning after reset")),
                 "real warnings must still pass through after a reset");

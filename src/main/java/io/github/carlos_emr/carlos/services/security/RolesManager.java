@@ -5,7 +5,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -46,10 +46,6 @@ public interface RolesManager {
     Secrole getRoleByRolename(String roleName);
 
     void save(Secrole secrole);
-
-    void saveFunction(Secobjprivilege secobjprivilege);
-
-    void saveFunctions(Secrole secrole, List newLst, String roleName);
 
     List<Secobjprivilege> getFunctions(String roleName);
 

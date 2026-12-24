@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (c) 2026 CARLOS Contributors.
-"""Isolated-database regression for common/V1.0.59.84 (patient alert to TEXT, #6264).
+"""Isolated-database regression for common/V1.0.59.92 (patient alert to TEXT, #6264).
 
 Run against a disposable local MariaDB/MySQL server with CREATE DATABASE access.
 MYSQL_HOST defaults to localhost (socket); only localhost/127.0.0.1/::1 allowed.
@@ -16,7 +16,7 @@ import unittest
 import uuid
 
 MIGRATION = (Path(__file__).resolve().parents[1] /
-             'database/mysql/migration/common/V1.0.59.84__widen_patient_alert.sql').read_text()
+             'database/mysql/migration/common/V1.0.59.92__widen_patient_alert.sql').read_text()
 
 # The two tables as the V1 baseline ships them.
 STOCK_CUST = ("CREATE TABLE demographiccust (demographic_no INT(10) NOT NULL DEFAULT 0, "

@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * CARLOS EMR Project
@@ -375,8 +376,13 @@ async function checkFamily(context, recorder, fid, family, previousLetter) {
         expected.push([family.textMarker, `${family.label} marker`, true]);
       }
       if (family.textFromPopupLabel && popupLabel) {
-        // The lab's test name as the popup showed it (e.g. "URINALYSIS"), without the date.
-        expected.push([popupLabel.replace(/\s+\d{4}-\d{2}-\d{2}.*$/, '').trim(), `${family.label} name`, false]);
+        // The lab's test name as the popup showed it (e.g. "URINALYSIS"), without the date. Since
+        // #7368 the popup also names the attachment id ("URINALYSIS (HL7:162)"), which the PDF does
+        // not print: drop exactly that " (<type:id>)" suffix.
+        const labName = popupLabel.replace(/\s+\d{4}-\d{2}-\d{2}.*$/, '').trim();
+        const idSuffix = ` (${value})`;
+        expected.push([(labName.endsWith(idSuffix) ? labName.slice(0, -idSuffix.length) : labName).trim(),
+          `${family.label} name`, false]);
       }
       if (family.attachPreviousLetter && previousLetter && value === String(previousLetter.fdid)) {
         expected.push([previousLetter.marker, 'attached letter marker', true]);

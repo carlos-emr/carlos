@@ -1,4 +1,4 @@
--- SPDX-License-Identifier: AGPL-3.0-only
+-- SPDX-License-Identifier: AGPL-3.0-or-later
 -- Copyright (C) 2026 CARLOS Contributors
 --
 -- roles.sql — synthetic role/privilege and legacy-data cases for the OSCAR 19

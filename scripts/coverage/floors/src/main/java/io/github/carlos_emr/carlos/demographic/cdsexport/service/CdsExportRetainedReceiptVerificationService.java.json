@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportRetainedReceiptVerificationService.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 187,
     "lines": 100.0,
     "instructions": 98.90243902439025,
-    "branches": 84.7457627118644,
-    "sourceBlob": "22af9ad41fed74b96f291a7d94b20ba09baecf23"
+    "branches": 84.75,
+    "sourceBlob": "f33e6bbe15e5f259efaea1ee5a07df059d0be377"
   },
-  "evidenceSha256": "ec84036d463d0e69a342d97cf7602d0ed1399ad947af79de98f768095fc93237"
+  "evidenceSha256": "218d5f783dbca9a65b1df6d39056ae937326a00dc069458e794f262405f2eef6"
 }

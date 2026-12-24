@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/AppDefinition.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 26,
+    "lines": 76.92,
+    "instructions": 77.42,
+    "branches": 100.0,
+    "sourceBlob": "49e8790dc743efb014857f5efd6e418813ca3a57"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

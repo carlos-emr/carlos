@@ -6,7 +6,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -111,6 +111,11 @@ import org.springframework.stereotype.Service;
  */
 @Service
 public class FaxImporter {
+
+    private static boolean isPdf(Path file) {
+        return file.getFileName().toString().toLowerCase(java.util.Locale.ROOT).endsWith(".pdf");
+    }
+
 
     private final FaxPollBackoff pollBackoff;
 
@@ -282,6 +287,12 @@ public class FaxImporter {
         for (FaxConfig faxConfig : faxConfigList) {
             Integer accountId = faxConfig.getId();
             if (!faxConfig.isActive() || !faxConfig.isDownload() || !pollBackoff.isDue(accountId, pollCheckpoint)) {
+                continue;
+            }
+
+            if (faxConfigList.stream().anyMatch(other -> other != faxConfig
+                    && FaxRouting.downloadsInbox(other, faxConfig.getFaxUser()))) {
+                log.warn("Skipping fax account {} because multiple downloaders share its inbox", accountId);
                 continue;
             }
 
@@ -817,7 +828,7 @@ public class FaxImporter {
                     continue;
                 }
 
-                try (DirectoryStream<Path> pdfFiles = Files.newDirectoryStream(configDir, "*.pdf")) {
+                try (DirectoryStream<Path> pdfFiles = Files.newDirectoryStream(configDir, FaxImporter::isPdf)) {
                     for (Path pdfFile : pdfFiles) {
                         // Skip temp files from interrupted saves
                         if (pdfFile.getFileName().toString().startsWith("fax-tmp-")) {
@@ -922,7 +933,7 @@ public class FaxImporter {
         if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) return null;
         long count = 0;
         boolean complete = true;
-        try (var files = Files.newDirectoryStream(directory, "*.pdf")) {
+        try (var files = Files.newDirectoryStream(directory, FaxImporter::isPdf)) {
             for (Path file : files) {
                 if (file.getFileName().toString().startsWith("fax-tmp-")) continue;
                 BasicFileAttributes attributes;

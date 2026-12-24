@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/form/FrmRhImmuneGlobulinRecord.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 63,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "2bf554e16605029236b559d6a00409d3dd050f70"
+    "sourceBlob": "5391f0f731fdf468eca80600c6b88f55431803e7"
   },
-  "evidenceSha256": "ec80cf2e59795c8d2f61aea752fa9ff599278d5b4cd1e17bf7ca1700896d1e9f"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

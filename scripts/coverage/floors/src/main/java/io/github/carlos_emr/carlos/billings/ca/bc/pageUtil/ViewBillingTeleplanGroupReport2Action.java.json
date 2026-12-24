@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewBillingTeleplanGroupReport2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 19,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "e8f824c1e720087375c6a933af41d832fdfebf29"
+    "sourceBlob": "b9f51853f56e6b311b0a38e5176f142447a981b9"
   },
-  "evidenceSha256": "6e72d192a080bd20be281d9a99450ff5f1365fd53a4ff7849c2381898b715b69"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

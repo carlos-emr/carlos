@@ -1,4 +1,4 @@
-# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 """Curated distinct main and historical package baselines for release 2026.08."""
 import re
 from pathlib import Path
@@ -6,7 +6,7 @@ from evidence_errors import EvidenceError
 
 BASELINE_TAGS = {'main': '2026.08.0-beta6', 'historical': '2026.08.0-beta5',
                  'previous': '2026.08.0-beta8', 'beta10': '2026.08.0-beta10'}
-CANDIDATE_CLI_FLOOR = '1.5.1'
+CANDIDATE_CLI_FLOOR = '1.5.2'
 PACKAGE_PREFIXES = ('carlos-emr_', 'carlos-emr-drugref_', 'carlos-ctl_')
 
 

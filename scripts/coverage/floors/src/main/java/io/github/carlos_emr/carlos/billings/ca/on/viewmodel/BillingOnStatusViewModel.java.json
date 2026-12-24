@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/viewmodel/BillingOnStatusViewModel.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 169,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "e0475c35080a4c645ee691b18b221c5dbd2b8780"
+    "sourceBlob": "b0775381cb22f6c8fe060e648d70403bba155296"
   },
-  "evidenceSha256": "9411203d3eb3e3920b4666154859173ba413f233dfbc072a8133635e9d5b3b09"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

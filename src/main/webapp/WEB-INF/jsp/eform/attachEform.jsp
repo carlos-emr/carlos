@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -24,14 +24,17 @@
 
 --%>
 <%@ taglib uri="carlos" prefix="carlos" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
+<%@ taglib uri="jakarta.tags.functions" prefix="fn" %>
 <%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
 <%@ page import="io.github.carlos_emr.carlos.managers.FormsManager" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.LocaleUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
+<%@ page import="io.github.carlos_emr.carlos.commn.dao.EFormDataDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.EFormData" %>
 <%@ page import="io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager" %>
 <%@ page import="io.github.carlos_emr.carlos.documentManager.EDoc" %>
@@ -82,6 +85,18 @@
 
     Integer demographicNo = Integer.valueOf(demoNo);
     Integer fdid = StringUtils.isInteger(requestId) ? Integer.valueOf(requestId) : null;
+    if (demographicNo <= 0 || !securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, demographicNo)
+            || !securityInfoManager.hasPrivilege(loggedInInfo, "_eform", "r", demographicNo)) {
+        response.sendError(HttpServletResponse.SC_FORBIDDEN, "Access denied");
+        return;
+    }
+    if (fdid != null && fdid > 0) {
+        EFormData owner = SpringUtils.getBean(EFormDataDao.class).find(fdid.intValue());
+        if (owner == null || !demographicNo.equals(owner.getDemographicId())) {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN, "Access denied");
+            return;
+        }
+    }
 
     DocumentAttachmentManager attachmentManager = SpringUtils.getBean(DocumentAttachmentManager.class);
     FormsManager formsManager = SpringUtils.getBean(FormsManager.class);
@@ -92,7 +107,9 @@
     ArrayList<HashMap<String, ? extends Object>> allHRMDocuments = securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", "r", null)
             ? HRMUtil.listHRMDocuments(loggedInInfo, "report_date", false, demoNo, true)
             : new ArrayList<>();
-    List<AttachmentLabResultData> allLabsSortedByVersions = securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "r", null)
+    boolean canReadLabs = securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "r", null)
+            && securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "r", demographicNo);
+    List<AttachmentLabResultData> allLabsSortedByVersions = canReadLabs
             ? attachmentManager.getAllLabsSortedByVersions(loggedInInfo, demoNo)
             : new ArrayList<>();
     boolean canReadForms = securityInfoManager.hasPrivilege(loggedInInfo, "_form", "r", null);
@@ -107,7 +124,9 @@
             : new ArrayList<>();
 
     Set<String> attachedDocIds = fdid != null ? new HashSet<>(attachmentManager.getEFormAttachments(loggedInInfo, fdid, DocumentType.DOC, demographicNo)) : Collections.emptySet();
-    Set<String> attachedLabIds = fdid != null ? new HashSet<>(attachmentManager.getEFormAttachments(loggedInInfo, fdid, DocumentType.LAB, demographicNo)) : Collections.emptySet();
+    Set<String> attachedLabIds = canReadLabs && fdid != null && fdid > 0
+            ? new HashSet<>(attachmentManager.getEFormAttachments(loggedInInfo, fdid, DocumentType.LAB, demographicNo))
+            : Collections.emptySet();
     Set<String> offeredLabIds = new HashSet<>();
     for (AttachmentLabResultData lab : allLabsSortedByVersions) {
         offeredLabIds.add(lab.getLabType() + ":" + lab.getSegmentID());
@@ -115,6 +134,9 @@
     }
     Set<String> unavailableLabIds = new HashSet<>(attachedLabIds);
     unavailableLabIds.removeAll(offeredLabIds);
+    pageContext.setAttribute("unavailableLabIds", unavailableLabIds);
+    pageContext.setAttribute("shownLabIds", attachedLabIds);
+    pageContext.setAttribute("attachmentLocale", LocaleUtils.resolveBundleLocale(request));
     Set<String> attachedHrmIds = fdid != null ? new HashSet<>(attachmentManager.getEFormAttachments(loggedInInfo, fdid, DocumentType.HRM, demographicNo)) : Collections.emptySet();
     Set<String> attachedEFormIds = fdid != null ? new HashSet<>(attachmentManager.getEFormAttachments(loggedInInfo, fdid, DocumentType.EFORM, demographicNo)) : Collections.emptySet();
     Set<String> attachedFormIds = new HashSet<>();
@@ -140,6 +162,8 @@
         }
     }
 %>
+<fmt:setLocale value="${attachmentLocale}"/>
+<fmt:setBundle basename="oscarResources"/>
 <!DOCTYPE html>
 <html>
 <head>
@@ -194,6 +218,9 @@
 
         <div class="section">
             <h4 class="lab">Labs</h4>
+            <c:forEach items="${shownLabIds}" var="shownLab">
+                <input type="hidden" name="shownLabNo" value="${carlos:forHtmlAttribute(shownLab)}">
+            </c:forEach>
             <div class="list">
                 <% if (allLabsSortedByVersions.isEmpty()) { %>
                 <em class="muted">No labs available</em>
@@ -201,7 +228,7 @@
                 <div class="item">
                     <label for="<%= SafeEncode.forHtmlAttribute(labCheckboxId) %>">
                         <input type="checkbox" id="<%= SafeEncode.forHtmlAttribute(labCheckboxId) %>" name="labNo" value="<%= SafeEncode.forHtmlAttribute(labSegmentId) %>" aria-labelledby="<%= SafeEncode.forHtmlAttribute(labLabelId + " " + labDateId) %>" <%= attachedLabIds.contains(labSegmentId) ? "checked" : "" %>>
-                        <span id="<%= SafeEncode.forHtmlAttribute(labLabelId) %>"><%= SafeEncode.forHtml(lab.getLabName()) %></span>
+                        <span id="<%= SafeEncode.forHtmlAttribute(labLabelId) %>"><%= SafeEncode.forHtml(lab.getLabName()) %> (<carlos:encode value='<%= labSegmentId %>' context="html"/>)</span>
                         <span id="<%= SafeEncode.forHtmlAttribute(labDateId) %>" class="muted"><%= SafeEncode.forHtml(lab.getLabDateFormated()) %></span>
                     </label>
                 </div>
@@ -210,17 +237,20 @@
                     <label for="<%= SafeEncode.forHtmlAttribute(labVersionCheckboxId) %>">
                         <input type="checkbox" id="<%= SafeEncode.forHtmlAttribute(labVersionCheckboxId) %>" name="labNo" value="<%= SafeEncode.forHtmlAttribute(labVersionId) %>" aria-labelledby="<%= SafeEncode.forHtmlAttribute(labVersionLabelId + " " + labVersionDateId) %>" <%= attachedLabIds.contains(labVersionId) ? "checked" : "" %>>
                         <span id="<%= SafeEncode.forHtmlAttribute(labVersionDateId) %>" class="muted">Earlier version</span>
-                        <span id="<%= SafeEncode.forHtmlAttribute(labVersionLabelId) %>"><%= SafeEncode.forHtml(version.getValue()) %></span>
+                        <span id="<%= SafeEncode.forHtmlAttribute(labVersionLabelId) %>"><%= SafeEncode.forHtml(version.getValue()) %> (<carlos:encode value='<%= labVersionId %>' context="html"/>)</span>
                     </label>
                 </div>
                 <% } } } %>
-                <% for (String missingLab : unavailableLabIds) { %>
+                <c:forEach items="${unavailableLabIds}" var="missingLab">
                 <div class="item">
-                    <label><input type="checkbox" name="labNo" value="<%= SafeEncode.forHtmlAttribute(missingLab) %>" checked>
-                        Lab attachment unavailable. Select the correct lab above and remove this unresolved entry before printing.
+                    <label><input type="checkbox" name="labNo" value="${carlos:forHtmlAttribute(missingLab)}" checked>
+                        <fmt:message var="unavailableLab" key="eform.attachment.unavailableLab">
+                            <fmt:param value="${fn:replace(missingLab, 'UNRESOLVED:', '')}"/>
+                        </fmt:message>
+                        ${carlos:forHtmlContent(unavailableLab)}
                     </label>
                 </div>
-                <% } %>
+                </c:forEach>
             </div>
         </div>
 

@@ -1,0 +1,1452 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GNU Affero General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program; if not, see <https://www.gnu.org/licenses/>.
+ *
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.integration.olis.parser;
+
+import ca.uhn.fhir.context.FhirContext;
+import ca.uhn.fhir.parser.DataFormatException;
+import ca.uhn.fhir.parser.IParser;
+import io.github.carlos_emr.carlos.integration.olis.fhir.OlisFhirConsentDetector;
+import io.github.carlos_emr.carlos.integration.olis.nomenclature.OlisNomenclatureLoaderService;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.ConsentWarning;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.ObservationRecord;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.OrganizationInfo;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.PatientSnapshot;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.PractitionerInfo;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.ReportStatus;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.SourceTransport;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.TestRequestRecord;
+import io.github.carlos_emr.carlos.integration.pcoi.PcoiConsentCodes;
+import java.io.IOException;
+import java.io.StringReader;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import javax.xml.XMLConstants;
+import javax.xml.parsers.ParserConfigurationException;
+import javax.xml.parsers.SAXParser;
+import javax.xml.parsers.SAXParserFactory;
+import org.hl7.fhir.r4.model.Annotation;
+import org.hl7.fhir.r4.model.BooleanType;
+import org.hl7.fhir.r4.model.Bundle;
+import org.hl7.fhir.r4.model.CodeableConcept;
+import org.hl7.fhir.r4.model.Coding;
+import org.hl7.fhir.r4.model.DiagnosticReport;
+import org.hl7.fhir.r4.model.DomainResource;
+import org.hl7.fhir.r4.model.Encounter;
+import org.hl7.fhir.r4.model.Extension;
+import org.hl7.fhir.r4.model.HumanName;
+import org.hl7.fhir.r4.model.Identifier;
+import org.hl7.fhir.r4.model.Observation;
+import org.hl7.fhir.r4.model.OperationOutcome;
+import org.hl7.fhir.r4.model.Organization;
+import org.hl7.fhir.r4.model.Patient;
+import org.hl7.fhir.r4.model.Period;
+import org.hl7.fhir.r4.model.Practitioner;
+import org.hl7.fhir.r4.model.PractitionerRole;
+import org.hl7.fhir.r4.model.Quantity;
+import org.hl7.fhir.r4.model.Range;
+import org.hl7.fhir.r4.model.Ratio;
+import org.hl7.fhir.r4.model.Reference;
+import org.hl7.fhir.r4.model.Resource;
+import org.hl7.fhir.r4.model.ServiceRequest;
+import org.hl7.fhir.r4.model.Specimen;
+import org.hl7.fhir.r4.model.StringType;
+import org.xml.sax.InputSource;
+import org.xml.sax.SAXException;
+import org.xml.sax.XMLReader;
+import org.xml.sax.helpers.DefaultHandler;
+
+/**
+ * Clean-room Ontario Health OLIS FHIR R4 {@code Bundle} parser ({@code ca.on.oh-olis} Provider
+ * Query IG v2.0.2) that normalizes {@link DiagnosticReport}, {@link ServiceRequest},
+ * {@link Observation} (including microbiology {@code hasMember} trees), {@link Specimen},
+ * {@link Patient}, {@link Practitioner}, {@link Organization}, {@link Encounter}, and
+ * {@link OperationOutcome} ({@code 320}/{@code 920}) entries into {@link OlisNormalizedReport}.
+ *
+ * <p>Security invariants:</p>
+ * <ul>
+ *   <li>Strict 4 MiB payload ceiling per page ({@link #MAX_PAYLOAD_BYTES}).</li>
+ *   <li>Hardened SAX XML pre-validation disallowing DOCTYPE declarations and external entities
+ *       before any FHIR XML deserialization.</li>
+ *   <li>Zero PHI in logs or thrown {@link OlisParseException} messages.</li>
+ * </ul>
+ *
+ * @since 2026-12-20
+ */
+public class OlisFhirBundleParser {
+
+    /** Strict maximum FHIR R4 Bundle payload size per page (4 MiB). */
+    public static final int MAX_PAYLOAD_BYTES = 4 * 1024 * 1024;
+
+    private static final int MAX_HAS_MEMBER_DEPTH = 16;
+
+    private final FhirContext fhirContext;
+    private final OlisFhirConsentDetector consentDetector;
+    private final OlisNomenclatureLoaderService nomenclatureService;
+
+    /**
+     * Aggregated result of parsing a single OLIS FHIR R4 {@link Bundle} page.
+     *
+     * @param reports          List&lt;OlisNormalizedReport&gt; normalized reports parsed from the bundle
+     * @param consentDetection OlisFhirConsentDetector.ConsentDetectionResult detected {@code 320}/{@code 920} blocks
+     * @param warnings         List&lt;ConsentWarning&gt; combined consent and non-fatal diagnostic warnings
+     * @param nextPageUrl      String optional FHIR {@code Bundle.link[relation=next].url} (nullable)
+     */
+    public record OlisFhirBundleParseResult(
+            List<OlisNormalizedReport> reports,
+            OlisFhirConsentDetector.ConsentDetectionResult consentDetection,
+            List<ConsentWarning> warnings,
+            String nextPageUrl) {
+
+        /** Defensive copies. */
+        public OlisFhirBundleParseResult {
+            reports = reports == null ? List.of() : List.copyOf(reports);
+            consentDetection = consentDetection == null
+                    ? OlisFhirConsentDetector.ConsentDetectionResult.NONE : consentDetection;
+            warnings = warnings == null ? List.of() : List.copyOf(warnings);
+        }
+    }
+
+    /**
+     * Constructs a standalone FHIR R4 Bundle parser without DB nomenclature lookup.
+     */
+    public OlisFhirBundleParser() {
+        this(FhirContext.forR4(), new OlisFhirConsentDetector(), null);
+    }
+
+    /**
+     * Constructs a FHIR R4 Bundle parser with optional runtime nomenclature enrichment.
+     *
+     * @param consentDetector     OlisFhirConsentDetector consent warning inspector
+     * @param nomenclatureService OlisNomenclatureLoaderService optional TR/LOINC lookup (nullable)
+     */
+    public OlisFhirBundleParser(
+            OlisFhirConsentDetector consentDetector,
+            OlisNomenclatureLoaderService nomenclatureService) {
+        this(FhirContext.forR4(), consentDetector, nomenclatureService);
+    }
+
+    /**
+     * Constructs a FHIR R4 Bundle parser with explicit FHIR context, consent detector, and optional
+     * nomenclature loader.
+     *
+     * @param fhirContext         FhirContext HAPI FHIR R4 context
+     * @param consentDetector     OlisFhirConsentDetector consent warning inspector
+     * @param nomenclatureService OlisNomenclatureLoaderService optional TR/LOINC lookup (nullable)
+     */
+    public OlisFhirBundleParser(
+            FhirContext fhirContext,
+            OlisFhirConsentDetector consentDetector,
+            OlisNomenclatureLoaderService nomenclatureService) {
+        this.fhirContext = Objects.requireNonNull(fhirContext, "fhirContext");
+        this.consentDetector = Objects.requireNonNull(consentDetector, "consentDetector");
+        this.nomenclatureService = nomenclatureService;
+    }
+
+    /**
+     * Parses a FHIR R4 JSON {@link Bundle} payload into normalized reports and consent metadata.
+     *
+     * @param jsonPayload String raw FHIR R4 JSON payload (max 4 MiB)
+     * @return OlisFhirBundleParseResult parsed reports, consent warnings, and next-page link
+     * @throws OlisParseException if payload is missing, oversized, or structurally invalid
+     */
+    public OlisFhirBundleParseResult parseJson(String jsonPayload) {
+        return parseJson(jsonPayload, false);
+    }
+
+    /**
+     * Parses a FHIR R4 JSON {@link Bundle} payload into normalized reports and consent metadata,
+     * preserving blocked observation values when an audited consent override has been verified.
+     *
+     * @param jsonPayload     String raw FHIR R4 JSON payload (max 4 MiB)
+     * @param overrideApplied boolean {@code true} only after server-side PCOI override verification
+     * @return OlisFhirBundleParseResult parsed reports, consent warnings, and next-page link
+     * @throws OlisParseException if payload is missing, oversized, or structurally invalid
+     */
+    public OlisFhirBundleParseResult parseJson(String jsonPayload, boolean overrideApplied) {
+        enforcePayloadBounds(jsonPayload);
+        Bundle bundle = parseBundle(jsonPayload, false);
+        return normalizeBundle(bundle, overrideApplied);
+    }
+
+    /**
+     * Parses a FHIR R4 XML {@link Bundle} payload after enforcing strict XXE/DOCTYPE defenses.
+     *
+     * @param xmlPayload String raw FHIR R4 XML payload (max 4 MiB)
+     * @return OlisFhirBundleParseResult parsed reports, consent warnings, and next-page link
+     * @throws OlisParseException if payload is missing, oversized, contains DTD/XXE, or is invalid
+     */
+    public OlisFhirBundleParseResult parseXml(String xmlPayload) {
+        return parseXml(xmlPayload, false);
+    }
+
+    /**
+     * Parses a FHIR R4 XML {@link Bundle} payload after enforcing strict XXE/DOCTYPE defenses,
+     * preserving blocked observation values when an audited consent override has been verified.
+     *
+     * @param xmlPayload      String raw FHIR R4 XML payload (max 4 MiB)
+     * @param overrideApplied boolean {@code true} only after server-side PCOI override verification
+     * @return OlisFhirBundleParseResult parsed reports, consent warnings, and next-page link
+     * @throws OlisParseException if payload is missing, oversized, contains DTD/XXE, or is invalid
+     */
+    public OlisFhirBundleParseResult parseXml(String xmlPayload, boolean overrideApplied) {
+        enforcePayloadBounds(xmlPayload);
+        enforceHardenedXml(xmlPayload);
+        Bundle bundle = parseBundle(xmlPayload, true);
+        return normalizeBundle(bundle, overrideApplied);
+    }
+
+    /**
+     * Parses either a FHIR R4 JSON or XML payload (auto-detected by first non-whitespace character)
+     * and returns the normalized reports and consent metadata.
+     *
+     * @param payload String raw FHIR R4 JSON or XML payload
+     * @return OlisFhirBundleParseResult parsed bundle result
+     * @throws OlisParseException if payload violates bounds, XML security, or FHIR structure
+     */
+    public OlisFhirBundleParseResult parse(String payload) {
+        return parse(payload, false);
+    }
+
+    /**
+     * Parses either a FHIR R4 JSON or XML payload, preserving blocked observation values when an
+     * audited consent override has been verified.
+     *
+     * @param payload         String raw FHIR R4 JSON or XML payload
+     * @param overrideApplied boolean {@code true} only after server-side PCOI override verification
+     * @return OlisFhirBundleParseResult parsed bundle result
+     * @throws OlisParseException if payload violates bounds, XML security, or FHIR structure
+     */
+    public OlisFhirBundleParseResult parse(String payload, boolean overrideApplied) {
+        enforcePayloadBounds(payload);
+        String trimmed = payload.trim();
+        if (trimmed.startsWith("<")) {
+            return parseXml(payload, overrideApplied);
+        }
+        return parseJson(payload, overrideApplied);
+    }
+
+    /**
+     * Normalizes an already-parsed HAPI FHIR R4 {@link Bundle} into canonical OLIS reports.
+     *
+     * @param bundle Bundle parsed FHIR R4 Bundle
+     * @return OlisFhirBundleParseResult normalized reports, consent warnings, and pagination link
+     */
+    public OlisFhirBundleParseResult normalizeBundle(Bundle bundle) {
+        return normalizeBundle(bundle, false);
+    }
+
+    /**
+     * Normalizes an already-parsed HAPI FHIR R4 {@link Bundle} into canonical OLIS reports,
+     * preserving blocked observation values when an audited consent override has been verified.
+     *
+     * @param bundle          Bundle parsed FHIR R4 Bundle
+     * @param overrideApplied boolean {@code true} only after server-side PCOI override verification
+     * @return OlisFhirBundleParseResult normalized reports, consent warnings, and pagination link
+     */
+    public OlisFhirBundleParseResult normalizeBundle(Bundle bundle, boolean overrideApplied) {
+        if (bundle == null) {
+            throw new OlisParseException("OLIS_FHIR_NULL_BUNDLE", "FHIR Bundle is required");
+        }
+        OlisFhirConsentDetector.ConsentDetectionResult bundleConsent = consentDetector.inspectBundle(bundle);
+        List<ConsentWarning> bundleWarnings = buildWarnings(bundleConsent);
+        String nextUrl = bundle.getLink("next") != null ? bundle.getLink("next").getUrl() : null;
+
+        Map<String, Resource> resourceIndex = indexBundleResources(bundle);
+        List<DiagnosticReport> diagnosticReports = new ArrayList<>();
+        for (Bundle.BundleEntryComponent entry : bundle.getEntry()) {
+            if (entry != null && entry.hasResource() && entry.getResource() instanceof DiagnosticReport dr) {
+                diagnosticReports.add(dr);
+            }
+        }
+
+        List<OlisNormalizedReport> normalizedReports = new ArrayList<>(diagnosticReports.size());
+        boolean anyReport320 = bundleConsent.blocked320();
+        for (DiagnosticReport dr : diagnosticReports) {
+            OlisNormalizedReport normalized = normalizeDiagnosticReport(
+                    dr, resourceIndex, bundleConsent, bundleWarnings, overrideApplied);
+            normalizedReports.add(normalized);
+            for (TestRequestRecord req : normalized.testRequests()) {
+                if (req.testRequestBlocked()) {
+                    anyReport320 = true;
+                }
+            }
+        }
+
+        OlisFhirConsentDetector.ConsentDetectionResult effectiveConsent = bundleConsent;
+        if (anyReport320 && !bundleConsent.blocked320()) {
+            effectiveConsent = bundleConsent.merge(new OlisFhirConsentDetector.ConsentDetectionResult(
+                    true,
+                    false,
+                    List.of(PcoiConsentCodes.OLIS_TEST_REQUEST_BLOCK_CODE),
+                    List.of(PcoiConsentCodes.OLIS_BLOCK_320_NOTICE)));
+            bundleWarnings = buildWarnings(effectiveConsent);
+        }
+
+        return new OlisFhirBundleParseResult(normalizedReports, effectiveConsent, bundleWarnings, nextUrl);
+    }
+
+    private Bundle parseBundle(String payload, boolean xml) {
+        try {
+            IParser parser = xml ? fhirContext.newXmlParser() : fhirContext.newJsonParser();
+            Resource parsed = (Resource) parser.parseResource(payload);
+            if (parsed instanceof Bundle bundle) {
+                return bundle;
+            }
+            if (parsed instanceof OperationOutcome outcome) {
+                Bundle wrapper = new Bundle();
+                wrapper.setType(Bundle.BundleType.SEARCHSET);
+                wrapper.addEntry().setResource(outcome);
+                return wrapper;
+            }
+            throw new OlisParseException(
+                    "OLIS_FHIR_UNEXPECTED_RESOURCE",
+                    "FHIR payload root resource must be Bundle or OperationOutcome");
+        } catch (OlisParseException e) {
+            throw e;
+        } catch (DataFormatException e) {
+            throw new OlisParseException(
+                    "OLIS_FHIR_MALFORMED_PAYLOAD",
+                    "FHIR payload could not be parsed due to structural format error");
+        }
+    }
+
+    private OlisNormalizedReport normalizeDiagnosticReport(
+            DiagnosticReport report,
+            Map<String, Resource> bundleIndex,
+            OlisFhirConsentDetector.ConsentDetectionResult bundleConsent,
+            List<ConsentWarning> bundleWarnings,
+            boolean overrideApplied) {
+
+        Map<String, Resource> localIndex = buildLocalIndex(report, bundleIndex);
+
+        Patient patientRes = resolve(report.getSubject(), Patient.class, localIndex);
+        PatientSnapshot patientSnapshot = buildPatientSnapshot(patientRes, bundleConsent.blocked920());
+
+        // Resolve ServiceRequests (basedOn)
+        List<ServiceRequest> serviceRequests = new ArrayList<>();
+        for (Reference ref : report.getBasedOn()) {
+            ServiceRequest sr = resolve(ref, ServiceRequest.class, localIndex);
+            if (sr != null) {
+                serviceRequests.add(sr);
+            }
+        }
+
+        // Resolve Specimens
+        List<Specimen> reportSpecimens = new ArrayList<>();
+        for (Reference ref : report.getSpecimen()) {
+            Specimen sp = resolve(ref, Specimen.class, localIndex);
+            if (sp != null) {
+                reportSpecimens.add(sp);
+            }
+        }
+
+        // Resolve Organizations & Practitioners
+        OrganizationInfo reportingLab = null;
+        OrganizationInfo performingLab = null;
+        OrganizationInfo collectingLab = null;
+        OrganizationInfo orderingFacility = null;
+        PractitionerInfo orderingProvider = null;
+        PractitionerInfo attendingProvider = null;
+        PractitionerInfo admittingProvider = null;
+        List<PractitionerInfo> copiedToProviders = new ArrayList<>();
+
+        for (Reference perfRef : report.getPerformer()) {
+            Resource res = resolveAny(perfRef, localIndex);
+            if (res instanceof Organization org) {
+                OrganizationInfo info = toOrgInfo(org, "REPORTING");
+                if (reportingLab == null) {
+                    reportingLab = info;
+                } else if (performingLab == null) {
+                    performingLab = toOrgInfo(org, "PERFORMING");
+                }
+            } else if (res instanceof PractitionerRole role) {
+                Organization org = resolve(role.getOrganization(), Organization.class, localIndex);
+                if (org != null && reportingLab == null) {
+                    reportingLab = toOrgInfo(org, "REPORTING");
+                }
+                Practitioner prac = resolve(role.getPractitioner(), Practitioner.class, localIndex);
+                if (prac != null && orderingProvider == null) {
+                    orderingProvider = toPractitionerInfo(prac);
+                }
+            } else if (res instanceof Practitioner prac) {
+                if (orderingProvider == null) {
+                    orderingProvider = toPractitionerInfo(prac);
+                }
+            } else if (perfRef != null && perfRef.hasDisplay() && reportingLab == null) {
+                reportingLab = new OrganizationInfo("", perfRef.getDisplay(), "REPORTING");
+            }
+        }
+
+        for (Reference interpRef : report.getResultsInterpreter()) {
+            Resource res = resolveAny(interpRef, localIndex);
+            if (res instanceof Practitioner prac) {
+                copiedToProviders.add(toPractitionerInfo(prac));
+            } else if (res instanceof PractitionerRole role) {
+                Practitioner prac = resolve(role.getPractitioner(), Practitioner.class, localIndex);
+                if (prac != null) {
+                    copiedToProviders.add(toPractitionerInfo(prac));
+                }
+            }
+        }
+
+        // Encounter -> attending / admitting providers & ordering facility
+        Encounter encounter = resolve(report.getEncounter(), Encounter.class, localIndex);
+        if (encounter != null) {
+            for (Encounter.EncounterParticipantComponent participant : encounter.getParticipant()) {
+                Practitioner prac = resolvePractitionerFromRef(participant.getIndividual(), localIndex);
+                if (prac == null) {
+                    continue;
+                }
+                String typeCode = extractFirstCode(participant.getType()).toUpperCase(Locale.ROOT);
+                if ("ADM".equals(typeCode) || typeCode.contains("ADMIT")) {
+                    if (admittingProvider == null) {
+                        admittingProvider = toPractitionerInfo(prac);
+                    }
+                } else if (attendingProvider == null) {
+                    attendingProvider = toPractitionerInfo(prac);
+                }
+            }
+            Organization serviceOrg = resolve(encounter.getServiceProvider(), Organization.class, localIndex);
+            if (serviceOrg != null) {
+                orderingFacility = toOrgInfo(serviceOrg, "ORDERING_FACILITY");
+            }
+        }
+
+        // Extract Identifiers (Placer Group Number, Filler Order Number, Accession Number)
+        String placerGroupNumber = "";
+        String fillerOrderNumber = "";
+        String accessionNumber = "";
+        for (Identifier id : report.getIdentifier()) {
+            if (id == null || !id.hasValue()) {
+                continue;
+            }
+            String typeCode = extractIdentifierType(id);
+            String system = id.hasSystem() ? id.getSystem().toLowerCase(Locale.ROOT) : "";
+            if ("PGN".equals(typeCode) || system.contains("placer-group") || system.contains("placergroup")) {
+                placerGroupNumber = id.getValue().trim();
+            } else if ("FILL".equals(typeCode) || system.contains("filler")) {
+                fillerOrderNumber = id.getValue().trim();
+            } else if ("ACSN".equals(typeCode) || system.contains("accession")) {
+                accessionNumber = id.getValue().trim();
+            } else if (accessionNumber.isEmpty()) {
+                accessionNumber = id.getValue().trim();
+            }
+        }
+
+        boolean anyBlocked = bundleConsent.hasConsentBlock() || patientSnapshot.patientLevelBlocked();
+        Set<String> warningCodes = new LinkedHashSet<>();
+        List<ConsentWarning> reportWarnings = new ArrayList<>(bundleWarnings);
+        for (ConsentWarning w : bundleWarnings) {
+            warningCodes.add(w.code());
+        }
+
+        // Extract top-level observations referenced by DiagnosticReport.result
+        List<ObservationRecord> allObservations = new ArrayList<>();
+        List<Observation> resolvedObservations = new ArrayList<>();
+        int obsSeq = 0;
+        for (Reference obsRef : report.getResult()) {
+            Observation obs = resolve(obsRef, Observation.class, localIndex);
+            if (obs == null) {
+                continue;
+            }
+            obsSeq++;
+            Set<String> visited = new HashSet<>();
+            ObservationRecord rec = parseObservation(
+                    obs, localIndex, String.valueOf(obsSeq), visited, 0,
+                    bundleConsent.blocked920(), overrideApplied);
+            allObservations.add(rec);
+            resolvedObservations.add(obs);
+            if (rec.blocked() || hasBlockedChild(rec.childObservations())) {
+                anyBlocked = true;
+            }
+            if (performingLab == null && !rec.performingLabName().isEmpty()) {
+                performingLab = new OrganizationInfo("", rec.performingLabName(), "PERFORMING");
+            }
+        }
+
+        // Build TestRequestRecords from ServiceRequests (or synthesize one from DiagnosticReport.code)
+        List<TestRequestRecord> testRequests = new ArrayList<>();
+        Specimen primarySpecimen = reportSpecimens.isEmpty() ? null : reportSpecimens.get(0);
+        if (primarySpecimen != null && primarySpecimen.hasCollection() && primarySpecimen.getCollection().hasCollector()) {
+            Resource collectorRes = resolveAny(primarySpecimen.getCollection().getCollector(), localIndex);
+            if (collectorRes instanceof Organization org) {
+                collectingLab = toOrgInfo(org, "COLLECTING");
+            }
+        }
+
+        if (!serviceRequests.isEmpty()) {
+            Map<ServiceRequest, Integer> srIndexByIdentity = new IdentityHashMap<>();
+            Map<String, Integer> srIndexById = new HashMap<>();
+            List<List<ObservationRecord>> obsBuckets = new ArrayList<>(serviceRequests.size());
+            boolean anyGranularSrBlockExtension = false;
+            for (int idx = 0; idx < serviceRequests.size(); idx++) {
+                ServiceRequest sr = serviceRequests.get(idx);
+                srIndexByIdentity.put(sr, idx);
+                String srId = safeId(sr);
+                if (!srId.isEmpty()) {
+                    srIndexById.putIfAbsent(srId, idx);
+                }
+                obsBuckets.add(new ArrayList<>());
+                if (hasGranularBlockExtension(sr)) {
+                    anyGranularSrBlockExtension = true;
+                }
+            }
+            for (int i = 0; i < resolvedObservations.size(); i++) {
+                Observation rawObs = resolvedObservations.get(i);
+                ObservationRecord rec = allObservations.get(i);
+                Set<Integer> matchedBuckets = new LinkedHashSet<>();
+                if (rawObs.hasBasedOn()) {
+                    for (Reference basedOnRef : rawObs.getBasedOn()) {
+                        ServiceRequest targetSr = resolve(basedOnRef, ServiceRequest.class, localIndex);
+                        if (targetSr != null) {
+                            Integer idx = srIndexByIdentity.get(targetSr);
+                            if (idx == null) {
+                                String targetId = safeId(targetSr);
+                                if (!targetId.isEmpty()) {
+                                    idx = srIndexById.get(targetId);
+                                }
+                            }
+                            if (idx != null) {
+                                matchedBuckets.add(idx);
+                            }
+                        }
+                    }
+                }
+                if (matchedBuckets.isEmpty()) {
+                    obsBuckets.get(0).add(rec);
+                } else {
+                    for (Integer bucketIdx : matchedBuckets) {
+                        obsBuckets.get(bucketIdx).add(rec);
+                    }
+                }
+            }
+
+            for (int idx = 0; idx < serviceRequests.size(); idx++) {
+                ServiceRequest sr = serviceRequests.get(idx);
+                if (placerGroupNumber.isEmpty() && sr.hasRequisition() && sr.getRequisition().hasValue()) {
+                    placerGroupNumber = sr.getRequisition().getValue().trim();
+                }
+                String srFiller = "";
+                String srPlacer = "";
+                for (Identifier id : sr.getIdentifier()) {
+                    if (id == null || !id.hasValue()) {
+                        continue;
+                    }
+                    String t = extractIdentifierType(id);
+                    if ("FILL".equals(t) || srFiller.isEmpty()) {
+                        srFiller = id.getValue().trim();
+                    } else if ("PLAC".equals(t) || srPlacer.isEmpty()) {
+                        srPlacer = id.getValue().trim();
+                    }
+                }
+                if (fillerOrderNumber.isEmpty() && !srFiller.isEmpty()) {
+                    fillerOrderNumber = srFiller;
+                }
+                if (orderingProvider == null && sr.hasRequester()) {
+                    Practitioner reqPrac = resolvePractitionerFromRef(sr.getRequester(), localIndex);
+                    if (reqPrac != null) {
+                        orderingProvider = toPractitionerInfo(reqPrac);
+                    }
+                }
+                boolean srBlocked = hasTestRequestLevelBlock(sr)
+                        || (bundleConsent.blocked320() && !anyGranularSrBlockExtension);
+                if (srBlocked) {
+                    anyBlocked = true;
+                    if (warningCodes.add(PcoiConsentCodes.OLIS_TEST_REQUEST_BLOCK_CODE)) {
+                        reportWarnings.add(new ConsentWarning(
+                                PcoiConsentCodes.OLIS_TEST_REQUEST_BLOCK_CODE,
+                                PcoiConsentCodes.OLIS_BLOCK_320_NOTICE));
+                    }
+                }
+                Specimen srSpecimen = primarySpecimen;
+                if (sr.hasSpecimen()) {
+                    Specimen resolvedSp = resolve(sr.getSpecimenFirstRep(), Specimen.class, localIndex);
+                    if (resolvedSp != null) {
+                        srSpecimen = resolvedSp;
+                    }
+                }
+                String reqCode = extractCodingCode(sr.getCode());
+                String reqSystem = extractCodingSystem(sr.getCode());
+                String reqName = enrichRequestName(reqCode, extractConceptDisplay(sr.getCode()));
+                List<String> reqNotes = extractAnnotations(sr.getNote());
+                List<ObservationRecord> assignedObs = obsBuckets.get(idx);
+                if ((srBlocked || patientSnapshot.patientLevelBlocked()) && !assignedObs.isEmpty()) {
+                    assignedObs = markBlockedRecursive(assignedObs, overrideApplied);
+                }
+                testRequests.add(new TestRequestRecord(
+                        reqCode,
+                        reqName,
+                        reqSystem,
+                        srFiller.isEmpty() ? fillerOrderNumber : srFiller,
+                        srPlacer,
+                        extractSpecimenCollected(srSpecimen),
+                        extractSpecimenReceived(srSpecimen),
+                        extractSpecimenType(srSpecimen),
+                        extractSpecimenBodySite(srSpecimen),
+                        ReportStatus.fromFhirStatus(report.hasStatus() ? report.getStatus().toCode() : null).toHl7Code(),
+                        sr.hasPriority() ? sr.getPriority().toCode() : "",
+                        srBlocked,
+                        performingLab != null ? performingLab.displayLabel() : "",
+                        collectingLab != null ? collectingLab.displayLabel() : "",
+                        assignedObs,
+                        reqNotes));
+            }
+        } else {
+            String reqCode = extractCodingCode(report.getCode());
+            String reqSystem = extractCodingSystem(report.getCode());
+            String reqName = enrichRequestName(reqCode, extractConceptDisplay(report.getCode()));
+            boolean reqBlocked = bundleConsent.blocked320();
+            List<ObservationRecord> obsList = (reqBlocked || patientSnapshot.patientLevelBlocked())
+                    ? markBlockedRecursive(allObservations, overrideApplied) : allObservations;
+            testRequests.add(new TestRequestRecord(
+                    reqCode,
+                    reqName,
+                    reqSystem,
+                    fillerOrderNumber,
+                    "",
+                    extractSpecimenCollected(primarySpecimen),
+                    extractSpecimenReceived(primarySpecimen),
+                    extractSpecimenType(primarySpecimen),
+                    extractSpecimenBodySite(primarySpecimen),
+                    ReportStatus.fromFhirStatus(report.hasStatus() ? report.getStatus().toCode() : null).toHl7Code(),
+                    "",
+                    reqBlocked,
+                    performingLab != null ? performingLab.displayLabel() : "",
+                    collectingLab != null ? collectingLab.displayLabel() : "",
+                    obsList,
+                    List.of()));
+        }
+
+        if (accessionNumber.isEmpty()) {
+            accessionNumber = !placerGroupNumber.isEmpty()
+                    ? placerGroupNumber
+                    : (!fillerOrderNumber.isEmpty() ? fillerOrderNumber : safeId(report));
+        }
+        if (placerGroupNumber.isEmpty()) {
+            placerGroupNumber = accessionNumber;
+        }
+        if (fillerOrderNumber.isEmpty()) {
+            fillerOrderNumber = accessionNumber;
+        }
+
+        String discipline = extractFirstDisplayOrCode(report.getCategory());
+        ReportStatus status = deriveOverallStatus(
+                ReportStatus.fromFhirStatus(report.hasStatus() ? report.getStatus().toCode() : null),
+                testRequests);
+
+        String issued = report.hasIssuedElement() && report.getIssuedElement().hasValue()
+                ? report.getIssuedElement().getValueAsString() : "";
+        String lastUpdated = report.hasMeta() && report.getMeta().hasLastUpdatedElement()
+                && report.getMeta().getLastUpdatedElement().hasValue()
+                ? report.getMeta().getLastUpdatedElement().getValueAsString() : "";
+
+        return new OlisNormalizedReport(
+                placerGroupNumber,
+                fillerOrderNumber,
+                accessionNumber,
+                status,
+                issued,
+                lastUpdated,
+                SourceTransport.FHIR_R4,
+                discipline,
+                patientSnapshot,
+                orderingProvider,
+                attendingProvider,
+                admittingProvider,
+                copiedToProviders,
+                reportingLab,
+                performingLab,
+                collectingLab,
+                null,
+                orderingFacility,
+                testRequests,
+                reportWarnings,
+                anyBlocked,
+                overrideApplied,
+                "");
+    }
+
+    private ObservationRecord parseObservation(
+            Observation obs,
+            Map<String, Resource> localIndex,
+            String subId,
+            Set<String> visited,
+            int depth,
+            boolean parentBlocked,
+            boolean overrideApplied) {
+
+        String visitKey = obs.hasId() ? obs.getId() : "obj@" + System.identityHashCode(obs);
+        visited.add(visitKey);
+
+        String code = extractCodingCode(obs.getCode());
+        String system = extractCodingSystem(obs.getCode());
+        String name = enrichResultName(code, extractConceptDisplay(obs.getCode()));
+        String status = mapObservationStatus(obs.hasStatus() ? obs.getStatus().toCode() : null);
+
+        boolean blocked = parentBlocked || isObservationBlocked(obs);
+
+        String valueType = "ST";
+        String value = "";
+        String units = "";
+        if (obs.hasValueQuantity()) {
+            Quantity qty = obs.getValueQuantity();
+            valueType = qty.hasComparator() ? "SN" : "NM";
+            String comparator = qty.hasComparator() ? qty.getComparator().toCode() : "";
+            String number = qty.hasValue() ? qty.getValue().stripTrailingZeros().toPlainString() : "";
+            value = comparator + number;
+            units = qty.hasUnit() ? qty.getUnit() : (qty.hasCode() ? qty.getCode() : "");
+        } else if (obs.hasValueStringType()) {
+            valueType = "ST";
+            value = obs.getValueStringType().getValue();
+        } else if (obs.hasValueCodeableConcept()) {
+            valueType = "CWE";
+            value = extractConceptDisplay(obs.getValueCodeableConcept());
+            if (value.isEmpty()) {
+                value = extractCodingCode(obs.getValueCodeableConcept());
+            }
+        } else if (obs.hasValueRange()) {
+            valueType = "SN";
+            Range r = obs.getValueRange();
+            String low = r.hasLow() && r.getLow().hasValue()
+                    ? r.getLow().getValue().stripTrailingZeros().toPlainString() : "";
+            String high = r.hasHigh() && r.getHigh().hasValue()
+                    ? r.getHigh().getValue().stripTrailingZeros().toPlainString() : "";
+            value = low + "-" + high;
+            units = r.hasLow() && r.getLow().hasUnit() ? r.getLow().getUnit()
+                    : (r.hasHigh() && r.getHigh().hasUnit() ? r.getHigh().getUnit() : "");
+        } else if (obs.hasValueRatio()) {
+            valueType = "SN";
+            Ratio ratio = obs.getValueRatio();
+            String num = ratio.hasNumerator() && ratio.getNumerator().hasValue()
+                    ? ratio.getNumerator().getValue().stripTrailingZeros().toPlainString() : "";
+            String den = ratio.hasDenominator() && ratio.getDenominator().hasValue()
+                    ? ratio.getDenominator().getValue().stripTrailingZeros().toPlainString() : "";
+            value = num + ":" + den;
+        } else if (obs.hasValueIntegerType()) {
+            valueType = "NM";
+            value = String.valueOf(obs.getValueIntegerType().getValue());
+        } else if (obs.hasValueBooleanType()) {
+            valueType = "ST";
+            value = String.valueOf(obs.getValueBooleanType().getValue());
+        } else if (obs.hasValueDateTimeType()) {
+            valueType = "ST";
+            value = obs.getValueDateTimeType().getValueAsString();
+        } else if (obs.hasValuePeriod()) {
+            valueType = "ST";
+            Period p = obs.getValuePeriod();
+            String start = p.hasStartElement() ? p.getStartElement().getValueAsString() : "";
+            String end = p.hasEndElement() ? p.getEndElement().getValueAsString() : "";
+            value = start + " - " + end;
+        } else if (obs.hasDataAbsentReason()) {
+            valueType = "ST";
+            String darCode = extractCodingCode(obs.getDataAbsentReason());
+            if ("masked".equals(darCode.trim().toLowerCase(Locale.ROOT))) {
+                blocked = true;
+            }
+            value = blocked ? OlisNormalizedReport.BLOCKED_RESULT_PLACEHOLDER
+                    : extractConceptDisplay(obs.getDataAbsentReason());
+        }
+
+        boolean redacted = blocked && !overrideApplied;
+        String refRange = redacted ? "" : extractReferenceRange(obs);
+        String abnormalFlag = redacted ? "" : extractInterpretationFlag(obs);
+        if (redacted) {
+            value = OlisNormalizedReport.BLOCKED_RESULT_PLACEHOLDER;
+            units = "";
+        }
+        String obsTime = extractObservationTimestamp(obs);
+        String perfLab = extractObservationPerformerName(obs, localIndex);
+        List<String> notes = redacted ? List.of() : extractAnnotations(obs.getNote());
+
+        List<ObservationRecord> children = new ArrayList<>();
+        if (depth < MAX_HAS_MEMBER_DEPTH && obs.hasHasMember()) {
+            int childIdx = 0;
+            for (Reference memberRef : obs.getHasMember()) {
+                Observation child = resolve(memberRef, Observation.class, localIndex);
+                if (child == null) {
+                    continue;
+                }
+                String childKey = child.hasId() ? child.getId() : "obj@" + System.identityHashCode(child);
+                if (visited.contains(childKey)) {
+                    continue;
+                }
+                childIdx++;
+                children.add(parseObservation(
+                        child, localIndex, subId + "." + childIdx, visited, depth + 1, blocked, overrideApplied));
+            }
+        }
+
+        return new ObservationRecord(
+                code,
+                name,
+                system,
+                subId,
+                valueType,
+                value,
+                units,
+                refRange,
+                abnormalFlag,
+                status,
+                obsTime,
+                perfLab,
+                blocked,
+                blocked && overrideApplied,
+                children,
+                notes);
+    }
+
+    private PatientSnapshot buildPatientSnapshot(Patient patient, boolean patientLevelBlocked) {
+        if (patient == null) {
+            return new PatientSnapshot("", "", "", "", "", "", "", "", "", patientLevelBlocked, List.of());
+        }
+        String hin = "";
+        String hinVersion = "";
+        String mrn = "";
+        String mrnAuth = "";
+        for (Identifier id : patient.getIdentifier()) {
+            if (id == null || !id.hasValue()) {
+                continue;
+            }
+            String typeCode = extractIdentifierType(id);
+            String sys = id.hasSystem() ? id.getSystem().toLowerCase(Locale.ROOT) : "";
+            if ("JHN".equals(typeCode) || sys.contains("health-card") || sys.contains("on-hcn") || sys.contains("ohip")) {
+                String raw = id.getValue().trim().replaceAll("\\s+", "");
+                if (raw.length() == 12 && raw.substring(0, 10).chars().allMatch(Character::isDigit)) {
+                    hin = raw.substring(0, 10);
+                    hinVersion = raw.substring(10).toUpperCase(Locale.ROOT);
+                } else {
+                    hin = raw;
+                }
+                for (Extension ext : id.getExtension()) {
+                    if (ext != null && ext.hasUrl()
+                            && ext.getUrl().toLowerCase(Locale.ROOT).contains("version")
+                            && ext.getValue() instanceof StringType st && st.hasValue()) {
+                        hinVersion = st.getValue().trim().toUpperCase(Locale.ROOT);
+                    }
+                }
+            } else if ("MR".equals(typeCode) || sys.contains("mrn")) {
+                mrn = id.getValue().trim();
+                mrnAuth = id.hasSystem() ? id.getSystem().trim() : "";
+            }
+        }
+        String lastName = "";
+        String firstName = "";
+        String middleName = "";
+        if (patient.hasName()) {
+            HumanName hn = patient.getNameFirstRep();
+            lastName = hn.hasFamily() ? hn.getFamily().trim() : "";
+            if (hn.hasGiven()) {
+                firstName = hn.getGiven().get(0).getValueNotNull().trim();
+                if (hn.getGiven().size() > 1) {
+                    middleName = hn.getGiven().get(1).getValueNotNull().trim();
+                }
+            }
+        }
+        String dob = patient.hasBirthDateElement() && patient.getBirthDateElement().hasValue()
+                ? patient.getBirthDateElement().getValueAsString() : "";
+        String sex = mapFhirGender(patient.hasGender() ? patient.getGender().toCode() : null);
+
+        return new PatientSnapshot(
+                hin, hinVersion, mrn, mrnAuth, lastName, firstName, middleName, dob, sex,
+                patientLevelBlocked, List.of());
+    }
+
+    private static String mapFhirGender(String code) {
+        if (code == null || code.isBlank()) {
+            return "";
+        }
+        return switch (code.trim().toLowerCase(Locale.ROOT)) {
+            case "male" -> "M";
+            case "female" -> "F";
+            case "other" -> "O";
+            case "unknown" -> "U";
+            default -> code.trim().toUpperCase(Locale.ROOT);
+        };
+    }
+
+    private static String mapObservationStatus(String code) {
+        if (code == null || code.isBlank()) {
+            return "F";
+        }
+        return switch (code.trim().toLowerCase(Locale.ROOT)) {
+            case "registered" -> "I";
+            case "preliminary" -> "P";
+            case "final" -> "F";
+            case "amended", "corrected" -> "C";
+            case "cancelled" -> "X";
+            case "entered-in-error" -> "W";
+            default -> "F";
+        };
+    }
+
+    private static ReportStatus deriveOverallStatus(ReportStatus declared, List<TestRequestRecord> requests) {
+        boolean anyPreliminary = false;
+        boolean anyCorrected = false;
+        boolean anyFinal = false;
+        boolean anyCancelled = false;
+        int totalObs = 0;
+
+        for (TestRequestRecord req : requests) {
+            for (ObservationRecord obs : flatten(req.observations())) {
+                totalObs++;
+                String st = obs.resultStatus().trim().toUpperCase(Locale.ROOT);
+                switch (st) {
+                    case "P", "I", "R" -> anyPreliminary = true;
+                    case "C" -> anyCorrected = true;
+                    case "F" -> anyFinal = true;
+                    case "X", "W", "D" -> anyCancelled = true;
+                    default -> {
+                        // Other observation statuses do not force final
+                    }
+                }
+            }
+        }
+        if (declared == ReportStatus.CANCELLED) {
+            return ReportStatus.CANCELLED;
+        }
+        if (totalObs > 0 && anyCancelled && !anyFinal && !anyCorrected && !anyPreliminary) {
+            return ReportStatus.CANCELLED;
+        }
+        if (declared == ReportStatus.PRELIMINARY || declared == ReportStatus.PARTIAL || anyPreliminary) {
+            return declared == ReportStatus.PRELIMINARY ? ReportStatus.PRELIMINARY : ReportStatus.PARTIAL;
+        }
+        if (declared == ReportStatus.AMENDED) {
+            return ReportStatus.AMENDED;
+        }
+        if (declared == ReportStatus.CORRECTED || anyCorrected) {
+            return ReportStatus.CORRECTED;
+        }
+        return declared;
+    }
+
+    private static List<ObservationRecord> flatten(List<ObservationRecord> list) {
+        List<ObservationRecord> out = new ArrayList<>();
+        for (ObservationRecord obs : list) {
+            out.add(obs);
+            out.addAll(flatten(obs.childObservations()));
+        }
+        return out;
+    }
+
+    private static List<ObservationRecord> markBlockedRecursive(
+            List<ObservationRecord> list, boolean overrideApplied) {
+        List<ObservationRecord> out = new ArrayList<>(list.size());
+        for (ObservationRecord obs : list) {
+            boolean redacted = !overrideApplied;
+            out.add(new ObservationRecord(
+                    obs.observationCode(), obs.observationName(), obs.codingSystem(),
+                    obs.subId(), obs.valueType(),
+                    redacted ? OlisNormalizedReport.BLOCKED_RESULT_PLACEHOLDER : obs.value(),
+                    redacted ? "" : obs.units(),
+                    redacted ? "" : obs.referenceRange(),
+                    redacted ? "" : obs.abnormalFlag(),
+                    obs.resultStatus(),
+                    obs.observationTimestamp(), obs.performingLabName(), true, overrideApplied,
+                    markBlockedRecursive(obs.childObservations(), overrideApplied),
+                    redacted ? List.of() : obs.observationNotes()));
+        }
+        return out;
+    }
+
+    private static boolean hasBlockedChild(List<ObservationRecord> list) {
+        for (ObservationRecord obs : list) {
+            if (obs.blocked() || hasBlockedChild(obs.childObservations())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasGranularBlockExtension(ServiceRequest sr) {
+        if (sr == null || !sr.hasExtension()) {
+            return false;
+        }
+        for (Extension ext : sr.getExtension()) {
+            if (ext != null && ext.hasUrl()) {
+                String url = ext.getUrl().toLowerCase(Locale.ROOT);
+                if (url.contains("block") && ext.getValue() instanceof BooleanType) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasTestRequestLevelBlock(ServiceRequest sr) {
+        if (sr == null || !sr.hasExtension()) {
+            return false;
+        }
+        for (Extension ext : sr.getExtension()) {
+            if (ext != null && ext.hasUrl()) {
+                String url = ext.getUrl().toLowerCase(Locale.ROOT);
+                if (url.contains("block") && ext.getValue() instanceof BooleanType bt && bt.booleanValue()) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean isObservationBlocked(Observation obs) {
+        if (obs == null) {
+            return false;
+        }
+        if (obs.hasExtension()) {
+            for (Extension ext : obs.getExtension()) {
+                if (ext != null && ext.hasUrl()) {
+                    String url = ext.getUrl().toLowerCase(Locale.ROOT);
+                    if (url.contains("block") && ext.getValue() instanceof BooleanType bt && bt.booleanValue()) {
+                        return true;
+                    }
+                }
+            }
+        }
+        if (obs.hasDataAbsentReason()) {
+            String code = extractCodingCode(obs.getDataAbsentReason());
+            return "masked".equals(code.trim().toLowerCase(Locale.ROOT));
+        }
+        return false;
+    }
+
+    private String enrichRequestName(String code, String fallbackName) {
+        if (nomenclatureService != null && code != null && !code.isBlank()) {
+            Optional<String> mapped = nomenclatureService.findRequestNameByCode(code);
+            if (mapped.isPresent() && !mapped.get().isBlank()) {
+                return mapped.get();
+            }
+        }
+        return fallbackName == null ? "" : fallbackName;
+    }
+
+    private String enrichResultName(String code, String fallbackName) {
+        if (nomenclatureService != null && code != null && !code.isBlank()) {
+            Optional<String> mapped = nomenclatureService.findResultNameByCode(code);
+            if (mapped.isPresent() && !mapped.get().isBlank()) {
+                return mapped.get();
+            }
+        }
+        return fallbackName == null ? "" : fallbackName;
+    }
+
+    private static List<ConsentWarning> buildWarnings(OlisFhirConsentDetector.ConsentDetectionResult detection) {
+        List<ConsentWarning> warnings = new ArrayList<>();
+        if (detection.blocked920()) {
+            warnings.add(new ConsentWarning(
+                    PcoiConsentCodes.OLIS_PATIENT_BLOCK_CODE,
+                    PcoiConsentCodes.OLIS_BLOCK_920_NOTICE));
+        }
+        if (detection.blocked320()) {
+            warnings.add(new ConsentWarning(
+                    PcoiConsentCodes.OLIS_TEST_REQUEST_BLOCK_CODE,
+                    PcoiConsentCodes.OLIS_BLOCK_320_NOTICE));
+        }
+        for (String code : detection.warningCodes()) {
+            if (!PcoiConsentCodes.OLIS_PATIENT_BLOCK_CODE.equals(code)
+                    && !PcoiConsentCodes.OLIS_TEST_REQUEST_BLOCK_CODE.equals(code)) {
+                warnings.add(new ConsentWarning(code, "OLIS diagnostic warning code " + code));
+            }
+        }
+        return warnings;
+    }
+
+    private static Map<String, Resource> indexBundleResources(Bundle bundle) {
+        Map<String, Resource> index = new LinkedHashMap<>();
+        for (Bundle.BundleEntryComponent entry : bundle.getEntry()) {
+            if (entry == null || !entry.hasResource()) {
+                continue;
+            }
+            Resource res = entry.getResource();
+            if (entry.hasFullUrl() && !entry.getFullUrl().isBlank()) {
+                index.put(entry.getFullUrl().trim(), res);
+            }
+            if (res.hasId()) {
+                String rawId = res.getIdElement().getIdPart();
+                if (rawId != null && !rawId.isBlank()) {
+                    index.put(res.fhirType() + "/" + rawId, res);
+                    index.put(rawId, res);
+                }
+            }
+        }
+        return index;
+    }
+
+    private static Map<String, Resource> buildLocalIndex(DomainResource root, Map<String, Resource> bundleIndex) {
+        if (!root.hasContained()) {
+            return bundleIndex;
+        }
+        Map<String, Resource> local = new HashMap<>(bundleIndex);
+        for (Resource contained : root.getContained()) {
+            if (contained != null && contained.hasId()) {
+                String idPart = contained.getIdElement().getIdPart();
+                if (idPart != null && !idPart.isBlank()) {
+                    local.put("#" + idPart, contained);
+                    local.put(idPart, contained);
+                }
+            }
+        }
+        return local;
+    }
+
+    private static <T extends Resource> T resolve(Reference ref, Class<T> type, Map<String, Resource> index) {
+        Resource r = resolveAny(ref, index);
+        if (type.isInstance(r)) {
+            return type.cast(r);
+        }
+        return null;
+    }
+
+    private static Resource resolveAny(Reference ref, Map<String, Resource> index) {
+        if (ref == null) {
+            return null;
+        }
+        if (ref.getResource() instanceof Resource direct) {
+            return direct;
+        }
+        if (!ref.hasReference()) {
+            return null;
+        }
+        String key = ref.getReference().trim();
+        Resource found = index.get(key);
+        if (found != null) {
+            return found;
+        }
+        int slash = key.lastIndexOf('/');
+        if (slash > 0) {
+            String tail = key.substring(slash + 1);
+            int prevSlash = key.lastIndexOf('/', slash - 1);
+            if (prevSlash >= 0) {
+                found = index.get(key.substring(prevSlash + 1));
+                if (found != null) {
+                    return found;
+                }
+            }
+            return index.get(tail);
+        }
+        return null;
+    }
+
+    private static Practitioner resolvePractitionerFromRef(Reference ref, Map<String, Resource> index) {
+        Resource res = resolveAny(ref, index);
+        if (res instanceof Practitioner prac) {
+            return prac;
+        }
+        if (res instanceof PractitionerRole role) {
+            return resolve(role.getPractitioner(), Practitioner.class, index);
+        }
+        return null;
+    }
+
+    private static PractitionerInfo toPractitionerInfo(Practitioner prac) {
+        String idVal = "";
+        String idType = "";
+        if (prac.hasIdentifier()) {
+            Identifier id = prac.getIdentifierFirstRep();
+            idVal = id.hasValue() ? id.getValue().trim() : "";
+            idType = extractIdentifierType(id);
+        }
+        String last = "";
+        String first = "";
+        String middle = "";
+        String prefix = "";
+        String suffix = "";
+        String display = "";
+        if (prac.hasName()) {
+            HumanName hn = prac.getNameFirstRep();
+            last = hn.hasFamily() ? hn.getFamily().trim() : "";
+            if (hn.hasGiven()) {
+                first = hn.getGiven().get(0).getValueNotNull().trim();
+                if (hn.getGiven().size() > 1) {
+                    middle = hn.getGiven().get(1).getValueNotNull().trim();
+                }
+            }
+            if (hn.hasPrefix()) {
+                prefix = hn.getPrefixAsSingleString().trim();
+            }
+            if (hn.hasSuffix()) {
+                suffix = hn.getSuffixAsSingleString().trim();
+            }
+            if (hn.hasText()) {
+                display = hn.getText().trim();
+            }
+        }
+        return new PractitionerInfo(idVal, idType, last, first, middle, prefix, suffix, "", display);
+    }
+
+    private static OrganizationInfo toOrgInfo(Organization org, String role) {
+        String id = org.hasIdentifier() && org.getIdentifierFirstRep().hasValue()
+                ? org.getIdentifierFirstRep().getValue().trim() : safeId(org);
+        String name = org.hasName() ? org.getName().trim() : "";
+        return new OrganizationInfo(id, name, role);
+    }
+
+    private static String extractReferenceRange(Observation obs) {
+        if (!obs.hasReferenceRange()) {
+            return "";
+        }
+        Observation.ObservationReferenceRangeComponent rr = obs.getReferenceRangeFirstRep();
+        if (rr.hasText()) {
+            return rr.getText().trim();
+        }
+        String low = rr.hasLow() && rr.getLow().hasValue()
+                ? rr.getLow().getValue().stripTrailingZeros().toPlainString() : "";
+        String high = rr.hasHigh() && rr.getHigh().hasValue()
+                ? rr.getHigh().getValue().stripTrailingZeros().toPlainString() : "";
+        if (!low.isEmpty() && !high.isEmpty()) {
+            return low + "-" + high;
+        }
+        if (!low.isEmpty()) {
+            return ">=" + low;
+        }
+        if (!high.isEmpty()) {
+            return "<=" + high;
+        }
+        return "";
+    }
+
+    private static String extractInterpretationFlag(Observation obs) {
+        if (!obs.hasInterpretation()) {
+            return "";
+        }
+        List<String> flags = new ArrayList<>();
+        for (CodeableConcept concept : obs.getInterpretation()) {
+            String code = extractCodingCode(concept);
+            if (!code.isEmpty()) {
+                flags.add(code.toUpperCase(Locale.ROOT));
+            }
+        }
+        return String.join("~", flags);
+    }
+
+    private static String extractObservationTimestamp(Observation obs) {
+        if (obs.hasEffectiveDateTimeType() && obs.getEffectiveDateTimeType().hasValue()) {
+            return obs.getEffectiveDateTimeType().getValueAsString();
+        }
+        if (obs.hasEffectivePeriod() && obs.getEffectivePeriod().hasStartElement()) {
+            return obs.getEffectivePeriod().getStartElement().getValueAsString();
+        }
+        if (obs.hasIssuedElement() && obs.getIssuedElement().hasValue()) {
+            return obs.getIssuedElement().getValueAsString();
+        }
+        return "";
+    }
+
+    private static String extractObservationPerformerName(Observation obs, Map<String, Resource> localIndex) {
+        for (Reference ref : obs.getPerformer()) {
+            Resource res = resolveAny(ref, localIndex);
+            if (res instanceof Organization org && org.hasName()) {
+                return org.getName().trim();
+            }
+            if (ref != null && ref.hasDisplay()) {
+                return ref.getDisplay().trim();
+            }
+        }
+        return "";
+    }
+
+    private static String extractSpecimenCollected(Specimen sp) {
+        if (sp == null || !sp.hasCollection()) {
+            return "";
+        }
+        if (sp.getCollection().hasCollectedDateTimeType() && sp.getCollection().getCollectedDateTimeType().hasValue()) {
+            return sp.getCollection().getCollectedDateTimeType().getValueAsString();
+        }
+        if (sp.getCollection().hasCollectedPeriod() && sp.getCollection().getCollectedPeriod().hasStartElement()) {
+            return sp.getCollection().getCollectedPeriod().getStartElement().getValueAsString();
+        }
+        return "";
+    }
+
+    private static String extractSpecimenReceived(Specimen sp) {
+        if (sp == null || !sp.hasReceivedTimeElement() || !sp.getReceivedTimeElement().hasValue()) {
+            return "";
+        }
+        return sp.getReceivedTimeElement().getValueAsString();
+    }
+
+    private static String extractSpecimenType(Specimen sp) {
+        return sp != null && sp.hasType() ? extractConceptDisplay(sp.getType()) : "";
+    }
+
+    private static String extractSpecimenBodySite(Specimen sp) {
+        return sp != null && sp.hasCollection() && sp.getCollection().hasBodySite()
+                ? extractConceptDisplay(sp.getCollection().getBodySite()) : "";
+    }
+
+    private static List<String> extractAnnotations(List<Annotation> annotations) {
+        if (annotations == null || annotations.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<String> notes = new ArrayList<>();
+        for (Annotation ann : annotations) {
+            if (ann != null && ann.hasText() && !ann.getText().isBlank()) {
+                notes.add(ann.getText().trim());
+            }
+        }
+        return notes;
+    }
+
+    private static String extractCodingCode(CodeableConcept concept) {
+        if (concept == null || !concept.hasCoding()) {
+            return "";
+        }
+        for (Coding c : concept.getCoding()) {
+            if (c != null && c.hasCode() && !c.getCode().isBlank()) {
+                return c.getCode().trim();
+            }
+        }
+        return "";
+    }
+
+    private static String extractCodingSystem(CodeableConcept concept) {
+        if (concept == null || !concept.hasCoding()) {
+            return "";
+        }
+        for (Coding c : concept.getCoding()) {
+            if (c != null && c.hasSystem() && !c.getSystem().isBlank()) {
+                String sys = c.getSystem().trim();
+                if (sys.toLowerCase(Locale.ROOT).contains("loinc")) {
+                    return "LN";
+                }
+                return sys;
+            }
+        }
+        return "";
+    }
+
+    private static String extractConceptDisplay(CodeableConcept concept) {
+        if (concept == null) {
+            return "";
+        }
+        if (concept.hasText() && !concept.getText().isBlank()) {
+            return concept.getText().trim();
+        }
+        if (concept.hasCoding()) {
+            for (Coding c : concept.getCoding()) {
+                if (c != null && c.hasDisplay() && !c.getDisplay().isBlank()) {
+                    return c.getDisplay().trim();
+                }
+            }
+            for (Coding c : concept.getCoding()) {
+                if (c != null && c.hasCode() && !c.getCode().isBlank()) {
+                    return c.getCode().trim();
+                }
+            }
+        }
+        return "";
+    }
+
+    private static String extractFirstDisplayOrCode(List<CodeableConcept> concepts) {
+        if (concepts == null || concepts.isEmpty()) {
+            return "";
+        }
+        for (CodeableConcept concept : concepts) {
+            String display = extractConceptDisplay(concept);
+            if (!display.isEmpty()) {
+                return display;
+            }
+        }
+        return "";
+    }
+
+    private static String extractFirstCode(List<CodeableConcept> concepts) {
+        if (concepts == null || concepts.isEmpty()) {
+            return "";
+        }
+        for (CodeableConcept concept : concepts) {
+            String code = extractCodingCode(concept);
+            if (!code.isEmpty()) {
+                return code;
+            }
+        }
+        return "";
+    }
+
+    private static String extractIdentifierType(Identifier id) {
+        if (id == null || !id.hasType()) {
+            return "";
+        }
+        return extractCodingCode(id.getType()).toUpperCase(Locale.ROOT);
+    }
+
+    private static String safeId(Resource res) {
+        if (res == null || !res.hasId()) {
+            return "";
+        }
+        String idPart = res.getIdElement().getIdPart();
+        return idPart == null ? "" : idPart.trim();
+    }
+
+    private static void enforcePayloadBounds(String payload) {
+        if (payload == null || payload.isBlank()) {
+            throw new OlisParseException("OLIS_FHIR_EMPTY_PAYLOAD", "FHIR payload must not be empty");
+        }
+        byte[] bytes = payload.getBytes(StandardCharsets.UTF_8);
+        if (bytes.length > MAX_PAYLOAD_BYTES) {
+            throw new OlisParseException(
+                    "OLIS_FHIR_PAYLOAD_TOO_LARGE",
+                    "FHIR payload exceeds the 4 MiB page size ceiling");
+        }
+    }
+
+    private static void enforceHardenedXml(String xmlPayload) {
+        try {
+            SAXParserFactory spf = SAXParserFactory.newInstance();
+            spf.setNamespaceAware(true);
+            spf.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+            spf.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+            spf.setFeature("http://xml.org/sax/features/external-general-entities", false);
+            spf.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+            spf.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
+            spf.setXIncludeAware(false);
+            SAXParser parser = spf.newSAXParser();
+            parser.setProperty(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+            parser.setProperty(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
+            XMLReader reader = parser.getXMLReader();
+            reader.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+            reader.setFeature("http://xml.org/sax/features/external-general-entities", false);
+            reader.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+            reader.setContentHandler(new DefaultHandler());
+            reader.parse(new InputSource(new StringReader(xmlPayload)));
+        } catch (SAXException e) {
+            throw new OlisParseException(
+                    "OLIS_FHIR_XML_SECURITY_REJECTED",
+                    "FHIR XML payload rejected by hardened XML security parser");
+        } catch (ParserConfigurationException | IOException e) {
+            throw new OlisParseException(
+                    "OLIS_FHIR_XML_PARSER_ERROR",
+                    "Hardened XML parser could not validate FHIR XML payload");
+        }
+    }
+}

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Targeted live regression checks for application XSS and hardening fixes tracked under #3056:
  *   - #2766 providerSignature.jsp: literal encoding of stored provider signature via EnterSignature
@@ -7,7 +7,7 @@
  *   - #2773 HelpHtmlSanitizer + mainMenu.jsp + resourcebaseurl.jsp: stripping active HTML/JS while keeping rich formatting
  *   - #2778 ProviderView2Action (/saveWorkView): GET 405, invalid view_name 400, allowlisted tickler persistence only
  *   - #2776 preference_action.jsp (/provider/ViewPreferenceAction): POST without provider_no returns 400
- *   - #2426 demographicswipe.jsp (/demographic/ValidateSwipeCard): encoding parsed track fields & Attach() JS arguments
+ *   - #2426 demographicswipe.jsp (/demographic/ValidateSwipeCard): encoding parsed track fields & the values Confirm passes to Attach()
  *   - #5837 formGrowth0_36.jsp: htmlAttribute encoding across saved form fields & clean Save/reopen round-trip
  *   - #5962 antenatalplanner.jsp & antenatalplannerprint.jsp: safe JSON checkbox restoration without XML-in-JS/HTML
  */
@@ -373,34 +373,51 @@ async function workflow(s) {
     });
     h.assert(new URL(swipe.url()).pathname.endsWith('/demographic/ValidateSwipeCard'), 'Did not navigate to ValidateSwipeCard');
 
-    const swipeAudit = await swipe.evaluate(({ expectedHin, expectedLast, expectedFirst }) => {
+    // Since #7212 Confirm carries no inline onclick: card-confirm.js binds [data-confirm-card] and reads the
+    // (encoded) read-only fields, so the JS-argument encoding this step once parsed is now plain DOM values.
+    const swipeAudit = await swipe.evaluate(() => {
       const hinEl = document.querySelector('input[name="hin"]');
       const lastEl = document.querySelector('input[name="last_name"]');
       const firstEl = document.querySelector('input[name="first_name"]');
       const confirmBtn = document.querySelector('input[name="Button1"]');
-      const onclickSource = confirmBtn ? (confirmBtn.getAttribute('onclick') || '') : '';
-      let syntaxValid = false;
-      try {
-        new Function(onclickSource);
-        syntaxValid = true;
-      } catch {
-        syntaxValid = false;
-      }
       return {
         hin: hinEl ? hinEl.value : '',
         lastName: lastEl ? lastEl.value : '',
         firstName: firstEl ? firstEl.value : '',
         injectedCount: document.querySelectorAll('[data-xp]').length,
-        syntaxValid,
-        hasAttach: onclickSource.includes('Attach('),
+        confirmFound: Boolean(confirmBtn),
+        inlineHandlers: document.querySelectorAll('[onclick]').length,
+        dataConfirmCard: Boolean(confirmBtn && confirmBtn.hasAttribute('data-confirm-card')),
+        cardScript: Boolean(document.querySelector('script[src$="/js/demographic/card-confirm.js"]')),
+        attachDefined: typeof window.Attach === 'function',
       };
-    }, { expectedHin: hin, expectedLast: last, expectedFirst: first });
+    });
 
     h.assert(swipeAudit.hin === hin, `Expected HIN ${hin}, got ${swipeAudit.hin}`);
     h.assert(swipeAudit.lastName === last.toUpperCase() && swipeAudit.firstName === first.toUpperCase(),
       `Encoded swipe inputs lost characters: ${JSON.stringify(swipeAudit)}`);
     h.assert(swipeAudit.injectedCount === 0, 'demographicswipe.jsp injected unescaped DOM elements');
-    h.assert(swipeAudit.hasAttach && swipeAudit.syntaxValid, 'Confirm button onclick handler failed JS syntax validation');
+    h.assert(swipeAudit.confirmFound && swipeAudit.dataConfirmCard, 'Confirm button does not carry data-confirm-card');
+    h.assert(swipeAudit.inlineHandlers === 0, 'demographicswipe.jsp still renders an inline onclick handler');
+    h.assert(swipeAudit.cardScript && swipeAudit.attachDefined, 'card-confirm.js did not load and define Attach()');
+
+    // Confirm hands the card to a stub opener registration form (never the real Master Record), so the values it
+    // copies are exactly what the card held, quotes and markup included.
+    await swipe.evaluate(() => {
+      const copied = {};
+      const form = {
+        name: 'adddemographic',
+        elements: { namedItem: (name) => (copied[name] ||= { value: '', disabled: false }) },
+      };
+      const opener = { closed: false, demographicSwipePopup: window, document: { forms: { adddemographic: form } } };
+      Object.defineProperty(window, 'opener', { configurable: true, get: () => opener, set: () => {} });
+      window.close = () => { window.__cardCopied = Object.fromEntries(Object.entries(copied).map(([k, v]) => [k, v.value])); };
+    });
+    await swipe.locator('input[name="Button1"][data-confirm-card]').click();
+    await swipe.waitForFunction(() => Boolean(window.__cardCopied), null, { timeout: 10000 });
+    const copied = await swipe.evaluate(() => window.__cardCopied);
+    h.assert(copied.hin === hin && copied.last_name === last.toUpperCase() && copied.first_name === first.toUpperCase(),
+      `Confirm copied different card values: ${JSON.stringify({ hin: copied.hin, last: copied.last_name, first: copied.first_name })}`);
     await assertNoScriptTrap(swipe, '#2426 demographicswipe');
     await saveShot(swipe, 'demographic-swipe');
     await swipe.close();

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/TicklerDocs.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 43,
+    "lines": 100.0,
+    "instructions": 98.21,
+    "branches": 50.0,
+    "sourceBlob": "464082455e0db833cee8a70fdfae003de9c6da66"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

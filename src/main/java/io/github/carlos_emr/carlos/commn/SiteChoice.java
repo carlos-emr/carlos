@@ -1,10 +1,12 @@
 /**
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
  *
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * CARLOS EMR Project
@@ -45,15 +47,22 @@ public final class SiteChoice {
     }
 
     /**
-     * Whether the login sees only its own sites (site or team access privacy).
+     * Whether the login sees only its own sites (site or team access privacy). Both rights are
+     * restrictions: a policy read that failed is thrown, because "no" would show the login every site.
      *
      * @param securityInfoManager the privilege lookup
-     * @param loggedInInfo the login
+     * @param loggedInInfo the login; an absent one is not restricted
      * @return true when the login is site-restricted or holds {@code _team_access_privacy} read
      */
     public static boolean hasAccessPrivacy(SecurityInfoManager securityInfoManager, LoggedInInfo loggedInInfo) {
-        return isSiteAccessRestricted(securityInfoManager, loggedInInfo)
-                || securityInfoManager.hasPrivilege(loggedInInfo, "_team_access_privacy", "r", null);
+        if (loggedInInfo == null) {
+            // Nobody to restrict, and no identity to read a right for: the lookup would throw.
+            return false;
+        }
+        boolean ownSites = IsPropertiesOn.isMultisitesEnable()
+                && securityInfoManager.hasPrivilegeOrThrow(loggedInInfo, "_site_access_privacy", SecurityInfoManager.READ, null);
+        return ownSites
+                || securityInfoManager.hasPrivilegeOrThrow(loggedInInfo, "_team_access_privacy", SecurityInfoManager.READ, null);
     }
 
     /**

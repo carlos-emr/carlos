@@ -1,4 +1,4 @@
-// Copyright (c) 2026 CARLOS Contributors. Licensed under GPL-2.0-or-later.
+// Copyright (c) 2026 CARLOS Contributors. Licensed under GPL-3.0-or-later.
 const provinceListsData = document.currentScript.dataset;
 
 // Province lists (#6986).
@@ -66,12 +66,13 @@ function rememberStartingProvince() {
 
 /**
  * Fills a province list with the divisions of the country chosen beside it, then
- * selects `province`. An empty `province` (the user chose another country) selects nothing.
+ * selects `province`. An explicit clear must post an empty string on the next save.
  */
 function loadProvinceList(countrySelector, provinceSelector, province, afterSelect) {
     var country = jQuery(countrySelector).val();
     if(country == '') {
-        console.log('empty country');
+        jQuery(provinceSelector).empty();
+        selectProvinceKeepingStored(provinceSelector, '');
         return;
     }
     jQuery.ajax({
@@ -85,10 +86,8 @@ function loadProvinceList(countrySelector, provinceSelector, province, afterSele
                 jQuery(provinceSelector).append(jQuery('<option>').text(value.label).attr('value', value.value));
             });
 
-            if (province) {
+            if (province != null) {
                 selectProvinceKeepingStored(provinceSelector, province);
-            } else if (province != null) {
-                jQuery(provinceSelector).val(province);
             }
             if (afterSelect) {
                 afterSelect();

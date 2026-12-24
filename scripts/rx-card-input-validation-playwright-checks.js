@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // rx-card-input-validation: the prescribing card checks what the prescriber typed where they typed
 // it, and never saves something they did not enter (#5002, #5003).
 // User path: Schedule ▸ Search ▸ Master Record ▸ Prescriptions, then

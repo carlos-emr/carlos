@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/SecObjectName.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 10,
+    "lines": 30.0,
+    "instructions": 29.17,
+    "branches": 100.0,
+    "sourceBlob": "0fedf45747d16d9e80379dfd038e626b11636949"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

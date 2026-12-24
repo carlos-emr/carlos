@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/viewmodel/GenerateRaDescriptionViewModel.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 63,
+    "lines": 82.54,
+    "instructions": 80.13,
+    "branches": 75.0,
+    "sourceBlob": "e153e1e9c29668c9077f41dfb93cdbfda208b0ce"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/admin/web/ClinicNbrManage2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 57,
     "lines": 100.0,
-    "sourceBlob": "23b734cd997b957342b7b6d520d225e0625f7ca4",
     "instructions": 100.0,
-    "branches": 100.0
+    "branches": 100.0,
+    "sourceBlob": "f18920999403768612c1cad1e3a3304015348dc3"
   },
-  "evidenceSha256": "0a885ba4614d915bf9f92fe0911f85949a685c6162ac6960160e370930e417f4"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

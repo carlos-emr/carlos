@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/smart/web/FhirSmartAuthorizeFilter.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 150,
+    "lines": 36.67,
+    "instructions": 33.43,
+    "branches": 20.75,
+    "sourceBlob": "6b8a576d948ebf5f175c8c7e881cde36fe8672bc"
+  },
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+}

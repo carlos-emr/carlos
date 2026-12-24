@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -244,7 +245,8 @@ class CaseManagementOwnedNoteLockSaveIntegrationTest {
             Future<Integer> takeover = threads.submit(() -> write(em -> {
                 takeoverSession.set(databaseSession(em));
                 takeoverStarted.countDown();
-                return locks.claimIdle(observed.getId(), cutoff, new Date(now.getTime() + 300_000L), "999997",
+                // The other provider read the idle lock on note 501 and asks for that note.
+                return locks.claimIdle(observed.getId(), 501L, cutoff, new Date(now.getTime() + 300_000L), "999997",
                         "192.0.2.8", "FAKE-other-provider", now);
             }));
 
@@ -268,17 +270,19 @@ class CaseManagementOwnedNoteLockSaveIntegrationTest {
             finishSave.countDown();
 
             assertThat(save.get(30, TimeUnit.SECONDS)).isEqualTo(601L);
-            assertThat(takeover.get(30, TimeUnit.SECONDS)).isEqualTo(1);
+            assertThat(takeover.get(30, TimeUnit.SECONDS))
+                    .as("the row now locks the stored revision, not the note the takeover asked for").isZero();
         } finally {
             finishSave.countDown();
             threads.shutdownNow();
         }
-        // The save committed whole, and only then did the other provider get the lock, on the
-        // revision that save stored.
+        // The save committed whole and pointed the lock at the revision it stored. The waiting
+        // takeover asked for note 501, so it leaves that row with its holder; the other provider's
+        // acquisition looks again for note 501 instead of being handed the lock on revision 601.
         assertThat(draftTexts()).containsExactly("Stored before the takeover");
         CasemgmtNoteLock after = storedLock(observed.getId());
-        assertThat(after.getProviderNo()).isEqualTo("999997");
-        assertThat(after.getSessionId()).isEqualTo("FAKE-other-provider");
+        assertThat(after.getProviderNo()).isEqualTo("999998");
+        assertThat(after.getSessionId()).isEqualTo("FAKE-editor");
         assertThat(after.getNoteId()).isEqualTo(601L);
     }
 

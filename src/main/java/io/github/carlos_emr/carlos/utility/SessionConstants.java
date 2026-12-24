@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -60,5 +60,17 @@ public class SessionConstants {
     
     /** Session key for the logged-in provider's preferences */
     public static final String LOGGED_IN_PROVIDER_PREFERENCE = "providerPreference";
-    
+
+    /**
+     * Transient session guard held while primary-session attributes are being populated so any
+     * concurrent filter check treats the session as incomplete until activation commits.
+     */
+    public static final String PENDING_PRIMARY_COMPLETION = "pendingPrimaryCompletion";
+
+    /**
+     * Opaque handle binding a Direct ONE ID primary session to its durable
+     * {@code oneid_browser_grant} row (never stores upstream tokens or legacy ONE ID keys).
+     */
+    public static final String ONEID_PRIMARY_GRANT_HANDLE = "oneIdPrimaryGrantHandle";
+
 }

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/model/security/Secobjprivilege.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 65,
+    "lines": 52.31,
+    "instructions": 37.84,
+    "branches": 8.33,
+    "sourceBlob": "a5c291bb6bfb193d92cd041ea7385126b0a29080"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

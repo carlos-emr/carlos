@@ -1,0 +1,190 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GNU Affero General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program; if not, see <https://www.gnu.org/licenses/>.
+ *
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.integration.olis.web;
+
+import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability;
+import io.github.carlos_emr.carlos.integration.olis.config.OlisPrivileges;
+import io.github.carlos_emr.carlos.integration.olis.config.OlisValidationException;
+import io.github.carlos_emr.carlos.integration.olis.consent.OlisConsentOverrideCoordinator;
+import io.github.carlos_emr.carlos.integration.olis.dao.OlisConfigDao;
+import io.github.carlos_emr.carlos.integration.olis.model.OlisConfig;
+import io.github.carlos_emr.carlos.integration.olis.model.OlisConsentOverrideLog;
+import io.github.carlos_emr.carlos.integration.olis.model.OlisTransactionLog;
+import io.github.carlos_emr.carlos.integration.pcoi.PcoiConsentCodes;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import org.apache.struts2.ActionSupport;
+import org.apache.struts2.ServletActionContext;
+
+/**
+ * {@code POST olis/consentDecision}: records a clinician consent-override decision
+ * ({@code CONTINUE}, {@code REFUSE}, or {@code CANCEL}), PHIPA consent basis, and prose reason
+ * into {@code olis_consent_override_log} ({@code _lab r}, POST-only).
+ *
+ * @since 2026-12-20
+ */
+public class RecordOlisConsentDecision2Action extends ActionSupport {
+
+    private static final long serialVersionUID = 1L;
+
+    private final transient SecurityInfoManager securityInfoManager;
+    private final transient OlisFeatureAvailability featureAvailability;
+    private final transient OlisConfigDao configDao;
+    private final transient OlisConsentOverrideCoordinator consentCoordinator;
+
+    /**
+     * Constructs the consent decision recording action.
+     *
+     * @param securityInfoManager SecurityInfoManager RBAC privilege evaluator
+     * @param featureAvailability OlisFeatureAvailability Ontario-region guard
+     * @param configDao           OlisConfigDao singleton OLIS config DAO
+     * @param consentCoordinator  OlisConsentOverrideCoordinator consent override coordinator
+     */
+    public RecordOlisConsentDecision2Action(
+            SecurityInfoManager securityInfoManager,
+            OlisFeatureAvailability featureAvailability,
+            OlisConfigDao configDao,
+            OlisConsentOverrideCoordinator consentCoordinator) {
+        this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
+        this.featureAvailability = Objects.requireNonNull(featureAvailability, "featureAvailability");
+        this.configDao = Objects.requireNonNull(configDao, "configDao");
+        this.consentCoordinator = Objects.requireNonNull(consentCoordinator, "consentCoordinator");
+    }
+
+    /**
+     * Validates privilege, POST method, Ontario + enabled status, and records the decision.
+     *
+     * @return String {@link #NONE}
+     * @throws IOException if writing the JSON response fails
+     */
+    @Override
+    public String execute() throws IOException {
+        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletResponse response = ServletActionContext.getResponse();
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+
+        Integer demographicNo = OlisWebReplies.parsePositiveInt(request.getParameter("demographicNo"));
+        OlisPrivileges.requireClinicalAccess(securityInfoManager, loggedInInfo, "r", demographicNo);
+        if (!"POST".equals(request.getMethod())) {
+            response.setHeader("Allow", "POST");
+            OlisWebReplies.sendError(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return NONE;
+        }
+        if (!featureAvailability.isAvailable()) {
+            OlisWebReplies.sendError(response, HttpServletResponse.SC_NOT_FOUND);
+            return NONE;
+        }
+        OlisConfig config = configDao.findSingleton().orElse(null);
+        if (config == null || !config.isEnabled()) {
+            OlisWebReplies.sendError(response, HttpServletResponse.SC_NOT_FOUND);
+            return NONE;
+        }
+
+        if (demographicNo == null) {
+            OlisWebReplies.writeJson(response, HttpServletResponse.SC_BAD_REQUEST,
+                    Map.of("ok", false, "errorCode", "MISSING_DEMOGRAPHIC", "message", "demographicNo is required."));
+            return NONE;
+        }
+
+        PcoiConsentCodes.Decision decision = PcoiConsentCodes.Decision
+                .fromCode(request.getParameter("decision")).orElse(null);
+        if (decision == PcoiConsentCodes.Decision.CONTINUE) {
+            OlisWebReplies.writeJson(response, HttpServletResponse.SC_BAD_REQUEST,
+                    Map.of("ok", false, "errorCode", "OVERRIDE_DECISION_NOT_ALLOWED",
+                            "message", "Consent overrides must be completed through the PCOI viewlet session."));
+            return NONE;
+        }
+        if (decision == null) {
+            OlisWebReplies.writeJson(response, HttpServletResponse.SC_BAD_REQUEST,
+                    Map.of("ok", false, "errorCode", "INVALID_DECISION",
+                            "message", "Only REFUSE or CANCEL decisions may be recorded via consentDecision."));
+            return NONE;
+        }
+        PcoiConsentCodes.ConsentBasis basis = PcoiConsentCodes.ConsentBasis
+                .fromCode(request.getParameter("consentBasis"))
+                .orElse(PcoiConsentCodes.ConsentBasis.PATIENT_EXPRESS);
+        String rawTransport = request.getParameter("transport");
+        OlisTransactionLog.Transport transport = (rawTransport != null
+                && "HL7_SOAP".equals(rawTransport.trim().toUpperCase(Locale.ROOT)))
+                ? OlisTransactionLog.Transport.HL7_SOAP
+                : OlisTransactionLog.Transport.FHIR_R4;
+        String rawBlockType = request.getParameter("blockType");
+        PcoiConsentCodes.BlockType blockType;
+        if (rawBlockType == null || rawBlockType.isBlank()) {
+            blockType = transport == OlisTransactionLog.Transport.HL7_SOAP
+                    ? PcoiConsentCodes.BlockType.HL7_BLOCKED
+                    : PcoiConsentCodes.BlockType.TEST_REQUEST_320;
+        } else {
+            blockType = PcoiConsentCodes.BlockType.fromCode(rawBlockType).orElse(null);
+            if (blockType == null) {
+                OlisWebReplies.writeJson(response, HttpServletResponse.SC_BAD_REQUEST,
+                        Map.of("ok", false, "errorCode", "INVALID_BLOCK_TYPE", "message", "Invalid consent block type."));
+                return NONE;
+            }
+        }
+        String reason = request.getParameter("reason");
+        Long txId = parseOptionalLong(request.getParameter("transactionLogId"));
+
+        try {
+            OlisConsentOverrideLog saved = consentCoordinator.recordConsentDecision(
+                    loggedInInfo.getLoggedInProviderNo(),
+                    demographicNo,
+                    transport,
+                    blockType,
+                    decision,
+                    basis,
+                    reason,
+                    txId);
+            Map<String, Object> body = new LinkedHashMap<>();
+            body.put("ok", true);
+            body.put("overrideId", saved != null ? saved.getId() : null);
+            body.put("decision", decision.name());
+            body.put("consentBasis", basis.name());
+            body.put("blockType", blockType.name());
+            OlisWebReplies.writeJson(response, HttpServletResponse.SC_OK, body);
+        } catch (OlisValidationException invalid) {
+            OlisWebReplies.writeJson(response, HttpServletResponse.SC_BAD_REQUEST,
+                    Map.of("ok", false, "errorCode", "VALIDATION_ERROR", "message", invalid.getMessage()));
+        }
+        return NONE;
+    }
+
+    private static Long parseOptionalLong(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            long parsed = Long.parseLong(raw.trim());
+            return parsed > 0 ? parsed : null;
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
+    }
+}

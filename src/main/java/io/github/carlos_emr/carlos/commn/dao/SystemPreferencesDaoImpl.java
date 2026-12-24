@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -139,25 +139,6 @@ public class SystemPreferencesDaoImpl extends AbstractDaoImpl<SystemPreferences>
         return preferenceMap;
     }
 
-    /**
-     * Gets a map of system preferences with the preference name as the key
-     *
-     * @param keys List of keys to get the preferences for
-     * @return A map of SystemPreferences with the preference name as the key
-     */
-    @Override
-    public Map<String, SystemPreferences> findByKeysAsPreferenceMap(List<String> keys) {
-        Map<String, SystemPreferences> preferenceMap = new HashMap<>();
-
-        List<SystemPreferences> preferences = findPreferencesByNames(keys);
-
-        for (SystemPreferences preference : preferences) {
-            preferenceMap.put(preference.getName(), preference);
-        }
-
-        return preferenceMap;
-    }
-
     @Override
     public <T extends Enum<T>> boolean isReadBooleanPreference(Enum<T> name) {
         return isReadBooleanPreference(name.name());
@@ -183,7 +164,7 @@ public class SystemPreferencesDaoImpl extends AbstractDaoImpl<SystemPreferences>
                 return defaultValue;
             }
             return parsed;
-        } catch (NumberFormatException e) {
+        } catch (NumberFormatException _) {
             return defaultValue;
         }
     }

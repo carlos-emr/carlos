@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/FavoritesPrivilegeDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 20,
+    "lines": 50.0,
+    "instructions": 55.22,
+    "branches": 0.0,
+    "sourceBlob": "bab8fa010f80db28a96958701b8275b646fb27eb"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/IssueConverter.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 7,
+    "lines": 57.14,
+    "instructions": 44.44,
+    "branches": 100.0,
+    "sourceBlob": "dbc9ab069f79a31a0f5c3aa93518486ac654fad6"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

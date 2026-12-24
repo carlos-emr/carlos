@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Modifications by CARLOS Contributors, 2026.
 //
 // An install can provision nothing and still report success: every database
@@ -821,6 +821,13 @@ test('configure removes only the stock nginx symlink before its first configurat
       assert.equal(result.stdout.includes('init-config'), locked);
       assert.equal(result.status, expectedStatus, result.stderr);
       assert.equal(result.stdout.includes('incomplete'), incomplete, JSON.stringify({kind, locked, initStatus, result}));
+      if (expectedStatus === 1) {
+        assert.doesNotMatch(result.stderr, /The install continues/);
+        assert.match(result.stderr, /sudo dpkg --configure -a/);
+      } else if (locked && initStatus !== 0) {
+        assert.match(result.stderr, /The install continues/);
+        assert.match(result.stderr, /carlos-ctl init-config/);
+      }
       assert.equal(fs.existsSync(defaultSite), kind === 'file');
       assert.equal(fs.readFileSync(target, 'utf8'), 'listen [::]:80 default_server;\n');
       if (kind === 'file') assert.equal(fs.readFileSync(defaultSite, 'utf8'), 'administrator site\n');

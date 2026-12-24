@@ -6,7 +6,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -103,26 +103,6 @@ public class DashboardManagerImpl implements DashboardManager {
     }
 
     /**
-     * Toggles the active status of a given class name.
-     * Options are:
-     * - IndicatorTemplate
-     * - Dashboard
-     */
-    @Override
-    public void toggleStatus(LoggedInInfo loggedInInfo, int objectId, ObjectName objectClassName, Boolean state) {
-        switch (objectClassName) {
-            case IndicatorTemplate:
-                toggleIndicatorActive(loggedInInfo, objectId, state);
-                break;
-            case Dashboard:
-                toggleDashboardActive(loggedInInfo, objectId, state);
-                break;
-            default:
-                break;
-        }
-    }
-
-    /**
      * Retrieves all the information for each Indicator Template query
      * that is stored in the indicatorTemplate db table.
      */
@@ -174,29 +154,6 @@ public class DashboardManagerImpl implements DashboardManager {
         }
 
         return indicatorTemplates;
-    }
-
-    /**
-     * Toggles the Indicator active boolean switch. True for active, false for not
-     * active.
-     */
-    @Override
-    public void toggleIndicatorActive(LoggedInInfo loggedInInfo, int indicatorId, Boolean state) {
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_dashboardManager", SecurityInfoManager.WRITE, null)) {
-            LogAction.addLog(loggedInInfo, "DashboardManager.toggleIndicatorActive", null, null, null,
-                    "User missing _dashboardManager role with write access");
-            return;
-        }
-
-        IndicatorTemplate indicator = indicatorTemplateDao.find(indicatorId);
-
-        if (indicator != null) {
-            indicator.setActive(state);
-            LogAction.addLog(loggedInInfo, "DashboardManager.toggleIndicatorActive", "Active", state + "", null,
-                    "Indicator Active state set to ");
-            indicatorTemplateDao.merge(indicator);
-        }
     }
 
     /**

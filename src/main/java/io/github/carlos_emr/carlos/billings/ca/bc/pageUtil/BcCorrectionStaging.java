@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -127,21 +127,30 @@ public final class BcCorrectionStaging {
         return corrections(session).get(key);
     }
 
-    /** Drops the correction this request names; does nothing when it names none. */
+    /**
+     * Drops the correction this request names; does nothing when it names none, or when its session
+     * has ended.
+     */
     public static void remove(HttpServletRequest request) {
         String key = request.getParameter(KEY_PARAMETER);
         HttpSession session = request.getSession(false);
         if (!isKey(key) || session == null) {
             return;
         }
-        synchronized (WebUtils.getSessionMutex(session)) {
-            Map<String, StagedCorrection> current = corrections(session);
-            if (!current.containsKey(key)) {
-                return;
+        try {
+            synchronized (WebUtils.getSessionMutex(session)) {
+                Map<String, StagedCorrection> current = corrections(session);
+                if (!current.containsKey(key)) {
+                    return;
+                }
+                LinkedHashMap<String, StagedCorrection> next = new LinkedHashMap<>(current);
+                next.remove(key);
+                session.setAttribute(ATTRIBUTE, Collections.unmodifiableMap(next));
             }
-            LinkedHashMap<String, StagedCorrection> next = new LinkedHashMap<>(current);
-            next.remove(key);
-            session.setAttribute(ATTRIBUTE, Collections.unmodifiableMap(next));
+        } catch (IllegalStateException invalidated) {
+            // The session ended while the correction was submitted (a logout in another tab), and
+            // its staged corrections with it. A correction that already committed must not be
+            // answered with an error page.
         }
     }
 

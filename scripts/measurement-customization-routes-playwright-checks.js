@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Customize Measurements navigation and write-method check (issue #3335).
  *
@@ -163,4 +163,6 @@ async function workflow(s) {
 }
 
 if (require.main === module) runWorkflow(NAME, workflow, {openPatient: false});
-module.exports = {workflow};
+// LINKS is shared with forwarded-port-base-href-playwright-checks.js, which walks the same links
+// through a port-forward.
+module.exports = {workflow, LINKS};

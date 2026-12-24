@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * BC Teleplan claim file simulation and generation, including upgrades with an obsolete setting.
  * The Activity List's Send link is never pressed. Nothing is sent to MSP.

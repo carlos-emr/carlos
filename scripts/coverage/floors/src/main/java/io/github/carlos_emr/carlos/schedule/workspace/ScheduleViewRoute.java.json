@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleViewRoute.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 99,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 96.875,
+    "sourceBlob": "88976ecfb771dbc06c60e9284632b8e69f03d16f"
+  },
+  "evidenceSha256": "cf5df14ee32e8d3fed0edd379d22a52801878a08348e2fff308e1f07d06aee47"
+}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/dto/PrivateBillingCode.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 4,
+    "lines": 100.0,
+    "instructions": 80.95,
+    "branches": 50.0,
+    "sourceBlob": "3a68ed9b3a9eeea0f3e666ad5f4bc4a652851217"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

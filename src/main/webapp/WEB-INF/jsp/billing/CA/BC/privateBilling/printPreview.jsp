@@ -1,519 +1,243 @@
 <%--
-  Author: Charles Liu <charles.liu@nondfa.com>
-  Company: WELL Health Technologies Corp.
-  Date: December 6, 2018
- --%>
-<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.Provider" %>
-<%@ page import="io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao" %>
+    Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
 
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.PropertyDao" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao" %>
-<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.BillingPreferencesDAO" %>
-<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.BillingPreference" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.Property" %>
-<%@ page import="java.util.List" %>
-<%@ page import="io.github.carlos_emr.carlos.clinic.ClinicData" %>
-<%@ page import="java.util.StringTokenizer" %>
-<%@ page import="java.util.Vector" %>
-<%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.SystemPreferences" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
+    This software is published under the GPL GNU General Public License.
+    This program is free software; you can redistribute it and/or
+    modify it under the terms of the GNU General Public License
+    as published by the Free Software Foundation; either version 3
+    of the License, or (at your option) any later version.
 
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program; if not, write to the Free Software
+    Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+
+    CARLOS EMR Project
+    https://github.com/carlos-emr/carlos
+
+    SPDX-License-Identifier: GPL-3.0-or-later
+--%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%
-    if (session.getAttribute("user") == null)
-        response.sendRedirect(request.getContextPath() + "/logoutPage");
-%>
-
-<c:set var="ctx" value="${pageContext.request.contextPath}" scope="request"/>
-<html>
+<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_billing" rights="r" reverse="true">
+    <c:redirect url="/securityError?type=_billing"/>
+</security:oscarSec>
+<fmt:setLocale value="en_CA"/>
+<fmt:setBundle basename="oscarResources"/>
+<!DOCTYPE html>
+<html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
 <head>
+    <meta charset="UTF-8"/>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <title>Private Billing Statement - Print Preview</title>
-    <link rel="stylesheet" type="text/css" media="all" href="${ctx}/library/bootstrap/5.3.8/css/bootstrap.min.css">
-    <style type="text/css">
-        @media print, screen {
-            body {
-                color: black;
-                background-color: #FFF;
-                margin: 0px;
-                border: none;
-                padding: 0px;
-                margin-right: 5px;
-                margin-left: 5px;
-            }
-
-            h1, h2 {
-                border: none;
-                padding: 0px;
-                margin: 0px;
-            }
-
-            h2 {
-                font-weight: 100;
-            }
-
-            table {
-                border: none;
-                border-collapse: collapse;
-                width: 100%;
-                margin: 0px;
-                padding: 0px;
-            }
-
-            th {
-                border-bottom: black 1px solid;
-            }
-
-            th#payableTitle {
-                border: none;
-                border-top: black 1px solid;
-                font-size: 16pt;
-            }
-
-            td, th {
-                text-align: left;
-                verticle-align: top;
-                padding: 5px;
-            }
-
-            #payableTo {
-                border-left: #ccc 1px solid;
-                border-right: #ccc 1px solid;
-                margin-top: 10px;
-                padding-left: 10px;
-            }
-
-            #itemsHead {
-                border-bottom: black 1px solid;
-            }
-
-            #itemsHead td {
-                background-color: #ccc !important;
-            }
-
-            tr.spacer td {
-                height: 20px;
-            }
-
-            tr#recipient input {
-                width: 75%;
-                background-color: transparent;
-                overflow: visible;
-            }
-
-            #statementComment {
-                width: 75%;
-                height: 125px;
-                overflow: visible;
-            }
-
-            .Print {
-                display: none;
-            }
+    <title><fmt:message key="admin.admin.PrivateBillingStatement"/></title>
+    <link rel="stylesheet" href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <style>
+        .statement-page {
+            background: #ffffff;
+            border: 1px solid #dee2e6;
+            padding: 1.5rem;
+            margin-bottom: 1.5rem;
+            page-break-after: always;
         }
-
-        @media screen {
-            div.billPage {
-                margin: 0;
-                padding: 0 0 250px 0;
-                border-bottom: 1px dotted #c5c5c5;
-            }
+        .statement-page:last-of-type {
+            page-break-after: auto;
         }
-
-        @media print {
-            @page {
-                size: letter portrait;
-                margin: 0in;
-            }
-
-            div.billPage {
-                page-break-after: always;
-                margin: 0;
-                padding: 0.5in 0.5in 0 0.5in;
-                border: none;
-            }
-
-            table td, table th {
-                font-size: 12px;
-            }
-
-            .noPrint {
-                display: none;
-            }
-
-            .Print {
-                display: inline;
-            }
-
-            .noBorder {
-                border: none;
-                margin: 0px;
-                padding: 0px;
-                font-size: 12px;
-                color: black;
-                font: inherit;
-                width: 100%;
-            }
-
-            a {
-                text-decoration: none;
-                border: none;
-                color: black;
-            }
-
-            strong#payableName {
-                font-size: 14pt;
-            }
-
-            .yesprint {
-                display: block;
-            }
-
-        }
-
-        .payeeInfo {
+        .preline-block {
             white-space: pre-line;
-            line-height: 13pt;
+        }
+        @media print {
+            .no-print {
+                display: none !important;
+            }
+            .statement-page {
+                border: none;
+                padding: 0;
+                margin: 0;
+            }
         }
     </style>
 </head>
-
-<body>
-<div class="noPrint btn-toolbar" role="toolbar" aria-label="Toolbar">
-    <div class="btn-group me-2" role="group" aria-label="Button group 1">
-        <button class="btn btn-primary" onclick="window.print();">
-            <span class="fa-solid fa-print" aria-hidden="true"></span>
-            Print
-        </button>
-        <button class="btn btn-secondary" onclick="goBack();">Go Back</button>
-    </div>
-
-    <div class="btn-group me-2" role="group" aria-label="Button group 2">
-        <div class="form-check">
-                <input type="checkbox" class="form-check-input" id="cbBillToClinic" onclick="handleClickBillToClinic()"
-                       <c:if test="${billToClinic}">checked</c:if>>
-                <label class="form-check-label" for="cbBillToClinic">Bill To Clinic</label>
+<body class="bg-light">
+<div class="container py-3">
+    <div id="bcPrivateBillingPreviewToolbar"
+         class="no-print d-flex flex-wrap align-items-center gap-3 mb-3 p-2 bg-white border rounded"
+         data-list-url="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/CA/BC/privateBilling/Statements"
+         data-preview-url="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/CA/BC/privateBilling/StatementPreview"
+         data-bill-ids="${carlos:forHtmlAttribute(billIds)}">
+        <button id="btnPrintStatements" type="button" class="btn btn-primary btn-sm">Print</button>
+        <button id="btnBackToStatements" type="button" class="btn btn-secondary btn-sm">Go Back</button>
+        <div class="form-check mb-0">
+            <input id="cbPreviewBillToClinic"
+                   type="checkbox"
+                   class="form-check-input"
+                   <c:if test="${billToClinic}">checked="checked"</c:if>/>
+            <label for="cbPreviewBillToClinic" class="form-check-label">Bill To Clinic</label>
         </div>
     </div>
-</div>
 
-<%-- Note: setting locale would should negative balance in parentheses --%>
-<fmt:setLocale value="en_US"/>
+    <c:forEach var="statement" items="${patientBills}">
+        <section class="statement-page">
+            <header class="d-flex justify-content-between align-items-start border-bottom pb-2 mb-3">
+                <div>
+                    <c:choose>
+                        <c:when test="${statement.clinic().custom()}">
+                            <div class="preline-block fw-semibold">${carlos:forHtml(statement.clinic().customText())}</div>
+                        </c:when>
+                        <c:otherwise>
+                            <h1 class="h5 mb-1">${carlos:forHtml(statement.clinic().clinicName())}</h1>
+                            <div class="small">${carlos:forHtml(statement.clinic().addressLine())}</div>
+                            <c:if test="${not empty statement.clinic().phone()}">
+                                <div class="small">Telephone: ${carlos:forHtml(statement.clinic().phone())}</div>
+                            </c:if>
+                            <c:if test="${not empty statement.clinic().fax()}">
+                                <div class="small">Fax: ${carlos:forHtml(statement.clinic().fax())}</div>
+                            </c:if>
+                        </c:otherwise>
+                    </c:choose>
+                </div>
+                <div class="text-end">
+                    <div class="fw-bold">STATEMENT OF ACCOUNT</div>
+                    <div class="small">Date: ${carlos:forHtml(date)}</div>
+                </div>
+            </header>
 
-<c:forEach var="patientBill" items="${patientBills}">
-    <div class="billPage">
-        <table>
-                <%-- Statement heading  Table width = 7 columns --%>
-            <tr>
-                <th colspan="4">
-                    <h1>STATEMENT</h1>
-                </th>
-                <th colspan="4" style="text-align:right;">${date}</th>
-            </tr>
-
-            <tr>
-                <td colspan="8">
-                    <h2>${patientBill.clinicName}</h2>
-                        ${patientBill.clinicAddress},
-                        ${patientBill.clinicCity}, ${patientBill.clinicProvince}
-                        ${patientBill.clinicPostal}<br/>
-                    Telephone: ${patientBill.clinicPhone}<br/>
-                    Fax: ${patientBill.clinicFax}<br/>
-                </td>
-            </tr>
-
-                <%-- Billing addresses  --%>
-            <tr>
-                <th colspan="4">Billing To:</th>
-                <th colspan="4" style="padding-left:30px">Patient</th>
-            </tr>
-
-            <tr id="recipient">
-                    <%-- billing address - defaults to patient if not specified. --%>
-                <td colspan="4">
-                        ${patientBill.recipientName}<br/>
-                        ${patientBill.recipientAddress}<br/>
-                        ${patientBill.recipientCity}, ${patientBill.recipientProvince}<br/>
-                        ${patientBill.recipientPostal}
-                </td>
-
-                    <%-- patient data --%>
-                <td colspan="4" style="padding-left:30px">
-                        ${patientBill.patientFirstName} ${patientBill.patientLastName}<br/>
-                        ${patientBill.patientAddress}<br/>
-                        ${patientBill.patientCity}, ${patientBill.patientProvince}<br/>
-                        ${patientBill.patientPostal}<br/>
-                    Birth Date:
-                        ${patientBill.patientMonthOfBirth}&#47;${patientBill.patientDateOfBirth}&#47;${patientBill.patientYearOfBirth}
-                </td>
-            </tr>
-
-            <tr class="spacer">
-                <td colspan="8"></td>
-            </tr>
-
-                <%-- Invoice items  --%>
-            <tr>
-                <th colspan="8">Items</th>
-            </tr>
-
-            <tr id="itemsHead">
-                <td>Invoice</td>
-                <td>Date</td>
-                <td>Practitioner</td>
-                <td>GST #</td>
-                <td>Service Code</td>
-                <td>Description</td>
-                <td>GST Amount</td>
-                <td>Amount</td>
-                <td>Received</td>
-            </tr>
-
-                <%-- iterate the invoice results --%>
-            <c:set var="balance" value="${ 0.00 }" scope="page"/>
-            <c:set var="gstTotal" value="${ 0.00 }" scope="page"/>
-            <c:set var="payments" value="${ 0.00 }" scope="page"/>
-            <c:set var="providerNumber" value="" scope="page"/>
-            <c:set var="gstNo" value="" scope="page"/>
-            <c:set var="providerName" value="" scope="page"/>
-            <c:set var="providerFormattedName" value="" scope="page"/>
-
-            <c:forEach items="${patientBill.invoiceItems}" var="invoice">
-
-                <%-- add the totals --%>
-                <c:set var="balance" value="${ balance + (invoice.bill_amount - invoice.gst)}" scope="page"/>
-                <c:set var="gstTotal" value="${gstTotal + invoice.gst}" scope="page"/>
-                <c:set var="payments" value="${ payments + invoice.amount_received }" scope="page"/>
-
-                <tr>
-                    <td>${invoice.billing_no}</td>
-                    <td>${invoice.billing_date}</td>
-                    <td>
-                        <c:set var="providerNumber" value="${ invoice.provider_no }" scope="page"/>
-                        <%
-                            String providerNumber = (String) pageContext.getAttribute("providerNumber");
-                            ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
-                            Provider provider = providerDao.getProvider(providerNumber);
-                            pageContext.setAttribute("providerName", SafeEncode.forHtml(provider.getFullName()));
-                            pageContext.setAttribute("providerFormattedName", provider.getFormattedName());
-                        %>
-                            ${providerFormattedName}
-                    </td>
-                    <td>${invoice.gstNo}</td>
-                    <td>${invoice.billing_code}</td>
-                    <td>${invoice.description}</td>
-                    <td>
-                        <fmt:formatNumber type="currency" groupingUsed="true" minFractionDigits="2"
-                                          value="${invoice.gst}"/>
-                    </td>
-                    <td>
-                        <fmt:formatNumber type="currency" groupingUsed="true" minFractionDigits="2"
-                                          value="${ invoice.bill_amount }"/>
-                    </td>
-                    <td>
-                        <fmt:formatNumber type="currency" groupingUsed="true" minFractionDigits="2"
-                                          value="${ invoice.amount_received }"/>
-                    </td>
-                </tr>
-
-            </c:forEach>
-            <tr class="spacer">
-                <td colspan="8"></td>
-            </tr>
-
-                <%-- Payment Details  --%>
-            <tr>
-                <th id="payableTitle" colspan="8">Please Make Cheque Payable To:</th>
-            </tr>
-
-            <tr style="border-top:#ccc 1px solid;">
-                <td id="payableTo" colspan="5" rowspan="6">
-                    <%
-                        PropertyDao propertyDao = SpringUtils.getBean(PropertyDao.class);
-                        SystemPreferencesDao systemPreferencesDao = SpringUtils.getBean(SystemPreferencesDao.class);
-                        BillingPreferencesDAO billingPreferencesDAO = SpringUtils.getBean(BillingPreferencesDAO.class);
-                        ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
-                        String providerNumber = (String) pageContext.getAttribute("providerNumber");
-                        Provider p = providerDao.getProvider(providerNumber);
-
-                        BillingPreference billingPreference = billingPreferencesDAO.getUserBillingPreference(p.getProviderNo());
-
-                        Provider payeeProvider = providerDao.getProvider(billingPreference != null ? "" + billingPreference.getDefaultPayeeNo() : null);
-
-                        String payeeInfo;
-                        if (billingPreference == null || "NONE".equals(billingPreference.getDefaultPayeeNo())) {
-                            payeeInfo = "";
-                        } else {
-                            if ("CUSTOM".equals(billingPreference.getDefaultPayeeNo())) {
-                                List<Property> propList = propertyDao.findByNameAndProvider("invoice_payee_info", p.getProviderNo());
-                                payeeInfo = !propList.isEmpty() ? propList.get(0).getValue() : "";
-                            } else {
-                                payeeInfo = (payeeProvider != null ? ("Dr. " + payeeProvider.getFirstName() + " " + payeeProvider.getLastName()) : "");
-                            }
-                        }
-
-                        ClinicData clinic = new ClinicData();
-
-                        String strPhones = clinic.getClinicDelimPhone();
-                        if (strPhones == null) {
-                            strPhones = "";
-                        }
-                        String strFaxes = clinic.getClinicDelimFax();
-                        if (strFaxes == null) {
-                            strFaxes = "";
-                        }
-                        Vector vecPhones = new Vector();
-                        Vector vecFaxes = new Vector();
-                        StringTokenizer st = new StringTokenizer(strPhones, "|");
-                        while (st.hasMoreTokens()) {
-                            vecPhones.add(st.nextToken());
-                        }
-                        st = new StringTokenizer(strFaxes, "|");
-                        while (st.hasMoreTokens()) {
-                            vecFaxes.add(st.nextToken());
-                        }
-
-                    %>
-                    <% if (!StringUtils.isNullOrEmpty(payeeInfo)) { %>
-                    <div class="payeeInfo"><carlos:encode value='<%= payeeInfo %>' context="html"/>
-                    </div>
-                    <% }
-                        //Default to true when not found
-                        if (propertyDao.findByNameAndProvider("invoice_payee_display_clinic", p.getProviderNo()).isEmpty() || propertyDao.isActiveBooleanProperty("invoice_payee_display_clinic", p.getProviderNo())) {
-
-                    %>
-
-                    <% SystemPreferences invoiceClinicInfo = systemPreferencesDao.findPreferenceByName(SystemPreferences.GENERAL_SETTINGS_KEYS.invoice_custom_clinic_info);
-                        if (invoiceClinicInfo == null || StringUtils.isNullOrEmpty(invoiceClinicInfo.getValue())) { %>
+            <div class="row mb-3">
+                <div class="col-md-6">
+                    <div class="fw-semibold border-bottom mb-1">Billing To</div>
+                    <div>${carlos:forHtml(statement.recipient().name())}</div>
+                    <c:if test="${not empty statement.recipient().address()}">
+                        <div>${carlos:forHtml(statement.recipient().address())}</div>
+                    </c:if>
                     <div>
-                        <carlos:encode value='<%= clinic.getClinicName() %>' context="html"/>
+                        ${carlos:forHtml(statement.recipient().city())}<c:if test="${not empty statement.recipient().province()}">, ${carlos:forHtml(statement.recipient().province())}</c:if>
+                        ${carlos:forHtml(statement.recipient().postal())}
                     </div>
-                    <div><carlos:encode value='<%= clinic.getClinicAddress() + ", " + clinic.getClinicCity() + ", " + clinic.getClinicProvince() + " " + clinic.getClinicPostal() %>' context="html"/>
+                </div>
+                <div class="col-md-6">
+                    <div class="fw-semibold border-bottom mb-1">Patient</div>
+                    <div>${carlos:forHtml(statement.patientName())}</div>
+                    <c:if test="${not empty statement.patientAddress()}">
+                        <div>${carlos:forHtml(statement.patientAddress())}</div>
+                    </c:if>
+                    <div>
+                        ${carlos:forHtml(statement.patientCity())}<c:if test="${not empty statement.patientProvince()}">, ${carlos:forHtml(statement.patientProvince())}</c:if>
+                        ${carlos:forHtml(statement.patientPostal())}
                     </div>
-                    <div id="clinicPhone">
-                        Telephone: <%=vecPhones.size() >= 1 ? vecPhones.elementAt(0) : clinic.getClinicPhone()%>
+                    <c:if test="${not empty statement.patientDob()}">
+                        <div class="small">DOB: ${carlos:forHtml(statement.patientDob())}</div>
+                    </c:if>
+                </div>
+            </div>
+
+            <table class="table table-sm table-bordered mb-3">
+                <thead class="table-light">
+                <tr>
+                    <th scope="col">Invoice</th>
+                    <th scope="col">Date</th>
+                    <th scope="col">Practitioner</th>
+                    <th scope="col">GST #</th>
+                    <th scope="col">Service Code</th>
+                    <th scope="col">Description</th>
+                    <th scope="col" class="text-end">GST Amount</th>
+                    <th scope="col" class="text-end">Amount</th>
+                    <th scope="col" class="text-end">Received</th>
+                </tr>
+                </thead>
+                <tbody>
+                <c:forEach var="item" items="${statement.items()}">
+                    <tr>
+                        <td>${carlos:forHtml(item.billingNo())}</td>
+                        <td>${carlos:forHtml(item.billingDate())}</td>
+                        <td>${carlos:forHtml(item.practitionerName())}</td>
+                        <td>${carlos:forHtml(item.gstNo())}</td>
+                        <td>${carlos:forHtml(item.serviceCode())}</td>
+                        <td>${carlos:forHtml(item.description())}</td>
+                        <td class="text-end"><fmt:formatNumber value="${item.gstAmount()}" type="currency"/></td>
+                        <td class="text-end"><fmt:formatNumber value="${item.amount()}" type="currency"/></td>
+                        <td class="text-end"><fmt:formatNumber value="${item.received()}" type="currency"/></td>
+                    </tr>
+                </c:forEach>
+                </tbody>
+            </table>
+
+            <div class="row mb-3">
+                <div class="col-md-7">
+                    <div class="border p-2 h-100">
+                        <div class="fw-semibold border-bottom mb-1">Please Make Cheque Payable To:</div>
+                        <c:if test="${not empty statement.payeeInfo()}">
+                            <div class="preline-block mb-1">${carlos:forHtml(statement.payeeInfo())}</div>
+                        </c:if>
+                        <c:if test="${statement.displayClinicInfo()}">
+                            <c:choose>
+                                <c:when test="${statement.clinic().custom()}">
+                                    <div class="preline-block">${carlos:forHtml(statement.clinic().customText())}</div>
+                                </c:when>
+                                <c:otherwise>
+                                    <div>${carlos:forHtml(statement.clinic().clinicName())}</div>
+                                    <div>${carlos:forHtml(statement.clinic().addressLine())}</div>
+                                    <c:if test="${not empty statement.clinic().phone()}">
+                                        <div>Telephone: ${carlos:forHtml(statement.clinic().phone())}</div>
+                                    </c:if>
+                                    <c:if test="${not empty statement.clinic().fax()}">
+                                        <div>Fax: ${carlos:forHtml(statement.clinic().fax())}</div>
+                                    </c:if>
+                                </c:otherwise>
+                            </c:choose>
+                        </c:if>
                     </div>
-                    <div id="clinicFax"> Fax: <%=vecFaxes.size() >= 1 ? vecFaxes.elementAt(0) : clinic.getClinicFax()%>
-                    </div>
-                    <% } else { %>
+                </div>
+                <div class="col-md-5">
+                    <table class="table table-sm table-borderless mb-0">
+                        <tbody>
+                        <tr>
+                            <th scope="row" class="text-end">Subtotal:</th>
+                            <td class="text-end"><fmt:formatNumber value="${statement.totals().subtotal()}" type="currency"/></td>
+                        </tr>
+                        <tr>
+                            <th scope="row" class="text-end">Total GST:</th>
+                            <td class="text-end"><fmt:formatNumber value="${statement.totals().totalGst()}" type="currency"/></td>
+                        </tr>
+                        <tr>
+                            <th scope="row" class="text-end">Total:</th>
+                            <td class="text-end"><fmt:formatNumber value="${statement.totals().grandTotal()}" type="currency"/></td>
+                        </tr>
+                        <tr>
+                            <th scope="row" class="text-end">Payments:</th>
+                            <td class="text-end"><fmt:formatNumber value="${statement.totals().totalPayments()}" type="currency"/></td>
+                        </tr>
+                        <tr>
+                            <th scope="row" class="text-end">Refunds:</th>
+                            <td class="text-end"><fmt:formatNumber value="${statement.totals().refunds()}" type="currency"/></td>
+                        </tr>
+                        <tr class="border-top fw-bold">
+                            <th scope="row" class="text-end">Balance:</th>
+                            <td class="text-end"><fmt:formatNumber value="${statement.totals().balance()}" type="currency"/></td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
 
-                    <div class="payeeInfo"><carlos:encode value='<%= invoiceClinicInfo.getValue() %>' context="html"/>
-                    </div>
+            <div class="mb-3">
+                <label class="form-label fw-semibold small" for="comment_${carlos:forHtmlAttribute(statement.demographicNo())}">Comments</label>
+                <textarea id="comment_${carlos:forHtmlAttribute(statement.demographicNo())}"
+                          class="form-control form-control-sm"
+                          rows="2"></textarea>
+            </div>
 
-                    <% } %>
-                    <% } %>
-                </td>
-
-                <td style="text-align:right;">
-                    Subtotal:
-                </td>
-
-                <td style="text-align:right;">
-                    <fmt:formatNumber type="currency" groupingUsed="true" minFractionDigits="2" value="${ balance }"/>
-                </td>
-            </tr>
-
-            <tr>
-                <td style="text-align:right;">Total GST:</td>
-                <td style="text-align:right;">
-                    <fmt:formatNumber type="currency" groupingUsed="true" minFractionDigits="2" value="${ gstTotal }"/>
-                </td>
-            </tr>
-
-            <tr>
-                <td style="text-align:right;">Total:</td>
-                <td style="text-align:right;">
-                    <fmt:formatNumber type="currency" groupingUsed="true" minFractionDigits="2"
-                                      value="${  balance + gstTotal }"/>
-                </td>
-            </tr>
-
-            <tr>
-                <td style="text-align:right;">Payments:</td>
-                <td style="text-align:right;">
-                    <fmt:formatNumber type="currency" groupingUsed="true" minFractionDigits="2" value="${ payments }"/>
-                </td>
-            </tr>
-
-            <tr>
-                <td style="text-align:right;">Refunds:</td>
-                <td style="text-align:right;">
-                    <fmt:formatNumber type="currency" groupingUsed="true" minFractionDigits="2" value="0"/>
-                </td>
-            </tr>
-
-            <c:set var="finalBalance" value="${ (balance + gstTotal) - payments }" scope="page"/>
-
-            <tr id="finalBalance" style="border-bottom:#ccc 1px solid;">
-                <td style="text-align:right;">
-                    <strong>Balance:</strong>
-                </td>
-                <td style="text-align:right;">
-                    <strong>
-                        <fmt:formatNumber type="currency" groupingUsed="true" minFractionDigits="2"
-                                          value="${ finalBalance }"/>
-                    </strong>
-                </td>
-            </tr>
-
-            <tr class="spacer">
-                <td colspan="8"></td>
-            </tr>
-
-                <%-- Comments input  --%>
-            <tr>
-                <th id="commentTitle" colspan="8">Comments:</th>
-            </tr>
-            <tr>
-                <td colspan="8">
-                    <textarea id="statementComment" name="statementComment" class="noBorder"></textarea>
-                </td>
-            </tr>
-
-            <tr>
-                <td style="border-bottom:black 2px solid;" class="spacer" colspan="8"></td>
-            </tr>
-
-            <tr class="spacer">
-                <td colspan="8">
-                    <p class="yesprint"><b>Personal Health Information: CONFIDENTIAL</b><br/>
-                        <b>END OF PRINTED DOCUMENT</b>
-                    </p>
-                </td>
-            </tr>
-        </table>
-
-    </div>
-</c:forEach>
-
-<div class="noPrint btn-toolbar" role="toolbar" aria-label="Toolbar">
-    <div class="btn-group me-2" role="group" aria-label="Button group 1">
-        <button class="btn btn-primary" onclick="window.print();">
-            <span class="fa-solid fa-print" aria-hidden="true"></span>
-            Print
-        </button>
-        <button class="btn btn-secondary" onclick="goBack();">Go Back</button>
-    </div>
+            <footer class="small text-muted border-top pt-2">
+                CONFIDENTIAL: This statement contains private billing information intended solely for the named recipient.
+            </footer>
+        </section>
+    </c:forEach>
 </div>
-
-<script type="text/javascript" src="${ctx}/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js"></script>
-<script type="text/javascript">
-    function handleClickBillToClinic() {
-        var billToClinic = document.getElementById('cbBillToClinic').checked;
-        var encodedParams = encodeURIComponent('${billIds}');
-        // redirect to print-ready page via controller
-        window.location.href = "${ctx}/PrivateBillingController?action=printPreviewBills&billToClinic=" + billToClinic + "&billIds=" + encodedParams;
-    }
-
-    function goBack() {
-        window.location.href = "${ctx}/PrivateBillingController?action=listPrivateBills";
-    }
-</script>
+<script src="${pageContext.request.contextPath}/js/bc-private-billing-statements.js"></script>
 </body>
 </html>

@@ -3,30 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/dxresearch/pageUtil/dxResearchUpdate2Action.java",
   "kind": "floor",
   "floor": {
-    "lines": 38.888888888888886,
-    "instructions": 38.888888888888886,
-    "branches": 14.285714285714286,
-    "missedLines": [
-      104,
-      109,
-      110,
-      112,
-      113,
-      115,
-      116,
-      117,
-      122,
-      124,
-      133
-    ],
-    "missedBranchLines": [
-      100,
-      109,
-      112,
-      113
-    ],
-    "executableLines": 18,
-    "sourceBlob": "5746c043868c6e4966d0faeab12cae4454a2aaa0"
+    "executableLines": 53,
+    "lines": 47.17,
+    "instructions": 47.08,
+    "branches": 35.71,
+    "sourceBlob": "d0f86b88cfcce48e64fc51f6ad8069b36765e487"
   },
-  "evidenceSha256": "07abef63bfc531111d1217cb32a9859d655b6dc2d0d13cb2763df3c03e3810d0"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

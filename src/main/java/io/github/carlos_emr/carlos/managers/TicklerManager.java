@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -31,7 +31,6 @@
  */
 package io.github.carlos_emr.carlos.managers;
 
-import java.io.IOException;
 import java.util.Date;
 import java.util.List;
 
@@ -207,8 +206,6 @@ public interface TicklerManager {
         throw new UnsupportedOperationException("Tickler edit locking is not implemented");
     }
 
-    public void sendNotification(LoggedInInfo loggedInInfo, Tickler t) throws IOException;
-
     public void completeTickler(LoggedInInfo loggedInInfo, Integer tickler_id, String provider);
 
     /**
@@ -236,11 +233,7 @@ public interface TicklerManager {
 
     public CustomFilter getCustomFilterById(Integer id);
 
-    public void saveCustomFilter(CustomFilter filter);
-
     public void deleteCustomFilter(String name);
-
-    public void deleteCustomFilterById(Integer id);
 
     public void addTickler(String demographic_no, String message, Tickler.STATUS status, String service_date,
                            String creator, Tickler.PRIORITY priority, String task_assigned_to);

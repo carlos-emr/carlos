@@ -1,9 +1,11 @@
 /**
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
  * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -29,11 +31,14 @@
 
 package io.github.carlos_emr.carlos.sec;
 
+import io.github.carlos_emr.carlos.utility.SessionConstants;
+
 import java.io.IOException;
 import java.util.ArrayDeque;
 import java.util.Date;
 import java.util.Deque;
 import java.util.Iterator;
+import java.util.List;
 import java.util.regex.Pattern;
 
 import jakarta.servlet.Filter;
@@ -199,7 +204,7 @@ public class LoginFilter implements Filter {
             "/images/Logo.png",
             "/images/favicon.ico",
             "/images/OSCAR-LOGO.gif",
-            "/images/cloud-bg.svg",
+            "/images/carlos-logo.png",
             "/library/bootstrap/",
             "/library/jquery/",
             // Flatpickr backs the /share/calendar/ shim below; both are static widget assets
@@ -254,7 +259,19 @@ public class LoginFilter implements Filter {
 		"/mfa/",
 		// Heartbeat endpoint must be reachable without an active session so windows
 		// can detect server-side logout/timeout even after the session has been destroyed
-		"/status/SessionHeartbeat"
+		"/status/SessionHeartbeat",
+		// Public/pre-auth Ontario ONE ID protocol endpoints (each enforces Ontario region,
+		// HTTP method allowlist, and single-use attempt/pre-auth grant state internally;
+		// authenticated routes /oneId/connect, /oneId/linkStart, /oneId/linkConfirm remain protected).
+		"/oneId/login",
+		"/oneId/callback",
+		"/oneId/callbackContinue",
+		"/oneId/directChallenge",
+		"/oneId/uaoSelect",
+		"/oneId/jwks",
+		"/oneId/status",
+		"/oneId/logoutReturn",
+		"/oneId/backchannelLogout"
     };
 
     /**
@@ -277,6 +294,7 @@ public class LoginFilter implements Filter {
             "/images/Logo.png",
             "/images/favicon.ico",
             "/images/OSCAR-LOGO.gif",
+            "/images/carlos-logo.png",
             "/library/bootstrap/",
             "/library/jquery/",
             "/share/css/",
@@ -304,6 +322,11 @@ public class LoginFilter implements Filter {
             "/EFormApCacheForPdfGenerationServlet",
             "/provider/providercontrol",
             "/provider/ViewTabAlertsRefresh",
+            // Schedule Workspace background refresh (#7452): the open schedule re-reads its
+            // appointments on a timer, which must not keep an idle session alive. Its tab badges
+            // refresh through /provider/ViewTabAlertsRefresh above. The workspace page and its
+            // user-triggered /schedule/workspace/events reads still count as activity.
+            "/schedule/workspace/poll",
             "/js/global.js",
             "/css/fontawesome-all.min.css",
             "/css/Roboto.css",
@@ -313,6 +336,9 @@ public class LoginFilter implements Filter {
             // background heartbeats would prevent legitimate session timeouts
             "/status/SessionHeartbeat"
     };
+
+    /** Of those, the ones that start the timer of a session that has none; they never move it. */
+    private static final String[] STARTS_INACTIVITY_TIMER = {"/schedule/workspace/poll"};
 
     /**
      * URLs exempt from inactivity timeout redirect.
@@ -329,6 +355,35 @@ public class LoginFilter implements Filter {
             "/index",
             "/loginfailed"
     };
+
+    /**
+     * Public static files the sign-in flow's shared frame is drawn with
+     * ({@code login-shell-head.jspf}, {@code login-brand-panel.jspf} and the favicon), which a
+     * session past its inactivity limit may still fetch instead of being redirected.
+     *
+     * <p>The inactivity redirect lands on {@code /logoutPage} while the session is still signed in
+     * and still over the limit: the page itself is exempt above, and only the {@code POST /logout}
+     * it sends half a second later ends the session. Without this list every file the page loads
+     * would be answered with another redirect to {@code /logoutPage}, so the page would show
+     * unstyled and without its logo. Every entry is already served to anonymous visitors through
+     * {@link #EXEMPT_URLS}, so a timed-out session learns nothing it could not fetch without a
+     * session, and every entry is also in {@link #EXEMPT_URLS_FOR_REQUEST_TIMEOUT}, so fetching
+     * one never restarts the timer of the session being logged out. Keep this list to static
+     * files; a page or an action here would outlive the timeout. {@link UserActivityFilter} asks
+     * {@link #isSignInFrameAsset} the same question.</p>
+     *
+     * <p>A file entry matches only that file, without the path-info allowance the other lists
+     * give their entries ({@code /images/carlos-logo.png/x} is redirected); an entry ending in
+     * {@code /} matches the files inside that directory. Package-private for the unit test that
+     * checks every entry is public and off the timer.</p>
+     */
+    static final List<String> SIGN_IN_FRAME_ASSETS = List.of(
+            "/images/favicon.ico",
+            "/images/carlos-logo.png",
+            "/share/css/login-shell.css",
+            "/css/Roboto.css",
+            // The Roboto faces Roboto.css and login-shell.css name.
+            "/css/font/Roboto/");
 
     /**
      * Initializes the filter on application startup.
@@ -503,16 +558,24 @@ public class LoginFilter implements Filter {
                     long thisRequest = thisRequestDate.getTime();
                     timeSinceLastRequest = thisRequest - lastRequest;
                     logger.debug("lastRequestDate.getTime() " + lastRequestDate.getTime() + " thisRequestDate.getTime() " + thisRequestDate.getTime() + " -- " + timeSinceLastRequest);
-                    // Redirect to logout if inactivity limit exceeded (unless already on logout/login page)
-                    if (timeSinceLastRequest > timeBeforeExpire && !inListOfExemptions(requestURI, contextPath, EXEMPT_URLS_FOR_REQUEST_TIMEOUT_REDIRECT)) {
+                    // Redirect to logout if inactivity limit exceeded, unless already on a logout or
+                    // login page or fetching a file those pages are drawn with.
+                    if (timeSinceLastRequest > timeBeforeExpire
+                            && !inListOfExemptions(requestURI, contextPath, EXEMPT_URLS_FOR_REQUEST_TIMEOUT_REDIRECT)
+                            && !isSignInFrameAsset(requestURI, contextPath)) {
                         httpResponse.sendRedirect(ContainerRequestPath.localPath(contextPath, "/logoutPage"));
                         return;
                     }
                 }
 
                 // Background polls still pass authentication and expiry checks above.
-                if (!inListOfExemptions(requestURI, contextPath, EXEMPT_URLS_FOR_REQUEST_TIMEOUT)
-                        && (lastRequestDate == null || !Boolean.parseBoolean(httpRequest.getParameter("autoRefresh")))) {
+                // The workspace's poll never moves the timer, but starts it in a session that has none: a
+                // session that only polls must end as well. The other exempt paths are left as they were;
+                // a client that only uses /ws/ would otherwise be signed out while it is working.
+                boolean startedByPoll = lastRequestDate == null
+                        && matchesExemption(requestURI, contextPath, STARTS_INACTIVITY_TIMER);
+                if (startedByPoll || (!inListOfExemptions(requestURI, contextPath, EXEMPT_URLS_FOR_REQUEST_TIMEOUT)
+                        && (lastRequestDate == null || !Boolean.parseBoolean(httpRequest.getParameter("autoRefresh"))))) {
                     logger.debug("reseting timer list uri {}", LogSafe.sanitizeUri(httpRequest.getRequestURI()));
                     // nosemgrep: tainted-session-from-http-request -- thisRequestDate is a server-generated Date object (new Date()), not user input
                     session.setAttribute("last_request_time", thisRequestDate);
@@ -604,6 +667,35 @@ public class LoginFilter implements Filter {
         // consent session or enforce the body limit. Only skip the legacy token parameter probe.
         return !"GET".equals(method) && !"HEAD".equals(method)
                 && matchesExemption(requestURI, contextPath, OAUTH_ENDPOINTS);
+    }
+
+    /**
+     * Reports whether {@code requestURI} is one of the public static files the sign-in flow's
+     * shared frame is drawn with ({@link #SIGN_IN_FRAME_ASSETS}), which a session past its
+     * inactivity limit may still fetch, so that the logout page it is sent to renders styled.
+     * {@code UserActivityFilter} uses the same list, so neither timer redirects them.
+     *
+     * @param requestURI the full request URI, including the context path
+     * @param contextPath the servlet context path
+     * @return {@code true} when the URI names one of those files
+     * @since 2026-12-09
+     */
+    public static boolean isSignInFrameAsset(String requestURI, String contextPath) {
+        if (requestURI == null) {
+            return false;
+        }
+        String context = contextPath == null ? "" : contextPath;
+        String uri = normalizeUri(requestURI);
+        for (String asset : SIGN_IN_FRAME_ASSETS) {
+            String fullAsset = context + asset;
+            boolean matches = asset.endsWith("/")
+                    ? uri.startsWith(fullAsset) && uri.length() > fullAsset.length()
+                    : uri.equals(fullAsset);
+            if (matches) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean matchesExemption(String requestURI, String contextPath, String[] exemptUrls) {
@@ -722,6 +814,9 @@ public class LoginFilter implements Filter {
     private static boolean hasAuthenticatedUser(HttpSession session) {
         Object user;
         try {
+            if (Boolean.TRUE.equals(session.getAttribute(SessionConstants.PENDING_PRIMARY_COMPLETION))) {
+                return false;
+            }
             user = session.getAttribute("user");
         } catch (IllegalStateException e) {
             logger.debug("Session already invalidated while reading user attribute");

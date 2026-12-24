@@ -5,7 +5,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -42,13 +42,9 @@ public interface SecUserRoleDao {
 
     public List<SecUserRole> getSecUserRolesByRoleName(String roleName);
 
-    public List<SecUserRole> findByRoleNameAndProviderNo(String roleName, String providerNo);
-
     public boolean hasAdminRole(String providerNo);
 
     public SecUserRole find(Long id);
-
-    public void save(SecUserRole sur);
 
     public List<String> getRecordsAddedAndUpdatedSinceTime(Date date);
 

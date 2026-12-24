@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -237,7 +238,7 @@ class CdsExportDemographicRetainedNoteReconcilerUnitTest {
 
     @Test
     void shouldKeepTheUnchangedNote_whenTheAlertColumnWasWidenedAfterTheImport() throws Exception {
-        // #6264: V1.0.59.84 made cust3 TEXT. A row receipted before it (cust3 VARCHAR 255) used
+        // #6264: V1.0.59.92 made cust3 TEXT. A row receipted before it (cust3 VARCHAR 255) used
         // to be a schema change, and an export selecting alerts stopped on the first such chart.
         widenedAlertSelected();
         var result = reconcile();
@@ -266,7 +267,7 @@ class CdsExportDemographicRetainedNoteReconcilerUnitTest {
     void shouldProveTheUnchangedRow_whenAnImportWithoutABaselineReceiptedItBeforeTheWidening()
             throws Exception {
         // Imports made before V1.0.59.40 kept no native baseline: an unchanged row is proved by
-        // its receipt digest, which it still has when described as it was before V1.0.59.84.
+        // its receipt digest, which it still has when described as it was before V1.0.59.92.
         widenedAlertSelected();
         nativeBaseline = false;
         var result = reconcile();
@@ -302,7 +303,7 @@ class CdsExportDemographicRetainedNoteReconcilerUnitTest {
                 .hasMessage("CDS_EXPORT_DEMOGRAPHIC_NOTE_FIELD_CODEC_REQUIRES_REVIEW");
     }
 
-    /** Alerts selected, the whole row witnessed, cust3 read as V1.0.59.84 left it. */
+    /** Alerts selected, the whole row witnessed, cust3 read as V1.0.59.92 left it. */
     private void widenedAlertSelected() {
         selected = Set.of(CdsCategory.DEMOGRAPHICS, CdsCategory.ALERTS_AND_SPECIAL_NEEDS);
         current.set(0, cust(DemographicCust.wrapPatientNotes("Original 😀 note"), true));
@@ -343,7 +344,7 @@ class CdsExportDemographicRetainedNoteReconcilerUnitTest {
                 "demographiccust", CdsExportPatientTableSourceReader.key(27), fields);
     }
 
-    /** The row as receipted: every column VARCHAR(255), as cust3 was before V1.0.59.84. */
+    /** The row as receipted: every column VARCHAR(255), as cust3 was before V1.0.59.92. */
     private static CdsNativeRowState state(CdsExportCapturedTextRowDto row) {
         return state(row, Map.of());
     }

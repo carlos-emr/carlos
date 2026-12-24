@@ -5,7 +5,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -80,10 +80,6 @@ public interface CaseManagementManager {
 
     public UserProperty getUserProperty(String provider_no, String name);
 
-    public void saveUserProperty(UserProperty prop);
-
-    public void saveEctWin(EncounterWindow ectWin);
-
     public EncounterWindow getEctWin(String provider);
 
     public SecRole getSecRoleByRoleName(String roleName);
@@ -93,8 +89,6 @@ public interface CaseManagementManager {
     public void updateNoteExt(CaseManagementNoteExt cExt);
 
     public void saveNoteLink(CaseManagementNoteLink cLink);
-
-    public void updateNoteLink(CaseManagementNoteLink cLink);
 
     public String saveNote(CaseManagementCPP cpp, CaseManagementNote note, String cproviderNo, String userName,
                            String lastStr, String roleName);
@@ -228,13 +222,9 @@ public interface CaseManagementManager {
 
     public List<Issue> getIssueInfoBySearch(String providerNo, String search, List accessRight);
 
-    public void addNewIssueToConcern(String demoNo, String issueName);
-
     public void removeIssueFromCPP(String demoNo, CaseManagementIssue issue);
 
     public void changeIssueInCPP(String demoNo, String origIssueDesc, String newIssueDesc);
-
-    public void updateCurrentIssueToCPP(String demoNo, List issueList);
 
     public List<CaseManagementIssue> getFilteredNotes(String providerNo, String demographic_no);
 
@@ -272,11 +262,7 @@ public interface CaseManagementManager {
      */
     public String getDemoProviderNo(String demoNo);
 
-    public String getCaisiRoleById(String id);
-
     public List<CaseManagementNote> search(CaseManagementSearchBean searchBean);
-
-    public List<CaseManagementNote> filterNotesByAccess(List<CaseManagementNote> notes, String providerNo);
 
     public void tmpSave(String providerNo, String demographicNo, String programId, String noteId, String note);
 
@@ -348,7 +334,7 @@ public interface CaseManagementManager {
                                                 Collection<CaseManagementNote> notes, String programId);
 
     /** @deprecated Use the actor-aware overload for chart timelines and clinical note visibility. */
-    @Deprecated
+    @Deprecated(since = "2026.08")
     List<EChartNoteEntry> filterNotes1(String providerNo, Collection<EChartNoteEntry> notes, String programId);
 
     /** Applies role and facility visibility before a clinical timeline is counted or paginated. */
@@ -364,8 +350,6 @@ public interface CaseManagementManager {
 
     public List<Issue> searchIssues(String providerNo, String programId, String search, int startIndex,
                                     int numToReturn);
-
-    public List searchIssuesNoRolesConcerned(String providerNo, String programId, String search);
 
     public List<CaseManagementIssue> filterIssues(LoggedInInfo loggedInInfo, String providerNo,
                                                   List<CaseManagementIssue> issues, String programId);
@@ -425,8 +409,6 @@ public interface CaseManagementManager {
     public List<Admission> getAdmission(Integer demographicNo);
 
     public boolean isClientInProgramDomain(List<ProgramProvider> providerPrograms, List<Admission> allAdmissions);
-
-    public void updateIssue(String demographicNo, Long originalIssueId, Long newIssueId);
 
     public void setHashAuditDao(HashAuditDao dao);
 

@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -40,7 +41,7 @@ import java.util.*;
 import org.junit.jupiter.api.*;
 
 /** Multi-row projection/alias/deletion/mutation counterexamples; actual driver receipts are covered by the installed proof. */
-class CdsExportImmunizationFieldReconcilerUnitTest {
+public class CdsExportImmunizationFieldReconcilerUnitTest {
     @org.junit.jupiter.api.io.TempDir Path directory;
     private static final String SOURCE = "a".repeat(64),
             RUN = "123e4567-e89b-12d3-a456-426614174000",
@@ -83,7 +84,7 @@ class CdsExportImmunizationFieldReconcilerUnitTest {
     }
 
     private void prepare(CdsTemporalDto date) throws Exception {
-        source =
+        var prepared =
                 new CdsImmunizationDto(
                         "Original café vaccine",
                         sourceType,
@@ -102,9 +103,16 @@ class CdsExportImmunizationFieldReconcilerUnitTest {
                         restoredReminder,
                         List.of(),
                         restoredType);
+        prepareProjection(prepared, List.of());
+    }
+
+    private void prepareProjection(
+            CdsImmunizationDto prepared, List<CdsExportCapturedTextRowDto> catalogue) throws Exception {
+        source = prepared;
+        var date = source.date();
         definitions =
                 CdsExportPreventionClassifier.fromCaptured(
-                        SOURCE, configuration.getBytes(StandardCharsets.UTF_8), List.of());
+                        SOURCE, configuration.getBytes(StandardCharsets.UTF_8), catalogue);
         oldRoot = new LinkedHashMap<>();
         CdsExportPatientTableReadSupport.Plan.PREVENTIONS_FULL
                 .columns()
@@ -163,6 +171,31 @@ class CdsExportImmunizationFieldReconcilerUnitTest {
                                     date.legacyPartialFormat()));
             oldDates.put(70, row);
             currentDates.put(70, new LinkedHashMap<>(row));
+        }
+    }
+
+    /** Exercise the receipt fixture with the source and storage key from the import integration test. */
+    public static void assertReexportable(
+            Path directory, CdsImmunizationDto source, String storedType, String configuration,
+            String picklist, String concept)
+            throws Exception {
+        var fixture = new CdsExportImmunizationFieldReconcilerUnitTest();
+        fixture.directory = directory;
+        fixture.nativeType = storedType;
+        fixture.configuration = configuration;
+        fixture.prepareProjection(
+                source,
+                concept == null
+                        ? List.of()
+                        : List.of(CdsExportPreventionClassifierUnitTest.vaccine(1, picklist, concept)));
+        var result = fixture.reconcile();
+        assertThat(result.mapping().nativeRowRepresentable()).isTrue();
+        assertThat(result.preparedPaths()).contains("ImmunizationType");
+        for (var profile :
+                io.github.carlos_emr.carlos.demographic.cds.contract.CdsLogicalProfile.values()) {
+            var received = fixture.roundTrip(result.mapping().value(), profile);
+            assertThat(received.type()).isEqualTo(source.type());
+            assertThat(received.name()).isEqualTo(source.name());
         }
     }
 
@@ -799,6 +832,22 @@ class CdsExportImmunizationFieldReconcilerUnitTest {
                         "prevention_type");
         assertThat(result.mapping().fields().get(key).rule())
                 .isEqualTo("PREPARED_NATIVE_PROJECTION_NOT_PROVEN");
+    }
+
+    @Test
+    void shouldReexportAnExactImportedGenericType_whenNoXmlDefinitionExists() throws Exception {
+        sourceType = "DTaP";
+        nativeType = "DTaP";
+        prepare();
+        assertThat(reconcile().mapping().value()).isNull();
+        definitions = CdsExportPreventionClassifier.fromCaptured(
+                SOURCE, configuration.getBytes(StandardCharsets.UTF_8),
+                List.of(CdsExportPreventionClassifierUnitTest.vaccine(1, nativeType, "123")));
+        var result = reconcile();
+        assertThat(result.mapping().nativeRowRepresentable()).isTrue();
+        assertThat(result.mapping().value().type()).isEqualTo("DTaP");
+        currentRoot.put("prevention_type", "Td");
+        assertThat(reconcile().mapping().value()).isNull();
     }
 
     @Test

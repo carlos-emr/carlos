@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // #5732: one native-created directory contact, two independently saved patient
 // associations, shared-detail editing and patient-scoped flags/removal.
 const h=require('./lib/playwright-harness');

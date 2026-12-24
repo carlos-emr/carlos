@@ -3,7 +3,7 @@
  *
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -25,6 +25,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.util.Arrays;
@@ -114,6 +115,21 @@ class FaxStatusUpdaterTest extends CarlosUnitTestBase {
         faxProviderClientFactory = mock(FaxProviderClientFactory.class);
         faxProviderClient = mock(FaxProviderClient.class);
         faxStatusUpdater = new FaxStatusUpdater(faxJobDao, faxConfigDao, faxProviderClientFactory);
+    }
+
+    @Test
+    @DisplayName("should skip status polling when the line belongs to another account")
+    void shouldSkipStatusPolling_whenLineBelongsToAnotherAccount() {
+        FaxJob job = createFaxJob(1, FAX_LINE_A, FaxJob.STATUS.SENT, 100L);
+        job.setUser("654321");
+        when(faxJobDao.getInprogressFaxesByJobId()).thenReturn(Collections.singletonList(job));
+        when(faxConfigDao.getConfigByNumber(FAX_LINE_A)).thenReturn(createActiveFaxConfig(1, FAX_LINE_A));
+
+        faxStatusUpdater.updateStatus();
+
+        verifyNoInteractions(faxProviderClientFactory);
+        verify(faxJobDao, never()).merge(any());
+        assertThat(job.getStatus()).isEqualTo(FaxJob.STATUS.SENT);
     }
 
     @Test
@@ -455,6 +471,7 @@ class FaxStatusUpdaterTest extends CarlosUnitTestBase {
         FaxJob faxJob = new FaxJob();
         faxJob.setId(id);
         faxJob.setFax_line(faxLine);
+        faxJob.setUser("123456");
         faxJob.setStatus(status);
         faxJob.setJobId(jobId);
         return faxJob;
@@ -465,6 +482,7 @@ class FaxStatusUpdaterTest extends CarlosUnitTestBase {
         config.setProviderType(FaxConfig.ProviderType.SRFAX);
         config.setId(id);
         config.setFaxNumber(faxNumber);
+        config.setFaxUser("123456");
         config.setActive(true);
         return config;
     }

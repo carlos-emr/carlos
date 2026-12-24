@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -40,13 +40,17 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+
 /**
  * Security gate for the Provider Role admin page.
  *
  * <p>Opening the page and filtering its list need {@code _admin} or {@code _admin.userAdmin}
- * read privilege. Any request carrying one of {@link #WRITE_PARAMETERS} must be a POST (405
- * otherwise), requires write privilege on one of those objects, must declare exactly one
- * non-blank mutation intent (mixed intents return 400), and is validated server-side
+ * read privilege. The page uses separate parameter names for add/delete, role updates and
+ * primary-role updates, so mutation intent is detected by parameter presence rather than by
+ * localized button labels. Any request carrying one of {@link #WRITE_PARAMETERS} must be a POST
+ * (405 otherwise), requires <em>write</em> privilege on one of those objects, must declare exactly
+ * one non-blank mutation intent (mixed intents return 400), and is validated server-side
  * through {@link UserAdminTargetValidator} so delegated and site-scoped administrators cannot
  * administer out-of-scope or privileged accounts, assign restricted roles, or tamper with a
  * {@code roleId} belonging to another provider.</p>
@@ -100,6 +104,8 @@ public class ProviderRole2Action extends ActionSupport {
         this.secuserroleDao = secuserroleDao;
     }
 
+    // FindSecBugs IMPROPER_UNICODE: the only case fold is the ASCII HTTP method name ("POST"), compared after the privilege check; not a security or authorization decision. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "the only case fold is the ASCII HTTP method name, compared after the privilege check; not a security or authorization decision")
     @Override
     public String execute() throws Exception {
         HttpServletRequest request = ServletActionContext.getRequest();
@@ -120,17 +126,35 @@ public class ProviderRole2Action extends ActionSupport {
             return SUCCESS;
         }
 
-        if (!"POST".equals(request.getMethod())) {
+        if (!"POST".equalsIgnoreCase(request.getMethod())) {
+            /* RFC 9110 requires a 405 to advertise the methods that would work. Only POST
+             * carries a mutation here, so the roster's own GET support is not listed.
+             *
+             * Caveat verified against Tomcat: the catch-all <error-page> in web.xml makes
+             * sendError forward to errorpage.jsp, and that reset drops headers set here —
+             * the 405 reaches the client without Allow. The header is kept because it is
+             * the correct contract and matches the sibling gates (ViewAppointmentSelfPost2Action,
+             * SessionHeartbeat2Action, AddPrevention2Action), but making it observable needs
+             * a container/filter-level fix that is out of scope for this change.
+             */
             response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
             return NONE;
         }
 
-        // Assigning or removing a role changes what that provider may do, so it needs the write
-        // right that Provider Privilege already requires for the same objects; read only lists.
+        /* Read rights are enough to browse the provider/role roster, but the JSP behind
+         * this gate adds, updates and deletes secUserRole rows and rewrites
+         * program_provider.role_id — privilege changes that a read-only administrator
+         * must not be able to make on themselves. hasPrivilege("r") is satisfied by
+         * r|u|w|x, so the write intents need their own write-rights check, matching
+         * ProviderPrivilege2Action.
+         */
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)
                 && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin.userAdmin", "w", null)) {
-            throw new SecurityException("missing required sec object (_admin or _admin.userAdmin)");
+            // Distinct from the read gate above: this caller does hold the sec object, so
+            // naming it alone would be untrue. Paren form is kept per the message convention.
+            throw new SecurityException(
+                    "missing required sec object (_admin or _admin.userAdmin with write privilege)");
         }
 
         // Reject mixed mutation intents (e.g., blank buttonSetPrimaryRole= paired with buttonUpdate/submit)
@@ -159,6 +183,7 @@ public class ProviderRole2Action extends ActionSupport {
                     || !targetValidator.mayAssignRole(loggedInInfo, targetRoleName)) {
                 throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
             }
+            OneIdProviderChangeInterceptor.schedule(request, loggedInInfo, targetProviderNo);
             return SUCCESS;
         }
 
@@ -204,6 +229,8 @@ public class ProviderRole2Action extends ActionSupport {
             }
         }
 
+        // providerRole.jsp writes the role change; ONE ID is told once it has (see the interceptor).
+        OneIdProviderChangeInterceptor.schedule(request, loggedInInfo, targetProviderNo);
         return SUCCESS;
     }
 

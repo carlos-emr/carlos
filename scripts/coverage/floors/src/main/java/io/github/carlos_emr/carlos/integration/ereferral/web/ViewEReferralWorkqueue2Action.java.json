@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/web/ViewEReferralWorkqueue2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 47,
+    "lines": 57.45,
+    "instructions": 60.0,
+    "branches": 41.67,
+    "sourceBlob": "3db74ba7b1c9dbf66d8b4f6a1ce73fc1d3573482"
+  },
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+}

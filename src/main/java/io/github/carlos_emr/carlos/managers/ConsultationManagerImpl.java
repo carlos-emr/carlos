@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -45,6 +45,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -187,27 +188,41 @@ public class ConsultationManagerImpl implements ConsultationManager {
                 && securityInfoManager.isAllowedAccessToPatientRecord(actor, patient);
     }
 
-    private record Visibility(int total, List<Integer> excluded) { }
+    private record Visibility(int total, List<Integer> excluded, Set<Integer> readable) { }
 
     private Visibility visibility(LoggedInInfo actor, List<Object[]> counts) {
+        var objects = new ArrayList<String>();
+        objects.add("_con");
+        for (var row : counts) {
+            if (row[0] instanceof Integer patient && patient > 0) {
+                objects.add("_con$" + patient);
+                objects.add("_eChart$" + patient);
+                objects.add("_demographic$" + patient);
+            }
+        }
+        var access = securityInfoManager.readOnlySnapshot(actor, objects);
+        var readable = new HashSet<Integer>();
         int total = 0;
         var excluded = new ArrayList<Integer>();
         for (var row : counts) {
             var patient = (Integer) row[0];
-            if (readableChart(actor, patient)) {
+            if (patient != null && patient > 0 && access.hasPrivilege("_con", "r", patient.toString())
+                    && access.isAllowedAccessToPatientRecord(patient)) {
+                readable.add(patient);
                 total = Math.addExact(total, Math.toIntExact(((Number) row[1]).longValue()));
             } else {
                 excluded.add(patient);
             }
         }
-        return new Visibility(total, excluded);
+        return new Visibility(total, excluded, readable);
     }
 
     @Override
     public List<ConsultationRequestSearchResult> search(LoggedInInfo loggedInInfo, ConsultationRequestSearchFilter filter) {
         checkPrivilege(loggedInInfo, SecurityInfoManager.READ);
 
-        return convertRequestPage(loggedInInfo, consultationRequestDao.search(filter));
+        return convertRequestPage(loggedInInfo, consultationRequestDao.search(filter),
+                patient -> readableChart(loggedInInfo, patient));
     }
 
     @Override
@@ -220,15 +235,16 @@ public class ConsultationManagerImpl implements ConsultationManager {
             return new VisiblePage<>(List.of(), visible.total());
         }
         var rows = consultationRequestDao.search(filter, visible.excluded());
-        return new VisiblePage<>(convertRequestPage(actor, rows), visible.total());
+        return new VisiblePage<>(convertRequestPage(actor, rows, visible.readable()::contains), visible.total());
     }
 
-    private List<ConsultationRequestSearchResult> convertRequestPage(LoggedInInfo loggedInInfo, List<Object[]> result) {
+    private List<ConsultationRequestSearchResult> convertRequestPage(LoggedInInfo loggedInInfo, List<Object[]> result,
+            Predicate<Integer> readable) {
         var r = new ArrayList<ConsultationRequestSearchResult>();
         for (Object[] items : result) {
             ConsultationRequest consultRequest = (ConsultationRequest) items[0];
             Integer patient = consultRequest.getDemographicId();
-            if (!readableChart(loggedInInfo, patient)) {
+            if (!readable.test(patient)) {
                 continue;
             }
             LogAction.addLogSynchronous(loggedInInfo, "ConsultationManager.searchRequest", "id=" + consultRequest.getId());
@@ -241,7 +257,8 @@ public class ConsultationManagerImpl implements ConsultationManager {
     public List<ConsultationResponseSearchResult> search(LoggedInInfo loggedInInfo, ConsultationResponseSearchFilter filter) {
         checkPrivilege(loggedInInfo, SecurityInfoManager.READ);
 
-        return convertResponsePage(loggedInInfo, consultationResponseDao.search(filter));
+        return convertResponsePage(loggedInInfo, consultationResponseDao.search(filter),
+                patient -> readableChart(loggedInInfo, patient));
     }
 
     @Override
@@ -254,15 +271,16 @@ public class ConsultationManagerImpl implements ConsultationManager {
             return new VisiblePage<>(List.of(), visible.total());
         }
         var rows = consultationResponseDao.search(filter, visible.excluded());
-        return new VisiblePage<>(convertResponsePage(actor, rows), visible.total());
+        return new VisiblePage<>(convertResponsePage(actor, rows, visible.readable()::contains), visible.total());
     }
 
-    private List<ConsultationResponseSearchResult> convertResponsePage(LoggedInInfo loggedInInfo, List<Object[]> result) {
+    private List<ConsultationResponseSearchResult> convertResponsePage(LoggedInInfo loggedInInfo, List<Object[]> result,
+            Predicate<Integer> readable) {
         var r = new ArrayList<ConsultationResponseSearchResult>();
         for (Object[] items : result) {
             ConsultationResponse consultResponse = (ConsultationResponse) items[0];
             Integer patient = consultResponse.getDemographicNo();
-            if (!readableChart(loggedInInfo, patient)) {
+            if (!readable.test(patient)) {
                 continue;
             }
             LogAction.addLogSynchronous(loggedInInfo, "ConsultationManager.searchResponse", "id=" + consultResponse.getId());

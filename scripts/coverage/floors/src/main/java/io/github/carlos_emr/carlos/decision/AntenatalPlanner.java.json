@@ -3,15 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/decision/AntenatalPlanner.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 36,
     "lines": 100.0,
     "instructions": 100.0,
-    "branches": 97.36842105263158,
-    "missedLines": [],
-    "missedBranchLines": [
-      34
-    ],
-    "executableLines": 36,
-    "sourceBlob": "a890623d1889e9a5d9197d90339e12ca2c1c65b8"
+    "branches": 97.37,
+    "sourceBlob": "ba047c99cfe6f27ed2e6cac85d1b45953f202079"
   },
-  "evidenceSha256": "fecdefdd94c8c7bd7c36340a7cd1ffd865a3d78f995da9a95a5a1a60a688ab86"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -29,12 +29,16 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.jsoup.Jsoup;
 import org.junit.jupiter.api.AfterEach;
@@ -44,16 +48,23 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Isolated;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.MockedStatic;
+import org.mockito.invocation.InvocationOnMock;
+import org.mockito.stubbing.Answer;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.interceptor.TransactionInterceptor;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.ConsultDocsDao;
 import io.github.carlos_emr.carlos.commn.dao.ConsultResponseDocDao;
 import io.github.carlos_emr.carlos.commn.model.ConsultResponseDoc;
@@ -62,6 +73,11 @@ import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDocsDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormValueDao;
+import io.github.carlos_emr.carlos.commn.dao.GroupMembersDao;
+import io.github.carlos_emr.carlos.commn.dao.GroupsDao;
+import io.github.carlos_emr.carlos.commn.dao.MessageListDao;
+import io.github.carlos_emr.carlos.commn.dao.MessageTblDao;
+import io.github.carlos_emr.carlos.commn.dao.OscarCommLocationsDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.model.ConsultDocs;
 import io.github.carlos_emr.carlos.commn.model.ConsultationRequest;
@@ -79,9 +95,16 @@ import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogActionTestHooks;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.EformDataManagerImpl;
+import io.github.carlos_emr.carlos.managers.MessagingManager;
+import io.github.carlos_emr.carlos.managers.MessagingManagerImpl;
+import io.github.carlos_emr.carlos.managers.MessengerDemographicManager;
+import io.github.carlos_emr.carlos.managers.MessengerGroupManager;
+import io.github.carlos_emr.carlos.managers.ProviderManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.messenger.data.MessengerSystemMessage;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 
@@ -114,6 +137,17 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
             + "</select>"
             + "<input type=\"checkbox\" name=\"smoker\" value=\"yes\" checked>"
             + "</form></body></html>";
+
+    /** FAKE providers this class inserts as message recipients, and removes again. */
+    private static final String RECIPIENT = "990417";
+    private static final String COLLEAGUE = "990418";
+    private static final String MESSAGE_SUBJECT = "FAKE-Revision-Notice";
+    /** A FAKE document number attached to the form that the refused revision would have copied. */
+    private static final int ATTACHED_DOCUMENT = 990419;
+    private static final String MESSAGE_TEMPLATE_HTML = TEMPLATE_HTML.replace("</body>",
+            "<!-- <template><message><subject>" + MESSAGE_SUBJECT + "</subject><sendto>" + RECIPIENT + ", "
+                    + COLLEAGUE + "</sendto><content>FAKE blood pressure recorded</content></message></template> -->"
+                    + "</body>");
 
     @Autowired
     private EFormDao eFormDao;
@@ -150,6 +184,10 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
     }
 
     private EFormInstanceService buildTransactionalService(int... allowedPatients) {
+        return buildTransactionalService(grantedPermissions(allowedPatients));
+    }
+
+    private SecurityInfoManager grantedPermissions(int... allowedPatients) {
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_eform"), anyString(), nullable(String.class)))
                 .thenReturn(true);
@@ -158,7 +196,10 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
                     eq(String.valueOf(demographicNo)))).thenReturn(true);
             when(security.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(demographicNo))).thenReturn(true);
         }
+        return security;
+    }
 
+    private EFormInstanceService buildTransactionalService(SecurityInfoManager security) {
         EformDataManagerImpl dataManager = new EformDataManagerImpl(security, mock(EFormBrowserPdfService.class));
         ReflectionTestUtils.setField(dataManager, "eFormDataDao", eFormDataDao);
 
@@ -191,11 +232,15 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
     }
 
     private int persistTemplate(String name, boolean showLatestFormOnly) {
+        return persistTemplate(name, showLatestFormOnly, TEMPLATE_HTML);
+    }
+
+    private int persistTemplate(String name, boolean showLatestFormOnly, String formHtml) {
         EForm template = new EForm();
         template.setFormName(name);
         template.setFileName(name + ".html");
         template.setSubject("Default subject");
-        template.setFormHtml(TEMPLATE_HTML);
+        template.setFormHtml(formHtml);
         template.setCurrent(true);
         template.setShowLatestFormOnly(showLatestFormOnly);
         template.setPatientIndependent(false);
@@ -361,6 +406,20 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
             assertThat(consultDocsDao.find(request.getId()).getDocumentNo()).isEqualTo(child.getId());
             assertThat(consultResponseDocDao.find(response.getId()).getDocumentNo()).isEqualTo(child.getId());
             assertThat(eFormDocsDao.find(form.getId()).getDocumentNo()).isEqualTo(child.getId());
+        }
+
+        @Test
+        void shouldKeepLegacySourceLookup_whenANativeLabHasOneCurrentRoute() {
+            var original = service.create(caller, activeTemplateId, patient, null, Map.of("bp", "120/80"), CONTEXT);
+            entityManager.persist(new EFormDocs(original.getId(), 9102, EFormDocs.DOCTYPE_LAB, PROVIDER_NO));
+            entityManager.persist(new PatientLabRouting(9102, "HL7", patient));
+            entityManager.flush();
+
+            var revised = service.revise(caller, original.getId(), null, Map.of("bp", "124/82"), CONTEXT);
+            entityManager.flush();
+            assertThat(eFormDocsDao.findByFdidIdDocType(revised.getId(), EFormDocs.DOCTYPE_LAB))
+                    .extracting(EFormDocs::getLabType)
+                    .containsExactly("HL7");
         }
 
         @Test
@@ -634,9 +693,14 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
             }
         }
 
-        @Test
-        @DisplayName("should roll back the revision, retirement, copied attachments and audit entry when an attached lab was re-matched")
-        void shouldRollBackRevisionAndAudit_whenAttachedLabRematchedToAnotherPatient() {
+        private enum LabLink {
+            REMATCHED, IMPORTED_WITHOUT_ROUTE, IMPORTED_WITH_MULTIPLE_SOURCES, IMPORTED_THEN_ROUTING_CHANGED
+        }
+
+        @ParameterizedTest
+        @EnumSource(LabLink.class)
+        @DisplayName("should roll back the entire revision and audit when the attached lab cannot be verified")
+        void shouldRollBackRevisionAndAudit_whenLabCannotBeCarriedForward(LabLink link) {
             TransactionTemplate tx = new TransactionTemplate(transactionManager);
             LoggedInInfo caller = buildCaller();
 
@@ -657,19 +721,32 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
                         Map.of("bp", "120/80"), CONTEXT);
                 fixtureIds[3] = created.getId();
 
-                // Attach a routed lab and then re-match that lab to another patient in committed state.
                 tx.executeWithoutResult(status -> {
                     eFormDocsDao.persist(new EFormDocs(fixtureIds[3], fixtureIds[3], EFormDocs.DOCTYPE_DOC, PROVIDER_NO));
-                    PatientLabRouting routing = new PatientLabRouting(labNo, "HL7", fixtureIds[0]);
-                    entityManager.persist(routing);
-                    entityManager.flush();
-
                     EFormDocs attachedLab = new EFormDocs(fixtureIds[3], labNo, EFormDocs.DOCTYPE_LAB, PROVIDER_NO);
-                    attachedLab.setLabType("HL7");
-                    eFormDocsDao.persist(attachedLab);
-                    entityManager.flush();
-
-                    routing.setDemographicNo(fixtureIds[1]);
+                    if (link == LabLink.REMATCHED) {
+                        PatientLabRouting routing = new PatientLabRouting(labNo, "HL7", fixtureIds[0]);
+                        entityManager.persist(routing);
+                        entityManager.flush();
+                        attachedLab.setLabType("HL7");
+                        eFormDocsDao.persist(attachedLab);
+                        entityManager.flush();
+                        routing.setDemographicNo(fixtureIds[1]);
+                    } else {
+                        // The OSCAR copy marks the link explicitly. A later route
+                        // cannot qualify this result as a native legacy attachment.
+                        attachedLab.setLabType("UNRESOLVED");
+                        entityManager.persist(attachedLab);
+                        if (link != LabLink.IMPORTED_WITHOUT_ROUTE) {
+                            entityManager.persist(new PatientLabRouting(labNo, "HL7", fixtureIds[0]));
+                            var other = new PatientLabRouting(labNo, "MDS", fixtureIds[0]);
+                            entityManager.persist(other);
+                            if (link == LabLink.IMPORTED_THEN_ROUTING_CHANGED) {
+                                entityManager.flush();
+                                entityManager.remove(other);
+                            }
+                        }
+                    }
                     entityManager.flush();
                 });
 
@@ -725,8 +802,10 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
             } finally {
                 // Clean up committed rows so no state leaks to other tests sharing the H2 database.
                 tx.executeWithoutResult(status -> {
-                    entityManager.createNativeQuery("DELETE FROM patientLabRouting WHERE lab_no = :labNo AND lab_type = 'HL7'")
-                            .setParameter("labNo", labNo).executeUpdate();
+                    entityManager.createNativeQuery("DELETE FROM patientLabRouting WHERE lab_no = :labNo "
+                                    + "AND demographic_no IN (:owner, :other)")
+                            .setParameter("labNo", labNo).setParameter("owner", fixtureIds[0])
+                            .setParameter("other", fixtureIds[1]).executeUpdate();
                     removeCommittedForm(fixtureIds[0], fixtureIds[2]);
                     if (fixtureIds[1] > 0) {
                         entityManager.createNativeQuery("DELETE FROM demographic WHERE demographic_no = :demo")
@@ -734,6 +813,192 @@ class EFormInstanceServiceIntegrationTest extends CarlosTestBase {
                     }
                 });
             }
+        }
+
+        /**
+         * The revision checks its message recipients, then the send reads them again. Between the
+         * two reads another session deactivates one recipient and commits. The real Messenger send
+         * then writes nothing, so the colleague who is still active gets no message either, and the
+         * revision is refused and rolled back: the original stays current with its attachment, and
+         * the database holds nothing the revision wrote, including the add audit written before the
+         * send. Before the all-or-nothing send, the message went to the colleague alone and the
+         * revision was filed.
+         */
+        @Test
+        @DisplayName("should roll back a revision whose message recipient another session deactivates before the send")
+        void shouldRollBackTheRevisionAndSendNothing_whenARecipientIsDeactivatedBeforeTheSend() {
+            TransactionTemplate tx = new TransactionTemplate(transactionManager);
+            TransactionTemplate otherSession = new TransactionTemplate(transactionManager);
+            otherSession.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+            int[] ids = new int[2]; // [patient, templateId]
+            try {
+                tx.executeWithoutResult(status -> {
+                    ids[0] = persistPatient("FAKE-Message", "FAKE-Patient");
+                    ids[1] = persistTemplate("FAKE-MessageTemplate", false, MESSAGE_TEMPLATE_HTML);
+                    persistActiveProvider(RECIPIENT);
+                    persistActiveProvider(COLLEAGUE);
+                });
+                LoggedInInfo caller = buildCaller();
+                SecurityInfoManager security = grantedPermissions(ids[0]);
+                when(security.hasPrivilege(any(LoggedInInfo.class), eq("_msg"), anyString(), nullable(String.class)))
+                        .thenReturn(true);
+                EFormInstanceService service = buildTransactionalService(security);
+                MessengerGroupManager contacts = messengerContacts(security);
+                MessagingManager messaging = messaging(security);
+
+                AtomicBoolean deactivateBeforeSend = new AtomicBoolean();
+                List<Integer> sent = new ArrayList<>();
+                Answer<Integer> send = call -> {
+                    if (deactivateBeforeSend.get()) {
+                        // The revision's recipient check has already read both providers as active.
+                        otherSession.executeWithoutResult(status -> setProviderStatus(RECIPIENT, "0"));
+                    }
+                    LoggedInInfo sender = call.getArgument(0);
+                    MessengerSystemMessage message = call.getArgument(1);
+                    Integer messageId = "sendSystemMessage".equals(call.getMethod().getName())
+                            ? messaging.sendSystemMessage(sender, message)
+                            : messaging.sendSystemMessageToEveryRecipient(sender, message);
+                    sent.add(messageId);
+                    return messageId;
+                };
+                // The ordinary send is wired the same way: a strict save that used it would file the
+                // revision and message the colleague alone. The assertions below show it is not used.
+                MessagingManager sends = mock(MessagingManager.class);
+                when(sends.sendSystemMessageToEveryRecipient(any(), any())).thenAnswer(send);
+                when(sends.sendSystemMessage(any(), any())).thenAnswer(send);
+
+                try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class, invocation ->
+                        isBeanLookup(invocation, MessagingManager.class) ? sends
+                                : isBeanLookup(invocation, MessengerGroupManager.class) ? contacts
+                                : invocation.callRealMethod())) {
+                    int original = service.create(caller, ids[1], ids[0], "Initial", Map.of("bp", "120/80"), CONTEXT)
+                            .getId();
+                    tx.executeWithoutResult(status -> {
+                        assertThat(messagesTo(RECIPIENT)).containsExactly(MESSAGE_SUBJECT);
+                        assertThat(messagesTo(COLLEAGUE)).containsExactly(MESSAGE_SUBJECT);
+                        // A filed revision copies the original's attachments; a refused one must not.
+                        eFormDocsDao.persist(new EFormDocs(original, ATTACHED_DOCUMENT, EFormDocs.DOCTYPE_DOC,
+                                PROVIDER_NO));
+                    });
+
+                    deactivateBeforeSend.set(true);
+                    assertThatThrownBy(() -> service.revise(caller, original, "Revised", Map.of("bp", "130/85"), CONTEXT))
+                            .isInstanceOf(EFormInstanceException.class)
+                            .extracting(e -> ((EFormInstanceException) e).getReason())
+                            .isEqualTo(Reason.CHART_WRITE_FAILED);
+
+                    // The create's send wrote a message; the revision's send reached the real
+                    // Messenger code and wrote nothing.
+                    assertThat(sent).hasSize(2);
+                    assertThat(sent.get(0)).isNotNull();
+                    assertThat(sent.get(1)).isNull();
+                    verify(sends, never()).sendSystemMessage(any(), any());
+
+                    tx.executeWithoutResult(status -> {
+                        EFormData kept = eFormDataDao.find(original);
+                        assertThat(kept.isCurrent()).isTrue();
+                        assertThat(kept.getReplacedByFdid()).isNull();
+                        assertThat(kept.getSubject()).isEqualTo("Initial");
+                        assertThat(eFormDataDao.findByDemographicIdAndFormId(ids[0], ids[1]))
+                                .extracting(EFormData::getId).containsExactly(original);
+                        assertThat(eFormValueDao.findByFormDataId(original))
+                                .extracting(v -> v.getVarName() + "=" + v.getVarValue())
+                                .containsExactly("bp=120/80");
+                        Number values = (Number) entityManager
+                                .createNativeQuery("SELECT COUNT(*) FROM eform_values WHERE demographic_no = :demo")
+                                .setParameter("demo", ids[0]).getSingleResult();
+                        assertThat(values.longValue()).isEqualTo(1L);
+
+                        // Only the create's message: the colleague who stayed active got nothing new.
+                        assertThat(messagesTo(RECIPIENT)).containsExactly(MESSAGE_SUBJECT);
+                        assertThat(messagesTo(COLLEAGUE)).containsExactly(MESSAGE_SUBJECT);
+                        assertThat(entityManager.createQuery(
+                                        "select count(m) from MessageTbl m where m.subject = :subject", Long.class)
+                                .setParameter("subject", MESSAGE_SUBJECT).getSingleResult()).isEqualTo(1L);
+
+                        Number updateAudits = (Number) entityManager
+                                .createNativeQuery("SELECT COUNT(*) FROM log WHERE demographic_no = :demo"
+                                        + " AND action = 'update' AND content = 'eform'")
+                                .setParameter("demo", ids[0]).getSingleResult();
+                        assertThat(updateAudits.longValue()).isZero();
+                        // The revision's row wrote its add audit before the send; that went with it.
+                        assertThat(entityManager.createNativeQuery("SELECT contentId FROM log WHERE demographic_no = :demo"
+                                        + " AND action = 'add' AND content = 'eform'", String.class)
+                                .setParameter("demo", ids[0]).getResultList())
+                                .containsExactly(String.valueOf(original));
+
+                        // The attachment stays with the original, and no form took a copy of it.
+                        assertThat(entityManager.createQuery("select d.fdid from EFormDocs d"
+                                        + " where d.documentNo = :document and d.docType = :type", Integer.class)
+                                .setParameter("document", ATTACHED_DOCUMENT).setParameter("type", EFormDocs.DOCTYPE_DOC)
+                                .getResultList()).containsExactly(original);
+
+                        // The other session's commit stands: the rollback is the revision's alone.
+                        assertThat(entityManager.createNativeQuery(
+                                        "SELECT status FROM provider WHERE provider_no = :provider")
+                                .setParameter("provider", RECIPIENT).getSingleResult()).hasToString("0");
+                    });
+                }
+            } finally {
+                tx.executeWithoutResult(status -> {
+                    entityManager.createQuery("delete from MessageList l where l.providerNo in :providers")
+                            .setParameter("providers", List.of(RECIPIENT, COLLEAGUE)).executeUpdate();
+                    entityManager.createQuery("delete from MessageTbl m where m.subject = :subject")
+                            .setParameter("subject", MESSAGE_SUBJECT).executeUpdate();
+                    entityManager.createNativeQuery("DELETE FROM provider WHERE provider_no IN (:recipient, :colleague)")
+                            .setParameter("recipient", RECIPIENT).setParameter("colleague", COLLEAGUE).executeUpdate();
+                    removeCommittedForm(ids[0], ids[1]);
+                });
+            }
+        }
+
+        private void persistActiveProvider(String providerNo) {
+            entityManager.createNativeQuery("INSERT INTO provider (provider_no, first_name, last_name, provider_type,"
+                            + " sex, ohip_no, specialty, status, lastUpdateUser, lastUpdateDate)"
+                            + " VALUES (:provider, 'FAKE', 'Recipient', 'doctor', 'F', '', '', '1', :user, CURRENT_TIMESTAMP)")
+                    .setParameter("provider", providerNo).setParameter("user", PROVIDER_NO).executeUpdate();
+        }
+
+        private void setProviderStatus(String providerNo, String status) {
+            entityManager.createNativeQuery("UPDATE provider SET status = :status WHERE provider_no = :provider")
+                    .setParameter("status", status).setParameter("provider", providerNo).executeUpdate();
+        }
+
+        private List<String> messagesTo(String providerNo) {
+            return entityManager.createQuery("select m.subject from MessageTbl m, MessageList l"
+                            + " where l.message = m.id and l.providerNo = :provider order by m.id", String.class)
+                    .setParameter("provider", providerNo).getResultList();
+        }
+
+        /** The send's recipient lookup, built from the real DAOs as the application wires it. */
+        private MessengerGroupManager messengerContacts(SecurityInfoManager security) {
+            ProviderManager2 providers = new ProviderManager2();
+            ReflectionTestUtils.setField(providers, "providerDao", getBean(ProviderDao.class));
+            MessengerGroupManager contacts = new MessengerGroupManager();
+            ReflectionTestUtils.setField(contacts, "securityInfoManager", security);
+            ReflectionTestUtils.setField(contacts, "providerManager", providers);
+            ReflectionTestUtils.setField(contacts, "providerDao", getBean(ProviderDao.class));
+            ReflectionTestUtils.setField(contacts, "groupMembersDao", getBean(GroupMembersDao.class));
+            ReflectionTestUtils.setField(contacts, "groupsDao", getBean(GroupsDao.class));
+            ReflectionTestUtils.setField(contacts, "oscarCommLocationsDao", getBean(OscarCommLocationsDao.class));
+            return contacts;
+        }
+
+        /** The real Messenger send, writing through the test database's message DAOs. */
+        private MessagingManagerImpl messaging(SecurityInfoManager security) {
+            MessagingManagerImpl messaging = new MessagingManagerImpl();
+            ReflectionTestUtils.setField(messaging, "securityInfoManager", security);
+            ReflectionTestUtils.setField(messaging, "messageListDao", getBean(MessageListDao.class));
+            ReflectionTestUtils.setField(messaging, "messageTblDao", getBean(MessageTblDao.class));
+            ReflectionTestUtils.setField(messaging, "oscarCommLocationsDao", getBean(OscarCommLocationsDao.class));
+            ReflectionTestUtils.setField(messaging, "messengerDemographicManager", mock(MessengerDemographicManager.class));
+            return messaging;
+        }
+
+        private static boolean isBeanLookup(InvocationOnMock invocation, Class<?> type) {
+            return "getBean".equals(invocation.getMethod().getName())
+                    && invocation.getArguments().length == 1
+                    && invocation.getArguments()[0] == type;
         }
     }
 }

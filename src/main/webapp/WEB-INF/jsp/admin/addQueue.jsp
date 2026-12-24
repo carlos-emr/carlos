@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -39,6 +39,10 @@
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<%-- Messages written into JavaScript strings. Each is captured here (var= writes nothing) and
+     encoded where it is used: a translation may contain a quote (French "Panneau d'administration"),
+     which ended the string, so the script failed to parse in that language. --%>
+<fmt:message key="admin.addQueue.documentTitle" var="addQueueDocumentTitle"/>
 <%
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
     boolean authed = true;
@@ -116,7 +120,7 @@
 <script type="text/javascript">
 
     var pageTitle = document.title;
-    document.title = '<fmt:message key="admin.addQueue.documentTitle"/>';
+    document.title = '${carlos:forJavaScript(addQueueDocumentTitle)}';
 
     $(document).ready(function ($) {
 

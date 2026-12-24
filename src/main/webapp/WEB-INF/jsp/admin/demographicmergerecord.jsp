@@ -5,7 +5,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -290,7 +290,7 @@
                     }
                 %>
                 <td width="15%" align="center" height="25">
-                    
+
                         <a href="javascript:popupWindow('<%= request.getContextPath() %>/demographic/DemographicEdit?demographic_no=<carlos:encode value='<%= head != null ? head : "" %>' context="uriComponent"/>')"><carlos:encode value='<%= demographicNo %>' context="html"/>
                         </a>
                     </td>

@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -149,18 +149,6 @@ public class SecObjPrivilegeDaoImpl extends AbstractDaoImpl<SecObjPrivilege> imp
         List<SecObjPrivilege> result = query.getResultList();
 
         return result;
-    }
-
-    @Override
-    public int countObjectsByName(String objName) {
-        String sql = "SELECT COUNT(*) FROM SecObjPrivilege p WHERE p.id.objectName = ?1";
-        Query query = entityManager.createQuery(sql);
-        query.setParameter(1, objName);
-        List<Object> resultList = query.getResultList();
-        if (resultList.isEmpty()) {
-            return 0;
-        }
-        return (((Long) resultList.get(0))).intValue();
     }
 
     @Override

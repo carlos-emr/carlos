@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/upload/handlers/IHAPOIHandler.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 117,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "0cafd3f5c8786024625d5eb3b9eae440312a4dd1"
+    "sourceBlob": "77e9f60140865af97c182d281abd2feb610f27dc"
   },
-  "evidenceSha256": "2ce899d44a98ee7639bf479b2b4ee95f294912d4aabdc7879592fd13f4b129d8"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

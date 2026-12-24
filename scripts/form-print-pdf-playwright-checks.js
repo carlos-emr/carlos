@@ -2,10 +2,10 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors.
  * Modifications by CARLOS Contributors, 2026.
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
- * You may redistribute it and/or modify it under version 2 of the License,
+ * This software is published under the GNU Affero General Public License.
+ * You may redistribute it and/or modify it under version 3 of the License,
  * or (at your option) any later version.
  *
  * CARLOS EMR Project

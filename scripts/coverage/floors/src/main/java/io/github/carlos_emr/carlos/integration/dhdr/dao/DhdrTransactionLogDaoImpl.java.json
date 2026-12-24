@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/dhdr/dao/DhdrTransactionLogDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 50,
+    "lines": 100.0,
+    "instructions": 99.53,
+    "branches": 97.22,
+    "sourceBlob": "832271ba4da8498771bad78f78ed91cbad9128b2"
+  },
+  "evidenceSha256": "a5c69e4bd4cf13abea60f129413052ab85d1db9f3b2f473b0da03d986bf3941a"
+}

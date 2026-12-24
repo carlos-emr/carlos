@@ -1,11 +1,11 @@
-# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 """Check the exact manifest headers consumed by the shipped carlos-ctl."""
 import argparse
 import json
 from pathlib import Path
 
 CONTRACTS = {
-    'o19map_schema.json': ('o19map-schema', 5),
+    'o19map_schema.json': ('o19map-schema', 6),
     'o19map_props.json': ('o19map-props', 1),
     'o19_preflight.json': ('o19-preflight', 2),
     'stock-eform-assets.json': ('o19-stock-eform-assets', 1),

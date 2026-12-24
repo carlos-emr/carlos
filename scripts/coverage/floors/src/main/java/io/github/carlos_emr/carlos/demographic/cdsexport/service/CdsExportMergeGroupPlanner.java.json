@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMergeGroupPlanner.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 126,
+    "lines": 92.06349206349206,
+    "instructions": 93.62,
+    "branches": 71.875,
+    "sourceBlob": "cdb343c3c0a74e23f842b271a896b23fc60c124d"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,5 +1,5 @@
-/* SPDX-License-Identifier: GPL-2.0-or-later */
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. AGPL-3.0-or-later. */
 'use strict';
 const assert = require('node:assert/strict');
 const test = require('node:test');
@@ -928,6 +928,16 @@ test('shouldKeepClinicalRequestAndResponseExceptionsOnExactRoutes_forMilestoneFi
     ['1071', ['encounter/IncomingEncounter', 'tickler/ListTicklers', 'casemgmt/ViewForward', 'CaseManagementEntry']],
     ['1072', ['encounter/Measurements']], ['1073', ['tickler/ListTicklers']],
     ['1143', ['casemgmt/ViewForward']], ['1144', ['CaseManagementEntry']],
+    // Ontario DHDR (#3983): the override reason, and the replies that repeat DHDR's messages.
+    ['1187', ['dhdr/consentDecision']], ['1300', ['dhdr/search']], ['1301', ['dhdr/consentDecision']],
+    ['1302', ['dhdr/consentContext']], ['1303', ['dhdr/viewletOutcome']],
+    ['1081', ['admin/dhdr/transactionLog']], ['1082', ['admin/dhdr/consentReport']],
+    ['1083', ['admin/dhdr/consentReport']],
+    // OntarioMD OLIS v4.4: the override reason, and the replies that carry OLIS/HIAL/CMS diagnostics.
+    ['1188', ['olis/consentDecision']], ['1304', ['olis/query']], ['1305', ['olis/consentDecision']],
+    ['1306', ['olis/consentContext']], ['1307', ['olis/viewletOutcome']],
+    ['1308', ['admin/olis/transactionLog']], ['1309', ['admin/olis/consentReport']],
+    ['1310', ['admin/olis/consentReport']],
   ]) {
     const rule = rules.find((entry) => entry.id === id);
     assert.ok(rule, `missing rule ${id}`);

@@ -1,17 +1,18 @@
 /**
  * Copyright (c) 2026. CARLOS EMR Project. All Rights Reserved.
- * This software is published under the GPL GNU General Public License.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -336,6 +337,34 @@ class AddEForm2ActionExecuteEformLinkTest extends CarlosUnitTestBase {
         assertThat(mockResponse.getContentType()).isEqualTo("text/plain;charset=UTF-8");
         assertThat(mockResponse.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
         verifyNoInteractions(mockEformDataManager, mockDocumentAttachmentManager);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "efmdemographic_no,not-a-patient", "efmdemographic_no,0123", "efmdemographic_no,2147483648",
+            "efmfid,not-a-form", "efmfid,2147483648"
+    })
+    void shouldRejectMalformedIdentity_beforeLoadingOrSavingAndAllowCorrection(String name, String invalid) throws Exception {
+        String valid = mockRequest.getParameter(name);
+        mockRequest.setParameter(name, invalid);
+        String token = io.github.carlos_emr.carlos.eform.EFormSubmissionGuard.PARAMETER;
+        String original = mockRequest.getParameter(token);
+        mockRequest.setParameter(token, io.github.carlos_emr.carlos.eform.EFormSubmissionGuard.issue(
+                mockRequest.getSession(), mockRequest.getParameter("efmfid"), mockRequest.getParameter("efmdemographic_no")));
+        AddEForm2Action action = submissionAction();
+        doReturn("Check the patient and reopen the form.").when(action).getText("eform.submitInvalidIdentity");
+        assertThat(action.execute()).isEqualTo("none");
+        assertThat(mockResponse.getStatus()).isEqualTo(400);
+        assertThat(mockResponse.getContentAsString()).isEqualTo("Check the patient and reopen the form.");
+        eFormUtilMock.verify(() -> EFormUtil.loadEForm(anyString()), never());
+        verifyNoInteractions(mockEformDataManager, mockDocumentAttachmentManager);
+
+        mockRequest.setParameter(name, valid);
+        mockRequest.setParameter(token, original);
+        mockResponse.reset();
+        assertThat(submissionAction().execute()).isEqualTo("faxPreparation");
+        assertThat(mockResponse.getStatus()).isEqualTo(200);
+        verify(mockEformDataManager).saveEformData(any(), any());
     }
 
     @Test

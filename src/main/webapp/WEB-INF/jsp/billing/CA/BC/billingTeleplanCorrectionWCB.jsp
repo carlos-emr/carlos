@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -97,7 +97,7 @@
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-        <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>">
+        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
         <title>CARLOS Billing - Correction</title>
 
         <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
@@ -195,22 +195,22 @@
                 <td width="50%" align="left" valign="top">
                     <table width="100%">
                         <tr>
-                            <td width="100" class="FormLabel"><label for="w_area">Area code:</label></td>
+                            <td style="width: 100px;" class="FormLabel"><label for="w_area">Area code:</label></td>
                             <td><input type="text" name="w_area" id="w_area" readonly value="<carlos:encode value='<%= StringUtils.noNull(form.getW_area()) %>' context="htmlAttribute"/>" />
                             </td>
                         </tr>
                         <tr>
-                            <td width="100" class="FormLabel">Phone:</td>
+                            <td style="width: 100px;" class="FormLabel">Phone:</td>
                             <td><input type="text" name="w_phone"
                                            value="<carlos:encode value='<%= StringUtils.noNull(form.getW_phone()) %>' context="htmlAttribute"/>"/></td>
                         </tr>
                         <tr>
-                            <td width="100" class="FormLabel">Address:</td>
+                            <td style="width: 100px;" class="FormLabel">Address:</td>
                             <td><input type="text" name="address"
                                            value="<carlos:encode value='<%= StringUtils.noNull(form.getAddress()) %>' context="htmlAttribute"/>"/></td>
                         </tr>
                         <tr>
-                            <td width="100" class="FormLabel"><label for="city">City:</label></td>
+                            <td style="width: 100px;" class="FormLabel"><label for="city">City:</label></td>
                             <td><input type="text" name="city" id="city" readonly value="<carlos:encode value='<%= StringUtils.noNull(form.getCity()) %>' context="htmlAttribute"/>" />
                             </td>
                         </tr>
@@ -220,7 +220,7 @@
                                            value="<carlos:encode value='<%= StringUtils.noNull(form.getProvince()) %>' context="htmlAttribute"/>"/></td>
                         </tr>
                         <tr>
-                            <td width="100" class="FormLabel"><label for="postal">Postal:</label></td>
+                            <td style="width: 100px;" class="FormLabel"><label for="postal">Postal:</label></td>
                             <td><input type="text" name="postal" id="postal" readonly value="<carlos:encode value='<%= StringUtils.noNull(form.getPostal()) %>' context="htmlAttribute"/>" />
                             </td>
                         </tr>
@@ -457,7 +457,7 @@
                             </select></td>
                         </tr>
                         <tr>
-                            <td class="FormLabel">Report Type:</td>
+                            <td class="FormLabel"><label for="w_reporttype">Report Type:</label></td>
                             <td><input type="text" name="w_reporttype" id="w_reporttype" maxlength="1"
                                            value="<carlos:encode value='<%= StringUtils.noNull(form.getW_reporttype()) %>' context="htmlAttribute"/>"/></td>
                         </tr>
@@ -716,17 +716,3 @@
     </form>
     </body>
 </html>
-<%!
-    String checked(String val, String str, boolean dfault) {
-        String retval = "";
-        if (str == null || str.equals("null")) {
-            str = "";
-        }
-        if (str.equals("") && dfault) {
-            retval = "CHECKED";
-        } else if (str != null && str.equalsIgnoreCase(val)) {
-            retval = "CHECKED";
-        }
-        return retval;
-    }
-%>

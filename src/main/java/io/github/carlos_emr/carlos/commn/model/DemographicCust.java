@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -49,7 +49,7 @@ public class DemographicCust extends AbstractModel<Integer> {
     /**
      * cust3 (the patient alert) is TEXT (D244), so a long safety alert is kept whole. TEXT holds
      * 65,535 bytes and a utf8mb4 character takes at most 4, so 16,383 characters always fit,
-     * whatever the characters. Migration V1.0.59.84 widens demographiccust.cust3 and
+     * whatever the characters. Migration V1.0.59.92 widens demographiccust.cust3 and
      * demographiccustArchive.cust3 from VARCHAR(255) to TEXT.
      */
     public static final int ALERT_MAX_LENGTH = 16383;

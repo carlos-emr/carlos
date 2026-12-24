@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 'use strict';
 const assert = require('node:assert/strict');
 const test = require('node:test');
@@ -152,4 +152,65 @@ for (const [name, change] of [
   const f = printFixture(); change(f); const before = f.recorder.requestFailures.slice();
   assert.throws(() => provenPrintNavigationAborts(f.recorder, f.input));
   assert.deepEqual(f.recorder.requestFailures, before);
+});
+
+// Since fbda1e1fa64 (#7301) an unchanged editor's pagehide also sends its own method=cleanup.
+function cleanupFixture(terminal = 'finished') {
+  const f = printFixture(); f.input.form.csrf = 'owned-csrf'; f.input.form.editor = 'owned-editor';
+  const request = { ...f.input.requests[0].request, failure: () => terminal === 'failed' ? { errorText: 'net::ERR_ABORTED' } : null };
+  const item = { request, terminal, kind: 'cleanup' };
+  const operation = { ...f.operation, requestId: 'request2', bodyAvailable: true, bodyMatches: true, kind: 'cleanup',
+    terminal: terminal === 'failed' ? { ...f.operation.terminal } : { kind: 'finished' },
+    acknowledgment: { requestId: 'request2', status: 200, application: true } };
+  if (terminal === 'failed') {
+    item.rawFailure = { ...f.entry }; f.recorder.requestFailures.push(item.rawFailure);
+  }
+  f.input.requests.push(item); f.input.witness.operations.push(operation);
+  return { ...f, cleanup: { item, operation } };
+}
+
+test('print completion accepts one exact owned cleanup beside the release and consumes only aborted entries', () => {
+  const finished = cleanupFixture();
+  assert.deepEqual(provenPrintNavigationAborts(finished.recorder, finished.input).entries, [finished.entry]);
+  const aborted = cleanupFixture('failed');
+  assert.deepEqual(provenPrintNavigationAborts(aborted.recorder, aborted.input).entries,
+    [aborted.entry, aborted.cleanup.item.rawFailure]);
+});
+
+for (const [name, change] of [
+  // Otherwise valid (its own Request and matching acknowledgment), so only the one-cleanup rule rejects it.
+  ['a second cleanup', f => {
+    f.input.requests.push({ ...f.cleanup.item, request: { ...f.cleanup.item.request } });
+    f.input.witness.operations.push({ ...f.cleanup.operation, requestId: 'request3',
+      acknowledgment: { ...f.cleanup.operation.acknowledgment, requestId: 'request3' } });
+  }],
+  ['a cleanup the Request side did not see', f => { delete f.cleanup.item.kind; }],
+  ['a cleanup without its application acknowledgment', f => { f.cleanup.operation.acknowledgment.status = 403; }],
+  ['a cleanup alone with no lock release', f => { f.input.requests.shift(); f.input.witness.operations.shift(); }],
+]) test(`print completion rejects ${name}`, () => {
+  const f = cleanupFixture(); change(f); const before = f.recorder.requestFailures.slice();
+  assert.throws(() => provenPrintNavigationAborts(f.recorder, f.input));
+  assert.deepEqual(f.recorder.requestFailures, before);
+});
+
+test('passive observer names the exact owned cleanup only when the caller names its editor', async () => {
+  for (const [editor, body, kind] of [
+    ['owned-editor', { method: 'cleanup', demographicNo: '11', encounterDraftEditor: 'owned-editor', 'CSRF-TOKEN': 'c' }, 'cleanup'],
+    ['owned-editor', { method: 'cleanup', demographicNo: '11', encounterDraftEditor: 'other-editor', 'CSRF-TOKEN': 'c' }, null],
+    [undefined, { method: 'cleanup', demographicNo: '11', encounterDraftEditor: 'owned-editor', 'CSRF-TOKEN': 'c' }, null],
+    ['owned-editor', { method: 'releaseNoteLock', demographicNo: '11', providerNo: '99', noteId: '0', 'CSRF-TOKEN': 'c' }, 'release'],
+  ]) {
+    const cdp = new EventEmitter(); cdp.send = async name => name === 'Page.getFrameTree' ? { frameTree: { frame: { id: 'f', loaderId: 'l' } } } : {};
+    cdp.detach = async () => {};
+    const form = { endpoint: 'https://127.0.0.1/carlos/CaseManagementEntry?chartContext=owned', patient: '11', provider: '99',
+      noteId: '0', csrf: 'c', editor };
+    const observer = await observeOwnedReload({ context: () => ({ newCDPSession: async () => cdp }) }, form);
+    cdp.emit('Network.requestWillBeSent', { type: 'Ping', requestId: 'r', frameId: 'f', loaderId: 'l',
+      request: { url: form.endpoint, method: 'POST', postData: new URLSearchParams(body).toString() } });
+    cdp.emit('Network.responseReceivedExtraInfo', { requestId: 'r', statusCode: 200, headers: {} });
+    cdp.emit('Network.loadingFinished', { requestId: 'r' });
+    const witness = await observer.finish(1);
+    assert.equal(witness.operations[0].kind, kind); assert.equal(witness.operations[0].bodyMatches, kind !== null);
+    await observer.close();
+  }
 });

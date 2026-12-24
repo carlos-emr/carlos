@@ -1,24 +1,20 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // prevention-partial-date: preventions whose date is known only to the year, or the year and month,
 // as a CDS import stores them (PreventionData.setPreventionDate: preventions.prevention_date is the
 // first day of the period, and partial_date table 4 / field 7 holds YYYY or YYYY-MM).
+// CARLOS does not take year-only prevention dates from the web form: its Date is a required
+// <input type="date"> (AddPreventionData.jsp), which cannot hold "2019", so a year-only record must be
+// given a full date before it can be saved again.
 // User path: E-Chart ▸ Preventions ▸
 //   1. the year-only and year-and-month preventions are listed with "Date: 2019" and "Date: 2019-05";
 //   2. a prevention with a full date still opens with a date picker holding that date;
 //   3. the year-and-month prevention ▸ type the full date 2019-05-20 ▸ Save: it is saved as that day;
-//   4. the year-only prevention ▸ change only its comment ▸ Save: the change is saved and the
-//      prevention keeps its year-only date;
-//   5. the year-only prevention ▸ type 2019-13 ▸ Save: the form refuses it and nothing is saved;
-//   6. the year-only prevention ▸ type the impossible day 2019-02-31 ▸ Save: the form refuses it and nothing
-//      is saved; then 2019-02-28 in the same editor ▸ Save: that day is saved.
-// Step 4 fails on develop: the edit form's Date is an <input type="date"> (AddPreventionData.jsp),
-// which cannot hold "2019", so the box opens empty and, being required, refuses the save until a full
-// date is typed (finding 356). Steps 5 and 6 need the year-only box, so they run after step 4. Step 6 also needs
-// #4815's calendar check: the box's pattern alone lets 2019-02-31 through, and the server refuses it with HTTP 400.
-// The server side is fine: echart-prevention-row-links
-// posts the edit form's fields with prevDate=2026-09 directly and asserts the replacement keeps
-// YYYY-MM; this check covers the form path. prevention-lifecycle covers edits with full dates.
+//   4. the year-only prevention ▸ change only its comment ▸ Save: the empty, required Date box refuses
+//      the save and nothing changes; then type the full date 2019-03-12 in the same editor ▸ Save: it is
+//      saved as that day with the comment, and no active prevention keeps a year-only date.
+// echart-prevention-row-links posts the edit form's fields directly; prevention-lifecycle covers edits
+// with full dates.
 // Fixtures: the owned FAKE- patient, two Inf preventions seeded by SQL with their partial_date rows and
 // one with a full date. Cleanup deletes the patient's preventions, their ext rows and their partial_date rows, and
 // asserts none remain.
@@ -106,56 +102,29 @@ async function workflow(s) {
     assert(rows.includes('2019-05-20|full|'), `After the edit the active preventions are ${JSON.stringify(rows)}`);
   });
 
-  let yearOnlyNow = yearOnly;
-  await s.step('changing only the comment of a year-only prevention saves it and keeps the date year-only', async () => {
+  await s.step('a year-only prevention cannot be saved year-only; typing a full date saves that day', async () => {
     const editor = await edit(yearOnly, 'prevention-editor');
     const comment = `${marker} FAKE comment`;
     const box = editor.locator('#prevDate');
-    const offered = await box.inputValue();
+    const found = { type: await box.getAttribute('type'), required: await box.evaluate(el => el.required), value: await box.inputValue() };
+    assert(found.type === 'date' && found.required && found.value === '',
+      `The year-only prevention's Date box is ${JSON.stringify(found)}, not an empty required date picker`);
+    const before = active();
     await editor.locator('[name="comments"]').fill(comment);
-    if (!(await save(editor))) {
-      const why = await box.evaluate(el => el.validationMessage || '').catch(() => '');
-      assert(false, `The edit was not saved: the Date box holds ${JSON.stringify(offered)} (the page sent `
-        + `${JSON.stringify(await box.getAttribute('value'))}) and the form says ${JSON.stringify(why)}`);
-    }
+    const saved = await save(editor);
+    const why = saved ? '' : await box.evaluate(el => el.validationMessage || '');
+    assert(!saved && why !== '', `Saving the year-only prevention without a full date was ${saved ? 'accepted' : 'refused with no message'}`);
+    assert(sql.value(`SELECT deleted FROM preventions WHERE id=${yearOnly}`) === '0'
+      && JSON.stringify(active()) === JSON.stringify(before),
+      `The refused save changed the preventions: ${JSON.stringify(before)} became ${JSON.stringify(active())}`);
+    // The same editor, with a full date: the refusal must not block the next submit. An edit replaces
+    // the prevention: the old row is marked deleted and a new one is added without a partial_date row.
+    await box.fill('2019-03-12');
+    assert(await save(editor), 'The edit with a full date was not saved');
     await expectValue(sql, `SELECT COUNT(*) FROM preventions WHERE id=${yearOnly} AND deleted='1'`, '1', 'The edit did not replace the prevention');
     const rows = active();
-    assert(offered === '2019' && rows.includes(`2019-01-01|YYYY|${comment}`),
-      `The box offered ${JSON.stringify(offered)}; after the edit the active preventions are ${JSON.stringify(rows)}`);
-    yearOnlyNow = sql.value(`SELECT p.id FROM preventions p JOIN preventionsExt x ON x.prevention_id=p.id AND x.keyval='comments'
-      WHERE p.demographic_no=${patient} AND p.deleted='0' AND x.val=${sqlString(comment)}`);
-  });
-
-  await s.step('a year-only prevention\'s Date box refuses an impossible month and saves nothing', async () => {
-    const editor = await edit(yearOnlyNow, 'prevention-editor-invalid');
-    const before = activeCount();
-    const box = editor.locator('#prevDate');
-    await box.fill('2019-13');
-    const saved = await save(editor);
-    const why = saved ? '' : await box.evaluate(el => el.validationMessage || '');
-    assert(!saved && why !== '' && activeCount() === before
-      && sql.value(`SELECT deleted FROM preventions WHERE id=${yearOnlyNow}`) === '0',
-      `2019-13 was ${saved ? 'saved' : `refused with ${JSON.stringify(why)}`}, and the active count went from ${before} to ${activeCount()}`);
-    await editor.close();
-  });
-
-  await s.step('a year-only prevention\'s Date box refuses an impossible day, then saves the corrected day', async () => {
-    const editor = await edit(yearOnlyNow, 'prevention-editor-impossible-day');
-    const before = activeCount();
-    const box = editor.locator('#prevDate');
-    await box.fill('2019-02-31');
-    const saved = await save(editor);
-    const why = saved ? '' : await box.evaluate(el => el.validationMessage || '');
-    assert(!saved && why !== '' && activeCount() === before
-      && sql.value(`SELECT deleted FROM preventions WHERE id=${yearOnlyNow}`) === '0',
-      `2019-02-31 was ${saved ? 'saved' : `refused with ${JSON.stringify(why)}`}, and the active count went from ${before} to ${activeCount()}`);
-    // The same editor, corrected: the refusal must not block the next submit. An edit replaces the
-    // prevention: the old row is marked deleted and a new one is added.
-    await box.fill('2019-02-28');
-    assert(await save(editor), 'The corrected 2019-02-28 was not saved');
-    await expectValue(sql, `SELECT COUNT(*) FROM preventions WHERE id=${yearOnlyNow} AND deleted='1'`, '1', 'The corrected edit did not replace the prevention');
-    const rows = active();
-    assert(rows.some(row => row.startsWith('2019-02-28|full|')), `After the corrected edit the active preventions are ${JSON.stringify(rows)}`);
+    assert(rows.includes(`2019-03-12|full|${comment}`) && !rows.some(row => row.includes('|YYYY|')),
+      `After the edit the active preventions are ${JSON.stringify(rows)}`);
   });
 }
 

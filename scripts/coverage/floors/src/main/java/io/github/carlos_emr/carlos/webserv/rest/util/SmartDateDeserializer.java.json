@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/util/SmartDateDeserializer.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 31,
+    "lines": 87.1,
+    "instructions": 87.31,
+    "branches": 72.22,
+    "sourceBlob": "01e12cb9b4db7893646569b5f9a9570bd8ee25ff"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

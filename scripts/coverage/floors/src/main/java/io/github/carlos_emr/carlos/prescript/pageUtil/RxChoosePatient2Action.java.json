@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxChoosePatient2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 57,
+    "lines": 57.89,
+    "instructions": 52.33,
+    "branches": 43.75,
+    "sourceBlob": "64a866ce6d7488c67ea097452fc840e46221ffec"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -1987,6 +1987,31 @@ public class ProviderDaoIntegrationTest extends CarlosTestBase {
             entityManager.clear();
             assertThat(providerDao.findCdsProviderNosByExactName("Élodie ", "Müller")).containsExactly("T001");
             assertThat(providerDao.findCdsProviderNosByExactName("Élodie", "Müller")).isEmpty();
+        }
+
+        @Test
+        @DisplayName("getActiveProviders(programId) should query Secuserrole cleanly and guard null programId (#6912 BUG-D02-SEC-1)")
+        void shouldQuerySecuserroleCleanly_whenGettingActiveProvidersByProgram() {
+            assertThat(providerDao.getActiveProviders((Integer) null)).isEmpty();
+
+            entityManager.createNativeQuery(
+                    "INSERT INTO lst_orgcd (code, description, activeyn, codeCsv) VALUES ('P10001', 'Prog1', '1', 'S00001,P10001,')")
+                    .executeUpdate();
+            entityManager.createNativeQuery(
+                    "INSERT INTO lst_orgcd (code, description, activeyn, codeCsv) VALUES ('P10002', 'Prog2', '1', 'S00001,P10002,')")
+                    .executeUpdate();
+            entityManager.createNativeQuery(
+                    "INSERT INTO secUserRole (provider_no, role_name, orgcd, activeyn, lastUpdateDate) VALUES ('T001', 'doctor', 'P10001', 1, CURRENT_TIMESTAMP)")
+                    .executeUpdate();
+            entityManager.createNativeQuery(
+                    "INSERT INTO secUserRole (provider_no, role_name, orgcd, activeyn, lastUpdateDate) VALUES ('T002', 'doctor', 'P10002', 1, CURRENT_TIMESTAMP), "
+                    + "('T002', 'doctor', 'P10001', 0, CURRENT_TIMESTAMP), ('T003', 'nurse', 'P10001', NULL, CURRENT_TIMESTAMP)")
+                    .executeUpdate();
+            entityManager.flush();
+
+            assertThat(providerDao.getActiveProviders(10001))
+                    .extracting(io.github.carlos_emr.carlos.model.security.SecProvider::getProviderNo)
+                    .containsExactly("T001");
         }
     }
 }

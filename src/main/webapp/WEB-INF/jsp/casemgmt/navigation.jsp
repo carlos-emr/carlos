@@ -5,7 +5,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -255,7 +255,7 @@
                 <td>Clinical Modules</td>
             </tr>
 
-            
+
                 <!-- master -->
                 <caisirole:SecurityAccess accessName="master file" accessType="access" providerNo="<%=bean.providerNo%>"
                                           demoNo="<%=bean.demographicNo%>" programId="<%=pgId%>">
@@ -366,7 +366,7 @@
                     </tr>
                 </caisirole:SecurityAccess>
 
-            
+
 
             <!-- add tickler -->
             <caisirole:SecurityAccess accessName="Write Ticklers" accessType="Action" providerNo="<%=bean.providerNo%>"
@@ -450,7 +450,7 @@
                 </tr>
             </caisirole:SecurityAccess>
 
-            
+
                 <tr style="background-color:#BBBBBB;">
                     <td>messenger</td>
                 </tr>
@@ -484,13 +484,13 @@
                             Messages-</a>
                     </td>
                 </tr>
-            
+
             <%
                 dxResearchBeanHandler dxRes;
                 ArrayList<String> flowsheets;
                 Vector dxCodes;
             %>
-            
+
                 <caisirole:SecurityAccess accessName="measurements" accessType="access"
                                           providerNo="<%=bean.providerNo%>" demoNo="<%=bean.demographicNo%>"
                                           programId="<%=pgId%>">
@@ -561,7 +561,7 @@
                         </td>
                     </tr>
                 </caisirole:SecurityAccess>
-            
+
 
             <tr style="background-color:#BBBBBB;">
                 <td>Clinical Resources</td>
@@ -571,7 +571,7 @@
                  casemgmt_labsbeans) for the lab dropdown below, which read another name and so
                  never listed one. The session copy outlived the page as the last-rendered chart's
                  labs (issue #4673); the unused query is gone and the dropdown stays as it was. --%>
-            
+
                 <tr>
                     <td>
                         <a href="javascript:void(0)"
@@ -579,7 +579,7 @@
                     </td>
                 </tr>
 
-            
+
             <tr>
                 <td>
                     <a href="javascript:void(0)"
@@ -587,7 +587,7 @@
                 </td>
             </tr>
 
-            
+
                 <caisirole:SecurityAccess accessName="eform" accessType="access" providerNo="<%=bean.providerNo%>"
                                           demoNo="<%=bean.demographicNo%>" programId="<%=pgId%>">
                     <!-- eform -->
@@ -598,7 +598,7 @@
                         </td>
                     </tr>
                 </caisirole:SecurityAccess>
-            
+
 
             <caisirole:SecurityAccess accessName="read ticklers" accessType="access" providerNo="<%=bean.providerNo%>"
                                       demoNo="<%=bean.demographicNo%>" programId="<%=pgId%>">
@@ -611,7 +611,7 @@
                 </tr>
             </caisirole:SecurityAccess>
 
-            
+
                 <tr>
                     <td>
                         <a href="javascript:void(0)"
@@ -633,11 +633,11 @@
                         </td>
                     </tr>
                 </caisirole:SecurityAccess>
-            
+
 
         </form>
 
-        
+
             <form name="ksearch" method="get">
                 <tr style="background-color:#BBBBBB;">
                     <td>Internet Resources</td>
@@ -670,6 +670,6 @@
                     </td>
                 </tr>
             </form>
-        
+
     </table>
 </div>

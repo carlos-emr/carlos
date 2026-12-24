@@ -1,4 +1,5 @@
 #!/bin/bash
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #
 # audit-i18n-coverage.sh
 #

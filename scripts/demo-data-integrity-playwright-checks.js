@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Read-only check that the demo dataset is intact and usable end to end (issue #3151).
 //
 // The demo snapshot once loaded column-shifted: names went into INT columns and were coerced to 0, so the

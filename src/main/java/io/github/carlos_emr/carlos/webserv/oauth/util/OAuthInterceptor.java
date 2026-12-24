@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -556,8 +556,17 @@ public class OAuthInterceptor implements PhaseInterceptor<Message> {
             req.setAttribute(OAuthScopes.DOCUMENT_WRITE_GRANTED, OAuthScopes.isSatisfiedBy("document.write", granted));
         }
         if ("eform.write".equals(requiredScope)) {
-            // Only the transaction can tell whether the saved instance has active consultation links.
-            req.setAttribute(OAuthScopes.CONSULTATION_WRITE_GRANTED, OAuthScopes.isSatisfiedBy("consultation.write", granted));
+            // Only the transaction can tell whether the saved instance has active consultation links
+            // or template chart-write directives.
+            req.setAttribute(OAuthScopes.CONSULTATION_WRITE_GRANTED,
+                    OAuthScopes.isSatisfiedBy("consultation.write", granted));
+            Set<String> grantedChartWrites = new java.util.HashSet<>();
+            for (String chartScope : OAuthScopes.EFORM_CHART_WRITE_SCOPES) {
+                if (OAuthScopes.isSatisfiedBy(chartScope, granted)) {
+                    grantedChartWrites.add(chartScope);
+                }
+            }
+            req.setAttribute(OAuthScopes.GRANTED_CHART_WRITE_SCOPES, Set.copyOf(grantedChartWrites));
         }
     }
 

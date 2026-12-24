@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 'use strict';
 // #5668: exercise the real ViewRequest/JSP, including its attachment loaders and omission notice.
 // Requires an exclusive disposable local install and a database administrator: temporarily enables

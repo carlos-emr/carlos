@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/admin/web/BillingSettings2Action.java",
   "kind": "floor",
   "floor": {
-    "sourceBlob": "dd2fd232508619c7c084e71337c5a472d058ce07",
+    "executableLines": 14,
     "lines": 100.0,
     "instructions": 100.0,
-    "branches": 100.0
+    "branches": 100.0,
+    "sourceBlob": "59e5da8dd8ebd41a4c367abaf69464f5c82434e8"
   },
-  "evidenceSha256": "e2ae86e0170dd6b0015340769510204cc0d9f22ef57df159d42fdbaff53c9774"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

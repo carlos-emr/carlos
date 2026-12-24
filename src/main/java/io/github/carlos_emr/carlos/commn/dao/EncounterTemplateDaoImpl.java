@@ -5,7 +5,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -54,7 +54,7 @@ public class EncounterTemplateDaoImpl extends AbstractDaoImpl<EncounterTemplate>
 
     @Override
     public List<EncounterTemplate> findByName(String name) {
-        Query query = entityManager.createQuery("select x from EncounterTemplate x where x.encounterTemplateName like ?1");
+        Query query = entityManager.createQuery("select x from EncounterTemplate x where x.encounterTemplateName like ?1 order by x.encounterTemplateName");
         query.setParameter(1, name);
 
         @SuppressWarnings("unchecked")
@@ -65,11 +65,15 @@ public class EncounterTemplateDaoImpl extends AbstractDaoImpl<EncounterTemplate>
 
     @Override
     public List<EncounterTemplate> findByName(String name, Integer startIndex, Integer itemsToReturn) {
-        Query query = entityManager.createQuery("select x from EncounterTemplate x where x.encounterTemplateName like ?1");
+        Query query = entityManager.createQuery("select x from EncounterTemplate x where x.encounterTemplateName like ?1 order by x.encounterTemplateName");
         query.setParameter(1, name);
 
-        query.setFirstResult(startIndex);
-        query.setMaxResults(itemsToReturn);
+        if (startIndex != null) {
+            query.setFirstResult(startIndex);
+        }
+        if (itemsToReturn != null) {
+            query.setMaxResults(itemsToReturn);
+        }
 
         @SuppressWarnings("unchecked")
         List<EncounterTemplate> results = query.getResultList();

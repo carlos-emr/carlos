@@ -6,7 +6,14 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", "..", "..", "..", ".."))
 BC = [os.path.join(ROOT, "database", "mysql", "migration", "bc", f) for f in
       ("V1.0.2__bc_data.sql", "V1.0.6__restore_live_legacy_bc_tables_and_reference_data.sql")]
-def bc_sql(): return "".join(open(f, encoding="utf-8", errors="replace").read() for f in (sys.argv[1:] or BC))
+
+def bc_sql():
+    parts = []
+    for filename in sys.argv[1:] or BC:
+        with open(filename, encoding="utf-8", errors="replace") as source:
+            parts.append(source.read())
+    return "".join(parts)
+
 sys.path.insert(0, os.path.dirname(HERE))
 import seedscan_lib as L, rules16 as r
 sql = bc_sql()
@@ -26,7 +33,7 @@ STY = ["{a}{b}{c}", "{a}-{b}-{c}", "({a}) {b}-{c}", "({a}){b}-{c}", "{a}.{b}.{c}
 EXTS = ["", "", " x{e}", " ext {e}", " ext. {e}", ", ext {e}", " X{e}", " #{e}", " extension {e}", " poste {e}", ";ext={e}", " ex {e}", " loc {e}", " (ext. {e})", " Ext #{e}", " x", " ext."]
 for _ in range(60000):
     a = "%d%02d" % (random.randint(2, 9), random.randint(0, 99)); b = "%d%02d" % (random.randint(2, 9), random.randint(0, 99)); c = "%04d" % random.randint(0, 9999)
-    e = str(random.randint(1, 10 ** random.randint(1, 6) - 1) if True else 1); d = str(random.randint(0, 9))
+    e = str(random.randint(1, 10 ** random.randint(1, 6) - 1)); d = str(random.randint(0, 9))
     v = random.choice(STY).format(a=a, b=b, c=c, d=d, e=e) + random.choice(EXTS).format(e=e)
     corpus.add((random.choice(["phone", "fax", "patient"]), v))
 corpus = sorted(corpus)

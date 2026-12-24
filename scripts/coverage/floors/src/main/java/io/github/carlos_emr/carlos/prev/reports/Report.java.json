@@ -3,13 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prev/reports/Report.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 34,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [],
-    "executableLines": 4,
-    "sourceBlob": "47631007e9f1533ff162ee3914adc1df2faab1fc"
+    "sourceBlob": "3222d5a37648250f487348f7c8c6dd73828f6298"
   },
-  "evidenceSha256": "5f59e9149c4e7b1fcdda59e1213e4ae9d50cfe1f5083f3b939178dfb94d72705"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

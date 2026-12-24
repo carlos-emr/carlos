@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/eform/viewmodel/ApConfigLookupViewModel.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 15,
+    "lines": 86.67,
+    "instructions": 77.33,
+    "branches": 50.0,
+    "sourceBlob": "2b800ea71fd80720f7b0857686498fa5d255de9f"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

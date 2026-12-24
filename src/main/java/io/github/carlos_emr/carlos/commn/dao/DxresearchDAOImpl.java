@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -583,18 +583,6 @@ public class DxresearchDAOImpl extends AbstractDaoImpl<Dxresearch> implements Dx
     }
 
 
-    public List<Dxresearch> findCurrentByCodeTypeAndCode(String codeType, String code) {
-        String hql = "select d from Dxresearch d where d.codingSystem=?1 and d.dxresearchCode=?2 and d.status='A'";
-        Query query = entityManager.createQuery(hql);
-        query.setParameter(1, codeType);
-        query.setParameter(2, code);
-
-        @SuppressWarnings("unchecked")
-        List<Dxresearch> items = query.getResultList();
-
-        return items;
-    }
-
     public List<Dxresearch> getByDemographicNoSince(int demographicNo, Date lastUpdateDate) {
         String hql = "select d from Dxresearch d where d.demographicNo=?1 and d.updateDate > ?2";
         Query query = entityManager.createQuery(hql);
@@ -623,16 +611,6 @@ public class DxresearchDAOImpl extends AbstractDaoImpl<Dxresearch> implements Dx
     public List<Dxresearch> findNonDeletedByDemographicNo(Integer demographicNo) {
         Query query = entityManager.createQuery("FROM Dxresearch d WHERE d.demographicNo = ?1 and (d.status = 'A' or d.status = 'C')");
         query.setParameter(1, demographicNo);
-
-        return query.getResultList();
-    }
-
-    @NativeSql("dxresearch")
-    public List<Integer> findNewProblemsSinceDemokey(String keyName) {
-
-        String sql = "select distinct dx.demographic_no from dxresearch dx,demographic d,demographicExt e where dx.demographic_no = d.demographic_no and d.demographic_no = e.demographic_no and e.key_val=?1 and dx.status != 'D' and dx.update_date > e.value";
-        Query query = entityManager.createNativeQuery(sql);
-        query.setParameter(1, keyName);
 
         return query.getResultList();
     }

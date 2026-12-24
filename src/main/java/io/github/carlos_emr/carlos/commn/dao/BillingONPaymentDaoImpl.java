@@ -6,7 +6,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -113,13 +113,6 @@ public class BillingONPaymentDaoImpl extends AbstractDaoImpl<BillingONPayment> i
         @SuppressWarnings("unchecked")
         List<BillingONPayment> results = query.getResultList();
         return results;
-    }
-
-    public List<BillingONPayment> listPaymentsByBillingNoDesc(Integer billingNo) {
-        Query query = entityManager.createQuery("select bp from BillingONPayment bp where bp.billingNo = ?1 order by bp.id desc");
-        query.setParameter(1, billingNo);
-        List<BillingONPayment> payments = query.getResultList();
-        return payments;
     }
 
     public BigDecimal getPaymentsSumByBillingNo(Integer billingNo) {

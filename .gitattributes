@@ -55,7 +55,6 @@ dependencies-lock-modern.json -diff linguist-generated
 *.min.css linguist-vendored
 
 # Generated documentation — exclude from language stats
-docs/static/javadoc/** linguist-generated
 .docusaurus/** linguist-generated
 
 # Database SQL — exclude from language stats (large reference data, not application code)
@@ -69,3 +68,6 @@ database/** linguist-vendored
 Makefile text eol=lf
 src/main/webapp/library/eforms/pdf/vendor/** -text -diff linguist-vendored
 src/main/webapp/library/eforms/pdf/vendor/manifest.json text diff -linguist-vendored
+
+# XML text frozen from JDOM output, byte for byte, including CRLF (#5482).
+src/test/resources/xml/tree-parity/** -text

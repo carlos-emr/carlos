@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -58,6 +58,7 @@
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator" %>
+<%@ page import="io.github.carlos_emr.carlos.admin.web.OneIdProviderChangeInterceptor" %>
 <%@ page import="io.github.carlos_emr.carlos.admin.service.ProviderRoleUpdateService" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 
@@ -140,6 +141,7 @@
         String roleName = request.getParameter("primaryRoleRole");
         if (!newCaseManagement || caisiProgram == null) {
             // The primary role lives on the OSCAR program membership; without it there is nothing to set.
+            OneIdProviderChangeInterceptor.withdraw(request);
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return;
         }
@@ -178,6 +180,7 @@
             // a rolled-back change and no committed change goes unaudited.
             msg = targetValidator.changeStaffRole(loggedInInfo, number, roleNew, null, formerRole -> {
                 if (!roleUpdates.replace(loggedInInfo, number, Integer.parseInt(roleId.trim()), roleOld, roleNew)) {
+                    OneIdProviderChangeInterceptor.withdraw(request);
                     return MessageFormat.format(oscarRec.getString("admin.providerrole.msgNotUpdated"), encodedRoleNew, SafeEncode.forHtml(number));
                 }
                 RecycleBin recycleBin = new RecycleBin();
@@ -203,6 +206,8 @@
                 }
                 return MessageFormat.format(oscarRec.getString("admin.providerrole.msgUpdated"), encodedRoleNew, SafeEncode.forHtml(number));
             });
+        } else {
+            OneIdProviderChangeInterceptor.withdraw(request);
         }
     } else if (request.getParameter("submit") != null && request.getParameter("submit").equals(add)) {
 // add the role
@@ -226,6 +231,7 @@
                 return MessageFormat.format(oscarRec.getString("admin.providerrole.msgAdded"), encodedRoleNew, SafeEncode.forHtml(number));
             });
         } else {
+            OneIdProviderChangeInterceptor.withdraw(request);
             msg = MessageFormat.format(oscarRec.getString("admin.providerrole.msgNotAdded"), encodedRoleNew, SafeEncode.forHtml(number));
         }
     } else if (request.getParameter("submit") != null && request.getParameter("submit").equals(delete)) {
@@ -236,6 +242,7 @@
 
         msg = targetValidator.changeStaffRole(loggedInInfo, number, null, null, formerRole -> {
             if (!roleUpdates.delete(loggedInInfo, number, Integer.parseInt(roleId.trim()), roleOld)) {
+                OneIdProviderChangeInterceptor.withdraw(request);
                 return MessageFormat.format(oscarRec.getString("admin.providerrole.msgNotDeleted"), encodedRoleOld, SafeEncode.forHtml(number));
             }
             RecycleBin recycleBin = new RecycleBin();

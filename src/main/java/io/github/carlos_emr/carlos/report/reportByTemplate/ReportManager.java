@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -46,13 +46,13 @@ import java.util.function.Supplier;
 
 import com.google.common.base.Utf8;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import org.jdom2.Document;
-import org.jdom2.Content;
-import org.jdom2.JDOMException;
-import org.jdom2.Element;
+import org.xml.sax.SAXException;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
-import org.jdom2.output.XMLOutputter;
-import org.jdom2.output.Format;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlContent;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlDocument;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlFormat;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlText;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import io.github.carlos_emr.carlos.commn.dao.ReportTemplatesDao;
@@ -136,13 +136,13 @@ public class ReportManager {
             ArrayList<Parameter> params = new ArrayList<Parameter>();
 
             if (paramXML != null && !paramXML.isBlank()) {
-                Document doc = parseTemplateXml(paramXML);
-                Element root = doc.getRootElement();
+                XmlDocument doc = parseTemplateXml(paramXML);
+                XmlElement root = doc.getRootElement();
 
                 ReportResultBudget.Limits configured = limits.get();
                 ReportResultBudget budget = new ReportResultBudget(configured);
                 try (ReportTemplateQueryService.Run run = queries.open(configured.timeoutSeconds())) {
-                    for (Element param : root.getChildren("param")) {
+                    for (XmlElement param : root.getChildren("param")) {
                         String paramid = param.getAttributeValue("id");
                         if (paramid == null) {
                             return new ReportObjectGeneric(templateid, "Error: Param id not found");
@@ -165,7 +165,7 @@ public class ReportManager {
                             }
                         }
                         List<Choice> staticChoices = new ArrayList<>();
-                        for (Element choice : param.getChildren("choice")) {
+                        for (XmlElement choice : param.getChildren("choice")) {
                             String id = choice.getAttributeValue("id");
                             String label = choice.getTextTrim();
                             staticChoices.add(new Choice(id == null ? label : id, label));
@@ -246,20 +246,20 @@ public class ReportManager {
             String refusal;
             try {
                 String xml = template.getTemplateXml();
-                Element report = xml == null || xml.isBlank() ? new Element("report")
+                XmlElement report = xml == null || xml.isBlank() ? new XmlElement("report")
                         : parseTemplateXml(xml).getRootElement();
                 if (template.getType() != null) {
                     report.removeChildren("type");
-                    report.addContent(new Element("type").setText(template.getType()));
+                    report.addContent(new XmlElement("type").setText(template.getType()));
                 }
                 // Runtime reads the SQL and sequence flag from their own columns, including for older rows.
                 report.removeChildren("query");
                 if (template.getTemplateSql() != null) {
-                    report.addContent(new Element("query").setText(template.getTemplateSql()));
+                    report.addContent(new XmlElement("query").setText(template.getTemplateSql()));
                 }
                 report.setAttribute("sequence", Boolean.toString(template.isSequence()));
                 refusal = ReportTemplateSqlValidator.validateReport(report);
-            } catch (JDOMException | IOException | RuntimeException e) {
+            } catch (SAXException | IOException | RuntimeException e) {
                 refusal = "Error: The stored template cannot be read";
             }
             if (refusal != null) {
@@ -287,11 +287,11 @@ public class ReportManager {
         return rt.getTemplateXml();
     }
 
-    public Document readXml(String xml) throws Exception {
-        Document doc = parseTemplateXml(xml);
+    public XmlDocument readXml(String xml) throws Exception {
+        XmlDocument doc = parseTemplateXml(xml);
         if (doc.getRootElement().getName().equals("report")) {
-            Element newRoot = new Element("report-list");
-            Element oldRoot = doc.detachRootElement();
+            XmlElement newRoot = new XmlElement("report-list");
+            XmlElement oldRoot = doc.detachRootElement();
             newRoot.setContent(oldRoot);
             doc.removeContent();
             doc.setRootElement(newRoot);
@@ -316,15 +316,15 @@ public class ReportManager {
     }
 
     /** Restores empty parameter metadata while retaining the established legacy SQL escaping policy. */
-    private static Document parseTemplateXml(String xml) throws JDOMException, IOException {
-        Document doc = XmlUtils.createSecureSAXBuilder().build(new StringReader(UtilXML.escapeXML(xml)));
-        Element root = doc.getRootElement();
-        List<Element> reports = "report".equals(root.getName()) ? List.of(root)
+    private static XmlDocument parseTemplateXml(String xml) throws SAXException, IOException {
+        XmlDocument doc = XmlUtils.createSecureXmlTreeParser().parse(new StringReader(UtilXML.escapeXML(xml)));
+        XmlElement root = doc.getRootElement();
+        List<XmlElement> reports = "report".equals(root.getName()) ? List.of(root)
                 : root.getChildren().stream().filter(element -> "report".equals(element.getName())).toList();
-        for (Element report : reports) {
+        for (XmlElement report : reports) {
             for (int index = 0; index < report.getContentSize(); index++) {
-                Content content = report.getContent(index);
-                if (content.getCType() != Content.CType.Text) {
+                XmlContent content = report.getContent(index);
+                if (!(content instanceof XmlText)) {
                     continue;
                 }
                 String text = content.getValue();
@@ -332,17 +332,16 @@ public class ReportManager {
                     continue;
                 }
                 // Only report-level metadata is repaired; query text keeps its legacy interpretation.
-                Element wrapper = new Element("report", report.getNamespace());
+                XmlElement wrapper = new XmlElement("report", report.getNamespace());
                 for (var namespace : report.getNamespacesInScope()) {
                     wrapper.addNamespaceDeclaration(namespace);
                 }
-                String wrapperXml = new XMLOutputter(Format.getRawFormat().setExpandEmptyElements(true))
-                        .outputString(wrapper);
+                String wrapperXml = wrapper.toXml(XmlFormat.raw().withExpandedEmptyElements());
                 String closingTag = "</" + wrapper.getQualifiedName() + ">";
                 // Recover only complete empty parameter metadata. Other report text may
                 // legitimately contain literal or unmatched <param spellings.
                 var matcher = EMPTY_PARAMETER.matcher(text);
-                List<Content> restored = new ArrayList<>();
+                List<XmlContent> restored = new ArrayList<>();
                 int cursor = 0;
                 int commentStart = text.indexOf("<!--");
                 int commentEnd = commentStart < 0 ? -1 : text.indexOf("-->", commentStart + 4);
@@ -357,11 +356,11 @@ public class ReportManager {
                     }
                     String fragmentXml = wrapperXml.replace(closingTag,
                             matcher.group().replace("&", "&amp;") + closingTag);
-                    Element parameter;
+                    XmlElement parameter;
                     try {
-                        Document fragment = XmlUtils.createSecureSAXBuilder().build(new StringReader(fragmentXml));
+                        XmlDocument fragment = XmlUtils.createSecureXmlTreeParser().parse(new StringReader(fragmentXml));
                         parameter = fragment.getRootElement().getChildren().getFirst();
-                    } catch (JDOMException malformedLiteral) {
+                    } catch (SAXException malformedLiteral) {
                         continue;
                     }
                     if (parameter.getAttributeValue("id") == null || parameter.getAttributeValue("type") == null
@@ -369,14 +368,14 @@ public class ReportManager {
                         continue;
                     }
                     if (matcher.start() > cursor) {
-                        restored.add(new org.jdom2.Text(text.substring(cursor, matcher.start())));
+                        restored.add(new XmlText(text.substring(cursor, matcher.start())));
                     }
                     restored.add(parameter.detach());
                     cursor = matcher.end();
                 }
                 if (cursor > 0) {
                     if (cursor < text.length()) {
-                        restored.add(new org.jdom2.Text(text.substring(cursor)));
+                        restored.add(new XmlText(text.substring(cursor)));
                     }
                     report.removeContent(index);
                     report.addContent(index, restored);
@@ -397,10 +396,10 @@ public class ReportManager {
      * @return a success status or a user-facing refusal
      * @throws SecurityException if the caller cannot author templates
      */
-    public String addUpdateTemplate(String uuid, String templateId, Document templateXML, LoggedInInfo loggedInInfo) {
+    public String addUpdateTemplate(String uuid, String templateId, XmlDocument templateXML, LoggedInInfo loggedInInfo) {
         ReportTemplateAuthoring.require(securityInfoManager, loggedInInfo);
         try {
-            List<Element> reports = templateXML.getRootElement().getChildren();
+            List<XmlElement> reports = templateXML.getRootElement().getChildren();
             String requestedUuid = uuid == null || uuid.trim().isEmpty() ? null : uuid;
             if (reports.isEmpty()) {
                 return "Error: The upload contains no report templates";
@@ -412,12 +411,10 @@ public class ReportManager {
                 return "Error: The template UUID must be at most " + ReportTemplates.UUID_MAX_LENGTH + " characters";
             }
             List<PreparedTemplate> prepared = new ArrayList<>(reports.size());
-            Format xmlFormat = Format.getRawFormat();
-            // JDOM still validates character data and escapes XML metacharacters.
+            // The writer still validates character data and escapes XML metacharacters.
             // Literal UTF-8 avoids feeding numeric character references to the legacy reader.
-            xmlFormat.setEscapeStrategy(character -> false);
-            XMLOutputter xmlOutput = new XMLOutputter(xmlFormat);
-            for (Element report : reports) {
+            XmlFormat xmlFormat = XmlFormat.raw().withLiteralSupplementaryCharacters();
+            for (XmlElement report : reports) {
                 String title = report.getAttributeValue("title");
                 if (title == null) {
                     return "Error: Attribute 'title' missing in <report> tag";
@@ -442,7 +439,7 @@ public class ReportManager {
                 if (sqlRefusal != null) {
                     return sqlRefusal;
                 }
-                String xml = UtilXML.unescapeXML(xmlOutput.outputString(report).trim());
+                String xml = UtilXML.unescapeXML(report.toXml(xmlFormat).trim());
                 if (exceedsTextCapacity(xml)) {
                     return "Error: The report template XML is too large to store";
                 }
@@ -470,10 +467,10 @@ public class ReportManager {
         return value != null && Utf8.encodedLength(value) > ReportTemplates.TEMPLATE_TEXT_MAX_BYTES;
     }
 
-    private record PreparedTemplate(Element report, String xml) { }
+    private record PreparedTemplate(XmlElement report, String xml) { }
 
     private void saveTemplate(String uuid, String templateId, PreparedTemplate template, LoggedInInfo loggedInInfo) {
-        Element report = template.report();
+        XmlElement report = template.report();
         ReportTemplates row = null;
         if (uuid != null) {
             row = dao.findByUuid(uuid);
@@ -532,7 +529,7 @@ public class ReportManager {
     public String addTemplate(String uuid, String templateXML, LoggedInInfo loggedInInfo) {
         ReportTemplateAuthoring.require(securityInfoManager, loggedInInfo);
         try {
-            Document templateXMLdoc = readXml(templateXML);
+            XmlDocument templateXMLdoc = readXml(templateXML);
             return addUpdateTemplate(uuid, null, templateXMLdoc, loggedInInfo);
         } catch (SecurityException e) {
             throw e;
@@ -545,7 +542,7 @@ public class ReportManager {
     public String updateTemplate(String uuid, String templateId, String templateXML, LoggedInInfo loggedInInfo) {
         ReportTemplateAuthoring.require(securityInfoManager, loggedInInfo);
         try {
-            Document templateXMLdoc = readXml(templateXML);
+            XmlDocument templateXMLdoc = readXml(templateXML);
             return addUpdateTemplate(uuid, templateId, templateXMLdoc, loggedInInfo);
         } catch (SecurityException e) {
             throw e;

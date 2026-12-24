@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/SpireHandler.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 460,
+    "lines": 5.65,
+    "instructions": 6.26,
+    "branches": 0.98,
+    "sourceBlob": "16c19c3151de86e6467f7b5bcc085e7d4a4ac5b3"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

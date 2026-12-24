@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -182,7 +182,11 @@ public class ManageFaxes2Action extends Fax2Action {
             if (faxJob.getJobId() == null && FaxJob.STATUS.WAITING.equals(faxJob.getStatus())) {
                 // The sender may already have claimed this job since the initial lookup.
                 result.put("success", faxJobDao.cancelWaiting(faxJobRowId, faxJob.getFax_line()));
-            } else if (faxJob.getJobId() != null && cancellableStatus) {
+            } else if (faxJob.getJobId() == null || !cancellableStatus) {
+                log.info("Fax row id {} not in a cancellable state ({})", io.github.carlos_emr.carlos.utility.LogSafe.sanitizeObject(faxJob.getId()), io.github.carlos_emr.carlos.utility.LogSafe.sanitizeObject(faxJob.getStatus()));
+            } else if (!FaxRouting.matchesSender(faxConfig.getFaxUser(), faxJob)) {
+                result.put("message", "Sending account changed or missing. Verify cancellation with the original account.");
+            } else {
                 try {
                     FaxProviderClient providerClient = faxProviderClientFactory.getClient(faxConfig);
                     FaxJob cancelled = providerClient.cancelFax(faxConfig, faxJob);
@@ -204,8 +208,6 @@ public class ManageFaxes2Action extends Fax2Action {
                             faxJob.getId(), e.getHttpStatus(), e.getClass().getSimpleName());
                     result.put("message", "Unable to confirm fax cancellation. Check the fax status before retrying.");
                 }
-            } else {
-                log.info("Fax row id {} not in a cancellable state ({})", io.github.carlos_emr.carlos.utility.LogSafe.sanitizeObject(faxJob.getId()), io.github.carlos_emr.carlos.utility.LogSafe.sanitizeObject(faxJob.getStatus()));
             }
         }
 

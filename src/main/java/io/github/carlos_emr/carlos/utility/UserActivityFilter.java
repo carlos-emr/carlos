@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -72,7 +72,9 @@ import jakarta.servlet.http.HttpSession;
  *       half-finished login session (MFA, forced password reset) is left alone; LoginFilter
  *       governs what those may reach.</li>
  *   <li>The logout flow and the public login/error pages are never redirected: the logout page
- *       posts to {@code /logout}, so redirecting either would loop.</li>
+ *       posts to {@code /logout}, so redirecting either would loop. Neither are the public static
+ *       files those pages are drawn with ({@link LoginFilter#isSignInFrameAsset}): the logout page
+ *       loads them while the session is still signed in, and would otherwise show unstyled.</li>
  *   <li>An inactive session is recorded in the audit log once. Later requests from the same
  *       session, such as the heartbeat each minute, are redirected without another audit row
  *       until {@code /logout} invalidates the session.</li>
@@ -158,7 +160,7 @@ public final class UserActivityFilter implements Filter {
         HttpSession session = httpRequest.getSession(false);
         String providerNo = session == null ? null : authenticatedProviderNo(session);
         String path = contextRelativePath(httpRequest);
-        if (providerNo == null || TIMEOUT_REDIRECT_EXEMPT_PATHS.contains(path)) {
+        if (providerNo == null || TIMEOUT_REDIRECT_EXEMPT_PATHS.contains(path) || isSignInFrameAsset(httpRequest)) {
             chain.doFilter(request, response);
             return;
         }
@@ -247,6 +249,15 @@ public final class UserActivityFilter implements Filter {
             return false;
         }
         return !Boolean.parseBoolean(httpRequest.getParameter("autoRefresh"));
+    }
+
+    /**
+     * Whether the request is for one of the sign-in frame's public static files, judged by
+     * LoginFilter on the path the container runs, so the two timers exempt the same files.
+     */
+    private boolean isSignInFrameAsset(HttpServletRequest httpRequest) {
+        String contextPath = ContainerRequestPath.contextPath(configuredContextPath, httpRequest);
+        return LoginFilter.isSignInFrameAsset(contextPath + ContainerRequestPath.of(httpRequest), contextPath);
     }
 
     /**

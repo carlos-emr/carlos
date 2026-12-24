@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -56,7 +56,6 @@ final class CdsRuntimeIdentity {
     private static Class<?>[] dependencies() {
         return new Class<?>[] {
             // JDK XML implementation bytes are covered by java.runtime.module-image below.
-            org.jdom2.input.SAXBuilder.class,
             com.fasterxml.jackson.core.JsonFactory.class,
             com.fasterxml.jackson.databind.ObjectMapper.class,
             com.fasterxml.jackson.annotation.JsonCreator.class,

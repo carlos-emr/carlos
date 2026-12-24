@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * gap-provider-preferences-save-all — coverage plan §2.2 (provider preferences): the main
  * Provider Preferences form saved with "Save All Preferences" (provider/ViewProviderUpdatePreference),
@@ -31,12 +31,10 @@ const { revealAuditLink } = require('./lib/playwright-link-audit');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
 const { throwawayLoginFixture } = require('./lib/throwaway-login-fixture');
 
-// Closing save pages: Chromium reports the CSRFGuard script request of a self-closing page as ERR_ABORTED.
+// Closing save pages: Chromium reports the injected scripts (CSRFGuard and, since #7156, the external
+// logoutBroadcast.js) of a self-closing page as ERR_ABORTED; excuse only loads proven abandoned by the close.
 function consumeSelfCloseAbort(recorder, since) {
-  const added = recorder.requestFailures.slice(since);
-  const index = added.findIndex(entry => entry.resourceType === 'script' && entry.errorText === 'net::ERR_ABORTED'
-    && /\/csrfguard$/.test(new URL(entry.url).pathname));
-  if (index >= 0) recorder.requestFailures.splice(since + index, 1);
+  h.excuseAbandonedScriptLoads(recorder, since);
 }
 
 async function submitAndClose(recorder, page, locator) {
@@ -53,6 +51,11 @@ const VALUES = {
   rx_default_quantity: '28', patient_name_length: '10', encounterWindowWidth: '900', encounterWindowHeight: '700',
   quickChartSize: '120', appointmentCardName: 'FAKE Pw Clinic', appointmentCardPhone: '613-555-0144',
   appointmentCardFax: '613-555-0145', consultation_time_period_warning: '45',
+};
+// Since #7174 phone and fax preferences are stored in E.164; the form still shows VALUES.
+const STORED = {
+  ...VALUES,
+  rxPhone: '+16135550142', faxnumber: '+16135550143', appointmentCardPhone: '+16135550144', appointmentCardFax: '+16135550145',
 };
 
 async function workflow(s) {
@@ -153,7 +156,7 @@ async function workflow(s) {
     await submitAndClose(recorder, prefs, save(prefs));
     await expectValue(sql, `SELECT startHour FROM ProviderPreference WHERE providerNo=${owner}`, '9', 'The start hour did not reach ProviderPreference');
     h.assert(JSON.stringify(prefRow()) === JSON.stringify(['9', '17', '30', '12']), 'ProviderPreference does not hold the saved range, period and link length');
-    for (const [name, value] of Object.entries(VALUES)) h.assert(property(name) === value, `Preference ${name} was not stored as entered`);
+    for (const [name, value] of Object.entries(STORED)) h.assert(property(name) === value, `Preference ${name} was not stored as ${value}`);
     h.assert(property('default_sex') === 'F' && property('HC_Type') === 'ON', 'The clinical defaults were not stored');
     h.assert(property('rx_page_size') === 'PageSize.A4', 'The Rx page size preference was not stored');
     h.assert(property('cpp_single_line') === 'yes' && property('rx_show_patient_dob') === 'yes' && property('lab_ack_comment') === 'yes',

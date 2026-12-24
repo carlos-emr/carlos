@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * BC Receive Payment (#4551).
  *
@@ -12,7 +12,8 @@
  * numbers and offers the manual payment methods (never ELECTRONIC); a GET to the save route is
  * refused with 405; a blank amount re-renders the form with an error and writes nothing; a valid
  * amount writes exactly one billing_history row for that amount, shows the confirmation and
- * leaves a part-paid bill open; a second payment of the balance marks the bill paid-private.
+ * leaves a part-paid bill open; a payment window left open while its bill was unbilled refuses
+ * the payment and writes nothing; a second payment of the balance marks the bill paid-private.
  * Direct requests are negative probes only.
  *
  * Expected to FAIL while app-findings-log.md finding 164 stands.
@@ -200,6 +201,28 @@ async function workflow(s) {
       h.assert(historyRows() === '1' && status() === 'P', 'A payment replay changed the invoice');
     } finally {
       await response.dispose();
+    }
+  });
+
+  await s.step('a payment window left open while its bill was unbilled refuses the payment', async () => {
+    await receipt.locator('.rcvPayment a', { hasText: 'Receive Payment' }).first().click({ timeout: TIMEOUT });
+    await pay.waitForURL(/\/billing\/CA\/BC\/viewReceivePaymentAction\?/, { timeout: TIMEOUT });
+    await pay.waitForLoadState('domcontentloaded');
+    // Deleted as an unbill from another window leaves it, after this form was opened.
+    sql.execute(`UPDATE billing SET status='D' WHERE billing_no=${billingNo} AND demographic_no=${patient};
+      UPDATE billingmaster SET billingstatus='D' WHERE billingmaster_no=${billingmasterNo} AND demographic_no=${patient}`);
+    try {
+      await submit('13.00', 'payment on a deleted bill');
+      const errors = (await pay.locator('#receivePaymentError').allTextContents()).map((text) => text.trim());
+      h.assert(errors.includes('That bill was deleted, so no payment can be received for it.'),
+        `A payment on a deleted bill was not refused: ${JSON.stringify(errors)}`);
+      h.assert(await pay.locator('input[name="amountReceived"]').count() === 1,
+        'The refused payment did not show the form again');
+      h.assert(historyRows() === '1', 'A payment on a deleted bill wrote billing history');
+      h.assert(status() === 'D', `A payment on a deleted bill moved its line to ${status()}`);
+    } finally {
+      sql.execute(`UPDATE billing SET status='P' WHERE billing_no=${billingNo} AND demographic_no=${patient};
+        UPDATE billingmaster SET billingstatus='P' WHERE billingmaster_no=${billingmasterNo} AND demographic_no=${patient}`);
     }
   });
 

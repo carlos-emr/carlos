@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 """Qualify the exact packaged export through the installed CLI and authenticated TLS browser.
 
 Only fresh CI-owned containers/databases are accepted. Production classes come
@@ -256,11 +256,16 @@ def main() -> int:
                 ]
             )
             helper = "/workspace/target/" + base.name + "/bootstrap"
+            # Name the plugin by its coordinates, not its "dependency:" prefix. No lifecycle
+            # phase binds it, so this can be the run's first fetch of it. Quiet Maven reports
+            # a throttled prefix lookup only as "No plugin found for prefix", which the Maven
+            # wrapper cannot tell from a typo; by coordinates the 429 itself is the error, and
+            # the wrapper retries it through its mirror.
             build(
                 maven
                 + [
                     "-q",
-                    "dependency:build-classpath",
+                    "org.apache.maven.plugins:maven-dependency-plugin:build-classpath",
                     "-Dmdep.outputFile=target/cds-export-installed-dependencies.txt",
                 ]
             )

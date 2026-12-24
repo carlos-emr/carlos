@@ -5,7 +5,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -624,9 +624,9 @@ public class ScheduleService extends AbstractServiceImpl {
     public AppointmentExtResponse listAppointmentsByPeriodProvider(@PathParam(value = "sDate") String sDateStr,
                                                                    @PathParam(value = "eDate") String eDateStr,
                                                                    @PathParam(value = "providers") String providers) {
-        if (sDateStr == null || sDateStr.length() == 0
-                || eDateStr == null || sDateStr.length() == 0
-                || providers == null)
+        if (sDateStr == null || sDateStr.isEmpty()
+                || eDateStr == null || eDateStr.isEmpty()
+                || providers == null || providers.isBlank())
             throw new WebApplicationException(Response.status(Status.BAD_REQUEST).entity("Required path parameter is missing").build());
 
         try {

@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -371,64 +371,9 @@ public class NioFileManagerImpl implements NioFileManager {
     }
 
     /**
-     * Remove the given file from the cache directory.
-     * This is highly recommended function for temporary document preview images.
-     *
-     * @param loggedInInfo
-     * @param fileName
-     */
-    public final boolean removeCacheVersion(LoggedInInfo loggedInInfo, final String fileName) {
-
-        // Validate input to prevent null pointer exceptions
-        if (fileName == null || fileName.trim().isEmpty()) {
-            log.error("Invalid fileName provided: null or empty");
-            return false;
-        }
-
-        // Sanitize the filename - remove any path traversal attempts
-        String sanitizedFileName = sanitizeFileName(fileName);
-        
-        Path documentCacheDir = getDocumentCacheDirectory(loggedInInfo);
-        
-        try {
-            // Get the normalized cache directory first
-            Path normalizedCacheDir = documentCacheDir.normalize().toAbsolutePath();
-            
-            // Construct the file path safely using only the filename part
-            // This prevents absolute paths or path traversal sequences from being used
-            Path cacheFilePath = normalizedCacheDir.resolve(sanitizedFileName);
-            
-            // Normalize the constructed path
-            Path normalizedPath = cacheFilePath.normalize().toAbsolutePath();
-            
-            // Double-check that the file is within the cache directory after normalization
-            try {
-                normalizedPath = PathValidationUtils.validateExistingPath(normalizedPath.toFile(), normalizedCacheDir.toFile()).toPath();
-            } catch (SecurityException e) {
-                log.error("Attempt to delete file outside of cache directory");
-                throw new SecurityException("Path traversal attempt detected");
-            }
-            
-            // Additional check - ensure we're not deleting directories
-            if (Files.isDirectory(normalizedPath)) {
-                log.error("Attempt to delete a directory instead of a file");
-                return false;
-            }
-            
-            return Files.deleteIfExists(normalizedPath);
-        } catch (SecurityException e) {
-            log.error("Security violation while attempting to delete cache file: {}", LogSafe.exceptionTrace(e));
-            throw e; // Re-throw security exceptions
-        } catch (IOException e) {
-            log.error("Error while deleting temp cache image file: {}", LogSafe.exceptionTrace(e));
-        }
-        return false;
-    }
-
-    /**
      * Removes every cached page image {@code createCacheVersion2} wrote for one source PDF. The writer
      * names pages {@code <boundedFilename>_<sourceKey>_<page>.png}, so a single-file removal keyed on the
-     * raw PDF name (as {@link #removeCacheVersion} does) matches nothing — this method rebuilds the same
+     * raw PDF name matches nothing. This method rebuilds the same
      * source-scoped prefix and deletes all of its page images. The source directory is
      * normalized the way {@code createCacheVersion2}'s CARLOS-owned-temp branch normalizes it, which is
      * the branch the fax-preview flow (the only caller) exercises. Matching is done in Java rather than a

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/CVCMedication.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 51,
+    "lines": 5.88,
+    "instructions": 8.39,
+    "branches": 0.0,
+    "sourceBlob": "c0dac7d1d3b7e1cba91479964dabf056b51b0682"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

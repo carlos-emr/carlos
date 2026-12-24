@@ -1,10 +1,12 @@
 /**
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
  * Copyright (c) 2024. Magenta Health. All Rights Reserved.
  * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -71,7 +73,9 @@ public class ScheduleTemplateCodeDaoImpl extends AbstractDaoImpl<ScheduleTemplat
             return copyScheduleTemplateCodes(cached);
         }
 
-        Query query = createQuery("x", null);
+        // In id order: the schedule pages fill a map with these, so a letter that has two rows means its
+        // last one, which is the row the editor saves to (rowInForce).
+        Query query = entityManager.createQuery("select s from ScheduleTemplateCode s order by s.id");
         List<ScheduleTemplateCode> results = query.getResultList();
         List<ScheduleTemplateCode> snapshot = copyScheduleTemplateCodes(results);
         List<ScheduleTemplateCode> response = copyScheduleTemplateCodes(results);
@@ -79,6 +83,20 @@ public class ScheduleTemplateCodeDaoImpl extends AbstractDaoImpl<ScheduleTemplat
         return response;
     }
 
+    /**
+     * Returns the template code whose letter matches {@code code} exactly, case included.
+     *
+     * <p>Clinics give the two cases of a letter different meanings: the seed data has {@code s}
+     * for 15 minutes and {@code S} for 30. The {@code scheduletemplatecode.code} column uses the
+     * schema's case-insensitive collation, so the database answers {@code code = 'S'} with both
+     * rows. The row with the requested case is chosen here, so that the next-appointment search
+     * books the right length and the code editor's Save and Delete change only the row the user
+     * named (#6920, #7346). When two rows share the same letter in the same case, the last one
+     * by id is used, as on the day sheet.
+     *
+     * @param code the one-character template code, case-sensitive
+     * @return a copy of the matching row, or {@code null} when no row has that letter in that case
+     */
     @Override
     public ScheduleTemplateCode getByCode(char code) {
         String cacheKey = CODE_KEY_PREFIX + code;
@@ -87,18 +105,12 @@ public class ScheduleTemplateCodeDaoImpl extends AbstractDaoImpl<ScheduleTemplat
             return ScheduleTemplateCode.copyOf(cached);
         }
 
-        //Query query = entityManager.createQuery("FROM " + modelClass.getSimpleName() + " bst WHERE bst.id IN (:typeCodes)");
-        Query query = entityManager.createQuery("select s from ScheduleTemplateCode s where s.code=?1");
-        query.setParameter(1, code);
-
-        @SuppressWarnings("unchecked")
-        List<ScheduleTemplateCode> results = query.getResultList();
-        if (!results.isEmpty()) {
-            ScheduleTemplateCode result = results.get(0);
-            cache().put(cacheKey, ScheduleTemplateCode.copyOf(result));
-            return ScheduleTemplateCode.copyOf(result);
+        ScheduleTemplateCode result = rowInForce(code);
+        if (result == null) {
+            return null;
         }
-        return null;
+        cache().put(cacheKey, ScheduleTemplateCode.copyOf(result));
+        return ScheduleTemplateCode.copyOf(result);
     }
 
     @Override
@@ -119,12 +131,51 @@ public class ScheduleTemplateCodeDaoImpl extends AbstractDaoImpl<ScheduleTemplat
         return response;
     }
 
+    /**
+     * Looks a code up by the first character of {@code code}, case-sensitively, as
+     * {@link #getByCode(char)} does.
+     *
+     * @param code the template code as submitted; only its first character is used
+     * @return a copy of the matching row, or {@code null} when {@code code} is empty or unmatched
+     */
     @Override
     public ScheduleTemplateCode findByCode(String code) {
         if (code == null || code.isEmpty()) {
             return null;
         }
         return getByCode(code.charAt(0));
+    }
+
+    @Override
+    public ScheduleTemplateCode findByCodeUncached(char code) {
+        // Its own query: neither a cache hit nor a deferred put (see the interface).
+        ScheduleTemplateCode match = rowInForce(code);
+        return match == null ? null : ScheduleTemplateCode.copyOf(match);
+    }
+
+    /**
+     * The row a letter means on the schedule: its own case, and its last row by id. The column
+     * compares without case on MariaDB (utf8mb4_general_ci), and a letter can have more than one
+     * row: the ON and BC reference data hold both A and a, M and m, S and s, and give C twice
+     * (Chart Audit Rounds, then On Call Clinic). The schedule sheets fill a map from findAll() in id
+     * order, so its last row is the one painted and asked about; the editor must save to that row
+     * too. Both cases are asked for on every database, so the choice is made here and is the same on
+     * H2 and MariaDB.
+     */
+    private ScheduleTemplateCode rowInForce(char code) {
+        Query query = entityManager.createQuery(
+                "select s from ScheduleTemplateCode s where upper(s.code) = ?1 order by s.id");
+        query.setParameter(1, String.valueOf(Character.toUpperCase(code)));
+
+        @SuppressWarnings("unchecked")
+        List<ScheduleTemplateCode> results = query.getResultList();
+        ScheduleTemplateCode match = null;
+        for (ScheduleTemplateCode row : results) {
+            if (Character.valueOf(code).equals(row.getCode())) {
+                match = row;
+            }
+        }
+        return match;
     }
 
     private Cache cache() {

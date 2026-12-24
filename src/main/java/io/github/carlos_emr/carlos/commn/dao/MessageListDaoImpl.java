@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -96,22 +96,6 @@ public class MessageListDaoImpl extends AbstractDaoImpl<MessageList> implements 
         return query.getResultList();
     }
 
-    /**
-     * Caution: excludes message recipients with a deleted status.
-     *
-     * @param messageNo
-     * @param locationNo
-     * @return
-     */
-    @Override
-    public List<MessageList> findByMessageNoAndLocationNo(Long messageNo, Integer locationNo) {
-        Query query = createQuery("ml",
-                "ml.message = ?1 and ml.status not like 'del' and ml.remoteLocation = ?2 order by ml.message");
-        query.setParameter(1, messageNo);
-        query.setParameter(2, locationNo);
-        return query.getResultList();
-    }
-
     @Override
     public List<MessageList> findByMessage(Long messageNo) {
         Query query = createQuery("ml", "ml.message = ?1");
@@ -132,17 +116,6 @@ public class MessageListDaoImpl extends AbstractDaoImpl<MessageList> implements 
         Query query = createQuery("ml", "ml.providerNo = ?1 and ml.status ='new' AND " + LOCAL_RECIPIENT);
         query.setParameter(1, providerNo);
         return query.getResultList();
-    }
-
-    @Override
-    public int findUnreadByProviderAndAttachedCount(String providerNo) {
-        Query query = entityManager.createQuery(
-                "select count(ml) from MessageList ml, MsgDemoMap m where ml.providerNo= ?1 and ml.status='new'"
-                + " and ml.message=m.messageID AND " + LOCAL_RECIPIENT);
-
-        query.setParameter(1, providerNo);
-        return getCountResult(query).intValue();
-
     }
 
     @Override

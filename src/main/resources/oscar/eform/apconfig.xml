@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later
+     Part of OSCAR. Modifications by CARLOS Contributors, 2026. -->
 <eformap-config>
 
 	<!-- DATE INFORMATION -->
@@ -701,12 +703,16 @@
 		<ap-sql>SELECT ${appt_no} as appt_no</ap-sql>
 		<ap-output>${appt_no}</ap-output>
 	</databaseap>
+	<!-- The next_appt lookups are read together on one form: each must find the same visit, also when two
+	     start at the same time, so the visit's number ends each order. The first letter
+	     tells a cancelled (C, CS, CV), missed (N, NS, NV) or deleted (D) visit; ASCII() keeps a clinic's own
+	     c or d apart on any collation, and COALESCE keeps a visit that has no status. -->
 	<databaseap>
 		<ap-name>next_appt_provider_id</ap-name>
 		<ap-sql>SELECT appointment_date, provider_no FROM appointment
-			WHERE demographic_no=${demographic}
+			WHERE demographic_no=${demographic} AND COALESCE(ASCII(`status`), 0) NOT IN (ASCII('C'), ASCII('N'), ASCII('D'))
 			AND appointment_date >= CURDATE( )
-			ORDER BY appointment_date LIMIT 1
+			ORDER BY appointment_date, start_time, appointment_no LIMIT 1
 		</ap-sql>
 		<ap-output>${provider_no}</ap-output>
 	</databaseap>
@@ -714,26 +720,27 @@
 		<ap-name>next_appt_provider_name</ap-name>
 		<ap-sql>SELECT a.appointment_date, p.last_name, p.first_name FROM provider p, appointment a
 			WHERE a.demographic_no=${demographic} AND p.provider_no=a.provider_no
+			AND COALESCE(ASCII(a.`status`), 0) NOT IN (ASCII('C'), ASCII('N'), ASCII('D'))
 			AND appointment_date >= CURDATE( )
-			ORDER BY appointment_date LIMIT 1
+			ORDER BY appointment_date, start_time, a.appointment_no LIMIT 1
 		</ap-sql>
 		<ap-output>${last_name}, ${first_name}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>next_appt_date</ap-name>
 		<ap-sql>SELECT appointment_date, start_time from appointment WHERE
-			demographic_no = ${demographic} AND `status` NOT IN('C', 'N', 'NS')
+			demographic_no = ${demographic} AND COALESCE(ASCII(`status`), 0) NOT IN (ASCII('C'), ASCII('N'), ASCII('D'))
 			AND appointment_date >= CURDATE( )
-			ORDER BY appointment_date LIMIT 1
+			ORDER BY appointment_date, start_time, appointment_no LIMIT 1
 		</ap-sql>
 		<ap-output>${appointment_date}, ${start_time}</ap-output>
 	</databaseap>
 	<databaseap>
 		<ap-name>next_appt_time</ap-name>
 		<ap-sql>SELECT LEFT(start_time,5) AS start_time from appointment WHERE
-			demographic_no = ${demographic} AND `status` NOT IN('C', 'N', 'NS')
+			demographic_no = ${demographic} AND COALESCE(ASCII(`status`), 0) NOT IN (ASCII('C'), ASCII('N'), ASCII('D'))
 			AND appointment_date >= CURDATE( )
-			ORDER BY appointment_date LIMIT 1
+			ORDER BY appointment_date, appointment.start_time, appointment_no LIMIT 1
 		</ap-sql>
 		<ap-output>${start_time}</ap-output>
 	</databaseap>
@@ -741,7 +748,7 @@
 		<ap-name>nextf_appt_date</ap-name>
 		<ap-sql>SELECT DATE_FORMAT(appointment_date, '%Y-%b-%d' ) as
 			nextf_appt_date from appointment WHERE demographic_no =
-			${demographic} AND `status` NOT IN('C', 'N', 'NS') AND
+			${demographic} AND COALESCE(ASCII(`status`), 0) NOT IN (ASCII('C'), ASCII('N'), ASCII('D')) AND
 			appointment_date >= CURDATE( )
 			ORDER BY appointment_date LIMIT 1
 		</ap-sql>

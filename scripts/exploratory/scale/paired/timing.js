@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 CARLOS Contributors
 // Two sequential runs per application, order C O O C. Keep the browser
 // navigation time separate from the whole action including visible IDs.

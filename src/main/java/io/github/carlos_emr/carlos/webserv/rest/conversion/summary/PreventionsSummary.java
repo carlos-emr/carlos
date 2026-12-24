@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -178,6 +178,12 @@ public class PreventionsSummary implements Summary {
         for (Prevention prevention : preventions) {
             summaryItem = new SummaryItemTo1(prevention.getId(), prevention.getPreventionType(), url, "prevention");
             summaryItem.setDate(prevention.getPreventionDate());
+            if (pdc.isCatalogueUncertain(prevention.getPreventionType())) {
+                summaryItem.setIndicatorClass("highlight");
+                var locale = java.util.Objects.requireNonNullElse(loggedInInfo.getLocale(), Locale.getDefault());
+                summaryItem.setWarning(ResourceBundle.getBundle("oscarResources", locale)
+                        .getString("prevention.cvc.catalogueUncertain"));
+            }
             if (prevention.isRefused()) {
                 summaryItem.setIndicatorClass("refused");
             } else if (prevention.isIneligible()) {
@@ -199,7 +205,7 @@ public class PreventionsSummary implements Summary {
     private boolean isPreventionExist(List<Prevention> preventions, String prevName) {
 
         for (Prevention prevention : preventions) {
-            if (prevention.getPreventionType().equals(prevName)) {
+            if (java.util.Objects.equals(prevention.getPreventionType(), prevName)) {
                 return true;
             }
         }

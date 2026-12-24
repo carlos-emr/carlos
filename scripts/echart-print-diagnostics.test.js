@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 'use strict';
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
@@ -190,7 +190,7 @@ function nativeNavigation(t, change) {
   const target = 'http://127.0.0.1:8080/carlos/demographic/DemographicEdit?demographic_no=101&displaymode=edit&dboperation=search_detail';
   const signed = `${endpoint}?chartContext=signed-owned${change === 'force' ? '&force=true' : ''}`;
   const form = { patient: '101', provider: '999998', noteId: '0', token: 'signed-owned', csrf: 'owned-csrf',
-    endpoint: signed, url: `${endpoint}?method=setUpMainEncounter`, timeOrigin: 1 };
+    editor: 'owned-editor', endpoint: signed, url: `${endpoint}?method=setUpMainEncounter`, timeOrigin: 1 };
   let departed = false; const artifacts = [];
   box.console = { ...console, log(message) { if (message.startsWith('Native print navigation proof: ')) artifacts.push(message.split(': ')[1]); } };
   const beforeDirectories = new Set(fs.readdirSync(os.tmpdir()).filter(name => name.startsWith('carlos-print-completion-')));
@@ -211,11 +211,26 @@ function nativeNavigation(t, change) {
   }, value: () => departed ? '0' : '1' };
   const request = { resourceType: () => 'ping', method: () => 'POST', url: () => signed,
     postData: () => null, frame: () => ({ page: () => page }), failure: () => ({ errorText: 'net::ERR_ABORTED' }) };
+  // The unchanged editor's pagehide cleanup (#7301) carries an exposed form body naming its editor.
+  const cleanupBody = new URLSearchParams({ method: 'cleanup', demographicNo: '101',
+    encounterDraftEditor: change === 'foreign-cleanup' ? 'other-editor' : 'owned-editor', 'CSRF-TOKEN': 'owned-csrf' }).toString();
+  const cleanup = { resourceType: () => 'ping', method: () => 'POST', url: () => signed,
+    postData: () => cleanupBody, frame: () => ({ page: () => page }), failure: () => ({ errorText: 'net::ERR_ABORTED' }) };
   page.goto = async (url, options) => {
     assert.equal(url, target); assert.equal(options.waitUntil, 'load');
     page.emit('request', request);
     cdp.emit('Network.requestWillBeSent', { type: 'Ping', requestId: 'native1', frameId: 'frame', loaderId: 'old',
       request: { url: signed, method: 'POST' } });
+    if (change !== 'no-cleanup') {
+      page.emit('request', cleanup);
+      cdp.emit('Network.requestWillBeSent', { type: 'Ping', requestId: 'native2', frameId: 'frame', loaderId: 'old',
+        request: { url: signed, method: 'POST', postData: cleanupBody } });
+      cdp.emit('Network.responseReceivedExtraInfo', { requestId: 'native2', statusCode: 200,
+        headers: { [require('./lib/playwright-harness').APPLICATION_HEADER]: 'none' } });
+      // As observed on the packaged install, the departing document aborts both Pings after delivery.
+      cdp.emit('Network.loadingFailed', { requestId: 'native2', errorText: 'net::ERR_ABORTED', canceled: true });
+      page.emit('requestfailed', cleanup);
+    }
     cdp.emit('Network.loadingFailed', { requestId: 'native1', errorText: 'net::ERR_ABORTED', canceled: true });
     page.emit('requestfailed', request);
     if (change === 'unknown') page.emit('requestfailed', { resourceType: () => 'script', url: () => `${endpoint}/broken.js`, failure: () => ({ errorText: 'net::ERR_FAILED' }) });
@@ -247,9 +262,21 @@ test('actual print navigation observes native events, preserves private proof, a
   assert.equal(artifact.audit.blobBytesUnavailable, true);
   assert.equal(artifact.audit.rawFailures[0].errorText, 'net::ERR_ABORTED');
   assert.equal(artifact.audit.witness.operations[0].acknowledgment.requestId, 'native1');
+  assert.deepEqual(artifact.audit.witness.operations.map(operation => operation.kind), [null, 'cleanup']);
+  assert.equal(artifact.audit.rawFailures.length, 2);
   assert.equal(fs.statSync(state.artifacts[0]).mode & 0o777, 0o600);
   cleanNavigationObservers(state);
 });
+
+for (const [change, message] of [['no-cleanup', /exactly one owned cleanup beacon/],
+  ['foreign-cleanup', /native release differs from its exact owned editor/]]) {
+  test(`native print ${change} refuses acknowledgment and retires private observers`, async t => {
+    const state = nativeNavigation(t, change);
+    await assert.rejects(state.box.completePrintNavigation(state.page, state.sql), message);
+    assert.throws(state.box.check, /browser reported/);
+    cleanNavigationObservers(state);
+  });
+}
 
 test('a real unrelated failure remains strict after the exact native print abort is acknowledged', async t => {
   const state = nativeNavigation(t, 'unknown');

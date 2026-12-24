@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -33,6 +33,7 @@
 package io.github.carlos_emr.carlos.report.reportByTemplate;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
@@ -333,35 +334,30 @@ public class ReportObjectGeneric implements ReportObject {
             }
             String paramId = sql.substring(cursor1 + 1, cursor2);
 
-            String[] substValues = parameters.get(paramId);
+            String[] substValues = requestValues(paramId, parameters);
             if (substValues == null) {
-                substValues = parameters.get(paramId + ":list");
-                if (substValues != null) {
-                    if (substValues.length == 0 || substValues[0] == null) {
-                        MiscUtils.getLogger().warn("Report template list parameter has no values");
-                        return new ParameterizedSql("", List.of());
-                    }
-                    substValues[0] = substValues[0].replaceAll(" ", "");
-                    substValues = StringUtils.splitToStringArray(substValues[0], ",");
-                } else if (parameters.get(paramId + ":check") != null) {
-                    MiscUtils.getLogger().warn("Report template checkbox parameter has no selected values");
-                    return new ParameterizedSql("", List.of());
-                } else {
-                    MiscUtils.getLogger().warn("Report template parameter not found in request");
-                    return new ParameterizedSql("", List.of());
-                }
+                return new ParameterizedSql("", List.of());
             }
 
             QuotedPlaceholder quotedPlaceholder = findQuotedPlaceholder(sql, cursor1, cursor2);
+            if (quotedPlaceholder != null && holdsRequestPlaceholder(quotedPlaceholder.suffix(), parameters)) {
+                // Several placeholders in one quoted value ('{year}-{month}-01'): the value is bound
+                // once, so every placeholder in it is filled now. Binding it with the later ones still
+                // in the text would search for "2026-{month}-01" and find nothing (#6942).
+                String value = fillSharedLiteral(quotedPlaceholder, substValues, parameters);
+                if (value == null) {
+                    return new ParameterizedSql("", List.of());
+                }
+                sql = sql.substring(0, quotedPlaceholder.start()) + "?" + sql.substring(quotedPlaceholder.end());
+                params.add(value);
+                continue;
+            }
             int replStart = quotedPlaceholder != null ? quotedPlaceholder.start() : cursor1;
             int replEnd = quotedPlaceholder != null ? quotedPlaceholder.end() : cursor2 + 1;
             String valuePrefix = quotedPlaceholder != null ? unescapeSqlLiteralPart(quotedPlaceholder.prefix(), quotedPlaceholder.quote()) : "";
             String valueSuffix = quotedPlaceholder != null ? unescapeSqlLiteralPart(quotedPlaceholder.suffix(), quotedPlaceholder.quote()) : "";
 
-            if (substValues.length == 0) {
-                MiscUtils.getLogger().warn("Report template parameter has no values");
-                return new ParameterizedSql("", List.of());
-            } else if (substValues.length == 1) {
+            if (substValues.length == 1) {
                 sql = sql.substring(0, replStart) + "?" + sql.substring(replEnd);
                 params.add(valuePrefix + substValues[0] + valueSuffix);
             } else {
@@ -377,6 +373,132 @@ public class ReportObjectGeneric implements ReportObject {
         }
 
         return new ParameterizedSql(sql, params);
+    }
+
+    /**
+     * The values the request gives a template parameter: the field itself, or its {@code :list} text
+     * split at commas.
+     *
+     * @return the values, or {@code null} (after a warning) when the request gives none, which leaves
+     *         the report unrun
+     */
+    private String[] requestValues(String paramId, Map<String, String[]> parameters) {
+        String[] substValues = parameters.get(paramId);
+        if (substValues == null) {
+            substValues = parameters.get(paramId + ":list");
+            if (substValues != null) {
+                if (substValues.length == 0 || substValues[0] == null) {
+                    MiscUtils.getLogger().warn("Report template list parameter has no values");
+                    return null;
+                }
+                substValues = listValues(substValues[0]);
+            } else if (parameters.get(paramId + ":check") != null) {
+                MiscUtils.getLogger().warn("Report template checkbox parameter has no selected values");
+                return null;
+            } else {
+                MiscUtils.getLogger().warn("Report template parameter not found in request");
+                return null;
+            }
+        }
+        if (substValues.length == 0) {
+            MiscUtils.getLogger().warn("Report template parameter has no values");
+            return null;
+        }
+        return substValues;
+    }
+
+    /**
+     * The values typed into a comma-separated list field, each without the spaces around it; empty
+     * items are left out. A space inside a value is kept: removing every space, as before (and as
+     * OSCAR 19 did), turned "FAKE Clinic, North" into "FAKEClinic" and "North", so a list of names,
+     * descriptions or any other value with a space in it matched nothing (#6942).
+     *
+     * @param text the field's text, not {@code null}
+     * @return the values, in the order typed; empty when the field holds no value
+     */
+    static String[] listValues(String text) {
+        return Arrays.stream(text.split(",", -1))
+                .map(String::strip)
+                .filter(value -> !value.isEmpty())
+                .toArray(String[]::new);
+    }
+
+    /**
+     * Whether the request has a field for a template parameter: the field itself, its {@code :list}
+     * text or its {@code :check} marker. The report form always sends one of the three for every
+     * parameter the template declares.
+     */
+    private static boolean requestNames(String paramId, Map<String, String[]> parameters) {
+        return parameters.containsKey(paramId)
+                || parameters.containsKey(paramId + ":list")
+                || parameters.containsKey(paramId + ":check");
+    }
+
+    /**
+     * Whether the rest of a quoted value, after its first placeholder, holds another placeholder
+     * the request has a field for. Brace text the request has none for is part of the value: a
+     * regular expression's count in {@code '^{prefix}[0-9]{2}$'} was bound as written before
+     * shared values were filled, and still is.
+     */
+    private static boolean holdsRequestPlaceholder(String text, Map<String, String[]> parameters) {
+        int open;
+        int from = 0;
+        while ((open = text.indexOf('{', from)) >= 0) {
+            int close = text.indexOf('}', open);
+            if (close < 0) {
+                return false;
+            }
+            if (requestNames(text.substring(open + 1, close), parameters)) {
+                return true;
+            }
+            from = close + 1;
+        }
+        return false;
+    }
+
+    /**
+     * The text of a quoted value that holds more than one placeholder, with every placeholder the
+     * request has a field for filled. Each must have exactly one value: a list cannot share a
+     * quoted value with other text it would have to be repeated around. Brace text the request has
+     * no field for, and a brace that is never closed, stay in the value as written.
+     *
+     * @param quoted the quoted value and the text around its first placeholder
+     * @param firstValues the values of the first placeholder
+     * @param parameters the HTTP request parameter map
+     * @return the value to bind, or {@code null} (after a warning) when the report cannot be run
+     */
+    private String fillSharedLiteral(QuotedPlaceholder quoted, String[] firstValues, Map<String, String[]> parameters) {
+        if (firstValues.length != 1) {
+            MiscUtils.getLogger().warn("Report template list parameter shares a quoted value with another parameter");
+            return null;
+        }
+        StringBuilder value = new StringBuilder(unescapeSqlLiteralPart(quoted.prefix(), quoted.quote()))
+                .append(firstValues[0]);
+        String rest = quoted.suffix();
+        int open;
+        while ((open = rest.indexOf('{')) >= 0) {
+            int close = rest.indexOf('}', open);
+            if (close < 0) {
+                break;
+            }
+            String paramId = rest.substring(open + 1, close);
+            if (!requestNames(paramId, parameters)) {
+                value.append(unescapeSqlLiteralPart(rest.substring(0, close + 1), quoted.quote()));
+                rest = rest.substring(close + 1);
+                continue;
+            }
+            String[] values = requestValues(paramId, parameters);
+            if (values == null) {
+                return null;
+            }
+            if (values.length != 1) {
+                MiscUtils.getLogger().warn("Report template list parameter shares a quoted value with another parameter");
+                return null;
+            }
+            value.append(unescapeSqlLiteralPart(rest.substring(0, open), quoted.quote())).append(values[0]);
+            rest = rest.substring(close + 1);
+        }
+        return value.append(unescapeSqlLiteralPart(rest, quoted.quote())).toString();
     }
 
     private QuotedPlaceholder findQuotedPlaceholder(String sql, int placeholderStart, int placeholderEnd) {

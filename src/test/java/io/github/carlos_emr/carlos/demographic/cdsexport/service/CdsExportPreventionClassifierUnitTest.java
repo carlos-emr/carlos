@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -230,17 +231,94 @@ class CdsExportPreventionClassifierUnitTest {
     }
 
     @Test
-    void shouldVerifyDuplicatePhysicalRowsAndAmbiguousOldNameMappingsAreRejected_forPreventionClassifierContract() {
+    void shouldRejectMalformedRows_whenIdentityIsDuplicatedOrTheMappingNameIsMissing() {
         var row = vaccine(1, "Vaccine", "123456789");
         assertThatThrownBy(() -> from(XML, List.of(row, row))).isInstanceOf(IOException.class);
-        assertThatThrownBy(
-                        () ->
-                                from(
-                                        XML,
-                                        List.of(
-                                                mapping(1, "old", "123456789"),
-                                                mapping(2, "old", "123456789"))))
-                .isInstanceOf(IOException.class);
+        for (String name : Arrays.asList(null, ""))
+            assertThatThrownBy(() -> from(XML, List.of(mapping(1, name, "123"))))
+                    .isInstanceOf(IOException.class);
+    }
+
+    @Test
+    void shouldKeepConfiguredPlacementWithoutInventingAType_whenMappingsAreUnresolved()
+            throws Exception {
+        var value = from(XML.replace("</preventions>",
+                        "<item name='OtherA' layout='injection' headingName='Other'/></preventions>"),
+                List.of(mapping(1, "Td", "123"), mapping(2, "OtherA", "123"),
+                        mapping(3, "Generic influenza", "123"), vaccine(4, "Generic influenza", "456")));
+        for (var name : List.of("Td", "OtherA", "Generic influenza")) {
+            assertThat(value.classify(name, null).rule()).isEqualTo(UNRESOLVED_CVC_MAPPING);
+            assertThat(value.place(name, null).kind()).isEqualTo(IMMUNIZATION);
+        }
+        assertThat(value.place("Td", null).rule()).isEqualTo(CONFIGURED_IMMUNIZATION);
+        assertThat(value.place("OtherA", null).rule()).isEqualTo(CATCH_ALL_INJECTION);
+        assertThat(value.place("Generic influenza", null).rule()).isEqualTo(CVC_IMMUNIZATION);
+        assertThat(value.importedType("Generic influenza")).isNull();
+        assertThat(value.place(null, null).rule()).isEqualTo(UNCONFIGURED_TYPE);
+        assertThat(value.definition(null)).isEmpty();
+    }
+
+    @Test
+    void shouldUseOnlyExactUnambiguousGenericNames_whenProvingAnImportedType() throws Exception {
+        var value = from(XML, List.of(
+                vaccine(1, "DTaP", "123"), vaccine(2, "DTaP", "123"),
+                vaccine(3, "Flu", "123"), vaccine(4, "Flu", "456"),
+                vaccine(5, "H1N1", "123"), vaccine(6, "PAP", "123"),
+                vaccine(7, "Unresolved", "123"), mapping(8, "Unresolved", "789"),
+                changed(vaccine(9, "Trade", "123"), "generic", "0"),
+                vaccine(10, "MissingCode", null), vaccine(11, " ", "123"),
+                mapping(12, "Alias", "123"),
+                vaccine(13, "Mixed", "123"), vaccine(14, "Mixed", null),
+                vaccine(15, "Reverse", "  "), vaccine(16, "Reverse", "123")));
+        assertThat(value.importedType("DTaP")).isEqualTo("DTaP");
+        assertThat(value.definition("DTaP")).isEmpty();
+        assertThat(value.importedType("H1N1")).isEqualTo("Inf");
+        for (String name : Arrays.asList(null, "Flu", "PAP", "Unresolved", "Trade", "MissingCode",
+                " ", "Alias", "dtap", "Mixed", "Reverse"))
+            assertThat(value.importedType(name)).as(name).isNull();
+    }
+
+    @Test
+    void shouldKeepAnExactHistoricalGenericSeparateFromInf_whenClinicAliasesDisagree() throws Exception {
+        var xml = "<preventions><item name='Inf' layout='injection' healthCanadaType='Inf'/></preventions>";
+        for (var retired : List.of(
+                mapping(2, "Flu", "456"), changed(mapping(2, "Flu", "123"), "preferCVC", "1"))) {
+            var value = from(xml, List.of(
+                    mapping(1, "Inf", "123"), retired, vaccine(3, "Generic influenza", "123"),
+                    vaccine(4, "Other vaccine", "456")));
+            assertThat(value.importedType("Inf")).isEqualTo("Inf");
+            assertThat(value.importedType("Generic influenza")).isEqualTo("Generic influenza");
+            assertThat(value.importedType("Flu")).isNull();
+        }
+    }
+
+    @Test
+    void shouldBindEveryMappingRowToTheDigest_whenDuplicateNamesAgree() throws Exception {
+        var first = mapping(1, "Flu", "123");
+        var second = mapping(2, "Flu", "123");
+        var vaccine = vaccine(3, "Generic flu", "123");
+        var value = from(XML, List.of(first, second, vaccine));
+        assertThat(value.classify("Flu", null).rule()).isEqualTo(CVC_IMMUNIZATION);
+        assertThat(value.catalogueSha256())
+                .isNotEqualTo(from(XML, List.of(first, vaccine)).catalogueSha256())
+                .isEqualTo(from(XML, List.of(vaccine, second, first)).catalogueSha256());
+    }
+
+    @Test
+    void shouldLeaveOnlyTheAliasUnresolved_whenCodesOrNullablePreferencesDisagree() throws Exception {
+        var first = mapping(1, "Flu", "123");
+        var second = mapping(2, "Flu", "123");
+        for (var conflict : List.of(
+                mapping(2, "Flu", "456"),
+                changed(second, "preferCVC", "1"),
+                changed(second, "preferCVC", null))) {
+            var value = from(XML, List.of(
+                    first, conflict, mapping(3, "Flu", "123"),
+                    vaccine(4, "Generic flu", "123"), vaccine(5, "Other vaccine", "456")));
+            assertThat(value.classify("Flu", null).rule()).isEqualTo(UNRESOLVED_CVC_MAPPING);
+            assertThat(value.place("Flu", null).rule()).isEqualTo(UNCONFIGURED_TYPE);
+            assertThat(value.classify("PAP", null).rule()).isEqualTo(CONFIGURED_NON_IMMUNIZATION);
+        }
     }
 
     @Test
@@ -348,7 +426,7 @@ class CdsExportPreventionClassifierUnitTest {
         assertThat(value.classify("ambiguous", null).rule()).isEqualTo(CONFLICTING_CATEGORY);
     }
 
-    private static CdsExportCapturedTextRowDto vaccine(int id, String name, String code) {
+    static CdsExportCapturedTextRowDto vaccine(int id, String name, String code) {
         var fields = new TreeMap<String, String>();
         fields.put("id", Integer.toString(id));
         fields.put("picklistName", name);

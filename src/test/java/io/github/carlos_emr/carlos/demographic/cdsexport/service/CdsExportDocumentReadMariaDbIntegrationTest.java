@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -993,7 +994,9 @@ class CdsExportDocumentReadMariaDbIntegrationTest {
     void shouldRefuseAnUnknownColumnInAnOtherwiseOperationalTable_beforeExcludingItsValues() {
         String column = "cds_export_probe_" + patient;
         sql.execute("alter table AppDefinition add column `" + column + "` varchar(8) null");
-        try {
+        try (var log =
+                io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(
+                        "carlos.cds.safeTechnical")) {
             // A changed pinned table concerns every patient, so the whole job stops.
             stableLegacy(
                     () ->
@@ -1002,6 +1005,9 @@ class CdsExportDocumentReadMariaDbIntegrationTest {
                                                     read.executeWithoutResult(
                                                             status -> catalogue.readSourceSchema()))
                                     .hasMessage("CDS_EXPORT_CLINIC_SOURCE_UNREVIEWED"));
+            assertThat(log.messages())
+                    .anyMatch(message -> message.contains("\"tables\":[\"AppDefinition\"]"))
+                    .noneMatch(message -> message.contains(column) || message.contains(Integer.toString(patient)));
         } finally {
             sql.execute("alter table AppDefinition drop column `" + column + "`");
         }

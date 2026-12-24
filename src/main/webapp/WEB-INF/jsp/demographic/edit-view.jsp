@@ -1,3 +1,35 @@
+<%--
+
+    Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+    This software is published under the GPL GNU General Public License.
+    This program is free software; you can redistribute it and/or
+    modify it under the terms of the GNU General Public License
+    as published by the Free Software Foundation; either version 3
+    of the License, or (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program; if not, write to the Free Software
+    Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+
+    This software was written for the
+    Department of Family Medicine
+    McMaster University
+    Hamilton
+    Ontario, Canada
+
+
+    Now maintained by the CARLOS EMR Project (2026+).
+    https://github.com/carlos-emr/carlos
+    CARLOS has no affiliation with OSCAR or McMaster University.
+
+    SPDX-License-Identifier: GPL-3.0-or-later
+
+--%>
 <%-- edit-view.jsp: Read-only demographic display (extracted from demographiceditdemographic.jsp lines 1513-2609) --%>
 <%@ page import="java.util.*" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.LocaleUtils" %>
@@ -163,17 +195,21 @@
     final String hasPrimary = "Has Primary Care Physician";
     final String empStatus = "Employment Status";
     boolean hasDemoExt = (demographicExt != null && !demographicExt.trim().isEmpty());
+    // As in OSCAR 19: showPrimaryCarePhysicianCheck and showEmploymentStatus show these two selects,
+    // and each reads the value stored under its name without spaces, the name the select posts.
+    // This block read neither (it looped over propDemoExt before filling it, with underscored
+    // keys), so the selects always opened on N/A and every save wrote N/A over the stored answer
+    // (#6919). showEmploymentStatusOnAddEdit, the name these pages used, is still honoured.
     boolean hasHasPrimary = (oscarProps != null && oscarProps.isPropertyActive("showPrimaryCarePhysicianCheck"));
-    boolean hasEmpStatus = (oscarProps != null && oscarProps.isPropertyActive("showEmploymentStatusOnAddEdit"));
-    if (hasDemoExt && propDemoExt != null) {
-        for (String item : propDemoExt) {
-            if (hasPrimary.equals(item)) {
-                hasPrimaryCarePhysician = org.apache.commons.lang3.StringUtils.defaultString(demoExt.get(hasPrimary.replace(" ", "_")), "N/A");
-            }
-            if (empStatus.equals(item)) {
-                employmentStatus = org.apache.commons.lang3.StringUtils.defaultString(demoExt.get(empStatus.replace(" ", "_")), "N/A");
-            }
-        }
+    boolean hasEmpStatus = (oscarProps != null && (oscarProps.isPropertyActive("showEmploymentStatus")
+            || oscarProps.isPropertyActive("showEmploymentStatusOnAddEdit")));
+    if (hasHasPrimary && demoExt != null
+            && org.apache.commons.lang3.StringUtils.isNotBlank(demoExt.get(hasPrimary.replace(" ", "")))) {
+        hasPrimaryCarePhysician = demoExt.get(hasPrimary.replace(" ", ""));
+    }
+    if (hasEmpStatus && demoExt != null
+            && org.apache.commons.lang3.StringUtils.isNotBlank(demoExt.get(empStatus.replace(" ", "")))) {
+        employmentStatus = demoExt.get(empStatus.replace(" ", ""));
     }
     if (demographicExt != null && !demographicExt.isEmpty()) {
         propDemoExt = demographicExt.split("\\|");
@@ -186,18 +222,7 @@
 
     int nStrShowLen = 20;
 %>
-<%!
-    // Helper methods available in each fragment (delegating to DemographicEditHelper)
-    public String getDisabled(String fieldName) {
-        return DemographicEditHelper.getDisabled(fieldName);
-    }
-    public String isProgramSelected(Admission admission, Integer programId) {
-        return DemographicEditHelper.isProgramSelected(admission, programId);
-    }
-    public String isProgramSelected(List<Admission> admissions, Integer programId) {
-        return DemographicEditHelper.isProgramSelected(admissions, programId);
-    }
-%>
+
 <%
     // Computed intermediate values (set by action)
     String rd = (String) request.getAttribute("rd");

@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/report/letter/PatientLetterTokenLoader.java",
   "kind": "floor",
   "floor": {
-    "lines": 93.61702127659575,
+    "executableLines": 47,
+    "lines": 93.62,
     "instructions": 96.3917525773196,
     "branches": 78.57142857142857,
-    "sourceBlob": "12dc967cba839207be335a1bb53187445af48a13"
+    "sourceBlob": "8ff8d6ef4abfebe69719a885b72617d575df7994"
   },
-  "evidenceSha256": "2cdcad95995fd6e6c9b188d4c3b6b63f7fafd960fe180d6dcf0a31f3fa246d07"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

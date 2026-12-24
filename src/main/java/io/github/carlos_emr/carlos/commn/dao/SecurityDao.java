@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -62,8 +62,6 @@ public interface SecurityDao extends AbstractDao<Security> {
     List<Security> findByUserName(String userName);
 
     List<Security> findByOneIdKey(String ssoKey);
-
-    void updateOneIdKey(Security securityRecord);
 
     List<Security> findByLikeUserName(String userName);
 

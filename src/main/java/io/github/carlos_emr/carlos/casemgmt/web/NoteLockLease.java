@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -136,7 +136,7 @@ public final class NoteLockLease {
         CasemgmtNoteLock held = find(dao, noteId, demographicNo, providerNo, sessionId, now, timeoutMillis);
         if (held != null && !heldBy(held, providerNo, sessionId) && isIdle(held, now, timeoutMillis)) {
             Date claimed = new Date(now);
-            if (dao.claimIdle(held.getId(), new Date(now - timeoutMillis), new Date(now + timeoutMillis),
+            if (dao.claimIdle(held.getId(), held.getNoteId(), new Date(now - timeoutMillis), new Date(now + timeoutMillis),
                     providerNo, ipAddress, sessionId, claimed) > 0) {
                 held.setProviderNo(providerNo);
                 held.setIpAddress(ipAddress);

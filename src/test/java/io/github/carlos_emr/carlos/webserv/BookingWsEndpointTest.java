@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -95,6 +95,15 @@ class BookingWsEndpointTest extends CarlosSoapTestBase {
         injectDependency(ws, "demographicManager", demographicManager);
 
         when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999");
+    }
+
+    @Test
+    @DisplayName("should return empty types and a booking error without a provider search configuration")
+    void shouldHandleMissingConfig_whenSearchingForAppointments() {
+        when(appointmentSearchManager.getProviderSearchConfig(anyString())).thenReturn(null);
+        BookingWs proxy = createClient(BookingWs.class);
+        assertThat(proxy.getAppointmentTypesByProvider("001")).isNullOrEmpty();
+        assertThat(proxy.findAppointment(100, "Regular", java.util.Calendar.getInstance()).getBookingError()).isNotNull();
     }
 
     /** Tests for the getAppointmentTypesByProvider SOAP operation. */

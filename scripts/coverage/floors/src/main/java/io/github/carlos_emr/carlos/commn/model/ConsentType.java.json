@@ -3,13 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/ConsentType.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 24,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [],
-    "executableLines": 1,
-    "sourceBlob": "c87d4faee3dd231536c1b3d2ef11ee546efadfdb"
+    "sourceBlob": "9872e0da4c3078926b9683780fba2965d420a129"
   },
-  "evidenceSha256": "d5c57688739a638eb69fa6d951480f2ec1f8c4871815bf68ede0f47e3cc1676a"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

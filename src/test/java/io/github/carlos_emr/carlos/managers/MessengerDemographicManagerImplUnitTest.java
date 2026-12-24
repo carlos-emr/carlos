@@ -1,20 +1,27 @@
 /*
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2026 CARLOS Contributors
  */
 package io.github.carlos_emr.carlos.managers;
 
+import io.github.carlos_emr.carlos.commn.dao.MsgDemoMapDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.MsgDemoMap;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.List;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @Tag("unit")
@@ -35,6 +42,33 @@ class MessengerDemographicManagerImplUnitTest {
         doReturn(patients.subList(0, count)).when(manager).getAttachedDemographics(login, 42);
 
         assertThat(manager.getAttachedDemographicNamesAndAges(login, 42)).isEqualTo(expected);
+    }
+
+    /**
+     * Reading a message's attached patient checks {@code _demographic} read for that patient, and
+     * the refusal names {@code _demographic}: it tells an administrator which permission is missing.
+     */
+    @Test
+    void shouldNameDemographicInTheRefusal_whenAnAttachedPatientCannotBeRead() {
+        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        MsgDemoMapDao links = mock(MsgDemoMapDao.class);
+        DemographicManager demographics = mock(DemographicManager.class);
+        var login = new LoggedInInfo();
+        var manager = new MessengerDemographicManagerImpl();
+        ReflectionTestUtils.setField(manager, "securityInfoManager", security);
+        ReflectionTestUtils.setField(manager, "msgDemoMapDao", links);
+        ReflectionTestUtils.setField(manager, "demographicManager", demographics);
+        MsgDemoMap link = new MsgDemoMap();
+        link.setMessageID(42);
+        link.setDemographic_no(7);
+        when(security.hasPrivilege(login, "_msg", SecurityInfoManager.READ, null)).thenReturn(true);
+        when(links.findByMessageId(42)).thenReturn(List.of(link));
+
+        assertThatThrownBy(() -> manager.getAttachedDemographics(login, 42))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_demographic)");
+        verify(security).hasPrivilege(login, "_demographic", SecurityInfoManager.READ, 7);
+        verifyNoInteractions(demographics);
     }
 
     private static Demographic patient(String lastName, String firstName, String age) {

@@ -3,13 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/MeasurementDaoImpl.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 583,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [],
-    "executableLines": 188,
-    "sourceBlob": "fe402f6ef6c3950ac6c7d8794b7fe83040d96941"
+    "sourceBlob": "a38cb336c15cd6eb6f4068b2f22c4b0d913b45da"
   },
-  "evidenceSha256": "eb2f158c945eb9a27ecaf1857eafd2ebf41daf12868776f36c50815001dd2116"
+  "evidenceSha256": "7ab2295f0933eae426272258060315faba1cc92780398032b4d6a3ed5ecf415d"
 }

@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "be98593dc0e48a4e4c379d2f1c05e4f5f3da7890",
+  "comparisonSha256": "c15685bf113a4a68ef5553f8aab950c8aab9032d66041a9a64a4987256625693",
+  "exclusions": {},
+  "zeroCoverageWaivers": {},
+  "baselineCommit": "3295f5f2825fee26fc3a9b7d7403d7f49a4a988c",
+  "baselineSourceTree": "be98593dc0e48a4e4c379d2f1c05e4f5f3da7890",
+  "baselineReportSha256": "56304ee50156fdc2b19c88d4418b14637603ec0c2731f52ba2a9651bd425ea3c",
+  "baselineLane": "Local JaCoCo run of this branch at 3295f5f282 (OpenJDK 25.0.5.1, Maven 3.9.11 offline, JaCoCo 0.8.16): mvn test jacoco:report -Dtest='io.github.carlos_emr.carlos.decisionSupport.model.DSDemographicDisplayValuesUnitTest,io.github.carlos_emr.carlos.eform.actions.PrintPDF2ActionTest,io.github.carlos_emr.carlos.eform.util.EFormPDFServletUnitTest,io.github.carlos_emr.carlos.eform.util.EFormPrintPDFUtilUnitTest,io.github.carlos_emr.carlos.provider.ScheduleSessionEndedRegressionTest,io.github.carlos_emr.carlos.sec.SessionEndedDuringRequestUnitTest,io.github.carlos_emr.carlos.web.ErrorPageHttpStatusRegressionTest' -Dtest.forkCount=1 -Dsurefire.runOrder=alphabetical -Dsurefire.failIfNoSpecifiedTests=false. The classes are every test class that names EFormPrintPDFUtil or SessionEndedDuringRequest, plus DSDemographicDisplayValuesUnitTest, which runs first in the same fork as in the earlier lanes; 100 tests run, 0 failures, 0 errors, 0 skipped. The run's working tree held this commit's src/ tree exactly. Re-measures EFormPrintPDFUtil.java after the SonarCloud java:S2201 fix: the birth-date check now uses YearMonth.isValidDay instead of discarding LocalDate.of's result. All 27 changed executable lines, every instruction and every branch executed. SessionEndedDuringRequest.java is measured separately with the nine-class lane that set its floor. shouldRefuseGraph_whenBirthDateIsAPlaceholderOrNoRealDate still drives every placeholder and impossible date through the new check. No zero-floor waiver is added.",
+  "baselineTestCounts": {
+    "tests": 100,
+    "skipped": 0,
+    "failures": 0,
+    "errors": 0
+  },
+  "baselineTestReportsSha256": "55e5d8a1ac4b563674ba747294dd271df21df06e643761ec8d0cddd3df124031",
+  "baselineTestReportsHashFormat": "SHA-256 of a sha256sum-style manifest of the run's Surefire TEST-*.xml report files: one '<sha256>  <file name>' line each, sorted by name",
+  "baselineTestRunCommit": "3295f5f2825fee26fc3a9b7d7403d7f49a4a988c",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormPrintPDFUtil.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "ef67e2265df8eb2534e5334ae63e82ffb6fda54b"
+    }
+  }
+}

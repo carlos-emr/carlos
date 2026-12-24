@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. Licensed under the GNU GPL. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.managers;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -158,6 +158,56 @@ class EmailComposeManagerAttachmentPatientUnitTest extends CarlosUnitTestBase {
         recordsOf(DocumentType.EFORM, OTHER_PATIENT, 77);
 
         assertThatThrownBy(() -> manager.prepareEFormAttachments(login, "77", new String[] {"42"}, EMAIL_PATIENT))
+                .isInstanceOf(PDFGenerationException.class)
+                .hasMessage(REFUSED);
+        verify(renderer, never()).renderDocument(any(), any(DocumentType.class), anyInt());
+    }
+
+    @Test
+    void shouldPrepareLab_whenEFormNamesItWithItsSource() throws Exception {
+        // An eForm's attachment picker posts each lab as source:id (#6934, W2B-D15-01).
+        recordsOf(DocumentType.LAB, EMAIL_PATIENT, 42);
+
+        List<EmailAttachment> attachments = attach(DocumentType.LAB, "HL7:42");
+
+        assertThat(attachments).singleElement().satisfies(attachment -> {
+            assertThat(attachment.getDocumentType()).isEqualTo(DocumentType.LAB);
+            assertThat(attachment.getDocumentId()).isEqualTo(42);
+        });
+        verify(renderer).renderDocument(any(), eq(DocumentType.LAB), eq(42));
+    }
+
+    @Test
+    void shouldPassABareOrMissingLabId_throughUnchanged() throws Exception {
+        // A bare number is still read as an HL7 lab id, as it was before eForms named the source.
+        assertThat(EmailComposeManager.hl7LabId("42")).isEqualTo("42");
+        assertThat(EmailComposeManager.hl7LabId(null)).isNull();
+    }
+
+    @Test
+    void shouldRefuseLab_whenSourceIsNotRenderable() throws Exception {
+        // The email renderer, like the eForm PDF packet, renders HL7 labs only.
+        recordsOf(DocumentType.LAB, EMAIL_PATIENT, 42);
+
+        assertThatThrownBy(() -> attach(DocumentType.LAB, "HL7:42", "CML:42"))
+                .isInstanceOf(PDFGenerationException.class)
+                .hasMessage(REFUSED);
+        verify(renderer, never()).renderDocument(any(), any(DocumentType.class), anyInt());
+    }
+
+    @Test
+    void shouldRefuseLab_whenSourceQualifiedSelectionIsMalformed() throws Exception {
+        assertThatThrownBy(() -> attach(DocumentType.LAB, "HL7:"))
+                .isInstanceOf(PDFGenerationException.class)
+                .hasMessage(REFUSED);
+        verify(renderer, never()).renderDocument(any(), any(DocumentType.class), anyInt());
+    }
+
+    @Test
+    void shouldRefuseLab_whenEFormNamesAnotherPatientsLab() throws Exception {
+        recordsOf(DocumentType.LAB, OTHER_PATIENT, 42);
+
+        assertThatThrownBy(() -> attach(DocumentType.LAB, "HL7:42"))
                 .isInstanceOf(PDFGenerationException.class)
                 .hasMessage(REFUSED);
         verify(renderer, never()).renderDocument(any(), any(DocumentType.class), anyInt());

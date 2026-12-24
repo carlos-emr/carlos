@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/admin/gate/ViewProviderUpdateProvider2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 18,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 50.0,
-    "sourceBlob": "256df493b677f8b64f182c4907ca7d445e212b05"
+    "sourceBlob": "e94d28f0a1bea4df6483ccbc2fe0d8d4d7ea7b23"
   },
-  "evidenceSha256": "b6223f7f6780bfa12facacf60cb7cfa371408fe4b065f6ebb7afa636be0f1ade"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 CARLOS Contributors
 // FINAL, state-changing step. Generate a local file on an isolated synthetic demo.
 // Never transmit, upload, or add the raw file or its account map to git.

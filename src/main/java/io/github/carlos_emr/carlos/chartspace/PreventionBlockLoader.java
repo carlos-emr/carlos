@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -146,12 +146,15 @@ public class PreventionBlockLoader implements ChartSpaceBlockLoader {
                     date = EctDisplayPrevention2Action.preventionDate(newest);
                     state = recordState(newest, reads.recordExtras((String) newest.get("id")));
                 }
-                if (!timingReview && warnings != null && warnings.containsKey(name)) {
+                if (!timingReview && Boolean.parseBoolean(configured.get("catalogueUncertain"))) {
+                    state = PreventionBlockDto.State.CATALOGUE_REVIEW;
+                } else if (!timingReview && warnings != null && warnings.containsKey(name)) {
                     state = PreventionBlockDto.State.DUE;
                 }
                 PreventionBlockDto.Item item = new PreventionBlockDto.Item(name, configured.get("desc"), state,
                         date == null ? "" : new SimpleDateFormat("yyyy-MM-dd").format(date));
-                if (state == PreventionBlockDto.State.DUE || state == PreventionBlockDto.State.TIMING_REVIEW) {
+                if (state == PreventionBlockDto.State.DUE || state == PreventionBlockDto.State.TIMING_REVIEW
+                        || state == PreventionBlockDto.State.CATALOGUE_REVIEW) {
                     due.add(item);
                 } else {
                     others.add(new Dated(item, date));

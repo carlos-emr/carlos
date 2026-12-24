@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/util/OAuthRequestParser.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 33,
     "lines": 100.0,
     "instructions": 100.0,
-    "branches": 86.36363636363636,
-    "sourceBlob": "3bd2dbb286a8bf1a2cf68441e582de63f4b90d9a"
+    "branches": 90.0,
+    "sourceBlob": "e896b44caa00622cbb491dcb23059ee87414e8fa"
   },
-  "evidenceSha256": "e6ec9650a7a9e4f78d44acbbd0697c049c0c26197f1c5fae7882706765b0750c"
+  "evidenceSha256": "41181b479bd0e6a367233c0f58a81c9e247dff75fe67000f13265c2d5f511b7c"
 }

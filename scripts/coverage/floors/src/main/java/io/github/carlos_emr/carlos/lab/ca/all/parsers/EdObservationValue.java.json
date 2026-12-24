@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/EdObservationValue.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 49,
+    "lines": 85.71,
+    "instructions": 94.26,
+    "branches": 86.84,
+    "sourceBlob": "21cd3ae989f10286a6e08e73985d393bd0ec7d91"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

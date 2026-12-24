@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/EncounterWindow.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 19,
+    "lines": 68.42,
+    "instructions": 64.44,
+    "branches": 100.0,
+    "sourceBlob": "5ea9fb9112a744a1ef61964a86c062f48e9bfe19"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

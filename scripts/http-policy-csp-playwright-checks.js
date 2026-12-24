@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 'use strict';
 
 /**
@@ -36,13 +36,13 @@ const EFORM_CSP_JAVA = path.join(ROOT, 'src', 'main', 'java', 'io', 'github', 'c
   'carlos', 'eform', 'EFormContentSecurityPolicy.java');
 const ANNOTATE_JSP = path.join(ROOT, 'src', 'main', 'webapp', 'WEB-INF', 'jsp',
   'documentManager', 'annotateDocument.jsp');
-const NGINX_SITE_HTTP = path.join(ROOT, 'debian', 'assets', 'nginx', 'conf.d', 'carlos-emr-site-http.conf');
+const NGINX_SMART_HTTP = path.join(ROOT, 'debian', 'assets', 'nginx', 'conf.d', 'carlos-emr-smart-http.conf');
 
 function readShippedPolicies() {
   const filterSrc = fs.readFileSync(FILTER_JAVA, 'utf8');
   const eformSrc = fs.readFileSync(EFORM_CSP_JAVA, 'utf8');
   const annotateJspSrc = fs.readFileSync(ANNOTATE_JSP, 'utf8');
-  const nginxSrc = fs.readFileSync(NGINX_SITE_HTTP, 'utf8');
+  const nginxSrc = fs.readFileSync(NGINX_SMART_HTTP, 'utf8');
 
   const baseNoForm = filterSrc.match(/BASELINE_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION\s*=\s*"([^"]+)"/);
   assert.ok(baseNoForm, 'ResponseDefaultsFilter must define BASELINE_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION');
@@ -53,7 +53,7 @@ function readShippedPolicies() {
   const baseline = `${baseNoForm[1]}; form-action 'self'`;
   assert.ok(
     nginxSrc.includes(`default "${baseline}";`),
-    `carlos-emr-site-http.conf default CSP must match Java baseline (${baseline})`,
+    `carlos-emr-smart-http.conf default CSP must match Java baseline (${baseline})`,
   );
   assert.ok(
     eformSrc.includes("form-action 'self'"),

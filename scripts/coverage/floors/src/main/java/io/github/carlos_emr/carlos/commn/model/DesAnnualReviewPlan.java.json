@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/DesAnnualReviewPlan.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 25,
+    "lines": 56.0,
+    "instructions": 57.63,
+    "branches": 100.0,
+    "sourceBlob": "a5253ab6f58e87316994585b82ca8067feb22041"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

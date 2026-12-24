@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/dto/CdsTemporalNativeDateDto.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 48,
+    "lines": 100.0,
+    "instructions": 95.65217391304348,
+    "branches": 80.0,
+    "sourceBlob": "94aecd40da05466f75d6fcef837894d34df02491"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

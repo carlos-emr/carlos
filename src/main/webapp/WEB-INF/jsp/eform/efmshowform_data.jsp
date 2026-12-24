@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -46,7 +46,7 @@
 <%@ page import="io.github.carlos_emr.carlos.eform.data.EForm" %>
 
 <%!
-    public void addHiddenEFormAttachments(LoggedInInfo loggedInInfo, EForm eForm, String eFormId) {
+    public void addHiddenEFormAttachments(LoggedInInfo loggedInInfo, EForm eForm, String eFormId, List<String> attachedLabIds) {
         Integer demographicNo = StringUtils.isInteger(eForm.getDemographicNo()) ? Integer.parseInt(eForm.getDemographicNo()) : null;
         Integer fdid = StringUtils.isInteger(eFormId) ? Integer.parseInt(eFormId) : null;
         if (demographicNo == null || fdid == null) {
@@ -57,7 +57,6 @@
         List<String> attachedDocumentIds = documentAttachmentManager.getEFormAttachments(loggedInInfo, fdid, DocumentType.DOC, demographicNo);
         List<String> attachedEFormIds = documentAttachmentManager.getEFormAttachments(loggedInInfo, fdid, DocumentType.EFORM, demographicNo);
         List<String> attachedHRMDocumentIds = documentAttachmentManager.getEFormAttachments(loggedInInfo, fdid, DocumentType.HRM, demographicNo);
-        List<String> attachedLabIds = documentAttachmentManager.getEFormAttachments(loggedInInfo, fdid, DocumentType.LAB, demographicNo);
         // Encounter forms have their own read privilege. A clinician can still
         // reopen the saved eForm when that attachment type is unavailable.
         SecurityInfoManager security = SpringUtils.getBean(SecurityInfoManager.class);
@@ -147,9 +146,18 @@
     eForm.setFormHtml(LegacyMeasurementHistory.embed(
             eForm.getFormHtml(), eForm, measurementsPermitted));
 
-    // A rendering is a new editing opportunity; a replay of its POST keeps the original identity.
+    // Bind only a saved instance to this rendering. The browser never receives restricted lab data.
+    LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+    List<String> attachedLabIds = List.of();
     if (!"-1".equals(eForm.getDemographicNo())) {
-        eForm.setSubmissionToken(EFormSubmissionGuard.issue(session, eForm.getFid(), eForm.getDemographicNo()));
+        EFormSubmissionGuard.CopySource source = null;
+        if (StringUtils.isInteger(fdid) && Integer.parseInt(fdid) > 0) {
+            Integer sourceId = Integer.valueOf(fdid);
+            attachedLabIds = SpringUtils.getBean(DocumentAttachmentManager.class).getEFormAttachments(
+                    loggedInInfo, sourceId, DocumentType.LAB, Integer.valueOf(eForm.getDemographicNo()));
+            source = new EFormSubmissionGuard.CopySource(sourceId, java.util.Set.copyOf(attachedLabIds));
+        }
+        eForm.setSubmissionToken(EFormSubmissionGuard.issue(session, eForm.getFid(), eForm.getDemographicNo(), source));
     }
 
     /*
@@ -224,8 +232,7 @@
             advisoryIssues == null ? null : String.valueOf(advisoryIssues));
     eForm.addHiddenInputElement("isSuccess_Autoclose", (String) request.getAttribute("isSuccess_Autoclose"));
     // Add EForm attachments
-    LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-    addHiddenEFormAttachments(loggedInInfo, eForm, fdid);
+    addHiddenEFormAttachments(loggedInInfo, eForm, fdid, attachedLabIds);
 
     // Add email consent properties
     addHiddenEmailProperties(loggedInInfo, eForm, eForm.getDemographicNo());

@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 package io.github.carlos_emr.carlos.casemgmt.web;
 
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
@@ -201,7 +201,7 @@ class CaseManagementGroupNoteHistoryUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRefuseHistory_whenTheCurrentFacilityDisablesGroupNotes() {
+    void shouldRefuseHistory_whenTheClinicDisablesGroupNotes() {
         when(sysPrefs.isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes)).thenReturn(false);
         refused();
         verifyNoInteractions(groups);

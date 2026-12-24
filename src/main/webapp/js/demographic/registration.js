@@ -1,4 +1,4 @@
-// Copyright (c) 2026 CARLOS Contributors. Licensed under GPL-2.0-or-later.
+// Copyright (c) 2026 CARLOS Contributors. Licensed under GPL-3.0-or-later.
 const registrationData = document.currentScript.dataset;
 
 // Pre-computed i18n strings, safely encoded for JavaScript
@@ -359,7 +359,7 @@ function autoFillHin() {
 
         var sex = document.getElementById('sex').value;
         if (sex == 'F') {
-            mob = parseInt(mob) + 50;
+            mob = Number.parseInt(mob, 10) + 50;
         }
 
         if (hinField) {
@@ -469,6 +469,9 @@ if (registrationData.isoEnabled === 'true') {
                 }
                 defaultCountry = defaultProvince.substring(0, defaultProvince.indexOf('-'));
 
+                defaultProvince = document.getElementById('province')?.dataset?.phonePostback ?? defaultProvince;
+                defaultCountry = document.getElementById('country')?.dataset?.phonePostback
+                    ?? defaultProvince.split('-')[0];
                 jQuery('#country').val(defaultCountry);
                 updateProvinces(defaultProvince);
             }
@@ -495,11 +498,24 @@ if (registrationData.isoEnabled === 'true') {
                 }
                 defaultCountry = defaultProvince.substring(0, defaultProvince.indexOf('-'));
 
+                defaultProvince = document.getElementById('residentialProvince')?.dataset?.phonePostback ?? defaultProvince;
+                defaultCountry = document.getElementById('residentialCountry')?.dataset?.phonePostback
+                    ?? defaultProvince.split('-')[0];
                 jQuery('#residentialCountry').val(defaultCountry);
                 updateResidentialProvinces(defaultProvince);
             }
         });
     });
+
+    function selectRegistrationProvince(selector, province) {
+        // ISO divisions have no blank entry. Without one, a clear would omit the field on submit.
+        if (province === '') {
+            jQuery(selector).append(jQuery('<option>').text('').attr('value', ''));
+        }
+        if (province != null) {
+            jQuery(selector).val(province);
+        }
+    }
 
     function updateProvinces(province) {
         var country = jQuery('#country').val();
@@ -514,9 +530,7 @@ if (registrationData.isoEnabled === 'true') {
                     jQuery('#province').append(jQuery('<option>').text(value.label).attr('value', value.value));
                 });
 
-                if (province != null) {
-                    jQuery('#province').val(province);
-                }
+                selectRegistrationProvince('#province', province);
             }
         });
     }
@@ -536,9 +550,7 @@ if (registrationData.isoEnabled === 'true') {
                     );
                 });
 
-                if (province != null) {
-                    jQuery('#residentialProvince').val(province);
-                }
+                selectRegistrationProvince('#residentialProvince', province);
             }
         });
     }

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/BillingDataBean.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 85,
+    "lines": 52.94,
+    "instructions": 57.75,
+    "branches": 100.0,
+    "sourceBlob": "5b684983166528b5516c5a09424b0db2f73ecdfe"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

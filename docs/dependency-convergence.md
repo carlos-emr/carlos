@@ -60,7 +60,9 @@ Remove an entry when its downgrade goes away; add one only with its reason.
 Manage the artifact at its family's version (its BOM or version property) in
 `dependencyManagement`, rather than excluding it from the library that needs it, then regenerate
 the lock (`make lock`, or `mvn se.vandmo:dependency-lock-maven-plugin:lock`) and confirm the lock
-diff holds only the versions you meant to move.
+diff holds only the versions you meant to move. Then record the pinned download list again
+(`python3 scripts/maven_trusted_checksums.py record carlos --check-mirror`, see
+[maven-trusted-checksums.md](maven-trusted-checksums.md)): the CI build refuses any download not on it.
 
 ```bash
 mvn dependency:tree -Dverbose -Dincludes=org.apache.httpcomponents.client5

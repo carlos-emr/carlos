@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -584,7 +584,7 @@ public class LabPDFCreator extends PdfPageEventHelper {
 						}
 
                         // add the obx results and info
-                        Font lineFont = new Font(bf, 9, Font.NORMAL, getTextColor(handler.getOBXAbnormalFlag(j, k)));
+                        Font lineFont = new Font(bf, 9, Font.NORMAL, getTextColor(handler, j, k));
 
                         if (this.isReportData) {
                             cell.setColspan(2);
@@ -932,19 +932,14 @@ public class LabPDFCreator extends PdfPageEventHelper {
     }
 
 
-    /*
-     *  getTextColor will return the the color corresponding to the abnormal
-     *  status of the result.
-     */
-    private Color getTextColor(String abn) {
-        Color ret = Color.BLACK;
-        if (abn != null && (abn.equals("A") || abn.startsWith("H"))) {
-            ret = Color.RED;
-        } else if (abn != null && abn.startsWith("L")) {
-            ret = Color.BLUE;
-        }
-
-        return ret;
+    /** Style the effective flag while leaving the full OBX-8 text available for display. */
+    static Color getTextColor(MessageHandler handler, int order, int observation) {
+        String flags = handler.getOBXAbnormalFlag(order, observation);
+        return switch (MessageHandler.measurementFlag(handler, order, observation, flags)) {
+            case "A" -> Color.RED;
+            case "L" -> Color.BLUE;
+            default -> Color.BLACK;
+        };
     }
 
 

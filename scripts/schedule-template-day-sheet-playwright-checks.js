@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * schedule-template-day-sheet — coverage plan §2.3: a day template applied in Schedule Setting
  * reaches the provider's own day sheet. schedule-setting applies an existing template and checks
@@ -42,6 +42,8 @@ const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 const CODE_CANDIDATES = ['Q', 'Z', 'X', 'Y', 'J', 'K', '7', '8', '9', '0', '4', '5'];
 const DATE_SAVE = bundleMessage('schedule.scheduledatepopup.btnSave', 'Save');
 const CODE_SAVE = bundleMessage('schedule.scheduletemplatecodesetting.btnSave', 'Save');
+// The date popup's label from the moment its Save is pressed: its save answer closes it at once.
+const CLOSING_DATE_POPUP = 'schedule-date-popup-closing';
 
 async function expectScheduleConflict(response, messageKey) {
   try {
@@ -265,9 +267,14 @@ async function workflow(s) {
     await popup.locator('select[name="hour"]').selectOption(B.name);
     const reloaded = admin.waitForEvent('framenavigated', { predicate: candidate => candidate === f, timeout: TIMEOUT });
     reloaded.catch(() => {});
+    // DateSave's answer closes the popup at once, which can abandon its logout broadcast script load. The popup
+    // is labelled apart for the save, so only its own proven-abandoned script loads are excused.
+    h.relabelStrictPage(popup, CLOSING_DATE_POPUP);
+    const since = recorder.requestFailures.length;
     await popup.locator(`input[type="button"][value="${DATE_SAVE}"]`).click();
     await popup.waitForEvent('close', { timeout: TIMEOUT }).catch(() => {});
     h.assert(popup.isClosed(), 'The date popup did not close after saving');
+    h.excuseAbandonedScriptLoads(recorder, since, CLOSING_DATE_POPUP);
     await reloaded;
     h.assert(JSON.stringify(dateRows(today)) === JSON.stringify([['1', A.name, 'D'], ['1', B.name, 'A']]),
       'DateSave did not replace today\'s template A with B');

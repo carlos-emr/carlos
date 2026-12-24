@@ -1,3 +1,25 @@
+/**
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ * Copyright (c) 2023. Magenta Health. All Rights Reserved.
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ * <p>
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ * <p>
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ * <p>
+ * This software was written for
+ * Magenta Health
+ * Toronto, Ontario, Canada
+ */
 package io.github.carlos_emr.carlos.documentManager.actions;
 
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -778,7 +800,10 @@ public class DocumentPreview2Action extends ActionSupport {
         ArrayList<HashMap<String, ? extends Object>> allHRMDocuments = hasPrivilege(loggedInInfo, "_hrm", SecurityInfoManager.READ, demographicNo)
                 ? HRMUtil.listHRMDocuments(loggedInInfo, "report_date", false, demographicNo, true)
                 : new ArrayList<>();
-        List<AttachmentLabResultData> allLabsSortedByVersions = hasPrivilege(loggedInInfo, "_lab", SecurityInfoManager.READ, demographicNo)
+        // The picker needs the lab read decision even when no results remain to offer.
+        boolean canReadLabs = hasPrivilege(loggedInInfo, "_lab", SecurityInfoManager.READ, demographicNo);
+        request.setAttribute("canReadLabs", canReadLabs);
+        List<AttachmentLabResultData> allLabsSortedByVersions = canReadLabs
                 ? documentAttachmentManager.getAllLabsSortedByVersions(loggedInInfo, demographicNo)
                 : new ArrayList<>();
         List<EctFormData.PatientForm> allForms = hasPrivilege(loggedInInfo, "_form", SecurityInfoManager.READ, demographicNo)
@@ -886,6 +911,7 @@ public class DocumentPreview2Action extends ActionSupport {
         request.setAttribute("canManageAttachments", false);
         request.setAttribute("allDocuments", new ArrayList<>());
         request.setAttribute("allHRMDocuments", new ArrayList<>());
+        request.setAttribute("canReadLabs", false);
         request.setAttribute("allLabsSortedByVersions", new ArrayList<>());
         request.setAttribute("allForms", new ArrayList<>());
         request.setAttribute("allEForms", new ArrayList<>());

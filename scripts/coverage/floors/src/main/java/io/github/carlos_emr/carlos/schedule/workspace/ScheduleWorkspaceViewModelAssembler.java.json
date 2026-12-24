@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleWorkspaceViewModelAssembler.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 119,
+    "lines": 95.7983193277311,
+    "instructions": 99.18908956874309,
+    "branches": 95.08196721311475,
+    "sourceBlob": "e03c27aad269ac53215385d19c41a7c4875fc6f4"
+  },
+  "evidenceSha256": "89f7853211640f6e767cf200741e92ad4337bbef6782a1da03df42c6a97f1792"
+}

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Age calculation on the day of a birthday in the Age-Sex Report (wave 6, boundary values, Part 2).
  * User path: Schedule > Administration > Reports > Age-Sex Report (regenerates the reportagesex cache, then

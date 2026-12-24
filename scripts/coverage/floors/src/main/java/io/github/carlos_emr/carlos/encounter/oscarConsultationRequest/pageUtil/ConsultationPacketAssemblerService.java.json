@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationPacketAssemblerService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 290,
+    "lines": 21.48,
+    "instructions": 21.45,
+    "branches": 26.58,
+    "sourceBlob": "864be814ce87d3f513461928ac322a7daa130a23"
+  },
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+}

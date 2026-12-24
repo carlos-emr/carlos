@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/ClinicalProgram.java",
   "kind": "floor",
   "floor": {
-    "lines": 82.05128205128206,
-    "instructions": 82.82828282828282,
+    "executableLines": 39,
+    "lines": 94.87,
+    "instructions": 93.94,
     "branches": 100.0,
-    "sourceBlob": "9863ab3bf6fa4a7587f151bd65899c17795cb25c"
+    "sourceBlob": "39dffd6e9d6f5a28defb33255573ff4a17f097f6"
   },
-  "evidenceSha256": "7567600ccf0ef2f5b6223936c01e9980b64fd0f398297151287dfb25880b9c46"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

@@ -83,8 +83,14 @@ For legacy exclusions without explicit blob fields, it also writes an immutable
 companion binding to the original run. Exclusion records must match that binding
 even when the measured Git commit is no longer available.
 It keeps higher active metric floors and all required refusal checks; it does
-not copy unrelated rows from the input. New zero-floor review metadata must be
-explicitly present in the input and refer to the measured source blob. An active
+not copy unrelated rows from the input. Floors are recorded unrounded, because
+the ratchet compares them unrounded. Older floors were rounded to two decimals
+and can be above the share they were measured from (91.67 for 11 of 12). The
+importer keeps such a floor too, and says so: 90 can just as well be exact, and
+one new gap in thousands of instructions rounds to it. Once you have checked
+that the source has no new gap, `--correct-rounded-floors` lets the exact share
+replace a floor that is only its rounding. A floor of 100 is never replaced.
+New zero-floor review metadata must be explicitly present in the input and refer to the measured source blob. An active
 review persists when reimporting the same zero-floor source blob, retaining its
 original immutable evidence reference. A changed source blob cannot inherit
 that review; a floor raised above zero retires the no-longer-needed waiver.
@@ -114,7 +120,13 @@ to different source bytes.
 
 If a source is deleted or restored exactly to the reviewed comparison base,
 add a source record at its normal path with `schemaVersion: 1`, its `path` and
-`kind: "remove"`. Removal of a still-changed source fails as a missing floor.
+`kind: "remove"` (via `python3 scripts/coverage/manage-coverage-floors.py --remove --source <path>`).
+Removal of a still-changed source fails as a missing floor. For clean-room
+rewrites under the attested Clean-Room v2 protocol where a Tier B source file is
+replaced from scratch without referencing legacy line numbers, pass
+`--allow-cleanroom-rebaseline` with `--import-from` to establish fresh measured
+floors and fresh `requiredRefusalLines` for the new source blob while leaving
+all unrelated sources unchanged.
 For exclusion updates, import the path with a documented nonexecutable
 `exclusions` entry; its measured source tree must be available to resolve the
 blob, or the input must explicitly retain it in `exclusionSourceBlobs`.
@@ -1330,3 +1342,204 @@ branches. `HL7A04Data`, `InboxService`, `PreventionManagerImpl` and
 release-lane union. This focused measurement does not qualify release coverage.
 [Measured evidence](../../scripts/coverage/evidence/493888a14c9a0005ae3dc5bd3c1a02a391e076b9e1811c351b7570369bf06ac7.json)
 
+The 2026.08 promotion through #7276 combines changes from both branches in
+17 Java sources. At `eae055e8c11`, a focused Java 25 run of 64 test classes
+passed 3,701 tests without failures, errors or skips. The JaCoCo 0.8.16 report
+binds the merged source versions to the existing comparison base. Each metric
+retains at least the higher floor from the two branches. No waivers were added.
+The full release coverage check still requires the complete test suite.
+[Measured evidence](../../scripts/coverage/evidence/aa57ad849e0322a991bfc97194d89d021985b54d53e58dd17cbc9059538afde9.json)
+
+### Promotion review for [#7301](https://github.com/carlos-emr/carlos/pull/7301)
+
+At `23f7adf56c6`, 1,410 focused tests across 56 classes passed
+on Java 25 without failures, errors or skips. The [JaCoCo 0.8.16 evidence](../../scripts/coverage/evidence/4d92517507e98b1fb56929277166e0a30bb59976b617e6eae20d010f184e2224.json)
+covers the 21 Java sources changed during review. Higher existing thresholds
+remain in effect for the full release suite. This run verifies source freshness
+and adds no waivers.
+
+The HRM follow-up at `37f12f630e9` passed 86 tests across 11 classes
+with no failures, errors or skips. The [updated evidence](../../scripts/coverage/evidence/7d37c72f9a2f7ba5b9fe269f192f361485037507ea1ddda3c2b768f65e314239.json)
+covers three Java files and retains all higher thresholds. The H2 cases use
+a parsed report with and without an optional health card in both inbox date modes.
+
+## PR #7415 2026.08.0 blocker fixes coverage
+
+The focused measurement at `b72f89830a` covers the 37 Java sources changed by
+PR #7415. That PR fixes the 2026.08.0 blockers tracked in #7411:
+- schedule template codes found by their exact letter case (#6920);
+- Messenger messages with no stored type, deactivated recipients, and a
+  message, system message or dashboard report that reaches only some of its
+  providers (#6934);
+- stored signatures placed in pixels in server-made eForm PDFs (#6927);
+- BC claim deletion, unbilling, private payments and Save Bill, decided on the
+  stored claim and payment state under the rows' locks, and the BC billing
+  report pages (#6880);
+- all twelve service-code rows of the Ontario bill entry page (#7168), and
+  hospital billing service dates after Back to Edit (#7299);
+- Master Record saves, PHS/STAR patient updates and patient labels that lost
+  or printed the wrong values (#6919);
+- logins with an empty password, or to an account without one (#7055);
+- quoted placeholders, list values, brace text and WITH clauses in clinical
+  reports, Report by Template and Query by Example (#6942).
+
+Thirteen of these sources had no floor, `BillingHistoryDao` had only its seed
+floor, and 23 had floors bound to earlier source blobs. `main` had not moved
+since the branch point.
+
+One local Temurin JDK 25.0.5.1 Maven run with JaCoCo 0.8.16 ran the 179 test
+classes that name those sources: 3,693 cases, with no failures or errors and
+91 skips. All the skips are in `BcBillingNativeMariaDbIntegrationTest` (48),
+`TeleplanExportMariaDbIntegrationTest` (34),
+`BillingOnSiteVisibilityIntegrationTest` (8) and
+`ReportConnectionLeaseIntegrationTest` (1), which need a MariaDB server this
+run did not provide. Against the fixed comparison base, the 37 sources have
+1,977 changed executable lines. The run covered 1,736 of them (87.81%), with
+87.86% of their instructions and 85.03% of their branches. Of the 716
+executable lines the PR itself changed, it executed all but one,
+`BulkPatientDashboard2Action` line 367, and 463 of their 478 branch outcomes.
+
+`c3f1479bc` adds tests for that line and for two of the branch outcomes, in
+`BulkPatientDashboard2Action` and `MsgCreateMessage2Action`. Both sources were
+measured again at `1a3bbe6d2`, in a focused run of the four test classes that
+name either one: 136 cases, with no failures, errors or skips. With that run,
+every line the PR changed is executed, and 465 of the 478 branch outcomes. The
+other 13 are fail-closed guards that no input can reach:
+- `QueryByExampleSqlValidator`, eight: a table or WITH item without a name
+  (lines 436, 476, 499 and 508), a WITH clause with no items (466), a quoted
+  name without its closing quote (510), and the null checks on
+  `GroupByElement.getGroupingSets` and `Join.getUsingColumns` (597 and 606),
+  which JSqlParser 5.3 always initializes;
+- `ClinicalReportSqlTemplate` lines 196 and 199, three: a lone quote, or a
+  backslash as the last character, inside a literal that `closingQuote` has
+  already matched, which can hold neither;
+- `BillingHistoryDao` line 183: a null payment type, which its
+  `NOT NULL DEFAULT 0` column cannot hold;
+- `ScheduleTemplateCodeDaoImpl` line 111: a stored code that is NULL, which
+  its `code = ?` query cannot return.
+
+The importer gave 14 sources their first per-source floors and bound the other
+23 to their current blobs. It raised `PhsStarHandler` to 81.58% lines and
+73.73% instructions, `SQLNumerator` to 100% on all three, `EmailComposeManager`
+to 92.75% lines, 94.75% instructions and 81.58% branches,
+`ThirdApptTimeReporter` to 89.00%, 90.51% and 71.43%, and
+`BulkPatientDashboard2Action` to 97.78%, 99.16% and 95.83%, with smaller rises
+for `MsgCreateMessage2Action` and `BillingSaveBilling2Action`. No floor was
+lowered. Eight sources keep floors above these runs: `BillingmasterDAO`,
+`BillingDaoImpl`, `LegacyJdbcQuery`, `EFormRenderPdfHtmlComposer` and
+`QueryByExampleSqlValidator` (all three metrics), `LoginCheckLoginBean`
+(instructions and branches), and `DemographicUpdate2Action` and
+`PhsStarHandler` (branches). Apart from the validator's eight guards, their
+shortfalls are all on lines that other pull requests wrote. The validator's
+100% floors were already above `main`'s own last measurement of it (93.91%
+lines and 75.58% branches). The kept floors still have to be met by the
+release-lane union. No waiver was added, and no new floor is zero. This
+focused measurement does not qualify release coverage.
+[Measured evidence](../../scripts/coverage/evidence/e44ca9a517a9dcc6f3d3fdb5428e27ac3004a6e5e3c93695a7b4211167e7e88e.json)
+and [the second run](../../scripts/coverage/evidence/165e3d3a5426f274526b7d212b46b89b0b398174bad5c96717a19d955b872b94.json)
+
+`c4790af48` corrects the refusal messages of `MessengerGroupManager` and
+`MessengerDemographicManagerImpl`, which named a security object other than the
+one they check. Both faults were older than this PR. A focused run at
+`83ff0b480` of the 17 test classes that name either manager passed 546 tests,
+with no failures, errors or skips. It executed every changed line and branch of
+both managers, which keep their 100% floors, now bound to the corrected
+sources.
+[Measured evidence](../../scripts/coverage/evidence/20a5d489364afa1ece85548c5681c746907fa0e0313d0569500684ec8e18de40.json)
+
+`11b79fb5d` splits two combined privilege checks so that each refusal names
+the object that was missing: `BpmhFormRetrieve2Action`'s re-check before a
+draft, history or print, and `CaseManagementEntry2Action`'s issue write gate.
+Both faults were older than this PR. `bdbbb6cc8` adds a comment and a Semgrep
+suppression to `BulkPatientDashboard2Action`, which moves its lines. A focused
+run at `bdbbb6cc8` of the 29 test classes that name any of the three passed
+1,521 tests, with no failures, errors or skips.
+
+The split changed which of `BpmhFormRetrieve2Action`'s lines differ from the
+comparison base, and that run measured it just under its floor: 0.02 points
+on lines and 0.03 on instructions. `6afecb0ff` adds tests for two refusals the
+action already made, which no test reached. A run at that commit of the two
+test classes that name the action passed 392 tests. It measured 94.97% of
+lines, 94.52% of instructions and 86.46% of branches, all above the old floor,
+and those values are the new floor.
+
+These commits leave no changed line or branch unexecuted.
+`CaseManagementEntry2Action` keeps its 100% seed floors. This run reached
+91.60% of its lines, 91.00% of its instructions and 80.75% of its branches,
+and every line it missed was written by another pull request.
+`BulkPatientDashboard2Action` keeps 97.78%, 99.16% and 95.83%, now bound to the
+moved source. No floor was lowered and no waiver was added.
+[Measured evidence](../../scripts/coverage/evidence/a37333bfe8e53ba69ec3a66936a331bd59b6631393579b2f8c6e336a6610b8f4.json)
+and [the second run](../../scripts/coverage/evidence/c9fd7140c73c26575957dad20baef63bc9e1e46d0610020c6bf079d11bea4be8.json)
+
+`719a21453` makes an eForm filed through the REST instance API refuse a
+message that cannot reach every recipient at the send, through the new
+`MessagingManager.sendSystemMessageToEveryRecipient`. That changes
+`EFormUtil`, `MessagingManager` and `MessagingManagerImpl`. A focused run at
+that commit of the 75 test classes that name any of the three passed 1,483
+tests, with no failures or errors. Two were skipped:
+`DevelopmentAdminSeedRegressionTest`'s cases for the deb demo data. The run
+leaves no line or branch this PR changed unexecuted. It measured `EFormUtil`
+at 91.82% of lines, 93.14% of instructions and 89.29% of branches, above its
+old floor, and those values are the new floor. `MessagingManagerImpl` keeps
+100% on all three metrics, and the interface `MessagingManager` has no
+executable line. No floor was lowered and no waiver was added.
+[Measured evidence](../../scripts/coverage/evidence/d10cf7710094816c089bded1c8b2c8868d79f138e6ad0677c6ef39d8fede7984.json)
+
+`54135eab0` fixes a fault older than this PR: with no Messenger location
+marked current, `MsgMessageData` and `MessagingManagerImpl` failed every
+message send with an `IndexOutOfBoundsException` instead of sending from
+location 0, as `MessengerGroupManager` already did. `bc0737934` adds a
+database test, which found that fault: a REST eForm revision whose message
+loses a recipient to deactivation just before the send rolls back with no
+message sent. `05efcf322` covers the case where the location lookup answers
+null. A focused run at `05efcf322` of the 24 test classes that name
+`MessagingManager`, `MessagingManagerImpl` or `MsgMessageData` passed 644
+tests, with no failures, errors or skips. It leaves no line or branch this PR
+changed unexecuted. Both sources keep 100% on all three metrics, now bound to
+the changed sources. No floor was lowered and no waiver was added.
+[Measured evidence](../../scripts/coverage/evidence/218921b4f8ac4e1250510950f34e704d5ce0f0ea6126dcfeefe130ac2b3ee3f0.json)
+
+`811959cb1` adds `@Override` to `MessagingManagerImpl`'s two public send
+methods, which moves its lines. The same 24 test classes, run at that commit,
+passed 644 tests, with no failures, errors or skips, and leave no line or
+branch this PR changed unexecuted. `MessagingManagerImpl` keeps 100% on all
+three metrics, now bound to the moved source. No floor was lowered and no
+waiver was added.
+[Measured evidence](../../scripts/coverage/evidence/ac595a48c833b88e43b27bee584a2e29d3c392181747c5d65fe95e7d727324c2.json)
+
+`1de0c9cf4` fixes Ontario hospital billing faults older than this PR. For a
+bill of several service dates, the review showed one charge, priced at the
+first date's fees, while each date's claim was saved at its own fees (#7283).
+A service code with no fee on one of the dates was left off that date's claim
+without a word, so a bill of that code alone saved a claim with no items
+(#7300). A code typed below a blank row was left off the bill, and a claim
+header the save could not write was reported saved. The fix changes
+`BillingShortcutPg2Service`, `BillingValidationException` and
+`BillingShortcutPg2ViewModel`. A focused run at `a99a5419b` passed 1,235 tests,
+with no failures, errors or skips. It ran 67 test classes: the 65 that name any
+of the three, `BillingErrorPageNavigationUnitTest` for the error page their
+refusals show, and the BC `BillingCorrectionSubmit2ActionUnitTest`, which
+shares its class name with an Ontario one. The run leaves no line or branch
+this PR changed unexecuted. `BillingShortcutPg2Service` and
+`BillingValidationException` keep 100% on all three metrics, now bound to the
+changed sources. `BillingShortcutPg2ViewModel` gets its first per-source floor:
+100% on all three metrics, over its three changed executable lines. No floor
+was lowered and no waiver was added.
+[Measured evidence](../../scripts/coverage/evidence/1374b2a032bee55cc8f19388d790dcb10716dafabcc2d05c13e81dcb535bf994.json)
+
+`bcf0b4175` fixes more Ontario hospital billing faults older than this PR.
+Codes ticked in page 1's grid were billed at the fee page 1 posted, today's,
+on every service date, and a code whose fee had ended was still billed. A
+code with two fee rows on one effective date was billed once per row, and a
+service date listed twice was billed twice. A code stored with a blank fee,
+or with a fee or percentage that is not a number, and a unit count that is not
+a number on a bill that is not a Ministry claim, failed the review with an
+error page. The fix changes `BillingShortcutPg2Service` and the public message
+of `BillingValidationException`. The same 67 test classes, run at `a59ec3a7d`,
+passed 1,277 tests, with no failures, errors or skips. The run leaves no line
+or branch this PR changed in the three sources unexecuted. The three floors
+stay at 100% on all three metrics, now bound to these sources;
+`BillingShortcutPg2Service` has 195 changed executable lines. No floor was
+lowered and no waiver was added.
+[Measured evidence](../../scripts/coverage/evidence/9c8aed0bcc5bf1c787130166210f48369455fa43a85890b34e18493736b68805.json)

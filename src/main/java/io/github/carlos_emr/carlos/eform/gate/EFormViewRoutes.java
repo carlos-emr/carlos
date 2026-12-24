@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * CARLOS EMR Project
@@ -40,8 +40,6 @@ public final class EFormViewRoutes {
                     new Route("/WEB-INF/jsp/eform/attachEform.jsp", Privilege.EFORM_READ)),
             Map.entry("eform/displayAttachedFiles",
                     new Route("/WEB-INF/jsp/eform/displayAttachedFiles.jsp", Privilege.EFORM_READ)),
-            Map.entry("eform/efmformapconfig_lookup",
-                    new Route("/WEB-INF/jsp/eform/efmformapconfig_lookup.jsp", Privilege.EFORM_READ)),
             Map.entry("eform/efmformrtl_templates", RICH_TEXT_LETTER_TEMPLATE_ROUTE),
             Map.entry("eform/efmformrtl_templates.jsp", RICH_TEXT_LETTER_TEMPLATE_ROUTE),
             Map.entry("eform/efmformmanager",

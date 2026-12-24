@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -70,7 +70,7 @@
 
 
 <%@page import="java.util.List, java.util.*, io.github.carlos_emr.CarlosProperties, io.github.carlos_emr.carlos.lab.ca.on.*" %>
-<%@page import="io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager, io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote, io.github.carlos_emr.carlos.casemgmt.model.Issue, io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO, org.springframework.web.context.support.*" %>
+<%@page import="io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager, io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO, org.springframework.web.context.support.*" %>
 
 <%@page import="io.github.carlos_emr.carlos.commn.dao.SiteDao" %>
 <%@page import="org.springframework.web.context.support.WebApplicationContextUtils" %>
@@ -551,7 +551,7 @@
         <title>
             <fmt:message key="encounter.oscarConsultationRequest.ConsultationFormRequest.title"/>
         </title>
-        <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>">
+        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
         <c:set var="ctx" value="${pageContext.request.contextPath}" scope="request"/>
         <script>
             var ctx = '<%=request.getContextPath()%>';
@@ -4098,25 +4098,3 @@ function removeUnavailableHrmAttachments(button) {
     </script>
 
 </html>
-
-<%!
-    protected String listNotes(CaseManagementManager cmgmtMgr, String code, String providerNo, String demoNo) {
-        // filter the notes by the checked issues
-        List<Issue> issues = cmgmtMgr.getIssueInfoByCode(providerNo, code);
-
-        String[] issueIds = new String[issues.size()];
-        int idx = 0;
-        for (Issue issue : issues) {
-            issueIds[idx] = String.valueOf(issue.getId());
-        }
-
-        // need to apply issue filter
-        List<CaseManagementNote> notes = cmgmtMgr.getNotes(demoNo, issueIds);
-        StringBuffer noteStr = new StringBuffer();
-        for (CaseManagementNote n : notes) {
-            if (!n.isLocked() && !n.isArchived()) noteStr.append(n.getNote() + "\n");
-        }
-
-        return noteStr.toString();
-    }
-%>

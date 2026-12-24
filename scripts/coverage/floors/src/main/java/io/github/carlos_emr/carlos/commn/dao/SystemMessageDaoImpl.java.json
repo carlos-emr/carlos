@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/SystemMessageDaoImpl.java",
   "kind": "floor",
   "floor": {
-    "lines": 0.0,
-    "instructions": 0.0,
+    "executableLines": 18,
+    "lines": 22.22,
+    "instructions": 16.25,
     "branches": 0.0,
-    "sourceBlob": "230468cd5841b6103959e1978cd5587d1de21e0b"
+    "sourceBlob": "a0d8cfd7a6f807920b7b5e0e958d632ff255d49e"
   },
-  "evidenceSha256": "7567600ccf0ef2f5b6223936c01e9980b64fd0f398297151287dfb25880b9c46"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

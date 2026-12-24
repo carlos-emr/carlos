@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2026 CARLOS Contributors
  */
 
@@ -12,7 +12,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
-import org.jdom2.Element;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -47,15 +47,18 @@ class ShippedFlowsheetRuleTextGoldenUnitTest {
         StringBuilder rules = new StringBuilder();
         try (var files = Files.list(directory)) {
             for (Path file : files.filter(path -> path.toString().endsWith(".xml")).sorted().toList()) {
-                Element root = XmlUtils.createSecureSAXBuilder().build(file.toFile()).getRootElement();
+                XmlElement root;
+                try (var in = Files.newInputStream(file)) {
+                    root = XmlUtils.createSecureXmlTreeParser().parse(in).getRootElement();
+                }
                 renderItems(file.getFileName().toString(), root, rules);
             }
         }
         return rules.toString();
     }
 
-    private static void renderItems(String file, Element element, StringBuilder output) {
-        for (Element child : element.getChildren()) {
+    private static void renderItems(String file, XmlElement element, StringBuilder output) {
+        for (XmlElement child : element.getChildren()) {
             if ("header".equals(child.getName())) {
                 renderItems(file, child, output);
             } else if ("item".equals(child.getName())) {
@@ -64,14 +67,14 @@ class ShippedFlowsheetRuleTextGoldenUnitTest {
         }
     }
 
-    private static void renderItem(String file, Element item, StringBuilder output) {
+    private static void renderItem(String file, XmlElement item, StringBuilder output) {
         String type = item.getAttributeValue("measurement_type", item.getAttributeValue("prevention_type"));
         if (type == null) {
             return;
         }
-        Element rules = item.getChild("rules");
+        XmlElement rules = item.getChild("rules");
         if (rules != null) {
-            List<Element> recommendations = rules.getChildren("recommendation");
+            List<XmlElement> recommendations = rules.getChildren("recommendation");
             for (int index = 0; index < recommendations.size(); index++) {
                 int ruleNumber = index + 1;
                 output.append("## ").append(file).append(' ').append(type).append(" rec ").append(ruleNumber).append('\n');
@@ -79,9 +82,9 @@ class ShippedFlowsheetRuleTextGoldenUnitTest {
                         .append('\n');
             }
         }
-        Element ruleset = item.getChild("ruleset");
+        XmlElement ruleset = item.getChild("ruleset");
         if (ruleset != null) {
-            List<Element> targets = ruleset.getChildren("rule");
+            List<XmlElement> targets = ruleset.getChildren("rule");
             for (int index = 0; index < targets.size(); index++) {
                 output.append("## ").append(file).append(' ').append(type).append(" target ").append(index).append('\n');
                 output.append(new TargetColour(targets.get(index)).getRuleBaseElement("DD" + index)).append('\n');

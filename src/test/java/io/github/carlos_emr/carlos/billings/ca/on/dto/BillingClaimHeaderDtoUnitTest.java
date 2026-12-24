@@ -5,7 +5,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -24,6 +24,8 @@ package io.github.carlos_emr.carlos.billings.ca.on.dto;
 
 import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
 
+import java.math.BigDecimal;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -36,6 +38,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @Tag("unit")
 @Tag("billing")
 class BillingClaimHeaderDtoUnitTest {
+
+    @Test
+    void shouldDefaultQuantityToZero_whenNoItemQuantityIsSupplied() {
+        assertThat(new BillingClaimHeaderDto().withNumItems(null).getNumItems())
+                .isEqualByComparingTo(BigDecimal.ZERO);
+    }
 
     @Test
     void shouldCoalesceNullCashAndDebit_totalsToScaleTwoZero() {
@@ -66,7 +74,7 @@ class BillingClaimHeaderDtoUnitTest {
                 null, null, null, null, null, null, null, null, null, null,
                 null, null, null, null, null, null, null, null, null, "100.00",
                 "-10.00", "O", null, null, null, null, null, null, null, null,
-                "401", null, null, null, null, 1))
+                "401", null, null, null, null, BigDecimal.ONE))
                 .isInstanceOf(BillingValidationException.class)
                 .hasMessageContaining("paid");
     }

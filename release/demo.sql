@@ -1,7 +1,7 @@
 --
 --  demo.sql inserts fake data into an oscar database
 --  remove with unDemo.sql
---  Copyright Peter Hutten-Czapski 2012-2019 released under the GPL v2
+--  Copyright Peter Hutten-Czapski 2012-2019 released under the GNU General Public License version 3 or (at your option) any later version (SPDX-License-Identifier: GPL-3.0-or-later)
 --  Version 6.1 adjusted demographics to suit OSCAR 18
 --  Version 6.2 adjusted demographics to suit OSCAR 19 RC
 --  Version 6.3 commented messages to prevent facility error

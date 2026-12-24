@@ -3,7 +3,7 @@
  *
  * <p>This software is published under the GPL GNU General Public License. This program is free
  * software; you can redistribute it and/or modify it under the terms of the GNU General Public
- * License as published by the Free Software Foundation; either version 2 of the License, or (at
+ * License as published by the Free Software Foundation; either version 3 of the License, or (at
  * your option) any later version.
  *
  * <p>This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
@@ -573,6 +573,20 @@ final class CdsExportIndirectPatientScopeReadSupport {
                                                     new Unlinked(null))))));
         // Data-summary children (DOCUMENT): each row belongs to the chart of its parent record.
         add(result, "emailAttachment", "emailLog", "logId", "id", "demographicNo");
+        add(
+                result,
+                "ereferral_communication",
+                "ereferral_request",
+                "ereferral_request_id",
+                "id",
+                "demographic_no");
+        add(
+                result,
+                "ereferral_questionnaire_response",
+                "ereferral_request",
+                "ereferral_request_id",
+                "id",
+                "demographic_no");
         add(result, "formBCAR2020Data", "formBCAR2020", "form_id", "id", "demographic_no");
         add(result, "formBCAR2020Text", "formBCAR2020", "form_id", "id", "demographic_no");
         // A message belongs to every chart msgDemoMap links it to.

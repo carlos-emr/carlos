@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 """Require complete native evidence, including failed first attempts."""
 import argparse
 import json
@@ -34,6 +34,8 @@ BOUND_FAMILIES = {
     "DrugDaoIntegrationTest": "io.github.carlos_emr.carlos.commn.dao.DrugDaoIntegrationTest",
     "BilledProviderReportDaoIntegrationTest":
         "io.github.carlos_emr.carlos.commn.dao.BilledProviderReportDaoIntegrationTest",
+    "OscarAppointmentDaoStatusFilterIntegrationTest":
+        "io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDaoStatusFilterIntegrationTest",
     "ReportConnectionLeaseIntegrationTest":
         "io.github.carlos_emr.carlos.report.reportByTemplate.ReportConnectionLeaseIntegrationTest",
     "BillingOnOutputFilenamesIntegrationTest":
@@ -116,6 +118,9 @@ REQUIRED_CASES = {
     "BilledProviderReportDaoIntegrationTest": {
         "shouldPreserveProviderDateDeletionAndDistinctCounts_forPhysicalMariaDb",
         "shouldPreserveDuplicateRolesAndNameOrdering_forProviderReport",
+    },
+    "OscarAppointmentDaoStatusFilterIntegrationTest": {
+        "shouldReturnVisit_fromNativeReports",
     },
     "ReportConnectionLeaseIntegrationTest": {
         "shouldUseConfiguredStatementLimit_whenOpeningTemplateReportingConnection",
@@ -449,6 +454,7 @@ REQUIRED_CASES = {
 REQUIRED = {"generated": {TIMELINE_FAMILY: len(REQUIRED_CASES[TIMELINE_FAMILY]),
                          "AppointmentFieldAuditTransactionIntegrationTest": 3, "AuditLogPurgeMariaDbIntegrationTest": 7,
                           "BilledProviderReportDaoIntegrationTest": 2,
+                          "OscarAppointmentDaoStatusFilterIntegrationTest": 9,
                           "ReportConnectionLeaseIntegrationTest": len(REQUIRED_CASES["ReportConnectionLeaseIntegrationTest"]),
                           "AppointmentUpdateDaoIntegrationTest": 19,**CRITICAL, "FixedJasperReportDaoIntegrationTest": 2, "PatientEndYearStatementIntegrationTest": 5, "PatientEndYearStatementTransactionIntegrationTest": 2, "LegacyLabUploadDaoIntegrationTest": 8, "LabRoutingLookupDaoIntegrationTest": 6, "MeasurementPatientMatchMariaDbIntegrationTest": 10,
                           "JdbcConnectorMariaDbIntegrationTest": 47,
@@ -541,7 +547,7 @@ REQUIRED = {"generated": {TIMELINE_FAMILY: len(REQUIRED_CASES[TIMELINE_FAMILY]),
                            STORED_UPLOAD_FAMILY: len(REQUIRED_CASES[STORED_UPLOAD_FAMILY]),
                            "RptFormQueryIntegrationTest": 2,
                        "CaseManagementNoteLegacyFlagsMariaDbIntegrationTest": 30,
-                           "BcBillingNativeMariaDbIntegrationTest": 50,
+                           "BcBillingNativeMariaDbIntegrationTest": 54,
                            "IncomingDocumentQueuePreferenceIntegrationTest": 9,
                            "ScheduleDateOverrideServiceIntegrationTest": 19,
                            "FormXmlImportServiceIntegrationTest": 7,
@@ -549,7 +555,7 @@ REQUIRED = {"generated": {TIMELINE_FAMILY: len(REQUIRED_CASES[TIMELINE_FAMILY]),
                            "AppointmentDaySheetServiceIntegrationTest": 5,
                            "AntenatalReportDaoIntegrationTest": 5,
                            "EFormGroupDaoIntegrationTest": 9,
-                           "BcBillingDaoTransactionIntegrationTest": 4,
+                           "BcBillingDaoTransactionIntegrationTest": 7,
                            "TeleplanExportMariaDbIntegrationTest": 49,
                            "BCAR2020FormSaveTransactionIntegrationTest": 15,
                            "DemographicMergeMariaDbIntegrationTest": 9,
@@ -580,6 +586,9 @@ BC_PHYSICAL_CASES = {
     'io.github.carlos_emr.carlos.appointment.service.AppointmentDaySheetServiceIntegrationTest': (
         'shouldReadPhysicalIdsAndEditVersions_beforeAcknowledgingNativeDaySheetRows',
         'shouldAcknowledgeOnlyRenderedVersions_whenRowsAreBookedOrEditedAfterPreview',),
+    'io.github.carlos_emr.carlos.billings.ca.bc.data.BcBillingDaoTransactionIntegrationTest': (
+        'shouldHoldClaimUntilTransactionEnds_whenArchivingALocalPayment',
+        'shouldRollBackReprocessingAndHistory_whenTheLastWriteFails',),
     'io.github.carlos_emr.carlos.billings.ca.bc.data.BcBillingNativeMariaDbIntegrationTest': (
         'shouldDistinguishRenamedReplaysFromLaterSubmissions_whenSequenceRollsOver',
         'shouldStopBeforeRejectingAgain_whenAnIdenticalRefusalArrivesAfterSequenceReuse',
@@ -600,6 +609,9 @@ BC_PHYSICAL_CASES = {
         'shouldSerializeOverlappingRefusals_whenTheFolioHasNoLocalClaim',
         'shouldPreventDoublePayment_whenARenamedMixedFileIsRetriedAfterContention',
         'shouldRequestManualReview_whenLegacyRefusalHasNoArchivedRejection',
+        'shouldRequireReconciliation_whenALocalEditMatchesAnUnconfirmedRefusal',
+        'shouldRequireReconciliation_whenReassignedProviderSharesAPaymentSequence',
+        'shouldRetainThePaymentSequence_whenOnlyAnEarlierRefusalIsUnconfirmed',
         'shouldPreserveCorrection_whenLegacyRefusalHasAnArchivedRejection',
         'shouldExcludeUnrelatedRefusalsFromLocalReports_whenFoliosCoincide',
         'shouldKeepRefusalsForManualReview_whenOnlyTheLocalFolioMatches',

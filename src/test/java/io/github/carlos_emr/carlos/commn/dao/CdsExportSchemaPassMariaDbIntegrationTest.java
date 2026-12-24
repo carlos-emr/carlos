@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2026 CARLOS Contributors
  */
 package io.github.carlos_emr.carlos.commn.dao;
@@ -9,6 +9,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.carlos_emr.carlos.commn.dao.CdsExportPatientTableReadSupport.Plan;
 import io.github.carlos_emr.carlos.commn.dto.CdsExportTableSchemaDto;
+import io.github.carlos_emr.carlos.demographic.cds.contract.CdsNativeRowDigest.Column;
+import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportSourceSchemaValidator;
 import io.github.carlos_emr.carlos.demographic.cdsexport.support.CdsExportReviewException;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import jakarta.persistence.EntityManager;
@@ -48,7 +50,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * The capture transaction's schema pass on a real MariaDB: one complete read of
  * {@code information_schema} must serve every table exactly the structure its own read returns,
  * cost a fixed number of statements however many tables are verified, and a table altered before
- * its first read in the transaction must refuse the capture. Works in an owned clone of two empty
+ * its first read in the transaction must refuse the capture. Works in an owned clone of empty
  * tables; it never changes the source database.
  */
 @Tag("integration")
@@ -358,6 +360,50 @@ class CdsExportSchemaPassMariaDbIntegrationTest {
                                             CdsExportPhysicalSchemaReadSupport.read(em, null)))
                             .isEmpty();
                 });
+    }
+
+    @Test
+    void shouldCaptureOnlyNativeVaccineFields_afterAnOscarStableImport() throws Exception {
+        // The stock OSCAR table has five additional fields. carlos-ctl preserves the
+        // source varchar sizes, character sets and collations on the live target.
+        var db = new JdbcTemplate(source);
+        db.execute("create table CVCImmunization like cds_export_test.CVCImmunization");
+        var plan = Plan.CVC_IMMUNIZATION;
+        var fields = Set.copyOf(plan.columns());
+        var validator = new CdsExportSourceSchemaValidator();
+        var stock = capture.execute(status -> CdsExportPatientTableReadSupport.schema(em, plan));
+        var digest = validator.verify(stock, fields);
+        db.execute("""
+                alter table CVCImmunization
+                    add import_archived_route varchar(10) character set latin1 collate latin1_swedish_ci,
+                    add import_archived_shelfStatus varchar(255) character set latin1 collate latin1_swedish_ci,
+                    add import_archived_strength varchar(255) character set latin1 collate latin1_swedish_ci,
+                    add import_archived_typicalDose varchar(255) character set latin1 collate latin1_swedish_ci,
+                    add import_archived_typicalDoseUofM varchar(255) character set latin1 collate latin1_swedish_ci
+                """);
+        db.update("insert into CVCImmunization (id, displayName, versionId, ispa, import_archived_route)"
+                + " values (2, 'Example', 0, 0, 'IM')");
+        capture.executeWithoutResult(status -> {
+            catalogue.openSchemaPass(new HashSet<>());
+            var schema = CdsExportPatientTableReadSupport.schema(em, plan);
+            assertThat(schema.columns()).hasSize(14);
+            try {
+                assertThat(validator.verify(schema, fields)).isEqualTo(digest);
+            } catch (java.io.IOException failure) {
+                throw new java.io.UncheckedIOException(failure);
+            }
+            var receipt = CdsExportNativeMetadataReadSupport.read(
+                    em, CdsExportNativeMetadataReadSupport.Table.CVC_IMMUNIZATION);
+            assertThat(receipt).extracting(Column::name).containsExactlyInAnyOrderElementsOf(fields);
+            var rows = CdsExportPatientTableReadSupport.page(em, plan, 27, null, 1);
+            assertThat(rows).hasSize(1);
+            assertThat(rows.getFirst().cells()).containsOnlyKeys(fields);
+            assertThat(rows.getFirst().cells().get("displayName").bytes()).isEqualTo(7);
+        });
+        db.execute("alter table CVCImmunization add import_archived_clinicField varchar(255)");
+        var unknown = capture.execute(status -> CdsExportPatientTableReadSupport.schema(em, plan));
+        assertThatThrownBy(() -> validator.verify(unknown, fields))
+                .hasMessage("CDS_EXPORT_SOURCE_SCHEMA_REQUIRES_REVIEW");
     }
 
     @Test

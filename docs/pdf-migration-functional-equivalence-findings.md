@@ -136,19 +136,7 @@ Also: the `DocumentException` import changed from `com.itextpdf.text.DocumentExc
 **Entry point**: `EctConsultationFormRequestAction` → `ImagePDFCreator.printPdf()`
 
 **Develop pipeline (TIFF)**:
-```java
-Image image = Image.getInstance(imagePath);
-int type = image.getOriginalType();
-if (type == Image.ORIGINAL_TIFF) {
-    RandomAccessFileOrArray ra = new RandomAccessFileOrArray(imagePath);
-    int comps = TiffImage.getNumberOfPages(ra);
-    for (int c = 0; c < comps; ++c) {
-        Image img = TiffImage.getTiffImage(ra, c + 1);  // 1-indexed
-        // ... scale, position, add to PDF
-    }
-    ra.close();
-}
-```
+The pre-migration OpenPDF implementation loaded the file via `Image.getInstance(imagePath)`, checked `image.getOriginalType() == Image.ORIGINAL_TIFF`, and then opened a `RandomAccessFileOrArray` to iterate 1-indexed pages via `TiffImage.getNumberOfPages` / `TiffImage.getTiffImage` before scaling, positioning, and appending each page to the PDF.
 
 **PR pipeline (TIFF)**:
 ```java

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/ScheduleHoliday.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 7,
+    "lines": 85.71,
+    "instructions": 82.35,
+    "branches": 100.0,
+    "sourceBlob": "b86cf5276abdb67bb8877900c83b172564cc9243"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

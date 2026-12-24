@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/SecurityArchiveDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 11,
+    "lines": 62.5,
+    "instructions": 60.38,
+    "branches": 100.0,
+    "sourceBlob": "6ccf4ddedeaa5ed55d1a3e27c7390ca1dcaf1754"
+  },
+  "evidenceSha256": "7ab2295f0933eae426272258060315faba1cc92780398032b4d6a3ed5ecf415d"
+}

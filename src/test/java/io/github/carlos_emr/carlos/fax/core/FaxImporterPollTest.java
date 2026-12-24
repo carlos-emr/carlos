@@ -3,7 +3,7 @@
  *
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -151,6 +151,18 @@ class FaxImporterPollTest extends CarlosUnitTestBase {
         } else {
             properties.setProperty("FAX_INCOMING_DIR", originalFaxIncomingDir);
         }
+    }
+
+    @Test
+    void shouldSkipBothLines_whenActiveDownloadersShareAnInbox() throws Exception {
+        var first = createFaxConfig(1, true, true);
+        var second = createFaxConfig(2, true, true);
+        second.setFaxUser(first.getFaxUser());
+        when(faxConfigDao.findAll(null, null)).thenReturn(List.of(first, second));
+
+        faxImporter.poll();
+
+        verify(faxProviderClientFactory, never()).getClient(any());
     }
 
     @Test
@@ -627,7 +639,7 @@ class FaxImporterPollTest extends CarlosUnitTestBase {
         when(faxConfigDao.findAll(null, null)).thenReturn(accounts);
         when(faxProviderClientFactory.getClient(active)).thenReturn(faxProviderClient);
         var dir = java.nio.file.Files.createDirectory(faxIncomingDir.resolve("31"));
-        var pending = java.nio.file.Files.writeString(dir.resolve("pending.pdf"), "owned test file");
+        var pending = java.nio.file.Files.writeString(dir.resolve("pending.PdF"), "owned test file");
         java.nio.file.Files.writeString(dir.resolve("fax-tmp-incomplete.pdf"), "incomplete");
         Files.writeString(dir.resolve("notes.txt"), "unrelated");
 

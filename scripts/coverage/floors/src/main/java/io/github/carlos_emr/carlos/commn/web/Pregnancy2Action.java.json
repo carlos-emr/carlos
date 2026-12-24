@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/web/Pregnancy2Action.java",
   "kind": "floor",
   "floor": {
-    "lines": 0.0,
-    "instructions": 0.0,
+    "executableLines": 549,
+    "lines": 30.97,
+    "instructions": 32.55,
     "branches": 100.0,
-    "sourceBlob": "e4dcc2c876b4d68b629a1fc7fb8939ed304d2d78"
+    "sourceBlob": "82581f590f6f8bc9b7479ec56da87c2704a5a99d"
   },
-  "evidenceSha256": "7567600ccf0ef2f5b6223936c01e9980b64fd0f398297151287dfb25880b9c46"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

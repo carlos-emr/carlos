@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/messenger/pageUtil/MsgDisplayMessagesBean.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 370,
+    "lines": 44.59,
+    "instructions": 45.12,
+    "branches": 34.75,
+    "sourceBlob": "90506deeb0fd29d4bb9dd67659e1605a0184f719"
+  },
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+}

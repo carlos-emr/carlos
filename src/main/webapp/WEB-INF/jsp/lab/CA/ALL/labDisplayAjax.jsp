@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -55,6 +55,10 @@
 <%@ page import="io.github.carlos_emr.carlos.utility.LocaleUtils" %>
 <fmt:setLocale value="<%= LocaleUtils.resolveBundleLocale(request) %>"/>
 <fmt:setBundle basename="oscarResources"/>
+<%-- Messages written into JavaScript strings. Each is captured here (var= writes nothing) and
+     encoded where it is used: a translation may contain a quote (French "Ce laboratoire n'a pas"),
+     which ended the string, so the script failed to parse in that language. --%>
+<fmt:message key="oscarMDS.index.msgConfirmAcknowledgeUnmatched" var="confirmAcknowledgeUnmatchedMessage"/>
 <%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
 
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
@@ -112,13 +116,6 @@
         }
     }
 
-    String ackLabFunc;
-    if (skipComment) {
-        ackLabFunc = "handleLab('acknowledgeForm_" + SafeEncode.forJavaScriptAttribute(segmentID) + "','" + SafeEncode.forJavaScriptAttribute(segmentID) + "','ackLab');";
-    } else {
-        ackLabFunc = "getComment('" + SafeEncode.forJavaScriptAttribute(segmentID) + "','ackLab');";
-    }
-
     Long reqIDL = LabRequestReportLink.getIdByReport("hl7TextMessage", Long.valueOf(segmentID.trim()));
     String reqID = reqIDL == null ? "" : reqIDL.toString();
     reqIDL = LabRequestReportLink.getRequestTableIdByReport("hl7TextMessage", Long.valueOf(segmentID.trim()));
@@ -159,6 +156,24 @@
     Hl7textResultsData.DisplayLabVersions displayVersions = Hl7textResultsData.getMatchingLabsForDisplay(segmentID);
     String multiLabId = displayVersions.labIds();
     boolean cmlVersionChainUnavailable = !displayVersions.reliable();
+    int version = 0;
+    if (multiLabId != null) {
+        String[] multiID = multiLabId.split(",");
+        if (multiID.length > 1) {
+            for (int k = 0; k < multiID.length; ++k) {
+                if (multiID[k].equals(segmentID)) {
+                    version = k;
+                }
+            }
+        }
+    }
+
+    String ackLabFunc;
+    if (skipComment) {
+        ackLabFunc = "handleLab('acknowledgeForm_" + SafeEncode.forJavaScriptAttribute(segmentID) + "','" + SafeEncode.forJavaScriptAttribute(segmentID) + "','ackLab');";
+    } else {
+        ackLabFunc = "getComment('" + SafeEncode.forJavaScriptAttribute(segmentID) + "','ackLab'," + version + ");";
+    }
 
     MessageHandler handler = Factory.getHandler(segmentID);
     if (handler == null) {
@@ -200,23 +215,10 @@
     }
 
 
-    <%
-        int version = 0;
-        if( multiLabId != null ) {
-        String[] multiID = multiLabId.split(",");
-            if( multiID.length > 1 ) {
-                for( int k = 0; k < multiID.length; ++k ) {
-                    if( multiID[k].equals(segmentID)) {
-                        version = k;
-                    }
-                }
-            }
-        }
-    %>
-
-    getComment = function (labid, action) {
+    getComment = function (labid, action, version) {
+        var ver = (version !== undefined && version !== null) ? version : <%=version%>;
         var ret = true;
-        var text = "V" + <%=version%> +"commentText" + labid + document.getElementById("providerNo").value;
+        var text = "V" + ver + "commentText" + labid + document.getElementById("providerNo").value;
 
         var commentVal = "";
 
@@ -241,7 +243,7 @@
             document.getElementById(commentID).value = commentVal;
         }
         if (ret)
-            handleLab('acknowledgeForm_' + labid, labid, action);
+            handleLab('acknowledgeForm_' + labid, labid, action, ver);
 
         return false;
     }
@@ -260,7 +262,7 @@
         var windowprops = "height=" + vheight + ",width=" + vwidth + ",location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes";
         var popup = window.open(varpage, windowname, windowprops);
     }
-    handleLab = function (formid, labid, action) {
+    handleLab = function (formid, labid, action, version) {
         var contextPath = '${pageContext.request.contextPath}';
         var url = contextPath + '/documentManager/inboxManage';
         var data = 'method=isLabLinkedToDemographic&labid=' + labid;
@@ -291,7 +293,7 @@
                             if (demoid != null && demoid.length > 0)
                                 window.popup(450, 600, contextPath + '/tickler/ForwardDemographicTickler?docType=HL7&docId=' + labid + '&demographic_no=' + demoid, 'tickler')
                         } else if (action == 'addComment') {
-                            addComment(formid, labid);
+                            addComment(formid, labid, version);
                         }
 
                     } else {
@@ -315,7 +317,8 @@
         });
     }
 
-    function addComment(formid, labid) {
+    function addComment(formid, labid, version) {
+        var ver = (version !== undefined && version !== null) ? version : <%=version%>;
         var url = '<%=request.getContextPath()%>' + "/oscarMDS/UpdateStatus?method=addComment";
         var status = "status_" + labid;
 
@@ -325,8 +328,8 @@
         }
         var data = new URLSearchParams(new FormData(document.getElementById(formid))).toString();
 
-        var label = "V" + <%=version%> +"commentLabel" + labid + document.getElementById("providerNo").value;
-        var text = "V" + <%=version%> +"commentText" + labid + document.getElementById("providerNo").value;
+        var label = "V" + ver + "commentLabel" + labid + document.getElementById("providerNo").value;
+        var text = "V" + ver + "commentText" + labid + document.getElementById("providerNo").value;
         var commentID = "comment_" + labid;
         var newComment;
 
@@ -354,7 +357,7 @@
     }
 
     confirmAckUnmatched = function () {
-        return confirm('<fmt:message key="oscarMDS.index.msgConfirmAcknowledgeUnmatched"/>');
+        return confirm('${carlos:forJavaScript(confirmAcknowledgeUnmatchedMessage)}');
     }
     updateStatus = function (formid) {
         var url = '<%=request.getContextPath()%>' + "/oscarMDS/UpdateStatus";
@@ -440,7 +443,7 @@
                                        value="<fmt:message key="oscarMDS.segmentDisplay.btnAcknowledge"/>"
                                        onclick="<carlos:encode value='<%= ackLabFunc %>' context="htmlAttribute"/>">
                                 <input type="button" value="<fmt:message key="oscarMDS.segmentDisplay.btnComment"/>"
-                                       onclick="return getComment('<carlos:encode value='<%= segmentID %>' context="javaScriptAttribute"/>','addComment');">
+                                       onclick="return getComment('<carlos:encode value='<%= segmentID %>' context="javaScriptAttribute"/>','addComment',<%= version %>);">
                                 <% } %>
                                                     <c:set var="__enc_1"><carlos:encode value='<%= segmentID %>' context="uriComponent"/></c:set>
                                        <c:set var="__enc_2"><carlos:encode value='<%= providerNo %>' context="uriComponent"/></c:set>
@@ -1056,10 +1059,10 @@
                     }
 
                     String lineClass = "NormalRes";
-                    String abnormal = handler.getOBXAbnormalFlag(j, k);
-                    if (abnormal != null && abnormal.startsWith("L")) {
+                    String abnormal = MessageHandler.measurementFlag(handler, j, k, handler.getOBXAbnormalFlag(j, k));
+                    if ("L".equals(abnormal)) {
                         lineClass = "HiLoRes";
-                    } else if (abnormal != null && (abnormal.equals("A") || abnormal.startsWith("H") || handler.isOBXAbnormal(j, k))) {
+                    } else if ("A".equals(abnormal)) {
                         lineClass = "AbnormalRes";
                     }
 
@@ -1374,7 +1377,7 @@ bgcolor="#003399">
                         <input type="button" value="<fmt:message key="oscarMDS.segmentDisplay.btnAcknowledge"/>"
                                onclick="<carlos:encode value='<%= ackLabFunc %>' context="htmlAttribute"/>">
                         <input type="button" value="<fmt:message key="oscarMDS.segmentDisplay.btnComment"/>"
-                               onclick="getComment('<carlos:encode value='<%= segmentID %>' context="javaScriptAttribute"/>','addComment')">
+                               onclick="getComment('<carlos:encode value='<%= segmentID %>' context="javaScriptAttribute"/>','addComment',<%= version %>)">
                         <% } %>
                         <input type="button" class="smallButton" value="<fmt:message key="oscarMDS.index.btnForward"/>"
                                onClick="popupStart(300, 400, '${pageContext.request.contextPath}/oscarMDS/ViewSelectProviderAltView?doc_no=<carlos:encode value='${__enc_20}' context="javaScriptAttribute"/>&providerNo=<carlos:encode value='${__enc_21}' context="javaScriptAttribute"/>&searchProviderNo=<carlos:encode value='${__enc_22}' context="javaScriptAttribute"/>', 'providerselect')">

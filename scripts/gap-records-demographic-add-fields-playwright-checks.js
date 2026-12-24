@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Add a patient with every section filled, and the guards on the way in (gap-records, §2.4).
  * User path: Schedule ▸ Search ▸ a no-match search ▸ Create Demographic (demographic/DemographicAdd) ▸
@@ -9,7 +9,7 @@
  * stored; Add Record writes the demographic row (names, title, languages, addresses, phones, email, DOB,
  * sex, HIN/version/type, roster status+date+enrolled-to, chart, patient status, MRP, referral doctor),
  * the demographicExt keys (cell, phone extensions, comment, aboriginal, PHU), the demographiccust
- * nurse/resident, one archive row, one current program admission and one "add" audit row; the new Master Record
+ * nurse/resident, one archive row, no program admission (Programs retired in #7199) and one "add" audit row; the new Master Record
  * shows what was typed; the duplicate-name confirmation, when dismissed, stores nothing; a second patient
  * with the same health number is refused ("duplicate") and stores nothing. Optional dates start and persist blank;
  * typed Effective / Renewal / Joined / End dates and a calendar-picked Rostered date reach the database;
@@ -111,7 +111,7 @@ async function workflow(s) {
     }
   });
 
-  await s.step('Add Record stores every section: demographic, extension keys, custom staff, archive, admission, audit', async () => {
+  await s.step('Add Record stores every section: demographic, extension keys, custom staff, archive, no admission, audit', async () => {
     const form = add.locator('form[name="adddemographic"]');
     await form.locator('input[name="hin"]').fill(hin);
     await form.locator('input[name="ver"]').fill('AB');
@@ -180,8 +180,9 @@ async function workflow(s) {
       'The resident staff selection was not stored');
     h.assert(sql.value(`SELECT COUNT(*) FROM demographicArchive WHERE demographic_no=${id}`) === '1',
       'The new patient was not archived exactly once');
-    await expectValue(sql, `SELECT COUNT(*) FROM admission WHERE client_id=${id} AND admission_status='current'`, '1',
-      'The new patient was not admitted to a program');
+    // Programs are retired (#7199): registering a patient no longer admits it to one.
+    h.assert(sql.value(`SELECT COUNT(*) FROM admission WHERE client_id=${id}`) === '0',
+      'Add Record still wrote a program admission for the new patient');
     // The new patient's own row: a provider-wide count is polluted by concurrent checks adding patients as the same login.
     await expectValue(sql, `SELECT COUNT(*) FROM log WHERE action='add' AND content='demographic' AND provider_no=${h.sqlString(provider)}
       AND (contentId=${h.sqlString(String(id))} OR demographic_no=${id})`, '1', 'The add was not audited');
@@ -303,7 +304,7 @@ async function workflow(s) {
     s.cleanup(() => removeMarkedPatients(sql, last));
     add = await openAddForm(s, last);
     const swipe = await s.popup(add, add.locator('#btnSwipeCard'), 'registration-card');
-    await swipe.locator('input[name="magneticStripe"]').fill(track(card));
+    await swipe.locator('input[name="magneticStripe"]').fill(track(card.hin, card));
     await ui.clickAndAwaitReload(swipe, swipe.getByRole('button', { name: 'Validate' }), { label: 'Validate card' });
     h.assert(await swipe.locator('input[name="hin"]').inputValue() === card.hin, 'The validated card changed');
     h.assert(await swipe.getByRole('textbox', { name: '', exact: true }).count() === 0,

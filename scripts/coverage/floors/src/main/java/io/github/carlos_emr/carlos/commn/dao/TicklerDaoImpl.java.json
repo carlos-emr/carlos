@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/TicklerDaoImpl.java",
   "kind": "floor",
   "floor": {
-    "lines": 70.51,
-    "instructions": 60.13,
+    "executableLines": 506,
+    "lines": 72.5296442687747,
+    "instructions": 63.97785686041914,
     "branches": 56.06,
-    "sourceBlob": "0dc8b1c706b6bc09660b571f5c8337b97c33790e"
+    "sourceBlob": "b1e6f18ccb39e5b78215c76f9ac5f216d45e2375"
   },
-  "evidenceSha256": "fc225a0e5f98f46cf7199eb98d028bb61e1e93823e7212c7cb62401ad7b16e38"
+  "evidenceSha256": "e8479fd3acd1811cddd00d9bc903c4fb91e1595c239406651bfc7a19e6b5ab7d"
 }

@@ -5,7 +5,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -258,13 +258,16 @@ public class ProviderDaoImpl extends AbstractJpaDao implements ProviderDao {
 
     @Override
     public List<SecProvider> getActiveProviders(Integer programId) {
-        String sSQL = "FROM  SecProvider p where p.status='1' and p.providerNo in " +
-                "(select sr.providerNo from secUserRole sr, LstOrgcd o " +
-                " where o.code = 'P' || ?1 " +
-                " and o.codecsv  like '%' || sr.orgcd || ',%' " +
+        if (programId == null) {
+            return Collections.emptyList();
+        }
+        String sSQL = "FROM SecProvider p where p.status='1' and p.providerNo in " +
+                "(select sr.providerNo from Secuserrole sr, LstOrgcd o " +
+                " where o.code = ?1 and sr.activeyn = 1 " +
+                " and o.codecsv like concat('%', sr.orgcd, ',%') " +
                 " and not (sr.orgcd like 'R%' or sr.orgcd like 'O%'))" +
                 " ORDER BY p.lastName";
-        return (List<SecProvider>) JpqlQueryHelper.find(entityManager(), sSQL, programId);
+        return (List<SecProvider>) JpqlQueryHelper.find(entityManager(), sSQL, "P" + programId);
     }
 
     @Override

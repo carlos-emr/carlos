@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/cms/service/CmsUserContextLoader.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 60,
+    "lines": 95.0,
+    "instructions": 95.7,
+    "branches": 78.26,
+    "sourceBlob": "999dd551c4a88893d1530d72b4c8dac7f7b1e8e2"
+  },
+  "evidenceSha256": "2f89726dc6215053c387da5fe8ac50b8f60e90befe0cf0742519f91d6e14044a"
+}

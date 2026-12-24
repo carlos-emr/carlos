@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -342,12 +342,15 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
 
     /**
      * Checks both read privileges on the requested patient after a saved history has been matched to that patient.
+     * Each refusal names the object that was missing, so a refused user's administrator grants the right one.
      */
     private void requirePatientRead(LoggedInInfo loggedInInfo, Integer requestedDemographicNo) {
         int patient = requestedDemographicNo;
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", patient)
-                || !securityInfoManager.hasPrivilege(loggedInInfo, "_form", "r", patient)) {
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", patient)) {
             throw new SecurityException("missing required sec object (_demographic)");
+        }
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_form", "r", patient)) {
+            throw new SecurityException("missing required sec object (_form)");
         }
     }
 

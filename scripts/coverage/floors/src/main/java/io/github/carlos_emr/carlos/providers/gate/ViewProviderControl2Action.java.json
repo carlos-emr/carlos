@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/providers/gate/ViewProviderControl2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 58,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 98.52941176470588,
+    "sourceBlob": "00fd5d5242f5428fcbef23840f6e66cba9bbb62e"
+  },
+  "evidenceSha256": "e8479fd3acd1811cddd00d9bc903c4fb91e1595c239406651bfc7a19e6b5ab7d"
+}

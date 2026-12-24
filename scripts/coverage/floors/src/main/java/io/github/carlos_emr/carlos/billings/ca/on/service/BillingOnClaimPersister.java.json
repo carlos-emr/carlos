@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingOnClaimPersister.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 405,
+    "lines": 62.96,
+    "instructions": 64.94,
+    "branches": 68.06,
+    "sourceBlob": "99681fa81c681823e718abe004d0202a8a4e0a6a"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

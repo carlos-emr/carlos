@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -270,8 +270,8 @@ public class EpsilonHandler extends DefaultGenericHandler {
     @Override
     public boolean isOBXAbnormal(int i, int j) {
         // HL7 table 0078: an empty flag or N is normal, as in DefaultGenericHandler. The uploader
-        // marks the whole report abnormal from this, so N must not count.
-        String flag = getOBXAbnormalFlag(i, j).trim();
+        // marks the whole report abnormal from this, so N (or repeated N~N) must not count.
+        String flag = MessageHandler.effectiveFlag(getOBXAbnormalFlag(i, j));
         return !flag.isEmpty() && !flag.equals("N");
     }
 

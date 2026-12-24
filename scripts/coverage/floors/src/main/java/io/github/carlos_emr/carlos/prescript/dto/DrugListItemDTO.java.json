@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/dto/DrugListItemDTO.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 75,
+    "lines": 2.67,
+    "instructions": 1.04,
+    "branches": 0.0,
+    "sourceBlob": "5ee25aaacbe97c338a8a43625d26718d75f94dc3"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

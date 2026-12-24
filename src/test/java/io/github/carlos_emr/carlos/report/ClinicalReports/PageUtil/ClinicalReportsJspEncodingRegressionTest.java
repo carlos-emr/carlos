@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -131,11 +132,12 @@ class ClinicalReportsJspEncodingRegressionTest extends io.github.carlos_emr.carl
     }
 
     @Test
-    @DisplayName("should encode the assembled base URL for its href attribute")
+    @DisplayName("should encode the context-path base for its href attribute")
     void shouldEncodeBaseUrl_whenPrintedIntoHref() throws Exception {
-        assertThat(read()).contains("<base href=\"<carlos:encode value='<%= request.getScheme()"
-                + " + \"://\" + request.getServerName() + \":\" + request.getServerPort()"
-                + " + request.getContextPath() + \"/\" %>' context=\"htmlAttribute\"/>\">");
+        // The context path alone: an origin built from the request names the server's port, not
+        // the browser's, behind a port-forward (JspBaseHrefPolicyUnitTest).
+        assertThat(read()).contains("<base href=\"<carlos:encode value='<%= request.getContextPath() + \"/\" %>'"
+                + " context=\"htmlAttribute\"/>\">");
     }
 
     @ParameterizedTest(name = "{0}")
@@ -147,7 +149,7 @@ class ClinicalReportsJspEncodingRegressionTest extends io.github.carlos_emr.carl
             case "baseRaw" -> {
                 Matcher base = ENCODE_TAG.matcher(original);
                 assertThat(base.find()).isTrue();
-                assertThat(base.group()).contains("request.getServerName()");
+                assertThat(base.group()).contains("request.getContextPath() + \"/\"");
                 Matcher expression = RAW_OUTPUT.matcher(base.group());
                 assertThat(expression.find()).isTrue();
                 yield original.substring(0, base.start()) + expression.group() + original.substring(base.end());

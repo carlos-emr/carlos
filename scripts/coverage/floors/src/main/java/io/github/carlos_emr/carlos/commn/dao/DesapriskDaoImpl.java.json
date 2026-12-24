@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/DesapriskDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 10,
+    "lines": 90.0,
+    "instructions": 94.12,
+    "branches": 50.0,
+    "sourceBlob": "777cd84a76e7104e7395dc9a7a7af872bf0a96f5"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -5,7 +5,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -205,22 +205,6 @@ public class OscarLogDaoImpl extends AbstractDaoImpl<OscarLog> implements OscarL
         List<OscarLog> results = query.getResultList();
 
         return results;
-    }
-
-    @Override
-    public List<OscarLog> findByActionContentAndDemographicId(String action, String content, Integer demographicId) {
-
-        String sqlCommand = "select x from " + modelClass.getSimpleName() + " x where x.action=?1 and x.content = ?2 and x.demographicId=?3 order by x.created desc";
-
-        Query query = entityManager.createQuery(sqlCommand);
-        query.setParameter(1, action);
-        query.setParameter(2, content);
-        query.setParameter(3, demographicId);
-
-        @SuppressWarnings("unchecked")
-        List<OscarLog> results = query.getResultList();
-
-        return (results);
     }
 
     @Override

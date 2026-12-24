@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -59,6 +59,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 final class ReportingGrantList {
     /** Where the grant list sits on the application classpath (WEB-INF/classes in the WAR). */
     static final String RESOURCE = "/db/reporting/carlos_report_grants.sql";
+    static final String ARCHIVE_COLUMNS = "import_archived_";
 
     private static final String HEADER =
             "INSERT INTO carlos_report_tables (table_name, access, excluded_columns, reason) VALUES";
@@ -81,6 +82,12 @@ final class ReportingGrantList {
             return "reportable".equals(access);
         }
 
+        /** Optional import columns may not exist on the installed schema. */
+        boolean hidesOnlyImportArchives() {
+            return excludedColumns.contains(ARCHIVE_COLUMNS)
+                    && excludedColumns.stream().allMatch(column -> column.startsWith(ARCHIVE_COLUMNS));
+        }
+
         /**
          * Whether the row hides {@code column}. MariaDB column names are case-insensitive, so a
          * grant can spell a hidden column in any case.
@@ -88,6 +95,12 @@ final class ReportingGrantList {
         @SuppressFBWarnings(value = "IMPROPER_UNICODE",
                 justification = "MariaDB compares column names case-insensitively; the list holds ASCII identifiers")
         boolean hides(String column) {
+            // The importer can add preservation columns unknown at install time.
+            // This is the only prefix rule accepted in the grant list.
+            if (excludedColumns.contains(ARCHIVE_COLUMNS)
+                    && column.regionMatches(true, 0, ARCHIVE_COLUMNS, 0, ARCHIVE_COLUMNS.length())) {
+                return true;
+            }
             // FindSecBugs IMPROPER_UNICODE: MariaDB column names compare case-insensitively; the list is ASCII.
             for (String excluded : excludedColumns) {
                 if (excluded.equalsIgnoreCase(column)) {

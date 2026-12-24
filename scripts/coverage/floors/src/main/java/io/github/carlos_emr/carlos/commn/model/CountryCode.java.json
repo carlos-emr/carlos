@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/CountryCode.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 13,
+    "lines": 61.54,
+    "instructions": 64.52,
+    "branches": 100.0,
+    "sourceBlob": "ae641c4151f9687ca1c96168b0e0d2b34e043e10"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

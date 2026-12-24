@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.demographic.cdsimport.service;
 
 import io.github.carlos_emr.carlos.commn.dao.*;
+import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportImmunizationFieldReconcilerUnitTest;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.prevention.PreventionDisplayConfig;
 import jakarta.persistence.EntityManager;
@@ -36,6 +37,8 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.Isolated;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import static org.assertj.core.api.Assertions.*;
@@ -81,10 +84,66 @@ class CdsImmunizationProjectionIntegrationTest extends CarlosTestBase {
     @PersistenceContext(unitName = "entityManagerFactory")
     private EntityManager entityManager;
 
+    @ParameterizedTest
+    @CsvSource({
+        "Tdap,,unused,Local booster",
+        "Tdap,123,Generic Tdap,Local booster",
+        "Tdap,456,Tdap,Local booster",
+        "DTaP,456,DTaP,DTaP"
+    })
+    void shouldStoreRecognizedType_whenImportedPreferenceNeedsACatalogueMatch(
+            String type, String catalogueId, String picklist, String expected) throws Exception {
+        try (var _ = new NativeCatalogueScope(true)) {
+            Path configured = directory.resolve("preventions.xml");
+            java.nio.file.Files.writeString(configured,
+                    "<preventions><item name='Local booster' healthCanadaType='Tdap' layout='injection'/>"
+                            + "<item name='OtherA' healthCanadaType='' layout='injection'/></preventions>");
+            io.github.carlos_emr.CarlosProperties.getInstance()
+                    .setProperty("PREVENTION_ITEMS", configured.toString());
+            var preference = new io.github.carlos_emr.carlos.commn.model.CVCMapping();
+            preference.setOscarName("Local booster");
+            preference.setCvcSnomedId("123");
+            preference.setPreferCVC(true);
+            mappings.persist(preference);
+            if (catalogueId != null) {
+                var vaccine = new io.github.carlos_emr.carlos.commn.model.CVCImmunization();
+                vaccine.setSnomedConceptId(catalogueId);
+                vaccine.setPicklistName(picklist);
+                vaccine.setGeneric(true);
+                vaccines.persist(vaccine);
+            }
+            entityManager.flush();
+            entityManager.clear();
+
+            var normalization = new CdsClinicalNormalizationService(new CdsFieldParser());
+            var writer = new CdsImmunizationPersister(
+                    preventions, extensions, dates, normalization, ZoneId.systemDefault().getId(),
+                    configured.toString(), mappings, vaccines);
+            var source = normalization.immunization(CdsClinicalFixture.record(
+                    directory, "Immunizations", Map.of("ImmunizationName", "Synthetic vaccine",
+                            "ImmunizationType", type, "Date/YearOnly", "2019", "RefusedFlag/ynIndicatorsimple", "N")));
+            assertThat(source.nativeType()).isNull();
+            writer.validate(source);
+            var receipt = writer.write(974235, "999998", source);
+            assertThat(receipt).containsKey("partial_date#date");
+            entityManager.flush();
+            entityManager.clear();
+
+            var stored = preventions.find(Integer.parseInt(receipt.get("preventions")));
+            assertThat(stored.getPreventionType()).isEqualTo(expected);
+            CdsExportImmunizationFieldReconcilerUnitTest.assertReexportable(
+                    directory, source, stored.getPreventionType(), java.nio.file.Files.readString(configured),
+                    picklist, catalogueId);
+            var display = PreventionDisplayConfig.getInstance();
+            assertThat(display.getPrevention(stored.getPreventionType())).containsEntry("name", expected);
+            assertThat(display.getPreventions()).extracting(item -> item.get("name")).containsOnlyOnce(expected);
+        }
+    }
+
     @Test
     void shouldReadBackConfiguredTypesAndSourceNames_forEverySchemaImmunizationType()
             throws Exception {
-        try (var ignored = new NativeCatalogueScope(true)) {
+        try (var _ = new NativeCatalogueScope(true)) {
             readBackConfiguredTypesAndSourceNames();
         }
     }
@@ -157,7 +216,7 @@ class CdsImmunizationProjectionIntegrationTest extends CarlosTestBase {
 
     @Test
     void shouldUseCurrentCatalogue_andRestoreDelegatesAfterAnEarlierContext() throws Exception {
-        try (var original = new NativeCatalogueScope(false)) {
+        try (var _ = new NativeCatalogueScope(false)) {
             var stale =
                     org.mockito.Mockito.mock(
                             CVCMappingDao.class,
@@ -166,7 +225,7 @@ class CdsImmunizationProjectionIntegrationTest extends CarlosTestBase {
                                         "Previous test application context is closed");
                             });
             field("cvcMapping").set(null, stale);
-            try (var current = new NativeCatalogueScope(true)) {
+            try (var _ = new NativeCatalogueScope(true)) {
                 var display = PreventionDisplayConfig.getInstance();
                 display.loadPreventions();
                 assertThat(display.getPrevention("BCG"))

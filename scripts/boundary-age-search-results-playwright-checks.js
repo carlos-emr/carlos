@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Age shown in patient search results on the day before, on and after a birthday (wave 6, boundary values, Part 2).
  * User path: Schedule > an empty slot > Add Appointment popup > patient name search > the Age column of the results

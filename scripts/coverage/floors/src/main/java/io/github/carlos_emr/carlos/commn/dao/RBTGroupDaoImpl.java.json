@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/RBTGroupDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 22,
+    "lines": 63.64,
+    "instructions": 67.53,
+    "branches": 33.33,
+    "sourceBlob": "6aa7f4ab8718415dde0791c575d608fb1f4e9b46"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

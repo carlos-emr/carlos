@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/DHIRSubmissionLog.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 32,
+    "lines": 71.88,
+    "instructions": 67.11,
+    "branches": 100.0,
+    "sourceBlob": "79065d9ede8ed8675512f24ad06c4dc9541de8e2"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

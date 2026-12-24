@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2026 CARLOS Contributors
  */
 package io.github.carlos_emr.carlos.integration.mcedt.mailbox;
@@ -23,6 +23,7 @@ import ca.ontario.health.edt.ResourceResult;
 import ca.ontario.health.edt.ResponseResult;
 import ca.ontario.health.edt.UploadData;
 import io.github.carlos_emr.carlos.integration.mcedt.DelegateFactory;
+import io.github.carlos_emr.carlos.integration.mcedt.McedtConstants;
 import java.math.BigInteger;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -148,7 +149,7 @@ class Upload2ActionOutboxReadUnitTest extends CarlosUnitTestBase {
 
             assertThat(action.submitToMcedt()).isEqualTo("success");
 
-            assertThat(ActionUtils.getUploadResourceId(request)).isEqualTo(BigInteger.valueOf(-1));
+            assertThat(request.getSession().getAttribute(McedtConstants.SESSION_KEY_UPLOAD_RESOURCE_ID)).isEqualTo(BigInteger.valueOf(-1));
             assertThat(ActionUtils.getSubmitResponseResults(request)).containsExactly(receipt.getResponse().get(0));
             if (sent) {
                 assertThat(ActionUtils.getSuccessfulUploads(request))
@@ -201,7 +202,7 @@ class Upload2ActionOutboxReadUnitTest extends CarlosUnitTestBase {
 
             assertThat(action.getActionErrors()).containsExactly("Synthetic refusal");
             assertThat(ActionUtils.getSuccessfulUploads(request)).isNull();
-            assertThat(ActionUtils.getUploadResourceId(request)).isNull();
+            assertThat(request.getSession().getAttribute(McedtConstants.SESSION_KEY_UPLOAD_RESOURCE_ID)).isNull();
             assertThat(Files.exists(outbox.resolve(filename))).isTrue();
         }
     }
@@ -256,7 +257,7 @@ class Upload2ActionOutboxReadUnitTest extends CarlosUnitTestBase {
 
             assertThat(action.submitToMcedt()).isEqualTo("success");
 
-            assertThat(ActionUtils.getUploadResourceId(request)).isEqualTo(BigInteger.valueOf(-1));
+            assertThat(request.getSession().getAttribute(McedtConstants.SESSION_KEY_UPLOAD_RESOURCE_ID)).isEqualTo(BigInteger.valueOf(-1));
             factory.verifyNoInteractions();
         }
     }

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * The two links into the BC WCB pages that billing-bc-wcb-form does not take (#4439 D10 and D11, #4965): Chart ▸
  * Forms ▸ BC-WCB, and the billing simulation's correction link for a WCB claim.

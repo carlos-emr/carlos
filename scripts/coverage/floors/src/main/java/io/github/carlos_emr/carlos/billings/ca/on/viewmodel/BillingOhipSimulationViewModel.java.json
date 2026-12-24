@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/viewmodel/BillingOhipSimulationViewModel.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 50,
+    "lines": 80.0,
+    "instructions": 85.19,
+    "branches": 50.0,
+    "sourceBlob": "d61c3502639b012dd4246ed7bbc956fce4b57181"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

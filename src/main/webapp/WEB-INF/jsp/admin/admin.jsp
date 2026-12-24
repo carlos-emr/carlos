@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -280,6 +280,8 @@
                     </security:oscarSec>
                     <li><a href="#"
                            onclick='popupPage(600,900,"${pageContext.request.contextPath}/billing/CA/BC/ViewBillingPrivateCodeAdjust");return false;'><fmt:message key="admin.admin.ManagePrivFrm"/></a></li>
+                    <li><a href="#"
+                           onclick='popupPage(700,1000,"${pageContext.request.contextPath}/billing/CA/BC/privateBilling/Statements");return false;'><fmt:message key="admin.admin.PrivateBillingStatement"/></a></li>
                     <oscar:oscarPropertiesCheck property="BC_BILLING_CODE_MANAGEMENT"
                                                 value="yes">
                         <li><a href="#"
@@ -457,7 +459,7 @@
     <!--  #FORMS/EFORMS END-->
 
     <!-- #REPORTS-->
-    
+
         <security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.reporting" rights="r"
                            reverse="<%=false%>">
             <div class="adminBox">
@@ -479,16 +481,20 @@
                            onclick='postToPopup("ageSexForm",600,900);return false;'><fmt:message key="admin.admin.btnAgeSexReport"/></a>
                         <form id="ageSexForm" method="post" action="${pageContext.request.contextPath}/oscarReport/DbReportAgeSex" target="groupno" style="display:none"></form>
                     </li>
+                    <%
+                        if (oscarVariables.getProperty("billregion", "").equals("ON")) {
+                    %>
                     <li><a href="#"
                            onclick='popupPage(600,900,"${pageContext.request.contextPath}/oscarReport/ViewOscarReportVisitControl");return false;'><fmt:message key="admin.admin.btnVisitReport"/></a></li>
-                        <%-- This links doesnt make sense on Brazil. Hide then --%>
-
                     <li><a href="#"
                            onclick='popupPage(600,900,"${pageContext.request.contextPath}/oscarReport/ViewOscarReportCatchment");return false;'><fmt:message key="admin.admin.btnPCNCatchmentReport"/></a></li>
                     <li><a href="#"
                            onclick='popupPage(600,900,"${pageContext.request.contextPath}/oscarReport/FluBilling?orderby=");return false;'><fmt:message key="admin.admin.btnFluBillingReport"/></a></li>
                     <li><a href="#"
                            onclick='popupPage(600,1000,"${pageContext.request.contextPath}/oscarReport/obec");return false;'><fmt:message key="admin.admin.btnOvernightChecking"/></a></li>
+                    <%
+                        }
+                    %>
 
 
                     <li><a href="#"
@@ -518,11 +524,11 @@
                 </ul>
             </div>
         </security:oscarSec>
-    
+
     <!-- #REPORTS END -->
 
     <!-- #ECHART -->
-    
+
         <security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.encounter,_admin.issueEditor" rights="r"
                            reverse="<%=false%>">
 
@@ -547,11 +553,11 @@
                 </ul>
             </div>
         </security:oscarSec>
-    
+
     <!-- #ECHART END-->
 
 
-    
+
 
         <!-- #Schedule Management -->
         <security:oscarSec roleName="<%=roleName$%>"
@@ -813,7 +819,7 @@
         <!-- #Data Management END-->
 
 
-    
+
 
 
     <hr style="color: black;"/>

@@ -3,13 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/mchcv/HCMagneticStripe.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 33,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [],
-    "executableLines": 1,
-    "sourceBlob": "69685f45c2409d8f86295c5f00bd281c7a45429a"
+    "sourceBlob": "428542a402e50ebab646c3f0d633656ada4df4cd"
   },
-  "evidenceSha256": "d477cd5c77ee5f53eeda08ab744a985cdb8e42c114b419b33b5c37af5fd746f5"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

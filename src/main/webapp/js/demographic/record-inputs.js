@@ -1,4 +1,4 @@
-// Copyright (c) 2026 CARLOS Contributors. Licensed under GPL-2.0-or-later.
+// Copyright (c) 2026 CARLOS Contributors. Licensed under GPL-3.0-or-later.
 // The helpers inspect the current form only. Keep user input, including accents and spacing, intact.
 const recordInputs = Object.freeze({
     checkNames(form, notify, message) {
@@ -26,7 +26,7 @@ const recordInputs = Object.freeze({
 
     // Only the derived code uses this transliteration. Do not rewrite the patient's entered name.
     foldName(value) {
-        return value.toLowerCase().normalize('NFD').replace(/æ/g, 'ae').replace(/œ/g, 'oe').replace(/\W/g, '');
+        return value.toLowerCase().normalize('NFD').replaceAll('æ', 'ae').replaceAll('œ', 'oe').replace(/\W/g, '');
     },
 
     birthDateAllowed(year, month, day, earliestYear, today = new Date()) {

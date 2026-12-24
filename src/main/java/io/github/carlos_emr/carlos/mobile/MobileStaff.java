@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 CARLOS Contributors
  */
 package io.github.carlos_emr.carlos.mobile;
@@ -134,7 +134,7 @@ public class MobileStaff extends OncePerRequestFilter {
             // Chromium applies this form's policy to the POST's 303 destination as well.
             var callback = URI.create(config.redirect());
             res.setHeader(ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER,
-                    ResponseDefaultsFilter.BASELINE_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION
+                    ResponseDefaultsFilter.CONSENT_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION
                             + "; form-action 'self' https://" + callback.getRawAuthority());
             req.setAttribute("mobileClient", config.clientId());
             req.setAttribute("mobileProvider", displayName);

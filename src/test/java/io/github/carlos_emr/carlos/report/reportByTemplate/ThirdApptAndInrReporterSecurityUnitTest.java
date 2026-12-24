@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -27,6 +27,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.sql.Date;
@@ -154,6 +155,61 @@ class ThirdApptAndInrReporterSecurityUnitTest extends CarlosUnitTestBase {
         assertThat(new ThirdApptTimeReporter().generateReport(request)).isTrue();
         assertThat((String) request.getAttribute("resultsethtml")).contains("2026-08-03").contains("<td>2</td>");
         assertThat((String) request.getAttribute("csv")).contains("Request Date,2026-08-01,3rd Appointment Date,2026-08-03,Days Waiting,2");
+    }
+
+    @Test
+    @DisplayName("ThirdApptTimeReporter reads each typed symbol and provider without the spaces around it")
+    void shouldCountTheOpenSlots_whenTheListsAreTypedWithSpaces() {
+        ScheduleTemplate template = new ScheduleTemplate();
+        template.setId(new ScheduleTemplatePrimaryKey("999998", "Default"));
+        template.setTimecode("BBB_____________________");
+        ScheduleDate day = new ScheduleDate();
+        day.setProviderNo("999998");
+        day.setDate(Date.valueOf("2026-08-01"));
+        when(scheduleTemplateDao.findSchedules(any(), eq(List.of("999997", "999998"))))
+                .thenReturn(List.<Object[]>of(new Object[]{template, day}));
+        when(appointmentDao.findByProviderAndDayandNotStatus("999998", Date.valueOf("2026-08-01"), "C"))
+                .thenReturn(List.of());
+
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setParameter("templateId", "1");
+        request.setParameter("date_from", "2026-08-01");
+        request.setParameter("scheduleSymbols:list", "A, B");
+        request.setParameter("provider_no:list", " 999997 , 999998,");
+        request.setParameter("apptLength", "60");
+
+        assertThat(new ThirdApptTimeReporter().generateReport(request)).isTrue();
+        assertThat((String) request.getAttribute("csv"))
+                .contains("Request Date,2026-08-01,3rd Appointment Date,2026-08-01,Days Waiting,0");
+    }
+
+    @Test
+    @DisplayName("ThirdApptTimeReporter asks for a symbol when the symbol list holds only commas and spaces")
+    void shouldAskForASymbol_whenTheSymbolListHoldsOnlyCommasAndSpaces() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setParameter("templateId", "1");
+        request.setParameter("date_from", "2026-08-01");
+        request.setParameter("scheduleSymbols:list", " , ");
+        request.setParameter("provider_no:list", "999998");
+        request.setParameter("apptLength", "60");
+
+        assertThat(new ThirdApptTimeReporter().generateReport(request)).isFalse();
+        assertThat((String) request.getAttribute("errormsg")).contains("at least one schedule symbol must be set");
+        verifyNoInteractions(scheduleTemplateDao, appointmentDao);
+    }
+
+    @Test
+    @DisplayName("ThirdApptTimeReporter asks for the providers when the request has no provider list field")
+    void shouldAskForTheProviders_whenTheRequestHasNoProviderListField() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setParameter("templateId", "1");
+        request.setParameter("date_from", "2026-08-01");
+        request.setParameter("scheduleSymbols:list", "A");
+        request.setParameter("apptLength", "60");
+
+        assertThat(new ThirdApptTimeReporter().generateReport(request)).isFalse();
+        assertThat((String) request.getAttribute("errormsg")).contains("providers must be set");
+        verifyNoInteractions(scheduleTemplateDao, appointmentDao);
     }
 
     @Test

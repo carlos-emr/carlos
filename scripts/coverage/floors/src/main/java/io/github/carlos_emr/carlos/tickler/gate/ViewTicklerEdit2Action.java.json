@@ -3,18 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/tickler/gate/ViewTicklerEdit2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 18,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [
-      78
-    ],
-    "missedBranchLines": [
-      74,
-      77
-    ],
-    "executableLines": 13,
-    "sourceBlob": "62bee15e543964395e3af9b36f6c1d20846e5e8c"
+    "sourceBlob": "a900bf890b1a5e2e06fea761c2335e27e7bbf8f2"
   },
-  "evidenceSha256": "07abef63bfc531111d1217cb32a9859d655b6dc2d0d13cb2763df3c03e3810d0"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

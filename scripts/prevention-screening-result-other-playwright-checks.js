@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Issue #5279 section 6: a screening's Result "Other" and its explanation. prevention-screening-result covers Pending,
  * Normal and Abnormal on PAP; this covers Other on FOBT, another type on the screening (PAPMAM) layout.

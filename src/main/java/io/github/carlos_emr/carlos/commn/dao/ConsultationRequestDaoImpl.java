@@ -6,7 +6,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -44,7 +44,6 @@ import java.util.Objects;
 import jakarta.persistence.Query;
 import io.github.carlos_emr.carlos.consultation.dto.ConsultationListRow;
 
-import io.github.carlos_emr.carlos.commn.NativeSql;
 import io.github.carlos_emr.carlos.commn.model.ConsultationRequest;
 import io.github.carlos_emr.carlos.consultation.dto.ConsultantOptionDto;
 import io.github.carlos_emr.carlos.consultation.dto.ConsultationListFilterDto;
@@ -285,57 +284,6 @@ public class ConsultationRequestDaoImpl extends AbstractDaoImpl<ConsultationRequ
         Query query = createQuery("cr", "cr.referralDate <= ?1 AND cr.status = '1' and cr.providerNo = ?2");
         query.setParameter(1, cutoffDate);
         query.setParameter(2, providerId);
-        return query.getResultList();
-    }
-
-    public List<Object[]> findRequests(Date timeLimit, String providerNo) {
-        StringBuilder sql = new StringBuilder("SELECT DISTINCT d.lastName, c.demographicId FROM ConsultationRequest c, Demographic d " +
-                "WHERE c.referralDate >= ?1" +
-                " AND c.demographicId = d.demographicNo");
-        if (providerNo != null) {
-            sql.append(" AND d.providerNo = ?2");
-        }
-        sql.append(" ORDER BY d.lastName");
-
-        Query query = entityManager.createQuery(sql.toString());
-        query.setParameter(1, timeLimit);
-        if (providerNo != null) {
-            query.setParameter(2, providerNo);
-        }
-        return query.getResultList();
-    }
-
-    public List<ConsultationRequest> findRequestsByDemoNo(Integer demoId, Date cutoffDate) {
-        Query query = createQuery("cr", "cr.referralDate <= ?1 AND cr.demographicId = ?2");
-        query.setParameter(1, cutoffDate);
-        query.setParameter(2, demoId);
-        return query.getResultList();
-    }
-
-    public List<ConsultationRequest> findByDemographicAndService(Integer demographicNo, String serviceName) {
-        String sql = "SELECT cr FROM ConsultationRequest cr, ConsultationServices cs WHERE cr.serviceId = cs.serviceId and cr.demographicId = ?1 and cs.serviceDesc = ?2";
-        Query query = entityManager.createQuery(sql);
-        query.setParameter(1, demographicNo);
-        query.setParameter(2, serviceName);
-
-        return query.getResultList();
-    }
-
-    public List<ConsultationRequest> findByDemographicAndServices(Integer demographicNo, List<String> serviceNameList) {
-        String sql = "SELECT cr FROM ConsultationRequest cr, ConsultationServices cs WHERE cr.serviceId = cs.serviceId and cr.demographicId = ?1 and cs.serviceDesc IN (?2)";
-        Query query = entityManager.createQuery(sql);
-        query.setParameter(1, demographicNo);
-        query.setParameter(2, serviceNameList);
-
-        return query.getResultList();
-    }
-
-    @NativeSql("consultationRequests")
-    public List<Integer> findNewConsultationsSinceDemoKey(String keyName) {
-
-        String sql = "select distinct dr.demographicNo from consultationRequests dr,demographic d,demographicExt e where dr.demographicNo = d.demographic_no and d.demographic_no = e.demographic_no and e.key_val=?1 and dr.lastUpdateDate > e.value";
-        Query query = entityManager.createNativeQuery(sql);
-        query.setParameter(1, keyName);
         return query.getResultList();
     }
 

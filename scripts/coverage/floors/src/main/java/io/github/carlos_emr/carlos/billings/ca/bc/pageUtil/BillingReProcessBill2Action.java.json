@@ -3,54 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BillingReProcessBill2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 613,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [
-      195,
-      196,
-      208,
-      209,
-      210,
-      211,
-      212,
-      213,
-      230,
-      231,
-      357,
-      358,
-      367,
-      368,
-      369,
-      623,
-      624,
-      625,
-      626,
-      627,
-      628,
-      629,
-      633,
-      634,
-      635,
-      636,
-      640
-    ],
-    "missedBranchLines": [
-      195,
-      196,
-      208,
-      209,
-      210,
-      211,
-      369,
-      612,
-      624,
-      628,
-      633,
-      636
-    ],
-    "executableLines": 43,
-    "sourceBlob": "8f7e77e5cb9104792de78260f94c29ac7a59ad4c"
+    "sourceBlob": "18607d88388e2939aa538dc0adb4868962bab94f"
   },
-  "evidenceSha256": "d477cd5c77ee5f53eeda08ab744a985cdb8e42c114b419b33b5c37af5fd746f5"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -1460,11 +1460,12 @@ class OhipClaimFileServiceUnitTest {
         assertThat(header.getStatus()).isEqualTo("O");
     }
 
-    @Test
-    void shouldKeepWcbPayProgram_whenPatientHealthCardIsOntario() throws Exception {
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"ON", "on", " ON "})
+    void shouldKeepWcbPayProgram_whenPatientHealthCardIsOntario(String province) throws Exception {
         BillingONCHeader1 header = hcpHeader();
         header.setPayProgram("WCB");
-        runClaimWithChart(header, chartWithProvince("ON"));
+        runClaimWithChart(header, chartWithProvince(province));
 
         assertThat(claimRecord(service.getValue(), "12345678")).contains("12345678WCBP");
         assertThat(service.getErrorMsg()).isEmpty();

@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -122,6 +122,7 @@ class ManageFaxes2ActionUnitTest extends CarlosUnitTestBase {
         faxJob.setJobId(providerJobId);
         faxJob.setStatus(FaxJob.STATUS.WAITING);
         faxJob.setFax_line("4165550100");
+        faxJob.setUser("123456");
         return faxJob;
     }
 
@@ -130,6 +131,7 @@ class ManageFaxes2ActionUnitTest extends CarlosUnitTestBase {
         faxConfig.setId(1);
         faxConfig.setActive(true);
         faxConfig.setFaxNumber("4165550100");
+        faxConfig.setFaxUser("123456");
         faxConfig.setProviderType(FaxConfig.ProviderType.SRFAX);
         return faxConfig;
     }
@@ -446,6 +448,33 @@ class ManageFaxes2ActionUnitTest extends CarlosUnitTestBase {
             verify(faxJobDao).cancelWaiting(7, "4165550100");
             verify(faxJobDao, never()).merge(any());
             assertThat(response.getContentAsString()).contains("\"success\":" + cancelled);
+        }
+    }
+
+    @Test
+    @DisplayName("should refuse provider cancellation when the line belongs to another account")
+    void shouldRefuseProviderCancellation_whenLineBelongsToAnotherAccount() throws Exception {
+        setUpCommonMocks();
+        grantAdminFaxWrite(true);
+        FaxJob faxJob = waitingFaxJob(11, 456L);
+        faxJob.setStatus(FaxJob.STATUS.SENT);
+        faxJob.setUser("654321");
+        when(faxJobDao.find((Object) Integer.valueOf(11))).thenReturn(faxJob);
+        when(faxConfigDao.getConfigByNumber("4165550100")).thenReturn(activeSrfaxConfig());
+
+        request.setMethod("POST");
+        request.setParameter("method", "CancelFax");
+        request.setParameter("jobId", "11");
+        try (MockedStatic<ServletActionContext> context = mockStatic(ServletActionContext.class)) {
+            context.when(ServletActionContext::getRequest).thenReturn(request);
+            context.when(ServletActionContext::getResponse).thenReturn(response);
+
+            new ManageFaxes2Action().execute();
+
+            verifyNoInteractions(faxProviderClientFactory);
+            verify(faxJobDao, never()).merge(any());
+            assertThat(faxJob.getStatus()).isEqualTo(FaxJob.STATUS.SENT);
+            assertThat(response.getContentAsString()).contains("\"success\":false", "original account");
         }
     }
 

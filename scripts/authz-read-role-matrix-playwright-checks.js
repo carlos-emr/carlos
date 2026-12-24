@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Role matrix for read routes (coverage-plan area: authorization, "authz-read" sweep).
  *
@@ -31,8 +31,10 @@ const ADMIN_INDEX_GATE = ['_admin', '_admin.userAdmin', '_admin.schedule', '_adm
 const ADMIN_INDEX_ROUTES = ['administration', 'administration/index'];
 
 // A route each role may open, proving the login is alive (a dead session would also "refuse").
+// er_clerk holds no sec object; its old control, /location, was deleted with CAISI (#7238). The
+// calendar popup needs only a login, and answers 500 without year, month and type.
 const CONTROL = {
-  er_clerk: 'location',
+  er_clerk: 'calendar/oscarCalendarPopup?year=2026&month=1&type=admission',
   receptionist: 'demographic/DemographicEdit',
   nurse: 'demographic/DemographicEdit',
   doctor: 'tickler/ViewTicklerMain',
@@ -71,7 +73,7 @@ async function workflow(s) {
 
   await s.step('a positive control per role is served, so the refusals below are authorization decisions', async () => {
     for (const [role, route] of Object.entries(CONTROL)) {
-      const result = await probe(sessions[role].context, urlFor(config, `${route}?${query}`));
+      const result = await probe(sessions[role].context, urlFor(config, `${route}${route.includes('?') ? '&' : '?'}${query}`));
       h.assert(classify(result) === 'served', `${role} control route ${route} was not served (status ${result.status})`);
     }
   });
@@ -80,7 +82,7 @@ async function workflow(s) {
     await s.step(`${role}: ${denied[role].length} read routes outside its sec objects answer 403 (from the application) to GET`, async () => {
       const wrong = [];
       for (const route of denied[role]) {
-        const result = await probe(sessions[role].context, urlFor(config, `${route}?${query}`));
+        const result = await probe(sessions[role].context, urlFor(config, `${route}${route.includes('?') ? '&' : '?'}${query}`));
         if (!forbiddenByApp(result)) wrong.push(`${route} -> ${result.status}/${classify(result)}`);
       }
       h.assert(!wrong.length, `${role} was not refused on: ${wrong.join('; ')}`);

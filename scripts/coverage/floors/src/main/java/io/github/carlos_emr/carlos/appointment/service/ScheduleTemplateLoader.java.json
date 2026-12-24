@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/appointment/service/ScheduleTemplateLoader.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 7,
     "lines": 100.0,
-    "sourceBlob": "cfd251184d729660e81386c7eebf02a2074dca4d",
     "instructions": 100.0,
-    "branches": 100
+    "branches": 100.0,
+    "sourceBlob": "84ed32006b35683a9804e78948ad30bccc759c1b"
   },
-  "evidenceSha256": "a22ad5fab99eb79ce522641f0a30c338fe98798ce3128089386cb53ad889f5f9"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportPatientAlertMapper.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 45,
     "lines": 93.33333333333333,
-    "instructions": 93.77777777777777,
-    "branches": 66.66666666666667,
-    "sourceBlob": "a96dd486b86b73078c5a17d2e188672f1421468f"
+    "instructions": 93.78,
+    "branches": 69.44,
+    "sourceBlob": "e091f28c491dbb59dafeaa40aacd07754a60fe55"
   },
-  "evidenceSha256": "3c3d20c35bcbbb3123f493d9d06ea5b5d511b92ccba629b61a5dcc7e6eabd7ad"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

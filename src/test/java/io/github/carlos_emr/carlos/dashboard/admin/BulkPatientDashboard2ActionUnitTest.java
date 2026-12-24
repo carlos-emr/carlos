@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 package io.github.carlos_emr.carlos.dashboard.admin;
 
 import io.github.carlos_emr.carlos.dashboard.handler.DiseaseRegistryHandler;
@@ -11,6 +11,7 @@ import java.util.List;
 import io.github.carlos_emr.carlos.dashboard.handler.MessageHandler;
 import io.github.carlos_emr.carlos.managers.DashboardManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -19,6 +20,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -43,6 +45,7 @@ class BulkPatientDashboard2ActionUnitTest extends CarlosUnitTestBase {
     private MessageHandler messages;
     private ExcludeDemographicHandler exclusions;
     private DemographicPatientStatusRosterStatusHandler statuses;
+    private DashboardManager dashboards;
 
     @BeforeEach
     void prepare() {
@@ -77,7 +80,8 @@ class BulkPatientDashboard2ActionUnitTest extends CarlosUnitTestBase {
         ReflectionTestUtils.setField(action, "excludeDemographicHandler", exclusions);
         ReflectionTestUtils.setField(action, "demographicPatientStatusRosterStatusHandler", statuses);
         ReflectionTestUtils.setField(action, "securityInfoManager", security);
-        ReflectionTestUtils.setField(action, "dashboardManager", mock(DashboardManager.class));
+        dashboards = mock(DashboardManager.class);
+        ReflectionTestUtils.setField(action, "dashboardManager", dashboards);
         ReflectionTestUtils.setField(action, "diseaseRegistryHandler", registry);
         ReflectionTestUtils.setField(action, "messageHandler", messages);
         request.setParameter("patientIds", "101,102");
@@ -196,7 +200,7 @@ class BulkPatientDashboard2ActionUnitTest extends CarlosUnitTestBase {
         logActionMock.verify(() -> LogAction.addLog("4245", LogConst.UPDATE, LogConst.CON_DEMOGRAPHIC,
                 "101", request.getRemoteAddr(), "101", "patient_status: IN"));
         logActionMock.verifyNoMoreInteractions();
-        verify(messages).notifyProvider(anyString(), argThat(text -> text.contains("[101]") && !text.contains("102")), eq("4245"));
+        verify(messages).notifyProvider(anyString(), argThat(text -> text.contains("[101]") && !text.contains("102")), eq("4245"), isNull());
     }
 
     @Test
@@ -206,6 +210,86 @@ class BulkPatientDashboard2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(response.getStatus()).isEqualTo(400);
         logActionMock.verifyNoInteractions();
         verifyNoInteractions(messages);
+    }
+
+    /**
+     * A provider who is no longer active receives no report (#6934). The log counts the providers
+     * the report reached; it used to say a notification was sent because one had been asked for.
+     */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "excludePatients|Bulk exclusion notification for indicator owned-indicator reached 1 of 2 provider(s)",
+            "addToDiseaseRegistry|Bulk disease registry addition notification for ICD9 code 250 reached 1 of 2 provider(s)",
+            "setPatientsInactive|Bulk patient status change notification for 1 patient(s) reached 1 of 2 provider(s)"
+    })
+    void shouldLogOnlyTheProvidersReached_whenTheDashboardsProviderCannotReceiveTheReport(String method, String expected) {
+        postBulkChangeOfPatient101(method);
+        when(dashboards.getRequestedProviderNo(user)).thenReturn("5000");
+        when(messages.notifyProvider(anyString(), anyString(), eq("4245"), isNull())).thenReturn(true);
+        when(messages.notifyProvider(anyString(), anyString(), eq("5000"), isNull())).thenReturn(false);
+
+        try (LogCapture logs = LogCapture.forLogger(BulkPatientDashboard2Action.class)) {
+            action.execute();
+
+            assertThat(logs.messages()).containsExactly(expected);
+        }
+        verify(messages).notifyProvider(anyString(), anyString(), eq("4245"), isNull());
+        verify(messages).notifyProvider(anyString(), anyString(), eq("5000"), isNull());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"addToDiseaseRegistry", "excludePatients", "setPatientsInactive"})
+    void shouldLogBothProvidersReached_whenTheDashboardsProviderAlsoReceivesTheReport(String method) {
+        postBulkChangeOfPatient101(method);
+        when(dashboards.getRequestedProviderNo(user)).thenReturn("5000");
+        when(messages.notifyProvider(anyString(), anyString(), anyString(), isNull())).thenReturn(true);
+
+        try (LogCapture logs = LogCapture.forLogger(BulkPatientDashboard2Action.class)) {
+            action.execute();
+
+            assertThat(logs.messages()).singleElement().asString().endsWith(" reached 2 of 2 provider(s)");
+        }
+        verify(messages).notifyProvider(anyString(), anyString(), eq("4245"), isNull());
+        verify(messages).notifyProvider(anyString(), anyString(), eq("5000"), isNull());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"addToDiseaseRegistry", "excludePatients", "setPatientsInactive"})
+    void shouldReportToTheOperatorOnce_whenTheDashboardIsTheirOwn(String method) {
+        postBulkChangeOfPatient101(method);
+        when(dashboards.getRequestedProviderNo(user)).thenReturn("4245");
+        when(messages.notifyProvider(anyString(), anyString(), eq("4245"), isNull())).thenReturn(true);
+
+        try (LogCapture logs = LogCapture.forLogger(BulkPatientDashboard2Action.class)) {
+            action.execute();
+
+            assertThat(logs.messages()).singleElement().asString().endsWith(" reached 1 of 1 provider(s)");
+        }
+        verify(messages, times(1)).notifyProvider(anyString(), anyString(), anyString(), isNull());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"addToDiseaseRegistry", "excludePatients", "setPatientsInactive"})
+    void shouldLogThatNoProviderWasReached_whenNeitherCanReceiveTheReport(String method) {
+        postBulkChangeOfPatient101(method);
+        when(dashboards.getRequestedProviderNo(user)).thenReturn("5000");
+
+        try (LogCapture logs = LogCapture.forLogger(BulkPatientDashboard2Action.class)) {
+            action.execute();
+
+            assertThat(logs.messages()).singleElement().asString().endsWith(" reached 0 of 2 provider(s)");
+        }
+    }
+
+    /** A POST of {@code method} under which only patient 101 is changed: 102 is already done or fails. */
+    private void postBulkChangeOfPatient101(String method) {
+        request.setMethod("POST");
+        request.setParameter("method", method);
+        request.setParameter("indicatorId", "42");
+        when(exclusions.getDrilldownIdentifier(42)).thenReturn("owned-indicator");
+        when(exclusions.excludeDemoIds(List.of(101, 102), "owned-indicator")).thenReturn(List.of(101));
+        when(registry.addToDiseaseRegistry(101, "250", "4245")).thenReturn(501);
+        when(statuses.setPatientStatusInactive("101")).thenReturn(true);
     }
 
     @ParameterizedTest

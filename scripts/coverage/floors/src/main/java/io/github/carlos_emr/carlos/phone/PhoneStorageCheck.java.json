@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/phone/PhoneStorageCheck.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 118,
     "lines": 99.15254237288136,
     "instructions": 97.24137931034483,
     "branches": 87.5,
-    "sourceBlob": "73738e18c39c1711631bbfa29fb6d1f605951246"
+    "sourceBlob": "1342a8ad9f836c196cceeea2e1a4a7b861ff6de1"
   },
-  "evidenceSha256": "3ed8a8c42dc94d64900ed276aa0220cbd83880e141201ab18bae74efe49badc5"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

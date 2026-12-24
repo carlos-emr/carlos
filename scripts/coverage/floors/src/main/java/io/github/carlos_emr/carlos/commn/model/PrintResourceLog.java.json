@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/PrintResourceLog.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 27,
+    "lines": 29.63,
+    "instructions": 26.09,
+    "branches": 100.0,
+    "sourceBlob": "1c4914d863a9921630e99677bedc15d7891f7661"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

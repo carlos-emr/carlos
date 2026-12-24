@@ -5,7 +5,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -70,17 +70,6 @@ public class BillingClaimsErrorReportParser {
         parser.setVerdict(true);
         parser.setClaimsErrorReportRecords(records);
         return parser;
-    }
-
-    /**
-     * Parse the supplied stream into the records buffer. Private + invoked
-     * exactly once from the constructor — calling this twice would
-     * double-populate the records buffer (and on a fresh stream re-read,
-     * silently leave a stale verdict from the first pass). The constructor
-     * is the single entry point.
-     */
-    private boolean init(FileInputStream file) {
-        return init(file, "unknown");
     }
 
     private boolean init(FileInputStream file, String sourceName) {

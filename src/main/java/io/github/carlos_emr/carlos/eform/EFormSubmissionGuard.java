@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.eform;
 import java.io.Serializable;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import jakarta.servlet.http.HttpSession;
@@ -41,17 +42,29 @@ public final class EFormSubmissionGuard {
     private static final String SESSION_KEY = EFormSubmissionGuard.class.getName();
     private static final int MAX_PENDING = 64;
 
-    private record Entry(String fid, String patient, boolean claimed) implements Serializable { }
+    /** Server-side origin of a saved form. No attachment metadata belongs in the browser token. */
+    public record CopySource(int fdid, Set<String> visibleLabs) implements Serializable {
+        public CopySource {
+            visibleLabs = Set.copyOf(visibleLabs);
+        }
+    }
+
+    private record Entry(String fid, String patient, CopySource source, boolean claimed) implements Serializable { }
     private record Pending(LinkedHashMap<String, Entry> entries) implements Serializable { }
 
     private EFormSubmissionGuard() { }
 
-    /** Issues a fresh token for a new rendering, including a saved form opened for editing. */
+    /** Issues a fresh token for a new form. */
     public static String issue(HttpSession session, String fid, String patient) {
+        return issue(session, fid, patient, null);
+    }
+
+    /** Binds a saved form's origin to this rendering, including retries after rollback. */
+    public static String issue(HttpSession session, String fid, String patient, CopySource source) {
         String token = UUID.randomUUID().toString();
         synchronized (WebUtils.getSessionMutex(session)) {
             LinkedHashMap<String, Entry> entries = copyEntries(session);
-            putBounded(entries, token, new Entry(fid, patient, false));
+            putBounded(entries, token, new Entry(fid, patient, source, false));
             session.setAttribute(SESSION_KEY, new Pending(entries));
         }
         return token;
@@ -74,7 +87,7 @@ public final class EFormSubmissionGuard {
             if (entry.claimed()) {
                 return new Attempt(null, false);
             }
-            entries.put(token, new Entry(fid, patient, true));
+            entries.put(token, new Entry(fid, patient, entry.source(), true));
             session.setAttribute(SESSION_KEY, new Pending(entries));
             return new Attempt(new Claim(session, token, entry), false);
         }
@@ -110,6 +123,11 @@ public final class EFormSubmissionGuard {
             this.session = session;
             this.token = token;
             this.retryEntry = retryEntry;
+        }
+
+        /** The saved form this token came from, or null for a new form. */
+        public CopySource copySource() {
+            return retryEntry.source();
         }
 
         /** Called first inside the transaction callback, before saving the form or its attachments. */

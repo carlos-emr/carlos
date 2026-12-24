@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -34,6 +35,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Properties;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -346,7 +348,9 @@ class ResponseDefaultsFilterUnitTest {
     void shouldKeepStaffFormPolicy_whenNotRenderingMobileConsent() {
         String baseline = ResponseDefaultsFilter.BASELINE_CONTENT_SECURITY_POLICY;
         assertThat(ResponseDefaultsFilter.invariantContentSecurityPolicyFor("/oauth2/consent", "GET", baseline))
-                .isEqualTo(ResponseDefaultsFilter.BASELINE_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION);
+                .isEqualTo(ResponseDefaultsFilter.CONSENT_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION);
+        assertThat(ResponseDefaultsFilter.invariantContentSecurityPolicyFor("/smart/consent", "GET", baseline))
+                .isEqualTo(ResponseDefaultsFilter.CONSENT_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION);
         assertThat(ResponseDefaultsFilter.invariantContentSecurityPolicyFor("/oauth2/consent", "POST", baseline))
                 .isEqualTo(baseline);
         assertThat(ResponseDefaultsFilter.invariantContentSecurityPolicyFor("/oauth2/consent", "HEAD", baseline))
@@ -464,6 +468,80 @@ class ResponseDefaultsFilterUnitTest {
         filter.doFilter(request, response, (req, res) -> {});
 
         assertThat(response.getHeader("Cache-Control")).isNull();
+    }
+
+    @Test
+    @DisplayName("should say that a static file's address is this build's own only when it is (#7452)")
+    void shouldNameTheAssetBuild_forItsOwnAddressOnly() throws Exception {
+        Properties stamp = new Properties();
+        stamp.setProperty(BuildInfo.VERSION_KEY, "2026.08.0");
+        stamp.setProperty(BuildInfo.DATE_KEY, "2026-09-01 10:15:07 AM");
+        BuildInfo build = new BuildInfo(stamp);
+        stamp.setProperty(BuildInfo.DATE_KEY, "2026-09-01 10:15:08 AM");
+        String own = "v=" + build.getAssetVersion();
+        String next = "v=" + new BuildInfo(stamp).getAssetVersion();
+
+        assertThat(assetBuild(build, "GET", own)).isEqualTo("current");
+        assertThat(assetBuild(build, "HEAD", own)).isEqualTo("current");
+        for (String other : new String[]{next, own + "&x=1", "v=", "", null}) {
+            assertThat(assetBuild(build, "GET", other)).as("query %s", other).isNull();
+        }
+    }
+
+    private static String assetBuild(BuildInfo build, String method, String query) throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest(method, "/carlos/share/javascript/mainMenu.js");
+        request.setQueryString(query);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        new ResponseDefaultsFilter(build).doFilter(request, response, (req, res) -> {});
+        return response.getHeader("X-Carlos-Asset-Build");
+    }
+
+    @Test
+    @DisplayName("should take the cache endings and the encoding from the filter's own settings")
+    void shouldApplyEndingsAndEncoding_fromFilterConfig() throws Exception {
+        MockFilterConfig config = new MockFilterConfig();
+        config.addInitParameter("noCacheEndings", " .fake, ,.other ");
+        config.addInitParameter("setEncoding", "true");
+        config.addInitParameter("encoding", "ISO-8859-1");
+
+        assertThat(configured(config, "/carlos/page.fake").getHeader("Cache-Control")).contains("no-store");
+        assertThat(configured(config, "/carlos/page.other").getHeader("Cache-Control")).contains("no-store");
+        // Not in the configured list, and no blank entry that every path would end with.
+        MockHttpServletResponse unlisted = configured(config, "/carlos/page.json");
+        assertThat(unlisted.getHeader("Cache-Control")).isNull();
+        assertThat(unlisted.getCharacterEncoding()).isEqualTo("ISO-8859-1");
+    }
+
+    @Test
+    @DisplayName("should leave the encoding and caching alone when the filter's settings turn them off")
+    void shouldLeaveEncodingAndCaching_whenFilterConfigTurnsThemOff() throws Exception {
+        MockFilterConfig config = new MockFilterConfig();
+        config.addInitParameter("setEncoding", "false");
+        config.addInitParameter("encoding", "UTF-8");
+        config.addInitParameter("setNoCache", "false");
+
+        MockHttpServletResponse response = configured(config, "/carlos/page.json");
+
+        assertThat(response.getHeader("Cache-Control")).isNull();
+        assertThat(response.isCharset()).isFalse();
+        assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
+    }
+
+    private static MockHttpServletResponse configured(MockFilterConfig config, String uri) throws Exception {
+        ResponseDefaultsFilter filter = new ResponseDefaultsFilter();
+        filter.init(config);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        filter.doFilter(new MockHttpServletRequest("GET", uri), response, (req, res) -> {});
+        return response;
+    }
+
+    @Test
+    @DisplayName("should refuse framing and stay on the origin on both consent pages")
+    void shouldSetConsentPolicy_forConsentPages() {
+        for (String page : new String[]{"/oauth2/consent", "/smart/consent"}) {
+            assertThat(ResponseDefaultsFilter.baselineContentSecurityPolicyFor(page)).as(page)
+                    .isEqualTo(ResponseDefaultsFilter.CONSENT_CONTENT_SECURITY_POLICY);
+        }
     }
 
     @Test

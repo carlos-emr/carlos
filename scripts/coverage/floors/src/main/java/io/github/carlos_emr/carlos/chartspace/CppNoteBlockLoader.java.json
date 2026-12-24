@@ -3,13 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/chartspace/CppNoteBlockLoader.java",
   "kind": "floor",
   "floor": {
-    "branches": 100.0,
-    "executableLines": 72,
-    "instructions": 100.0,
+    "executableLines": 39,
     "lines": 100.0,
-    "missedBranchLines": [],
-    "missedLines": [],
-    "sourceBlob": "e00913918993daa157507e0128aa233a4df7baa1"
+    "instructions": 98.23008849557522,
+    "branches": 90.625,
+    "sourceBlob": "6f1b7e1c09b06493697e5fcb1d5b770954caafd4"
   },
-  "evidenceSha256": "46017a16161a850f126429cb911deae7a09e5d696c9834497235f8c6fc58104f"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

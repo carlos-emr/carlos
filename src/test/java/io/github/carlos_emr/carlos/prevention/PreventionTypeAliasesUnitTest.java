@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -140,8 +140,11 @@ class PreventionTypeAliasesUnitTest {
         // the save are all defined for "Inf". Unresolved, the page said "prevention not found".
         assertThat(resolved).isPositive();
         assertThat(page.indexOf("request.getParameter(\"prevention\")")).isBetween(0, resolved);
+        // A lot may first need the generic label to decide whether a reverse lookup is needed.
+        // Normalize the resulting clinic name before resolving the form and its lot list.
+        assertThat(page.lastIndexOf(".getOscarName()")).isBetween(0, resolved);
         assertThat(page.indexOf("findLotNrs(prevention")).isGreaterThan(resolved);
-        assertThat(page.indexOf("pdc.getPrevention(prevention)")).isGreaterThan(resolved);
+        assertThat(page.indexOf("prevHash = pdc.getPrevention(prevention)")).isGreaterThan(resolved);
     }
 
     @Test

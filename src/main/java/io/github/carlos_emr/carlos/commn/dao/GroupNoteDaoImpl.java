@@ -5,7 +5,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -31,7 +31,6 @@
 
 package io.github.carlos_emr.carlos.commn.dao;
 
-import java.util.Date;
 import java.util.List;
 
 import jakarta.persistence.Query;
@@ -63,20 +62,6 @@ public class GroupNoteDaoImpl extends AbstractDaoImpl<GroupNoteLink> implements 
 
         Query query = entityManager.createNativeQuery(sqlCommand, modelClass);
         query.setParameter(1, demographicNo);
-
-        @SuppressWarnings("unchecked")
-        List<GroupNoteLink> results = query.getResultList();
-
-        return (results);
-    }
-
-    @Override
-    public List<GroupNoteLink> findLinksByDemographicSince(Integer demographicNo, Date lastDateUpdated) {
-        String sqlCommand = "select * from GroupNoteLink where demographicNo=?1 and active=true and created > ?2";
-
-        Query query = entityManager.createNativeQuery(sqlCommand, modelClass);
-        query.setParameter(1, demographicNo);
-        query.setParameter(2, lastDateUpdated);
 
         @SuppressWarnings("unchecked")
         List<GroupNoteLink> results = query.getResultList();

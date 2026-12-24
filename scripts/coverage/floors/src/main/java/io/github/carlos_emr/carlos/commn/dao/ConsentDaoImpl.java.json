@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/ConsentDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 36,
+    "lines": 44.44,
+    "instructions": 48.59,
+    "branches": 0.0,
+    "sourceBlob": "d9bfc20d600cfd3c9d7f06558d92dc757d1df646"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

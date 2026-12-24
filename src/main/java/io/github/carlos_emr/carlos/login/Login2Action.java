@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -1407,82 +1407,46 @@ public final class Login2Action extends ActionSupport {
     private String populateAuthenticatedSession(Security security, String[] strAuth, String ip,
                                                 boolean isMobileOptimized, String submitType,
                                                 boolean ajaxResponse, long authStartEpoch, boolean mfaVerified) throws IOException {
-        HttpSession session = rotateStaffSession();
-        session.setMaxInactiveInterval(7200);
+        io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionService completionService =
+                new io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionService(
+                        providerManager,
+                        providerPreferenceDao,
+                        providerDao,
+                        propDao,
+                        userSessionManager);
 
-        if (security != null) {
-            this.userSessionManager.registerUserSession(security.getSecurityNo(), session);
-            if (accountAccessRevocationService.wasRevokedSince(
-                    security.getSecurityNo(), security.getProviderNo(), authStartEpoch)) {
-                this.userSessionManager.unregisterUserSession(security.getSecurityNo(), session);
-                session.invalidate();
-                logger.warn("Rejected in-flight login invalidated by concurrent revocation: securityId={}",
-                        security.getSecurityNo());
-                response.sendRedirect(loginFailedRedirectUrl(message("login.errorAccountInactive")));
-                return NONE;
-            }
-        }
+        io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionRequest completionRequest =
+                io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionRequest
+                        .builder(request, response, security, strAuth)
+                        .remoteIp(ip)
+                        .mobileOptimized(isMobileOptimized)
+                        .submitType(submitType)
+                        .ajaxResponse(ajaxResponse)
+                        .mfaVerified(mfaVerified)
+                        .nativeAuditRecorder(data -> auditSignIn(strAuth[0], data, ip))
+                        .revokedSinceAuthentication(() -> security != null && accountAccessRevocationService.wasRevokedSince(
+                                security.getSecurityNo(), security.getProviderNo(), authStartEpoch))
+                        .diagnosticLogger(logger)
+                        .build();
 
-        logger.debug("Assigned new session for: {} : {} : {}", LogSafe.sanitize(strAuth[0]), LogSafe.sanitize(strAuth[3]), LogSafe.sanitize(strAuth[4])); // NOSONAR javasecurity:S5145 - sanitized with LogSafe
-        // The sign-in is audited once, below, when its facility is known: a second bare
-        // "log in" row here made every sign-in read as two audit events.
-
-        Properties pvar = CarlosProperties.getInstance();
-
-        String providerNo = strAuth[0] != null ? strAuth[0].trim() : "";
-        // Session values stay as raw domain data. JSP, JSON, and redirect sinks must apply the
-        // correct context-specific encoding when these values are rendered.
-        session.setAttribute("user", providerNo); // nosemgrep: tainted-session-from-http-request -- provider number is the authenticated LoginCheckLogin result
-        session.setAttribute("userfirstname", strAuth[1] != null ? strAuth[1].trim() : ""); // nosemgrep: tainted-session-from-http-request -- display name comes from authenticated LoginCheckLogin result
-        session.setAttribute("userlastname", strAuth[2] != null ? strAuth[2].trim() : ""); // nosemgrep: tainted-session-from-http-request -- display name comes from authenticated LoginCheckLogin result
-        session.setAttribute("userrole", strAuth[4] != null ? strAuth[4].trim() : ""); // nosemgrep: tainted-session-from-http-request -- role comes from authenticated LoginCheckLogin result
-        session.setAttribute("oscar_context_path", ContainerRequestPath.contextPath(request)); // nosemgrep: tainted-session-from-http-request -- servlet context path is container-provided routing state
-        session.setAttribute("expired_days", strAuth[5] != null ? strAuth[5].trim() : ""); // nosemgrep: tainted-session-from-http-request -- password-expiry metadata comes from authenticated LoginCheckLogin result
-        if (isMobileOptimized) {
-            if ("Full".equalsIgnoreCase(submitType)) {
-                session.setAttribute("fullSite", "true"); // nosemgrep: tainted-session-from-http-request -- constant session mode marker selected by validated mobile flow
-            } else {
-                session.setAttribute("mobileOptimized", "true"); // nosemgrep: tainted-session-from-http-request -- constant session mode marker selected by validated mobile flow
-            }
-        }
-
-        ProviderPreference providerPreference = providerPreferenceDao.find(providerNo);
-
-        if (providerPreference == null) {
-            providerPreference = new ProviderPreference();
-        }
-
-        session.setAttribute(SessionConstants.LOGGED_IN_PROVIDER_PREFERENCE, providerPreference); // nosemgrep: tainted-session-from-http-request -- provider preferences are DAO-loaded server-side state
-
-        session.setAttribute("starthour", providerPreference.getStartHour().toString()); // nosemgrep: tainted-session-from-http-request -- schedule preference is DAO-loaded server-side state
-        session.setAttribute("endhour", providerPreference.getEndHour().toString()); // nosemgrep: tainted-session-from-http-request -- schedule preference is DAO-loaded server-side state
-        session.setAttribute("everymin", providerPreference.getEveryMin().toString()); // nosemgrep: tainted-session-from-http-request -- schedule preference is DAO-loaded server-side state
-        session.setAttribute("groupno", providerPreference.getMyGroupNo()); // nosemgrep: tainted-session-from-http-request -- group preference is DAO-loaded server-side state
-
-        String where = "provider";
-
-        startBcAlertTimerIfConfigured(pvar);
-
-        Provider provider = providerManager.getProvider(providerNo);
-        if (provider == null) {
-            logger.error("Authenticated login could not load provider record: providerNo={}, remote={}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
-                    LogSafe.sanitize(providerNo), LogSafe.sanitize(ip));
-            // The credentials were accepted: keep that on the audit trail although the session ends here.
-            auditSignIn(strAuth[0], "", ip);
-            session.invalidate();
+        io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionOutcome outcome =
+                completionService.completePrimarySession(completionRequest);
+        if (outcome.getStatus() == io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionOutcome.Status.MISSING_PROVIDER) {
             return loginFailureResult(message("login.errorUnableToProcess"));
         }
-        session.setAttribute("provider", provider); // nosemgrep: tainted-session-from-http-request -- provider entity is DAO-loaded after successful authentication
-        session.setAttribute(SessionConstants.LOGGED_IN_PROVIDER, provider); // nosemgrep: tainted-session-from-http-request -- provider entity is DAO-loaded after successful authentication
-        session.setAttribute(SessionConstants.LOGGED_IN_SECURITY, security); // nosemgrep: tainted-session-from-http-request -- security entity is DAO-loaded after successful authentication
+        if (outcome.getStatus() == io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionOutcome.Status.REVOKED) {
+            logger.warn("Rejected in-flight login invalidated by concurrent revocation: securityId={}",
+                    security != null ? security.getSecurityNo() : null);
+            response.sendRedirect(loginFailedRedirectUrl(message("login.errorAccountInactive")));
+            return NONE;
+        }
 
-        if (mfaVerified) MobileBrowser.recordMfa(session, security.getId());
+        String where = outcome.getLandingTarget();
+        Provider provider = outcome.getProvider();
+        String providerNo = strAuth[0] != null ? strAuth[0].trim() : "";
+
         String mobileRequest = MobileBrowser.current(request);
         mobileLoginCompleted = true;
-        auditSignIn(strAuth[0], "", ip);
-
-        LoggedInInfo loggedInInfo = LoggedInUserFilter.generateLoggedInInfoFromSession(request);
-        LoggedInInfo.setLoggedInInfoIntoSession(session, loggedInInfo);
 
         String oauthToken = request.getParameter("oauth_token");
         if (oauthToken != null && !isValidOauthTokenId(oauthToken)) {
@@ -1493,11 +1457,13 @@ public final class Login2Action extends ActionSupport {
         }
 
         if (mobileRequest != null) {
-            response.sendRedirect(ContainerRequestPath.localPath(request, MobileBrowser.CONSENT + "?request=" + mobileRequest));
+            completionService.deliverPostCommitRedirect(
+                    response, ContainerRequestPath.localPath(request, MobileBrowser.CONSENT + "?request=" + mobileRequest), logger);
             return NONE;
         }
         if ("provider".equals(where) && !ajaxResponse) {
-            response.sendRedirect(buildDefaultProviderSchedulePath());
+            completionService.deliverPostCommitRedirect(
+                    response, buildDefaultProviderSchedulePath(), logger);
             return NONE;
         }
 

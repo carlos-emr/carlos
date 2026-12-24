@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Hold the real Qty/directions blur request, discard its card, then deliver the
 // stale callback. A discarded draft must be handled without a server exception.
 const h = require('./lib/playwright-harness');

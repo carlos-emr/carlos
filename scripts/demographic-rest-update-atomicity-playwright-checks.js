@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Updates a patient through the session REST endpoint (PUT /ws/rs/demographics), as an integrating
  * client does, and reads every record that update touches back from the database (issue #5298).

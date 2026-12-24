@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -21,10 +22,8 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
-import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
-import io.github.carlos_emr.carlos.commn.dao.AppointmentArchiveDao;
-import io.github.carlos_emr.carlos.commn.dao.BillingDao;
-import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.BcClaimUnbillService;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.BcClaimUnbillService.Outcome;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -43,22 +42,19 @@ import org.mockito.MockitoAnnotations;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-import java.util.List;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mockStatic;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * Pins {@code _billing/w} privilege on the BC bill-removal action and
- * verifies no DAO merges happen on privilege deny.
+ * Pins {@code _billing/w} privilege and POST on the BC bill-removal (unbill) action, and how it
+ * answers each outcome of the locked unbill ({@link BcClaimUnbillService}, #6880).
  *
  * @since 2026-04-30
  */
@@ -67,40 +63,37 @@ import static org.mockito.Mockito.when;
 @Tag("billing")
 class BillingDeleteWithoutNo2ActionUnitTest extends CarlosUnitTestBase {
 
+    private static final String PROVIDER = "999998";
+
     private MockedStatic<ServletActionContext> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private AutoCloseable mockitoCloseable;
 
     @Mock private SecurityInfoManager mockSecurityInfoManager;
-    @Mock private BillingDao mockBillingDao;
-    @Mock private BillingmasterDAO mockBillingmasterDao;
-    @Mock private AppointmentArchiveDao mockApptArchiveDao;
-    @Mock private OscarAppointmentDao mockApptDao;
+    @Mock private BcClaimUnbillService mockUnbillService;
     @Mock private LoggedInInfo mockLoggedInInfo;
 
     private MockHttpServletRequest mockRequest;
+    private MockHttpServletResponse mockResponse;
+    private BillingDeleteWithoutNo2Action action;
 
     @BeforeEach
     void setUp() {
         mockitoCloseable = MockitoAnnotations.openMocks(this);
         mockRequest = new MockHttpServletRequest();
+        mockResponse = new MockHttpServletResponse();
         mockRequest.setMethod("POST");
 
         servletActionContextMock = mockStatic(ServletActionContext.class);
         servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
-
-        registerMock(SecurityInfoManager.class, mockSecurityInfoManager);
-        registerMock(BillingDao.class, mockBillingDao);
-        registerMock(BillingmasterDAO.class, mockBillingmasterDao);
-        registerMock(AppointmentArchiveDao.class, mockApptArchiveDao);
-        registerMock(OscarAppointmentDao.class, mockApptDao);
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(mockResponse);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
+        when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn(PROVIDER);
 
-        when(mockBillingDao.findByAppointmentNo(anyInt())).thenReturn(List.of());
+        action = new BillingDeleteWithoutNo2Action(mockSecurityInfoManager, mockUnbillService);
     }
 
     @AfterEach
@@ -116,34 +109,90 @@ class BillingDeleteWithoutNo2ActionUnitTest extends CarlosUnitTestBase {
                 .thenReturn(false);
         mockRequest.setParameter("appointment_no", "100");
 
-        BillingDeleteWithoutNo2Action action = new BillingDeleteWithoutNo2Action();
-
         assertThatThrownBy(action::execute)
                 .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("_billing");
-        verify(mockBillingDao, never()).merge(any());
+                .hasMessage("missing required sec object (_billing)");
+        verifyNoInteractions(mockUnbillService);
+    }
+
+    @Test
+    void shouldRefuseGet_withoutTouchingTheAppointment() {
+        grantBillingWrite();
+        mockRequest.setMethod("GET");
+        mockRequest.setParameter("appointment_no", "100");
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(mockResponse.getStatus()).isEqualTo(405);
+        verifyNoInteractions(mockUnbillService);
     }
 
     @Test
     void shouldReturnError_whenAppointmentNoMissing() {
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
-                .thenReturn(true);
-
-        BillingDeleteWithoutNo2Action action = new BillingDeleteWithoutNo2Action();
+        grantBillingWrite();
 
         assertThat(action.execute()).isEqualTo(ActionSupport.ERROR);
-        verify(mockBillingDao, never()).merge(any());
+        verifyNoInteractions(mockUnbillService);
     }
 
     @Test
     void shouldReturnError_whenAppointmentNoNonNumeric() {
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
-                .thenReturn(true);
+        grantBillingWrite();
         mockRequest.setParameter("appointment_no", "not-a-number");
 
-        BillingDeleteWithoutNo2Action action = new BillingDeleteWithoutNo2Action();
+        assertThat(action.execute()).isEqualTo(ActionSupport.ERROR);
+        verifyNoInteractions(mockUnbillService);
+    }
+
+    @Test
+    void shouldReturnSuccess_whenTheAppointmentIsUnbilled() {
+        grantBillingWrite();
+        when(mockUnbillService.unbillAppointment(100, "BS", PROVIDER)).thenReturn(Outcome.DELETED);
+        mockRequest.setParameter("appointment_no", "100");
+        mockRequest.setParameter("status", "BS");
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        verify(mockUnbillService).unbillAppointment(100, "BS", PROVIDER);
+        assertThat(mockRequest.getAttribute("cannotDelete")).isNull();
+    }
+
+    @Test
+    void shouldReturnCannotDelete_whenAnInvoiceOrLineWasSentOrPaid() {
+        grantBillingWrite();
+        when(mockUnbillService.unbillAppointment(100, "B", PROVIDER))
+                .thenReturn(Outcome.REFUSED_SUBMITTED_OR_SETTLED);
+        mockRequest.setParameter("appointment_no", "100");
+        mockRequest.setParameter("status", "B");
+
+        assertThat(action.execute()).isEqualTo("cannotDelete");
+        assertThat(mockRequest.getAttribute("cannotDelete")).isEqualTo(Boolean.TRUE);
+        assertThat(mockRequest.getAttribute("paymentRecorded")).isNull();
+    }
+
+    @Test
+    void shouldReturnCannotDeleteAndSayWhy_whenALineStillCarriesAPayment() {
+        grantBillingWrite();
+        when(mockUnbillService.unbillAppointment(100, "B", PROVIDER))
+                .thenReturn(Outcome.REFUSED_PAYMENT_RECORDED);
+        mockRequest.setParameter("appointment_no", "100");
+        mockRequest.setParameter("status", "B");
+
+        assertThat(action.execute()).isEqualTo("cannotDelete");
+        assertThat(mockRequest.getAttribute("cannotDelete")).isEqualTo(Boolean.TRUE);
+        assertThat(mockRequest.getAttribute("paymentRecorded")).isEqualTo(Boolean.TRUE);
+    }
+
+    @Test
+    void shouldReturnError_whenTheAppointmentHasNoInvoice() {
+        grantBillingWrite();
+        when(mockUnbillService.unbillAppointment(100, null, PROVIDER)).thenReturn(Outcome.NOT_FOUND);
+        mockRequest.setParameter("appointment_no", "100");
 
         assertThat(action.execute()).isEqualTo(ActionSupport.ERROR);
-        verify(mockBillingDao, never()).merge(any());
+        assertThat(mockRequest.getAttribute("cannotDelete")).isNull();
+    }
+
+    private void grantBillingWrite() {
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
+                .thenReturn(true);
     }
 }

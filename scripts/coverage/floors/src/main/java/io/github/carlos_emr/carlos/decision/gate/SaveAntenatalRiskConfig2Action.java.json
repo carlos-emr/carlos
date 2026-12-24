@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/decision/gate/SaveAntenatalRiskConfig2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 37,
+    "lines": 100.0,
+    "instructions": 97.14,
+    "branches": 78.57,
+    "sourceBlob": "7d3cc4687417b2ae542bad35cffbe41c364c0762"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

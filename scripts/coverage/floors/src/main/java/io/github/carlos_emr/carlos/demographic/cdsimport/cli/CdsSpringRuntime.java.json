@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/cli/CdsSpringRuntime.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 107,
+    "lines": 8.219178082191782,
+    "instructions": 11.023622047244094,
+    "branches": 37.5,
+    "sourceBlob": "a71742eebe2b283abc1752025e1a3d98d99f1f6e"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

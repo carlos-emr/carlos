@@ -3,13 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/TeleplanCorrectionActionWCB2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 395,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [],
-    "executableLines": 145,
-    "sourceBlob": "c6c6a0afb2014ea02a31f196ace4ac3cdcc5f1c4"
+    "sourceBlob": "b78da55957e07a9ec62a768f67048ced3089ee67"
   },
-  "evidenceSha256": "33045b439b3e267ee4d51b7b391c74d2cf5861607f55e2b0a69a2dd5727301bb"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

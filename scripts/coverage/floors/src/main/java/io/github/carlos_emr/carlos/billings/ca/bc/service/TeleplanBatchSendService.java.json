@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/service/TeleplanBatchSendService.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 138,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "87b1014e93f6c8d7fdf0890d4874645cf5d30f94"
+    "sourceBlob": "463d84adf97180f1d0ecae8c9eafb7a59935bcec"
   },
-  "evidenceSha256": "ab52b1815a9efdbb9d2a0c30ee13805f24ed7124cc9ce7c53a826beeada16231"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

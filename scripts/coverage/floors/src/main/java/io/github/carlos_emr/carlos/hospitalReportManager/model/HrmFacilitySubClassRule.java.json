@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/model/HrmFacilitySubClassRule.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 23,
+    "lines": 56.52,
+    "instructions": 50.0,
+    "branches": 100.0,
+    "sourceBlob": "fda35145a4b6c73e13413f96a9b1f2979b259a2c"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

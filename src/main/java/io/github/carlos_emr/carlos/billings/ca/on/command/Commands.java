@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -83,29 +83,6 @@ final class Commands {
     /** Render quantities back into request-friendly plain text for redisplay or hidden fields. */
     static String quantityText(BigDecimal value) {
         return value == null ? "" : value.stripTrailingZeros().toPlainString();
-    }
-
-    /** Parse a required ISO date used by the newer typed command inputs. */
-    static LocalDate isoDate(String value, String fieldName) {
-        if (value == null || value.trim().isEmpty()) {
-            throw new BillingValidationException(
-                    "Billing command: " + fieldName + " is null or blank");
-        }
-        try {
-            return LocalDate.parse(value.trim());
-        } catch (DateTimeParseException e) {
-            throw new BillingValidationException(
-                    "Billing command: malformed " + fieldName + " ["
-                            + LogSafe.sanitize(value) + "]", e);
-        }
-    }
-
-    /** Parse an optional ISO date, returning {@code null} for the legacy blank-field convention. */
-    static LocalDate optionalIsoDate(String value, String fieldName) {
-        if (value == null || value.trim().isEmpty()) {
-            return null;
-        }
-        return isoDate(value, fieldName);
     }
 
     /**

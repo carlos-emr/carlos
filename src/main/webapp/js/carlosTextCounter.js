@@ -1,3 +1,7 @@
+/*
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
 /**
  * Vanilla JS implementation of the ylib.widget.TextCounter widget.
  * Provides textarea character and line limits with visual counter feedback.

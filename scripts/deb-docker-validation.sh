@@ -1,11 +1,12 @@
 #!/bin/bash
 # Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+# SPDX-License-Identifier: AGPL-3.0-or-later
 # Modifications by CARLOS Contributors, 2026.
 #
-# This software is published under the GPL GNU General Public License.
+# This software is published under the GNU Affero General Public License.
 # This program is free software; you can redistribute it and/or
-# modify it under the terms of the GNU General Public License
-# as published by the Free Software Foundation; either version 2
+# modify it under the terms of the GNU Affero General Public License
+# as published by the Free Software Foundation; either version 3
 # of the License, or (at your option) any later version.
 #
 # CARLOS EMR Project
@@ -601,7 +602,7 @@ cmd_suite() {
   fi
   local managed=false
   case "$requested" in
-    address-lock|no-pin|multisite|caisi-admin|legacy-contacts|consult-health-care-team|private-consent|appointment-options|appointment-lock-expiry|native-pathnet|first-nations|first-nations-encoding) managed=true ;;
+    address-lock|no-pin|multisite|caisi-admin|legacy-contacts|consult-health-care-team|private-consent|appointment-options|appointment-lock-expiry|on-billing-single-click|native-pathnet|first-nations|first-nations-encoding) managed=true ;;
   esac
   if [ "$managed" = true ]; then
     [ -z "$active" ] || die "restore the manual profile before running an automatic profile"

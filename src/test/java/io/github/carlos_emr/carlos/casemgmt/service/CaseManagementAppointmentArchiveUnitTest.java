@@ -1,4 +1,7 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (c) 2026 CARLOS Contributors
+ */
 package io.github.carlos_emr.carlos.casemgmt.service;
 
 import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
@@ -15,6 +18,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.util.ReflectionTestUtils;
 import java.util.Date;
@@ -87,6 +91,25 @@ class CaseManagementAppointmentArchiveUnitTest extends CarlosUnitTestBase {
         order.verify(manager).saveNoteRevision(any(), any(), any(), any(), any(), any());
         order.verify(archives).archiveAppointment(appointment);
         order.verify(appointments).merge(appointment);
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {"NULL,false", "NULL,true", "'',false", "'',true"}, nullValues = "NULL")
+    void shouldSaveTheSignedNoteAndLeaveTheStatus_whenTheVisitHasNone(String status, boolean verify) throws Exception {
+        // There is no status to mark signed. A blank one used to fail the save and lose the note's
+        // revision; a missing one was stored as blank, and so failed the next signature.
+        appointment.setStatus(status);
+        doAnswer(call -> {
+            CaseManagementNote saved = ((CaseManagementNote) call.getArgument(1)).copyForRevision();
+            saved.setId(502L);
+            return new CaseManagementNoteSaveResult(saved, "saved");
+        }).when(manager).saveNoteRevision(any(), any(), any(), any(), any(), any());
+
+        save(verify);
+
+        verify(manager).saveNoteRevision(any(), any(), any(), any(), any(), any());
+        assertThat(appointment.getStatus()).isEqualTo(status);
+        assertThat(appointment.getLastUpdateUser()).isEqualTo("999998");
     }
 
     @ParameterizedTest

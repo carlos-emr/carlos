@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -410,7 +410,7 @@ public class FeeScheduleImportService {
         BillingService period = effectiveRow(settings, serviceDate, termDate);
         if (protectsPercentageFee(versions, settings, today)) {
             MiscUtils.getLogger().warn("Schedule of Benefits update left percentage code {} unchanged",
-                    LogSafe.sanitize(code));
+                    () -> LogSafe.sanitize(code));
             errors.add(new FeeScheduleValidationError(0, code, "percentage", "The fee is now percentage-based."));
             return null;
         }
@@ -492,6 +492,10 @@ public class FeeScheduleImportService {
         }
 
         try {
+            String feeCode = rawLine.substring(0, 4);
+            if (!feeCode.matches("[A-Za-z0-9_]{4}")) {
+                throw new IllegalArgumentException("Invalid fee code in the first four columns");
+            }
             String effectiveDate = rawLine.substring(4, 12);
             String terminationDate = rawLine.substring(12, 20);
             String start = fileDate("effective date", effectiveDate,
@@ -501,7 +505,7 @@ public class FeeScheduleImportService {
             return new FeeScheduleLine(
                     lineNumber,
                     rawLine,
-                    rawLine.substring(0, 4),
+                    feeCode,
                     start.replace("-", ""),
                     terminationDate,
                     start, end,

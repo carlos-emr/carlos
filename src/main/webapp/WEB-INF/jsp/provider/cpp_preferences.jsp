@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -50,13 +50,13 @@
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
-        <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>">
+        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
         <title><fmt:message key="provider.cppPrefs"/></title>
 
         <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/encounter/encounterStyles.css">
         <link rel="stylesheet" type="text/css" media="all" href="${carlos:forHtmlAttribute(ctx)}/share/calendar/calendar.css"
               title="win2k-cold-1">
-        <script defer src="${carlos:forHtmlAttribute(ctx)}/js/cppPreferences.js" integrity="sha384-VUxOxkxvnX9sfH4c6daJY9D0kULrYO+cSWli03kdL45jz+CjWyG6aFTdtvl7oHi4"></script>
+        <script defer src="${carlos:forHtmlAttribute(ctx)}/js/cppPreferences.js" integrity="sha384-mlx+HjzNnm3JC7/B/vfX0srvMeGiDgCgwpAr0IVHIcYDJ95G6y1ypzR+81vuSYUF"></script>
     </head>
 
     <body class="BodyStyle" vlink="#0000FF">

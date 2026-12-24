@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -152,6 +152,20 @@ public class FaxConfigDaoIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldRejectSecondDownloaderOnDifferentLine_whenInboxIsAlreadyActive() {
+        FaxConfig first = persistFaxConfig("4165550181", true);
+        FaxConfig second = new FaxConfig();
+        second.setFaxNumber("4165550182");
+        second.setFaxUser(first.getFaxUser());
+        second.setActive(true);
+        second.setDownload(true);
+        second.setProviderType(FaxConfig.ProviderType.SRFAX);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> faxConfigDao.saveEntity(second))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("inbox already assigned");
+        assertThat(second.getId()).isNull();
+    }
+
+    @Test
     void shouldReserveBothDomesticForms_whenLegacyAccountUsesCountryCode() {
         FaxConfig retired = persistFaxConfig("14165550181", false);
         retired.setProviderType(FaxConfig.ProviderType.MIDDLEWARE);
@@ -178,6 +192,22 @@ public class FaxConfigDaoIntegrationTest extends CarlosTestBase {
         FaxConfig retired = persistFaxConfig("4165550183", false);
         retired.setProviderType(FaxConfig.ProviderType.MIDDLEWARE);
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> faxConfigDao.saveEntity(retired))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("already assigned");
+    }
+
+    @Test
+    void shouldMatchFormattedLegacyLine_whenLookingUpOrSavingAccount() {
+        FaxConfig retired = persistFaxConfig("(416) 555-0188", false);
+        retired.setProviderType(FaxConfig.ProviderType.MIDDLEWARE);
+
+        assertThat(faxConfigDao.getConfigByNumber("4165550188").getId()).isEqualTo(retired.getId());
+        assertThat(faxConfigDao.getActiveConfigByNumber("14165550188")).isNull();
+
+        FaxConfig duplicate = new FaxConfig();
+        duplicate.setFaxNumber("4165550188");
+        duplicate.setProviderType(FaxConfig.ProviderType.SRFAX);
+        duplicate.setActive(true);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> faxConfigDao.saveEntity(duplicate))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("already assigned");
     }
 }

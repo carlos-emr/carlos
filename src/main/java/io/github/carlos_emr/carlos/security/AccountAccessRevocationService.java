@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 CARLOS Contributors
  */
 package io.github.carlos_emr.carlos.security;
@@ -83,12 +83,43 @@ public class AccountAccessRevocationService {
     private final CasemgmtNoteLockDao noteLocks;
 
     private MobileAdministrationService mobile;
+    private org.springframework.beans.factory.ObjectProvider<io.github.carlos_emr.carlos.integration.oneid.service.OneIdLifecycleInvalidationService> oneIdLifecycleProvider;
 
     // Preserve the published constructor for legacy callers. The Spring-managed
     // service always requires the mobile revocation participant, even when disabled.
     @Autowired
     void setMobileAdministration(MobileAdministrationService mobile) {
         this.mobile = Objects.requireNonNull(mobile);
+    }
+
+    @Autowired(required = false)
+    void setOneIdLifecycle(
+            org.springframework.beans.factory.ObjectProvider<io.github.carlos_emr.carlos.integration.oneid.service.OneIdLifecycleInvalidationService> provider) {
+        this.oneIdLifecycleProvider = provider;
+    }
+
+    private io.github.carlos_emr.carlos.integration.oneid.service.OneIdLifecycleInvalidationService resolveOneIdLifecycleIfOntario() {
+        if (oneIdLifecycleProvider == null
+                || !new io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability().isOntarioBillingRegion()) {
+            return null;
+        }
+        return oneIdLifecycleProvider.getIfAvailable();
+    }
+
+    private org.springframework.beans.factory.ObjectProvider<io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator> smartGrantRevocationProvider;
+
+    @Autowired(required = false)
+    void setSmartGrantRevocation(
+            org.springframework.beans.factory.ObjectProvider<io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator> provider) {
+        this.smartGrantRevocationProvider = provider;
+    }
+
+    private io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator resolveSmartRevocationIfOntario() {
+        if (smartGrantRevocationProvider == null
+                || !new io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability().isOntarioBillingRegion()) {
+            return null;
+        }
+        return smartGrantRevocationProvider.getIfAvailable();
     }
 
     /** Monotonic revocation sequence counter used to fence in-flight logins against concurrent revocations. */
@@ -206,6 +237,11 @@ public class AccountAccessRevocationService {
             // Delete persisted bearer/OAuth grants before irreversible HTTP session invalidation
             // so a DB failure cannot tear down sessions while leaving bearer tokens committed.
             grants = deleteLoginGrants(securityNo, providerNo);
+            var oneId = resolveOneIdLifecycleIfOntario();
+            if (oneId != null && securityNo != null
+                    && (reason == Reason.PASSWORD_CHANGED || reason == Reason.MFA_RESET || reason == Reason.ADMIN_EDIT)) {
+                oneId.onAccountGrantsRevoked(securityNo, reason.name(), resolveAuditProviderNo(actor, providerNo), null);
+            }
             revokedSessions = securityNo != null ? sessions.invalidateUserSessions(securityNo, keep) : 0;
         } finally {
             liveness.evict(securityNo, providerNo);
@@ -318,6 +354,12 @@ public class AccountAccessRevocationService {
         if (current == null) {
             return null;
         }
+        // Archive & sever ONE ID link BEFORE securityDao.remove so fk_oneid_account_link_security
+        // ON DELETE CASCADE cannot erase oneid_account_link prior to history archival.
+        var oneId = resolveOneIdLifecycleIfOntario();
+        if (oneId != null) {
+            oneId.onSecurityDeleted(current.getId(), resolveAuditProviderNo(actor, current.getProviderNo()), null);
+        }
         securityDao.remove(current);
         revokeAfterCommit(actor, current.getId(), current.getProviderNo(), current.getProviderNo(),
                 Reason.LOGIN_DELETED, keep, null);
@@ -334,6 +376,15 @@ public class AccountAccessRevocationService {
     private void revokeAfterCommit(LoggedInInfo actor, Integer securityNo, String oldProviderNo, String newProviderNo,
                                    Reason reason, HttpSession keep, HttpServletRequest request) {
         Revoked grants = deleteLoginGrants(securityNo, oldProviderNo);
+        var oneId = resolveOneIdLifecycleIfOntario();
+        if (oneId != null && securityNo != null && reason != Reason.LOGIN_DELETED) {
+            String actorProviderNo = resolveAuditProviderNo(actor, oldProviderNo);
+            if (reason == Reason.ADMIN_EDIT && !Objects.equals(oldProviderNo, newProviderNo)) {
+                oneId.onSecurityUpdated(securityNo, oldProviderNo, newProviderNo, false, actorProviderNo, null);
+            } else if (reason == Reason.MFA_RESET || reason == Reason.PASSWORD_CHANGED || reason == Reason.ADMIN_EDIT) {
+                oneId.onAccountGrantsRevoked(securityNo, reason.name(), actorProviderNo, null);
+            }
+        }
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
@@ -366,6 +417,10 @@ public class AccountAccessRevocationService {
 
     private Revoked deleteLoginGrants(Integer securityNo, String providerNo) {
         if (mobile != null && securityNo != null) mobile.withdrawLogin(securityNo);
+        var smart = resolveSmartRevocationIfOntario();
+        if (smart != null && securityNo != null) {
+            smart.revokeBySecurityNo(securityNo, "ACCOUNT_LOGIN_REVOKED");
+        }
         int revokedSoap = securityNo != null && securityNo > 0 ? soapTokens.revokeAllForAccountChange(securityNo) : 0;
         int revokedOAuth = 0;
         if (providerNo != null && !providerNo.isBlank()) {
@@ -416,6 +471,14 @@ public class AccountAccessRevocationService {
         List<Security> logins = null;
         try {
             if (mobile != null) mobile.withdrawProvider(providerNo);
+            var smart = resolveSmartRevocationIfOntario();
+            if (smart != null) {
+                smart.revokeByProviderNo(providerNo, reason.name());
+            }
+            var oneId = resolveOneIdLifecycleIfOntario();
+            if (oneId != null && (reason == Reason.PROVIDER_DEACTIVATED || reason == Reason.PROVIDER_REACTIVATED)) {
+                oneId.onProviderOrRoleChanged(providerNo, resolveAuditProviderNo(actor, providerNo), null);
+            }
             logins = securityDao.findByProviderNo(providerNo);
             if (logins != null) {
                 for (Security login : logins) {

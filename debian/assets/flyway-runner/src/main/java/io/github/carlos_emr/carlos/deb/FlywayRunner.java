@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by the Free
- * Software Foundation; either version 2 of the License, or (at your option)
+ * Software Foundation; either version 3 of the License, or (at your option)
  * any later version.
  *
  * CARLOS EMR Project
@@ -321,7 +321,7 @@ public final class FlywayRunner {
                 + "|carlos_widen_bpmh_drugs_57|carlos_widen_favorite_field_59|carlos_widen_favorites_59|carlos_widen_bpmh_note_60"
                 + "|carlos_widen_prescription_method_61|carlos_widen_o19_text_63|carlos_widen_phone_71"
                 + "|carlos_contact_engine_711|carlos_widen_phone_711|carlos_widen_form_76"
-                + "|carlos_patient_alert_text_1_0_59_84) does not exist "
+                + "|carlos_patient_alert_text_1_0_59_92) does not exist "
                 + "\\(SQL State: (?:42000)? - Error Code: 1305\\)");
         private final LogCreator delegate;
         private int indexes;

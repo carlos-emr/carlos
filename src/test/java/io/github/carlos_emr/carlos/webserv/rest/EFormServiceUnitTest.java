@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -277,7 +277,7 @@ class EFormServiceUnitTest extends CarlosUnitTestBase {
         saved.setFormId(7);
         saved.setDemographicId(123);
         saved.setCurrent(true);
-        when(instances.create(loggedInInfo, 7, 123, null, null, "", true)).thenReturn(saved);
+        when(instances.create(loggedInInfo, 7, 123, null, null, "", (java.util.Set<String>) null)).thenReturn(saved);
 
         try (var chain = mockStatic(org.apache.cxf.phase.PhaseInterceptorChain.class)) {
             if (hasMessage) {
@@ -288,7 +288,7 @@ class EFormServiceUnitTest extends CarlosUnitTestBase {
 
             assertThat(result.getFdid()).isEqualTo(81);
             assertThat(result.getValues()).isNull();
-            verify(instances).create(loggedInInfo, 7, 123, null, null, "", true);
+            verify(instances).create(loggedInInfo, 7, 123, null, null, "", (java.util.Set<String>) null);
         }
     }
 
@@ -304,7 +304,10 @@ class EFormServiceUnitTest extends CarlosUnitTestBase {
         request.setAttribute(io.github.carlos_emr.carlos.webserv.oauth.OAuthScopes.CONSULTATION_WRITE_GRANTED, false);
         var message = new org.apache.cxf.message.MessageImpl();
         message.put(org.apache.cxf.transport.http.AbstractHTTPDestination.HTTP_REQUEST, request);
-        when(instances.create(loggedInInfo, 7, 123, null, null, "http://localhost/carlos", false))
+        var grantedScopes = new java.util.HashSet<>(
+                io.github.carlos_emr.carlos.webserv.oauth.OAuthScopes.EFORM_CHART_WRITE_SCOPES);
+        grantedScopes.remove("consultation.write");
+        when(instances.create(loggedInInfo, 7, 123, null, null, "/carlos", grantedScopes))
                 .thenThrow(new EFormInstanceService.ConsultationScopeRequiredException());
 
         try (var chain = mockStatic(org.apache.cxf.phase.PhaseInterceptorChain.class)) {

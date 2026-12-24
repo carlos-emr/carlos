@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/oneid/crypto/OneIdKeyringLoader.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 59,
+    "lines": 59.32,
+    "instructions": 57.49,
+    "branches": 60.0,
+    "sourceBlob": "6f86d58cc107a7c06d1cf14962b64724a238d82e"
+  },
+  "evidenceSha256": "a5c69e4bd4cf13abea60f129413052ab85d1db9f3b2f473b0da03d986bf3941a"
+}

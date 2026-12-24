@@ -1,10 +1,11 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * CARLOS EMR Project
@@ -136,5 +137,27 @@ class MasterRecordAddressUnitTest extends CarlosWebTestBase {
         assertThat(mockResponse.getHeader("Cache-Control")).contains("no-store");
         assertThat(mockResponse.getContentAsString()).isEqualTo(
                 "[{\"address\":\"1234A RUE ÉCOLE O\",\"city\":\"QUÉBEC\",\"province\":\"QC\",\"postal\":\"G1A 1A1\"}]");
+    }
+
+    @Test
+    void shouldCloseZipHandleAndClearIndex_whenClosedOrValidationFails() throws IOException {
+        create(Map.of("G1A", "missing version"));
+        try (var managed = new MasterRecordAddressDirectory(archive)) {
+            assertThatThrownBy(() -> managed.search("G1A1A1", null))
+                    .isInstanceOf(IOException.class)
+                    .hasMessageContaining("Unsupported Canadian address index");
+            assertThat(org.springframework.test.util.ReflectionTestUtils.getField(managed, "index")).isNull();
+        }
+
+        sample();
+        MasterRecordAddressDirectory closedDirectory;
+        try (var managed = new MasterRecordAddressDirectory(archive)) {
+            closedDirectory = managed;
+            assertThat(managed.search("G1A1A1", null)).hasSize(1);
+            assertThat(org.springframework.test.util.ReflectionTestUtils.getField(managed, "index")).isNotNull();
+        }
+        assertThat(org.springframework.test.util.ReflectionTestUtils.getField(closedDirectory, "index")).isNull();
+        closedDirectory.close();
+        assertThat(org.springframework.test.util.ReflectionTestUtils.getField(closedDirectory, "index")).isNull();
     }
 }

@@ -1,58 +1,67 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
 package io.github.carlos_emr.carlos.commn.dao;
-
-import io.github.carlos_emr.carlos.commn.model.EReferAttachment;
 
 import java.util.Date;
 
+import io.github.carlos_emr.carlos.commn.model.EReferAttachment;
+
 /**
- * Data Access Object (DAO) interface for managing electronic referral attachments in OpenO EMR.
+ * Repository interface for managing pending Ocean eReferral attachment batches.
  *
- * <p>This DAO provides database operations for {@link EReferAttachment} entities, which represent
- * file attachments associated with electronic referrals (eReferrals) for patient demographics.
- * eReferral attachments support the healthcare workflow by allowing providers to attach supporting
- * documentation (medical images, lab results, consultation notes) to electronic referral requests
- * sent to specialists or other healthcare providers.</p>
- *
- * <p>Key features:</p>
- * <ul>
- *   <li>Retrieval of recent attachments by patient demographic number</li>
- *   <li>Expiry-based filtering for attachment lifecycle management</li>
- *   <li>Support for archived attachments to maintain data retention compliance</li>
- * </ul>
- *
- * <p>This interface extends {@link AbstractDao} to inherit standard CRUD operations
- * (create, read, update, delete) while providing specialized query methods for
- * eReferral attachment management.</p>
- *
- * @since 2026-01-24
- * @see EReferAttachment
- * @see EReferAttachmentDaoImpl
- * @see io.github.carlos_emr.carlos.commn.model.EReferAttachmentData
+ * @since 2026-12-19
  */
 public interface EReferAttachmentDao extends AbstractDao<EReferAttachment> {
-    /**
-     * Retrieves the most recent electronic referral attachment for a specific patient
-     * that has not expired.
-     *
-     * <p>This method queries for the latest {@link EReferAttachment} associated with
-     * the given demographic number where the creation date is after the specified expiry
-     * date. This supports workflows where attachments have a limited retention period
-     * or need to be refreshed periodically for active referral processes.</p>
-     *
-     * <p>The method considers only non-archived attachments to ensure that historical
-     * or deleted attachments are not returned in active referral workflows.</p>
-     *
-     * @param demographicNo Integer the unique identifier for the patient demographic record
-     * @param expiry Date the cutoff date for attachment validity; attachments created before
-     *               this date are considered expired and will not be returned
-     * @return EReferAttachment the most recent non-expired attachment for the patient,
-     *         or {@code null} if no valid attachment exists
-     */
-    public EReferAttachment getRecentByDemographic(Integer demographicNo, Date expiry);
 
-    /** Lock the next unarchived batch in the current transaction. */
+    /**
+     * Returns the most recent unarchived attachment batch created after {@code expiry}
+     * for the given patient, with its child attachments eagerly initialized.
+     *
+     * @param demographicNo patient demographic number
+     * @param expiry lower-bound cutoff timestamp (exclusive)
+     * @return matching {@link EReferAttachment}, or {@code null} if none exists
+     */
+    EReferAttachment getRecentByDemographic(Integer demographicNo, Date expiry);
+
+    /**
+     * Acquires a pessimistic write lock on the most recent unarchived attachment batch
+     * created after {@code expiry} for the given patient, with child attachments eagerly initialized.
+     *
+     * @param demographicNo patient demographic number
+     * @param expiry lower-bound cutoff timestamp (exclusive)
+     * @return locked {@link EReferAttachment}, or {@code null} if none exists
+     */
     EReferAttachment lockRecentByDemographic(Integer demographicNo, Date expiry);
 
-    /** Choose and append to a still-active referral in the transaction that owns the parent lock. */
+    /**
+     * Atomically appends an attachment item to the patient's most recent unarchived batch
+     * (creating a new batch when none exists within the expiry window).
+     *
+     * @param demographicNo patient demographic number
+     * @param expiry lower-bound cutoff timestamp (exclusive)
+     * @param documentId numeric document/lab/eForm/HRM identifier
+     * @param type single-letter attachment type code
+     */
     void appendRecent(Integer demographicNo, Date expiry, int documentId, String type);
 }

@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -77,6 +77,10 @@ public final class CdsImportMaintenanceFilter implements Filter {
                     // blocksClinicalAccess itself and only returns the app to its callback with
                     // temporarily_unavailable: the consent page stays closed and no grant is issued.
                     "/oauth2/consent",
+                    // A SMART-on-FHIR authorization staged before maintenance began ends here.
+                    // FhirSmartAuthorizeFilter asks blocksClinicalAccess itself and returns
+                    // temporarily_unavailable without issuing any grant.
+                    "/smart/consent",
                     SESSION_HEARTBEAT);
     private static final String[] STATIC = {
         "/css/", "/js/", "/images/", "/fonts/", "/library/", "/loginResource/"
@@ -189,7 +193,8 @@ public final class CdsImportMaintenanceFilter implements Filter {
         if (ROUTES.contains(route(path))) return true;
         if (LOGIN_ASSETS.contains(path)) return true;
         if (path.startsWith("/WEB-INF/jsp/login/") || path.startsWith("/WEB-INF/jsp/mfa/")
-                || path.equals("/WEB-INF/jsp/mobile/denied.jsp"))
+                || path.equals("/WEB-INF/jsp/mobile/denied.jsp")
+                || path.equals("/WEB-INF/jsp/smart/denied.jsp"))
             return true;
         if (path.equals("/WEB-INF/jsp/demographic/demographicImport.jsp")) return true;
         if (path.equals("/WEB-INF/jsp/demographic/demographicCdsExport.jsp")) return true;

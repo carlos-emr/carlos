@@ -1,11 +1,12 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 'use strict';
+const { randomInt } = require('node:crypto');
 const h = require('./playwright-harness');
 
 /** A syntactically valid Ontario health number (10 digits, mod-10 check digit) that no patient holds. */
 function freshOntarioHin(sql) {
   for (let attempt = 0; attempt < 50; attempt++) {
-    const base = [9, 8, 7, 6, ...Array.from({ length: 5 }, () => Math.floor(Math.random() * 10))];
+    const base = [9, 8, 7, 6, ...Array.from({ length: 5 }, () => randomInt(10))];
     let sum = 0;
     base.forEach((digit, index) => {
       if (index % 2 === 0) { const doubled = digit * 2; sum += doubled > 9 ? doubled - 9 : doubled; } else sum += digit;

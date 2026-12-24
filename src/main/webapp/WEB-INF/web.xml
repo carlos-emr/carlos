@@ -161,6 +161,10 @@
             <param-name>disabled</param-name>
             <param-value>false</param-value>
         </init-param>
+        <init-param>
+            <param-name>url-exclude-pattern</param-name>
+            <param-value>/oneId/.*|/fhir/r4/.*</param-value>
+        </init-param>
     </filter>
     <filter-mapping>
         <filter-name>monitoring</filter-name>
@@ -197,6 +201,16 @@
         <dispatcher>REQUEST</dispatcher>
     </filter-mapping>
 
+    <filter>
+        <filter-name>fhirSmartProtocol</filter-name>
+        <filter-class>org.springframework.web.filter.DelegatingFilterProxy</filter-class>
+    </filter>
+    <filter-mapping>
+        <filter-name>fhirSmartProtocol</filter-name>
+        <url-pattern>/fhir/r4/*</url-pattern>
+        <dispatcher>REQUEST</dispatcher>
+    </filter-mapping>
+
     <!-- Forward bare context-root and /index requests directly to the internal login JSP.
          This replaces the old public index welcome files and must run before Struts so
          "/" never falls through to container welcome-file resolution. The same filter
@@ -207,6 +221,20 @@
     </filter>
     <filter-mapping>
         <filter-name>RootEntryRedirectFilter</filter-name>
+        <url-pattern>/*</url-pattern>
+        <dispatcher>REQUEST</dispatcher>
+    </filter-mapping>
+
+    <!-- Zero-SQL Ontario ONE ID protocol boundary filter: strips legacy CARLOS auth/locale
+         parameters on /oneId/* before CSRFGuard or LoginFilter inspect them, and wraps passive
+         cross-site endpoints (POST /oneId/callback, POST /oneId/backchannelLogout, GET
+         /oneId/logoutReturn) in SessionCreationForbiddenRequestWrapper. -->
+    <filter>
+        <filter-name>OneIdProtocolBoundaryFilter</filter-name>
+        <filter-class>io.github.carlos_emr.carlos.integration.oneid.filter.OneIdProtocolBoundaryFilter</filter-class>
+    </filter>
+    <filter-mapping>
+        <filter-name>OneIdProtocolBoundaryFilter</filter-name>
         <url-pattern>/*</url-pattern>
         <dispatcher>REQUEST</dispatcher>
     </filter-mapping>
@@ -291,6 +319,20 @@
         <dispatcher>ASYNC</dispatcher>
     </filter-mapping>
 
+    <!-- Multi-node Ontario ONE ID Direct Login grant enforcement filter:
+         zero-SQL fast path when ONEID_PRIMARY_GRANT_HANDLE is absent (ordinary password sessions).
+         Validates Direct ONE ID grants after CdsImportMaintenanceFilter and before
+         UserActivityFilter, Struts, servlets, and CXFServlet /ws/*. -->
+    <filter>
+        <filter-name>OneIdGrantEnforcementFilter</filter-name>
+        <filter-class>io.github.carlos_emr.carlos.integration.oneid.filter.OneIdGrantEnforcementFilter</filter-class>
+    </filter>
+    <filter-mapping>
+        <filter-name>OneIdGrantEnforcementFilter</filter-name>
+        <url-pattern>/*</url-pattern>
+        <dispatcher>REQUEST</dispatcher>
+    </filter-mapping>
+
     <!-- UserActivityFilter applies the session inactivity policy (autoRefresh=true and heartbeat
          polls are not user activity). It MUST precede Struts prepare/execute so it covers Struts
          actions, which never reach filters mapped after struts2-execute (issue #5305). It follows
@@ -342,6 +384,16 @@
         <filter-name>mobileStaff</filter-name>
         <url-pattern>/oauth2/consent</url-pattern>
         <url-pattern>/admin/mobile</url-pattern>
+        <dispatcher>REQUEST</dispatcher>
+    </filter-mapping>
+
+    <filter>
+        <filter-name>fhirSmartAuthorize</filter-name>
+        <filter-class>org.springframework.web.filter.DelegatingFilterProxy</filter-class>
+    </filter>
+    <filter-mapping>
+        <filter-name>fhirSmartAuthorize</filter-name>
+        <url-pattern>/smart/consent</url-pattern>
         <dispatcher>REQUEST</dispatcher>
     </filter-mapping>
 
@@ -412,7 +464,7 @@
 		-->
 		<init-param>
 			<param-name>exclusions</param-name>
-			<param-value>/logoutPage,/status/SessionHeartbeat,/eform/efmformadd_data,/eform/efmshowform_data,/eform/efmformrtl_templates,/eform/efmformrtl_templates.jsp,/eform/displayImage,/eform/displayImage.do</param-value>
+			<param-value>/logoutPage,/status/SessionHeartbeat,/oneId/logoutReturn,/eform/efmformadd_data,/eform/efmshowform_data,/eform/efmformrtl_templates,/eform/efmformrtl_templates.jsp,/eform/displayImage,/eform/displayImage.do</param-value>
 		</init-param>
 	</filter>
 
@@ -665,7 +717,7 @@
 
 	<servlet>
 		<servlet-name>EFormSignatureViewForPdfGenerationServlet</servlet-name>
-		<servlet-class>io.github.carlos_emr.carlos.eform.util.EFormSignatureViewForPdfGenerationServlet</servlet-class>
+		<servlet-class>io.github.carlos_emr.carlos.eform.util.EFormRenderSignatureServlet</servlet-class>
 	</servlet>
 
 	<servlet-mapping>
@@ -675,7 +727,7 @@
 
 	<servlet>
 		<servlet-name>EFormImageViewForPdfGenerationServlet</servlet-name>
-		<servlet-class>io.github.carlos_emr.carlos.eform.util.EFormImageViewForPdfGenerationServlet</servlet-class>
+		<servlet-class>io.github.carlos_emr.carlos.eform.util.EFormRenderAssetServlet</servlet-class>
 	</servlet>
 
 	<servlet-mapping>
@@ -814,6 +866,15 @@
 	<servlet-mapping>
 		<servlet-name>LoginResourceAction</servlet-name>
 		<url-pattern>/loginResource/*</url-pattern>
+	</servlet-mapping>
+
+	<servlet>
+		<servlet-name>FhirSmartTerminalServlet</servlet-name>
+		<servlet-class>io.github.carlos_emr.carlos.integration.smart.web.FhirSmartTerminalServlet</servlet-class>
+	</servlet>
+	<servlet-mapping>
+		<servlet-name>FhirSmartTerminalServlet</servlet-name>
+		<url-pattern>/fhir/r4/*</url-pattern>
 	</servlet-mapping>
 
   <welcome-file-list>

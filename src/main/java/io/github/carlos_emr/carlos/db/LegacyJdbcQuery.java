@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -72,19 +72,37 @@ public final class LegacyJdbcQuery {
     private LegacyJdbcQuery() {
     }
 
+    /** Resolves a validated report's projection using its execution connection. */
+    @FunctionalInterface
+    public interface ReportProjection {
+        TrustedSql resolve(Connection connection) throws SQLException;
+    }
+
     /**
      * SQL text that has passed the legacy report-query validation boundary.
      * Dynamic report code must construct one of these before reaching JDBC.
      */
     public static final class TrustedSql {
         private final String sql;
+        private final ReportProjection projection;
 
-        private TrustedSql(String sql) {
+        private TrustedSql(String sql, ReportProjection projection) {
             this.sql = sql;
+            this.projection = projection;
         }
 
+        /** Offline validation text. Use forReport on the reporting connection before execution. */
         public String sql() {
             return sql;
+        }
+
+        /** A live projection must itself pass SELECT validation before JDBC can use it. */
+        public TrustedSql withReportProjection(ReportProjection projection) {
+            return new TrustedSql(sql, Objects.requireNonNull(projection));
+        }
+
+        public TrustedSql forReport(Connection connection) throws SQLException {
+            return projection == null ? this : projection.resolve(Objects.requireNonNull(connection));
         }
     }
 
@@ -115,12 +133,29 @@ public final class LegacyJdbcQuery {
 
     public static TrustedSql trustedSelectSql(String sql) throws SQLException {
         validateSafeSelectQuery(sql);
-        return new TrustedSql(sql);
+        return new TrustedSql(sql, null);
     }
 
     public static TrustedSql trustedReportSelectSql(String sql) throws SQLException {
         validateReportSelectQuery(sql);
-        return new TrustedSql(sql);
+        return new TrustedSql(sql, null);
+    }
+
+    /**
+     * A report template SELECT that a SQL parser has already read as one SELECT statement whose
+     * WITH clause, if it has one, defines SELECT queries only ({@code QueryByExampleSqlValidator}
+     * reads it so before calling this). Such a statement may begin with {@code WITH}; every other
+     * check of {@link #validateReportSelectQuery} still applies. The text checks alone never accept
+     * {@code WITH}: on MySQL 8 a WITH clause can begin an UPDATE or a DELETE too, which only the
+     * parser tells apart, so every other caller keeps {@link #trustedReportSelectSql}.
+     *
+     * @param sql a statement the caller has parsed and checked as one SELECT
+     * @return the statement, marked trusted
+     * @throws SQLException when the statement fails a report SELECT check
+     */
+    public static TrustedSql trustedParsedReportSelectSql(String sql) throws SQLException {
+        checkReportSelectQuery(sql, true);
+        return new TrustedSql(sql, null);
     }
 
     public static ResultSet getPreparedResultSet(String sql, Object... params) throws SQLException {
@@ -191,7 +226,7 @@ public final class LegacyJdbcQuery {
                 throw new SQLTimeoutException("Report query deadline exceeded");
             }
             deadline = new ReportQueryDeadline(connection, deadlineNanos);
-            ps = prepareStreamingReportStatement(connection, sql);
+            ps = prepareStreamingReportStatement(connection, sql.forReport(connection));
             ps.setMaxRows(maxRows);
             // MySQL Connector/J uses a negative streaming sentinel. MariaDB Connector/J
             // streams with a positive fetch size, including on native connections.
@@ -343,7 +378,7 @@ public final class LegacyJdbcQuery {
         PreparedStatement ps = null;
         try {
             // codeql[java/sql-injection] -- TrustedSql is constructed only after legacy SELECT validation; values are bound below.
-            ps = connection.prepareStatement(sql.sql, ResultSet.TYPE_SCROLL_SENSITIVE, // nosemgrep: java.lang.security.audit.formatted-sql-string-deepsemgrep.formatted-sql-string-deepsemgrep -- TrustedSql is constructed only after legacy SELECT validation; values are bound below
+            ps = connection.prepareStatement(sql.forReport(connection).sql(), ResultSet.TYPE_SCROLL_SENSITIVE, // nosemgrep: java.lang.security.audit.formatted-sql-string-deepsemgrep.formatted-sql-string-deepsemgrep -- TrustedSql is constructed only after legacy SELECT validation; values are bound below
                     updatable ? ResultSet.CONCUR_UPDATABLE : ResultSet.CONCUR_READ_ONLY);
             bindParams(ps, params);
             ResultSet rs = ps.executeQuery(); // NOSONAR javasecurity:S3649 -- parameterized query boundary
@@ -525,12 +560,20 @@ public final class LegacyJdbcQuery {
      * queries and are handled at the report-template boundary.
      */
     public static void validateReportSelectQuery(String sql) throws SQLException {
+        checkReportSelectQuery(sql, false);
+    }
+
+    /**
+     * The report SELECT checks; with {@code parsedWithClause}, the statement may begin with
+     * {@code WITH} (see {@link #trustedParsedReportSelectSql}).
+     */
+    private static void checkReportSelectQuery(String sql, boolean parsedWithClause) throws SQLException {
         if (sql == null || sql.trim().isEmpty()) {
             throw new SQLException("SQL query must not be empty");
         }
 
         String normalized = sql.trim().toLowerCase(Locale.ROOT);
-        if (!startsWithSqlWord(normalized, "select")) {
+        if (!startsWithSqlWord(normalized, "select") && !(parsedWithClause && startsWithSqlWord(normalized, "with"))) {
             throw new SQLException("Only SELECT statements are allowed");
         }
 

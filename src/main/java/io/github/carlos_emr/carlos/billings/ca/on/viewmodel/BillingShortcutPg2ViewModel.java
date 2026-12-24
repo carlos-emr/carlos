@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -81,6 +81,12 @@ public final class BillingShortcutPg2ViewModel {
     private final String errorMsg;
     private final String warningMsg;
     private final boolean errorFlagged;
+
+    /** True when the Confirmation names something that stops this bill being saved: a service date
+     *  on which a requested code has no fee, a service date that is missing or not a date, or a
+     *  service unit Ministry claims cannot carry. The page then offers Back to Edit only, as the
+     *  save would be refused. */
+    private final boolean saveRefused;
 
     /** Pre-rendered calculation-table HTML rows (the {@code msg} variable
      *  in the legacy JSP). The table assembly mixes per-line-item rows,
@@ -163,6 +169,7 @@ public final class BillingShortcutPg2ViewModel {
         this.errorMsg = BillingViewStrings.nullToEmpty(b.errorMsg);
         this.warningMsg = BillingViewStrings.nullToEmpty(b.warningMsg);
         this.errorFlagged = b.errorFlagged;
+        this.saveRefused = b.saveRefused;
         this.calculationHtml = BillingViewStrings.nullToEmpty(b.calculationHtml);
         this.totalAmount = BillingViewStrings.nullToEmpty(b.totalAmount);
         this.postSaveAction = b.postSaveAction == null ? PostSaveAction.NONE : b.postSaveAction;
@@ -231,6 +238,7 @@ public final class BillingShortcutPg2ViewModel {
     public String getErrorMsg() { return errorMsg; }
     public String getWarningMsg() { return warningMsg; }
     public boolean isErrorFlagged() { return errorFlagged; }
+    public boolean isSaveRefused() { return saveRefused; }
     public String getCalculationHtml() { return calculationHtml; }
     public String getTotalAmount() { return totalAmount; }
     public PostSaveAction getPostSaveAction() { return postSaveAction; }
@@ -270,6 +278,7 @@ public final class BillingShortcutPg2ViewModel {
         private String errorMsg;
         private String warningMsg;
         private boolean errorFlagged;
+        private boolean saveRefused;
         private String calculationHtml;
         private String totalAmount;
         private PostSaveAction postSaveAction;
@@ -306,6 +315,7 @@ public final class BillingShortcutPg2ViewModel {
         public Builder errorMsg(String v) { this.errorMsg = v; return this; }
         public Builder warningMsg(String v) { this.warningMsg = v; return this; }
         public Builder errorFlagged(boolean v) { this.errorFlagged = v; return this; }
+        public Builder saveRefused(boolean v) { this.saveRefused = v; return this; }
         public Builder calculationHtml(String v) { this.calculationHtml = v; return this; }
         public Builder totalAmount(String v) { this.totalAmount = v; return this; }
         public Builder postSaveAction(PostSaveAction v) { this.postSaveAction = v; return this; }

@@ -5,7 +5,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -517,7 +517,7 @@ public class BillingOnClaimLoader {
                 BigDecimal cashTotal = BigDecimal.ZERO;
                 BigDecimal debitTotal = BigDecimal.ZERO;
 
-                ch1Obj = ch1Obj.withNumItems(Integer.parseInt(bi.getServiceCount()));
+                ch1Obj = ch1Obj.withNumItems(new BigDecimal(bi.getServiceCount().trim()));
 
                 for (Integer paymentId : payDao.find3rdPartyPayments(Integer.parseInt(ch1Obj.getId()))) {
                     //because private billing changed, we'll check via paymentTypeId in billing_on_payment

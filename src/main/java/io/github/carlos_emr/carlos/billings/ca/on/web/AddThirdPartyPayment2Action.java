@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -67,7 +67,7 @@ public class AddThirdPartyPayment2Action extends ActionSupport {
     private final SecurityInfoManager securityInfoManager;
     private final BillingOnCorrectionViewModelAssembler assembler;
     private final BillingCorrectionService service;
-    private final PlatformTransactionManager transactionManager;
+    private final transient PlatformTransactionManager transactionManager;
 
     public AddThirdPartyPayment2Action(SecurityInfoManager securityInfoManager,
                               BillingOnCorrectionViewModelAssembler assembler,
@@ -111,7 +111,9 @@ public class AddThirdPartyPayment2Action extends ActionSupport {
                 FormSubmissionGuard.Scope.BILLING_ON_THIRD_PARTY_PAYMENT, invoiceNo,
                 FormSubmissionGuard.DEFAULT_WAIT_MILLIS);
         switch (attempt.verdict()) {
-            case PROCEED -> { }
+            case PROCEED -> {
+                // First submission of this rendering: record the payment below.
+            }
             case ALREADY_SAVED -> {
                 // This rendering's payment is recorded: end on the same page, writing nothing.
                 return CommittedBillingView.render(assembler, request, response, loggedInInfo, invoiceNo, SUCCESS);

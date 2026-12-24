@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Administration ▸ Upload Agreement (admin/uploadEntryText, uploadEntryText.jsp): how long a
  * user's acceptance of the acceptable-use agreement stays valid, and the agreement's text file.

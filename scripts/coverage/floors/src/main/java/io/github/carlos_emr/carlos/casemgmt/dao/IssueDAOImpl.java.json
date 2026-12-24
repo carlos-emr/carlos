@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/IssueDAOImpl.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 82,
+    "lines": 80.0,
+    "instructions": 75.37,
+    "branches": 100.0,
+    "sourceBlob": "879b07f2a616e53f4d0799c727ed99f66b21e4c0"
+  },
+  "evidenceSha256": "7ab2295f0933eae426272258060315faba1cc92780398032b4d6a3ed5ecf415d"
+}

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later.
+ * Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
  * CARLOS EMR Project: https://github.com/carlos-emr/carlos
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;

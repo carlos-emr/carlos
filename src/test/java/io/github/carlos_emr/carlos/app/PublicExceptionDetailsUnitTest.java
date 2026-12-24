@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.app;
 
 import java.util.Map;
@@ -95,6 +95,18 @@ class PublicExceptionDetailsUnitTest {
         assertThat(visible.publicReason()).isEqualTo(BillingValidationException.PublicReason.REGISTRY_CODE_NOT_OFFERED);
         assertThat(visible.getMessage()).isEqualTo(expected);
         assertThat(expected).contains("disease registry").doesNotContain("401");
+    }
+
+    @ParameterizedTest
+    @EnumSource(BillingValidationException.PublicReason.class)
+    @DisplayName("should keep each refusal's own sentence in the message and in the view copy")
+    void shouldShowTheReasonSentence_forEveryPublicReason(BillingValidationException.PublicReason reason) {
+        var original = new BillingValidationException(reason);
+
+        assertThat(PublicExceptionDetails.message(original)).isEqualTo(reason.publicMessage());
+        var visible = (BillingValidationException) PublicExceptionDetails.forView(original);
+        assertThat(visible.publicReason()).isEqualTo(reason);
+        assertThat(visible.getMessage()).isEqualTo(reason.publicMessage());
     }
 
     @Test

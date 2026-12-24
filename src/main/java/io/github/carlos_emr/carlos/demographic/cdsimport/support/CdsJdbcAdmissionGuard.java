@@ -3,7 +3,7 @@
  *
  * <p>This software is published under the GPL GNU General Public License. This program is free
  * software; you can redistribute it and/or modify it under the terms of the GNU General Public
- * License as published by the Free Software Foundation; either version 2 of the License, or (at
+ * License as published by the Free Software Foundation; either version 3 of the License, or (at
  * your option) any later version.
  *
  * <p>This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
@@ -88,8 +88,30 @@ public final class CdsJdbcAdmissionGuard implements InvocationHandler {
     // maintenance. Every other table in a statement must still pass the same classification.
     private static final Set<String> MOBILE_AUTH =
             Set.of("mobile_client", "mobile_device", "mobile_authorization", "mobile_proof", "mobile_revocation");
+    private static final Set<String> SMART_AUTH =
+            Set.of(
+                    "fhir_smart_client",
+                    "fhir_smart_launch_context",
+                    "fhir_smart_authorization",
+                    "fhir_smart_jti_replay",
+                    "fhir_smart_signing_key");
+    private static final Set<String> ONEID_AUTH =
+            Set.of(
+                    "oneid_profile_config",
+                    "oneid_security_epoch",
+                    "oneid_account_link",
+                    "oneid_account_link_history",
+                    "oneid_auth_attempt",
+                    "oneid_browser_grant",
+                    "oneid_consumed_token_jti",
+                    "oneid_token_cleanup_queue",
+                    "oneid_uao_authority",
+                    "oneid_security_audit",
+                    "oneid_notification_outbox",
+                    "oneid_gateway_transaction_log");
     private static final Set<String> AUTH_WRITE =
-            Set.of("security", "securityarchive", "securitytoken", "log");
+            Set.of("security", "securityarchive", "securitytoken", "log",
+                    "serviceaccesstoken", "servicerequesttoken");
     private static final Set<String> SCHEMA_METADATA =
             Set.of(
                     "tables",
@@ -953,7 +975,8 @@ public final class CdsJdbcAdmissionGuard implements InvocationHandler {
                         && SCHEMA_METADATA.contains(full.substring("information_schema.".length())))
                     continue;
                 String name = full.substring(full.lastIndexOf('.') + 1);
-                if (LEDGER.contains(name) || MOBILE_AUTH.contains(name)) continue;
+                if (LEDGER.contains(name) || MOBILE_AUTH.contains(name)
+                        || SMART_AUTH.contains(name) || ONEID_AUTH.contains(name)) continue;
                 if (read && (AUTH_READ.contains(name) || name.equals("flyway_schema_history")))
                     continue;
                 if (!read && AUTH_WRITE.contains(name)) continue;

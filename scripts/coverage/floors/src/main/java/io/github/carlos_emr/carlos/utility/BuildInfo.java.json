@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/utility/BuildInfo.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 35,
+    "lines": 91.42857142857143,
+    "instructions": 92.76315789473684,
+    "branches": 93.75,
+    "sourceBlob": "e60274debaedc8326f6c2d7799cc30975011d03d"
+  },
+  "evidenceSha256": "e8479fd3acd1811cddd00d9bc903c4fb91e1595c239406651bfc7a19e6b5ab7d"
+}

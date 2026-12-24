@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -36,6 +36,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -52,6 +54,7 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
@@ -467,6 +470,76 @@ class LoginCheckLoginBeanUnitTest extends CarlosUnitTestBase {
             assertThat(bean.authenticate()).isNull();
             assertThat(bean.isPasswordHashUpgradeNeeded()).isFalse();
             verify(securityManager, never()).matchesPassword(any(), any());
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"", "   "})
+        @DisplayName("should refuse an empty password for an account whose stored password is blank (#7055)")
+        void shouldRefuseAndSpendDecoy_whenStoredPasswordIsBlankAndSubmittedIsEmpty(String stored) {
+            account.setPassword(stored);
+
+            LoginCheckLoginBean bean = new LoginCheckLoginBean();
+            bean.ini(USER, "", "", WAN_IP);
+
+            assertThat(bean.authenticate()).isNull();
+            assertThat(bean.isPasswordHashUpgradeNeeded()).isFalse();
+            assertThat(bean.getVerifiedStoredPassword()).isNull();
+            verify(securityManager, never()).matchesPassword(any(), any());
+            verify(securityManager).validatePassword(eq(""), argThat(candidate -> candidate != null
+                    && EXPECTED_MISSING_USER_DUMMY_PASSWORD_HASH.equals(candidate.getPassword())));
+        }
+
+        @Test
+        @DisplayName("should refuse any password for an account whose stored password is blank (#7055)")
+        void shouldRefuseAndSpendDecoy_whenStoredPasswordIsBlankAndSubmittedIsNot() {
+            account.setPassword("");
+
+            assertThat(login("", WAN_IP)).isNull();
+
+            verify(securityManager, never()).matchesPassword(any(), any());
+            verifyOnlyTheDecoyWasChecked();
+        }
+
+        @Test
+        @DisplayName("should refuse an empty password even when the stored hash would accept it (#7055)")
+        void shouldRefuseWithoutChecking_whenSubmittedPasswordIsEmpty() {
+            when(securityManager.matchesPassword("", account.getPassword())).thenReturn(true);
+
+            LoginCheckLoginBean bean = new LoginCheckLoginBean();
+            bean.ini(USER, "", "", WAN_IP);
+
+            assertThat(bean.authenticate()).isNull();
+            verify(securityManager, never()).matchesPassword(any(), any());
+            verify(securityManager).validatePassword(eq(""), argThat(candidate -> candidate != null
+                    && EXPECTED_MISSING_USER_DUMMY_PASSWORD_HASH.equals(candidate.getPassword())));
+        }
+
+        @Test
+        @DisplayName("should refuse an empty password for an account with a legacy plaintext password (#7055)")
+        void shouldRefuse_whenSubmittedPasswordIsEmptyForLegacyAccount() {
+            account.setPassword("legacyPass");
+
+            LoginCheckLoginBean bean = new LoginCheckLoginBean();
+            bean.ini(USER, null, "", WAN_IP);
+
+            assertThat(bean.authenticate()).isNull();
+            assertThat(bean.isPasswordHashUpgradeNeeded()).isFalse();
+        }
+
+        @Test
+        @DisplayName("should refuse a second attempt on a bean whose failed attempt dropped its password (#7055)")
+        void shouldRefuseAndSpendDecoy_whenTheBeanIsReusedAfterAFailedAttempt() {
+            LoginCheckLoginBean bean = new LoginCheckLoginBean();
+            bean.ini(USER, PASSWORD, "", WAN_IP);
+            assertThat(bean.authenticate()).isNull();
+            clearInvocations(securityManager);
+
+            // The failed attempt dropped the submitted password, so the next one carries none.
+            assertThat(bean.authenticate()).isNull();
+
+            verify(securityManager, never()).matchesPassword(any(), any());
+            verify(securityManager).validatePassword(eq(""), argThat(candidate -> candidate != null
+                    && EXPECTED_MISSING_USER_DUMMY_PASSWORD_HASH.equals(candidate.getPassword())));
         }
 
         @Test

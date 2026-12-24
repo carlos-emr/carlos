@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/AppointmentExtTo.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 80,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "a10290a14d3d9c98bda78f105ba53d0697bdb2dc"
+    "sourceBlob": "a1063c40ea60e593639fedfbb0f3cbd551f9f3cd"
   },
-  "evidenceSha256": "1b87e21d0e128b39ec3793edcc8a5a7ce24d316cbbdd9a882be266c6ff9065aa"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

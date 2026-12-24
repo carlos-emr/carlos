@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // #5728/#5729: native group expansion, then independent delivery state for the
 // SAME message in separately authenticated recipient sessions. No shared login,
 // real provider, group, message or patient is edited.

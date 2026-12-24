@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 """Generate the JPA entities of the 2004 rehabilitation-study questionnaire forms.
 
 The eighteen questionnaire tables (issue #5693) share one header -- ID, demographic_no,
@@ -168,7 +168,7 @@ def wrapped(text: str) -> list[str]:
 
 def opening(imports: list[str]) -> list[str]:
     return [
-        "/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */",
+        "/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */",
         f"package {PACKAGE};",
         "",
         *[f"import {name};" for name in sorted(imports)],

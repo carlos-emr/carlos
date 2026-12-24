@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/chartspace/FamilyDoctorBlockLoader.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 15,
     "lines": 93.33333333333333,
     "instructions": 96.92307692307692,
     "branches": 83.33333333333333,
-    "sourceBlob": "783b59128b68bbf5ddf70a4ea7349469808a9c02"
+    "sourceBlob": "379a4094248b5edd069d54426c55e9fd3585b3c3"
   },
-  "evidenceSha256": "9cbcf4680657d2eb77c73981dbde2483d0165b3bb94eaa9e65ce7403150aa0b6"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

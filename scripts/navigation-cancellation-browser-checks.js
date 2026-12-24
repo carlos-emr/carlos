@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* Copyright (c) 2026 CARLOS Contributors. */
 // Real Chromium companion to navigation-cancellation.test.js (issue #5577).
 // Run explicitly: CHROMIUM_EXECUTABLE=/path/to/chrome node --test scripts/navigation-cancellation-browser-checks.js

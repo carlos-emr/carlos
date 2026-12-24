@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -210,6 +210,12 @@
     // stores it as the provider's own layout.
     var template = options.template && typeof options.template === 'object' ? options.template : null;
     var forChart = !!(template && template.from === 'echart');
+    var originalChart;
+    try {
+      originalChart = forChart && root.opener && root.opener.ChartSpace;
+    } catch (ignored) {
+      // The originating window has navigated away.
+    }
 
     function el(tag, className, content) {
       var node = doc.createElement(tag);
@@ -418,7 +424,7 @@
     function tellChart(layout, saved, widgetKeys) {
       try {
         var chart = root.opener && !root.opener.closed && root.opener.ChartSpace;
-        if (forChart && chart && typeof chart.applyLayout === 'function') {
+        if (forChart && chart && chart === originalChart && typeof chart.applyLayout === 'function') {
           // With the versions this layout stands on, which the chart keeps for the next editor it opens.
           chart.applyLayout(JSON.stringify(layout), saved, widgetKeys ? JSON.stringify(widgetKeys) : undefined,
             JSON.stringify(versions));
@@ -442,7 +448,8 @@
     function tellChartClinicVersion() {
       try {
         var chart = root.opener && !root.opener.closed && root.opener.ChartSpace;
-        if (forChart && chart && typeof chart.adoptClinicVersion === 'function' && typeof versions.clinic === 'string') {
+        if (forChart && chart && chart === originalChart && typeof chart.adoptClinicVersion === 'function'
+          && typeof versions.clinic === 'string') {
           chart.adoptClinicVersion(versions.clinic);
         }
       } catch (e) {
@@ -458,7 +465,7 @@
     function chartShowsSaved() {
       try {
         var chart = root.opener && !root.opener.closed && root.opener.ChartSpace;
-        return !!(chart && typeof chart.chartShowsSaved === 'function' && chart.chartShowsSaved());
+        return !!(chart && chart === originalChart && typeof chart.chartShowsSaved === 'function' && chart.chartShowsSaved());
       } catch (e) {
         return false;
       }
@@ -498,6 +505,7 @@
       saveFailed = false;
       conflicted = false;
       draftConflicted = false;
+      writeFailed.clinic = false;
       revision++;
     }
 
@@ -595,6 +603,7 @@
       dirty = true;
       conflicted = false;
       draftConflicted = false;
+      writeFailed.clinic = false;
       page.relayout(next);
       root.clearTimeout(saveTimer);
       saveTimer = root.setTimeout(save, SAVE_DELAY_MS);
@@ -747,6 +756,7 @@
         function restore() {
           if (mine === revision) {
             writeFailed.provider = false;
+            writeFailed.clinic = false;
             if (savedAnswer) {
               // Back on the saved layout: its versions are the basis of the next writes again.
               adopt(savedAnswer, null, true);
@@ -818,19 +828,22 @@
         }
         var mine = revision;
         say(t.saving);
+        keeping++;
         queue(function () {
-          return post(versioned({ method: 'reset', scope: 'clinic' }));
+          return post(versioned({ method: 'reset', scope: 'clinic' })).then(function (answer) {
+            // Reset as asked: an earlier clinic refusal is resolved, so Done need not stop for it.
+            clinicConflicted = false;
+            adopt(answer, 'clinic', false);
+            if (forChart) {
+              // The provider's saved layout, which Discard goes back to: the clinic's new one when
+              // they have none of their own. Checks never change it, so this answer is the latest.
+              setSaved(answer);
+              showSource(answer.source, answer.customised);
+              tellChartClinicVersion();
+            }
+            return answer;
+          });
         }, 'clinic', 'clinic').then(function (answer) {
-          // Reset as asked: an earlier clinic refusal is resolved, so Done need not stop for it.
-          clinicConflicted = false;
-          adopt(answer, 'clinic', false);
-          if (forChart) {
-            // The provider's saved layout, which Discard goes back to: the clinic's new one when
-            // they have none of their own. Checks never change it, so this answer is the latest.
-            setSaved(answer);
-            showSource(answer.source, answer.customised);
-            tellChartClinicVersion();
-          }
           if (mine !== revision) {
             return;
           }
@@ -862,6 +875,8 @@
           if (mine === revision) {
             say(t.saveFailed);
           }
+        }).finally(function () {
+          keeping--;
         });
       });
     }
@@ -962,21 +977,40 @@
         if (!root.confirm(t.confirmClinic || '')) {
           return;
         }
+        // Only a queued chart preview can be replaced by the clinic answer. Preferences
+        // still owes a provider save, and an in-flight check finishes before this queued write.
+        var deferredPreview = forChart && dirty;
+        if (deferredPreview) {
+          root.clearTimeout(saveTimer);
+          dirty = false;
+          pending = false;
+        }
+        var mine = revision;
         say(t.saving);
         var snapshot = JSON.stringify(page.layout());
+        keeping++;
         queue(function () {
-          return post(saveParams('clinic', snapshot));
-        }, 'clinic', 'clinic').then(function (answer) {
-          // Saved as asked: an earlier clinic refusal is resolved, so Done need not stop for it.
-          clinicConflicted = false;
-          adopt(answer, 'clinic', false);
-          if (forChart) {
-            // As after a clinic reset: the provider's saved layout, which Discard goes back to, is
-            // now this clinic layout when they have none of their own; and the chart's next editor
-            // is based on the clinic version just stored.
+          return post(saveParams('clinic', snapshot)).then(function (answer) {
+            // Saved as asked: an earlier clinic refusal is resolved, so Done need not stop for it.
+            clinicConflicted = false;
+            adopt(answer, 'clinic', false);
             setSaved(answer);
             showSource(answer.source, answer.customised);
-            tellChartClinicVersion();
+            if (forChart) {
+              tellChartClinicVersion();
+            }
+            return answer;
+          });
+        }, 'clinic', 'clinic').then(function (answer) {
+          if (mine !== revision) {
+            return;
+          }
+          if (forChart && answer.source === 'CLINIC') {
+            saveFailed = false; // Done must not retry an older preview over the saved layout.
+            adopt(answer, 'clinic', true);
+            tellChart(answer.layout, true);
+          } else if (deferredPreview) {
+            save();
           }
           say(t.clinicSaved);
         }).catch(function (error) {
@@ -984,7 +1018,11 @@
             clinicChangedElsewhere(error);
             return;
           }
-          say(t.saveFailed);
+          if (mine === revision) {
+            say(t.saveFailed);
+          }
+        }).finally(function () {
+          keeping--;
         });
       });
     }

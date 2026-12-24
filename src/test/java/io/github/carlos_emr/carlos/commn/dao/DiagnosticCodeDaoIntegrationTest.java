@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -184,6 +184,31 @@ public class DiagnosticCodeDaoIntegrationTest extends CarlosTestBase {
             List<DiagnosticCode> byCodeAndRegion = dao.findByDiagnosticCodeAndRegion("ABC", "ON");
             assertThat(byCodeAndRegion).hasSize(1);
             assertThat(byCodeAndRegion.get(0).getId()).isEqualTo(code1.getId());
+        }
+
+        @Test
+        @Tag("query")
+        @DisplayName("should exclude inactive diagnostic codes when description matches search term (#6912 BUG-D03-06)")
+        void shouldExcludeInactiveDiagnosticCodes_whenDescriptionMatchesSearchTerm() throws Exception {
+            DiagnosticCode active = new DiagnosticCode();
+            EntityDataGenerator.generateTestDataForModelClass(active);
+            active.setDiagnosticCode("250");
+            active.setDescription("Diabetes mellitus active");
+            active.setStatus("A");
+            dao.persist(active);
+
+            DiagnosticCode inactive = new DiagnosticCode();
+            EntityDataGenerator.generateTestDataForModelClass(inactive);
+            inactive.setDiagnosticCode("251");
+            inactive.setDescription("Diabetes mellitus retired");
+            inactive.setStatus("D");
+            dao.persist(inactive);
+            hibernateTemplate.flush();
+
+            List<DiagnosticCode> results = dao.search("Diabetes");
+            assertThat(results).extracting(DiagnosticCode::getId)
+                    .contains(active.getId())
+                    .doesNotContain(inactive.getId());
         }
     }
 }

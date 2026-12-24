@@ -1,0 +1,1 @@
+<report title="FAKE repaired" description="d"><type>SQL</type><query>select '{pick}' from demographic</query><param id="pick" type="text" description="Choice" /><!-- <param id='fake' type='text' description='Fake'/> --></report>

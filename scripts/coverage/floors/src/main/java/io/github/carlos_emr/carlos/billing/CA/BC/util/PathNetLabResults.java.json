@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/util/PathNetLabResults.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 37,
+    "lines": 62.16,
+    "instructions": 69.23,
+    "branches": 100.0,
+    "sourceBlob": "3b8c3e1235ea4bf85d34fd396dc7d72e9244a588"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -6,7 +6,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -37,8 +37,6 @@ import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingProviderDto;
  * filename.</p>
  */
 public interface BillingONEAReportDao extends AbstractDao<BillingONEAReport> {
-    /** Find report rows for one provider/group/specialty/process-date combination. */
-    List<BillingONEAReport> findByProviderOhipNoAndGroupNoAndSpecialtyAndProcessDate(String providerOhipNo, String groupNo, String specialty, Date processDate);
 
     /** Narrow the standard explanatory-advice lookup to a specific billing number. */
     List<BillingONEAReport> findByProviderOhipNoAndGroupNoAndSpecialtyAndProcessDateAndBillingNo(String providerOhipNo, String groupNo, String specialty, Date processDate, Integer billingNo);

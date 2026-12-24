@@ -3,15 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/appointment/search/filters/MultiUnitFilter.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 28,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [
-      46
-    ],
-    "missedBranchLines": [],
-    "executableLines": 11,
-    "sourceBlob": "c7b4bb841535fe0518df449ececb13222064a8c3"
+    "sourceBlob": "27194efaa077abea5d709249bd3c93482e122d1a"
   },
-  "evidenceSha256": "a12fafbf72da481dae21d71aca77a43c2fdf79daa47948a46444d89eaae3ddb1"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

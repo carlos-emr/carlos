@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -89,7 +89,9 @@ public class BookingWs extends AbstractWs {
     public BookingType[] getAppointmentTypesByProvider(String providerNo) {
         requirePrivilege(APPOINTMENT_OBJECT, "r");
         SearchConfig config = appointmentSearchManager.getProviderSearchConfig(this.getLoggedInInfo().getLoggedInProviderNo());
-        if (config == null) return null;
+        if (config == null) {
+            return new BookingType[0];
+        }
         List<AppointmentType> list = appointmentSearchManager.getAppointmentTypes(config, providerNo);
 
         BookingType[] result = new BookingType[list.size()];

@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayPatientDoctorAction.java",
   "kind": "floor",
   "floor": {
-    "lines": 59.25925925925926,
-    "instructions": 52.72727272727273,
+    "executableLines": 27,
+    "lines": 74.07,
+    "instructions": 60.91,
     "branches": 50.0,
-    "sourceBlob": "c2566f9447bc67605562d31bdd731c6a1cd14f47"
+    "sourceBlob": "56a500be4b80c36052f3e2811fe485fb034d486b"
   },
-  "evidenceSha256": "9cbcf4680657d2eb77c73981dbde2483d0165b3bb94eaa9e65ce7403150aa0b6"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

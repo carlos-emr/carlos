@@ -1,17 +1,18 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
- * This software is published under the GPL GNU General Public License.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  * <p>
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  * <p>
@@ -88,10 +89,16 @@ class EctDisplayHRM2ActionUnitTest {
         reports.add(report(34, "FAKE-REPORT-UNLISTED", "2026-01-04", null));
 
         try (MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class);
+             MockedStatic<io.github.carlos_emr.carlos.utility.SpringUtils> springUtils =
+                     mockStatic(io.github.carlos_emr.carlos.utility.SpringUtils.class);
              MockedStatic<HRMUtil> hrm = mockStatic(HRMUtil.class)) {
             servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            springUtils.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(SecurityInfoManager.class))
+                    .thenReturn(security);
+            springUtils.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(OscarLogDao.class))
+                    .thenReturn(readLog);
             hrm.when(() -> HRMUtil.listHRMDocuments(loggedInInfo, "report_date", false, "1", true)).thenReturn(reports);
-            EctDisplayHRM2Action action = spy(new EctDisplayHRM2Action(security, readLog));
+            EctDisplayHRM2Action action = spy(new EctDisplayHRM2Action());
             doReturn("Hospital Reports").when(action).getText(anyString());
             NavBarDisplayDAO section = new NavBarDisplayDAO();
 
@@ -102,11 +109,11 @@ class EctDisplayHRM2ActionUnitTest {
                 urls.put(section.getItem(i).getTitle(), section.getItem(i).getURL());
             }
             assertThat(urls).hasSize(4);
-            assertThat(urls.get("*FAKE-REPORT-REVISED*"))
-                    .contains("/hospitalReportManager/Display?id=31&segmentID=31&demographicNo=1&duplicateLabIds=12,15');");
-            assertThat(urls.get("*FAKE-REPORT-SINGLE*")).contains("&demographicNo=1');").doesNotContain("duplicateLabIds");
-            assertThat(urls.get("*FAKE-REPORT-ODD*")).contains("&demographicNo=1');").doesNotContain("duplicateLabIds");
-            assertThat(urls.get("*FAKE-REPORT-UNLISTED*")).contains("&demographicNo=1');").doesNotContain("duplicateLabIds");
+            assertThat(urls.get("FAKE-REPORT-REVISED"))
+                    .contains("/hospitalReportManager/Display?id=31&segmentID=31&demographicNo=1&duplicateLabIds=12,15");
+            assertThat(urls.get("FAKE-REPORT-SINGLE")).contains("&demographicNo=1").doesNotContain("duplicateLabIds");
+            assertThat(urls.get("FAKE-REPORT-ODD")).contains("&demographicNo=1").doesNotContain("duplicateLabIds");
+            assertThat(urls.get("FAKE-REPORT-UNLISTED")).contains("&demographicNo=1").doesNotContain("duplicateLabIds");
         }
     }
 
@@ -115,8 +122,7 @@ class EctDisplayHRM2ActionUnitTest {
     void shouldCarryEarlierVersionIds_inReportListLink() throws IOException {
         String jsp = Files.readString(REPORT_LIST, StandardCharsets.UTF_8);
 
-        assertThat(jsp).contains("&duplicateLabIds=<carlos:encode value='<%= (String) curhrmdoc.get(\"duplicateLabIds\") %>'"
-                + " context=\"uriComponent\"/>', 'HRM Report'); return false;\"");
+        assertThat(jsp).contains("&duplicateLabIds=${carlos:forUriComponent(doc.duplicateLabIds)}");
     }
 
     @Test

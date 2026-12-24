@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * User path: Schedule > Dashboard (#dashboardList) > <owned dashboard> > indicator
  * "options" > Indicator Info / Drill Down > Export, Actions > Assign Tickler and
@@ -111,11 +111,14 @@ async function workflow(s) {
     if (!fixture.providerNo) return;
     const P = h.sqlString(fixture.providerNo);
     const owned = patients.length ? patients.join(',') : '0';
-    const ownedMessages = `SELECT message FROM messagelisttbl WHERE provider_no=${P}`;
+    // A bulk change made in window B also reports to the provider shown there, the second login, so
+    // the run's messages are those addressed to either login.
+    const recipients = [fixture.providerNo, otherFixture.providerNo].filter(Boolean).map(h.sqlString).join(',');
+    const ownedMessages = `SELECT message FROM messagelisttbl WHERE provider_no IN (${recipients})`;
     // Child rows are verified by the parent ids captured before the parents are deleted;
     // a subquery through the deleted tickler/messagelisttbl rows would always count zero.
     const ticklerIds = sql.value(`SELECT GROUP_CONCAT(tickler_no) FROM tickler WHERE demographic_no IN (${owned})`) || '0';
-    const messageIds = sql.value(`SELECT GROUP_CONCAT(message) FROM messagelisttbl WHERE provider_no=${P}`) || '0';
+    const messageIds = sql.value(`SELECT GROUP_CONCAT(message) FROM messagelisttbl WHERE provider_no IN (${recipients})`) || '0';
     sql.execute([
       `DELETE FROM tickler_update WHERE tickler_no IN (SELECT tickler_no FROM tickler WHERE demographic_no IN (${owned}))`,
       `DELETE FROM tickler_comments WHERE tickler_no IN (SELECT tickler_no FROM tickler WHERE demographic_no IN (${owned}))`,
@@ -124,7 +127,7 @@ async function workflow(s) {
       `DELETE FROM dxresearch WHERE demographic_no IN (${owned})`,
       `DELETE FROM msgDemoMap WHERE messageID IN (SELECT * FROM (${ownedMessages}) m)`,
       `DELETE FROM messagetbl WHERE messageid IN (SELECT * FROM (${ownedMessages}) m)`,
-      `DELETE FROM messagelisttbl WHERE provider_no=${P}`,
+      `DELETE FROM messagelisttbl WHERE provider_no IN (${recipients})`,
       `DELETE FROM indicatorTemplate WHERE name LIKE ${h.sqlString(marker + '%')}`,
       `DELETE FROM dashboard WHERE name=${M}`,
       `DELETE FROM secObjPrivilege WHERE roleUserGroup=${P} AND objectName IN (${GRANTS.map(g => h.sqlString(g[0])).join(',')})`,
@@ -139,7 +142,7 @@ async function workflow(s) {
       + (SELECT COUNT(*) FROM dxresearch WHERE demographic_no IN (${owned}))
       + (SELECT COUNT(*) FROM msgDemoMap WHERE messageID IN (${messageIds}))
       + (SELECT COUNT(*) FROM messagetbl WHERE messageid IN (${messageIds}))
-      + (SELECT COUNT(*) FROM messagelisttbl WHERE provider_no=${P})
+      + (SELECT COUNT(*) FROM messagelisttbl WHERE provider_no IN (${recipients}))
       + (SELECT COUNT(*) FROM indicatorTemplate WHERE name LIKE ${h.sqlString(marker + '%')})
       + (SELECT COUNT(*) FROM dashboard WHERE name=${M})
       + (SELECT COUNT(*) FROM secObjPrivilege WHERE roleUserGroup=${P})
@@ -187,8 +190,11 @@ async function workflow(s) {
       .replaceAll("WHERE d.provider_no = '${provider}'",
         "WHERE d.provider_no LIKE '${provider}' AND d.demographic_no IN (" + patients.join(',') + ')')
       .replaceAll(`${marker} Patient status`, name)
-      .replace('</heading>', `<metricLabel>${marker} Shared ${alias}</metricLabel></heading>`
-        + `<sharedMetricSetName>${marker} Shared ${alias}</sharedMetricSetName>`);
+      // In the places IndicatorXMLTemplateSchema.xsd gives them: the label after the heading's name,
+      // the shared set name after the drilldown query.
+      .replace('</name>', `</name><metricLabel>${marker} Shared ${alias}</metricLabel>`)
+      .replace('</indicatorTemplateXML>',
+        `<sharedMetricSetName>${marker} Shared ${alias}</sharedMetricSetName></indicatorTemplateXML>`);
     const id = sql.value(`INSERT INTO indicatorTemplate (dashboardId,name,category,subCategory,framework,frameworkVersion,
         definition,notes,template,active,locked,shared)
       VALUES (${dashboardId},${h.sqlString(name)},${h.sqlString(marker + ' Category')},
@@ -249,6 +255,27 @@ async function workflow(s) {
     h.assert((await page.locator('.dashboardHeading h2').innerText()).trim() === marker, 'The dashboard window shows another dashboard');
     return page;
   }
+  // The Dashboard menu opens every dashboard into one named window, newWindow(url, 'dashboard'):
+  // while that window is open, choosing a dashboard again loads it there and opens no other. The
+  // first window comes from the menu; a step that needs another window beside it opens the address
+  // the menu opens in a new window of the same login, as a user's second window would be.
+  async function openAnotherDashboardWindow(label) {
+    const link = schedule.locator('#dashboardList .dashboardDropdown a', { hasText: marker });
+    const target = /^newWindow\('([^']+)','dashboard'\)$/.exec((await link.getAttribute('onclick')) || '');
+    h.assert(target, 'The Dashboard menu no longer opens the owned dashboard in its named window');
+    const page = await ctx.newPage();
+    h.wireStrictPage(page, label, recorder);
+    const response = await page.goto(new URL(target[1], schedule.url()).href, { waitUntil: 'load' });
+    h.assert(response && response.status() === 200, 'The dashboard address the menu opens was refused');
+    await h.assertNotErrorPage(page, label);
+    h.assert((await page.locator('.dashboardHeading h2').innerText()).trim() === marker, 'The dashboard window shows another dashboard');
+    return page;
+  }
+  // The panel writes each count as the database returns it (a SUM is a decimal, so 3 arrives as 3.0):
+  // compare the plotted values, not their spelling.
+  async function plotsOn(page, id) {
+    return JSON.stringify(JSON.parse(await page.locator(`#graphPlots_${id}`).inputValue()));
+  }
   async function drillDown(page, targetId = indicatorId) {
     await page.locator(`#indicatorId_${targetId} .indicatorPanelContainer`).waitFor();
     await page.locator(`#indicatorId_${targetId} .dropdown-toggle`).click();
@@ -282,11 +309,11 @@ async function workflow(s) {
 
   await s.step('all and wildcard template defaults survive native drilldown and CSV until a provider is explicitly chosen', async () => {
     for (const {id, alias} of clinicIndicators) {
-      const page = await openDashboard('dashboard-clinic-default-' + alias);
+      const page = await openAnotherDashboardWindow('dashboard-clinic-default-' + alias);
       try {
         await page.locator(`#graphPlots_${id}`).waitFor({ state: 'attached' });
         h.assert(await page.locator('#dashboardProviderNo').inputValue() === '', 'A heading became an explicit provider override');
-        h.assert(await page.locator(`#graphPlots_${id}`).inputValue() === JSON.stringify([[['Active', 3], ['Not active', 2]]]),
+        h.assert(await plotsOn(page, id) === JSON.stringify([[['Active', 3], ['Not active', 2]]]),
           'A clinic-wide template default was narrowed to the logged-in provider');
         h.assert((await drillDown(page, id)).status() === 200, 'Clinic-default drilldown was refused');
         h.assert(await page.locator('#dashboardProviderNo').inputValue() === '', 'Drilldown replaced the template default');
@@ -307,14 +334,14 @@ async function workflow(s) {
           { label: 'explicitly override clinic-default provider', timeout: TIMEOUT });
         await page.locator(`#graphPlots_${id}`).waitFor({ state: 'attached' });
         h.assert(await page.locator('#dashboardProviderNo').inputValue() === otherFixture.providerNo, 'The explicit selection was lost');
-        h.assert(await page.locator(`#graphPlots_${id}`).inputValue() === JSON.stringify([[['Active', 1], ['Not active', 1]]]),
+        h.assert(await plotsOn(page, id) === JSON.stringify([[['Active', 1], ['Not active', 1]]]),
           'The explicit provider selection did not override the clinic-wide default');
       } finally { await page.close(); }
     }
   });
 
   await s.step('two windows of one login keep their provider-specific lists, exports and exclusions after switching the second window', async () => {
-    const other = await openDashboard('dashboard-window-b');
+    const other = await openAnotherDashboardWindow('dashboard-window-b');
     const shownRows = async page => page.locator('#drilldownTable tbody tr').evaluateAll(rows => rows.map(row =>
       [row.querySelector('input.patientChecked').id, row.cells[3].textContent.trim(), row.cells[4].textContent.trim()]));
     async function verifyExport(page, expectedRows, label) {
@@ -368,7 +395,7 @@ async function workflow(s) {
     const expectedRows = sql.rows(`SELECT demographic_no,last_name,patient_status FROM demographic
       WHERE demographic_no IN (${otherPatients.join(',')}) ORDER BY demographic_no`);
     for (const {id, alias} of clinicIndicators) {
-      const page = await openDashboard('dashboard-shared-' + alias);
+      const page = await openAnotherDashboardWindow('dashboard-shared-' + alias);
       try {
         // This is the supported callback/bookmark from the external shared dashboard. All
         // metric templates, providers and patients belong to this run; the external service

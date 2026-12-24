@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/report/data/DemographicReportColumns.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 40,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "179ea6fd74a0bec7d692f4a53e955273cb495813"
+    "sourceBlob": "bd3a2ba4c714ab800fd178b9f1dc41956d0fadad"
   },
-  "evidenceSha256": "1b87e21d0e128b39ec3793edcc8a5a7ce24d316cbbdd9a882be266c6ff9065aa"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

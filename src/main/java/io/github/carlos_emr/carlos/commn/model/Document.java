@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -171,7 +171,7 @@ public class Document extends AbstractModel<Integer> implements Serializable {
     @Transient
     private boolean cdsPrecisionLoaded;
     @Column(name = "report_media")
-    private String reportMedia;
+    private Integer reportMedia;
     @Column(name = "sent_date_time")
     @Temporal(TemporalType.TIMESTAMP)
     private Date sentDateTime;
@@ -314,11 +314,11 @@ public class Document extends AbstractModel<Integer> implements Serializable {
         cdsPrecisionLoaded=true;
     }
 
-    public String getReportMedia() {
+    public Integer getReportMedia() {
         return reportMedia;
     }
 
-    public void setReportMedia(String reportMedia) {
+    public void setReportMedia(Integer reportMedia) {
         this.reportMedia = reportMedia;
     }
 

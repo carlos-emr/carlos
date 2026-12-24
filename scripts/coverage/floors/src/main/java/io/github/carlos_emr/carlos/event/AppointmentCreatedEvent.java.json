@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/event/AppointmentCreatedEvent.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 34,
+    "lines": 0.0,
+    "instructions": 0.0,
+    "branches": 0.0,
+    "sourceBlob": "12d7c2e9e48b6b6d114fa62d4dae40845c8a1908"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -129,45 +129,6 @@
         String retval = (String) h.get(s);
         if (retval == null) {
             retval = "greenyellow";
-        }
-        return retval;
-    }
-
-    String severityOfReaction(String s) {
-        Hashtable h = new Hashtable();
-        h.put("1", "Mild");
-        h.put("2", "Moderate");
-        h.put("3", "Severe");
-
-        String retval = (String) h.get(s);
-        if (retval == null) {
-            retval = "Unknown";
-        }
-        return retval;
-    }
-
-    String severityOfReactionColor(String s) {
-        Hashtable h = new Hashtable();
-        h.put("1", "yellow");
-        h.put("2", "orange");
-        h.put("3", "red");
-
-        String retval = (String) h.get(s);
-        if (retval == null) {
-            retval = "red";
-        }
-        return retval;
-    }
-
-    String onSetOfReaction(String s) {
-        Hashtable h = new Hashtable();
-        h.put("1", "Immediate");
-        h.put("2", "Gradual");
-        h.put("3", "Slow");
-
-        String retval = (String) h.get(s);
-        if (retval == null) {
-            retval = "Unknown";
         }
         return retval;
     }
