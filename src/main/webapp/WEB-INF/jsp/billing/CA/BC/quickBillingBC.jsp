@@ -193,10 +193,13 @@
 
                     } else {
 
-                        var path = "${carlos:forJavaScript(oscar_context_path)}/quickBillingBC";
-                        var data = JSON.stringify($(document.quickBillingForm).serializeObject());
+                        // The line goes in the form body: a browser keeps the address of every page,
+                        // also of a POST, in its history, and the line names the patient. The field is
+                        // disabled while the form is read, so a line left in it by Back is not included.
+                        var line = $("#quickBillingData").prop("disabled", true);
+                        line.val(JSON.stringify($(document.quickBillingForm).serializeObject())).prop("disabled", false);
 
-                        $("#quickBillingForm").attr("action", path + "?data=" + encodeURIComponent(data));
+                        $("#quickBillingForm").attr("action", "${carlos:forJavaScript(oscar_context_path)}/quickBillingBC");
                         $("#quickBillingForm").submit();
 
                     }
@@ -254,6 +257,8 @@
             var path = "${carlos:forJavaScript(oscar_context_path)}/quickBillingBC";
             var data = "?remove=" + bill;
 
+            // The action reads a posted line first; one left in the form by Back must not be added again.
+            $("#quickBillingData").prop("disabled", true);
             $("#quickBillingForm").attr("action", path + data);
             $("#quickBillingForm").submit();
 
@@ -273,6 +278,7 @@
       name="quickBillingForm"
       method="POST"
       class="bgLightLilac">
+    <input type="hidden" id="quickBillingData" name="data" disabled="disabled"/>
 
     <div id="saved" style="display:none;" role="status">
         <c:choose>
