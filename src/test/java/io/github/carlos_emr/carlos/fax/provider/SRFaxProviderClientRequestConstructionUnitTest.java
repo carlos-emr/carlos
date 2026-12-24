@@ -245,6 +245,48 @@ class SRFaxProviderClientRequestConstructionUnitTest extends CarlosUnitTestBase 
         assertThat(faxes).isEmpty();
     }
 
+    /** Lists one inbox row with the given extra fields and returns the wall-clock time of its fax here. */
+    private java.time.LocalDateTime receivedAt(String fields) throws Exception {
+        respondWith("{\"Status\":\"Success\",\"Result\":[{\"FileName\":\"20150430124505-6104-19_1|777\","
+                + "\"CallerID\":\"5555550100\"" + fields + "}]}");
+        return java.time.LocalDateTime.ofInstant(client.listInboundFaxes(config).getFirst().getStamp().toInstant(),
+                java.time.ZoneId.systemDefault());
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "Apr 30/15 02:45 PM, 2015-04-30T14:45",
+            "Dec 05/2025 11:59 pm, 2025-12-05T23:59",
+            "Jan 1/26 12:05 AM, 2026-01-01T00:05"})
+    @DisplayName("should date a received fax by the provider's arrival time, not by the import")
+    void shouldDateTheFaxByItsArrival_whenListedLater(String date, java.time.LocalDateTime arrival) throws Exception {
+        // The epoch time is shifted to the account's zone, so it must not decide the day.
+        assertThat(receivedAt(",\"Date\":\"" + date + "\",\"EpochTime\":1430423105")).isEqualTo(arrival);
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {
+            "", ",\"Date\":null", ",\"Date\":\"\"", ",\"Date\":\"04/05/2015 14:45\"", ",\"Date\":\"Apr 31/15 02:45 PM\"",
+            ",\"Date\":\"Apr 30/99 02:45 PM\""})
+    @DisplayName("should fall back to the listing time when the arrival time is missing, unreadable or in the future")
+    void shouldUseTheListingTime_whenTheArrivalTimeIsUnusable(String fields) throws Exception {
+        assertThat(receivedAt(fields)).isCloseTo(java.time.LocalDateTime.now(),
+                org.assertj.core.api.Assertions.within(1, java.time.temporal.ChronoUnit.MINUTES));
+    }
+
+    @Test
+    @DisplayName("should give a fax without a file name the same name at every poll")
+    void shouldKeepTheNameOfAnUnnamedFax_betweenPolls() throws Exception {
+        respondWith("{\"Status\":\"Success\",\"Result\":[{\"CallerID\":\"5555550100\","
+                + "\"Date\":\"Apr 30/15 02:45 PM\",\"EpochTime\":1430423105}]}");
+
+        String first = client.listInboundFaxes(config).getFirst().getFile_name();
+        Thread.sleep(5);
+
+        assertThat(first).isNotBlank();
+        assertThat(client.listInboundFaxes(config).getFirst().getFile_name()).isEqualTo(first);
+    }
+
     // --- Retrieve_Fax (downloadFax) ---
 
     @Test
