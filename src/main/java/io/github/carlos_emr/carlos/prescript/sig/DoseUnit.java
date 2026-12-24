@@ -259,4 +259,15 @@ enum DoseUnit {
             default -> amount;
         };
     }
+
+    /**
+     * The same amount in another unit of the same measure: {@code 1 g} is {@code 1000 mg}.
+     *
+     * @param amount ExactAmount an amount in this unit
+     * @param other  DoseUnit the other unit
+     * @return ExactAmount the amount in the other unit
+     */
+    ExactAmount inUnitOf(ExactAmount amount, DoseUnit other) {
+        return this == other ? amount : inBaseUnits(amount).dividedBy(other.inBaseUnits(ExactAmount.ONE));
+    }
 }

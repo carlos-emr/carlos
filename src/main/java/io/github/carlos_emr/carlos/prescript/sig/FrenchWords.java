@@ -93,7 +93,7 @@ final class FrenchWords {
         read("times", "fois");
         read("per", "par");
         read("day", "jour jr journ\u00e9e");
-        read("days", "jours jrs jous");
+        read("days", "jours jrs jous j");
         read("first", "premier premi\u00e8re");
         read("week", "semaine");
         read("weeks", "semaines sem");
@@ -104,6 +104,7 @@ final class FrenchWords {
         read("hours", "heures");
         read("for", "pendant pendent durant pour");
         read("take", "prendre prenez prends");
+        read("give", "donner donnez administrer administrez");
         read("apply", "appliquer appliquez");
         read("instill", "instiller mettre");
         read("inhale", "inhaler");
@@ -213,7 +214,8 @@ final class FrenchWords {
         for (int i = 0; i < words.size(); i++) {
             String next = i + 1 < words.size() ? words.get(i + 1) : "";
             boolean year = words.get(i).equals("an") && (next.isEmpty() || !Character.isLetter(next.charAt(0)));
-            if (year || MARKERS.contains(words.get(i))) {
+            boolean days = i > 0 && words.get(i).equals("j") && Character.isDigit(words.get(i - 1).charAt(0));      // "10j"
+            if (year || days || MARKERS.contains(words.get(i))) {
                 return true;
             }
         }
@@ -251,6 +253,10 @@ final class FrenchWords {
         if (word.equals("non") && tokens.is(i + 1, "renouvelable", "renouvelables")) {
             return "no";                                                           // "no refills"
         }
+        int organ = tokens.is(i + 1, "deux", "2") ? i + 2 : i + 1;
+        if (word.equals("aux") && tokens.is(organ, "yeux", "oreilles", "narines")) {
+            return "in";                                                           // "aux deux yeux"
+        }
         if (word.equals("soirs") && isNumber(tokens.at(i - 1))) {
             return "nights";                                                       // "x 3 soirs"
         }
@@ -274,7 +280,9 @@ final class FrenchWords {
     private static boolean isBothEyes(SigTokens tokens, int i) {
         SigToken next = tokens.at(i + 1);
         boolean choice = next.isWord() && !next.is("x", "pendant", "durant", "pour") || isNumber(next);
-        boolean drops = tokens.is(i - 1, "goutte", "gouttes", "gtt", "gtts") && !isNumber(next);
+        boolean times = tokens.is(i + 2, "fois")
+                || tokens.is(i + 2, "x") && tokens.is(i + 3, "/", "par", "jour", "jr", "die"); // "OU 2 fois par jour"
+        boolean drops = tokens.is(i - 1, "goutte", "gouttes", "gtt", "gtts") && (!isNumber(next) || times);
         return tokens.is(i, "ou") && (!choice || drops);
     }
 

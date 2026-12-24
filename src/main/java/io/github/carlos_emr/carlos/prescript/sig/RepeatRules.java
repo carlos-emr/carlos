@@ -175,8 +175,10 @@ final class RepeatRules {
             if (!counted) {
                 scan.doubtExtraDose(named);
             }
+            int end = further.next();
+            int needed = counted ? scan.doses.asNeeded(end) : -1;
             scan.openNote(false, !counted);
-            return further.next();
+            return needed > 0 ? needed : end;
         }
         boolean more = scan.hasStarted() && (tokens.isNumber(i) || tokens.is(i, "a", "an"))
                 && tokens.is(i + 1, "extra", "additional")
@@ -198,7 +200,7 @@ final class RepeatRules {
             return NOT_MINE;
         }
         boolean counted = tokens.is(i + 1, "an") || tokens.isNumber(i + 1);
-        int extra = counted ? i + 2 : i + 1;
+        int extra = tokens.isNumber(i + 1) ? scan.amounts.range(i + 1).next() : counted ? i + 2 : i + 1;
         if (!tokens.is(extra, "extra", "additional") || !isDoseAfterExtra(scan, extra + 1)) {
             return NOT_MINE;
         }
@@ -284,7 +286,7 @@ final class RepeatRules {
         }
         boolean verb = tokens.in(i + 1, SigVocabulary.METHODS) || tokens.is(i + 1, "add", "have", "need", "require");
         int at = tokens.skip(verb ? i + 2 : i + 1, "it", "this", "them", "up", "to");
-        int second = tokens.is(at, "a", "an") || tokens.isNumber(at) ? at + 1 : at;
+        int second = tokens.is(at, "a", "an") ? at + 1 : tokens.isNumber(at) ? scan.amounts.range(at).next() : at;
         boolean extra = verb && tokens.is(second, "extra", "additional", "another", "more", "second", "third", "fourth")
                 && isDoseAfterExtra(scan, second + 1);
         boolean oftener = tokens.is(at, "more") && tokens.is(at + 1, "often", "frequently");

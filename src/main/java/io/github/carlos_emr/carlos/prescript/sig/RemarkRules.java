@@ -133,9 +133,14 @@ final class RemarkRules {
             return NOT_MINE;
         }
         at = tokens.skip(at, "the", "previous", "old", "usual", "on", "taking", "a", ":");
-        PhraseMatch<Dose> dose = scan.doses.dose(at);
-        dose = dose == null ? scan.doses.bareDose(at) : dose;
-        int next = dose == null ? at : dose.next();
+        int afterName = at;
+        if (tokens.isWord(at) && !SigVocabulary.hasMeaning(tokens.at(at).word())
+                && scan.doses.dose(at) == null && scan.schedules.schedule(at) == null) {
+            afterName = at + 1;
+        }
+        PhraseMatch<Dose> dose = scan.doses.dose(afterName);
+        dose = dose == null ? scan.doses.bareDose(afterName) : dose;
+        int next = dose == null ? afterName : dose.next();
         PhraseMatch<Schedule> often = scan.schedules.schedule(next);
         next = often == null ? next : often.next();
         int now = tokens.skip(next, ",", "and", "is");
@@ -143,10 +148,8 @@ final class RemarkRules {
             scan.open();
             return now + 1;                                                        // "was 5 mg, now 10 mg daily"
         }
-        if (next == at && tokens.isWord(at) && !SigVocabulary.hasMeaning(tokens.at(at).word())) {
-            next = at + 1;
-        }
-        boolean past = often != null && scan.hasStarted() && !tokens.is(i, "instead", "in") && !tokens.is(i - 1, "(");
+        boolean past = often != null && scan.hasStarted() && !tokens.is(i, "instead", "in") && !tokens.is(i - 1, "(")
+                && afterName == at;
         if (past && scan.courses.course(next, false) != null) {
             scan.doubt(SigDoubt.LENGTH_OPEN, i);                                 // "increased from 1 tab BID x 30 days"
         }
@@ -230,7 +233,7 @@ final class RemarkRules {
         if (!day && !hour) {
             return NOT_MINE;
         }
-        if (!scan.isScheduled()) {
+        if (!scan.isScheduled() && !scan.has(SigPhrase.WithMeals.class)) {
             // "1 tab same time every day": the schedule is read next
             return scan.untimedDose() != null && tokens.is(at + 2, "every", "each", "daily") ? at + 2 : NOT_MINE;
         }
@@ -266,7 +269,8 @@ final class RemarkRules {
      */
     static int dayOfTreatment(SigPhraseScan scan, int i) {
         SigTokens tokens = scan.tokens;
-        boolean status = tokens.is(i, "day") && !tokens.is(i - 1, "on") && scan.has(Schedule.class)
+        boolean status = tokens.is(i, "day") && !tokens.is(i - 1, "on")
+                && (scan.has(Schedule.class) || scan.mode() == Mode.OPENING && !scan.hasStarted())
                 && tokens.isNumber(i + 1) && tokens.is(i + 2, "of", "/") && tokens.isNumber(i + 3);
         int next = tokens.skip(i + 4, "day", "days", "today", "now");
         return status && !tokens.is(next, "cycle", "cycles", "-", "to", "week", "weeks") ? next : NOT_MINE;
@@ -341,7 +345,9 @@ final class RemarkRules {
                 || SigVocabulary.PREPOSITIONS.contains(word) || SigVocabulary.LOOKS.contains(word);
         boolean unknown = !SigVocabulary.hasMeaning(word) && word.length() > 1 && !SigVocabulary.isNearlyDosing(word)
                 && !FrenchWords.isDosing(word);
-        return (remark || unknown) && !DOSING_WORDS_IN_BRACKETS.contains(word) && scan.schedules.schedule(i) == null
+        return (remark || unknown) && !DOSING_WORDS_IN_BRACKETS.contains(word)
+                && !word.equals("awake") && !word.equals("waking") && scan.notes.wakingHours(i, true) < 0
+                && scan.schedules.schedule(i) == null
                 && scan.sites.route(i) == null && scan.sites.site(i) == null && scan.amounts.unit(i) == null;
     }
 }

@@ -59,6 +59,9 @@ final class BesideDoseRules {
             return NOT_MINE;
         }
         int at = tokens.skip(i + 1, "a", "an", "the", "your", "oral", "dosing", "measuring", "medicine", "same", "new");
+        if (tokens.is(i, "from") && tokens.isNumber(at) && tokens.at(at).value().sameValue(ExactAmount.ONE)) {
+            at++;                                                                  // "1 drop from 1 vial"
+        }
         while (tokens.in(at, SigVocabulary.LOOKS)) {
             at++;
         }

@@ -108,9 +108,9 @@ final class EventRules {
         if (stated != null && stated.count() != count) {
             scan.doubt(SigDoubt.LENGTHS_DIFFER, i);                                // "x 2 doses at 0, 1 and 6 months"
         } else if (stated == null && now) {
-            scan.replace(often, new SigPhrase.DoseCount(count));
+            scan.replace(often, new SigPhrase.DoseCount(count, true));
         } else if (stated == null) {
-            scan.add(new SigPhrase.DoseCount(count));
+            scan.add(new SigPhrase.DoseCount(count, true));
         }
         scan.enter(Mode.DOSING);
         return series.next();

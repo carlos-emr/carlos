@@ -146,6 +146,17 @@ final class OccasionRules {
         } else if (scan.tokens.is(i - 1, "and", "&", "+", "plus") && scan.has(Schedule.class)
                 && scan.notes.isBesideAnEvent(i)) {
             scan.doubt(SigDoubt.MAY_REPEAT, i);                                    // "BID and 1 hour before exercise"
+        } else if (scan.tokens.is(i, "in") && scan.last() instanceof Dose && !scan.isScheduled()
+                && scan.courses.course(next, false) != null) {
+            scan.doubt(SigDoubt.TIMES_UNCLEAR, i);                                 // "then 1 tab in 24 hours x 7 days"
+        } else if (scan.has(Course.class) && scan.tokens.is(i - 1, "and", "&", "+")
+                && scan.tokens.is(next - 1, "after", "before") && scan.tokens.isNumber(i)
+                && SigVocabulary.DAYS_IN.containsKey(scan.tokens.at(i + 1).word())) {
+            scan.doubt(SigDoubt.LENGTH_OPEN, i);                                   // "during trip (14 days) and 7 days after"
+        } else if (scan.isAfterComma() && scan.last(Schedule.class) instanceof Schedule known && known.isMoments()
+                && known.times() == 1 && scan.schedules.dayTimes.timesOfDay(next) instanceof PhraseMatch<Schedule> meal
+                && !known.namesTimesOf(meal.phrase())) {
+            scan.doubt(SigDoubt.TIMES_UNCLEAR, i);                                 // "QHS, 30 minutes before breakfast"
         }
         int named = scan.tokens.skip(next, "the", "your", "dose", "of");
         boolean event = scan.tokens.is(next - 1, "before", "after", "to", "each", "any")
@@ -200,10 +211,10 @@ final class OccasionRules {
      */
     static int startsNow(SigPhraseScan scan, int i) {
         SigTokens tokens = scan.tokens;
-        if (!tokens.is(i, "stat", "now", "immediately", "today", "tonight") || scan.isAfterThen()) {
+        if (!tokens.is(i, "stat", "now", "immediately", "today", "tonight")) {
             return NOT_MINE;
         }
-        if (scan.isScheduled()) {
+        if (scan.isScheduled() && !scan.isAfterThen()) {
             if (tokens.is(i, "today") && tokens.is(tokens.skip(i + 1, ",", "and"), "then")
                     && !(scan.last() instanceof Course)) {
                 scan.add(Course.of(ExactAmount.ONE, 1));
@@ -261,6 +272,10 @@ final class OccasionRules {
         boolean occasion = namesOccasion(scan, i);
         if (scan.mode() == Mode.OPENING || !occasion && !scan.tokens.in(i, SigVocabulary.PREPOSITIONS)) {
             return NOT_MINE;
+        }
+        int episodic = scan.tokens.is(i, "during", "with") ? scan.tokens.skip(i + 1, "the", "your", "each") : i;
+        if (episodic > i && scan.tokens.is(episodic, "menses", "menstruation")) {
+            scan.doubt(SigDoubt.DAYS_OF_A_PERIOD, episodic);                       // "TID during menses x 3 months"
         }
         if (isOccasionAdded(scan, i)) {
             scan.doubt(SigDoubt.MAY_REPEAT, i);                                    // "1 tab BID and for pain"

@@ -258,9 +258,27 @@ final class SigLexer {
      */
     private static boolean isInterval(String text, int digits) {
         int i = digits;
-        while (i < text.length() && (isDigit(text.charAt(i)) || text.charAt(i) == '-' || isBlank(text.charAt(i))
-                || text.charAt(i) == '.' && i + 1 < text.length() && isDigit(text.charAt(i + 1)))) {
-            i++;
+        while (i < text.length()) {
+            char c = text.charAt(i);
+            if (isDigit(c) || c == '-' || isBlank(c)
+                    || c == '.' && i + 1 < text.length() && isDigit(text.charAt(i + 1))) {
+                i++;
+            } else if (Character.isLetter(c)) {
+                int end = endOfLetters(text, i);
+                if (!lower(text, i, end).equals("to")) {
+                    break;
+                }
+                int after = end;
+                while (after < text.length() && isBlank(text.charAt(after))) {
+                    after++;
+                }
+                if (after >= text.length() || !isDigit(text.charAt(after))) {
+                    break;
+                }
+                i = after;
+            } else {
+                break;
+            }
         }
         String unit = i < text.length() && Character.isLetter(text.charAt(i))
                 ? lower(text, i, endOfLetters(text, i)) : "";
@@ -596,32 +614,62 @@ final class SigLexer {
         return SigVocabulary.MEASUREMENTS.contains(word) ? SigToken.Kind.MEASUREMENT : SigToken.Kind.WORD;
     }
 
-    /** {@code M/W/F}, {@code M, W, F}, {@code T,Th}: two or more day letters in a row are days. */
+    /** {@code M/W/F}, {@code M, W, F}, {@code T,Th}, {@code M W F}, {@code M W Fri}: day letters in a row are days. */
     private static SigTokens dayLetters(SigTokens tokens) {
         List<SigToken> read = new ArrayList<>(tokens.asList());
         int i = 0;
         while (i < tokens.size()) {
             List<Integer> letters = new ArrayList<>();
             int next = i;
-            while (DAY_LETTERS.containsKey(tokens.at(next).text())) {
-                letters.add(next);
-                next = tokens.is(next + 1, ",", "/", "-", "&", "and") ? next + 2 : next + 1;
-                if (!tokens.is(next - 1, ",", "/", "-", "&", "and")) {
-                    break;
+            boolean named = false;
+            boolean lower = false;
+            boolean introduced = tokens.is(i - 1, "on", "every", "each");
+            while (dayLetter(tokens, next, introduced || !letters.isEmpty()) != null) {
+                if (!DAY_LETTERS.containsKey(tokens.at(next).text())) {
+                    lower = true;
                 }
+                letters.add(next);
+                next = tokens.is(next + 1, ",", "/", "-", "&", "and", "to") ? next + 2 : next + 1;
+                named = SigVocabulary.WEEKDAYS.containsKey(tokens.at(next).word());       // "M W Fri", "M to Friday"
             }
             // "M-F" and "M-Th" are ranges; other pairs with a dash, such as "T-Th", can mean two days or three.
-            boolean unsure = letters.size() == 2 && tokens.is(letters.getFirst() + 1, "-")
+            boolean unsure = letters.size() == 2 && !named && tokens.is(letters.getFirst() + 1, "-")
                     && !(tokens.at(letters.getFirst()).text().equals("M")
                             && !tokens.at(letters.getLast()).text().equals("W"));
-            if (letters.size() > 1 && !unsure) {
+            boolean allowedLower = !lower || named || introduced && letters.size() > 1;
+            if ((letters.size() > 1 || !letters.isEmpty() && named) && !unsure && allowedLower) {
                 for (int at : letters) {
                     read.set(at, tokens.joined(at, at, SigToken.Kind.WORD,
-                            DAY_LETTERS.get(tokens.at(at).text()), null).token());
+                            dayLetter(tokens, at, true), null).token());
                 }
             }
             i = letters.isEmpty() ? i + 1 : letters.getLast() + 1;
         }
         return tokens.with(read);
+    }
+
+    private static String dayLetter(SigTokens tokens, int at, boolean allowLower) {
+        SigToken token = tokens.at(at);
+        if (token.attached() && tokens.isNumber(at - 1)) {
+            return null;                                                           // "1W, R EYE", "1M, R EYE"
+        }
+        if (token.is("r", "l") && tokens.is(at + 1, "eye", "eyes", "ear", "ears", "nostril", "nostrils",
+                "nare", "nares")) {
+            return null;                                                           // "R EYE", "L EAR"
+        }
+        String day = DAY_LETTERS.get(token.text());
+        if (day != null || !allowLower || !token.isWord()) {
+            return day;
+        }
+        return switch (token.word()) {
+            case "m" -> "mon";
+            case "t", "tu" -> "tue";
+            case "w" -> "wed";
+            case "th", "r" -> "thu";
+            case "f" -> "fri";
+            case "sa" -> "sat";
+            case "su" -> "sun";
+            default -> null;
+        };
     }
 }

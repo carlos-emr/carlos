@@ -306,7 +306,7 @@ final class ScheduleParser {
         if (!marked && tokens.is(unit, "hrly", "hourly") && count.min().wholeValue() > 0) {
             return new PhraseMatch<>(hours(i, count.min().wholeValue(), count, unit), unit + 1);
         }
-        boolean times = tokens.is(at, "times", "time", "x") || !marked && tokens.is(at, "dose", "doses");
+        boolean times = tokens.is(at, "times", "time", "x", "dose", "doses");
         // "x 3 day" is a length, not three times a day.
         boolean length = marked && !times && tokens.is(at, "day", "week", "month", "fortnight");
         if (length || !marked && !times || count.whole() < 1 && !tokens.is(at, "times", "time", "x")) {
@@ -472,6 +472,9 @@ final class ScheduleParser {
 
     /** {@code every 6 hours}, {@code q4-6h}, {@code every other day}, {@code alternate days}, {@code every morning}. */
     private PhraseMatch<Schedule> interval(int i) {
+        if (tokens.is(i, "at") && tokens.is(i + 1, "every", "each")) {
+            return interval(i + 1);                                                // "at every 8 hours"
+        }
         int n = tokens.skip(i + 1, "the");                                         // French: "toutes les 8 heures"
         if (tokens.is(i, "alternate", "alternating")) {
             return alternate(n);
@@ -609,7 +612,8 @@ final class ScheduleParser {
         int next = at + 1;
         if (tokens.is(at, "weekend", "weekends")) {
             days.addAll(EnumSet.of(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY));
-        } else if (tokens.is(at, "weekdays") || at > i && tokens.is(at, "week") && tokens.is(at + 1, "days")) {
+        } else if (tokens.is(at, "weekdays", "weekday", "workdays", "workday", "weeknights", "weeknight")
+                || at > i && tokens.is(at, "week") && tokens.is(at + 1, "days")) {
             days.addAll(EnumSet.range(DayOfWeek.MONDAY, DayOfWeek.FRIDAY));
             next = tokens.is(at, "week") ? at + 2 : next;
         } else if (SigVocabulary.WEEKDAYS.containsKey(tokens.at(at).word())) {
@@ -632,7 +636,7 @@ final class ScheduleParser {
                 && weekday(next + 3) != null;
         while (true) {
             int at = tokens.skip(next, ",", "/", "&", "and", "+", ".");            // "Mon. Wed. Fri."
-            boolean through = !list && tokens.is(at, "-", "to", "through");
+            boolean through = !list && tokens.is(at, "-", "to", "through", "thru", "until", "till", "til");
             at = through || list && tokens.is(at, "-") ? at + 1 : at;
             // "on Monday and on Thursday"
             at = at > next && tokens.is(at, "on", "every", "each", "the") && weekday(at + 1) != null ? at + 1 : at;

@@ -85,8 +85,10 @@ final class SigPhraseScan {
     final ConditionParser conditions;
 
     private final List<SigPhrase> phrases = new ArrayList<>();
-    /** How many phrases of each kind there are, so that a long text is not searched again for every word. */
-    private final Map<Class<?>, Integer> kinds = new HashMap<>();
+    /** Positions of phrases of each kind, in order, so lookups never walk back across a long text (P19). */
+    private final Map<Class<?>, List<Integer>> indices = new HashMap<>();
+    /** Positions of phrases other than joints, in order. */
+    private final List<Integer> nonJointIndices = new ArrayList<>();
     /**
      * Words without a meaning since the last joint; they count against the direction only when a dosing phrase follows.
      */
@@ -176,18 +178,57 @@ final class SigPhraseScan {
     }
 
     private void append(SigPhrase phrase) {
+        int index = phrases.size();
         phrases.add(phrase);
-        kinds.merge(phrase.getClass(), 1, Integer::sum);
+        indices.computeIfAbsent(phrase.getClass(), ignored -> new ArrayList<>()).add(index);
+        if (!(phrase instanceof SigPhrase.Joint)) {
+            nonJointIndices.add(index);
+        }
     }
 
     private void replaceAt(int k, SigPhrase phrase) {
         SigPhrase old = phrases.set(k, phrase);
-        kinds.merge(old.getClass(), -1, Integer::sum);
-        kinds.merge(phrase.getClass(), 1, Integer::sum);
+        if (old.getClass() != phrase.getClass()) {
+            removeIndex(indices.get(old.getClass()), k);
+            insertIndex(indices.computeIfAbsent(phrase.getClass(), ignored -> new ArrayList<>()), k);
+            boolean wasJoint = old instanceof SigPhrase.Joint;
+            boolean isJoint = phrase instanceof SigPhrase.Joint;
+            if (wasJoint && !isJoint) {
+                insertIndex(nonJointIndices, k);
+            } else if (!wasJoint && isJoint) {
+                removeIndex(nonJointIndices, k);
+            }
+        }
     }
 
     private void removeLast() {
-        kinds.merge(phrases.removeLast().getClass(), -1, Integer::sum);
+        SigPhrase removed = phrases.removeLast();
+        indices.get(removed.getClass()).removeLast();
+        if (!(removed instanceof SigPhrase.Joint)) {
+            nonJointIndices.removeLast();
+        }
+    }
+
+    private static void removeIndex(List<Integer> list, int k) {
+        for (int at = list.size() - 1; at >= 0; at--) {
+            if (list.get(at) == k) {
+                list.remove(at);
+                return;
+            }
+        }
+    }
+
+    private static void insertIndex(List<Integer> list, int k) {
+        int at = list.size();
+        while (at > 0 && list.get(at - 1) > k) {
+            at--;
+        }
+        list.add(at, k);
+    }
+
+    private int lastIndex(Class<? extends SigPhrase> kind) {
+        List<Integer> list = indices.get(kind);
+        return list == null || list.isEmpty() ? -1 : list.getLast();
     }
 
     /**
@@ -319,7 +360,7 @@ final class SigPhraseScan {
      * @return boolean {@code true} after {@code 1 tab BID x 5 days and 1 tab}
      */
     boolean isAddedDose() {
-        int k = phrases.lastIndexOf(last(Dose.class)) - 1;
+        int k = lastIndex(Dose.class) - 1;
         return k >= 0 && phrases.get(k) instanceof SigPhrase.Joint joint
                 && (joint.link() == SigPhrase.Link.AND || joint.link() == SigPhrase.Link.THEN);
     }
@@ -330,8 +371,8 @@ final class SigPhraseScan {
      * @return boolean {@code true} after {@code 1 tab BID x 7 days}
      */
     boolean hasLength() {
-        Course course = last(Course.class);
-        return course != null && phrases.lastIndexOf(course) > phrases.lastIndexOf(last(Dose.class));
+        int course = lastIndex(Course.class);
+        return course >= 0 && course > lastIndex(Dose.class);
     }
 
     /**
@@ -340,7 +381,7 @@ final class SigPhraseScan {
      * @return Course {@code x 7 days} in {@code 1 tab daily x 7 days, 2 tabs}, or {@code null}
      */
     Course courseBeforeDose() {
-        int from = has(Course.class) ? phrases.lastIndexOf(last(Dose.class)) - 1 : -1;
+        int from = has(Course.class) ? lastIndex(Dose.class) - 1 : -1;
         for (int k = from; k >= 0; k--) {
             if (phrases.get(k) instanceof SigPhrase.Joint joint && joint.link() == SigPhrase.Link.THEN) {
                 return null;
@@ -358,9 +399,8 @@ final class SigPhraseScan {
      * @return boolean {@code true} after {@code 1 patch to the chest}, but not after {@code 1 patch at 8 am}
      */
     boolean isAwaitingSchedule() {
-        Dose dose = last(Dose.class);
-        Schedule often = last(Schedule.class);
-        return dose != null && (often == null || phrases.lastIndexOf(often) < phrases.lastIndexOf(dose));
+        int dose = lastIndex(Dose.class);
+        return dose >= 0 && lastIndex(Schedule.class) < dose;
     }
 
     /**
@@ -388,12 +428,8 @@ final class SigPhraseScan {
      * @return T the phrase, or {@code null} when there is none
      */
     <T extends SigPhrase> T last(Class<T> kind) {
-        for (int k = has(kind) ? phrases.size() - 1 : -1; k >= 0; k--) {
-            if (kind.isInstance(phrases.get(k))) {
-                return kind.cast(phrases.get(k));
-            }
-        }
-        return null;
+        int k = lastIndex(kind);
+        return k < 0 ? null : kind.cast(phrases.get(k));
     }
 
     /**
@@ -420,12 +456,7 @@ final class SigPhraseScan {
      * @return SigPhrase the phrase, or {@code null} when there is none
      */
     SigPhrase lastBeforeJoint() {
-        for (int k = phrases.size() - 1; k >= 0; k--) {
-            if (!(phrases.get(k) instanceof SigPhrase.Joint)) {
-                return phrases.get(k);
-            }
-        }
-        return null;
+        return nonJointIndices.isEmpty() ? null : phrases.get(nonJointIndices.getLast());
     }
 
     /**
@@ -452,17 +483,22 @@ final class SigPhraseScan {
      * @return boolean {@code true} after {@code 1 tab BID} and {@code 1 tab at bedtime x 7 days}
      */
     boolean isScheduled() {
-        boolean length = false;
-        for (int k = has(Schedule.class) ? phrases.size() - 1 : -1; k >= 0; k--) {
-            if (phrases.get(k) instanceof Dose && !length) {
+        List<Integer> list = indices.get(Schedule.class);
+        if (list == null || list.isEmpty()) {
+            return false;
+        }
+        int lastDose = lastIndex(Dose.class);
+        int lastCourse = lastIndex(Course.class);
+        for (int idx = list.size() - 1; idx >= 0; idx--) {
+            int k = list.get(idx);
+            if (k < lastDose && lastCourse < lastDose) {
                 return false;
             }
-            length |= phrases.get(k) instanceof Course;
-            if (phrases.get(k) instanceof Schedule schedule) {
-                boolean timeOfDay = schedule.isMoments() && !length;               // "weekly in the morning"
-                if (schedule.isOnce() || !timeOfDay) {
-                    return !schedule.isOnce();
-                }
+            boolean length = lastCourse > k;
+            Schedule schedule = (Schedule) phrases.get(k);
+            boolean timeOfDay = schedule.isMoments() && !length;                   // "weekly in the morning"
+            if (schedule.isOnce() || !timeOfDay) {
+                return !schedule.isOnce();
             }
         }
         return false;
@@ -475,9 +511,18 @@ final class SigPhraseScan {
      *         nothing is known
      */
     int daysBetweenDoses() {
+        List<Integer> list = indices.get(Schedule.class);
+        if (list == null || list.isEmpty()) {
+            return 0;
+        }
+        int lastDose = lastIndex(Dose.class);
         int days = 0;
-        for (int k = phrases.size() - 1; k >= 0 && !(phrases.get(k) instanceof Dose); k--) {
-            days = phrases.get(k) instanceof Schedule schedule ? Math.max(days, schedule.days()) : days;
+        for (int idx = list.size() - 1; idx >= 0; idx--) {
+            int k = list.get(idx);
+            if (k <= lastDose) {
+                break;
+            }
+            days = Math.max(days, ((Schedule) phrases.get(k)).days());
         }
         return days;
     }
@@ -498,7 +543,8 @@ final class SigPhraseScan {
      * @return boolean {@code true} when one was
      */
     boolean has(Class<? extends SigPhrase> kind) {
-        return kinds.getOrDefault(kind, 0) > 0;
+        List<Integer> list = indices.get(kind);
+        return list != null && !list.isEmpty();
     }
 
     /**
@@ -507,7 +553,8 @@ final class SigPhraseScan {
      * @return boolean {@code true} after {@code 3 mg BID}, not after {@code 5 mg AM and 4 mg PM}
      */
     boolean hasOneDose() {
-        return kinds.getOrDefault(Dose.class, 0) == 1;
+        List<Integer> list = indices.get(Dose.class);
+        return list != null && list.size() == 1;
     }
 
     // ---- steps
@@ -643,6 +690,15 @@ final class SigPhraseScan {
     void openNameNote() {
         openNote(false, false);
         inName = true;
+    }
+
+    /**
+     * Whether nothing but unknown words was read since the sentence began, so that a number may belong to the dose.
+     *
+     * @return boolean {@code true} for {@code 3} in {@code Metformin 3 xyz 1 tab BID}
+     */
+    boolean isInNameNote() {
+        return mode == Mode.NOTE && inName;
     }
 
     /**

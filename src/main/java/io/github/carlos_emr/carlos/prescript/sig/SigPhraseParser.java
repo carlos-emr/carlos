@@ -61,7 +61,7 @@ final class SigPhraseParser {
             RemarkRules::sickDayRules, RemarkRules::history, RemarkRules::previousDose, RemarkRules::changedDose,
             RemarkRules::describedDose, RemarkRules::sameTime, RemarkRules::choiceByNeed, RemarkRules::dayOfTreatment,
             EventRules::seriesOfDoses, SeparatorRules::then, PharmacyRules::totalCount, CourseRules::lengthOfAllSteps,
-            SeparatorRules::comma, SeparatorRules::and, SeparatorRules::countAfterStrength,
+            SeparatorRules::comma, SeparatorRules::beside, SeparatorRules::and, SeparatorRules::countAfterStrength,
             SeparatorRules::dailyTotal, SeparatorRules::sumOfDose, SeparatorRules::openingBracket,
             SeparatorRules::closingBracket, SeparatorRules::slashBetweenDoses, SeparatorRules::straySymbol,
             PharmacyRules::dispensed, PharmacyRules::containersAtTheEnd, PharmacyRules::amountAtTheEnd,
@@ -76,7 +76,7 @@ final class SigPhraseParser {
             // Clauses that hold, change or advise.
             PlaceRules::patchChanged, PlaceRules::onePatch, CourseRules::stepDown, NoteRules::purpose,
             NoteRules::restBetweenDoses, NoteRules::technique, RepeatRules::adviceOnExtraDoses,
-            ChangeRules::skippedDays, ChangeRules::hold, ChangeRules::moreOrLess, ChangeRules::change,
+            ChangeRules::skippedDays, ChangeRules::nextDose, ChangeRules::hold, ChangeRules::moreOrLess, ChangeRules::change,
             ScheduleRules::asNeeded, NoteRules::prohibition, NoteRules::conditionOpens, RepeatRules::extraDose,
             NoteRules::otherInstruction, BesideDoseRules::withAnotherDrug, RepeatRules::moreAllowed,
             NoteRules::evenThough, BesideDoseRules::givenWith, OccasionRules::adverbOfTime, NoteRules::handling,
@@ -98,14 +98,17 @@ final class SigPhraseParser {
             // What is left over.
             DoseRules::productName, LeftoverRules::leftoverNumber, LeftoverRules::extraWithoutAmount,
             BesideDoseRules::monitoring, LeftoverRules::leftoverRatio, LeftoverRules::leftoverSchedulingWord,
-            OccasionRules::preposition, LeftoverRules::linkingWord, LeftoverRules::unknownTime,
-            LeftoverRules::anyOtherWord);
+            LeftoverRules::unknownTime);
+
+    /** These pass over a word without reading it. {@link PassedText} looks at it again. */
+    private static final List<Rule> PASSED_IN_A_DIRECTION = List.of(OccasionRules::preposition,
+            LeftoverRules::linkingWord, LeftoverRules::anyOtherWord);
 
     private static final List<Rule> IN_A_NOTE = List.of(
             SeparatorRules::sentenceEnd, RemarkRules::strengthLabel, CourseRules::stepNumber,
             RemarkRules::previousDose, NoteRules::doseAfterCondition, NoteRules::doseInsideNote,
             NoteRules::changeInsideNote, RepeatRules::repeatInsideNote, RemarkRules::changedDose,
-            RemarkRules::dayOfTreatment, NoteRules::excludedSite, ChangeRules::skippedDays,
+            RemarkRules::dayOfTreatment, NoteRules::excludedSite, NoteRules::lateSite, ChangeRules::skippedDays,
             PharmacyRules::registrationNumber, ChangeRules::onAndOff, SeparatorRules::then, PharmacyRules::totalCount,
             SeparatorRules::comma, SeparatorRules::and, SeparatorRules::countAfterStrength,
             SeparatorRules::openingBracket, SeparatorRules::closingBracket, SeparatorRules::slashBetweenDoses,
@@ -115,12 +118,14 @@ final class SigPhraseParser {
             ChangeRules::goingUpTo, ScheduleRules::maximum, SeparatorRules::or, NoteRules::lengthOfState,
             NoteRules::lateLength, NoteRules::lengthInCondition, NoteRules::instructionAfterNote,
             NoteRules::doseAfterNote, RepeatRules::numberedUnit, NoteRules::firstDoseAfterNote,
-            NoteRules::scheduleAfterName, NoteRules::restOfNote);
+            NoteRules::scheduleAfterName);
+    private static final List<Rule> PASSED_IN_A_NOTE = List.of(NoteRules::restOfNote);
 
     /** Words after {@code then} that refer to a dose without stating it: {@code then as before}. */
     private static final String[] REFERS_TO_A_DOSE = {"directed", "discussed", "before", "usual", "needed",
             "instructed", "tolerated", "advised", "prescribed", "previously", "normal", "regular", "same", "continue",
-            "maintenance", "resume", "schedule", "protocol", "taper", "tapering", "wean", "weaning"};
+            "maintenance", "resume", "schedule", "protocol", "taper", "tapering", "wean", "weaning", "ongoing",
+            "indefinitely", "lifelong"};
 
     /** Words after {@code then} that end the treatment or name what comes after it. */
     private static final String[] ENDS_TREATMENT = {"done", "finished", "off", "nothing", "none", "no", "end", "ends",
@@ -141,28 +146,56 @@ final class SigPhraseParser {
      */
     static List<SigPhrase> parse(SigTokens tokens, ProductForm product) {
         SigPhraseScan scan = new SigPhraseScan(tokens, product);
+        PassedText passed = new PassedText(scan);
+        PhraseBorders borders = new PhraseBorders(scan);
         int i = 0;
         int started = tokens.size();
         while (!tokens.isEnd(i)) {
             scan.moveTo(i);
             started = scan.hasStarted() ? Math.min(started, i) : started;
-            i = readAt(scan, i);
+            int known = scan.phrases().size();
+            boolean inNote = scan.mode() == Mode.NOTE;
+            int next = readAt(scan, i, passed);
+            borders.check(i, next, inNote, known);
+            i = next;
         }
         int last = tokens.size() - 1;
         if (tokens.is(last, "then", "and", "or")) {
             scan.doubt(tokens.is(last, "then") ? SigDoubt.UNREAD_STEP : SigDoubt.UNFINISHED, last);
         }
         addUnreadSteps(scan);
+        passed.settle();
+        passed.settleFront(started);
         if (tokens.isFrench()) {
             addUnknownWord(scan, started);
         }
         return scan.phrases();
     }
 
-    private static int readAt(SigPhraseScan scan, int i) {
-        for (Rule rule : scan.mode() == Mode.NOTE ? IN_A_NOTE : IN_A_DIRECTION) {
+    private static int readAt(SigPhraseScan scan, int i, PassedText passed) {
+        boolean note = scan.mode() == Mode.NOTE;
+        boolean scheduled = scan.isScheduled();
+        int read = scan.phrases().size();
+        for (Rule rule : note ? IN_A_NOTE : IN_A_DIRECTION) {
             int next = rule.read(scan, i);
             if (next != SigPhraseScan.NOT_MINE) {
+                if (scheduled && scan.phrases().size() > read && scan.last() instanceof Schedule days
+                        && days.isDayPattern() && days.days() == 7) {
+                    passed.narrow(i);
+                }
+                boolean opened = !note && scan.mode() == Mode.NOTE || scan.tokens.is(i, "(") && next > i + 1;
+                if (opened && scan.phrases().size() == read) {
+                    passed.open(i, next);                                          // "double during illness", "(tapering)"
+                } else if (scan.phrases().size() > read && scan.last() instanceof SigPhrase.Doubtful) {
+                    passed.doubted(i);
+                }
+                return next;
+            }
+        }
+        for (Rule rule : note ? PASSED_IN_A_NOTE : PASSED_IN_A_DIRECTION) {
+            int next = rule.read(scan, i);
+            if (next != SigPhraseScan.NOT_MINE) {
+                passed.pass(i, next);
                 return next;
             }
         }
@@ -179,7 +212,7 @@ final class SigPhraseParser {
     private static void addUnknownWord(SigPhraseScan scan, int started) {
         for (int i = 0; !scan.tokens.isEnd(i); i++) {
             String word = scan.tokens.at(i).word();
-            boolean translated = !word.equalsIgnoreCase(scan.tokens.at(i).text());
+            boolean translated = !word.equals(scan.tokens.at(i).text().toLowerCase(java.util.Locale.ROOT));
             if (scan.tokens.isWord(i) && !translated && (i >= started || FrenchWords.isDosing(word))
                     && scan.isUnknownWord(i) && !ComplaintWords.contains(word)) {
                 scan.doubt(SigDoubt.UNKNOWN_WORD, i);
@@ -198,8 +231,11 @@ final class SigPhraseParser {
         int size = phrases.size();
         for (int s = 0; s < steps.size(); s++) {
             int end = s + 1 < steps.size() ? steps.get(s + 1)[1] : size;
+            int start = scan.tokens.skip(steps.get(s)[0] + 1, ",", ":");
+            boolean refers = scan.tokens.is(start, "as") && scan.tokens.is(start + 1, REFERS_TO_A_DOSE);
             boolean read = phrases.subList(steps.get(s)[1], end).stream()
-                    .anyMatch(phrase -> SAID_OF_A_STEP.contains(phrase.getClass()));
+                    .anyMatch(phrase -> SAID_OF_A_STEP.contains(phrase.getClass())
+                            && !(refers && phrase instanceof Course));
             if (!read && mentionsDosing(scan, steps.get(s)[0])) {
                 scan.doubt(SigDoubt.UNREAD_STEP, steps.get(s)[0]);
             }
@@ -226,7 +262,7 @@ final class SigPhraseParser {
         int start = tokens.skip(then + 1, ",", ":");
         if (tokens.in(start, SigVocabulary.ADVICE) || tokens.in(start, SigVocabulary.TECHNIQUES)
                 || tokens.at(start).kind() == SigToken.Kind.MEASUREMENT || isAnotherDrug(scan, start)) {
-            return false;
+            return ChangeRules.goesOnAt(scan, start) > 0;                          // "then stay on 1 tab daily"
         }
         // "1 ring x 21 days, out 7 days, then insert a new ring"
         int next = tokens.skip(start, "insert", "apply", "put", "start", "use", "in", "on", "a", "the");

@@ -86,7 +86,10 @@ sealed interface SigPhrase permits Dose, Schedule, Site, Course, SigPhrase.Metho
      *
      * @param count int number of doses
      */
-    record DoseCount(int count) implements SigPhrase {
+    record DoseCount(int count, boolean dated) implements SigPhrase {
+        DoseCount(int count) {
+            this(count, false);
+        }
     }
 
     /**

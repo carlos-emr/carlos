@@ -71,7 +71,33 @@ final class CourseRules {
     /** {@code repeat in 7 days}: the course is taken once more. */
     static int again(SigPhraseScan scan, int i) {
         int next = scan.hasStarted() && scan.isPrescribed() ? scan.courses.again(i) : NOT_MINE;
-        return scan.dosing(new SigPhrase.Again(), next);
+        boolean ofCourse = scan.lastBeforeJoint() instanceof Course
+                || scan.lastBeforeJoint() instanceof SigPhrase.DaysOff;
+        return next < 0 && ofCourse && scan.tokens.is(i, "repeat") ? repeatedFor(scan, i)
+                : scan.dosing(new SigPhrase.Again(), next);
+    }
+
+    /**
+     * {@code x 21 days, then 7 days off, repeat for 12 weeks}: the length of all cycles. Without days off, or with a
+     * period that does not fit them, nobody can tell how often the course comes back.
+     */
+    private static int repeatedFor(SigPhraseScan scan, int i) {
+        int often = scan.tokens.skip(i + 1, "the", "this", "same", "cycle", "course", "treatment");
+        PhraseMatch<Schedule> period = scan.schedules.schedule(often);
+        boolean plain = period == null || period.phrase().isEveryFewDays();
+        int length = period == null ? often : period.next();
+        if (!plain || !scan.tokens.is(length, "for", "x", "over") || scan.courses.course(length, false) == null) {
+            return NOT_MINE;
+        }
+        Course on = scan.last(Course.class);
+        boolean fits = scan.lastBeforeJoint() instanceof SigPhrase.DaysOff off && on != null && (period == null
+                || on.days().plus(ExactAmount.of(off.days())).sameValue(ExactAmount.of(period.phrase().days())));
+        if (!fits) {
+            scan.doubt(SigDoubt.MAY_REPEAT, i);
+            return scan.courses.course(length, false).next();
+        }
+        scan.enter(Mode.DOSING);
+        return length;
     }
 
     /** {@code then 7 days off}. */
@@ -87,7 +113,8 @@ final class CourseRules {
     /** {@code 21 days on, 7 days off}: read inside notes as well, because it always applies. */
     static int cycle(SigPhraseScan scan, int i) {
         PhraseMatch<Schedule> cycle = scan.cycles.cycle(i);
-        if (cycle == null) {
+        boolean week = cycle != null && cycle.phrase().days() == 7;                // "Check BP 3 days per week"
+        if (cycle == null || week && scan.mode() == SigPhraseScan.Mode.NOTE) {
             return NOT_MINE;
         }
         scan.add(cycle.phrase());
@@ -216,7 +243,11 @@ final class CourseRules {
         if (days == null) {
             return NOT_MINE;
         }
-        int leftOut = scan.cycles.daysLeftOut(i);
+        boolean last = scan.cycles.isLastDay(i);
+        if (last && (scan.has(Course.class) || !scan.steps().isEmpty()) && scan.cycles.lastDayBefore(i) == 0) {
+            scan.doubt(SigDoubt.LENGTH_OPEN, i);                                   // "x 3 days, then daily until day 10"
+        }
+        int leftOut = last ? 0 : scan.cycles.daysLeftOut(i);
         if (Math.abs(leftOut) == 1) {
             scan.doubt(SigDoubt.LENGTHS_DIFFER, i);                                // "days 1-3, 1 tab BID days 5-7"
         }
@@ -300,7 +331,9 @@ final class CourseRules {
             return scan.dosing(new SigPhrase.DoseCount(count), tokens.skip(i + 2, "series"));
         }
         boolean ends = tokens.isEnd(after) || tokens.is(after, ")", ",", ".", ";", "\n", "only", "total");
-        if (ends && scan.lastBeforeJoint() instanceof Schedule) {
+        // "BID x 10 days (20 doses)": both are kept, and the calculator withholds the number when they differ
+        boolean afterALength = scan.lastBeforeJoint() instanceof Course && scan.last(Schedule.class) != null;
+        if (ends && (afterALength || scan.lastBeforeJoint() instanceof Schedule)) {
             return scan.dosing(new SigPhrase.DoseCount(count), after);
         }
         if (injections || count > 1 || scan.hasStarted()) {
@@ -411,6 +444,10 @@ final class CourseRules {
         // "q6h x 48 hours", "q6h prn x 48 hours"
         boolean hours = course == null && isAfterSchedule(scan) && !scan.product.is(ProductForm.Trait.PATCH);
         course = hours ? scan.courses.hours(i) : course;
+        if (course != null && scan.tokens.is(i - 1, "until", "till", "til")) {
+            scan.doubt(SigDoubt.LENGTH_OPEN, i);                                   // "until 36 weeks"
+            return course.next();
+        }
         return course == null ? NOT_MINE : lengthOrMore(scan, i, course);
     }
 
@@ -623,6 +660,15 @@ final class CourseRules {
         }
     }
 
+    /** {@code am and pm x 60}: 60 tablets or 60 days. */
+    private static boolean isTwiceADay(SigPhraseScan scan) {
+        int named = 0;
+        for (int k = scan.phrases().size() - 1; k >= 0 && !(scan.phrases().get(k) instanceof Course); k--) {
+            named += scan.phrases().get(k) instanceof Schedule often && often.isOnceADayAtANamedTime() ? 1 : 0;
+        }
+        return named > 1;
+    }
+
     /**
      * {@code BID 2/52}, {@code BID prn pain 10/7}. In brackets it may be days of each week, and
      * {@code in 2/52} is a moment.
@@ -631,6 +677,7 @@ final class CourseRules {
         boolean length = scan.has(Schedule.class) && !scan.tokens.is(i - 1, "(")
                 && !scan.tokens.in(i - 1, SigVocabulary.BEFORE_A_MOMENT);
         PhraseMatch<Course> written = length ? scan.courses.shortForm(i) : null;
-        return written == null && isAfterSchedule(scan) ? scan.courses.periods(i, scan.last(Schedule.class)) : written;
+        return written == null && isAfterSchedule(scan) && !isTwiceADay(scan)
+                ? scan.courses.periods(i, scan.last(Schedule.class)) : written;
     }
 }

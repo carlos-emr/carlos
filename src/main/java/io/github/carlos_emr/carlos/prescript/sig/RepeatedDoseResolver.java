@@ -57,7 +57,7 @@ final class RepeatedDoseResolver {
         shareUnits(step, before);
         dropRestatedRate(step);
         dropRestatedTimes(step, doubts);
-        joinOtherWordings(step);
+        joinOtherWordings(step, doubts);
         if (hasUnit(step, DoseUnit.UNSTATED)
                 && step.doses.stream().anyMatch(dose -> dose.dose != null && dose.dose.unit().isStrength())) {
             doubts.accept(SigDoubt.UNIT_MISSING);
@@ -172,7 +172,13 @@ final class RepeatedDoseResolver {
             return;
         }
         int times = rest.stream().mapToInt(dose -> dose.schedule.times()).sum();
-        if (!rest.stream().allMatch(dose -> isAtSamePlace(whole, dose))) {
+        // "1 drop BID (1 drop into both eyes every 12 hours)": the place of the explanation is the place of the dose
+        if (rest.getFirst().link == Link.BRACKET && times == whole.schedule.times()
+                && rest.stream().allMatch(dose -> placeOf(whole, dose) == Place.ADDED
+                        && dose.site.isSamePlaces(rest.getFirst().site))) {
+            whole.site = rest.getFirst().site;
+        }
+        if (!rest.stream().allMatch(dose -> placeOf(whole, dose) == Place.SAME)) {
             // "1 drop OD BID (1 drop OS qam and 1 drop OS qhs)" explains the doses, but for the other eye
             if (rest.getFirst().link == Link.BRACKET && times == whole.schedule.times()) {
                 doubts.accept(SigDoubt.SITES_DIFFER);
@@ -180,11 +186,12 @@ final class RepeatedDoseResolver {
             return;
         }
         DoseUnit unit = rest.getFirst().dose.unit();
-        boolean otherMeasure = unit.isStrength() != whole.dose.unit().isStrength();
-        // "half a tablet in the morning and half at night"
-        if (rest.stream().anyMatch(dose -> dose.dose.unit() != unit
-                && !(unit.isCounted() && dose.dose.unit() == DoseUnit.UNSTATED))
-                || unit != whole.dose.unit() && !otherMeasure) {
+        DoseUnit effective = unit == DoseUnit.UNSTATED && whole.dose.unit().isCounted() ? whole.dose.unit() : unit;
+        boolean otherMeasure = effective.isStrength() != whole.dose.unit().isStrength();
+        // "half a tablet in the morning and half at night", "2 tabs BID, 1 in the morning and 1 at bedtime"
+        if (rest.stream().anyMatch(dose -> dose.dose.unit() != effective
+                && !(effective.isCounted() && dose.dose.unit() == DoseUnit.UNSTATED))
+                || effective != whole.dose.unit() && !otherMeasure) {
             return;
         }
         // "4 capsules daily, 2 am and 2 pm" and "1 tab BID (2 tabs daily)" agree; "1 tab BID,
@@ -256,9 +263,26 @@ final class RepeatedDoseResolver {
         step.doses.removeFirst();
     }
 
-    /** Whether a dose may go where the first one goes, so that it can be the same dose again. */
-    private static boolean isAtSamePlace(StepDraft.TimedDose first, StepDraft.TimedDose dose) {
-        return dose.site == null || first.site != null && first.site.isSamePlaces(dose.site);
+    /** What the place of a dose says about an earlier one. */
+    private enum Place {
+        /** It is the same, or the later dose names none. */
+        SAME,
+        /** Only the later dose names it: {@code 1 drop BID (1 drop each eye)}. */
+        ADDED,
+        /** Both doses can be given, as for the left and the right eye. */
+        APART,
+        /** One is a part of the other: {@code OU} and {@code OD}. */
+        OVERLAPPING
+    }
+
+    private static Place placeOf(StepDraft.TimedDose first, StepDraft.TimedDose dose) {
+        if (dose.site == null || first.site != null && first.site.isSamePlaces(dose.site)) {
+            return Place.SAME;
+        }
+        if (first.site == null) {
+            return Place.ADDED;
+        }
+        return first.site.isPartOf(dose.site) ? Place.OVERLAPPING : Place.APART;
     }
 
     private static boolean isAtNamedTimes(StepDraft.TimedDose dose, List<StepDraft.TimedDose> rest) {
@@ -280,14 +304,14 @@ final class RepeatedDoseResolver {
      * {@code 1 tab BID (500 mg)}, {@code 100/50 mg daily (1 tablet once daily)}: the second
      * wording completes the first.
      */
-    private static void joinOtherWordings(StepDraft step) {
+    private static void joinOtherWordings(StepDraft step, Consumer<SigDoubt> doubts) {
         StepDraft.TimedDose before = null;
         for (Iterator<StepDraft.TimedDose> doses = step.doses.iterator(); doses.hasNext();) {
             StepDraft.TimedDose dose = doses.next();
             // "1 tab daily, 50 mg in the morning and 50 mg in the evening": the 50 mg are a part of the tablet.
             boolean part = step.doses.size() > 2 && before != null && before.schedule != null
                     && before.schedule.isRate() && dose.schedule != null && dose.schedule.isMoments();
-            if (before != null && !part && isOtherWording(before, dose)) {
+            if (before != null && !part && isOtherWording(before, dose, doubts)) {
                 doses.remove();
             } else {
                 before = dose;
@@ -296,7 +320,8 @@ final class RepeatedDoseResolver {
     }
 
     /** Whether a dose says the one before it again. The dose before it then gets what the second wording adds. */
-    private static boolean isOtherWording(StepDraft.TimedDose before, StepDraft.TimedDose dose) {
+    private static boolean isOtherWording(StepDraft.TimedDose before, StepDraft.TimedDose dose,
+            Consumer<SigDoubt> doubts) {
         boolean complete = before.dose != null && dose.dose != null && before.schedule != null;
         if (!complete || dose.link == Link.AND || dose.link == Link.OR
                 || !isSameSchedule(before.schedule, dose.schedule)) {
@@ -315,6 +340,7 @@ final class RepeatedDoseResolver {
             return false;
         }
         if (isSameAmount(before.dose, dose.dose)) {
+            sayAgain(before, dose, doubts);
             return true;
         }
         // "2 sprays daily (1 spray in each nostril)": the smaller amount goes into each place.
@@ -325,6 +351,15 @@ final class RepeatedDoseResolver {
             before.site = dose.site;
         }
         return shared;
+    }
+
+    /** The dose before gets the place of the same dose in other words, and a doubt when it has another one. */
+    private static void sayAgain(StepDraft.TimedDose before, StepDraft.TimedDose dose, Consumer<SigDoubt> doubts) {
+        switch (placeOf(before, dose)) {
+            case ADDED -> before.site = dose.site;
+            case APART, OVERLAPPING -> doubts.accept(SigDoubt.SITES_DIFFER);
+            default -> { }
+        }
     }
 
     private static boolean isSameSchedule(Schedule first, Schedule second) {
@@ -340,7 +375,7 @@ final class RepeatedDoseResolver {
             return false;
         }
         // "50 mg BID (half a tablet)" is 50 mg in all; "1 tab BID (500 mg)" may name the tablet or the dose.
-        boolean whole = strengthFirst && link == Link.BRACKET;
+        boolean whole = strengthFirst;                                             // nor is "500 mg BID, 14 caps" 14 at once
         before.dose = count.withStrengthOf(strength, whole ? Dose.Scope.TOTAL : Dose.Scope.UNSAID);
         return true;
     }
@@ -385,18 +420,26 @@ final class RepeatedDoseResolver {
     /** Whether a dose repeats an earlier one. Two that differ are checked for an overlap. */
     private static boolean isRepeated(StepDraft.TimedDose before, StepDraft.TimedDose dose, Consumer<SigDoubt> doubts) {
         boolean complete = before.dose != null && dose.dose != null && before.schedule != null && dose.schedule != null;
-        boolean otherPlace = before.site != null && dose.site != null && !before.site.equals(dose.site);
-        if (!complete || otherPlace) {
+        Place place = placeOf(before, dose);
+        if (!complete || place == Place.APART) {
             return false;
         }
         boolean sameDose = isSameAmount(before.dose, dose.dose);
         boolean sameSchedule = before.schedule.sameRate(dose.schedule)
                 && before.schedule.moments().equals(dose.schedule.moments())
                 && before.schedule.weekdays().equals(dose.schedule.weekdays());
+        if (place == Place.OVERLAPPING) {
+            if (sameSchedule) {
+                doubts.accept(SigDoubt.SITES_DIFFER);                              // "1 drop OU and 1 drop OD BID"
+            }
+            return false;
+        }
         if (sameDose && sameSchedule) {
             // "1 drop left eye BID and 1 drop left eye BID"
             if (dose.link == Link.AND) {
                 doubts.accept(before.site == null ? SigDoubt.TWO_DOSES : SigDoubt.SITES_DIFFER);
+            } else {
+                sayAgain(before, dose, doubts);                                    // "1 drop BID. 1 drop each eye BID"
             }
             return true;
         }

@@ -71,8 +71,10 @@ record Schedule(String code, Basis basis, int times, int days, int timesADay, Se
         ALTERNATE_WEEKS,
         /** On the days that were not named yet: {@code 2 tabs on all other days}. */
         OTHER_DAYS,
-        /** On the days between those of {@code every other day}, when two doses take turns. */
+        /** On the days between those of {@code every other day}, when two doses take turns in stated order. */
         DAYS_BETWEEN,
+        /** On the days between those of {@code every other day}, when the wording does not say which dose comes first. */
+        DAYS_BETWEEN_EITHER,
         /** One administration only: {@code stat}, {@code once}. */
         ONCE
     }
@@ -294,7 +296,18 @@ record Schedule(String code, Basis basis, int times, int days, int timesADay, Se
      * @return Schedule the schedule
      */
     static Schedule daysBetween() {
-        return new Schedule("days between", Basis.DAYS_BETWEEN, 1, 2, 1, Set.of(), Set.of(), null);
+        return daysBetween(true);
+    }
+
+    /**
+     * On the days between those of {@code every other day}: the second of two doses that take turns.
+     *
+     * @param ordered boolean {@code true} when the wording states which dose starts on day 1
+     * @return Schedule the schedule
+     */
+    static Schedule daysBetween(boolean ordered) {
+        return new Schedule("days between", ordered ? Basis.DAYS_BETWEEN : Basis.DAYS_BETWEEN_EITHER,
+                1, 2, 1, Set.of(), Set.of(), null);
     }
 
     /**
@@ -482,7 +495,7 @@ record Schedule(String code, Basis basis, int times, int days, int timesADay, Se
      */
     boolean isDayPattern() {
         return switch (basis) {
-            case DAYS, CYCLE, ALTERNATE_WEEKS, OTHER_DAYS, DAYS_BETWEEN -> true;
+            case DAYS, CYCLE, ALTERNATE_WEEKS, OTHER_DAYS, DAYS_BETWEEN, DAYS_BETWEEN_EITHER -> true;
             default -> false;
         };
     }
@@ -506,7 +519,8 @@ record Schedule(String code, Basis basis, int times, int days, int timesADay, Se
      * @return boolean {@code true} when there is one of the two doses every day
      */
     boolean sharesDaysWith(Schedule other) {
-        boolean turns = days == 2 && times == 1 && other.basis == Basis.DAYS_BETWEEN;
+        boolean turns = days == 2 && times == 1
+                && (other.basis == Basis.DAYS_BETWEEN || other.basis == Basis.DAYS_BETWEEN_EITHER);
         boolean onceEachDay = weekdays.isEmpty() && times > 1 && (basis == Basis.RATE || timesADay == 1);
         return turns || onceEachDay && !other.weekdays.isEmpty() && other.timesADay == 1
                 && days == WEEK && other.days == WEEK && times + other.times == WEEK;
@@ -646,7 +660,7 @@ record Schedule(String code, Basis basis, int times, int days, int timesADay, Se
         return switch (basis) {
             case CYCLE -> Timetable.one(numbered == null ? Timetable.first(times, days)
                     : numbered.stream().collect(() -> new int[days], (all, day) -> all[day] = 1, (a, b) -> { }));
-            case DAYS_BETWEEN -> Timetable.one(new int[] {0, 1});
+            case DAYS_BETWEEN, DAYS_BETWEEN_EITHER -> Timetable.one(new int[] {0, 1});
             case DAYS -> days == WEEK ? new Timetable(List.of(), Set.of(), times, WEEK)
                     : Timetable.one(Timetable.evenly(times, days));
             default -> Timetable.one(Timetable.evenly(times, days));
@@ -671,8 +685,10 @@ record Schedule(String code, Basis basis, int times, int days, int timesADay, Se
         // of "every 2 weeks on Monday x 15 days" or "Mon, Wed and Fri every other week x 3 weeks" the cycle phase is open
         boolean partOfWeeks = !weekdays.isEmpty() && days > WEEK && countDays % days > 0;
         boolean partOfDay = !weekdays.isEmpty() && length.wholeValue() < 0;
+        boolean unorderedOdd = basis == Basis.DAYS_BETWEEN_EITHER && (length.wholeValue() < 0 || countDays % 2 != 0);
         Timetable.Count count = timetable().between(0, countDays, first);
-        return partOfWeeks || partOfDay || count.least() < count.most() ? null : ExactAmount.of(count.least());
+        return partOfWeeks || partOfDay || unorderedOdd || count.least() < count.most()
+                ? null : ExactAmount.of(count.least());
     }
 
     /**
@@ -736,7 +752,8 @@ record Schedule(String code, Basis basis, int times, int days, int timesADay, Se
      */
     boolean namesTimesOf(Schedule other) {
         return moments.containsAll(other.moments)
-                || other.moments.size() == 1 && other.moments.stream().anyMatch(Schedule::isLate)
+                || moments.size() == 1 && other.moments.size() == 1
+                && other.moments.stream().anyMatch(Schedule::isLate)
                 && moments.stream().anyMatch(Schedule::isLate);
     }
 

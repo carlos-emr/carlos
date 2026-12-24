@@ -82,6 +82,7 @@ final class SiteParser {
         SIDES.putAll(Map.of("right", Side.RIGHT, "r", Side.RIGHT, "rt", Side.RIGHT, "left", Side.LEFT, "l", Side.LEFT,
                 "lt", Side.LEFT, "both", Side.BOTH, "each", Side.EACH, "either", Side.EITHER,
                 "affected", Side.AFFECTED));
+        SIDES.put("ea", Side.EACH);
         SIDES.put("one", Side.ONE);
         ORGANS.putAll(Map.of("eye", Organ.EYE, "eyes", Organ.EYE, "ear", Organ.EAR, "ears", Organ.EAR,
                 "nostril", Organ.NOSTRIL, "nostrils", Organ.NOSTRIL, "nare", Organ.NOSTRIL, "nares", Organ.NOSTRIL));
@@ -210,6 +211,9 @@ final class SiteParser {
         if (tokens.is(at, "alternate", "alternating")) {
             return alternating(at + 1);
         }
+        if (tokens.is(i, "for") && ORGANS.containsKey(tokens.at(at).word()) && !isEndOfPlace(at + 1)) {
+            return null;                                                           // "for eye infection": the reason
+        }
         Side side = SIDES.get(tokens.at(at).word());
         if (side == Side.ONE && tokens.is(at + 1, "-")) {
             return null;
@@ -278,8 +282,10 @@ final class SiteParser {
         };
     }
 
-    /** {@code alternating nostrils}: one place at a time. */
-    private PhraseMatch<Site> alternating(int at) {
+    /** {@code alternating nostrils}, {@code alternating between the left and right nostril}: one place at a time. */
+    private PhraseMatch<Site> alternating(int from) {
+        int at = tokens.skip(from, "between", "both", "the", "left", "right", "l", "r",
+                "lt", "rt", "and", "&", "/");
         Organ organ = ORGANS.get(tokens.at(at).word());
         boolean place = organ != null || tokens.in(at, SigVocabulary.LIMBS) || tokens.is(at, "sites", "site");
         return place ? new PhraseMatch<>(new Site(organ == null ? Organ.ELSEWHERE : organ, 1, Side.ONE), at + 1) : null;
@@ -332,12 +338,15 @@ final class SiteParser {
                 return od(i) == Od.RIGHT_EYE ? place(Organ.EYE, 1, Side.RIGHT, i) : null;
             }
             case "os" -> {
-                boolean word = !isEyeOrDrops() && !token.text().equals("OS") && token.text().indexOf('.') < 0;
+                boolean word = !isEyeOrDrops() && firstDrop >= i && !token.text().equals("OS")
+                        && token.text().indexOf('.') < 0;
                 return swallowed || word ? null : place(Organ.EYE, 1, Side.LEFT, i);
             }
             // in small letters it may be French "or"
             case "ou" -> {
-                boolean word = token.text().equals("ou") && !isEyeOrDrops() && firstDrop > i;
+                boolean betweenNumbers = tokens.isNumber(i - 1) && tokens.isNumber(i + 1);
+                boolean word = token.text().equals("ou") && !isEyeOrDrops()
+                        && (firstDrop >= tokens.size() || betweenNumbers);
                 return word ? null : place(Organ.EYE, 2, Side.BOTH, i);
             }
             // "OU" typed in French directions
@@ -355,7 +364,8 @@ final class SiteParser {
             case "re", "le", "be" -> {
                 boolean eye = token.text().equals(token.text().toUpperCase(Locale.ROOT))
                         && !product.is(ProductForm.Trait.EAR)
-                        && (isEyeOrDrops() || firstDrop < i);
+                        && (isEyeOrDrops() || firstDrop < i) && isEndOfPlace(i + 1)
+                        && !tokens.is(i - 1, "to", "may", "can", "should", "will", "must");
                 Side side = token.is("re") ? Side.RIGHT : token.is("le") ? Side.LEFT : Side.BOTH;
                 return eye ? place(Organ.EYE, side == Side.BOTH ? 2 : 1, side, i) : null;
             }

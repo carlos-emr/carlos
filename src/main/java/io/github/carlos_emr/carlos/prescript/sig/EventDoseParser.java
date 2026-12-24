@@ -138,6 +138,9 @@ final class EventDoseParser {
         boolean and = false;
         for (int n = at; led && n > 0; ) {
             AmountParser.Range when = amounts.range(n);
+            if (when != null && unitFirst && when.min().sameValue(when.max()) == false) {
+                return null;                                                       // "on weeks 1 to 4 and 17 to 20"
+            }
             if (when == null || when.reversed() || when.whole() <= last) {
                 break;                                                             // "at 8, 12, 4": the hours of a day
             }

@@ -125,7 +125,7 @@ class SigParserUnitTest {
         "Take 1 tab BID and as needed x 7 days         | 1 | 1 | BID | 7D",
         "Take 1 tab BID, increase as tolerated x 7 days | 1 | 1 | BID | 7D",
         "Take 1 tab BID, increase to TID if needed x 7 days | 1 | 1 | '' | 7D",
-        "Take 1 tab daily x 7 days then 1 tab BID      | 1 | 1 | ''  | 7D",
+        "Take 1 tab daily x 7 days then 1 tab BID      | 1 | 1 | ''  | 0",
         "Take 1 tab qam and 2 tabs qhs x 7 days        | 0 | 0 | ''  | 7D",
         "Take 2 tabs daily x 3 days then 1 tab daily x 4 days | 2 | 2 | OD | 7D",
         "Take 12 units TID x 7 days                    | 0 | 0 | TID | 7D",
@@ -178,12 +178,14 @@ class SigParserUnitTest {
         assertThat(answer.pairedPlace()).isEqualTo(place);
     }
 
-    /** Questions the prescriber has to answer. For eye products some of them stop the prescription from being saved. */
+    /** Questions the prescriber has to answer. For eye products contradictions and two-reading directions block saving. */
     @ParameterizedTest(name = "{0} -> {1}, saving blocked: {2}")
     @CsvSource(delimiter = '|', value = {
         "1 drop OD x 7 days                                  | OD              | true",
-        "1 drop OS q2h while awake x 7 days                  | FREQUENCY       | true",
-        "1 drop OU BID x 7 days, then 1 drop OU daily        | TAPER           | true",
+        "1 drop OS BID TID x 7 days                          | FREQUENCY       | true",
+        "1 drop OU BID, then 1 drop OU daily x 7 days        | TAPER           | true",
+        "1 drop OS q2h while awake x 7 days                  | ''              | false",
+        "1 drop OU BID x 7 days, then 1 drop OU daily        | ''              | false",
         "1 drop OU BID x 7 days (20 drops)                   | COURSE          | true",
         "2-1 drops OU BID x 7 days                           | REVERSED_BOUNDS | false",
         "1 drop OU BID x 7 days                              | ''              | false",
@@ -637,9 +639,38 @@ class SigParserUnitTest {
         "1 drop in 1 eye BID x 7 days                             | OPHTHALMIC SOLUTION | 14",
         "1 cm ribbon to lower lid OU QID x 5 days                 | OPHTHALMIC OINTMENT | 40",
         "Take 1 tab every 3rd night x 30 days                     | TABLET              | 10",
-        "Drink 1 can TID x 30 days                                | LIQUID              | 90"})
+        "Drink 1 can TID x 30 days                                | LIQUID              | 90",
+        "Instill 1 drop QID x 7 days shake well both eyes         | OPHTHALMIC SOLUTION | 56",
+        "Take 50% of a tab BID x 7 days                           | TABLET              | 7",
+        "Take 1 tab BID x 7/7 days                                | TABLET              | 14",
+        "Take 1 tab at 0800h and 2000h x 10/7                     | TABLET              | 20",
+        "Take 1 tab on m, w, fri x 4 weeks                        | TABLET              | 12",
+        "Take 1 tab q4 to 6h; x 7 days for sleep                  | TABLET              | 42",
+        "Take 1 tab daily x 28 days, week on week off             | TABLET              | 14",
+        "1 tab BID x 5 days, omit 9 days, 3 cycles                | TABLET              | 30",
+        "Take 1 tab BID x 7 days. Shake well, prn                 | TABLET              | 14",
+        "Take 1 tab daily x 30 days, Tylenol #30                  | TABLET              | 30",
+        "Take 1 tab TID during menses x 3 months                  | TABLET              | 0",
+        "Take 1 tab QD, from 14 weeks                             | TABLET              | 0",
+        "4 drops OU BID x 7 days                                  | DROPS (OTIC)        | 0"})
     void shouldReadOtherWordings_ofPlaceIntervalAndUnit(String directions, String form, int quantity) {
         assertThat(SigParser.parse(directions, ProductContext.ofForm(form)).suggestedQuantity()).isEqualTo(quantity);
+    }
+
+    @Test
+    void shouldReadPrn_afterNonConditionalNoteComma() {
+        ParsedSig parsed = tablets("Take 1 tab q6h, avoid alcohol, prn x 5 days");
+
+        assertThat(parsed.prn()).isTrue();
+        assertThat(parsed.suggestedQuantity()).isEqualTo(20);
+    }
+
+    @Test
+    void shouldRejectMismatchDispenseCount_forLargeHashNumberAfterUnknownWord() {
+        ParsedSig parsed = tablets("Take 1 tab BID x 7 days. Brandxyz #30");
+
+        assertThat(parsed.suggestedQuantity()).isZero();
+        assertThat(parsed.noQuantityReason()).isEqualTo(NoQuantityReason.DISPENSED_DIFFERS);
     }
 
     private static ParsedSig tablets(String directions) {

@@ -407,7 +407,7 @@ final class SupplyParser {
                 || tokens.is(next, "per", "each", "a", "/") || tokens.is(next, "at")
                 && tokens.is(next + 1, "a", "once", "the")
                 || handedOut && tokens.is(next, "for") && !tokens.isNumber(next + 1)
-                || tokens.is(next, "x") && tokens.isNumber(next + 1) && isMeasured(next + 2);
+                || tokens.is(next, "x") && tokens.isNumber(next + 1) && amounts.unit(next + 2) != null;
     }
 
     private int afterUnit(AmountParser.Range count) {

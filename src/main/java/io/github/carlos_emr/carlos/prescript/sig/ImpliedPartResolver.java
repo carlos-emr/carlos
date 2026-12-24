@@ -147,6 +147,11 @@ final class ImpliedPartResolver {
         boolean goesOn = only != null && only.schedule == null && step.course != null && before != null
                 && before.schedule != null && (before.schedule.isRate() || before.schedule.isOnceADayAtANamedTime());
         if (goesOn) {
+            boolean supply = step.opening != SigPhrase.Link.THEN && only.dose != null && before.dose != null
+                    && only.dose.unit() == before.dose.unit() && only.dose.max().isAbove(before.dose.max().times(3));
+            if (supply) {
+                doubts.accept(SigDoubt.NUMBER_UNCLEAR);                            // "1 tab BID x 10 days. 20 tabs/10 days"
+            }
             only.schedule = before.schedule;
         }
     }
@@ -157,9 +162,9 @@ final class ImpliedPartResolver {
      * reduced or one of them: {@code 1 tab TID, decrease by 1 tab every week until off}.
      *
      * @param reduction SigPhrase.StepDown the reduction
+     * @param first     StepDraft the step it starts from
      */
-    void resolveStepDown(SigPhrase.StepDown reduction) {
-        StepDraft first = steps.getLast();
+    void resolveStepDown(SigPhrase.StepDown reduction, StepDraft first) {
         StepDraft.TimedDose start = first.onlyDose();
         boolean several = start != null && start.schedule != null && !start.schedule.isOnceADay();
         boolean usable = start != null && start.dose != null && start.schedule != null && !several
@@ -181,7 +186,7 @@ final class ImpliedPartResolver {
             dose.site = start.site;
             step.course = each;
             step.doses.add(dose);
-            steps.add(step);
+            steps.add(steps.indexOf(first) + reductions - left, step);
         }
     }
 

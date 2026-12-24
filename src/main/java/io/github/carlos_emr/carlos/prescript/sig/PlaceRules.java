@@ -60,7 +60,9 @@ final class PlaceRules {
         if (!tokens.in(i, SigVocabulary.METHODS) || tokens.is(i, "dose") || drinking || unit) {
             return NOT_MINE;
         }
-        int next = tokens.is(i + 1, "up") && tokens.is(i + 2, "to") ? i + 3 : i + 1;
+        int next = tokens.is(i + 1, "up") && tokens.is(i + 2, "to") ? i + 3
+                : tokens.is(i + 1, "max", "maximum") && !scan.has(Dose.class) && scan.doses.dose(i + 2) != null
+                ? i + 2 : i + 1;
         if (tokens.is(i, "took")) {
             scan.doubt(SigDoubt.UNKNOWN_WORD, i);                                  // a report, not an instruction
         }
@@ -121,7 +123,7 @@ final class PlaceRules {
         scan.add(Schedule.everyDays(2));
         scan.join(Link.AND);
         scan.add(turns.second());
-        return scan.dosing(Schedule.daysBetween(), turns.next());
+        return scan.dosing(Schedule.daysBetween(turns.ordered()), turns.next());
     }
 
     /** {@code alternating nostrils}. */
@@ -137,7 +139,7 @@ final class PlaceRules {
             scan.add(place.phrase());
         }
         scan.enter(Mode.REMARK);
-        return i + 2;
+        return place == null ? i + 2 : place.next();
     }
 
     /**
@@ -153,7 +155,8 @@ final class PlaceRules {
             scan.doubt(SigDoubt.UNIT_MISSING, i);
         }
         return switch (od) {
-            case RIGHT_EYE -> scan.dosing(scan.sites.site(i));
+            case RIGHT_EYE -> endsTaper(scan, i)
+                    ? scan.dosing(Schedule.rate(1, 1), i + 1) : scan.dosing(scan.sites.site(i));
             case EITHER -> {
                 if (endsTaper(scan, i)) {
                     yield scan.dosing(Schedule.rate(1, 1), i + 1);
@@ -303,11 +306,18 @@ final class PlaceRules {
             scan.enter(Mode.REMARK);
             return site.next() + 1;                                                // "before your ear syringing"
         }
-        boolean complaint = site != null && scan.isAfterPreposition() && site.phrase().side() == Site.Side.UNSTATED
+        boolean reason = scan.isAfterPreposition() || scan.hasUnexplained() || scan.tokens.is(i - 1, "dry")
+                || ComplaintWords.contains(scan.tokens.at(i - 1).word());          // "(dry eyes)", "itchy eyes"
+        boolean complaint = site != null && reason && site.phrase().side() == Site.Side.UNSTATED
                 && site.next() == i + 1;
         if (complaint || site == null) {
             if (scan.tokens.is(i, "eyes") && goesIntoAnEye(scan) && !namesAnEye(scan)) {
                 scan.doubt(SigDoubt.SITES_UNKNOWN, i);                             // "1 drop BID for dry eyes"
+            } else if (scan.hasStarted() && scan.tokens.is(i, "in", "into", "to")
+                    && scan.isUnknownWord(i + 1) && scan.tokens.is(i + 2, SITES_OF_DROPS)
+                    && !isSwallowed(scan, true)) {
+                scan.doubt(SigDoubt.SITES_UNKNOWN, i + 1);                         // "1 spray in ech nostril"
+                return i + 3;
             }
             return NOT_MINE;
         }

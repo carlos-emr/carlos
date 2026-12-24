@@ -121,4 +121,14 @@ class SigTextUnitTest {
         assertThat(parsed.frequencyCode()).isEqualTo("BID");
         assertThat(parsed.suggestedQuantity()).isEqualTo(14);
     }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"\u2019", "\u2018", "\u02BC", "\u2032"})
+    void shouldNormaliseTypographicApostrophes_toAscii(String mark) {
+        assertThat(SigText.of("Don" + mark + "t crush, 30 days" + mark + " supply").text())
+                .isEqualTo("Don't crush, 30 days' supply");
+        ParsedSig parsed = SigParser.parse("1 tab BID x 7 days. Don" + mark + "t take with dairy",
+                ProductContext.ofForm("TABLET"));
+        assertThat(parsed.suggestedQuantity()).isEqualTo(14);
+    }
 }

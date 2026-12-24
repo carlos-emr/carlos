@@ -170,7 +170,7 @@ final class SigTokens {
      * @return boolean {@code true} when it does
      */
     boolean endsSentence(int i) {
-        return at(i).kind() == SigToken.Kind.LINE_BREAK || is(i, ".", ";");
+        return at(i).kind() == SigToken.Kind.LINE_BREAK || is(i, ".", ";", "!", "?");
     }
 
     /**

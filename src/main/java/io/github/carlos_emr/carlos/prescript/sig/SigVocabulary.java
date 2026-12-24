@@ -47,6 +47,9 @@ import java.util.Set;
  */
 final class SigVocabulary {
 
+    /** Words between the first and the last of numbered days or weeks. */
+    static final String[] RANGE = {"-", "to", "through", "thru", "until", "till", "til"};
+
     /** Words that say how a dose is given; one of them opens a dose. */
     static final Set<String> METHODS = words("take takes taking took apply instill inhale insert use inject give"
             + " giving rub chew dissolve place swallow spray administer gargle swish put massage drink"
@@ -244,7 +247,8 @@ final class SigVocabulary {
     /** Codes and count words that are read by the schedule rules alone. */
     static final Set<String> SCHEDULE_CODES = words("bid bd bds tid tds qid qds od qd daily everyday qhs hs"
             + " nightly qam qpm qod eod qow eow qday qdaily qwk qw weekly qweekly qweek monthly qmonthly qmonth"
-            + " biweekly mwf weekdays weekend weekends tiw biw stat now today tonight immediately once twice thrice"
+            + " biweekly mwf weekday weekdays workday workdays weeknight weeknights weekend weekends tiw biw stat now"
+            + " today tonight immediately once twice thrice"
             + " time times prn ac pc po sl im sc sq iv pr pv inh top os ou au needed required meals meal eye eyes ear"
             + " ears nostril nostrils nare nares or no not do then off cycle max maximum exceed more than if when"
             + " unless");

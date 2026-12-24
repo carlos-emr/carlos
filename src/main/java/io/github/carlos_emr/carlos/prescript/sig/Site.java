@@ -128,6 +128,16 @@ record Site(Organ organ, int places, Side side) implements SigPhrase {
         return equals(other) || organ == other.organ && places == other.places && isBoth() && other.isBoth();
     }
 
+    /**
+     * Whether only one of two wordings names both of a pair: {@code OU} and {@code OD}.
+     *
+     * @param other Site the other place
+     * @return boolean {@code true} when a dose in each would go into one of the two twice
+     */
+    boolean isPartOf(Site other) {
+        return organ == other.organ && isBoth() != other.isBoth();
+    }
+
     /** {@code each eye}, {@code both eyes}, and {@code eyes}. */
     private boolean isBoth() {
         return side.isPair() || side == Side.UNSTATED && places == 2;

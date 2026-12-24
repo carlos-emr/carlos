@@ -836,7 +836,7 @@ A class uses the classes of its own layer and of the layers above it in this tab
 | Words | `SigVocabulary`, `ComplaintWords`, `FrenchWords`, `WrittenNumbers`, `SigLexer`, `MisspeltWords` |
 | Product | `UnitCount`, `ProductForm`, `ProductStrength`, `ProductNames`, `CombinedStrengths` |
 | Readers | `AmountParser`, `DoseParser`, `DoseSumParser`, `DayTimeParser`, `CourseParser`, `EventLengthParser`, `EventDoseParser`, `CycleParser`, `ScheduleParser`, `SiteParser`, `SupplyParser`, `ConditionParser`, `NoteParser`, `NumberedWeekParser`, `AlternatingDoseParser` |
-| Rules | `SigPhraseScan`, `SeparatorRules`, `PharmacyRules`, `RemarkRules`, `DoseRules`, `ScheduleRules`, `CourseRules`, `PlaceRules`, `EventRules`, `RepeatRules`, `ChangeRules`, `OccasionRules`, `NoteRules`, `BesideDoseRules`, `MixtureRules`, `LeftoverRules`, `SigPhraseParser` |
+| Rules | `SigPhraseScan`, `SeparatorRules`, `PharmacyRules`, `RemarkRules`, `DoseRules`, `ScheduleRules`, `CourseRules`, `PlaceRules`, `EventRules`, `RepeatRules`, `ChangeRules`, `OccasionRules`, `NoteRules`, `BesideDoseRules`, `MixtureRules`, `LeftoverRules`, `PassedText`, `PhraseBorders`, `SigPhraseParser` |
 | Reading | `SigReading`, `StepDraft`, `ImpliedPartResolver`, `RepeatedDoseResolver`, `SigStepComposer` |
 | Answer | `CombinationDoseResolver`, `ProductDoseResolver`, `MaximumDoseValidator`, `CourseCalculator`, `QuestionResolver`, `RouteResolver`, `SigAnswerComposer`, `DispenseCalculator`, `DispenseCountParser`, `SigParser` |
 

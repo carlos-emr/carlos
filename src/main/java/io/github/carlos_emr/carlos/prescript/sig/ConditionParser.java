@@ -111,6 +111,9 @@ final class ConditionParser {
             return level;
         }
         for (int at = i + 1; at <= i + CONDITION_REACH; at++) {
+            if (tokens.is(at, "than") && tokens.is(at - 1, "more") && tokens.is(at - 2, "no", "not")) {
+                return NONE;                                                       // "if needed, no more than 4 per day"
+            }
             if (isComparison(at) || tokens.is(at, "over", "above", "below", "under", "than")) {
                 int value = at + 1;
                 while (isComparison(value)) {
@@ -442,7 +445,8 @@ final class ConditionParser {
                 || tokens.is(i + 1, "at", "in");
         PhraseMatch<Schedule> days = schedules.single(next);
         boolean onDays = days != null && !days.phrase().weekdays().isEmpty();
-        return ofDoses && (onDays || tokens.isEnd(next) || tokens.endsSentence(next) || tokens.is(next, ",", ")"));
+        return ofDoses && (onDays || tokens.isEnd(next) || tokens.endsSentence(next)
+                || tokens.is(next, ",", ")", "with", "without", "if", "when", "unless", "for"));
     }
 
     /**
@@ -452,11 +456,18 @@ final class ConditionParser {
      * @return PhraseMatch the days that remain, or {@code null}
      */
     PhraseMatch<Schedule> skippedDays(int i) {
-        if (!tokens.is(i, "hold", "skip", "omit", "withhold", "no", "not", "none")) {
+        PhraseMatch<Schedule> free = SigVocabulary.WEEKDAYS.containsKey(tokens.at(i).word()) || tokens.is(i, "weekends", "weekend")
+                ? schedules.single(i) : null;
+        if (free != null && tokens.is(free.next(), "off") && free.phrase().weekdays().size() < 7) {
+            return new PhraseMatch<>(Schedule.on(EnumSet.complementOf(EnumSet.copyOf(free.phrase().weekdays()))),
+                    free.next() + 1);                                              // "weekends off"
+        }
+        if (!tokens.is(i, "hold", "skip", "omit", "withhold", "no", "not", "none", "off")) {
             return null;
         }
         int at = tokens.skip(i + 1, "it", "dose", "doses", "the", "this");
-        PhraseMatch<Schedule> days = tokens.is(at, "on", "every", "each") || at > i ? schedules.single(at) : null;
+        PhraseMatch<Schedule> days = tokens.is(at, "on", "every", "each")
+                || !tokens.is(i, "off") && at > i ? schedules.single(at) : null;
         if (days == null || days.phrase().weekdays().isEmpty() || days.phrase().weekdays().size() == 7) {
             return null;
         }

@@ -38,6 +38,10 @@ record Dose(ExactAmount min, ExactAmount max, DoseUnit unit, ExactAmount second,
 
     /** A bare number up to this one may count tablets, and doses of one drug seldom differ by more. */
     private static final ExactAmount FEW = ExactAmount.of(4);
+    /** An applicator, and a sachet of testosterone gel. */
+    private static final ExactAmount MOST_GRAMS = ExactAmount.of(5);
+    /** Two tablespoons. */
+    private static final ExactAmount MOST_MILLILITRES = ExactAmount.of(30);
 
     /** What the strength beside a count belongs to. */
     enum Scope {
@@ -215,6 +219,17 @@ record Dose(ExactAmount min, ExactAmount max, DoseUnit unit, ExactAmount second,
     boolean isNamedBy(Dose part) {
         return second != null && part.second == null && unit == part.unit && part.isFixed()
                 && (max.sameValue(part.max) || second.sameValue(part.max));
+    }
+
+    /**
+     * Whether an amount in front of a verb is rather a tube or a bottle: {@code 30 g. Apply}, {@code 150 mL take}.
+     *
+     * @param verb String the verb after it
+     * @return boolean {@code true} for more of a cream or a liquid than is usually used at one time
+     */
+    boolean isPackFor(String verb) {
+        return verb.equals("apply") && unit == DoseUnit.GRAM && max.isAbove(MOST_GRAMS)
+                || verb.equals("take") && unit == DoseUnit.MILLILITRE && max.isAbove(MOST_MILLILITRES);
     }
 
     /**

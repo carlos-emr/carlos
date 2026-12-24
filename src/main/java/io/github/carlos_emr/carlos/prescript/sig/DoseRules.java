@@ -166,6 +166,20 @@ final class DoseRules {
 
     /** {@code 1-2 tabs}, and {@code 1} where a dose is expected. */
     static int dose(SigPhraseScan scan, int i) {
+        if (scan.tokens.isNumber(i) && scan.tokens.is(i + 1, "%") && scan.tokens.is(i + 2, "of")) {
+            PhraseMatch<Dose> ofDose = scan.doses.dose(i + 3);
+            if (ofDose != null) {
+                ExactAmount pct = scan.tokens.at(i).value();
+                if (!pct.isZero() && !pct.isAbove(ExactAmount.of(100)) && ofDose.phrase().isFixed()
+                        && ofDose.phrase().unit().isCounted()) {
+                    ExactAmount scaled = ofDose.phrase().max().times(pct).dividedBy(ExactAmount.of(100));
+                    scan.endThen();
+                    return scan.dosing(Dose.of(scaled, scaled, ofDose.phrase().unit(), false), ofDose.next());
+                }
+                scan.doubt(SigDoubt.NUMBER_UNCLEAR, i);
+                return ofDose.next();
+            }
+        }
         Dose counted = scan.isAfterThen() ? null : scan.last(Dose.class);
         PhraseMatch<Dose> dose = counted != null && counted.unit().isCounted() && counted.strength() == null
                 ? scan.doses.strengths(i) : null;                                  // "2 puffs BID, 160 mcg / 4.5 mcg"

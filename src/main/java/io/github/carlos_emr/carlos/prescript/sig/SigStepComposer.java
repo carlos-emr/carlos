@@ -82,6 +82,8 @@ final class SigStepComposer {
     private int daysOff;
     private boolean again;
     private SigPhrase.StepDown stepDown;
+    /** The step that the reduction starts from. */
+    private StepDraft reduced;
     private SigPhrase.Dispensed dispensed;
     /** How long the pharmacy's supply lasts: {@code dispense 30 days}. */
     private Course supply;
@@ -126,6 +128,9 @@ final class SigStepComposer {
             case SigPhrase.Method verb -> {
                 // "1 tab BID x 7 days. Use 2 puffs before exercise": the verb of another dose
                 boolean ofNextDose = current.dose != null && current.schedule != null && next instanceof Dose;
+                if (before instanceof Dose size && current.isUntimed() && size.isPackFor(verb.verb())) {
+                    doubt(SigDoubt.PACKAGE_SIZE);                                  // "30 g. Apply BID"
+                }
                 method = method == SigPhrase.Method.NONE && !ofNextDose ? verb : method;
                 afterVerb = true;
                 return;
@@ -175,7 +180,10 @@ final class SigStepComposer {
             case Doubtful doubtful -> doubts.add(doubtful);
             case SigPhrase.DayHeader header -> open(header);
             case SigPhrase.Route way -> routes.add(way.code());
-            case SigPhrase.DoseCount count -> addDoseCount(count.count());
+            case SigPhrase.DoseCount count -> {
+                dated |= count.dated();
+                addDoseCount(count.count());
+            }
             case SigPhrase.AsNeeded needed -> {
                 asNeeded = true;
                 if (needed.besides() && next instanceof Schedule) {
@@ -211,7 +219,10 @@ final class SigStepComposer {
             }
             case SigPhrase.Again _ -> addAgain();
             case SigPhrase.WithMeals meals -> current.meals = meals;
-            case SigPhrase.StepDown reduction -> stepDown = reduction;
+            case SigPhrase.StepDown reduction -> {
+                stepDown = reduction;
+                reduced = step;
+            }
             case SigPhrase.WakingHours _ -> {
                 wakingHours = true;
                 current.daytime |= before instanceof Dose;
@@ -240,6 +251,12 @@ final class SigStepComposer {
         if (known == null) {
             if (maySayTotal(stated)) {
                 doubt(SigDoubt.NUMBER_UNCLEAR);
+                return;                                                            // "BID x 2 weeks, 60 mL": the bottle
+            }
+            if (current.schedule != null && link == Link.STOP
+                    && beforeNextDose(Schedule.class) instanceof Schedule later
+                    && !current.schedule.namesTimesOf(later)) {
+                doubt(SigDoubt.TIMES_UNCLEAR);                                     // "30 min before breakfast. 2 tabs QHS"
             }
             current.dose = stated;
             step.doses.add(current);
@@ -285,7 +302,8 @@ final class SigStepComposer {
         if (!late) {
             return false;
         }
-        boolean bulk = stated.unit() == DoseUnit.GRAM || stated.unit() == DoseUnit.MILLILITRE;
+        boolean bulk = (stated.unit() == DoseUnit.GRAM || stated.unit() == DoseUnit.MILLILITRE)
+                && stated.max().isAbove(ExactAmount.of(2));
         ExactAmount times = step.course.administrations(current.schedule, step.startDay);
         return bulk || stated.unit().isCounted() && times != null && !times.isAbove(stated.max());
     }
@@ -404,6 +422,10 @@ final class SigStepComposer {
         }
         Dose count = strengthFirst ? second : first;
         Dose strength = strengthFirst ? first : second;
+        if (strength.unit() == DoseUnit.GRAM && count.unit() == DoseUnit.PUMP) {
+            doubt(SigDoubt.TWO_AMOUNTS);                                           // "Apply 15 g (2 pumps BID)"
+            return first;
+        }
         boolean whole = strengthFirst && link == Link.BRACKET;                     // "500 mg (1 BID)"
         return count.withStrengthOf(strength, whole ? Dose.Scope.TOTAL : Dose.Scope.UNSAID);
     }
@@ -461,6 +483,12 @@ final class SigStepComposer {
             return;
         }
         if (known == null) {
+            if (dated) {
+                doubt(SigDoubt.LAST_STEP_OPEN);                                    // "at 0, 2 and 6 weeks, then every 8 weeks"
+            } else if (step.doseCount > 0 && current.dose != null && link == Link.THEN) {
+                repeatDose(schedule);                                              // "x 3 doses, then daily x 7 days"
+                return;
+            }
             current.schedule = schedule;
             scheduledAtTheEnd = step.course != null && steps.size() > 1;
         } else {
@@ -639,7 +667,10 @@ final class SigStepComposer {
         }
         // "at 8 am. 2 pm. 8 pm" can only be a list
         boolean onClock = stated.moments().stream().allMatch(DayMoment.Clock.class::isInstance);
-        boolean saidAgain = link == Link.BRACKET || link == Link.STOP && (afterVerb || !onClock);
+        boolean saidAgain = link == Link.BRACKET || link == Link.STOP && (afterVerb || !onClock)
+                || link == Link.NONE && afterVerb && before instanceof Dose && known.times() == 1 && stated.times() == 1
+                || link == Link.COMMA && step.course != null && known.times() == 1 && stated.times() == 1
+                        && !(next instanceof Schedule);
         Schedule all = saidAgain ? known.with(stated) : null;
         boolean adds = all != null && all.moments().size() > known.moments().size();
         if (adds) {
@@ -667,7 +698,8 @@ final class SigStepComposer {
      */
     private boolean addsBedtimeToMeals(Schedule stated) {
         boolean bedtime = stated.isMoments() && stated.moments().equals(Set.of(DayMoment.Part.BEDTIME));
-        if (!bedtime || link != Link.AND || !(before instanceof SigPhrase.WithMeals)) {
+        boolean joined = link == Link.AND || link == Link.COMMA || link == Link.NONE;
+        if (!bedtime || !joined || !(before instanceof SigPhrase.WithMeals)) {
             return false;
         }
         Schedule known = current.schedule;
@@ -780,6 +812,8 @@ final class SigStepComposer {
         }
         if (step.course == null) {
             step.course = stated;
+        } else if (link == Link.AND && step.course.eachDay() && stated.eachDay()) {
+            step.course = Course.of(step.course.days().plus(stated.days()), 1).everyDay();
         } else if (link == Link.OR && before instanceof Course
                 || step.course.days().sameValue(stated.days()) && scheduledAgain) {
             // "for 7 days or 14 days", "1 tab daily x 7 days, at bedtime x 7 days"
@@ -847,6 +881,8 @@ final class SigStepComposer {
         dispensed = count;
     }
 
+    private boolean dated;
+
     private void addDoseCount(int count) {
         if (count == 1 && current.dose != null && current.schedule == null && step.course == null) {
             current.schedule = Schedule.once();                                    // "4 tabs x 1, repeat on day 8"
@@ -883,7 +919,8 @@ final class SigStepComposer {
         resolveRepeatedCourse();
         StepDraft.TimedDose only = steps.size() == 1 && cycles > 0 ? step.onlyDose() : null;
         Schedule schedule = only == null ? null : step.course == null ? only.schedule : withDaysOff();
-        if (schedule != null && (step.course != null || schedule.basis() == Schedule.Basis.CYCLE)) {
+        if (schedule != null && (step.course != null || schedule.basis() == Schedule.Basis.CYCLE
+                || schedule.basis() == Schedule.Basis.DAYS && schedule.weekdays().isEmpty())) {
             only.schedule = schedule;
             step.course = Course.of(ExactAmount.of((long) cycles * schedule.days()), 1);
             cycles = 0;
@@ -951,7 +988,7 @@ final class SigStepComposer {
             implied.resolveScheduleOfAllSteps();
         }
         if (stepDown != null) {
-            implied.resolveStepDown(stepDown);
+            implied.resolveStepDown(stepDown, reduced);
         }
         StepDraft last = null;
         for (StepDraft each : steps) {

@@ -56,6 +56,7 @@ final class DoseParser {
     private final SiteParser sites;
     private final CourseParser courses;
     private final boolean patch;
+    private final boolean topical;
 
     /**
      * Reads doses of one direction.
@@ -76,6 +77,7 @@ final class DoseParser {
         this.sites = sites;
         this.courses = courses;
         this.patch = product.is(ProductForm.Trait.PATCH);
+        this.topical = product.is(ProductForm.Trait.TOPICAL);
     }
 
     /**
@@ -359,8 +361,8 @@ final class DoseParser {
         int next = i;
         boolean second = tokens.is(next, "/", "-") && tokens.at(next).attached() && tokens.isNumber(next + 1);
         AmountParser.Unit unit = second ? amounts.unit(next + 2) : null;
-        boolean range = unit != null && dose != null && tokens.is(next, "-") && unit.unit() == dose.unit()
-                && tokens.at(next + 1).value().times(unit.scale()).isAbove(dose.max());
+        boolean range = unit != null && dose != null && tokens.is(next, "-") && unit.unit().measuresSameAs(dose.unit())
+                && unit.unit().inUnitOf(tokens.at(next + 1).value(), dose.unit()).isAbove(dose.max());
         if (unit != null && unit.unit().isStrength() && !range) {
             next = unit.next();                                              // "500 mg/125 mg", but not "160 mg-320 mg"
         }
@@ -380,10 +382,16 @@ final class DoseParser {
         if (!tokens.is(i, "/", "per")) {
             return false;
         }
-        boolean area = tokens.is(i + 1, "m") && tokens.is(i + 2, "2") || tokens.is(i + 1, "m2", "m\u00b2", "kg", "lb");
+        boolean area = tokens.is(i + 1, "m") && tokens.is(i + 2, "2") || isOfTheBody(i + 1);
         boolean time = tokens.is(i + 1, "min", "minute", "minutes") || tokens.in(i + 1, SigVocabulary.HOUR_WORDS)
                 && !patch && !tokens.is(i + 2, "patch", "patches", "transdermal");
         return area || time;
+    }
+
+    /** {@code kg}, {@code 10 kg}, {@code m2}: what a dose per weight or area is for. */
+    boolean isOfTheBody(int i) {
+        return tokens.is(tokens.isNumber(i) ? i + 1 : i, "m2", "m\u00b2", "kg", "kilogram", "kilograms", "kilo", "lb",
+                "lbs", "pound", "pounds");
     }
 
     /** {@code /tab}, {@code /5 mL}, {@code per puff}: the position after words that describe the product. */
@@ -415,10 +423,10 @@ final class DoseParser {
     private PhraseMatch<Dose> alternative(Dose dose, int next) {
         AmountParser.Range second = tokens.is(next, "or", "to", "-") ? amounts.range(next + 1) : null;
         AmountParser.Unit unit = second == null ? null : amounts.unit(second.next());
-        if (unit == null || unit.unit() != dose.unit()) {
+        if (unit == null || !unit.unit().measuresSameAs(dose.unit())) {
             return null;
         }
-        ExactAmount high = second.max().times(unit.scale());
+        ExactAmount high = unit.unit().inUnitOf(second.max().times(unit.scale()), dose.unit());  // "500 mg to 1 g"
         boolean descending = dose.min().isAbove(high);
         boolean reversed = descending && !tokens.is(next, "or", "ou");
         return new PhraseMatch<>(
@@ -471,8 +479,9 @@ final class DoseParser {
         boolean equals = tokens.is(start - 1, "=");
         AmountParser.Range range = bracket || equals ? amounts.range(start) : null;
         AmountParser.Unit unit = range == null ? null : amounts.unit(range.next());
-        if (unit == null || unit.unit() == DoseUnit.DOSE) {
-            return null;
+        if (unit == null || unit.unit() == DoseUnit.DOSE || concentration(start) > 0
+                || dose.unit() == DoseUnit.GRAM && topical) {
+            return null;                                                           // "10 mL (125 mg/5 mL)", "15 g (2 pumps)"
         }
         Dose second = of(range, unit.unit(), unit.scale());
         if (second.unit() == dose.unit()) {
@@ -607,7 +616,19 @@ final class DoseParser {
         return ends || words || schedules.schedule(at) != null || sites.route(at) != null || asNeeded(at) > 0
                 || sites.site(at) != null || courses.course(at, false) != null
                 ? new PhraseMatch<>(combined ? Dose.ofCombination(parts.getFirst(), parts.getLast(), DoseUnit.MILLIGRAM)
-                : of(count, DoseUnit.UNSTATED, 1), at) : null;
+                : inSpoons(count, i), at) : null;
+    }
+
+    /** {@code 1 tsp in the morning and 2 at bedtime}: a bare number counts spoons after a spoon. */
+    private Dose inSpoons(AmountParser.Range count, int i) {
+        DoseUnit.Written before = null;
+        boolean aside = false;                                                     // "5 mL (1 tsp) and 10 at bedtime"
+        for (int at = i - 1; at > 0 && before == null; at--) {
+            aside = tokens.is(at, ")") || aside && !tokens.is(at, "(");
+            before = aside ? null : DoseUnit.of(tokens.at(at).word());
+        }
+        boolean spoon = before != null && before.unit() == DoseUnit.MILLILITRE && before.scale() > 1;
+        return spoon ? of(count, before.unit(), before.scale()) : of(count, DoseUnit.UNSTATED, 1);
     }
 
     /**

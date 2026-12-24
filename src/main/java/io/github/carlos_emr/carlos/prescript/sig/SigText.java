@@ -66,8 +66,13 @@ record SigText(String text) {
         while (i < length) {
             char c = written.charAt(i);
             if (!Character.isWhitespace(c)) {
+                char folded = isApostrophe(c) ? '\'' : c;
+                if (folded != c && out == null) {
+                    out = new StringBuilder(length);
+                    out.append(written, 0, i);
+                }
                 if (out != null) {
-                    out.append(c);
+                    out.append(folded);
                 }
                 i++;
                 continue;
@@ -92,5 +97,9 @@ record SigText(String text) {
             i = runEnd;
         }
         return out == null ? written : out.toString();
+    }
+
+    private static boolean isApostrophe(char c) {
+        return c == '\u2019' || c == '\u2018' || c == '\u02BC' || c == '\u2032';
     }
 }

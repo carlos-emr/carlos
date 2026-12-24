@@ -46,6 +46,10 @@ final class PharmacyRules {
             "id", "ref", "reference", "authorization", "approval", "claim", "case", "ext", "extension", "step", "line",
             "room", "at");
 
+    /** Things that are numbered one after the other: {@code dose #2}, {@code patch #1}, but not {@code 1 patch #30}. */
+    private static final Set<String> ONE_OF_SEVERAL = Set.of("dose", "injection", "needle", "infusion", "shot",
+            "vaccine", "treatment", "session", "cycle", "patch", "bottle", "inhaler", "vial", "pen", "box", "tube");
+
     /** More than anyone hands out at once. After {@code #} it is a number of something else. */
     private static final ExactAmount MOST_HANDED_OUT = ExactAmount.of(10_000);
 
@@ -63,6 +67,8 @@ final class PharmacyRules {
     /** Where a second inhaler is kept. */
     private static final Set<String> KEPT_AT = Set.of("home", "school", "preschool", "daycare", "work", "office", "camp",
             "car", "purse", "bag", "travel", "backup", "spare", "mom", "mom's", "dad", "dad's", "each");
+    /** A later step rarely takes more than three times the dose before it. */
+    private static final int MOST_TIMES_THE_DOSE = 3;
     /** More places than containers are shared out to. */
     private static final int MOST_PLACES = 4;
 
@@ -74,13 +80,19 @@ final class PharmacyRules {
      * number in {@code Tylenol #3}.
      */
     static int dispensed(SigPhraseScan scan, int i) {
+        if (scan.tokens.is(i, "#") && scan.last() instanceof SigPhrase.Method && !scan.has(Dose.class)) {
+            PhraseMatch<Dose> dose = scan.doses.dose(i + 1);                       // "Take #2 tabs BID"
+            if (dose != null && scan.schedules.schedule(dose.next()) != null) {
+                return i + 1;
+            }
+        }
         if (isNumberOfSomethingElse(scan, i)) {
             if (scan.hasStarted()) {
                 scan.openNote(false, true);
             } else {
                 scan.enter(Mode.OPENING);                                          // "Rx #445566 Take 1 tab BID"
             }
-            return i + 2;
+            return scan.tokens.is(i + 2, "of", "/") && scan.tokens.isNumber(i + 3) ? i + 4 : i + 2;   // "dose #1 of 3"
         }
         int supply = scan.supplies.afterFillWord(i);
         int containers = scan.supplies.containers(i);
@@ -114,7 +126,8 @@ final class PharmacyRules {
         if (containers > 0) {
             return afterPlaces(scan.tokens, containers);
         }
-        boolean name = scan.tokens.is(i, "#") && scan.isUnknownWord(i - 1);
+        int numbered = scan.tokens.at(i + 1).wholeValue();
+        boolean name = scan.tokens.is(i, "#") && scan.isUnknownWord(i - 1) && numbered > 0 && numbered < 10;
         PhraseMatch<SigPhrase.Dispensed> count = name ? null : scan.supplies.dispensed(i);
         if (count == null) {
             return NOT_MINE;
@@ -136,9 +149,11 @@ final class PharmacyRules {
     static int containersAtTheEnd(SigPhraseScan scan, int i) {
         SigTokens tokens = scan.tokens;
         boolean bracket = tokens.is(i - 1, "(");
-        boolean part = i > 1 && (bracket || tokens.is(i - 1, ",") || tokens.endsSentence(i - 1))
+        // "1 drop OU BID x 1 bottle", "2 puffs QID prn x 1 inhaler"
+        boolean dosed = scan.last() instanceof Schedule || scan.last() instanceof SigPhrase.AsNeeded;
+        boolean part = i > 1 && (bracket || dosed || tokens.is(i - 1, ",") || tokens.endsSentence(i - 1))
                 && (scan.has(Schedule.class) || tokens.is(i - 2, "directed"));
-        AmountParser.Range count = part ? scan.amounts.range(i) : null;
+        AmountParser.Range count = part ? scan.amounts.range(tokens.skip(i, "x")) : null;
         int container = count == null ? i : tokens.skip(count.next(), "small", "large", "extra", "spare", "new");
         if (count == null || !tokens.in(container, SigVocabulary.CONTAINERS)) {
             return NOT_MINE;
@@ -186,10 +201,16 @@ final class PharmacyRules {
      */
     static int amountAtTheEnd(SigPhraseScan scan, int i) {
         SigTokens tokens = scan.tokens;
+        int whole = amountForThePeriod(scan, i);
+        if (whole > 0) {
+            return whole;
+        }
         boolean bracket = tokens.is(i - 1, "(");
-        boolean part = i > 0 && (bracket || tokens.is(i - 1, ",") || tokens.endsSentence(i - 1));
+        // "1 tab BID x 60 tabs", "1 tab q6h prn 20 tabs"
+        boolean dosed = scan.last() instanceof Schedule || scan.last() instanceof SigPhrase.AsNeeded;
+        boolean part = i > 0 && (bracket || dosed || tokens.is(i - 1, ",") || tokens.endsSentence(i - 1));
         boolean open = part && !scan.has(SigPhrase.Dispensed.class);
-        PhraseMatch<SigPhrase.Dispensed> amount = open ? scan.supplies.amountInAll(i) : null;
+        PhraseMatch<SigPhrase.Dispensed> amount = open ? scan.supplies.amountInAll(dosed && tokens.is(i, "x") ? i + 1 : i) : null;
         if (amount == null && open && scan.has(Schedule.class) && tokens.is(i, "give", "provide", "prescribe")) {
             amount = scan.supplies.amountToGive(i + 1);                            // "1 enema every 3 days. Give 12."
         }
@@ -197,12 +218,44 @@ final class PharmacyRules {
             return NOT_MINE;
         }
         int end = bracket ? amount.next() + 1 : amount.next();
-        boolean ends = tokens.isEnd(end) || tokens.endsSentence(end) || tokens.is(end, ",");
+        boolean ends = tokens.isEnd(end) || tokens.endsSentence(end) || tokens.is(end, ",")
+                || scan.courses.course(end, false) != null;                       // "1 cap TID, 21 caps x 7 days"
         if (ends && isWhatADayTakes(scan, amount.phrase())) {
             scan.doubt(SigDoubt.NUMBER_UNCLEAR, i);                                // "15 mL QID, 60 mL"
             return amount.next();
         }
         return ends && isMoreThanADose(scan, amount.phrase(), false) ? scan.dosing(amount) : NOT_MINE;
+    }
+
+    /**
+     * Reads an amount with its period behind a dose and a frequency: {@code 1 tab BID x 10 days. 20 tabs/10 days}. It is
+     * what is handed out and is compared with the doses, never a second step.
+     */
+    private static int amountForThePeriod(SigPhraseScan scan, int i) {
+        SigTokens tokens = scan.tokens;
+        boolean bracket = tokens.is(i - 1, "(");
+        boolean part = i > 0 && (bracket || tokens.is(i - 1, ",", ";", "-", ":") || tokens.endsSentence(i - 1));
+        Dose dose = scan.last(Dose.class);
+        Course length = scan.last(Course.class);
+        PhraseMatch<SigPhrase.Dispensed> amount = part && dose != null && scan.has(Schedule.class)
+                && !scan.has(SigPhrase.Dispensed.class) ? scan.supplies.amountInAll(i) : null;
+        if (amount == null || amount.phrase().unit() != dose.unit()
+                || !amount.phrase().amount().isAbove(dose.max().times(MOST_TIMES_THE_DOSE))) {
+            return NOT_MINE;
+        }
+        int joint = tokens.skip(amount.next(), "/", "per", "in", "over", "=", "to", "last", "for", "x");
+        PhraseMatch<Course> period = joint > amount.next() ? scan.courses.course(joint, true) : null;
+        int end = period == null ? NOT_MINE : bracket ? tokens.skip(period.next(), ")") : period.next();
+        boolean ends = period != null && (tokens.isEnd(end) || tokens.endsSentence(end - 1) || tokens.endsSentence(end)
+                || tokens.is(end, ",", ";", "."));
+        if (!ends || length != null && !length.days().sameValue(period.phrase().days())) {
+            return NOT_MINE;
+        }
+        if (length != null) {
+            return scan.dosing(amount.phrase(), end);
+        }
+        scan.add(amount.phrase());
+        return scan.dosing(period.phrase(), end);
     }
 
     /** Whether an amount too small to be the supply is that of a day or some days: {@code 1 tab BID, 8 tabs}. */
@@ -241,6 +294,9 @@ final class PharmacyRules {
     private static boolean isMoreThanADose(SigPhraseScan scan, SigPhrase.Dispensed count, boolean limited) {
         Dose dose = scan.last(Dose.class);
         Schedule often = scan.last(Schedule.class);
+        if (dose != null && dose.unit() == DoseUnit.DROP && count.unit() == DoseUnit.MILLILITRE) {
+            return true;                                                           // "1 drop OU QHS x 2.5 mL": the bottle
+        }
         boolean sameThings = dose != null && (dose.unit() == count.unit() || count.unit() == DoseUnit.UNSTATED);
         if (sameThings && often != null && scan.hasOneDose()) {
             ExactAmount daily = dose.max().times(often.times()).dividedBy(ExactAmount.of(often.days()));
@@ -251,7 +307,8 @@ final class PharmacyRules {
         return switch (count.unit()) {
             case GRAM -> !LEAST_GRAMS.isAbove(count.amount()) && (scan.product.is(ProductForm.Trait.TOPICAL)
                     || method != null && ON_THE_SKIN.contains(method.verb()));
-            case MILLILITRE -> !LEAST_MILLILITRES.isAbove(count.amount());
+            case MILLILITRE -> !LEAST_MILLILITRES.isAbove(count.amount())
+                    || !LEAST_GRAMS.isAbove(count.amount()) && scan.product.is(ProductForm.Trait.TOPICAL);
             default -> count.amount().isAbove(MOST_AT_ONCE);
         };
     }
@@ -272,7 +329,9 @@ final class PharmacyRules {
         boolean sentenceOfRemarks = tokens.isWord(i - 1) && !scan.isUnknownWord(i - 1)
                 && !tokens.is(start, "for") && !tokens.in(start, SigVocabulary.METHODS)
                 && (scan.last() == null || scan.last() instanceof SigPhrase.Joint joint && joint.link() == Link.STOP);
-        return sentenceOfRemarks || tokens.in(i - 1, NUMBERED) || tokens.at(i + 1).value().isAbove(MOST_HANDED_OUT);
+        return sentenceOfRemarks || tokens.in(i - 1, NUMBERED)
+                || tokens.in(i - 1, ONE_OF_SEVERAL) && !tokens.isNumber(i - 2)
+                || tokens.at(i + 1).value().isAbove(MOST_HANDED_OUT);
     }
 
     /**
@@ -300,6 +359,12 @@ final class PharmacyRules {
     static int packing(SigPhraseScan scan, int i) {
         if (!scan.tokens.in(i, SigVocabulary.PACKING_WORDS)) {
             return NOT_MINE;
+        }
+        if (scan.tokens.is(i, "blister", "bubble", "compliance", "dosette", "dossette")) {
+            int next = scan.tokens.skip(i + 1, "pack", "packs", "packaging");
+            if (scan.schedules.schedule(next) != null || scan.courses.course(next, false) != null) {
+                return next;                                                       // "1 tab in blister pack BID x 7 days"
+            }
         }
         scan.openNote(false, true);
         return i + 1;

@@ -164,13 +164,18 @@ final class CourseParser {
         SigToken token = tokens.at(i);
         int slash = token.word().indexOf('/');
         boolean pair = token.kind() == SigToken.Kind.RATIO || token.isNumber() && slash > 0;
-        boolean unitFollows = SigVocabulary.DAYS_IN.containsKey(tokens.at(i + 1).word()) || amounts.unit(i + 1) != null;
-        if (!pair || unitFollows || slash < 0 || token.word().indexOf('/', slash + 1) > 0) {
+        if (!pair || slash < 0 || token.word().indexOf('/', slash + 1) > 0) {
             return null;
         }
         int unit = Course.daysInPart(ExactAmount.parse(token.word().substring(slash + 1)).wholeValue());
         ExactAmount count = ExactAmount.parse(token.word().substring(0, slash));
-        return unit == 0 || count.isZero() ? null : new PhraseMatch<>(Course.of(count, unit), i + 1);
+        if (unit == 0 || count.isZero()) {
+            return null;
+        }
+        Integer nextDays = SigVocabulary.DAYS_IN.get(tokens.at(i + 1).word());
+        boolean redundant = nextDays != null && nextDays == unit;                  // "7/7 days", "2/52 weeks"
+        boolean unitFollows = !redundant && (nextDays != null || amounts.unit(i + 1) != null);
+        return unitFollows ? null : new PhraseMatch<>(Course.of(count, unit), redundant ? i + 2 : i + 1);
     }
 
     /**
@@ -212,7 +217,10 @@ final class CourseParser {
         int after = tokens.skip(found.next(), "with", "and", "no");
         boolean refills = tokens.is(tokens.isNumber(after)
                 ? after + 1 : after, "refill", "refills", "repeat", "repeats");
-        return refills || tokens.isEnd(found.next()) || tokens.is(found.next(), ".", ",", ";", ")", "\n")
+        // "90-day supply for travel" names the supply, "30-day supply at a time" a part of it
+        boolean named = tokens.is(found.next() - 1, "supply")
+                && !tokens.is(found.next(), "at", "each", "per", "every", "or", "to", "-");
+        return named || refills || tokens.isEnd(found.next()) || tokens.is(found.next(), ".", ",", ";", ")", "\n")
                 ? found : null;
     }
 
@@ -278,6 +286,11 @@ final class CourseParser {
     }
 
     private PhraseMatch<Course> length(int i, boolean introduced) {
+        boolean point = !introduced && (tokens.is(i - 1, "from", "at", "since", "until", "till", "til",
+                "after", "before", "by") || tokens.is(i - 1, "of") && tokens.is(i + 1, "to", "-"));
+        if (point) {
+            return null;                                                           // "from 14 weeks", "de 12 à 36 semaines"
+        }
         boolean one = introduced && tokens.is(i, "a", "another");
         AmountParser.Range count = one
                 ? new AmountParser.Range(ExactAmount.ONE, ExactAmount.ONE, false, i, i + 1) : amounts.range(i);
@@ -287,6 +300,11 @@ final class CourseParser {
         boolean sign = tokens.is(count.next(), "-")
                 || tokens.is(count.next(), "+") && tokens.at(count.next()).attached();  // "30+ days"
         int unit = sign ? count.next() + 1 : count.next();
+        if (introduced && tokens.at(unit).kind() == SigToken.Kind.LINE_BREAK
+                && tokens.at(unit + 1).word().length() > 1
+                && SigVocabulary.DAYS_IN.containsKey(tokens.at(unit + 1).word())) {
+            unit++;                                                                // "x 3\nmonths"
+        }
         unit = tokens.is(unit, "more", "consecutive", "full", "additional") ? unit + 1 : unit;
         boolean nights = introduced && tokens.is(unit, "night", "nights");
         Integer days = nights ? Integer.valueOf(1) : SigVocabulary.DAYS_IN.get(tokens.at(unit).word());
@@ -403,7 +421,8 @@ final class CourseParser {
         if (count < 1 || !tokens.isNumber(i + 1) || shortForm(i + 1) != null) {
             return null;
         }
-        if (tokens.is(i + 2, "dose", "doses", "treatments", "applications", "injection", "injections", "shots")) {
+        if (tokens.is(i + 2, "dose", "doses", "treatments", "applications", "injection", "injections", "shots")
+                && schedules.period(i + 3) == null) {
             return new PhraseMatch<>(new SigPhrase.DoseCount(count), tokens.is(i + 3, "only") ? i + 4 : i + 3);
         }
         if (count == 1 && tokens.is(i, "x") && tokens.is(i + 2, "time") && isOnceOnly(i + 3)) {
@@ -438,7 +457,9 @@ final class CourseParser {
         return known && !SigVocabulary.DAYS_IN.containsKey(word) && amounts.unit(at) == null
                 && !SigVocabulary.HOUR_WORDS.contains(word) && !SigVocabulary.SHORT_TIME_WORDS.contains(word)
                 && schedules.period(at) == null
-                && !tokens.is(at, "-", "to", "time", "times");
+                && !tokens.in(at, SigVocabulary.CONTAINERS) && !tokens.in(at, SigVocabulary.PACKING_WORDS)
+                && !tokens.is(at, "-", "to", "time", "times", "refill", "refills", "repeat", "repeats", "supply", "rx",
+                        "course", "round");
     }
 
     /**
@@ -452,7 +473,7 @@ final class CourseParser {
         if (!tokens.is(i, "repeat", "repeated")) {
             return -1;
         }
-        int at = tokens.skip(i + 1, "dose", "the", "same", "treatment");
+        int at = tokens.skip(i + 1, "dose", "the", "same", "treatment", "course", "regimen");
         boolean once = tokens.is(at, "once") || tokens.is(at, "x") && tokens.at(at + 1).wholeValue() == 1;
         if (once) {
             at = tokens.is(at, "x") ? at + 2 : at + 1;

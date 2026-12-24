@@ -88,8 +88,16 @@ final class ChangeRules {
         if (!more || most != null && !isWithin(most.phrase(), known)) {
             return next;
         }
-        scan.openNote(false, true);                                                // "and increase to 2 if needed"
-        return most == null ? increase + 1 : most.next();
+        int after = most == null ? increase + 1 : most.next();
+        int needed = scan.doses.asNeeded(after);
+        if (needed > 0) {
+            return needed;                                                         // "and increase to 2 if needed"
+        }
+        if (most != null) {
+            return after;
+        }
+        scan.openNote(false, true);
+        return after;
     }
 
     /** {@code 1 tab}, {@code 1 daily}, {@code 1)}. */
@@ -182,14 +190,30 @@ final class ChangeRules {
         if (!scan.tokens.is(i, "hold", "withhold", "skip", "omit")) {
             return NOT_MINE;
         }
-        Schedule often = scan.last(Schedule.class);
-        boolean several = often != null && (often.times() > 1 || often.isHourly());
-        if (several && scan.conditions.leavesOutPartOfTheDay(i)) {
+        if (scan.hasStarted() && scan.conditions.leavesOutPartOfTheDay(i)) {
             scan.doubt(SigDoubt.DOSE_LEFT_OUT, i);
         } else if (scan.cycles.namesEventDays(i)) {
             scan.doubt(SigDoubt.DAYS_OFF, i);
         }
         return scan.note(i);
+    }
+
+    /** {@code then go to 1 tab daily}, {@code then stay on 1 tab daily}: the dose of the next step. */
+    static int nextDose(SigPhraseScan scan, int i) {
+        int dose = scan.hasStarted() && scan.isAfterThen() ? goesOnAt(scan, i) : NOT_MINE;
+        if (dose > 0) {
+            scan.enter(Mode.DOSING);
+            scan.endThen();
+        }
+        return dose;
+    }
+
+    /** The position of the dose in {@code go to 1 tab daily}, {@code keep taking 1 tab daily}, or -1. */
+    static int goesOnAt(SigPhraseScan scan, int i) {
+        SigTokens tokens = scan.tokens;
+        int at = tokens.is(i, "go", "return", "stay", "remain", "keep", "hold", "maintain", "come")
+                ? tokens.skip(i + 1, "back", "down", "up", "to", "on", "at", "with", "taking", "using") : i;
+        return at > i && (scan.doses.dose(at) != null || scan.doses.bareDose(at) != null) ? at : NOT_MINE;
     }
 
     /** {@code more or less as needed}, {@code up or down}, {@code use more if constipated}: nobody knows how much. */

@@ -57,8 +57,9 @@ final class NoteRules {
      * the next step.
      */
     static int doseAfterCondition(SigPhraseScan scan, int i) {
-        boolean leads = scan.hasStarted() && scan.tokens.is(i, "then") && scan.conditions.isConditionalClause(i)
-                && scan.conditions.opensWithCondition(i)
+        boolean leads = scan.hasStarted() && scan.tokens.is(i, "then")
+                && (scan.isConditional()
+                        || scan.conditions.isConditionalClause(i) && scan.conditions.opensWithCondition(i))
                 && (scan.schedules.schedule(i + 1) != null || scan.doses.opensDose(i + 1)
                         || scan.tokens.in(i + 1, SigVocabulary.METHODS));
         if (!leads) {
@@ -145,6 +146,24 @@ final class NoteRules {
         return site.next();
     }
 
+    /** {@code shake well both eyes}, {@code For redness in both eyes instill 1 drop}: a drop or spray site in a note. */
+    static int lateSite(SigPhraseScan scan, int i) {
+        if (scan.conditions.isDenied(i) || scan.isConditional() || scan.has(Site.class)) {
+            return NOT_MINE;
+        }
+        boolean localForm = scan.product.is(ProductForm.Trait.EYE) || scan.product.is(ProductForm.Trait.EAR)
+                || scan.product.is(ProductForm.Trait.DROPS) || scan.product.is(ProductForm.Trait.SPRAYED);
+        boolean localDose = scan.last(Dose.class) instanceof Dose dose
+                && (dose.unit() == DoseUnit.DROP || dose.unit() == DoseUnit.SPRAY);
+        boolean local = !scan.product.is(ProductForm.Trait.ORAL_SOLID) && (localForm || scan.hasStarted() && localDose);
+        PhraseMatch<Site> site = local ? scan.sites.site(i) : null;
+        if (site == null || !site.phrase().isDropOrSpraySite() || site.phrase().side() == Site.Side.UNSTATED) {
+            return NOT_MINE;
+        }
+        scan.add(site.phrase());
+        return site.next();
+    }
+
     /** {@code until afebrile x 48 hours}: how long the fever has to be gone, not how long the drug is taken. */
     static int lengthOfState(SigPhraseScan scan, int i) {
         return scan.eventLengths.lengthOfState(i);
@@ -164,9 +183,11 @@ final class NoteRules {
                         ? opened + 1 : opened) < 0;
         // "may decrease to 1 tab BID for 30 days"
         boolean less = scan.tokens.is(opened, "may", "can") && scan.conditions.isDownwards(opened + 1);
-        length |= scan.hasStarted() && scan.tokens.is(i, "for") && (less || scan.notes.isAboutHandling(opened))
+        length |= scan.hasStarted() && scan.tokens.is(i, "for")
+                && (less || scan.notes.isAboutHandling(opened) || isHowItIsTaken(scan, opened, i))
                 && !scan.has(Course.class);
-        PhraseMatch<Course> late = length ? scan.courses.course(i, false) : null;
+        // "then omeprazole x 4 weeks"
+        PhraseMatch<Course> late = length && !scan.isInNameNote() ? scan.courses.course(i, false) : null;
         if (late == null) {
             return NOT_MINE;
         }
@@ -175,6 +196,18 @@ final class NoteRules {
         }
         scan.add(late.phrase());
         return late.next();
+    }
+
+    /** {@code take with food for 10 days}, {@code use spacer for 30 days}, {@code finish all for 7 days}. */
+    private static boolean isHowItIsTaken(SigPhraseScan scan, int opened, int i) {
+        SigTokens tokens = scan.tokens;
+        boolean taken = tokens.in(opened, SigVocabulary.METHODS) || tokens.is(opened, "finish", "complete", "with");
+        for (int at = opened + 1; taken && at < i; at++) {
+            taken = tokens.is(at, "with", "without", "food", "meals", "meal", "milk", "water", "on", "an", "empty", "stomach",
+                    "before", "after", "spacer", "chamber", "a", "the", "all", "until", "gone", "finished", "to", "inside", "of",
+                    "cheeks", "cheek", "each");
+        }
+        return taken && !scan.isConditional();
     }
 
     /** {@code x 7 days, if no better 14 days}: a condition decides how long the course is. */
@@ -421,7 +454,9 @@ final class NoteRules {
         boolean drinking = scan.tokens.is(i, "drink") && !scan.hasStarted();
         boolean washing = scan.tokens.is(i, "wash") && scan.product.is(ProductForm.Trait.TOPICAL)
                 && scan.mode() == Mode.OPENING && scan.firstDose() == null;        // "Wash scalp twice weekly"
-        if (!scan.tokens.in(i, HANDLING) && !washing || drinking || scan.doses.opensDose(i + 1)) {
+        PhraseMatch<Schedule> leading = scan.schedules.schedule(i + 1);
+        boolean timedDose = leading != null && scan.doses.opensDose(leading.next()); // "Place daily 1 drop"
+        if (!scan.tokens.in(i, HANDLING) && !washing || drinking || scan.doses.opensDose(i + 1) || timedDose) {
             return NOT_MINE;
         }
         if (scan.mode() != Mode.OPENING) {
@@ -438,6 +473,10 @@ final class NoteRules {
     static int advice(SigPhraseScan scan, int i) {
         SigTokens tokens = scan.tokens;
         boolean repeat = tokens.is(i, "repeat", "repeated");
+        if (repeat && scan.hasStarted() && scan.doses.opensDose(i + 1)) {
+            scan.enter(Mode.DOSING);                                               // "then repeat 1 tab bid for 1 wk"
+            return i + 1;
+        }
         boolean afterCount = scan.last() instanceof Course || scan.last() instanceof SigPhrase.Dispensed;
         // "BID call if worse"
         boolean runOn = scan.isAfterFrequencyOrLength() && !repeat && !tokens.is(i, "rest", "limit", "space");
@@ -456,7 +495,11 @@ final class NoteRules {
         if (stop) {
             scan.add(new SigPhrase.Stop());
         }
-        if (scan.hasStarted() && (RepeatRules.isRepeatOfDose(scan, may ? i + 1 : i, may)
+        int cycleRepeat = tokens.is(again, "repeat")
+                ? tokens.skip(again + 1, "the", "this", "same", "cycle", "course") : again;
+        boolean repeatsTimes = tokens.is(again, "repeat") && scan.has(SigPhrase.DaysOff.class)
+                && tokens.isNumber(cycleRepeat) && tokens.is(cycleRepeat + 1, "times", "time");
+        if (scan.hasStarted() && (repeatsTimes || RepeatRules.isRepeatOfDose(scan, may ? i + 1 : i, may)
                 || may && tokens.is(i + 1, "take") && !hasRegularSchedule(scan))) {
             scan.doubt(SigDoubt.MAY_REPEAT, i);
         }

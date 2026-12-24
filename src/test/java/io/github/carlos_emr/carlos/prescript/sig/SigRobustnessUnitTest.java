@@ -115,9 +115,10 @@ class SigRobustnessUnitTest {
     }
 
     @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = {"1 ", "1/", "1-", "(", ")", "((1 tab) ", "and ", "then ", "x 7 days ", "1 tab daily then ",
-            "take 1 tab BID, ", "or 1 tab ", "for 1 of ", "1 tab at 8 am and ", "mon wed ", "q", "½", "every other ",
-            "2 (two) ", "max 4 ", "not ", "#7 ", ". ", "\n", "a", "1000000000", "tablet(s) ", "1 drop OU ", "500 mg/"})
+    @ValueSource(strings = {"1 ", "1/", "1-", "(", ")", "((1 tab) ", "(1 ", "and ", "then ", "x 7 days ",
+            "1 tab daily then ", "take 1 tab BID, ", "or 1 tab ", "for 1 of ", "1 tab at 8 am and ", "mon wed ",
+            "q", "½", "every other ", "2 (two) ", "max 4 ", "not ", "#7 ", ". ", "\n", "a", "a ", "1000000000",
+            "tablet(s) ", "1 drop OU ", "500 mg/"})
     void shouldAnswerInTime_forTheLongestText(String piece) {
         String text = piece.repeat(SigText.MAX_LENGTH / piece.length());
 

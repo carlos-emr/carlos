@@ -77,6 +77,9 @@ final class SeparatorRules {
             scan.beginPart(Mode.CONTINUING);
             return i + 1;
         }
+        if (scan.isAwaitingSchedule() && scan.schedules.schedule(i + 1) != null) {
+            scan.doubt(SigDoubt.UNKNOWN_WORD, i - 1);                              // "1 tab right away then BID"
+        }
         scan.join(Link.THEN);
         scan.openStep(i);
         scan.open();
@@ -92,7 +95,10 @@ final class SeparatorRules {
         boolean unknown = scan.tokens.at(next).isWord() && !SigVocabulary.hasMeaning(word) && !DoseUnit.isNearly(word)
                 && scan.supplies.afterSupplyWord(next) < 0;
         boolean remark = unknown || SigVocabulary.REMARKS.contains(word) || SigVocabulary.LIMBS.contains(word);
-        boolean amount = scan.tokens.is(next, "only") && scan.tokens.isNumber(next + 1);    // "prn, only 5 tabs"
+        boolean amount = scan.tokens.is(next, "only") && scan.tokens.isNumber(next + 1) // "prn, only 5 tabs"
+                || scan.tokens.is(next, "then", "thereafter", "afterwards",
+                        "again", "repeat", "repeated", "skip", "hold", "omit", "withhold",
+                        "may", "can", "extra", "another", "additional", "more");
         boolean unread = !inRemark || !remark || amount || scan.schedules.schedule(next) != null
                 || scan.sites.route(next) != null
                 || scan.sites.site(next) != null || scan.conditions.stepDown(next) != null;
@@ -138,7 +144,38 @@ final class SeparatorRules {
                 : scan.courses.course(i, bare);
         boolean course = length != null && !scan.has(Course.class)
                 && (scan.tokens.isEnd(length.next()) || scan.tokens.endsSentence(length.next()));
-        return course || NoteRules.opensNewDose(scan, i) && !dependent;
+        boolean plainNote = !scan.isConditional() && scan.hasStarted()
+                && !scan.notes.isAboutLater(scan.noteStart(), i)
+                && !scan.notes.isLengthOfCheck(scan.noteStart(), i)
+                && !scan.notes.isLengthOfHold(scan.noteStart(), i);
+        boolean prn = plainNote && scan.doses.asNeeded(i) > 0;
+        PhraseMatch<Schedule> lateSchedule = plainNote && !scan.has(Schedule.class)
+                ? scan.schedules.schedule(i) : null;
+        boolean schedule = lateSchedule != null && !lateSchedule.phrase().isOnce()
+                && (scan.tokens.isEnd(lateSchedule.next()) || scan.tokens.endsSentence(lateSchedule.next())
+                        || scan.tokens.is(lateSchedule.next(), ",", ")"));
+        return course || prn || schedule || (NoteRules.opensNewDose(scan, i) || opensTimedDose(scan, i)) && !dependent;
+    }
+
+    /** {@code do not crush, 2 tabs at HS}: a count with its schedule is a dose of its own. */
+    private static boolean opensTimedDose(SigPhraseScan scan, int i) {
+        PhraseMatch<Dose> dose = scan.isConditional() || !scan.hasStarted() ? null : scan.doses.dose(i);
+        if (dose == null || !dose.phrase().unit().isCounted()) {
+            return false;
+        }
+        PhraseMatch<Site> site = scan.sites.site(dose.next());
+        return scan.schedules.schedule(site == null ? dose.next() : site.next()) != null;
+    }
+
+    /** {@code x 10 days with 1 tab at bedtime x 30 days}: a course that runs beside the one before it. */
+    static int beside(SigPhraseScan scan, int i) {
+        if (scan.mode() == Mode.NOTE || !scan.hasLength() || !scan.tokens.is(i, "with", "also")
+                || !scan.doses.opensDose(i + 1)) {
+            return NOT_MINE;
+        }
+        scan.join(Link.AND);
+        scan.enter(Mode.CONTINUING);
+        return i + 1;
     }
 
     /** {@code and}, {@code plus}. */
@@ -191,7 +228,9 @@ final class SeparatorRules {
         if (most && less > i) {
             return less;
         }
-        scan.join(Link.OR);
+        boolean andOr = scan.tokens.at(i).text().toLowerCase(java.util.Locale.ROOT).equals("and/or")
+                && scan.last() instanceof Schedule && scan.schedules.schedule(i + 1) != null;
+        scan.join(andOr ? Link.AND : Link.OR);
         scan.enter(Mode.CONTINUING);
         return i + 1;
     }
@@ -220,7 +259,8 @@ final class SeparatorRules {
         PhraseMatch<Dose> count = scan.doses.dose(i + 1);
         PhraseMatch<Dose> bare = bracket && count == null ? scan.doses.bareDose(i + 1) : null;
         count = bare != null && scan.schedules.schedule(bare.next()) != null ? bare : count;
-        if (count == null || count.phrase().unit().isStrength() || count.phrase().strength() != null) {
+        if (count == null || count.phrase().unit().isStrength() || count.phrase().strength() != null
+                || dose.unit() == DoseUnit.GRAM && scan.product.is(ProductForm.Trait.TOPICAL)) {
             return NOT_MINE;
         }
         scan.replaceLast(count.phrase().asCountOf(dose));

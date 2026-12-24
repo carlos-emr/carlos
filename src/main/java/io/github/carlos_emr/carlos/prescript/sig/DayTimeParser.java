@@ -106,7 +106,12 @@ final class DayTimeParser {
         }
         boolean introduced = at > i && tokens.is(i, "at");
         TimeOfDay first = introduced || at == i || middle(at) != null ? clock(at) : null;
-        if (first == null || (introduced ? isAnAmount(first.next()) : !first.certain() || isDuration(at))) {
+        boolean age = first != null && tokens.is(first.next(), "to", "-") && tokens.isNumber(first.next() + 1)
+                && SigVocabulary.DAYS_IN.containsKey(tokens.at(first.next() + 2).word());                  // "at 2 to 4 months"
+        boolean interval = tokens.is(at - 1, "every", "each") && isDuration(at)
+                || isDuration(at) && !tokens.is(at + 1, "h");                      // "at every 8 hours"
+        if (first == null || age || interval
+                || (introduced ? isAnAmount(first.next()) : !first.certain() || isDuration(at))) {
             return null;
         }
         return clockTimes(first, tokens.is(at, "between"));
@@ -298,7 +303,7 @@ final class DayTimeParser {
      */
     private boolean isAnAmount(int next) {
         return amounts.unit(next) != null || tokens.is(next, "times") || tokens.is(next, "x")
-                && !tokens.isNumber(next + 1);
+                && !tokens.isNumber(next + 1) && tokens.at(next + 1).kind() != SigToken.Kind.RATIO;
     }
 
     /** {@code 8 h} without {@code at} is a length of time. */

@@ -37,7 +37,7 @@ final class NoteParser {
 
     private static final int NONE = -1;
     /** Verbs that hold a drug for some time. */
-    private static final String[] HOLDS = {"hold", "withhold", "skip", "omit", "stop", "pause"};
+    static final String[] HOLDS = {"hold", "withhold", "skip", "omit", "stop", "pause"};
     /** Verbs that name the first dose: {@code start with 2 tabs}. */
     private static final String[] STARTS = {"start", "starting", "starts", "started", "begin", "beginning", "commence",
             "commencing", "initiate", "initiating"};
@@ -63,20 +63,20 @@ final class NoteParser {
             "press", "wait"};
 
     /** Verbs of advice that is followed for some time: {@code wear sling x 2 weeks}. */
-    private static final String[] LASTING = {"wear", "sleep", "rest", "elevate", "stay", "remain", "avoid", "ice",
+    static final String[] LASTING = {"wear", "sleep", "rest", "elevate", "stay", "remain", "avoid", "ice",
             "soak", "limit", "refrain", "abstain", "drive", "drink", "swim", "exercise", "work"};
     /** {@code no sex x 7 days}. */
-    private static final String[] ABSTAINED_FROM = {"sex", "sexual", "intercourse", "alcohol", "sports", "gym",
+    static final String[] ABSTAINED_FROM = {"sex", "sexual", "intercourse", "alcohol", "sports", "gym",
             "swimming", "lifting", "driving", "work", "school", "exercise"};
     /** What is kept dry or clean for some time, unlike a bottle that is kept in the fridge. */
     private static final String[] KEPT = {"dressing", "area", "cast", "splint", "brace", "sling", "site", "incision",
             "bandage", "skin", "off", "still", "elevated"};
 
     /** Words that open a check of something measured. */
-    private static final String[] CHECKS = {"check", "recheck", "monitor", "measure", "test", "record", "track"};
+    static final String[] CHECKS = {"check", "recheck", "monitor", "measure", "test", "record", "track"};
 
     /** Words of something that is measured or done some time later. */
-    private static final Set<String> LATER = Set.of("follow", "followup", "follow-up", "fu", "f", "rtc", "rv", "appt",
+    static final Set<String> LATER = Set.of("follow", "followup", "follow-up", "fu", "f", "rtc", "rv", "appt",
             "appointment", "return", "review", "reassess", "re-assess", "reevaluate", "re-evaluate", "recheck",
             "re-check", "check", "monitor", "test", "tests", "measure", "weigh", "see", "seen", "call", "book",
             "report", "contact", "refill", "refills", "renew", "renewal", "replace", "discard", "cancel", "visit",
@@ -131,12 +131,12 @@ final class NoteParser {
     private int perBodyWeight(int i) {
         AmountParser.Range amount = amounts.range(i);
         AmountParser.Unit unit = amount == null ? null : amounts.unit(amount.next());
-        boolean perBody = unit != null && (unit.unit().isStrength() || unit.unit() == DoseUnit.MILLILITRE)
-                && tokens.is(unit.next(), "/", "per") && tokens.is(unit.next() + 1, "kg", "m2", "m\u00b2", "lb", "min");
+        boolean perBody = unit != null && tokens.is(unit.next(), "/", "per")
+                && (doses.isOfTheBody(unit.next() + 1) || !unit.unit().isCounted() && tokens.is(unit.next() + 1, "min"));
         if (!perBody) {
             return NONE;
         }
-        int next = unit.next() + 2;
+        int next = tokens.isNumber(unit.next() + 1) ? unit.next() + 3 : unit.next() + 2;
         while (tokens.is(next, "/", "per")
                 && tokens.is(next + 1, "dose", "day", "d", "24h", "hr", "h", "hour", "min", "week")) {
             next += 2;
@@ -186,8 +186,8 @@ final class NoteParser {
                 "more", "than");
         AmountParser.Range count = amounts.range(at);
         int measure = count == null ? at : count.next();
-        if (!tokens.in(measure, SigVocabulary.OTHER_MEASURES)) {
-            return NONE;
+        if (!tokens.in(measure, SigVocabulary.OTHER_MEASURES) || count == null && tokens.is(measure, "l")) {
+            return NONE;                                                           // "in L eye"
         }
         int next = tokens.skip(measure + 1, "of");
         boolean choice = tokens.in(next, SigVocabulary.DRINKS) && tokens.is(next + 1, "or", "/")
@@ -290,7 +290,8 @@ final class NoteParser {
         }
         int at = tokens.skip(i + 1, "on", "date", ":", "from");
         if (tokens.is(at, "tomorrow", "today", "tonight", "now", "immediately")
-                || SigVocabulary.WEEKDAYS.containsKey(tokens.at(at).word()) && !tokens.is(i, "from")) {
+                || SigVocabulary.WEEKDAYS.containsKey(tokens.at(at).word())
+                && !(tokens.is(i, "from") && tokens.is(at + 1, "to", "-", "through", "thru", "till", "until", "and", ","))) {
             return at + 1;
         }
         boolean day = tokens.at(at + 1).wholeValue() > 0;
@@ -305,6 +306,9 @@ final class NoteParser {
 
     /** {@code 12/31}, {@code 2026-01-05}, {@code 1-4}. */
     private int numericDate(int i) {
+        if (amounts.unit(i + 1) != null) {
+            return NONE;                                                           // "Start 1/2 tab"
+        }
         SigToken.Kind kind = tokens.at(i).kind();
         if (kind == SigToken.Kind.DATE || kind == SigToken.Kind.RATIO || tokens.isNumber(i)
                 && tokens.at(i).word().contains("/")) {
@@ -415,7 +419,7 @@ final class NoteParser {
      */
     Further furtherDose(int i) {
         boolean number = tokens.isNumber(i);
-        int at = number || tokens.is(i, "a", "an", "the", "your") ? i + 1 : i;
+        int at = number ? amounts.range(i).next() : tokens.is(i, "a", "an", "the", "your") ? i + 1 : i;
         boolean named = number ? tokens.is(at, "more", "extra", "additional") : tokens.is(at, FURTHER);
         int unit = tokens.isNumber(at + 1) ? at + 2 : at + 1;
         AmountParser.Unit written = named ? amounts.unit(unit) : null;

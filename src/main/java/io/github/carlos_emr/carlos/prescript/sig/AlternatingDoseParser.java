@@ -56,12 +56,13 @@ final class AlternatingDoseParser {
     /**
      * Two doses that take turns, day about.
      *
-     * @param first  Dose the dose of the first day
-     * @param second Dose the dose of the day after it
-     * @param route  Route how they are given, or {@code null}
-     * @param next   int the position after them
+     * @param first   Dose the dose of the first day
+     * @param second  Dose the dose of the day after it
+     * @param route   Route how they are given, or {@code null}
+     * @param ordered boolean whether the wording says which dose comes on day 1
+     * @param next    int the position after them
      */
-    record Turns(Dose first, Dose second, SigPhrase.Route route, int next) {
+    record Turns(Dose first, Dose second, SigPhrase.Route route, boolean ordered, int next) {
     }
 
     /** One of the two doses, with what is said about its days. */
@@ -119,7 +120,8 @@ final class AlternatingDoseParser {
         if (!said || !comparable) {
             return null;
         }
-        return new Turns(one, other, first.route() == null ? second.route() : first.route(),
+        boolean ordered = first.days() == Days.ONE_DAY || first.days() == Days.EVERY_OTHER_DAY;
+        return new Turns(one, other, first.route() == null ? second.route() : first.route(), ordered,
                 closing ? afterDays(end + 1) : second.next());
     }
 

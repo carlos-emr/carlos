@@ -79,7 +79,7 @@ class SigArchitectureUnitTest {
             // rules
             "SigPhraseScan SeparatorRules PharmacyRules RemarkRules DoseRules ScheduleRules CourseRules PlaceRules "
                     + "EventRules RepeatRules ChangeRules OccasionRules NoteRules BesideDoseRules MixtureRules "
-                    + "LeftoverRules SigPhraseParser",
+                    + "LeftoverRules PassedText PhraseBorders SigPhraseParser",
             // reading
             "SigReading StepDraft ImpliedPartResolver RepeatedDoseResolver SigStepComposer",
             // answer

@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.prescript.sig;
 
+import java.util.BitSet;
+
 /**
  * Reads treatment that is not taken on every day of the whole course: cycles with days of rest, days that are numbered
  * within a cycle or a month, and days that an event decides.
@@ -54,14 +56,32 @@ final class CycleParser {
     /**
      * Numbered days: {@code days 1 to 14}, {@code days 1, 8 and 15}, {@code D1-21}.
      *
-     * @param first  int the lowest number
-     * @param count  int how many days they are
-     * @param last   int the highest number
-     * @param inARow boolean whether no day between them is left out
+     * @param named  BitSet their numbers
      * @param coded  boolean whether they are written as {@code D1}
      * @param next   int position after them
      */
-    private record NumberedDays(int first, int count, int last, boolean inARow, boolean coded, int next) {
+    private record NumberedDays(BitSet named, boolean coded, int next) {
+
+        int first() {
+            return named.nextSetBit(0);
+        }
+
+        int last() {
+            return named.length() - 1;
+        }
+
+        int count() {
+            return named.cardinality();
+        }
+
+        boolean inARow() {
+            return last() - first() + 1 == count();
+        }
+
+        /** The same days, 0 for the first day of the cycle. Some schemas start on day 0. */
+        BitSet numbered() {
+            return named.get(first() == 0 ? 0 : 1, named.length());
+        }
     }
 
     /**
@@ -94,21 +114,25 @@ final class CycleParser {
         }
         int start = tokens.is(i, "for", "x", "during") ? i + 1 : i;
         boolean intake = tokens.is(start, "intake");
-        AmountParser.Range on = amounts.range(intake ? start + 1 : start);
-        if (on == null || on.whole() < 1) {
+        int amountAt = intake ? start + 1 : start;
+        AmountParser.Range on = amounts.range(amountAt);
+        boolean implicitOne = on == null && tokens.is(amountAt, "day", "week", "month")
+                && tokens.is(amountAt + 1, "on");                                  // "week on week off"
+        if (on == null && !implicitOne || on != null && on.whole() < 1) {
             return null;
         }
-        int name = tokens.skip(on.next(), "consecutive", "straight");
+        int count = implicitOne ? 1 : on.whole();
+        int name = implicitOne ? amountAt : tokens.skip(on.next(), "consecutive", "straight");
         int unit = SigVocabulary.DAYS_IN.getOrDefault(tokens.at(name).word(), 0);
         if (unit == 0) {
-            return inEveryPeriod(on.whole(), 0, name);
+            return inEveryPeriod(count, 0, name);
         }
         boolean after = tokens.is(name + 1, "on", "intake");
         if (after || intake) {
-            return withRest(on.whole() * unit, unit, after ? name + 2 : name + 1);
+            return withRest(count * unit, unit, after ? name + 2 : name + 1);
         }
-        PhraseMatch<Schedule> worn = tokens.is(name + 1, "in") ? withRest(on.whole() * unit, unit, name + 2) : null;
-        return worn == null ? inEveryPeriod(on.whole(), unit, name + 1) : worn;    // "3 weeks in, 1 week out"
+        PhraseMatch<Schedule> worn = tokens.is(name + 1, "in") ? withRest(count * unit, unit, name + 2) : null;
+        return worn == null ? inEveryPeriod(count, unit, name + 1) : worn;         // "3 weeks in, 1 week out"
     }
 
     /**
@@ -139,14 +163,19 @@ final class CycleParser {
     }
 
     private PhraseMatch<Schedule> withRest(int days, int unit, int i) {
-        AmountParser.Range off = amounts.range(tokens.skip(i, ",", "and", "then", "than", "with", "/", "&"));
-        if (off == null || off.whole() < 1) {
+        int offAt = tokens.skip(i, ",", "and", "then", "than", "with", "/", "&");
+        AmountParser.Range off = amounts.range(offAt);
+        boolean implicitOne = off == null && tokens.is(offAt, "day", "week", "month")
+                && tokens.is(offAt + 1, "off", "break", "pause", "rest", "out");   // "week on week off"
+        if (off == null && !implicitOne || off != null && off.whole() < 1) {
             return null;
         }
-        Integer offUnit = SigVocabulary.DAYS_IN.get(tokens.at(off.next()).word());
-        int rest = offUnit == null ? off.next() : off.next() + 1;
+        int offCount = implicitOne ? 1 : off.whole();
+        int unitAt = implicitOne ? offAt : off.next();
+        Integer offUnit = SigVocabulary.DAYS_IN.get(tokens.at(unitAt).word());
+        int rest = offUnit == null ? unitAt : unitAt + 1;
         return tokens.is(rest, "off", "break", "pause", "rest", "out")
-                ? new PhraseMatch<>(Schedule.cycle(days, days + off.whole() * (offUnit == null ? unit : offUnit)), rest
+                ? new PhraseMatch<>(Schedule.cycle(days, days + offCount * (offUnit == null ? unit : offUnit)), rest
                         + 1) : null;
     }
 
@@ -158,7 +187,7 @@ final class CycleParser {
      */
     PhraseMatch<SigPhrase.Cycles> cycles(int i) {
         int at = tokens.is(i, "repeat") ? i + 1 : i;
-        at = tokens.is(at, "for", "x") ? at + 1 : at;
+        at = tokens.skip(at, "for", "x", "a", "total", "of");
         int count = tokens.isNumber(at) ? tokens.at(at).wholeValue() : -1;
         return count > 0 && tokens.is(at + 1, "cycle", "cycles")
                 ? new PhraseMatch<>(new SigPhrase.Cycles(count), at + 2) : null;
@@ -171,7 +200,7 @@ final class CycleParser {
      * @return PhraseMatch the days, or {@code null}
      */
     PhraseMatch<SigPhrase.DaysOff> daysOff(int i) {
-        if (tokens.is(i, "stop", "pause", "rest", "break")) {
+        if (tokens.is(i, "stop", "pause", "rest", "break", "omit", "skip")) {
             return stopBetweenCycles(i);
         }
         boolean first = tokens.is(i, "off", "out");
@@ -201,7 +230,11 @@ final class CycleParser {
         }
         int next = count.next() + 1;
         int after = tokens.skip(next, ",", ".", ";", "and", "then");
-        boolean again = cycles(after) != null
+        int repeatCount = tokens.is(after, "repeat")
+                ? tokens.skip(after + 1, "the", "this", "same", "cycle", "course") : after;
+        boolean repeatsTimes = tokens.is(after, "repeat") && tokens.isNumber(repeatCount)
+                && tokens.is(repeatCount + 1, "times", "time");
+        boolean again = cycles(after) != null || repeatsTimes
                 || tokens.is(after, "repeat", "restart", "resume") && amounts.range(after + 1) == null;
         return again ? new PhraseMatch<>(new SigPhrase.DaysOff(count.whole() * days), next) : null;
     }
@@ -313,7 +346,26 @@ final class CycleParser {
             return null;
         }
         int cycle = afterNamedCycle(days.next());
-        return new PhraseMatch<>(Course.of(ExactAmount.of(days.count()), 1), cycle > 0 ? cycle : days.next());
+        int count = isLastDay(i) && days.count() == 1 ? days.last() - lastDayBefore(i) : days.count();
+        return count < 1 ? null
+                : new PhraseMatch<>(Course.of(ExactAmount.of(count), 1), cycle > 0 ? cycle : days.next());
+    }
+
+    /** {@code until day 10}, {@code up to day 10}: the days before it are meant as well. */
+    boolean isLastDay(int i) {
+        return tokens.is(i - 1, "through", "thru", "until", "till", "til")
+                || tokens.is(i - 1, "to");
+    }
+
+    /** The last of the numbered days that are named before a position, or 0. */
+    int lastDayBefore(int i) {
+        for (int at = i - 1; at >= 0; at--) {
+            NumberedDays before = tokens.is(at, "day", "days") ? numbersOfDays(at) : null;
+            if (before != null) {
+                return daysAt(at) == null ? before.first() - 1 : before.last();    // "starting day 3, through day 7"
+            }
+        }
+        return 0;
     }
 
     /**
@@ -330,7 +382,8 @@ final class CycleParser {
                 || tokens.is(days.next(), "of", "every", "each", "q", "in") || repeatedEvery(days.next()) != null) {
             return null;
         }
-        return new PhraseMatch<>(Schedule.cycle(days.count(), days.last() + 1 - days.first()), days.next());
+        BitSet all = days.numbered();
+        return new PhraseMatch<>(Schedule.cycle(days.count(), all.length()).onDays(all), days.next());
     }
 
     /**
@@ -372,7 +425,12 @@ final class CycleParser {
         if (period == null || days.last() > period.days() || days.count() == period.days()) {
             return null;
         }
-        return new PhraseMatch<>(Schedule.daysOf(days.count(), period.days()), period.next());
+        if (isLastDay(i) && days.count() == 1) {
+            return new PhraseMatch<>(Schedule.daysOf(days.last(), period.days()), period.next());   // "until day 21 of"
+        }
+        Schedule some = Schedule.daysOf(days.count(), period.days());
+        boolean first = days.first() <= 1 && days.inARow();
+        return new PhraseMatch<>(first ? some : some.onDays(days.numbered()), period.next());
     }
 
     /** The days on which a dose is taken. {@code starting on day 3} is the first of them, not the only one. */
@@ -395,25 +453,24 @@ final class CycleParser {
         if (first < 0) {                                                           // some schemas start on day 0
             return null;
         }
+        BitSet days = new BitSet();
+        days.set(first);
         int last = first;
-        int count = 1;
-        boolean inARow = true;
         int next = words ? start + 2 : start + 1;
         for (int at = nextDay(next, last, tokens.is(start, "days")); at > 0;
                 at = nextDay(next, last, tokens.is(start, "days"))) {
             int day = dayAt(at);
-            boolean range = tokens.is(next, "-", "to");
-            inARow &= range || day == last + 1;
-            count += range ? day - last : 1;
+            days.set(tokens.is(next, SigVocabulary.RANGE) ? last : day, day + 1);
             last = day;
             next = at + 1;
         }
-        return new NumberedDays(first, count, last, inARow, !words, next);
+        return new NumberedDays(days, !words, next);
     }
 
     /** The position of the next number of a list of days, or -1. */
     private int nextDay(int i, int last, boolean several) {
-        int at = tokens.skip(i, ",", "and", "&", "-", "to", "day", "then", "repeat", "again", "on");
+        int range = tokens.is(i, SigVocabulary.RANGE) ? i + 1 : i;
+        int at = tokens.skip(range, ",", "and", "&", "day", "then", "repeat", "again", "on");
         if (at == i || dayAt(at) <= last || dayAt(at) > MOST_DAYS_NUMBERED) {
             return -1;
         }
@@ -422,7 +479,7 @@ final class CycleParser {
                 || tokens.is(at + 1, "a", "per") && tokens.is(at + 2, "day")       // "days 1-3, 5 a day"
                 || tokens.is(at + 1, "x") && tokens.isNumber(at + 2) && amounts.unit(at + 3) != null
                 // "1 tab on day 1 and 2 BID", but "2 tabs on days 1 and 2 BID"
-                || !several && !tokens.is(i, "-", "to") && often != null && often.phrase().days() == 1;
+                || !several && !tokens.is(i, SigVocabulary.RANGE) && often != null && often.phrase().days() == 1;
         return dose ? -1 : at;
     }
 
@@ -485,7 +542,8 @@ final class CycleParser {
         PhraseMatch<Schedule> named = schedules.schedule(at);
         boolean plain = named != null && named.phrase().isEveryFewDays();
         // "1 tab daily on days 1 to 5, weekly after that": another step
-        boolean adverb = at > i && plain && code.charAt(0) != 'q' && named.next() == at + 1;
+        boolean adverb = at > i && plain && code.charAt(0) != 'q' && named.next() == at + 1
+                && !tokens.is(at - 1, "repeat", "repeated", "repeating");           // "x 7 days, repeat monthly"
         return plain && !adverb ? period(named.phrase().days(), named.next()) : null;
     }
 
