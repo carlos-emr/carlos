@@ -395,10 +395,10 @@
 			<element kind="image" uuid="ce5de04a-3af3-4617-be2a-0237c80ed597" x="1129" y="714" width="20" height="24">
 				<expression><![CDATA[$P{p2_formulaFeeding6mOk} != null ? $P{check_image} : ($P{p2_formulaFeeding6mOkConcerns} != null ? $P{cross_image} : null)]]></expression>
 			</element>
-			<element kind="image" uuid="d0765abe-d693-4fa1-aa55-6a82eacc78f2" x="1129" y="801" width="20" height="24">
+			<element kind="image" uuid="d0765abe-d693-4fa1-aa55-6a82eacc78f2" x="1126" y="759" width="20" height="24">
 				<expression><![CDATA[$P{p2_iron6mOk} != null ? $P{check_image} : ($P{p2_iron6mOkConcerns} != null ? $P{cross_image} : null)]]></expression>
 			</element>
-			<element kind="image" uuid="d0765abe-d693-4fa1-aa55-6a82eacc78f2" x="1129" y="758" width="20" height="24">
+			<element kind="image" uuid="d0765abe-d693-4fa1-aa55-6a82eacc78f2" x="1126" y="804" width="20" height="24">
 				<expression><![CDATA[$P{p2_allergenic6mOk} != null ? $P{check_image} : ($P{p2_allergenic6mOkConcerns} != null ? $P{cross_image} : null)]]></expression>
 			</element>
 			<element kind="image" uuid="d0765abe-d693-4fa1-aa55-6a82eacc78f2" x="1129" y="826" width="20" height="24">
