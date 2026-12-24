@@ -30,6 +30,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Attribute;
@@ -71,6 +72,14 @@ final class EFormRichTextLetterSanitizer {
     /** Elements whose address brings visible content; losing it leaves a gap in the letter. */
     private static final Set<String> CONTENT_ELEMENTS = Set.of(
             "audio", "feimage", "image", "img", "input", "source", "use", "video");
+
+    /** Server, port and the rest of an address that names its server in full. */
+    private static final Pattern SERVER_ADDRESS = Pattern.compile(
+            "(https?)://(\\[[0-9a-f:.]+\\]|[^/?#:@\\\\\\s]+)(?::(\\d{1,5}))?(/.*)?", Pattern.CASE_INSENSITIVE);
+
+    /** A picture of the clinic's image folder (for example a signature stamp) on whatever server. */
+    private static final Pattern CLINIC_IMAGE_ON_A_SERVER = Pattern.compile(
+            "https?://[^?#]*/eform/displayImage(?:\\.do)?(?:[?#].*)?", Pattern.CASE_INSENSITIVE);
 
     private static final Set<String> SAFE_DATA_IMAGE_PREFIXES = Set.of(
             "data:image/png",
@@ -272,7 +281,13 @@ final class EFormRichTextLetterSanitizer {
                         removedContent++;
                     }
                 } else {
-                    String anchored = anchorSignatureReference(rawValue, effectiveContextPath);
+                    String local = withoutOwnServer(rawValue.trim(), effectiveContextPath);
+                    if (imageAddress && CLINIC_IMAGE_ON_A_SERVER.matcher(local).matches()) {
+                        // The renderer reaches no other server, and only this count reports the missing stamp.
+                        removedContent++;
+                    }
+                    String anchored = anchorSignatureReference(local.equals(rawValue.trim()) ? rawValue : local,
+                            effectiveContextPath);
                     if (!anchored.equals(rawValue)) {
                         element.attr(key, anchored);
                     }
@@ -283,6 +298,45 @@ final class EFormRichTextLetterSanitizer {
             element.removeAttr(key);
         }
         return removedContent;
+    }
+
+    /**
+     * Drops the server from the address of a stored signature or clinic picture of this installation.
+     * A browser writes the server into the address of a picture that is pasted in the letter, but the
+     * renderer loads the letter from the loopback address and asks no other server. An address on a
+     * server that this installation is not known by is returned as it is.
+     */
+    private static String withoutOwnServer(String address, String effectiveContextPath) {
+        Matcher parts = SERVER_ADDRESS.matcher(address);
+        if (!parts.matches() || parts.group(4) == null) {
+            return address;
+        }
+        String path = parts.group(4);
+        boolean ownPicture = matchesPathBoundary(path, effectiveContextPath + LEGACY_IMAGE_RENDER_PATH)
+                || matchesPathBoundary(path, effectiveContextPath + "/eform/displayImage")
+                || matchesPathBoundary(path, effectiveContextPath + "/eform/displayImage.do");
+        return ownPicture && isOwnServer(parts) ? path : address;
+    }
+
+    private static boolean isOwnServer(Matcher address) {
+        String baseUrl = CarlosProperties.getInstance().getProperty("carlosBaseUrl");
+        Matcher base = SERVER_ADDRESS.matcher(baseUrl == null ? "" : baseUrl.trim());
+        if (base.matches() && base.group(2).equalsIgnoreCase(address.group(2)) && port(base) == port(address)) {
+            return true;
+        }
+        // The packaged installation gives its public name to the service; nginx answers on the usual ports.
+        String serverName = System.getenv("CARLOS_SERVER_NAME");
+        return serverName != null && !"localhost".equalsIgnoreCase(serverName.trim())
+                && serverName.trim().equalsIgnoreCase(address.group(2))
+                && port(address) == defaultPort(address);
+    }
+
+    private static int port(Matcher address) {
+        return address.group(3) == null ? defaultPort(address) : Integer.parseInt(address.group(3));
+    }
+
+    private static int defaultPort(Matcher address) {
+        return "http".equalsIgnoreCase(address.group(1)) ? 80 : 443;
     }
 
     private static boolean isSafeAttributeUrl(String rawValue) {

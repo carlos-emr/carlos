@@ -207,6 +207,62 @@ class EFormRenderPdfHtmlPipelineUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldFindPastedSignatureAndStamp_underTheAddressOfThisInstallation() {
+        String prevBaseUrl = CarlosProperties.getInstance().getProperty("carlosBaseUrl");
+        CarlosProperties.getInstance().setProperty("carlosBaseUrl", "https://clinic.example");
+        try {
+            String doc = EFormRichTextLetterSanitizer.buildLetterDocument(
+                    "<img src=\"https://Clinic.example/carlos/imageRenderingServlet?source=signature_stored&amp;digitalSignatureId=5\">"
+                            + "<img src=\"https://clinic.example:443/carlos/eform/displayImage?imagefile=stamp.png\">",
+                    "/carlos", null);
+
+            assertThat(doc)
+                    .contains("<img src=\"/carlos/EFormSignatureViewForPdfGenerationServlet?source=signature_stored&amp;digitalSignatureId=5\">")
+                    .contains("<img src=\"/carlos/eform/displayImage?imagefile=stamp.png\">")
+                    .doesNotContain("carlos-letter-content-removed");
+        } finally {
+            restoreProperty("carlosBaseUrl", prevBaseUrl);
+        }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+            "https://other.example/carlos/eform/displayImage?imagefile=stamp.png",
+            "https://clinic.example:8443/carlos/eform/displayImage?imagefile=stamp.png",
+            "https://clinic.example/training/eform/displayImage.do?imagefile=stamp.png",
+            "https://clinic.example@other.example/carlos/eform/displayImage?imagefile=stamp.png",
+            "http://127.0.0.1:8080/carlos/eform/displayImage?imagefile=stamp.png"})
+    void shouldCountStampAsMissing_whenItsServerIsNotThisInstallation(String address) {
+        String prevBaseUrl = CarlosProperties.getInstance().getProperty("carlosBaseUrl");
+        CarlosProperties.getInstance().setProperty("carlosBaseUrl", "https://clinic.example");
+        try {
+            assertThat(EFormRichTextLetterSanitizer.buildLetterDocument(
+                    "<img src=\"" + address + "\">", "/carlos", null))
+                    .contains("<img src=\"" + address + "\">")
+                    .contains("data-count=\"1\"");
+        } finally {
+            restoreProperty("carlosBaseUrl", prevBaseUrl);
+        }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+            "https://other.example/carlos/imageRenderingServlet?source=signature_stored&amp;digitalSignatureId=5",
+            "https://clinic.example/training/imageRenderingServlet?source=signature_stored&amp;digitalSignatureId=5"})
+    void shouldNotTakeSignatureOfAnotherServer_forOneOfThisInstallation(String address) {
+        String prevBaseUrl = CarlosProperties.getInstance().getProperty("carlosBaseUrl");
+        CarlosProperties.getInstance().setProperty("carlosBaseUrl", "https://clinic.example");
+        try {
+            // The page check finds the id in the address of a picture that did not load and asks for approval.
+            assertThat(EFormRichTextLetterSanitizer.buildLetterDocument(
+                    "<img src=\"" + address + "\">", "/carlos", null))
+                    .contains("<img src=\"" + address + "\">");
+        } finally {
+            restoreProperty("carlosBaseUrl", prevBaseUrl);
+        }
+    }
+
+    @Test
     void shouldSpliceSignatureWithPxUnitsAndEmitUnrenderedMarkerWhenPlaceholderMissing_inStage4() {
         EFormValue sigVal = value("signatureValue", "/imageRenderingServlet?source=signature_stored&digitalSignatureId=77");
         String withPlaceholder = "<html><body>"

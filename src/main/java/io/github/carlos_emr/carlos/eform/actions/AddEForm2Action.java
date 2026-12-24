@@ -254,6 +254,26 @@ public class AddEForm2Action extends ActionSupport {
     }
 
     /**
+     * Drops this server's own name from the addresses of stored signatures and clinic pictures in a
+     * Rich Text Letter. A browser writes the full address when a picture of the letter is copied or
+     * dragged, and such an address stops working for the PDF, a copied database or a renamed server.
+     */
+    private String withRelativePictureAddresses(String letter) {
+        String host = request.getServerName();
+        if (letter == null || host == null) {
+            return letter;
+        }
+        int port = request.getServerPort();
+        String bareHost = host.startsWith("[") ? host.substring(1, host.length() - 1) : host;
+        String ownServer = "https?://" + Pattern.quote(bareHost.contains(":") ? "[" + bareHost + "]" : bareHost)
+                + (port == 80 || port == 443 ? "(?::" + port + ")?" : ":" + port);
+        // The editor stores its markup with escaped quotes; the context path keeps its case.
+        return Pattern.compile("((?i:src=(?:&quot;|&#39;|[\"'])))(?i:" + ownServer + ")(?="
+                        + Pattern.quote(request.getContextPath()) + "/(?:imageRenderingServlet|eform/displayImage(?:\\.do)?)\\?)")
+                .matcher(letter).replaceAll("$1");
+    }
+
+    /**
      * Whether a submitted {@code signatureValue} is a local reference to a stored signature. It is
      * accepted exactly when the PDF composer can use it: this deployment's own pad URL, or the same URL
      * under another application path, which an imported OSCAR 19 eForm keeps
@@ -429,6 +449,11 @@ public class AddEForm2Action extends ActionSupport {
         } catch (EFormProseCarrier.InvalidCarriedProseException e) {
             logger.warn("Rejected eForm submission: {}", e.getMessage());
             return answerPlainText(HttpServletResponse.SC_BAD_REQUEST, getText("eform.submitProseRefused"));
+        }
+
+        int letterIndex = paramNames.indexOf("Letter");
+        if (letterIndex >= 0) {
+            paramValues.set(letterIndex, withRelativePictureAddresses(paramValues.get(letterIndex)));
         }
 
         EFormChoiceState shownChoices;
