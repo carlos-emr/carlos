@@ -24,6 +24,9 @@
  *     workspace and from the legacy day sheet (the chart takes no date without two-digit months and days);
  *   - with the keyboard, Enter on an appointment's M link opens the master record, not the edit form
  *     of the appointment around it, and Enter on a time of the time column books it;
+ *   - the times that book are buttons a screen reader finds in the day and in the timeline, named with the
+ *     time on the screen and the minutes they book; in the week, where they book nothing, the headings'
+ *     day buttons are found instead;
  *   - with two providers on the screen the arrow keys choose whose time Enter books: the heading of the
  *     provider chosen is marked, and a pointer's click on the shared time column books nothing;
  *   - the status icon stores the next status (the row in MariaDB matches the answer), and the
@@ -63,6 +66,10 @@
  *   - with 45-minute slots from 08:00 to midnight, which do not divide those hours, a visit at 23:00 is
  *     drawn at 23:00, and a click far into the last cell, in the day and in the timeline, opens the
  *     booking form for 23:45 to 23:59;
+ *   - a visit from 16:00 to 08:29 the next morning is drawn from 16:00 on its own day and up to 08:30 on
+ *     the next, by the workspace and by the legacy day sheet, whose edit link keeps the date it starts;
+ *   - a day opened on either schedule leaves one row in the audit log (who, which day, whose schedule,
+ *     which patients by number, never by name); a refresh of the same day leaves none;
  *   - printing, in the browser's order (beforeprint, then print media), leaves the toolbar off the
  *     paper and prints the day, the timeline and the week as a table no wider than the paper, on white,
  *     headed with the date, with every appointment in the row it starts in and its status icon;
@@ -105,6 +112,7 @@ const STEP = {
   language: 'a browser that prefers German and then French gets the whole page in French, as its top menu is',
   visitDate: 'the chart of a visit on 5 January heads its note with that day, opened from either schedule',
   keyboard: 'Enter opens the link or books the time that has the focus',
+  heard: 'a screen reader finds the times that book in the day and the timeline, and the days that open in the week',
   status: 'the status icon stores the next status',
   elsewhere: 'a status click on a visit a colleague has moved since stores nothing, and the schedule shows the new time',
   conflict: 'a drag onto a booked slot asks first, and declining leaves the appointment where it was',
@@ -130,6 +138,8 @@ const STEP = {
   month: 'the month is the legacy sheet, with last and next month below it whose weeks open the week view',
   weekends: 'without weekends in the week view the month still starts on Sunday, and a Monday opens its day',
   midnight: 'in 45-minute slots to midnight a late visit is drawn at its time, and the last slot books to the end of the day',
+  overnight: 'a visit past midnight is drawn on both of its days by either schedule, and its link still names the day it starts',
+  audit: 'each view opened on either schedule leaves one row in the audit log naming its patients, and reading it again leaves none',
   zone: 'in a browser whose own clocks skip 02:00 that night, a visit goes to 02:30 and free time at 02:00 books 02:00',
   print: 'the day, the timeline and the week print whole, as a table under their date, and a day not read yet says so',
   menu: 'the main menu follows the saved navigation mode: Alt-click opens a plain Tickler tab, a click opens it in place in the schedule shell',
@@ -430,6 +440,28 @@ async function workflow(s) {
       const asked = await open(page.locator('[title^="11:15am - "]').first(), '/appointment/addappointment');
       h.assert(asked.get('provider_no') === fixture.providerNo && asked.get('start_time') === '11:15',
         `The time booked ${asked.get('start_time')} for ${asked.get('provider_no')}`);
+    });
+
+    await s.step(STEP.heard, async () => {
+      const base = `${String(config.baseUrl).replace(/\/$/, '')}/schedule/workspace`;
+      const drawn = page.locator('[data-sw-minute][title^="11:15am - "]');
+      // By role, which sees what a screen reader is given: nothing inside an aria-hidden element.
+      const heard = page.getByRole('button', { name: /^11:15 .*11:15am - / });
+      for (const mode of ['timeline', 'week', 'day']) {
+        await assertNoViolations(page, `the view before the ${mode}`);
+        await page.goto(`${base}?mode=${mode}${mode === 'week' ? `&provider_no=${fixture.providerNo}` : ''}`,
+          { waitUntil: 'domcontentloaded' });
+        await settled(page);
+        await drawn.first().waitFor({ state: 'attached' });
+        const times = await heard.count();
+        h.assert(times === (mode === 'week' ? 0 : 1), `A screen reader finds ${times} button(s) for 11:15 in the ${mode}`);
+        if (mode === 'week') {
+          const days = page.locator('.sw-week-day-link');
+          const found = [await days.count(), await page.getByRole('button').and(days).count()];
+          h.assert(found[0] > 0 && found[0] === found[1], `A screen reader finds ${found[1]} of the week's ${found[0]} day buttons`);
+        }
+      }
+      await cell(seeded.first).waitFor({ state: 'visible' });
     });
 
     await s.step(STEP.status, async () => {
@@ -1416,6 +1448,96 @@ async function workflow(s) {
         if (late) sql.execute(`DELETE FROM appointment WHERE appointment_no=${h.sqlString(late)}`);
       }
       await page.goto(base, { waitUntil: 'domcontentloaded' });
+      await settled(page);
+      await cell(seeded.first).waitFor({ state: 'visible' });
+    });
+
+    // The day after today, as the workspace and the legacy day sheet are asked for it.
+    const tomorrow = sql.value(`SELECT DATE_FORMAT(${h.sqlString(today)} + INTERVAL 1 DAY,'%Y-%m-%d')`);
+    const dated = date => date.split('-').map(Number).map((part, i) => `${['year', 'month', 'day'][i]}=${part}`).join('&');
+    const address = (schedule, date) => String(config.baseUrl).replace(/\/$/, '') + (schedule === 'legacy'
+      ? `/provider/providercontrol?${dated(date)}&view=0&displaymode=day&dboperation=searchappointmentday&scheduleView=legacy`
+      : `/schedule/workspace?mode=day&${dated(date)}`);
+
+    await s.step(STEP.overnight, async () => {
+      const hours = sql.rows(`SELECT startHour,everyMin FROM ProviderPreference WHERE providerNo=${owner}`)[0].map(Number);
+      h.assert(hours[0] <= 8 && 30 % hours[1] === 0, `The day starts at ${hours[0]}:00 in ${hours[1]}-minute slots, which this step cannot measure`);
+      const night = h.insertId(sql, `INSERT INTO appointment (provider_no,appointment_date,start_time,end_time,name,
+          demographic_no,reason,notes,status,createdatetime,updatedatetime,creator,lastupdateuser)
+        VALUES (${owner},${h.sqlString(today)},'16:00:00','08:29:00',${h.sqlString(`${marker},Workflow`)},
+          ${patient},${h.sqlString(`${marker} night`)},'','t',NOW(),NOW(),${h.sqlString(s.provider)},${h.sqlString(s.provider)})`,
+      'overnight appointment');
+      try {
+        for (const date of [today, tomorrow]) {
+          await assertNoViolations(page, 'the workspace before a day of the overnight visit');
+          await page.goto(address('workspace', date), { waitUntil: 'domcontentloaded' });
+          await settled(page);
+          await cell(night).waitFor({ state: 'attached' });
+          h.assert(await event(night).count() === 1, `The workspace draws the overnight visit ${await event(night).count()} times on ${date}`);
+          // Its first minute on its own day and its last on the next, against the time beside it.
+          const [edge, minute] = date === today ? ['top', 16 * 60] : ['bottom', 8 * 60 + 30];
+          const off = await event(night).evaluate((visit, [side, at]) => Math.round(visit.getBoundingClientRect()[side]
+            - document.querySelector(`[data-sw-minute="${at}"]`).getBoundingClientRect().top), [edge, minute]);
+          h.assert(Math.abs(off) <= 3, `On ${date} the ${edge} of the overnight visit is ${off} px from ${minute / 60}:00`);
+          await h.screenshot(page, config.screenshotDir, `schedule-workspace-overnight-${date === today ? 'evening' : 'morning'}`);
+        }
+        await assertNoViolations(page, 'the workspace with the overnight visit');
+        for (const date of [today, tomorrow]) {
+          await page.goto(address('legacy', date), { waitUntil: 'domcontentloaded' });
+          const edit = page.locator(`a[onclick*="/appointment/editappointment?appointment_no=${night}&"]`);
+          h.assert(await edit.count() > 0, `The legacy day sheet does not draw the overnight visit on ${date}`);
+          const link = await edit.first().getAttribute('onclick');
+          h.assert(link.includes(dated(today)), `On ${date} the legacy link of the overnight visit names another day than ${today}`);
+          if (date === tomorrow) {
+            const rows = await edit.first().evaluate(node => node.closest('td').rowSpan);
+            const due = (8 * 60 + 30 - hours[0] * 60) / hours[1];
+            h.assert(rows === due, `The legacy day sheet draws the night's end over ${rows} rows, not ${due}`);
+          }
+        }
+      } finally {
+        sql.execute(`DELETE FROM appointment WHERE appointment_no=${h.sqlString(night)}`);
+      }
+    });
+
+    await s.step(STEP.audit, async () => {
+      const rows = () => sql.rows(`SELECT action,contentId,data FROM log WHERE provider_no=${owner} AND content='schedule' ORDER BY id`)
+        .map(entry => entry.join(' | '));
+      // The row is written beside the answer: wait for the one that is due, then for any that is not.
+      const added = async (from, due) => {
+        for (let reads = 0; reads < 40 && rows().length < from + due; reads++) await page.waitForTimeout(100);
+        await page.waitForTimeout(500);
+        return rows().slice(from);
+      };
+      for (const schedule of ['workspace', 'legacy']) {
+        const drawn = async () => {
+          if (schedule === 'workspace') await settled(page);
+          await page.locator(schedule === 'workspace' ? `[data-sw-appointment="${seeded.first}"]`
+            : `a[onclick*="appointment_no=${seeded.first}&"]`).first().waitFor({ state: 'attached' });
+        };
+        await page.goto(address(schedule, tomorrow), { waitUntil: 'load' });
+        if (schedule === 'workspace') await settled(page);
+        await page.waitForTimeout(500);
+        let from = rows().length;
+        await page.goto(address(schedule, today), { waitUntil: 'load' });
+        await drawn();
+        const opened = await added(from, 1);
+        const expected = `read | day ${today} | schedule=${schedule}; providers=${fixture.providerNo}; demographicIds=${patient}`;
+        h.assert(opened.length === 1 && opened[0] === expected, `Opening ${today} on the ${schedule} schedule recorded ${JSON.stringify(opened)}`);
+        from = rows().length;
+        if (schedule === 'workspace') {
+          await Promise.all([
+            page.waitForResponse(response => isApi(response, '/schedule/workspace/events', 'GET')
+              || isApi(response, '/schedule/workspace/events/poll', 'GET')),
+            page.locator('#sw-refresh').click(),
+          ]);
+        } else {
+          await page.reload({ waitUntil: 'load' });
+        }
+        await drawn();
+        const again = await added(from, 0);
+        h.assert(again.length === 0, `Reading ${today} again on the ${schedule} schedule recorded ${JSON.stringify(again)}`);
+      }
+      await page.goto(`${String(config.baseUrl).replace(/\/$/, '')}/schedule/workspace`, { waitUntil: 'domcontentloaded' });
       await settled(page);
       await cell(seeded.first).waitFor({ state: 'visible' });
     });
