@@ -77,6 +77,15 @@ public interface Hl7TextInfoDao extends AbstractDao<Hl7TextInfo>, CdsExportPatie
     public List<Hl7TextInfo> searchByAccessionNumberOrderByObrDate(String accessionNumber);
 
     /**
+     * Reports of one observation time and patient surname, for a feed without a lasting accession number.
+     *
+     * @param obrDate the time as it is stored, {@code yyyy-MM-dd HH:mm:ss}
+     * @param lastName the surname as the message sent it
+     * @return the matching reports of every feed, in no particular order
+     */
+    List<Hl7TextInfo> findByObrDateAndLastName(String obrDate, String lastName);
+
+    /**
      * The earlier reports whose labels a new report of the same accession inherits.
      *
      * <p>For any feed but ExcellerisON this is every non-Ontario report of the accession, as before.

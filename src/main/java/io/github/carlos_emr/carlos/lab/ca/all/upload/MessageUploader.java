@@ -132,17 +132,6 @@ public final class MessageUploader {
         ArrayList<String> docNums = h.getDocNums();
         int finalResultCount = h.getOBXFinalResultCount();
 
-
-        /*
-         * start with OBR date because the date in the MSH segment may not be related to
-         * when the actual lab result was observed.
-         * Sometimes the "message date" is altered in data transfers or HL7 re-issues.
-         */
-        String obrDate = h.getServiceDate();
-        if (obrDate == null || obrDate.isEmpty()) {
-            obrDate = h.getMsgDate();
-        }
-
         /*
          * Temporary test for Excelleris labs.  This method should be added to the
          * interface if useful with other HL7 labs.
@@ -183,15 +172,7 @@ public final class MessageUploader {
             logger.debug(i + " " + docNums.get(i));
         }
 
-        try {
-            // reformat date
-            String format = "yyyy-MM-dd HH:mm:ss".substring(0, obrDate.length() - 1);
-            obrDate = UtilDateUtilities.DateToString(UtilDateUtilities.StringToDate(obrDate, format), "yyyy-MM-dd HH:mm:ss");
-        } catch (Exception e) {
-            logger.error("Error parsing obr date : ", e);
-            throw e;
-        }
-
+        String obrDate = observationDateForStorage(h);
         String discipline = disciplineForStorage(h);
         Hl7TextMessage hl7TextMessage = new Hl7TextMessage();
         Hl7TextInfo hl7TextInfo = new Hl7TextInfo();
@@ -210,7 +191,7 @@ public final class MessageUploader {
         hl7TextInfo.setHealthNumber(hin);
         hl7TextInfo.setResultStatus(MessageHandler.hasCurrentAbnormalResult(h) ? "A" : "");
         hl7TextInfo.setFinalResultCount(finalResultCount);
-        hl7TextInfo.setObrDate(obrDate.trim());
+        hl7TextInfo.setObrDate(obrDate);
         hl7TextInfo.setPriority(priority);
         hl7TextInfo.setRequestingProvider(requestingClient);
         if ("ExcellerisON".equals(type)) hl7TextInfo.setReportedDiscipline(discipline);
@@ -255,6 +236,27 @@ public final class MessageUploader {
 
         return (retVal);
 
+    }
+
+    /** The time a report is stored under in {@code hl7TextInfo.obr_date}. */
+    static String observationDateForStorage(MessageHandler h) throws Exception {
+        /*
+         * start with OBR date because the date in the MSH segment may not be related to
+         * when the actual lab result was observed.
+         * Sometimes the "message date" is altered in data transfers or HL7 re-issues.
+         */
+        String obrDate = h.getServiceDate();
+        if (obrDate == null || obrDate.isEmpty()) {
+            obrDate = h.getMsgDate();
+        }
+        try {
+            // reformat date
+            String format = "yyyy-MM-dd HH:mm:ss".substring(0, obrDate.length() - 1);
+            return UtilDateUtilities.DateToString(UtilDateUtilities.StringToDate(obrDate, format), "yyyy-MM-dd HH:mm:ss").trim();
+        } catch (Exception e) {
+            logger.error("Error parsing obr date : ", e);
+            throw e;
+        }
     }
 
     /** Whether the message as sent has an OBX segment with a value (OBX-5). A pending test may have an empty one. */

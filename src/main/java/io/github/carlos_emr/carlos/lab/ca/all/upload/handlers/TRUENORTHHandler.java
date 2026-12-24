@@ -39,24 +39,18 @@
 package io.github.carlos_emr.carlos.lab.ca.all.upload.handlers;
 
 import java.util.ArrayList;
-import java.util.List;
 
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.logging.log4j.Logger;
-import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
-import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.OscarAuditLogger;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
-import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.MessageUploader;
+import io.github.carlos_emr.carlos.lab.ca.all.upload.RepeatedLabReport;
 import io.github.carlos_emr.carlos.lab.ca.all.util.Utilities;
 
 public class TRUENORTHHandler implements MessageHandler {
 
     Logger logger = MiscUtils.getLogger();
-    Hl7TextInfoDao hl7TextInfoDao = (Hl7TextInfoDao) SpringUtils.getBean(Hl7TextInfoDao.class);
 
     @Override
     public String parse(LoggedInInfo loggedInInfo, String serviceName, String fileName, int fileId, String ipAddr) {
@@ -67,7 +61,7 @@ public class TRUENORTHHandler implements MessageHandler {
             for (i = 0; i < messages.size(); i++) {
 
                 String msg = messages.get(i);
-                if (isDuplicate(loggedInInfo, msg)) {
+                if (RepeatedLabReport.isStored(loggedInInfo, "TRUENORTH", msg)) {
                     // A duplicate is skipped, not the rest of the file (#7002): the messages
                     // after it are other results and still have to be filed.
                     continue;
@@ -86,35 +80,4 @@ public class TRUENORTHHandler implements MessageHandler {
         return ("success");
 
     }
-
-    private boolean isDuplicate(LoggedInInfo loggedInInfo, String msg) {
-        //OLIS requirements - need to see if this is a duplicate
-        io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler h = Factory.getHandler("TRUENORTH", msg);
-        //if final
-        if (h.getOrderStatus().equals("F")) {
-            String fullAcc = h.getAccessionNum();
-            String acc = h.getAccessionNum();
-            if (acc.indexOf("-") != -1) {
-                acc = acc.substring(acc.indexOf("-") + 1);
-            }
-            //do we have this?
-            List<Hl7TextInfo> dupResults = hl7TextInfoDao.searchByAccessionNumber(acc);
-            for (Hl7TextInfo dupResult : dupResults) {
-                if (dupResult.equals(fullAcc)) {
-                    //if(h.getHealthNum().equals(dupResult.getHealthNumber())) {
-                    OscarAuditLogger.getInstance().log(loggedInInfo, "Lab", "Skip", "Duplicate lab skipped - accession " + fullAcc + "\n" + msg);
-                    return true;
-                    //}
-                }
-                if (dupResult.getAccessionNumber().length() > 4 && dupResult.getAccessionNumber().substring(4).equals(acc)) {
-                    //if(h.getHealthNum().equals(dupResult.getHealthNumber())) {
-                    OscarAuditLogger.getInstance().log(loggedInInfo, "Lab", "Skip", "Duplicate lab skipped - accession " + fullAcc + "\n" + msg);
-                    return true;
-                    //}
-                }
-            }
-        }
-        return false;
-    }
-
 }
