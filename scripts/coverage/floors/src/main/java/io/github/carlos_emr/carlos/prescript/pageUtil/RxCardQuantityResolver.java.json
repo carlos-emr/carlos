@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxCardQuantityResolver.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 98.86363636363636,
+    "instructions": 99.07192575406033,
+    "branches": 90.27777777777777,
+    "missedLines": [
+      197
+    ],
+    "missedBranchLines": [
+      77,
+      82,
+      83,
+      94,
+      118,
+      132,
+      139,
+      147,
+      148,
+      153,
+      160,
+      163,
+      164,
+      196
+    ],
+    "executableLines": 88,
+    "sourceBlob": "7cf623a2c49c45983ce5fec56b108afd1059d9a8"
+  },
+  "evidenceSha256": "8f6765c63480d910a01e12cff93cb12ddc71c06427b7c353380ab2092d254063"
+}

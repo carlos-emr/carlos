@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/PharmacyRules.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 99.58333333333333,
+    "instructions": 96.75909254591285,
+    "branches": 90.63063063063063,
+    "missedLines": [
+      258
+    ],
+    "missedBranchLines": [
+      95,
+      103,
+      162,
+      171,
+      179,
+      187,
+      188,
+      189,
+      190,
+      192,
+      251,
+      252,
+      253,
+      254,
+      257,
+      287,
+      288,
+      300,
+      306,
+      307,
+      311,
+      312,
+      313,
+      328,
+      336,
+      352,
+      368,
+      398,
+      405,
+      406,
+      412,
+      438,
+      442
+    ],
+    "executableLines": 240,
+    "sourceBlob": "abbdff4a33d27be48c1600e233a4e66087aea5cb"
+  },
+  "evidenceSha256": "8f6765c63480d910a01e12cff93cb12ddc71c06427b7c353380ab2092d254063"
+}

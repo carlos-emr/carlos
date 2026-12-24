@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/CycleParser.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 98.7657196087564,
+    "branches": 95.30201342281879,
+    "missedLines": [],
+    "missedBranchLines": [
+      148,
+      159,
+      164,
+      172,
+      220,
+      243,
+      264,
+      282,
+      283,
+      315,
+      331,
+      339,
+      357,
+      372,
+      389,
+      414,
+      487,
+      488,
+      524,
+      600,
+      604,
+      639
+    ],
+    "executableLines": 289,
+    "sourceBlob": "ce223fd9cc8bc342e9c217eb3edf33699a2130c5"
+  },
+  "evidenceSha256": "8f6765c63480d910a01e12cff93cb12ddc71c06427b7c353380ab2092d254063"
+}

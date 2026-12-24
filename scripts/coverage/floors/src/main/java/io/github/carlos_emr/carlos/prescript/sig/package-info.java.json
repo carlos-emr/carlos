@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/package-info.java",
   "kind": "exclusion",
   "exclusion": {
-    "reason": "Package documentation only; no executable Java bytecode.",
+    "reason": "Package-level documentation only; produces no executable bytecode",
     "tests": [
-      "src/test/java/io/github/carlos_emr/carlos/prescript/sig/SigArchitectureUnitTest.java"
+      "SigArchitectureUnitTest"
     ]
   },
-  "sourceBlob": "f12a0ac26ecd65b3d982f6006f08e6abe7b37b66",
-  "evidenceSha256": "3dae7f56dde8874acfd5e62e599cc85a057b4f21172d90d937838c1061668862"
+  "sourceBlob": "d9db296cde34edab6d541d0fc65d1d109549030e",
+  "evidenceSha256": "8f6765c63480d910a01e12cff93cb12ddc71c06427b7c353380ab2092d254063"
 }

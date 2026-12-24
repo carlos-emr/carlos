@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/EventRules.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 95.67901234567901,
+    "missedLines": [],
+    "missedBranchLines": [
+      56,
+      57,
+      71,
+      76,
+      105,
+      153,
+      154
+    ],
+    "executableLines": 79,
+    "sourceBlob": "2bd5478f46cd7fec188ad0b1cfc9a69f81094484"
+  },
+  "evidenceSha256": "8f6765c63480d910a01e12cff93cb12ddc71c06427b7c353380ab2092d254063"
+}

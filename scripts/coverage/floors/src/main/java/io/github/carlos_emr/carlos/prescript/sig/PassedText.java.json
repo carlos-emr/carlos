@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/PassedText.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 96.33699633699634,
+    "instructions": 98.80319148936171,
+    "branches": 93.1472081218274,
+    "missedLines": [
+      251,
+      306,
+      474,
+      475,
+      476,
+      478,
+      485,
+      486,
+      487,
+      489
+    ],
+    "missedBranchLines": [
+      186,
+      191,
+      195,
+      213,
+      250,
+      261,
+      263,
+      305,
+      330,
+      361,
+      373,
+      383,
+      393,
+      471,
+      475,
+      482,
+      486
+    ],
+    "executableLines": 273,
+    "sourceBlob": "a9f7e3acc3d9b198ddfea84eb2f88fc4c129764a"
+  },
+  "evidenceSha256": "8f6765c63480d910a01e12cff93cb12ddc71c06427b7c353380ab2092d254063"
+}

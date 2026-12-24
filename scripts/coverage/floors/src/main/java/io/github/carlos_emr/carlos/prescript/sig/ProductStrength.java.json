@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/ProductStrength.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 98.54077253218884,
+    "branches": 88.18181818181819,
+    "missedLines": [],
+    "missedBranchLines": [
+      83,
+      100,
+      101,
+      154,
+      173,
+      174,
+      183,
+      191,
+      211,
+      213,
+      226,
+      229,
+      235,
+      255,
+      348,
+      350
+    ],
+    "executableLines": 126,
+    "sourceBlob": "29f8e40f0cab74246c0c26cacb2bd84eb943ecf6"
+  },
+  "evidenceSha256": "8f6765c63480d910a01e12cff93cb12ddc71c06427b7c353380ab2092d254063"
+}

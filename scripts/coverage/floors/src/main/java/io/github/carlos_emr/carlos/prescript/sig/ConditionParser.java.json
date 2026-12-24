@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/ConditionParser.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 98.98477157360406,
+    "instructions": 97.38764044943821,
+    "branches": 88.88888888888889,
+    "missedLines": [
+      120,
+      424
+    ],
+    "missedBranchLines": [
+      114,
+      119,
+      140,
+      142,
+      143,
+      144,
+      251,
+      256,
+      258,
+      264,
+      265,
+      275,
+      277,
+      278,
+      282,
+      283,
+      321,
+      348,
+      365,
+      381,
+      413,
+      414,
+      419,
+      421,
+      422,
+      438,
+      444,
+      448,
+      461,
+      470,
+      471,
+      496,
+      508
+    ],
+    "executableLines": 197,
+    "sourceBlob": "5238b008ecbbfb033e44c1f6ca4b2003ec6125cf"
+  },
+  "evidenceSha256": "8f6765c63480d910a01e12cff93cb12ddc71c06427b7c353380ab2092d254063"
+}

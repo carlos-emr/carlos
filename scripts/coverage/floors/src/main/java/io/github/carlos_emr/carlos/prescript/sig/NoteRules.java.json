@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/NoteRules.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 98.6159169550173,
+    "instructions": 98.227287116176,
+    "branches": 92.99363057324841,
+    "missedLines": [
+      195,
+      241,
+      242,
+      340
+    ],
+    "missedBranchLines": [
+      93,
+      114,
+      130,
+      186,
+      194,
+      210,
+      222,
+      237,
+      238,
+      266,
+      277,
+      278,
+      299,
+      301,
+      333,
+      335,
+      339,
+      360,
+      386,
+      387,
+      398,
+      416,
+      417,
+      435,
+      437,
+      501,
+      503,
+      506,
+      517,
+      518
+    ],
+    "executableLines": 289,
+    "sourceBlob": "11b542594ee5908e8de5fc687106a024c6819400"
+  },
+  "evidenceSha256": "8f6765c63480d910a01e12cff93cb12ddc71c06427b7c353380ab2092d254063"
+}

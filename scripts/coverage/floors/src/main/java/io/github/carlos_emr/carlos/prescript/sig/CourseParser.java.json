@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/CourseParser.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 99.51219512195122,
+    "instructions": 98.72893881170559,
+    "branches": 95.67099567099567,
+    "missedLines": [
+      436
+    ],
+    "missedBranchLines": [
+      130,
+      131,
+      167,
+      172,
+      193,
+      340,
+      435,
+      454,
+      463,
+      464,
+      465,
+      467,
+      488,
+      500,
+      501
+    ],
+    "executableLines": 205,
+    "sourceBlob": "65c2c08ea2b02f311475ad93d402c307bde5191b"
+  },
+  "evidenceSha256": "8f6765c63480d910a01e12cff93cb12ddc71c06427b7c353380ab2092d254063"
+}

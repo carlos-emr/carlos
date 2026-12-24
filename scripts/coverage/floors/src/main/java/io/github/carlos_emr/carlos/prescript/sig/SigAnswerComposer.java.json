@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/SigAnswerComposer.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 99.53917050691244,
+    "instructions": 99.03961584633853,
+    "branches": 94.79905437352245,
+    "missedLines": [
+      134
+    ],
+    "missedBranchLines": [
+      126,
+      133,
+      141,
+      173,
+      174,
+      230,
+      242,
+      262,
+      264,
+      270,
+      271,
+      272,
+      287,
+      289,
+      290,
+      317,
+      325,
+      402
+    ],
+    "executableLines": 217,
+    "sourceBlob": "a4b64459ff3df928872d769d370c28b9c05a0d3d"
+  },
+  "evidenceSha256": "8f6765c63480d910a01e12cff93cb12ddc71c06427b7c353380ab2092d254063"
+}

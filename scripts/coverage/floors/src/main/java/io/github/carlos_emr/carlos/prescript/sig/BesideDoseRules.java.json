@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/BesideDoseRules.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 99.24812030075188,
+    "instructions": 95.91954022988506,
+    "branches": 92.01388888888889,
+    "missedLines": [
+      99
+    ],
+    "missedBranchLines": [
+      70,
+      71,
+      89,
+      93,
+      98,
+      100,
+      103,
+      106,
+      107,
+      120,
+      121,
+      123,
+      140,
+      144,
+      169,
+      170
+    ],
+    "executableLines": 133,
+    "sourceBlob": "6d3b8f428ff81aa005f3063b4d0f28bcc05452a1"
+  },
+  "evidenceSha256": "8f6765c63480d910a01e12cff93cb12ddc71c06427b7c353380ab2092d254063"
+}

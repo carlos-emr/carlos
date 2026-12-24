@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/SigTokens.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 97.87234042553192,
+    "instructions": 96.74556213017752,
+    "branches": 100.0,
+    "missedLines": [
+      209
+    ],
+    "missedBranchLines": [],
+    "executableLines": 47,
+    "sourceBlob": "d912af948430fee05453b7d6351d190db28f41d6"
+  },
+  "evidenceSha256": "8f6765c63480d910a01e12cff93cb12ddc71c06427b7c353380ab2092d254063"
+}

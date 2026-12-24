@@ -3,24 +3,18 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/RouteResolver.java",
   "kind": "floor",
   "floor": {
-    "lines": 98.88888888888889,
-    "instructions": 95.45454545454545,
-    "branches": 79.72027972027972,
-    "missedLines": [
-      181
-    ],
+    "lines": 100.0,
+    "instructions": 99.14285714285714,
+    "branches": 94.44444444444444,
+    "missedLines": [],
     "missedBranchLines": [
-      110,
-      126,
-      128,
-      133,
-      180,
-      188,
-      194,
-      249
+      97,
+      102,
+      135,
+      138
     ],
-    "executableLines": 90,
-    "sourceBlob": "c634677325eca133d39079041075b3a364d06414"
+    "executableLines": 51,
+    "sourceBlob": "e7bf0a540da2b0a6c8a91f382738516742d566c3"
   },
-  "evidenceSha256": "57c4c2be9d21301bd091b22d84c013c4b6b056edabde7d495b746b9894fd5e76"
+  "evidenceSha256": "8f6765c63480d910a01e12cff93cb12ddc71c06427b7c353380ab2092d254063"
 }

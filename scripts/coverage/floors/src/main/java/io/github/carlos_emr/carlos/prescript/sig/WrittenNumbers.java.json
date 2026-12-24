@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/WrittenNumbers.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 97.0873786407767,
+    "instructions": 96.23567921440262,
+    "branches": 94.0,
+    "missedLines": [
+      79,
+      80,
+      81,
+      292,
+      312,
+      313
+    ],
+    "missedBranchLines": [
+      75,
+      146,
+      156,
+      165,
+      232,
+      233,
+      238,
+      262,
+      291,
+      311,
+      335,
+      342,
+      343
+    ],
+    "executableLines": 206,
+    "sourceBlob": "14536f4bf42c5763de36a57a1f01cbb7db03eda0"
+  },
+  "evidenceSha256": "8f6765c63480d910a01e12cff93cb12ddc71c06427b7c353380ab2092d254063"
+}

@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/Site.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 92.42424242424242,
+    "missedLines": [],
+    "missedBranchLines": [
+      92,
+      95,
+      126
+    ],
+    "executableLines": 24,
+    "sourceBlob": "c3681a14e1278e6b97c9f31d39ac1d9b25f5664b"
+  },
+  "evidenceSha256": "8f6765c63480d910a01e12cff93cb12ddc71c06427b7c353380ab2092d254063"
+}

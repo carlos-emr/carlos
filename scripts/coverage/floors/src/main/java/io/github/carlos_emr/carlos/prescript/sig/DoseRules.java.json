@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/DoseRules.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 98.3739837398374,
+    "instructions": 98.21763602251407,
+    "branches": 90.17094017094017,
+    "missedLines": [
+      179,
+      180
+    ],
+    "missedBranchLines": [
+      102,
+      103,
+      104,
+      129,
+      173,
+      174,
+      186,
+      191,
+      199,
+      203,
+      228,
+      232,
+      241,
+      242
+    ],
+    "executableLines": 123,
+    "sourceBlob": "d0844616ace608670242b8bd1d13ccde603c4b0f"
+  },
+  "evidenceSha256": "8f6765c63480d910a01e12cff93cb12ddc71c06427b7c353380ab2092d254063"
+}

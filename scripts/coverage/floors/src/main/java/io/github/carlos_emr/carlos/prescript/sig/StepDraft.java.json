@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/StepDraft.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 97.72727272727273,
+    "instructions": 99.0909090909091,
+    "branches": 92.10526315789474,
+    "missedLines": [
+      149
+    ],
+    "missedBranchLines": [
+      72,
+      123,
+      131,
+      142,
+      148,
+      153,
+      157,
+      163
+    ],
+    "executableLines": 44,
+    "sourceBlob": "7ab7178625bcd0004634b55aba8592aa051535e5"
+  },
+  "evidenceSha256": "8f6765c63480d910a01e12cff93cb12ddc71c06427b7c353380ab2092d254063"
+}

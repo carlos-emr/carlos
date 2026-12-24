@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/EventDoseParser.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 98.98989898989899,
+    "instructions": 99.42473633748801,
+    "branches": 94.05940594059406,
+    "missedLines": [
+      242
+    ],
+    "missedBranchLines": [
+      114,
+      115,
+      160,
+      161,
+      184,
+      190,
+      202,
+      241
+    ],
+    "executableLines": 99,
+    "sourceBlob": "992bdb3f6b310c98a2cdcb77bf4fc001b26d9958"
+  },
+  "evidenceSha256": "8f6765c63480d910a01e12cff93cb12ddc71c06427b7c353380ab2092d254063"
+}
