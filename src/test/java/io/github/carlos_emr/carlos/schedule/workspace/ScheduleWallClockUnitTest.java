@@ -247,6 +247,6 @@ class ScheduleWallClockUnitTest {
         Date stored = ScheduleWallClock.time(LocalTime.of(23, 59, 40));
 
         assertThat(ScheduleWallClock.localTime(stored)).isEqualTo(LocalTime.of(23, 59));
-        assertThat(new java.text.SimpleDateFormat("HH:mm:ss").format(stored)).isEqualTo("23:59:00");
+        assertThat(new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.ROOT).format(stored)).isEqualTo("23:59:00");
     }
 }

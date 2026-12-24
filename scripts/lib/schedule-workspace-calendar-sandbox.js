@@ -93,6 +93,7 @@ function element(tag) {
       return child;
     },
     addEventListener(type, listener) { (listeners[type] = listeners[type] || []).push(listener); },
+    removeEventListener(type, listener) { listeners[type] = (listeners[type] || []).filter((other) => other !== listener); },
     fire(type, extra) {
       const event = Object.assign({preventDefault() {}, stopPropagation() {}, currentTarget: node}, extra);
       (listeners[type] || []).forEach((listener) => listener(event));
@@ -179,8 +180,8 @@ class FakeCalendar {
   setOption(name, value) { this.options[name] = value; }
   removeAllEventSources() {
     this.sources = [];
-    this.drawn.splice(0).forEach(({event, el}) => {
-      this.options.eventWillUnmount({event, el});
+    this.drawn.splice(0).forEach(({event, el, isStart}) => {
+      this.options.eventWillUnmount({event, el, isStart});
       this.host.removeChild(el);
     });
   }
@@ -202,6 +203,7 @@ class FakeCalendar {
     const el = element('div');
     this.options.eventContent({event, isStart: false}).domNodes.forEach((node) => el.appendChild(node));
     this.host.appendChild(el);
+    this.drawn.push({event, el, isStart: false});
     this.options.eventDidMount({event, el, isStart: false});
     return el;
   }
@@ -346,7 +348,7 @@ function startCalendar(options = {}) {
       opened.push(window);
       return window;
     },
-    FullCalendar: {Calendar: FakeCalendar},
+    FullCalendar: {Calendar: FakeCalendar}, Event,
     CarlosScheduleWorkspace: {
       api: fakeApi, render,
       toolbar: Object.assign({}, toolbar, {install: () => ({
@@ -395,7 +397,8 @@ function startCalendar(options = {}) {
     /** What was put off to right after the browser's current event. */
     soon: () => soon.splice(0).forEach((callback) => callback()),
     /** What the browser tells the window, printing among it. */
-    windowEvent: (type) => windowListeners.filter((entry) => entry.type === type).forEach((entry) => entry.listener({})),
+    windowEvent: (type, event = {}) => windowListeners.filter((entry) => entry.type === type)
+      .forEach((entry) => entry.listener(event)),
     /** Whether the keyboard put the focus where it is (:focus-visible). */
     keyboard: (used) => { focused.keyboard = used; },
     /** The element an appointment is drawn in. */
