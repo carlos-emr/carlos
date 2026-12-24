@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailabi
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdJweMode;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdPrivileges;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationProfile;
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationProfileValidator;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdResponseMode;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdProfileConfig;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileConfigService;
@@ -188,21 +189,29 @@ public class OneIdAdminSettings2Action extends OneIdActionSupport {
                 : OneIdRegistrationProfile.defaultDraft(deploymentId, OneIdEnvironment.PST);
         p.setDeploymentId(deploymentId);
 
-        OneIdEnvironment previousEnvironment = p.getEnvironment();
-        String envRaw = req.getParameter("environment");
-        if (envRaw != null && !envRaw.isBlank()) {
-            p.setEnvironment(parseEnum(envRaw, OneIdEnvironment.class, p.getEnvironment()));
+        OneIdEnvironment environment = parseEnum(
+                req.getParameter("environment"), OneIdEnvironment.class, p.getEnvironment());
+        String shownIssuer = p.getIssuer();
+        String postedGatewayOrigin = req.getParameter("gatewayBaseOrigin");
+        // The second test corrects a draft that was stored with the addresses of another environment:
+        // the page has no field for most of them, so choosing the environment again must be enough.
+        boolean addressesReplaced = environment != p.getEnvironment()
+                || OneIdRegistrationProfileValidator.holdsAddressOfAnotherEnvironment(p);
+        if (addressesReplaced) {
+            if (postedGatewayOrigin != null && postedGatewayOrigin.trim().equals(p.getGatewayBaseOrigin())) {
+                // The page sends back the origin it showed. That is the old environment's, not a choice.
+                postedGatewayOrigin = null;
+            }
+            p.useEnvironment(environment);
         }
 
         // Every environment has its own issuer. The one posted with a new environment is still the
         // old environment's, unless the administrator typed another over it.
         String postedIssuer = req.getParameter("issuer");
-        boolean issuerFollowsEnvironment = p.getEnvironment() != previousEnvironment
-                && (postedIssuer == null || postedIssuer.isBlank() || postedIssuer.trim().equals(p.getIssuer())
+        boolean issuerFollowsEnvironment = addressesReplaced
+                && (postedIssuer == null || postedIssuer.isBlank() || postedIssuer.trim().equals(shownIssuer)
                 || OneIdEnvironment.isBareBrokerOrigin(postedIssuer.trim()));
-        if (issuerFollowsEnvironment) {
-            p.setIssuer(p.getEnvironment().getPublishedIssuer());
-        } else {
+        if (!issuerFollowsEnvironment) {
             setIfNonBlank(postedIssuer, p::setIssuer);
         }
         setIfNonBlank(req.getParameter("authorizeUrl"), p::setAuthorizeUrl);
@@ -219,7 +228,9 @@ public class OneIdAdminSettings2Action extends OneIdActionSupport {
         setIfNonBlank(req.getParameter("activeSigningKeyAlias"), p::setActiveSigningKeyAlias);
         setIfNonBlank(req.getParameter("decryptionKeystorePath"), p::setDecryptionKeystorePath);
         setIfNonBlank(req.getParameter("activeDecryptionKeyAlias"), p::setActiveDecryptionKeyAlias);
-        setIfNonBlank(req.getParameter("gatewayBaseOrigin"), p::setGatewayBaseOrigin);
+        String shownGatewayOrigin = p.getGatewayBaseOrigin();
+        setIfNonBlank(postedGatewayOrigin, p::setGatewayBaseOrigin);
+        p.setAllowedCoAudiences(withGatewayOrigin(p.getAllowedCoAudiences(), shownGatewayOrigin, p.getGatewayBaseOrigin()));
         setIfNonBlank(req.getParameter("gatewayClientId"), p::setGatewayClientId);
         setIfNonBlank(req.getParameter("gatewayMtlsKeystorePath"), p::setGatewayMtlsKeystorePath);
         setIfNonBlank(req.getParameter("gatewayMtlsKeyAlias"), p::setGatewayMtlsKeyAlias);
@@ -315,6 +326,19 @@ public class OneIdAdminSettings2Action extends OneIdActionSupport {
             p.setGatewaySubscribedProductVersions(parseProductVersions(rawProducts, bindErrors));
         }
         return p;
+    }
+
+    /**
+     * The co-audiences with the gateway origin among them in place of the earlier one. A gateway
+     * token names the gateway as its audience, so it is refused when only the origin is changed.
+     */
+    private static List<String> withGatewayOrigin(List<String> coAudiences, String before, String now) {
+        Set<String> audiences = new LinkedHashSet<>(coAudiences);
+        audiences.remove(before);
+        if (now != null && !now.isBlank()) {
+            audiences.add(now);
+        }
+        return new ArrayList<>(audiences);
     }
 
     /**

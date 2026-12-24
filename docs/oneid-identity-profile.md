@@ -60,6 +60,8 @@ Default RFC 7009 revocation and §5.4 RP-initiated end-session paths on the brok
 
 The issuer (`iss`) of each environment is its Appendix F audience without the final `/access_token`, for example `https://login.pst.oneidfederation.ehealthontario.ca/sso/oauth2/realms/root/realms/idaaspstoidc` for `PST`. It carries the realm path: the bare host is not an issuer, and CARLOS refuses a sign-in whose `iss` differs from the profile's by a single character.
 
+**Changing the environment.** Choosing another environment on the settings page and saving the draft fills in all of that environment's addresses and audiences, and the gateway origin with its token audience. A clinic moving from `PST` to `PROD` then enters the client ID, keys and gateway credentials Ontario Health issued for production, validates the draft, and activates it with the issuer / client ID migration box ticked. A `PROD` profile that holds an address of another environment is refused; saving its draft again corrects the addresses.
+
 ---
 
 ## 3. Simulator-Verified vs. Ontario Health Onboarding `provisionalFields`

@@ -30,6 +30,7 @@ import io.github.carlos_emr.carlos.integration.oneid.config.OneIdResponseMode;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdUaoSelectionSource;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdEnvironment;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationProfile;
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationProfileValidator;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdProfileConfig;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileConfigService;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileConfigService.ConfigActionOutcome;
@@ -585,6 +586,134 @@ class OneIdAdminSettings2ActionUnitTest {
             OneIdRegistrationProfile draft = savedDraft(scenario);
 
             assertThat(draft.getEnvironment()).isEqualTo(expected);
+        }
+    }
+
+    private static void assertAddressesOf(OneIdRegistrationProfile draft, OneIdEnvironment environment) {
+        assertThat(draft.getEnvironment()).isEqualTo(environment);
+        assertThat(draft.getIssuer()).isEqualTo(environment.getPublishedIssuer());
+        assertThat(draft.getAuthorizeUrl()).isEqualTo(environment.getDefaultAuthorizeUrl());
+        assertThat(draft.getTokenUrl()).isEqualTo(environment.getDefaultTokenUrl());
+        assertThat(draft.getCanonicalAssertionAudience()).isEqualTo(environment.getCanonicalAssertionAudience());
+        assertThat(draft.getRevocationUrl()).isEqualTo(environment.getDefaultRevocationUrl());
+        assertThat(draft.getRevocationAssertionAudience()).isEqualTo(environment.getCanonicalAssertionAudience());
+        assertThat(draft.getEndSessionUrl()).isEqualTo(environment.getDefaultEndSessionUrl());
+        assertThat(draft.getJwksUrl()).isEqualTo(environment.getDefaultJwksUrl());
+        assertThat(draft.getDiscoveryUrl()).isNull();
+        assertThat(draft.getGatewayBaseOrigin()).isEqualTo(environment.getDefaultGatewayOrigin().orElse(null));
+        assertThat(draft.getAllowedCoAudiences())
+                .isEqualTo(environment.getDefaultGatewayOrigin().map(List::of).orElse(List.of()));
+    }
+
+    private void storeADraft(OneIdRegistrationProfile stored) {
+        when(storedConfig.getDraftProfileJson())
+                .thenReturn(OneIdProfileRuntimeLoader.serializeProfileJson(stored));
+    }
+
+    @ParameterizedTest(name = "{0} to {1}")
+    @CsvSource({"PST,PROD", "PROD,PST", "PST,QA"})
+    @DisplayName("should change every address and audience with the environment, though the page posts the old gateway origin")
+    void shouldRefillEveryAddress_whenTheEnvironmentChanges(OneIdEnvironment from, OneIdEnvironment to)
+            throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            OneIdRegistrationProfile stored = OneIdRegistrationProfile.defaultDraft(DEPLOYMENT, from);
+            stored.setClientId("fake-client");
+            stored.setDiscoveryUrl(from.getOidcOrigin() + "/.well-known/openid-configuration");
+            storeADraft(stored);
+            scenario.request.setParameter("environment", to.name());
+            // The page shows this field and sends it back as it was; it has no field for the others.
+            scenario.request.setParameter("gatewayBaseOrigin", from.getDefaultGatewayOrigin().orElseThrow());
+
+            OneIdRegistrationProfile draft = savedDraft(scenario);
+
+            assertAddressesOf(draft, to);
+            assertThat(draft.getClientId()).isEqualTo("fake-client");
+        }
+    }
+
+    @Test
+    @DisplayName("should save a production draft that passes the gateway checks when only the page's own fields are posted")
+    void shouldSaveAValidProductionDraft_whenOnlyThePageFieldsArePosted() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            java.util.Map<String, String> page = java.util.Map.ofEntries(
+                    java.util.Map.entry("environment", "PROD"),
+                    java.util.Map.entry("clientId", "fake-client"),
+                    java.util.Map.entry("callbackUri", "https://emr.fake.example/carlos/oneId/callback"),
+                    java.util.Map.entry("postLogoutRedirectUri", "https://emr.fake.example/carlos/oneId/logoutReturn"),
+                    java.util.Map.entry("signingKeystorePath", "fake-sign.p12"),
+                    java.util.Map.entry("activeSigningKeyAlias", "fake-sign"),
+                    java.util.Map.entry("gatewayClientId", "fake-gateway-client"),
+                    java.util.Map.entry("gatewayMtlsKeystorePath", "fake-mtls.p12"),
+                    java.util.Map.entry("gatewayMtlsKeyAlias", "fake-mtls"),
+                    java.util.Map.entry("gatewayBaseOrigin",
+                            OneIdEnvironment.PST.getDefaultGatewayOrigin().orElseThrow()),
+                    java.util.Map.entry("confirmOnboardingFields", "true"));
+            page.forEach(scenario.request::setParameter);
+
+            OneIdRegistrationProfile draft = savedDraft(scenario);
+
+            java.util.Properties server = new java.util.Properties();
+            server.setProperty(OneIdDeploymentTrustRoots.PROP_DEPLOYMENT_ID, DEPLOYMENT);
+            server.setProperty(OneIdDeploymentTrustRoots.PROP_PUBLIC_BASE_URL, "https://emr.fake.example");
+            server.setProperty(OneIdDeploymentTrustRoots.PROP_DEDICATED_ORIGIN_CONFIRMED, "true");
+            server.setProperty(OneIdDeploymentTrustRoots.PROP_ALLOWED_OIDC_ORIGINS,
+                    OneIdEnvironment.PROD.getOidcOrigin());
+            assertThat(new OneIdRegistrationProfileValidator().validateForGatewayActivation(
+                    draft, OneIdDeploymentTrustRoots.fromProperties(server), true).errors()).isEmpty();
+            assertAddressesOf(draft, OneIdEnvironment.PROD);
+        }
+    }
+
+    @Test
+    @DisplayName("should correct a stored draft that is named PROD but holds test addresses when it is saved again")
+    void shouldRefillEveryAddress_whenTheStoredDraftHoldsThoseOfAnotherEnvironment() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            OneIdRegistrationProfile stored = OneIdRegistrationProfile.defaultDraft(DEPLOYMENT, OneIdEnvironment.PST);
+            stored.setEnvironment(OneIdEnvironment.PROD);
+            stored.setGatewayBaseOrigin(OneIdEnvironment.PROD.getDefaultGatewayOrigin().orElseThrow());
+            storeADraft(stored);
+            scenario.request.setParameter("environment", "PROD");
+            // The page shows the stored issuer and sends it back as it was.
+            scenario.request.setParameter("issuer", stored.getIssuer());
+            scenario.request.setParameter("gatewayBaseOrigin", stored.getGatewayBaseOrigin());
+
+            assertAddressesOf(savedDraft(scenario), OneIdEnvironment.PROD);
+        }
+    }
+
+    @Test
+    @DisplayName("should keep the addresses that are posted together with a change of environment")
+    void shouldKeepPostedAddresses_whenTheEnvironmentChanges() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.request.setParameter("environment", "PROD");
+            scenario.request.setParameter("jwksUrl", "https://fake.example/jwks");
+            scenario.request.setParameter("gatewayBaseOrigin", "https://gateway.fake.example");
+
+            OneIdRegistrationProfile draft = savedDraft(scenario);
+
+            assertThat(draft.getJwksUrl()).isEqualTo("https://fake.example/jwks");
+            assertThat(draft.getTokenUrl()).isEqualTo(OneIdEnvironment.PROD.getDefaultTokenUrl());
+            assertThat(draft.getGatewayBaseOrigin()).isEqualTo("https://gateway.fake.example");
+            assertThat(draft.getAllowedCoAudiences()).containsExactly("https://gateway.fake.example");
+        }
+    }
+
+    @Test
+    @DisplayName("should let the co-audience follow the gateway origin and keep the other stored addresses and audiences")
+    void shouldFollowTheGatewayOrigin_withTheCoAudience() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            OneIdRegistrationProfile stored = OneIdRegistrationProfile.defaultDraft(DEPLOYMENT, OneIdEnvironment.PST);
+            stored.setTokenUrl("https://broker.fake.example/token");
+            stored.setAllowedCoAudiences(List.of(stored.getGatewayBaseOrigin(), "fake-other-audience"));
+            storeADraft(stored);
+            scenario.request.setParameter("environment", "PST");
+            scenario.request.setParameter("gatewayBaseOrigin", "https://gateway.fake.example");
+
+            OneIdRegistrationProfile draft = savedDraft(scenario);
+
+            assertThat(draft.getTokenUrl()).isEqualTo("https://broker.fake.example/token");
+            assertThat(draft.getAllowedCoAudiences())
+                    .containsExactlyInAnyOrder("https://gateway.fake.example", "fake-other-audience");
         }
     }
 

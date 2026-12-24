@@ -156,10 +156,12 @@ public final class OneIdRegistrationProfileValidator {
         validateCallbackUrl(profile.getCallbackUri(), "callbackUri", trustRoots, errors);
         validateCallbackUrl(profile.getPostLogoutRedirectUri(), "postLogoutRedirectUri", trustRoots, errors);
 
-        boolean targetsProdEndpoint = isProdOidcOrGatewayEndpoint(profile);
-        if (profile.getEnvironment() != null && profile.getEnvironment() != OneIdEnvironment.PROD
-                && targetsProdEndpoint) {
-            errors.add("Non-PROD environment cannot reference Ontario Health PROD OIDC or Gateway endpoints");
+        boolean targetsProdEndpoint = holdsAddressOf(OneIdEnvironment.PROD, profile);
+        if (holdsAddressOfAnotherEnvironment(profile)) {
+            errors.add(profile.getEnvironment() == OneIdEnvironment.PROD
+                    ? "PROD environment cannot reference addresses of another Ontario Health environment;"
+                            + " save the draft again to fill in the PROD addresses"
+                    : "Non-PROD environment cannot reference Ontario Health PROD OIDC or Gateway endpoints");
         }
         if ((profile.getEnvironment() == OneIdEnvironment.PROD || targetsProdEndpoint)
                 && !trustRoots.isDedicatedOriginConfirmed()) {
@@ -411,13 +413,36 @@ public final class OneIdRegistrationProfileValidator {
         }
     }
 
-    private static boolean isProdOidcOrGatewayEndpoint(OneIdRegistrationProfile profile) {
-        String prodOidcOrigin = OneIdDeploymentTrustRoots.extractCanonicalHttpsOrigin(
-                OneIdEnvironment.PROD.getOidcOrigin());
-        String prodGatewayOrigin = OneIdEnvironment.PROD.getDefaultGatewayOrigin()
+    /**
+     * Tells whether a profile names one Ontario Health environment and holds an address or audience
+     * of another: a PROD profile with any address of a test environment, or another profile with one
+     * of PROD. Addresses that belong to no Ontario Health environment (a simulator the server file
+     * allows) do not count.
+     *
+     * @param profile OneIdRegistrationProfile profile to check
+     * @return boolean {@code true} when the environment and an address contradict each other
+     */
+    public static boolean holdsAddressOfAnotherEnvironment(OneIdRegistrationProfile profile) {
+        if (profile.getEnvironment() == null) {
+            return false;
+        }
+        if (profile.getEnvironment() != OneIdEnvironment.PROD) {
+            return holdsAddressOf(OneIdEnvironment.PROD, profile);
+        }
+        for (OneIdEnvironment other : OneIdEnvironment.values()) {
+            if (other != OneIdEnvironment.PROD && holdsAddressOf(other, profile)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean holdsAddressOf(OneIdEnvironment environment, OneIdRegistrationProfile profile) {
+        String oidcOrigin = OneIdDeploymentTrustRoots.extractCanonicalHttpsOrigin(environment.getOidcOrigin());
+        String gatewayOrigin = environment.getDefaultGatewayOrigin()
                 .map(OneIdDeploymentTrustRoots::extractCanonicalHttpsOrigin)
                 .orElse(null);
-        List<String> candidates = List.of(
+        List<String> candidates = new ArrayList<>(List.of(
                 profile.getIssuer() != null ? profile.getIssuer() : "",
                 profile.getAuthorizeUrl() != null ? profile.getAuthorizeUrl() : "",
                 profile.getTokenUrl() != null ? profile.getTokenUrl() : "",
@@ -427,14 +452,15 @@ public final class OneIdRegistrationProfileValidator {
                 profile.getDiscoveryUrl() != null ? profile.getDiscoveryUrl() : "",
                 profile.getCanonicalAssertionAudience() != null ? profile.getCanonicalAssertionAudience() : "",
                 profile.getRevocationAssertionAudience() != null ? profile.getRevocationAssertionAudience() : "",
-                profile.getGatewayBaseOrigin() != null ? profile.getGatewayBaseOrigin() : "");
+                profile.getGatewayBaseOrigin() != null ? profile.getGatewayBaseOrigin() : ""));
+        candidates.addAll(profile.getAllowedCoAudiences());
         for (String candidate : candidates) {
             if (isBlank(candidate)) {
                 continue;
             }
             try {
                 String origin = OneIdDeploymentTrustRoots.extractCanonicalHttpsOrigin(candidate);
-                if (prodOidcOrigin.equals(origin) || (prodGatewayOrigin != null && prodGatewayOrigin.equals(origin))) {
+                if (oidcOrigin.equals(origin) || (gatewayOrigin != null && gatewayOrigin.equals(origin))) {
                     return true;
                 }
             } catch (IllegalArgumentException ignored) {

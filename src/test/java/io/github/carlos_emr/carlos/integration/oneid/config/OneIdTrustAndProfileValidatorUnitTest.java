@@ -128,6 +128,16 @@ class OneIdTrustAndProfileValidatorUnitTest {
         }
     }
 
+    private static OneIdRegistrationProfile validProdProfile() {
+        OneIdRegistrationProfile profile = OneIdRegistrationProfile.defaultDraft("clinic-on-1", OneIdEnvironment.PROD);
+        profile.setClientId("carlos-prod-client-01");
+        profile.setCallbackUri("https://emr.clinic.example.ca/carlos/oneId/callback");
+        profile.setPostLogoutRedirectUri("https://emr.clinic.example.ca/carlos/oneId/logoutReturn");
+        profile.setActiveSigningKeyAlias("prod-sign-2026");
+        profile.setProvisionalFields(Set.of());
+        return profile;
+    }
+
     @Test
     @DisplayName("should frame no viewlet origin by default and only the origins the server lists")
     void shouldAllowViewletOrigins_onlyWhenServerListsThem() {
@@ -303,6 +313,39 @@ class OneIdTrustAndProfileValidatorUnitTest {
         assertThat(disguised.errors())
                 .anyMatch(e -> e.contains("Non-PROD environment cannot reference Ontario Health PROD"))
                 .anyMatch(e -> e.contains("dedicatedOriginConfirmed"));
+    }
+
+    @Test
+    @DisplayName("should refuse a PROD profile when any one of its addresses or audiences belongs to another environment")
+    void shouldRefuseProdProfile_whenAnAddressBelongsToAnotherEnvironment() {
+        OneIdEnvironment pst = OneIdEnvironment.PST;
+        String pstGateway = pst.getDefaultGatewayOrigin().orElseThrow();
+        Map<String, java.util.function.Consumer<OneIdRegistrationProfile>> strays = new java.util.LinkedHashMap<>();
+        strays.put("issuer", p -> p.setIssuer(pst.getOidcOrigin()));
+        strays.put("authorizeUrl", p -> p.setAuthorizeUrl(pst.getDefaultAuthorizeUrl()));
+        strays.put("tokenUrl", p -> p.setTokenUrl(pst.getDefaultTokenUrl()));
+        strays.put("revocationUrl", p -> p.setRevocationUrl(pst.getDefaultRevocationUrl()));
+        strays.put("jwksUrl", p -> p.setJwksUrl(pst.getDefaultJwksUrl()));
+        strays.put("endSessionUrl", p -> p.setEndSessionUrl(pst.getDefaultEndSessionUrl()));
+        strays.put("discoveryUrl", p -> p.setDiscoveryUrl(pst.getOidcOrigin() + "/.well-known"));
+        strays.put("canonicalAssertionAudience",
+                p -> p.setCanonicalAssertionAudience(pst.getCanonicalAssertionAudience()));
+        strays.put("revocationAssertionAudience",
+                p -> p.setRevocationAssertionAudience(pst.getCanonicalAssertionAudience()));
+        strays.put("gatewayBaseOrigin", p -> p.setGatewayBaseOrigin(pstGateway));
+        strays.put("allowedCoAudiences", p -> p.setAllowedCoAudiences(List.of(pstGateway)));
+
+        assertThat(validator.validateForIdentityActivation(validProdProfile(), defaultPstTrustRoots()).errors())
+                .isEmpty();
+        strays.forEach((field, stray) -> {
+            OneIdRegistrationProfile profile = validProdProfile();
+            stray.accept(profile);
+
+            assertThat(validator.validateForIdentityActivation(profile, defaultPstTrustRoots()).errors())
+                    .as(field)
+                    .singleElement().asString()
+                    .contains("PROD environment cannot reference addresses of another Ontario Health environment");
+        });
     }
 
     @Test
