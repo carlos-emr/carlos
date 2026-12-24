@@ -3,7 +3,6 @@ package io.github.carlos_emr.carlos.lab.ca.all.web;
 
 import ca.uhn.hl7v2.HL7Exception;
 import io.github.carlos_emr.carlos.commn.model.Lab;
-import io.github.carlos_emr.carlos.commn.model.LabTest;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.CMLHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.GDMLHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.MDSHandler;
@@ -51,19 +50,8 @@ final class ManualLabMessageValidator {
         }
         // A Dynacare report also returns the earlier deliveries of its accession, so look for the entered
         // results among all of them instead of comparing by position or count.
-        return lab.getTests().stream().allMatch(test -> removeMatch(results, test));
-    }
-
-    private static boolean removeMatch(List<Result> results, LabTest test) {
-        String value = comparable(test.getCodeValue());
-        String flag = comparable(test.getFlag());
-        for (Result result : results) {
-            // A message may state a default flag when none was entered.
-            if (result.value().equals(value) && (flag.isEmpty() || result.flag().equals(flag))) {
-                return results.remove(result);
-            }
-        }
-        return false;
+        return lab.getTests().stream().allMatch(
+                test -> results.remove(new Result(comparable(test.getCodeValue()), comparable(test.getFlag()))));
     }
 
     /** Leaves out what the parsers do not keep: surrounding and repeated white space, and a final full stop. */

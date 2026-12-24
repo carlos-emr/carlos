@@ -265,8 +265,8 @@ public class GDMLLabHL7Generator {
 	 *
 	 * The appended OBX sets OBX-1 to the provided set ID, OBX-2 to the value type, OBX-3 to the identifier,
 	 * OBX-4 to "1", OBX-5 to the test value, OBX-6 to the unit, OBX-7 to the reference range, OBX-8 to the test flag
-	 * (defaults to "N"), OBX-11 to the test status (defaults to "F"), OBX-13 to the blocked status, and leaves other
-	 * fields as empty placeholders; the segment is terminated with a newline.
+	 * (empty when none was chosen), OBX-11 to the test status (defaults to "F"), OBX-13 to the blocked status, and
+	 * leaves other fields as empty placeholders; the segment is terminated with a newline.
 	 *
 	 * @param sb the StringBuilder to append the OBX segment to
 	 * @param testCounter the sequence number to use for OBX-1 (set ID)
@@ -283,7 +283,7 @@ public class GDMLLabHL7Generator {
 			.append(escapeText(test.getCodeValue())).append("|") // OBX-5
 			.append(escapeText(test.getCodeUnit())).append("|") // OBX-6
 			.append(refRange).append("|") // OBX-7
-			.append(escapeText(safeWithDefault(test.getFlag(), "N"))).append("|") // OBX-8
+			.append(escapeText(test.getFlag())).append("|") // OBX-8: no default, N would say "judged normal"
 			.append("|")  // OBX-9
 			.append("|")  // OBX-10
 			.append(escapeText(safeWithDefault(test.getStat(), "F"))).append("|") // OBX-11

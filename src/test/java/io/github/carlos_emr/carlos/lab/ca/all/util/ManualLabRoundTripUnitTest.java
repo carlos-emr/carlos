@@ -158,6 +158,20 @@ class ManualLabRoundTripUnitTest extends CarlosUnitTestBase {
         assertThat(comments(report, 0, 0)).isEmpty();
     }
 
+    @ParameterizedTest
+    @CsvSource({"CML,''", "GDML,''", "MDS,''", "CML,", "GDML,", "MDS,", "CML,N", "GDML,N", "GDML,A"})
+    void shouldShowOnlyTheFlagThatWasChosen_forEveryLabType(String type, String flag) throws Exception {
+        LabTest potassium = labTest("Potassium", "7.1", "mmol/L", flag, null);
+        potassium.setRefRangeLow("3.5");
+        potassium.setRefRangeHigh("5.0");
+
+        MessageHandler report = readBack(lab(type, potassium));
+
+        // N means that somebody judged the result to be normal; "None" on the form does not say so.
+        assertThat(report.getOBXAbnormalFlag(0, 0)).isEqualTo(flag == null ? "" : flag);
+        assertThat(report.isOBXAbnormal(0, 0)).isEqualTo("A".equals(flag));
+    }
+
     private static List<String> comments(MessageHandler report, int order, int result) {
         return IntStream.range(0, report.getOBXCommentCount(order, result))
                 .mapToObj(k -> report.getOBXComment(order, result, k)).toList();
