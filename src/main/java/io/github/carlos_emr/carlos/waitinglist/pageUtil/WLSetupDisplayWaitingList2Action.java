@@ -202,10 +202,10 @@ public final class WLSetupDisplayWaitingList2Action extends ActionSupport {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST);
                 return NONE;
             }
-            // The page's update button submits the three selectors only when a row's note or
-            // date field has been edited (setParameters() fills them on blur); clicking update
-            // without editing a row leaves them blank and means "reposition", handled by the
-            // fallback below. So the selector validation applies only when a selector is present.
+            // The page's update button submits the three selectors only when its row's note or
+            // date field has been edited; clicking update on an unedited row leaves them blank
+            // and means "reposition", handled by the fallback below. So the selector validation
+            // applies only when a selector is present.
             boolean anySelector = !isBlank(demographicNumSelected) || !isBlank(wlNoteSelected)
                     || !isBlank(onListSinceSelected);
             if (anySelector) {
