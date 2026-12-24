@@ -11,7 +11,7 @@ This guide covers the prescription card and full-page editor in CARLOS 2026.08. 
 2. [RxWriteScript2Action.updateDrug](../../src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScript2Action.java) checks the patient, card revision and calculation sequence. It calculates on a copy before applying the result to the staged prescription. The browser guards against replacing newer typing with an older response.
 3. [RxUtil.instrucParser](../../src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java) reads the instructions into the dose bounds, method, route, frequency, duration and as-needed flag. The original directions remain available for review.
 
-What the card then does with its quantity depends on the directions and on who chose the number it shows, never on the order of the edits. `Prescription.isQuantitySuggested()` records who chose it. CARLOS chose a calculated count and the prescriber's default quantity. A number that was typed, or carried from a favourite or an earlier prescription, is the prescriber's. [RxCardQuantityResolver](../../src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxCardQuantityResolver.java) applies the rules.
+What the card then does with its quantity depends on the directions and on who chose the number it shows, never on the order of the edits. `Prescription.isQuantitySuggested()` records who chose it. CARLOS chose a calculated count and the prescriber's default quantity. A number that was typed, or carried from a favourite or an earlier prescription, is the prescriber's. [StagedSigCalculator](../../src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/StagedSigCalculator.java) applies the rules.
 
 | Result of reading the instructions | Number CARLOS chose | Number the prescriber chose |
 | --- | --- | --- |
@@ -66,7 +66,7 @@ A saved weekly rate loses the identity of the treatment days. For a partial week
 Run from the repository root with the project's Java 25 and Node 22 toolchains.
 
 ```sh
-mvn -Dtest='Sig*UnitTest,RxUtil*UnitTest,RxCardQuantityResolverUnitTest,RxPrescriptionDataDoseDisplayUnitTest,RxWriteScript2ActionCardCorrectionUnitTest' test
+mvn -Dtest='Sig*UnitTest,RxUtil*UnitTest,StagedSig*UnitTest,RxPrescriptionDataDoseDisplayUnitTest,RxWriteScript2ActionCardCorrectionUnitTest' test
 node --test scripts/rx-legacy-editor-form.test.js scripts/rx-card-calculation-order.test.js
 ```
 

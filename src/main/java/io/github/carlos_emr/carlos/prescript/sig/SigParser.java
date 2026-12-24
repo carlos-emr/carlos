@@ -220,11 +220,17 @@ public final class SigParser {
                 .min(java.math.BigDecimal.valueOf(Integer.MAX_VALUE));
     }
 
+    private static final int MAX_FREQUENCY_LENGTH = 256;
+
     private static Schedule scheduleOf(String frequency) {
         if (frequency == null) {
             return null;
         }
-        SigTokens tokens = SigLexer.tokenize("1 tab " + frequency.strip());
+        String trimmed = frequency.strip();
+        if (trimmed.isEmpty() || trimmed.length() > MAX_FREQUENCY_LENGTH) {
+            return null;
+        }
+        SigTokens tokens = SigLexer.tokenize("1 tab " + trimmed);
         SigReading reading = SigStepComposer.compose(SigPhraseParser.parse(tokens, ProductForm.of("")));
         SigReading.Step only = reading.steps().getFirst();
         Schedule schedule = reading.doubts().isEmpty() && reading.steps().size() == 1 && only.course() == null

@@ -81,11 +81,15 @@ final class CourseCalculator {
         boolean complete = true;
         List<ExactAmount> each = new ArrayList<>();
         List<Integer> offsets = new ArrayList<>();
+        List<ExactAmount> starts = new ArrayList<>();
+        List<ExactAmount> ends = new ArrayList<>();
+        List<MaximumDoseValidator.StepSpan> spans = new ArrayList<>();
         DayOfWeek firstDay = null;
         for (SigReading.Step step : reading.steps()) {
             start = step.alongside() ? start : days;
             int offset = start.wholeValue();
             offsets.add(offset);
+            starts.add(start);
             if (step.startDay() != null) {
                 DayOfWeek implied = step.startDay().minus(offset);
                 if (offset < 0 || firstDay != null && firstDay != implied) {
@@ -95,15 +99,19 @@ final class CourseCalculator {
             }
             ExactAmount length = lengthOf(step);
             ExactAmount end = length == null ? start : start.plus(length);
+            ends.add(end);
             days = end.isAbove(days) ? end : days;
         }
         // A weekday on either of two parallel steps gives the start of both.
         for (int i = 0; i < reading.steps().size(); i++) {
             int offset = offsets.get(i);
             DayOfWeek first = firstDay == null || offset < 0 ? null : firstDay.plus(offset);
-            ExactAmount taken = amountOf(reading.steps().get(i), first);
+            SigReading.Step step = reading.steps().get(i);
+            List<UnitCount> resolved = new ArrayList<>();
+            ExactAmount taken = amountOf(step, first, resolved);
             complete &= taken != null;
             each.add(taken);
+            spans.add(new MaximumDoseValidator.StepSpan(step, starts.get(i), ends.get(i), resolved));
             amount = taken == null ? amount : amount.plus(taken);
         }
         boolean counted = reading.steps().stream().flatMap(step -> step.doses().stream())
@@ -112,8 +120,13 @@ final class CourseCalculator {
                 && !reading.steps().stream().allMatch(CourseCalculator::isWrittenInFull)) {
             doubts.accept(isOnlyTheLastStepOpen() ? SigDoubt.LAST_STEP_OPEN : SigDoubt.STEP_INCOMPLETE);
         }
-        if (complete && reading.steps().size() > 1 && isAboveMaximumOfAllSteps(amount, days)) {
-            doubts.accept(SigDoubt.OVER_MAXIMUM);
+        if (complete && reading.steps().size() > 1) {
+            for (SigPhrase.Maximum maximum : reading.maxima()) {
+                SigDoubt excess = maximums.checkCourse(spans, days, maximum, firstDay);
+                if (excess != null) {
+                    doubts.accept(excess);
+                }
+            }
         }
         if (reading.steps().stream().anyMatch(CourseCalculator::endsBeforeSecondDose)) {
             doubts.accept(SigDoubt.COURSE_TOO_SHORT);
@@ -129,14 +142,6 @@ final class CourseCalculator {
             doubts.accept(SigDoubt.UNITS_DIFFER);
         }
         return new Total(repeated(amount), totalDays, complete, complete ? List.copyOf(each) : List.of());
-    }
-
-    /** {@code 2 tabs QID x 3 days then 1 tab QID x 3 days. Max 30 tabs per week}: each step alone is below it. */
-    private boolean isAboveMaximumOfAllSteps(ExactAmount amount, ExactAmount days) {
-        DoseUnit unit = reading.firstDose().dose() == null ? DoseUnit.UNSTATED : reading.firstDose().dose().unit();
-        return reading.maxima().stream().anyMatch(maximum -> maximum.days() != SigPhrase.Maximum.ONE_DOSE
-                && maximum.unit() == unit && unit.isCounted() && amount.isAbove(maximum.amount())
-                && (maximum.days() == 0 || !days.isAbove(ExactAmount.of(maximum.days()))));
     }
 
     /**
@@ -261,8 +266,7 @@ final class CourseCalculator {
     }
 
     /** What a step comes to, or {@code null} when a part of it is missing. */
-    private ExactAmount amountOf(SigReading.Step step, DayOfWeek first) {
-        List<UnitCount> units = new ArrayList<>();
+    private ExactAmount amountOf(SigReading.Step step, DayOfWeek first, List<UnitCount> units) {
         List<ExactAmount> counts = new ArrayList<>();
         boolean complete = !step.doses().isEmpty();
         for (SigReading.TimedDose dose : step.doses()) {

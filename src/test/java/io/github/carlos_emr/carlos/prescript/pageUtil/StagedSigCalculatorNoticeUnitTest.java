@@ -27,8 +27,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @Tag("unit")
 @Tag("prescription")
-@DisplayName("RxCardQuantityResolver")
-class RxCardQuantityResolverUnitTest {
+@DisplayName("StagedSigCalculator")
+class StagedSigCalculatorNoticeUnitTest {
 
     private static final String COUNTED = "Take 1 tablet BID x 7 days";
     private static final String NO_LENGTH = "Take 1 tablet BID";
@@ -49,11 +49,11 @@ class RxCardQuantityResolverUnitTest {
         Prescription before = card.copyForCalculation();
         card.setSpecial(directions);
         RxUtil.instrucParser(card);
-        RxCardQuantityResolver.settle(before, card);
+        StagedSigCalculator.settle(before, card);
     }
 
     private String notice() {
-        return RxCardQuantityResolver.notice(card, request);
+        return StagedSigCalculator.notice(card, request);
     }
 
     @ParameterizedTest
@@ -103,9 +103,9 @@ class RxCardQuantityResolverUnitTest {
         Prescription beforeInhaler = inhaler.copyForCalculation();
         inhaler.setSpecial("Inhale 2 puffs TID x 30 days");
         RxUtil.instrucParser(inhaler);
-        RxCardQuantityResolver.settle(beforeInhaler, inhaler);
+        StagedSigCalculator.settle(beforeInhaler, inhaler);
         assertThat(inhaler.getDispenseQuantityText()).isEqualTo("1");
-        assertThat(RxCardQuantityResolver.notice(inhaler, request))
+        assertThat(StagedSigCalculator.notice(inhaler, request))
                 .isEqualTo("Check the quantity: the directions come to 180.");
 
         // Carried renewal matching its own directions: recalculates with "was 14", empties when no count (Decision 11).
@@ -115,9 +115,9 @@ class RxCardQuantityResolverUnitTest {
         Prescription beforeRenewal = renewal.copyForCalculation();
         renewal.setSpecial("Take 1 tablet BID x 10 days");
         RxUtil.instrucParser(renewal);
-        RxCardQuantityResolver.settle(beforeRenewal, renewal);
+        StagedSigCalculator.settle(beforeRenewal, renewal);
         assertThat(renewal.getDispenseQuantityText()).isEqualTo("20");
-        assertThat(RxCardQuantityResolver.notice(renewal, request)).isEqualTo("Quantity updated (was 14).");
+        assertThat(StagedSigCalculator.notice(renewal, request)).isEqualTo("Quantity updated (was 14).");
 
         Prescription renewalNoCount = new Prescription(0, "999998", 1001);
         renewalNoCount.setSpecial(COUNTED);
@@ -125,9 +125,9 @@ class RxCardQuantityResolverUnitTest {
         Prescription beforeEmpty = renewalNoCount.copyForCalculation();
         renewalNoCount.setSpecial(UNREADABLE);
         RxUtil.instrucParser(renewalNoCount);
-        RxCardQuantityResolver.settle(beforeEmpty, renewalNoCount);
+        StagedSigCalculator.settle(beforeEmpty, renewalNoCount);
         assertThat(renewalNoCount.getDispenseQuantityText()).isEmpty();
-        assertThat(RxCardQuantityResolver.notice(renewalNoCount, request))
+        assertThat(StagedSigCalculator.notice(renewalNoCount, request))
                 .isEqualTo("Quantity not calculated: no clear dose.");
     }
 
@@ -144,9 +144,9 @@ class RxCardQuantityResolverUnitTest {
         Prescription beforeCream = cream.copyForCalculation();
         cream.setSpecial("Apply bid, 60 g");
         RxUtil.instrucParser(cream);
-        RxCardQuantityResolver.settle(beforeCream, cream);
+        StagedSigCalculator.settle(beforeCream, cream);
         assertThat(cream.getDispenseQuantityText()).isEqualTo("60");
-        assertThat(RxCardQuantityResolver.notice(cream, request))
+        assertThat(StagedSigCalculator.notice(cream, request))
                 .isEqualTo("No length of treatment: end date will be today.");
     }
 

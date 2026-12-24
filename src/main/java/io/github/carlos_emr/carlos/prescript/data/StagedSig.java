@@ -163,21 +163,10 @@ public record StagedSig(
      * @return StagedSig updated state with {@link QuantityOrigin#DEFAULT} and trimmed default quantity
      */
     public StagedSig withDefaultQuantity(String defaultQty) {
-        return new StagedSig(
-                QuantityOrigin.DEFAULT,
-                StringUtils.trimToNull(defaultQty),
-                noQuantityReason,
-                unreadDirections,
-                calculatedQuantityUnit,
-                quantityAtMost,
-                skippedDirections,
-                clarifications,
-                directionsCountedQuantity,
-                previousCarriedQuantity,
-                knownStrengthRequired,
-                productChanged,
-                structuredDirectionsEdited,
-                dosingFieldEdited);
+        return toBuilder()
+                .quantityOrigin(QuantityOrigin.DEFAULT)
+                .defaultQuantity(StringUtils.trimToNull(defaultQty))
+                .build();
     }
 
     /**
@@ -207,21 +196,10 @@ public record StagedSig(
      * @return StagedSig updated state with {@link QuantityOrigin#TYPED}
      */
     public StagedSig withClaimedQuantity() {
-        return new StagedSig(
-                QuantityOrigin.TYPED,
-                defaultQuantity,
-                noQuantityReason,
-                unreadDirections,
-                calculatedQuantityUnit,
-                quantityAtMost,
-                skippedDirections,
-                clarifications,
-                directionsCountedQuantity,
-                "",
-                knownStrengthRequired,
-                productChanged,
-                structuredDirectionsEdited,
-                dosingFieldEdited);
+        return toBuilder()
+                .quantityOrigin(QuantityOrigin.TYPED)
+                .previousCarriedQuantity("")
+                .build();
     }
 
     /**
@@ -233,21 +211,10 @@ public record StagedSig(
      */
     public StagedSig withDispenseOwnershipFrom(StagedSig source) {
         StagedSig resolved = Objects.requireNonNullElse(source, EMPTY);
-        return new StagedSig(
-                resolved.quantityOrigin,
-                resolved.defaultQuantity,
-                noQuantityReason,
-                unreadDirections,
-                calculatedQuantityUnit,
-                quantityAtMost,
-                skippedDirections,
-                clarifications,
-                directionsCountedQuantity,
-                previousCarriedQuantity,
-                knownStrengthRequired,
-                productChanged,
-                structuredDirectionsEdited,
-                dosingFieldEdited);
+        return toBuilder()
+                .quantityOrigin(resolved.quantityOrigin)
+                .defaultQuantity(resolved.defaultQuantity)
+                .build();
     }
 
     /**
@@ -258,21 +225,10 @@ public record StagedSig(
      * @return StagedSig updated state
      */
     public StagedSig withNoQuantityReason(NoQuantityReason reason, String unread) {
-        return new StagedSig(
-                quantityOrigin,
-                defaultQuantity,
-                reason,
-                unread,
-                calculatedQuantityUnit,
-                quantityAtMost,
-                skippedDirections,
-                clarifications,
-                directionsCountedQuantity,
-                previousCarriedQuantity,
-                knownStrengthRequired,
-                productChanged,
-                structuredDirectionsEdited,
-                dosingFieldEdited);
+        return toBuilder()
+                .noQuantityReason(reason)
+                .unreadDirections(unread)
+                .build();
     }
 
     /**
@@ -284,21 +240,11 @@ public record StagedSig(
      * @return StagedSig updated state
      */
     public StagedSig withCalculationDetails(String unit, boolean atMost, String skipped) {
-        return new StagedSig(
-                quantityOrigin,
-                defaultQuantity,
-                noQuantityReason,
-                unreadDirections,
-                unit,
-                atMost,
-                skipped,
-                clarifications,
-                directionsCountedQuantity,
-                previousCarriedQuantity,
-                knownStrengthRequired,
-                productChanged,
-                structuredDirectionsEdited,
-                dosingFieldEdited);
+        return toBuilder()
+                .calculatedQuantityUnit(unit)
+                .quantityAtMost(atMost)
+                .skippedDirections(skipped)
+                .build();
     }
 
     /**
@@ -308,21 +254,7 @@ public record StagedSig(
      * @return StagedSig updated state
      */
     public StagedSig withClarifications(List<SigClarification> newClarifications) {
-        return new StagedSig(
-                quantityOrigin,
-                defaultQuantity,
-                noQuantityReason,
-                unreadDirections,
-                calculatedQuantityUnit,
-                quantityAtMost,
-                skippedDirections,
-                newClarifications,
-                directionsCountedQuantity,
-                previousCarriedQuantity,
-                knownStrengthRequired,
-                productChanged,
-                structuredDirectionsEdited,
-                dosingFieldEdited);
+        return toBuilder().clarifications(newClarifications).build();
     }
 
     /**
@@ -332,21 +264,7 @@ public record StagedSig(
      * @return StagedSig updated state
      */
     public StagedSig withDirectionsCountedQuantity(String counted) {
-        return new StagedSig(
-                quantityOrigin,
-                defaultQuantity,
-                noQuantityReason,
-                unreadDirections,
-                calculatedQuantityUnit,
-                quantityAtMost,
-                skippedDirections,
-                clarifications,
-                counted,
-                previousCarriedQuantity,
-                knownStrengthRequired,
-                productChanged,
-                structuredDirectionsEdited,
-                dosingFieldEdited);
+        return toBuilder().directionsCountedQuantity(counted).build();
     }
 
     /**
@@ -356,21 +274,7 @@ public record StagedSig(
      * @return StagedSig updated state
      */
     public StagedSig withPreviousCarriedQuantity(String carried) {
-        return new StagedSig(
-                quantityOrigin,
-                defaultQuantity,
-                noQuantityReason,
-                unreadDirections,
-                calculatedQuantityUnit,
-                quantityAtMost,
-                skippedDirections,
-                clarifications,
-                directionsCountedQuantity,
-                carried,
-                knownStrengthRequired,
-                productChanged,
-                structuredDirectionsEdited,
-                dosingFieldEdited);
+        return toBuilder().previousCarriedQuantity(carried).build();
     }
 
     /**
@@ -380,21 +284,10 @@ public record StagedSig(
      * @return StagedSig updated state
      */
     public StagedSig withProductChange(boolean missingStrength) {
-        return new StagedSig(
-                quantityOrigin,
-                defaultQuantity,
-                noQuantityReason,
-                unreadDirections,
-                calculatedQuantityUnit,
-                quantityAtMost,
-                skippedDirections,
-                clarifications,
-                directionsCountedQuantity,
-                previousCarriedQuantity,
-                missingStrength,
-                true,
-                structuredDirectionsEdited,
-                dosingFieldEdited);
+        return toBuilder()
+                .knownStrengthRequired(missingStrength)
+                .productChanged(true)
+                .build();
     }
 
     /**
@@ -404,21 +297,7 @@ public record StagedSig(
      * @return StagedSig updated state
      */
     public StagedSig withProductChanged(boolean changed) {
-        return new StagedSig(
-                quantityOrigin,
-                defaultQuantity,
-                noQuantityReason,
-                unreadDirections,
-                calculatedQuantityUnit,
-                quantityAtMost,
-                skippedDirections,
-                clarifications,
-                directionsCountedQuantity,
-                previousCarriedQuantity,
-                knownStrengthRequired,
-                changed,
-                structuredDirectionsEdited,
-                dosingFieldEdited);
+        return toBuilder().productChanged(changed).build();
     }
 
     /**
@@ -428,21 +307,7 @@ public record StagedSig(
      * @return StagedSig updated state
      */
     public StagedSig withKnownStrengthRequired(boolean required) {
-        return new StagedSig(
-                quantityOrigin,
-                defaultQuantity,
-                noQuantityReason,
-                unreadDirections,
-                calculatedQuantityUnit,
-                quantityAtMost,
-                skippedDirections,
-                clarifications,
-                directionsCountedQuantity,
-                previousCarriedQuantity,
-                required,
-                productChanged,
-                structuredDirectionsEdited,
-                dosingFieldEdited);
+        return toBuilder().knownStrengthRequired(required).build();
     }
 
     /**
@@ -452,21 +317,13 @@ public record StagedSig(
      * @return StagedSig updated state
      */
     public StagedSig withAcceptedParsedDirections() {
-        return new StagedSig(
-                quantityOrigin,
-                defaultQuantity,
-                noQuantityReason,
-                unreadDirections,
-                calculatedQuantityUnit,
-                quantityAtMost,
-                skippedDirections,
-                clarifications,
-                "",
-                "",
-                knownStrengthRequired,
-                false,
-                false,
-                false);
+        return toBuilder()
+                .directionsCountedQuantity("")
+                .previousCarriedQuantity("")
+                .productChanged(false)
+                .structuredDirectionsEdited(false)
+                .dosingFieldEdited(false)
+                .build();
     }
 
     /**
@@ -475,21 +332,7 @@ public record StagedSig(
      * @return StagedSig updated state
      */
     public StagedSig withStructuredDirectionsEdited() {
-        return new StagedSig(
-                quantityOrigin,
-                defaultQuantity,
-                noQuantityReason,
-                unreadDirections,
-                calculatedQuantityUnit,
-                quantityAtMost,
-                skippedDirections,
-                clarifications,
-                directionsCountedQuantity,
-                previousCarriedQuantity,
-                knownStrengthRequired,
-                productChanged,
-                true,
-                dosingFieldEdited);
+        return toBuilder().structuredDirectionsEdited(true).build();
     }
 
     /**
@@ -498,38 +341,136 @@ public record StagedSig(
      * @return StagedSig updated state
      */
     public StagedSig withDosingFieldEdited() {
-        return new StagedSig(
-                quantityOrigin,
-                defaultQuantity,
-                noQuantityReason,
-                unreadDirections,
-                calculatedQuantityUnit,
-                quantityAtMost,
-                skippedDirections,
-                clarifications,
-                directionsCountedQuantity,
-                previousCarriedQuantity,
-                knownStrengthRequired,
-                productChanged,
-                structuredDirectionsEdited,
-                true);
+        return toBuilder().dosingFieldEdited(true).build();
     }
 
     private StagedSig withQuantityOrigin(QuantityOrigin origin) {
-        return new StagedSig(
-                origin,
-                defaultQuantity,
-                noQuantityReason,
-                unreadDirections,
-                calculatedQuantityUnit,
-                quantityAtMost,
-                skippedDirections,
-                clarifications,
-                directionsCountedQuantity,
-                previousCarriedQuantity,
-                knownStrengthRequired,
-                productChanged,
-                structuredDirectionsEdited,
-                dosingFieldEdited);
+        return toBuilder().quantityOrigin(origin).build();
+    }
+
+    private Builder toBuilder() {
+        return new Builder(this);
+    }
+
+    private static final class Builder {
+        private QuantityOrigin quantityOrigin;
+        private String defaultQuantity;
+        private NoQuantityReason noQuantityReason;
+        private String unreadDirections;
+        private String calculatedQuantityUnit;
+        private boolean quantityAtMost;
+        private String skippedDirections;
+        private List<SigClarification> clarifications;
+        private String directionsCountedQuantity;
+        private String previousCarriedQuantity;
+        private boolean knownStrengthRequired;
+        private boolean productChanged;
+        private boolean structuredDirectionsEdited;
+        private boolean dosingFieldEdited;
+
+        private Builder(StagedSig source) {
+            this.quantityOrigin = source.quantityOrigin;
+            this.defaultQuantity = source.defaultQuantity;
+            this.noQuantityReason = source.noQuantityReason;
+            this.unreadDirections = source.unreadDirections;
+            this.calculatedQuantityUnit = source.calculatedQuantityUnit;
+            this.quantityAtMost = source.quantityAtMost;
+            this.skippedDirections = source.skippedDirections;
+            this.clarifications = source.clarifications;
+            this.directionsCountedQuantity = source.directionsCountedQuantity;
+            this.previousCarriedQuantity = source.previousCarriedQuantity;
+            this.knownStrengthRequired = source.knownStrengthRequired;
+            this.productChanged = source.productChanged;
+            this.structuredDirectionsEdited = source.structuredDirectionsEdited;
+            this.dosingFieldEdited = source.dosingFieldEdited;
+        }
+
+        private Builder quantityOrigin(QuantityOrigin value) {
+            this.quantityOrigin = value;
+            return this;
+        }
+
+        private Builder defaultQuantity(String value) {
+            this.defaultQuantity = value;
+            return this;
+        }
+
+        private Builder noQuantityReason(NoQuantityReason value) {
+            this.noQuantityReason = value;
+            return this;
+        }
+
+        private Builder unreadDirections(String value) {
+            this.unreadDirections = value;
+            return this;
+        }
+
+        private Builder calculatedQuantityUnit(String value) {
+            this.calculatedQuantityUnit = value;
+            return this;
+        }
+
+        private Builder quantityAtMost(boolean value) {
+            this.quantityAtMost = value;
+            return this;
+        }
+
+        private Builder skippedDirections(String value) {
+            this.skippedDirections = value;
+            return this;
+        }
+
+        private Builder clarifications(List<SigClarification> value) {
+            this.clarifications = value;
+            return this;
+        }
+
+        private Builder directionsCountedQuantity(String value) {
+            this.directionsCountedQuantity = value;
+            return this;
+        }
+
+        private Builder previousCarriedQuantity(String value) {
+            this.previousCarriedQuantity = value;
+            return this;
+        }
+
+        private Builder knownStrengthRequired(boolean value) {
+            this.knownStrengthRequired = value;
+            return this;
+        }
+
+        private Builder productChanged(boolean value) {
+            this.productChanged = value;
+            return this;
+        }
+
+        private Builder structuredDirectionsEdited(boolean value) {
+            this.structuredDirectionsEdited = value;
+            return this;
+        }
+
+        private Builder dosingFieldEdited(boolean value) {
+            this.dosingFieldEdited = value;
+            return this;
+        }
+
+        private StagedSig build() {
+            return new StagedSig(
+                    quantityOrigin,
+                    defaultQuantity,
+                    noQuantityReason,
+                    unreadDirections,
+                    calculatedQuantityUnit,
+                    quantityAtMost,
+                    skippedDirections,
+                    clarifications,
+                    directionsCountedQuantity,
+                    previousCarriedQuantity,
+                    knownStrengthRequired,
+                    productChanged,
+                    structuredDirectionsEdited,
+                    dosingFieldEdited);
+        }
     }
 }

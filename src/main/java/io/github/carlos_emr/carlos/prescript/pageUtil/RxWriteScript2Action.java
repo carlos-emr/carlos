@@ -177,6 +177,7 @@ public final class RxWriteScript2Action extends ActionSupport {
             case "normalDrugSetCustom" -> normalDrugSetCustom();
             case "createNewRx" -> createNewRx();
             case "updateDrug" -> updateDrug();
+            case "previewLegacyQuantity" -> previewLegacyQuantity();
             case "iterateStash" -> iterateStash();
             case "updateSpecialInstruction" -> updateSpecialInstruction();
             case "updateProperty" -> updateProperty();
@@ -1481,6 +1482,89 @@ public final class RxWriteScript2Action extends ActionSupport {
     /** Returns localized instruction policy violations and clarification prompts for the request's locale (S22). */
     private List<String> localizedPolicyViolations(RxPrescriptionData.Prescription rx) {
         return StagedSigCalculator.localizedPolicyViolations(rx, request);
+    }
+
+    /**
+     * Computes a non-mutating suggested dispense quantity range and redraw metadata for
+     * {@code WriteScript.jsp} via {@link StagedSigCalculator#previewLegacyQuantity}.
+     *
+     * <p>Enforces global and patient-level {@code _rx} write privilege, POST-only transport
+     * (405 + {@code Allow: POST} otherwise), and explicit patient workspace scoping (409 when
+     * unresolved or stale). Never mutates the staged prescription or workspace.</p>
+     *
+     * @return {@code NONE} after writing the JSON preview or an error status
+     * @throws IOException when writing the JSON response fails
+     * @throws SecurityException when the caller may not write Rx for the patient
+     */
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of internal clinical unit and frequency codes, not a security decision")
+    public String previewLegacyQuantity() throws IOException {
+        checkPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), PRIVILEGE_WRITE);
+        if (refuseUnlessPost()) {
+            return NONE;
+        }
+
+        RxSessionBean bean = RxRequestedPatientAccess.resolveForWrite(securityInfoManager, request, "_rx", "w");
+        if (bean == null) {
+            refuseStaleStash();
+            return NONE;
+        }
+
+        synchronized (bean) {
+            RxPrescriptionData.Prescription current = stagedCard(bean, request.getParameter("randomId"));
+            String revision = request.getParameter("draftRevision");
+            if (current == null || current.getPendingSubmission() != null
+                    || (revision != null && !current.getDraftRevision().equals(revision))) {
+                refuseStaleStash();
+                return NONE;
+            }
+            StagedSigCalculator.LegacyQuantityRequest previewRequest = new StagedSigCalculator.LegacyQuantityRequest(
+                    request.getParameter("takeMin"),
+                    request.getParameter("takeMax"),
+                    Boolean.parseBoolean(request.getParameter("useExactMin")),
+                    Boolean.parseBoolean(request.getParameter("useExactMax")),
+                    request.getParameter("frequencyCode"),
+                    request.getParameter("dailyMin"),
+                    request.getParameter("dailyMax"),
+                    request.getParameter("duration"),
+                    request.getParameter("durationUnit"),
+                    request.getParameter("doseUnit"),
+                    request.getParameter("unitName"),
+                    request.getParameter("quantity"),
+                    parseOptionalSiteOverride(request.getParameter("sites")),
+                    parseOptionalBoolean(request.getParameter("calendarDependent")));
+            StagedSigCalculator.LegacyQuantityPreview preview =
+                    StagedSigCalculator.previewLegacyQuantity(current, previewRequest, request);
+            Map<String, Object> payload = new java.util.LinkedHashMap<>();
+            payload.put("available", preview.available());
+            payload.put("suggestedMin", preview.suggestedMin());
+            payload.put("suggestedMax", preview.suggestedMax());
+            payload.put("administrationUnit", preview.administrationUnit());
+            payload.put("canRedrawFromFields", preview.canRedrawFromFields());
+            payload.put("quantityNotice", preview.quantityNotice());
+            byte[] body = objectMapper.writeValueAsBytes(payload);
+            response.setContentType("application/json");
+            response.getOutputStream().write(body); // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- JSON numeric/boolean/bundle preview payload; no request text is emitted
+            return NONE;
+        }
+    }
+
+    private static Integer parseOptionalSiteOverride(String value) {
+        if (org.apache.commons.lang3.StringUtils.isBlank(value)) {
+            return null;
+        }
+        return switch (value.trim()) {
+            case "0" -> 0;
+            case "1" -> 1;
+            case "2" -> 2;
+            default -> 0;
+        };
+    }
+
+    private static Boolean parseOptionalBoolean(String value) {
+        if (org.apache.commons.lang3.StringUtils.isBlank(value)) {
+            return null;
+        }
+        return Boolean.parseBoolean(value.trim());
     }
 
     /**

@@ -69,7 +69,7 @@
 <%@ page import="io.github.carlos_emr.carlos.prescript.util.DrugPriceEstimate" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.util.RxUtil" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData" %>
-<%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxCardQuantityResolver" %>
+<%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.StagedSigCalculator" %>
 <%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
@@ -200,8 +200,8 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
          String quantityText = rx.getDispenseQuantityText();
          String unitName=rx.getUnitName();
          String priceQuantity = DrugPriceEstimate.dispenseQuantity(quantity, unitName, drugForm);
-         String quantityNotice = RxCardQuantityResolver.notice(rx, request);
-         String policyNotice = rx.getPolicyViolations() == null ? "" : String.join(" ", rx.getPolicyViolations());
+         String quantityNotice = StagedSigCalculator.notice(rx, request);
+         String policyNotice = StagedSigCalculator.initialPolicyNotice(rx, request);
          String duration        = rx.getDuration();
          String method          = rx.getMethod();
          String outsideProvName = rx.getOutsideProviderName();

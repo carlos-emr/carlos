@@ -727,6 +727,7 @@ class RxWriteScript2ActionWriteIsolationUnitTest extends CarlosUnitTestBase {
     @org.junit.jupiter.params.provider.CsvSource({
             "GET,updateLongTermStatus", "HEAD,updateLongTermStatus", "GET,saveCustomName", "GET,newCustomNote",
             "GET,newCustomDrug", "GET,normalDrugSetCustom", "GET,createNewRx", "GET,updateDrug",
+            "GET,previewLegacyQuantity", "HEAD,previewLegacyQuantity",
             "GET,updateSpecialInstruction", "HEAD,updateProperty"})
     @DisplayName("should reject a non-POST stash or chart write dispatch before touching anything")
     void shouldRejectWriteDispatch_whenMethodIsNotPost(String httpMethod, String dispatch) throws Exception {
@@ -815,8 +816,8 @@ class RxWriteScript2ActionWriteIsolationUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"updateReRxDrug", "saveCustomName", "newCustomNote", "newCustomDrug",
-            "normalDrugSetCustom", "createNewRx", "updateDrug", "updateLongTermStatus",
-            "updateSpecialInstruction", "updateProperty", "updateSaveAllDrugs"})
+            "normalDrugSetCustom", "createNewRx", "updateDrug", "previewLegacyQuantity",
+            "updateLongTermStatus", "updateSpecialInstruction", "updateProperty", "updateSaveAllDrugs"})
     @DisplayName("should return an AJAX failure when the named patient has no workspace")
     void shouldRejectAjaxMutation_whenPatientWorkspaceIsMissing(String method) throws Exception {
         request.setParameter("parameterValue", method);

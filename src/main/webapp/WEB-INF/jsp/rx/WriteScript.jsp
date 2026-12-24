@@ -48,6 +48,7 @@
 <%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.util.LimitedUseLookup" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScriptForm" %>
+<%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.StagedSigCalculator" %>
 
 <%@ page import="java.util.*" %>
 <%long start = System.currentTimeMillis();%>
@@ -81,10 +82,12 @@
         <fmt:message key="WriteScript.reconcile.multiple" var="rxMsgMultiple"/>
         <fmt:message key="WriteScript.reconcile.asNeeded" var="rxMsgAsNeeded"/>
         <fmt:message key="WriteScript.reconcile.quantityRepeats" var="rxMsgQuantityRepeats"/>
+        <fmt:message key="WriteScript.redrawSelectUnit" var="rxMsgRedrawSelectUnit"/>
 
         <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/rx/styles.css">
         <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/Oscar.js"></script>
         <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/carlos-ajax.js"></script>
+        <script type="text/javascript" src="${pageContext.request.contextPath}/share/javascript/rx-legacy-sig.js" integrity="sha384-tbVR+jctAsSZwUFo0XJL/+puSMwDB0UXVbSTEuPLyKpVKyXDSyAhpo92H+4ZURfy"></script>
         <base href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/">
 
 <%-- Rx state is per patient (#3875): expose this request's bean where the page's EL expects it. --%>
@@ -378,68 +381,8 @@
                 return dur;
             }
 
-            function ceilDispenseQuantity(dose, daily, duration, frequency, durationUnit = 'D', exactDose, sites = 1) {
-                if (sites !== 1 && sites !== 2) return undefined;
-                // Weekly/monthly counts are stored as floating-point reciprocals in freqMax/Min.
-                var intervals = {Q1WEEK: 7n, Q2WEEK: 14n, Q1MONTH: 30n, Q3MONTH: 90n, 'TWICE WEEKLY': 7n};
-                var durationScale = {D: 1n, W: 7n, M: 30n}[String(durationUnit || '').trim().toUpperCase()];
-                if (!durationScale) return undefined;
-                var code = String(frequency || '').trim().toUpperCase();
-                var interval = intervals[code];
-                // A restored twice-weekly direction may be absent from the clinic's frequency list.
-                if (!interval && !Number.isFinite(daily)) {
-                    return undefined;
-                }
-                function decimal(value, fromStage) {
-                    const text = String(value).trim() || '0';
-                    if (text.length > 64) return null;
-                    const match = /^(\d+(?:\.\d+)?|\.\d+)(?:E([+-]?\d{1,2}))?$/.exec(text);
-                    if (!match || (match[2] && !fromStage)) return null;
-                    const [whole, decimals = ''] = match[1].split('.');
-                    const scale = decimals.length - Number(match[2] || 0);
-                    return [BigInt((whole || '0') + decimals) * 10n ** BigInt(Math.max(0, -scale)),
-                        10n ** BigInt(Math.max(0, scale))];
-                }
-                const ratio = exactDose ? exactDose.split('/') : [dose, '1'];
-                if (ratio.length !== 2) return undefined;
-                const top = decimal(ratio[0], Boolean(exactDose));
-                const bottom = decimal(ratio[1], Boolean(exactDose));
-                const visits = interval ? [code === 'TWICE WEEKLY' ? 2n : 1n, 1n] : decimal(daily, false);
-                const course = decimal(duration, false);
-                if (!top || !bottom || bottom[0] === 0n || !visits || !course) return undefined;
-                // A weekly/monthly course includes a full administration on the first day.
-                // Keep fractional doses exact, even when the course ends between administrations.
-                let administrations = durationScale * visits[0] * course[0];
-                let scale = (interval || 1n) * visits[1] * course[1];
-                if (interval || /^Q(?:1|2|1-2|3-4|4|4-6|6|8|12)H$/i.test(code)) {
-                    administrations = (administrations + scale - 1n) / scale;
-                    scale = 1n;
-                }
-                const numerator = BigInt(sites) * top[0] * bottom[1] * administrations;
-                const denominator = top[1] * bottom[0] * scale;
-                var result = Number((numerator + denominator - 1n) / denominator);
-                return Number.isSafeInteger(result) && result > 0 ? result : undefined;
-            }
-
-            function suggestedQuantityFor(control, daily) {
-                const exactDose = control.value === control.dataset?.recordedDose ? control.dataset?.exactDose : null;
-                return ceilDispenseQuantity(control.value, daily, frm.duration.value, frm.frequencyCode.value,
-                    frm.durationUnit.value, exactDose, Number(frm.quantity.dataset?.dispensingSites ?? 1));
-            }
-
             function quantitySuggestionUnavailable() {
-                if (frm.quantity.dataset?.calendarDependent === 'true'
-                        || frm.quantity.dataset?.dispensingSites === '0' || frm.takeOther?.validity?.valid === false
-                        || !(Number(frm.takeMin.value) > 0 && Number(frm.takeMax.value) >= Number(frm.takeMin.value))) {
-                    return true;
-                }
-                // A course counts administered units. It cannot tell us how many bottles,
-                // packs or days to dispense. A historical quantity can carry its own unit.
-                const quantity = frm.quantity.value.trim();
-                if (quantity && !isBareQuantity(quantity)) return true;
-                const supply = frm.unitName.value.trim();
-                const dose = frm.unit.options[frm.unit.selectedIndex]?.text || '';
-                return supply !== '' && comparableDispensingUnit(supply) !== comparableDispensingUnit(dose);
+                return RxLegacySig.quantitySuggestionUnavailable(frm);
             }
 
             function clearUnconfirmedQuantitySuggestion() {
@@ -889,8 +832,8 @@
                     invalidateQuantitySuggestion();
                     document.getElementById('productChangedNotice').hidden = false;
                 }
-                // The saved weekly count cannot reconstruct the named days or the written start.
-                if (frm.quantity.dataset?.calendarDependent === 'true' && frm.special.value) first = true;
+                // The saved weekly count or multi-step directions cannot be safely reconstructed from single-step controls.
+                if (!RxLegacySig.canRedrawDirections(frm)) first = true;
 
                 var disabled = frm.customInstr.checked;
 
@@ -930,38 +873,14 @@
                             preStr = preStr + frm2.takeOther.value;
                         }
 
-                        var selectedUnit = frm2.unit.options[frm2.unit.selectedIndex];
-                        var doseUnitText = selectedUnit && selectedUnit.text ? selectedUnit.text : "";
-                        var strengthUnit = (frm2.unit.dataset?.strengthUnit || "").trim();
-                        var drugForm = (frm2.unit.dataset?.drugForm || "").trim().toUpperCase();
-                        // S14: drugs.unit holds DrugRef's strength unit (e.g. MG, mg/5mL), while take holds administration units.
-                        // Never redraw converted counts with a strength or concentration unit.
-                        var unitValue = (selectedUnit && selectedUnit.value ? selectedUnit.value : "").trim();
-                        var isStrengthUnit = Boolean(doseUnitText.trim()) && (
-                            doseUnitText.includes("/") || unitValue.includes("/")
-                            || (strengthUnit && (doseUnitText.trim().toUpperCase() === strengthUnit.toUpperCase()
-                                || unitValue.toUpperCase() === strengthUnit.toUpperCase())
-                                && /^(MG|MCG|UG|\u00B5G|G|GM|%|IU|MEQ|MMOL)(\/.*)?$/i.test(strengthUnit))
-                        );
-                        if (isStrengthUnit) {
-                            var formUnit = null;
-                            if (/TABLET|CAPLET|LOZENGE|WAFER/.test(drugForm)) formUnit = "Tabs";
-                            else if (/CAPSULE/.test(drugForm)) formUnit = "Caps";
-                            else if (/OPHTHALMIC|OTIC|DROPS/.test(drugForm)) formUnit = "Drops";
-                            else if (/SUSPENSION|SYRUP|ELIXIR|ORAL\s+SOLUTION|LIQUID|TINCTURE/.test(drugForm)) formUnit = "mL";
-                            else if (/PATCH/.test(drugForm)) formUnit = "Patch";
-                            else if (/AEROSOL|INHALER|INHALATION/.test(drugForm)) formUnit = "Puffs";
-                            else if (/SPRAY/.test(drugForm)) formUnit = "Squirts";
-                            else if (/SUPPOSITORY/.test(drugForm)) formUnit = "Supp";
-                            else if (/CREAM|OINTMENT|GEL|LOTION|PASTE|POWDER/.test(drugForm)) formUnit = "gm";
-                            if (!formUnit) {
-                                frm._rxUnreconciledSpecial = frm.special.value;
-                                if (typeof addWarning === 'function') addWarning("Select a dose unit (for example Tabs or mL) before redrawing directions.");
-                                if (typeof fillWarnings === 'function') fillWarnings();
-                                return;
-                            }
-                            doseUnitText = formUnit;
+                        var resolvedUnit = RxLegacySig.resolveAdministrationUnit(frm2.unit);
+                        if (!resolvedUnit.ok) {
+                            frm._rxUnreconciledSpecial = frm.special.value;
+                            if (typeof addWarning === 'function') addWarning("${carlos:forJavaScript(rxMsgRedrawSelectUnit)}");
+                            if (typeof fillWarnings === 'function') fillWarnings();
+                            return;
                         }
+                        var doseUnitText = resolvedUnit.unit;
                         preStr = preStr + " " + doseUnitText;
 
                         // Keep the allocation when these generated directions are parsed again.
@@ -1080,21 +999,20 @@
             }
 
             function refreshSuggestedQuantity() {
-                if (quantitySuggestionUnavailable()) {
-                    clearUnconfirmedQuantitySuggestion();
-                    return;
-                }
-                var index = frm.frequencyCode.selectedIndex;
-                var minimum = suggestedQuantityFor(frm.takeMin, freqMin[index]);
-                var maximum = suggestedQuantityFor(frm.takeMax, freqMax[index]);
-                if (!Number.isFinite(minimum) || !Number.isFinite(maximum)) {
-                    clearUnconfirmedQuantitySuggestion();
-                    return;
-                }
-                frm.sugQtyMin.value = minimum;
-                frm.sugQtyMax.value = maximum;
-                setQuantity();
-                return maximum;
+                return RxLegacySig.requestQuantityPreview({
+                    frm: frm,
+                    freqMin: freqMin,
+                    freqMax: freqMax,
+                    CarlosAjax: typeof CarlosAjax !== 'undefined' ? CarlosAjax : null,
+                    clearSuggestion: clearUnconfirmedQuantitySuggestion,
+                    applySuggestion: function (result) {
+                        var noticeEl = document.getElementById('legacyQuantityNotice');
+                        if (noticeEl && result && typeof result.quantityNotice === 'string') {
+                            noticeEl.textContent = result.quantityNotice;
+                        }
+                        setQuantity();
+                    }
+                });
             }
 
             function pageLoad() {
@@ -1251,6 +1169,7 @@
         RxWriteScriptForm thisForm = (RxWriteScriptForm) request.getAttribute("RxWriteScriptForm");
         RxPrescriptionData.Prescription stagedDose = null;
         ParsedSig stagedDirections = null;
+        StagedSigCalculator.LegacyEditorView legacyView = StagedSigCalculator.legacyEditorView(null, null, request);
 
         if (thisForm == null) {
             thisForm = new RxWriteScriptForm();
@@ -1262,6 +1181,7 @@
                 RxPrescriptionData.Prescription rx = bean.getStashItem(bean.getStashIndex());
                 stagedDose = rx;
                 stagedDirections = RxUtil.readStoredDirections(rx);
+                legacyView = StagedSigCalculator.legacyEditorView(rx, stagedDirections, request);
     %>
     <%-- Bind this editor to the displayed card, including when another window moves the cursor. --%>
     <input type="hidden" name="randomId" value="<%= rx.getRandomId() %>"/>
@@ -1553,7 +1473,8 @@
                                         <label class="rx-visually-hidden" for="legacyDoseUnit"><fmt:message key="WriteScript.doseUnit"/></label>
                                         <select id="legacyDoseUnit" name="unit" style="width:80px" onchange="calcQty();"
                                                 data-drug-form="<carlos:encode value='<%= stagedDose != null ? org.apache.commons.lang3.StringUtils.defaultString(stagedDose.getDrugForm()) : "" %>' context="htmlAttribute"/>"
-                                                data-strength-unit="<carlos:encode value='<%= org.apache.commons.lang3.StringUtils.defaultString(thisForm.getUnit()) %>' context="htmlAttribute"/>">
+                                                data-strength-unit="<carlos:encode value='<%= org.apache.commons.lang3.StringUtils.defaultString(thisForm.getUnit()) %>' context="htmlAttribute"/>"
+                                                data-administration-unit="<carlos:encode value='<%= legacyView.administrationUnit() %>' context="htmlAttribute"/>">
                                         <option value="tab">Tabs</option>
                                         <option value="mL">mL</option>
                                         <option value="sqrt">Squirts</option>
@@ -1686,6 +1607,7 @@
                                                                        size="8"
                                                                        data-dispensing-sites="<carlos:encode value='<%= Integer.toString(stagedDirections == null ? 1 : stagedDirections.suggestionSites()) %>' context="htmlAttribute"/>"
                                                                        data-calendar-dependent="<carlos:encode value='<%= Boolean.toString(stagedDirections != null && stagedDirections.calendarDependent()) %>' context="htmlAttribute"/>"
+                                                                       data-can-redraw="<carlos:encode value='<%= Boolean.toString(legacyView.canRedrawFromFields()) %>' context="htmlAttribute"/>"
                                                                        data-dispensing-place="<carlos:encode value='<%= stagedDirections == null ? "" : stagedDirections.pairedPlace() %>' context="htmlAttribute"/>"
                                                                        onchange="javascript:if( chkQty(this.value) ) {writeScriptDisplay(); customQty(this.value);}"
                                                                        onkeyup="customQty(this.value);" value="<carlos:encode value='<%= thisForm.getQuantity() %>' context="htmlAttribute"/>"/> <input
@@ -1699,6 +1621,7 @@
                                                 type=hidden name="sugQtyMin"/> <input type=hidden
                                                                                       name="sugQtyMax"/>
                                         <span id="quantityError" role="alert" hidden><fmt:message key="WriteScript.msgQuantity"/></span>
+                                        <span id="legacyQuantityNotice" role="status"><carlos:encode value='<%= legacyView.quantityNotice() %>'/></span>
                                         <script language="javascript">
                                             function setQuantity() {
                                                 var path = "${carlos:forJavaScript(ctx)}";

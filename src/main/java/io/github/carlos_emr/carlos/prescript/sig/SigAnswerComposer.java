@@ -239,9 +239,9 @@ final class SigAnswerComposer {
         }
         if (limited && total.complete()) {
             // "every 4 hours as needed, max 4 tabs a day x 5 days, disp 20"
-            return calculated() == count.amount().ceilingUnits();
+            return matchesCalculatedCount(count.amount());
         }
-        return total.complete() ? calculated() <= count.amount().ceilingUnits()
+        return total.complete() ? !total.amount().isAbove(count.amount())
                 : count.amount().isAbove(total.amount());
     }
 
@@ -257,11 +257,18 @@ final class SigAnswerComposer {
 
     /** A count for the pharmacy has to be of the same things as the doses, and equal to what the course comes to. */
     private boolean agreesWithPharmacyCount() {
-        int count = reading.dispensed().amount().ceilingUnits();
+        ExactAmount dispensed = reading.dispensed().amount();
+        int count = dispensed.ceilingUnits();
         return countsTheDoses(reading.dispensed()) && (calculated() == 0
-                || total.complete() && reading.dispensed().amount().sameValue(total.amount())
-                || calculated() == count
-                || isUsedForEvents() && count % calculated() == 0);
+                || matchesCalculatedCount(dispensed)
+                || isUsedForEvents() && dispensed.wholeValue() > 0 && count % calculated() == 0);
+    }
+
+    /** Exact match, or a whole dispense count rounding up a fractional total (never an under-dispense like 4.1 mL for 5 mL). */
+    private boolean matchesCalculatedCount(ExactAmount dispensed) {
+        return dispensed.sameValue(total.amount())
+                || dispensed.wholeValue() > 0 && !total.amount().isAbove(dispensed)
+                && calculated() == dispensed.wholeValue();
     }
 
     /** {@code 4 caps 1 hour before dental work}: the count may be for several of these events. */

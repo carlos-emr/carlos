@@ -593,7 +593,7 @@ final class ProductDoseResolver {
             return limit.amount();
         }
         if (limitUnit.isStrength()) {
-            if (dispenseUnit.equals("g") || strength.isNumberOnly() || isVolumeMissing()
+            if (dispenseUnit.equals("g") || strength.isNumberOnly() || strength.hourly() || isVolumeMissing()
                     || rectal && strength.volume() != null
                     || !strength.isComparableWith(limitUnit) || ingredientsIn(limitUnit) != 1) {
                 return null;
@@ -648,7 +648,7 @@ final class ProductDoseResolver {
         if (dose.unit().isStrength()) {
             return dose.unit().measuresSameAs(unit) ? dose.unit().inBaseUnits(dose.max()) : null;
         }
-        if (strength.isComparableWith(unit)) {
+        if (strength.isComparableWith(unit) && !strength.hourly()) {
             ProductStrength.Ingredient part = strength.parts(unit).get(ingredient).ingredients().getFirst();
             ExactAmount amount = units != null ? units.max() : dose.max();
             ExactAmount held = part.unit().inBaseUnits(part.amount()).times(amount);

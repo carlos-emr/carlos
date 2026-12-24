@@ -29,9 +29,11 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.time.Duration;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 /**
  * Unit tests for {@link SigParser}: every field of an answer, and every reason for having no quantity. Which quantity
@@ -888,6 +890,177 @@ class SigParserUnitTest {
         ParsedSig unscheduledPartial = tablets("Take 1 tab prn, max 4 tabs/week x 10 days");
         assertThat(unscheduledPartial.suggestedQuantity()).isZero();
         assertThat(unscheduledPartial.noQuantityReason()).isEqualTo(NoQuantityReason.NO_FREQUENCY);
+    }
+
+    @Test
+    void shouldWithholdQuantity_whenHourlyPatchRateIsComparedWithMassMaximum() {
+        ProductContext fentanyl25 = new ProductContext("TRANSDERMAL PATCH", "25 mcg/hr", "", "", false,
+                "FENTANYL 25 MCG/HR");
+
+        ParsedSig prnMassCap = SigParser.parse("Apply 1 patch PRN, max 100 mcg per day for 7 days", fentanyl25);
+        assertThat(prnMassCap.suggestedQuantity()).isZero();
+        assertThat(prnMassCap.noQuantityReason()).isEqualTo(NoQuantityReason.NO_FREQUENCY);
+
+        ParsedSig dailyMassCap = SigParser.parse("Apply 1 patch daily for 30 days, max 50 mcg per day", fentanyl25);
+        assertThat(dailyMassCap.suggestedQuantity()).isZero();
+        assertThat(dailyMassCap.noQuantityReason()).isEqualTo(NoQuantityReason.MAXIMUM_UNCLEAR);
+
+        ParsedSig q3dMassCap = SigParser.parse("Apply 1 patch every 3 days for 30 days, max 100 mcg per day", fentanyl25);
+        assertThat(q3dMassCap.suggestedQuantity()).isZero();
+        assertThat(q3dMassCap.noQuantityReason()).isEqualTo(NoQuantityReason.MAXIMUM_UNCLEAR);
+
+        // Patch-count maxima (not hourly release-rate mass) remain countable.
+        ParsedSig prnPatchCap = SigParser.parse("Apply 1 patch PRN, max 1 patch per day for 7 days", fentanyl25);
+        assertThat(prnPatchCap.suggestedQuantity()).isEqualTo(7);
+        assertThat(prnPatchCap.atMost()).isTrue();
+    }
+
+    @Test
+    void shouldWithholdUnderDispensedFractionalVolumeOrWeight_whileAllowingWholeUnitCeiling() {
+        ProductContext liquid = ProductContext.ofForm("ORAL SOLUTION");
+        ProductContext cream = ProductContext.ofForm("CREAM");
+
+        ParsedSig underMl = SigParser.parse("Take 1 mL once daily for 5 days, dispense 4.1 mL", liquid);
+        assertThat(underMl.suggestedQuantity()).isZero();
+        assertThat(underMl.noQuantityReason()).isEqualTo(NoQuantityReason.DISPENSED_DIFFERS);
+
+        ParsedSig tenthMl = SigParser.parse("Take 1 mL once daily for 1 day, dispense 0.1 mL", liquid);
+        assertThat(tenthMl.suggestedQuantity()).isZero();
+        assertThat(tenthMl.noQuantityReason()).isEqualTo(NoQuantityReason.DISPENSED_DIFFERS);
+
+        ParsedSig underGram = SigParser.parse("Apply 1 g once daily for 5 days, dispense 4.5 g", cream);
+        assertThat(underGram.suggestedQuantity()).isZero();
+        assertThat(underGram.noQuantityReason()).isEqualTo(NoQuantityReason.DISPENSED_DIFFERS);
+
+        ParsedSig underTab = tablets("Take 1 tab once daily for 5 days, dispense 4.5 tabs");
+        assertThat(underTab.suggestedQuantity()).isZero();
+        assertThat(underTab.noQuantityReason()).isEqualTo(NoQuantityReason.DISPENSED_DIFFERS);
+
+        // Rounding up a fractional course total to the next whole mL still agrees with the pharmacy count.
+        ParsedSig roundedUpMl = SigParser.parse("Take 0.5 mL once daily for 5 days, dispense 3 mL", liquid);
+        assertThat(roundedUpMl.suggestedQuantityText()).isEqualTo("3");
+        assertThat(roundedUpMl.noQuantityReason()).isNull();
+
+        ParsedSig exactMl = SigParser.parse("Take 1 mL once daily for 5 days, dispense 5 mL", liquid);
+        assertThat(exactMl.suggestedQuantityText()).isEqualTo("5");
+        assertThat(exactMl.noQuantityReason()).isNull();
+    }
+
+    @Test
+    void shouldEnforceCrossStepCourseMaxima_forStrengthUnitsAndSlidingWindows() {
+        ProductContext tab500 = new ProductContext("TABLET", "500 mg", "", "", false, "");
+
+        ParsedSig strengthOver = SigParser.parse(
+                "Take 500 mg daily x 4 days then 500 mg daily x 3 days. Max 3000 mg per week.", tab500);
+        assertThat(strengthOver.suggestedQuantity()).isZero();
+        assertThat(strengthOver.noQuantityReason()).isEqualTo(NoQuantityReason.OVER_MAXIMUM);
+
+        ParsedSig strengthWithin = SigParser.parse(
+                "Take 500 mg daily x 4 days then 500 mg daily x 2 days. Max 3000 mg per week.", tab500);
+        assertThat(strengthWithin.suggestedQuantity()).isEqualTo(6);
+        assertThat(strengthWithin.noQuantityReason()).isNull();
+
+        ParsedSig windowOver = tablets("Take 2 tabs TID x 3 days then 1 tab BID x 7 days. Max 20 tabs per week.");
+        assertThat(windowOver.suggestedQuantity()).isZero();
+        assertThat(windowOver.noQuantityReason()).isEqualTo(NoQuantityReason.OVER_MAXIMUM);
+
+        ParsedSig windowWithin = tablets("Take 1 tab BID x 3 days then 1 tab daily x 7 days. Max 14 tabs per week.");
+        assertThat(windowWithin.suggestedQuantity()).isEqualTo(13);
+        assertThat(windowWithin.noQuantityReason()).isNull();
+
+        ParsedSig wholeCourseStrengthOver = SigParser.parse(
+                "Take 500 mg daily x 4 days then 500 mg daily x 3 days. Max 3000 mg.", tab500);
+        assertThat(wholeCourseStrengthOver.suggestedQuantity()).isZero();
+        assertThat(wholeCourseStrengthOver.noQuantityReason()).isEqualTo(NoQuantityReason.OVER_MAXIMUM);
+
+        // Interior peak window starting at day 5 spans steps 2, 3 and 4 (2*4 + 2*3 + 3*1 = 17 > 16).
+        ParsedSig interiorPeakOver = tablets(
+                "Take 1 tab daily x 5 days then 4 tabs daily x 2 days then 3 tabs daily x 2 days then 1 tab daily x 6 days. Max 16 tabs per week.");
+        assertThat(interiorPeakOver.suggestedQuantity()).isZero();
+        assertThat(interiorPeakOver.noQuantityReason()).isEqualTo(NoQuantityReason.OVER_MAXIMUM);
+    }
+
+    @Test
+    void shouldCheckManyStepCourseMaximaWithinBudget_forLongMultiStepDirections() {
+        String manySteps = "Take 1 tab daily x 1 day then ".repeat(150) + "1 tab daily x 1 day. Max 8 tabs per week.";
+        ParsedSig parsed = assertTimeoutPreemptively(Duration.ofSeconds(1), () -> tablets(manySteps));
+        assertThat(parsed.suggestedQuantity()).isEqualTo(151);
+        assertThat(parsed.noQuantityReason()).isNull();
+    }
+
+    @Test
+    void shouldHandleMultiStepMaximumEdgeCases_withPrnCapsAcrossUnits() {
+        ProductContext tab50 = new ProductContext("TABLET", "50 mg", "", "", false, "");
+        ProductContext patch25 = new ProductContext("TRANSDERMAL PATCH", "25 mcg/hr", "", "", false,
+                "FENTANYL 25 MCG/HR");
+        ProductContext cream = ProductContext.ofForm("CREAM");
+        ProductContext liquid = ProductContext.ofForm("ORAL SOLUTION");
+
+        // Multi-step ONE_DOSE max (skips cross-step window check; per-step check applies).
+        assertThat(tablets("Take 1 tab daily x 3 days then 1 tab daily x 3 days. Max 2 tabs per dose.")
+                .suggestedQuantity()).isEqualTo(6);
+
+        // Multi-step bare large number without unit -> MAXIMUM_UNCLEAR.
+        ParsedSig noUnit = tablets("Take 1 tab daily x 3 days then 1 tab daily x 3 days. Max 100 per day.");
+        assertThat(noUnit.suggestedQuantity()).isZero();
+        assertThat(noUnit.noQuantityReason()).isEqualTo(NoQuantityReason.MAXIMUM_UNCLEAR);
+
+        // Multi-step calendar-dependent weekday schedule across steps.
+        ParsedSig calOver = tablets(
+                "Take 1 tab Mon Wed Fri x 1 week then 2 tabs Mon Wed Fri x 1 week. Max 5 tabs per week.");
+        assertThat(calOver.suggestedQuantity()).isZero();
+        assertThat(calOver.noQuantityReason()).isEqualTo(NoQuantityReason.OVER_MAXIMUM);
+
+        // Multi-step bare unstated max with strength doses (7 doses vs 14 tabs -> ambiguous).
+        ParsedSig bareAmbig = SigParser.parse(
+                "Take 100 mg daily x 4 days then 100 mg daily x 3 days. Max 10 per week.", tab50);
+        assertThat(bareAmbig.suggestedQuantity()).isZero();
+        assertThat(bareAmbig.noQuantityReason()).isEqualTo(NoQuantityReason.MAXIMUM_UNCLEAR);
+
+        // Multi-step with an initial once dose followed by daily maintenance.
+        ParsedSig onceThenDaily = tablets("Take 2 tabs once then 1 tab daily x 6 days. Max 7 tabs per week.");
+        assertThat(onceThenDaily.suggestedQuantity()).isZero();
+        assertThat(onceThenDaily.noQuantityReason()).isEqualTo(NoQuantityReason.OVER_MAXIMUM);
+
+        // Multi-step where cross-step unit is not comparable (hourly patch mass max).
+        ParsedSig patchMulti = SigParser.parse(
+                "Apply 1 patch daily x 4 days then 1 patch daily x 3 days. Max 100 mcg per week.", patch25);
+        assertThat(patchMulti.suggestedQuantity()).isZero();
+        assertThat(patchMulti.noQuantityReason()).isEqualTo(NoQuantityReason.MAXIMUM_UNCLEAR);
+
+        // Multi-step with explicit dose counts (e.g. x 2 doses) and zero-length steps.
+        assertThat(tablets("Take 1 tab daily x 2 doses then 1 tab daily x 2 doses. Max 5 tabs per week.")
+                .suggestedQuantity()).isEqualTo(4);
+        assertThat(tablets("Take 1 tab x 2 doses then 1 tab x 2 doses. Max 5 tabs.")
+                .suggestedQuantity()).isEqualTo(4);
+
+        // Multi-day PRN schedule with partial trailing period exercises maxWindowDoses sweep.
+        ParsedSig everyTwoDaysPrn = tablets("Take 1 tab every 2 days PRN x 10 days, max 2 tabs per week");
+        assertThat(everyTwoDaysPrn.suggestedQuantity()).isEqualTo(4);
+        assertThat(everyTwoDaysPrn.atMost()).isTrue();
+
+        // ProductDoseResolver PRN caps in grams, mL, counted, and bare unstated units.
+        ParsedSig creamGramCap = SigParser.parse("Apply 1 g q6h PRN x 7 days, max 3 g per day", cream);
+        assertThat(creamGramCap.suggestedQuantityText()).isEqualTo("21");
+        assertThat(creamGramCap.atMost()).isTrue();
+
+        ParsedSig liquidMlCap = SigParser.parse("Take 5 mL q4h PRN x 5 days, max 20 mL per day", liquid);
+        assertThat(liquidMlCap.suggestedQuantityText()).isEqualTo("100");
+        assertThat(liquidMlCap.atMost()).isTrue();
+
+        ParsedSig liquidWrongCap = SigParser.parse("Take 5 mL q4h PRN x 5 days, max 2 tabs per day", liquid);
+        assertThat(liquidWrongCap.suggestedQuantity()).isZero();
+
+        ParsedSig tabUnstatedCap = tablets("Take 1 tab q4h PRN x 5 days, max 4 per day");
+        assertThat(tabUnstatedCap.suggestedQuantity()).isEqualTo(20);
+        assertThat(tabUnstatedCap.atMost()).isTrue();
+
+        ParsedSig creamDoseCap = SigParser.parse("Apply 2 g q6h PRN x 5 days, max 2 doses per day", cream);
+        assertThat(creamDoseCap.suggestedQuantityText()).isEqualTo("20");
+        assertThat(creamDoseCap.atMost()).isTrue();
+
+        ParsedSig creamCountedCap = SigParser.parse("Apply 2 g q6h PRN x 5 days, max 2 apps per day", cream);
+        assertThat(creamCountedCap.suggestedQuantity()).isZero();
     }
 
     private static ParsedSig tablets(String directions) {

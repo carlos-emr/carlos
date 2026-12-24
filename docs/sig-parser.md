@@ -469,7 +469,7 @@ The guide [Checking prescription quantities](rx/prescribing-quantities.md) shows
 | --- | --- |
 | The parser | `src/main/java/io/github/carlos_emr/carlos/prescript/sig/`, described in its `package-info.java` |
 | The way in for the rest of CARLOS | `prescript/util/RxUtil.java`; a test makes sure that nothing else calls `SigParser` |
-| What the card does with an answer | `prescript/pageUtil/RxCardQuantityResolver.java` and `RxWriteScript2Action.java` |
+| What the card does with an answer | `prescript/pageUtil/StagedSigCalculator.java` and `RxWriteScript2Action.java` |
 | The messages on the card | `src/main/resources/oscarResources_*.properties`, keys `WriteScript.noQuantity.*` and `WriteScript.quantityNotice.*` |
 | The tests | `src/test/java/io/github/carlos_emr/carlos/prescript/sig/` |
 | The answer key and the recorded answers | `src/test/resources/prescript/sig/`, described in its `README.md` |
@@ -793,7 +793,7 @@ Never add a rule that turns a doubtful direction into a number because the numbe
 
 ```sh
 # everything about directions
-mvn test -Dtest='Sig*UnitTest,RxUtil*UnitTest,RxCardQuantityResolverUnitTest'
+mvn test -Dtest='Sig*UnitTest,RxUtil*UnitTest,StagedSig*UnitTest'
 # after a change that is meant to change answers: rewrite the recorded answers, then read the diff
 mvn test -Dtest='SigRecordedAnswersUnitTest' -Dcarlos.sig.record=true
 git diff src/test/resources/prescript/sig
@@ -809,7 +809,7 @@ git diff src/test/resources/prescript/sig
 | `SigArchitectureUnitTest` | the layers, the public classes, no regular expression, only the JDK |
 | `SigParserGuideUnitTest` | the examples, messages and class names on this page |
 | `SigLexerUnitTest`, `SigPhraseParserUnitTest`, `SigStepComposerUnitTest`, … | one stage or class at a time |
-| `RxUtil*UnitTest`, `RxCardQuantityResolverUnitTest` | what the card gets |
+| `RxUtil*UnitTest`, `StagedSig*UnitTest` | what the card gets |
 
 ### Published directions
 
@@ -851,7 +851,7 @@ A direction of ordinary length takes a fraction of a millisecond. The time grows
 2. Run them through `SigParser.parse` with that product.
 3. A wrong number is urgent. Find the stage that went wrong: the phrases (was a word taken for something it is not?), the steps (does the dose belong to that schedule?) or the conversion (is the strength read correctly?).
 4. A missing number is not an error in itself. Read the reason first. If the directions have one clear meaning, teach the wording as described above.
-5. If the parser's answer is right and the card shows something else, look at `RxCardQuantityResolver` and at the browser code described in [Prescription quantity calculation](rx/prescribing-quantity-calculation.md).
+5. If the parser's answer is right and the card shows something else, look at `StagedSigCalculator` and at the browser code described in [Prescription quantity calculation](rx/prescribing-quantity-calculation.md).
 
 ### Known limits
 

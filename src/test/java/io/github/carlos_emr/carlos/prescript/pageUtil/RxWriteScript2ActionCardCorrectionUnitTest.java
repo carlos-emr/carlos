@@ -1251,7 +1251,7 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         assertThat(parsed.path("quantityNotice").asText()).contains("xyzzy");
         var acknowledged = calculate("updateQty", "quantity", "");
         assertThat(acknowledged.path("quantityNotice").asText()).contains("xyzzy");
-        assertThat(RxCardQuantityResolver.notice(card.copyForCalculation(), request)).contains("xyzzy");
+        assertThat(StagedSigCalculator.notice(card.copyForCalculation(), request)).contains("xyzzy");
         calculate("parseInstructions", "instruction", "Take 1 tab BID x 7 days");
         assertThat(card.getUnreadDirections()).isEmpty();
     }
@@ -3897,6 +3897,115 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             assertThat(action.archiveReRxDrugs(mockLoggedInInfo, reRxBean, java.util.Set.of(704), java.util.Map.of(), "127.0.0.1", "audit"))
                     .isFalse();
         }
+    }
+
+    @Test
+    void shouldPreviewLegacyQuantityWithoutMutatingStagedCard_andRefuseStaleDraftRevision() throws Exception {
+        card.setDrugForm("TABLET");
+        card.setSpecial("Take 1/3 tab PO OD x 90 days");
+        RxUtil.instrucParser(card);
+        card.setQuantity("15");
+        String recordedThird = card.getTakeMinString();
+        int initialSeq = card.getCalculationSequence();
+
+        request.setMethod("POST");
+        request.setParameter("parameterValue", "previewLegacyQuantity");
+        request.setParameter("randomId", "1");
+        request.setParameter("draftRevision", card.getDraftRevision());
+        request.setParameter("takeMin", recordedThird);
+        request.setParameter("takeMax", recordedThird);
+        request.setParameter("useExactMin", "true");
+        request.setParameter("useExactMax", "true");
+        request.setParameter("frequencyCode", "OD");
+        request.setParameter("dailyMin", "1");
+        request.setParameter("dailyMax", "1");
+        request.setParameter("duration", "90");
+        request.setParameter("durationUnit", "D");
+        request.setParameter("doseUnit", "Tabs");
+        request.setParameter("unitName", "");
+        request.setParameter("quantity", "15");
+        request.setParameter("sites", "1");
+        request.setParameter("calendarDependent", "false");
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentType()).startsWith("application/json");
+        var json = new ObjectMapper().readTree(response.getContentAsString());
+        assertThat(json.path("available").asBoolean()).isTrue();
+        assertThat(json.path("suggestedMin").asLong()).isEqualTo(30L);
+        assertThat(json.path("suggestedMax").asLong()).isEqualTo(30L);
+        assertThat(json.path("administrationUnit").asText()).isEqualTo("Tabs");
+        assertThat(json.path("canRedrawFromFields").asBoolean()).isTrue();
+        // Must never mutate the staged card or advance its calculation sequence.
+        assertThat(card.getQuantity()).isEqualTo("15");
+        assertThat(card.getCalculationSequence()).isEqualTo(initialSeq);
+
+        // Bilateral drops card counts both eyes via server-derived sites=2.
+        card.setDrugForm("OPHTHALMIC SOLUTION");
+        card.setSpecial("Instill 1 drop in each eye twice weekly x 4 weeks");
+        response = new MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        request.setParameter("takeMin", "1");
+        request.setParameter("takeMax", "1");
+        request.setParameter("useExactMin", "false");
+        request.setParameter("useExactMax", "false");
+        request.setParameter("frequencyCode", "twice weekly");
+        request.setParameter("dailyMin", "");
+        request.setParameter("dailyMax", "");
+        request.setParameter("duration", "4");
+        request.setParameter("durationUnit", "W");
+        request.setParameter("doseUnit", "Drops");
+        request.setParameter("sites", "2");
+        assertThat(new RxWriteScript2Action(mockSignatureStampService).execute()).isEqualTo(ActionSupport.NONE);
+        var dropsJson = new ObjectMapper().readTree(response.getContentAsString());
+        assertThat(dropsJson.path("available").asBoolean()).isTrue();
+        assertThat(dropsJson.path("suggestedMin").asLong()).isEqualTo(16L);
+        assertThat(dropsJson.path("suggestedMax").asLong()).isEqualTo(16L);
+        assertThat(dropsJson.path("administrationUnit").asText()).isEqualTo("Drops");
+
+        // Taper card refuses suggestions even if client attempts sites=2.
+        card.setDrugForm("TABLET");
+        card.setSpecial("Take 2 tabs TID x 3 days then 1 tab BID x 7 days");
+        response = new MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        request.setParameter("sites", "2");
+        assertThat(new RxWriteScript2Action(mockSignatureStampService).execute()).isEqualTo(ActionSupport.NONE);
+        var taperJson = new ObjectMapper().readTree(response.getContentAsString());
+        assertThat(taperJson.path("available").asBoolean()).isFalse();
+        assertThat(taperJson.path("canRedrawFromFields").asBoolean()).isFalse();
+
+        // sites=0 and malformed sites override safely downgrade to unavailable.
+        card.setSpecial("Take 1 tab PO OD x 7 days");
+        for (String siteValue : new String[] {"0", "9", ""}) {
+            response = new MockHttpServletResponse();
+            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+            request.setParameter("takeMin", "1");
+            request.setParameter("takeMax", "1");
+            request.setParameter("frequencyCode", "OD");
+            request.setParameter("dailyMin", "1");
+            request.setParameter("dailyMax", "1");
+            request.setParameter("duration", "7");
+            request.setParameter("durationUnit", "D");
+            request.setParameter("doseUnit", "Tabs");
+            request.setParameter("sites", siteValue);
+            request.setParameter("calendarDependent", siteValue.isEmpty() ? "" : "false");
+            assertThat(new RxWriteScript2Action(mockSignatureStampService).execute()).isEqualTo(ActionSupport.NONE);
+            var siteJson = new ObjectMapper().readTree(response.getContentAsString());
+            assertThat(siteJson.path("available").asBoolean()).isEqualTo(siteValue.isEmpty());
+        }
+
+        // Stale draftRevision and missing card are refused with HTTP 409.
+        response = new MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        request.setParameter("draftRevision", "stale-revision");
+        assertThat(new RxWriteScript2Action(mockSignatureStampService).execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(409);
+
+        response = new MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        request.setParameter("randomId", "999999");
+        assertThat(new RxWriteScript2Action(mockSignatureStampService).execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(409);
     }
 
     /** Exercises Spring synchronization/rollback callbacks without database writes in the unit fixture. */

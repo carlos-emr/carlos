@@ -161,6 +161,14 @@ class SigDispenseDurationUnitTest {
     }
 
     @Test
+    void shouldRejectOversizedFrequencyCodes_inConstantTime() {
+        String oversized = "x ".repeat(1_000);
+        assertThat(SigParser.dosesPerDay(oversized)).isZero();
+        assertThat(SigParser.durationCoveredBy("30", ExactAmount.ONE, oversized, "D")).isNull();
+        assertThat(SigParser.wholeWeeksCoveredBy(BigDecimal.TEN, ExactAmount.ONE, oversized)).isNull();
+    }
+
+    @Test
     void shouldKnowUnits_thatAStrengthCanBePer() {
         assertThat(SigParser.isCountedForm("Tablet")).isTrue();
         assertThat(SigParser.isCountedForm("puffs")).isTrue();
