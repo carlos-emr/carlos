@@ -144,7 +144,7 @@ public class ConvertEConsultToReferral2Action extends ActionSupport {
             return NONE;
         }
 
-        stageOutboundConversionNotification(entity, loggedInInfo.getLoggedInProviderNo(), now);
+        recordConversion(entity, loggedInInfo.getLoggedInProviderNo(), now);
 
         if (auditService != null) {
             auditService.record(
@@ -157,36 +157,32 @@ public class ConvertEConsultToReferral2Action extends ActionSupport {
         return NONE;
     }
 
-    private void stageOutboundConversionNotification(
-            EReferralRequest entity, String providerNo, LocalDateTime now) {
-        if (configDao == null || messageLogDao == null) {
+    /**
+     * Keeps an entry for the conversion, and queues it as a notice to the partner when there is an address to send it to.
+     * The entry is needed without an address too: the partner's later Tasks still carry the code of an eConsult, and only
+     * the entry tells that a clinician here made it a referral.
+     */
+    private void recordConversion(EReferralRequest entity, String providerNo, LocalDateTime now) {
+        if (messageLogDao == null) {
             return;
         }
-        Optional<SmartPlatformConfig> configOpt = configDao.findSingleton();
-        if (configOpt.isEmpty() || !isDirectPartnerConfigured(configOpt.get())) {
-            return;
-        }
+        boolean queued = configDao != null && configDao.findSingleton()
+                .filter(SmartPlatformConfig::isMessageDeliveryConfigured).isPresent();
         EReferralMessageLog staged = new EReferralMessageLog();
         staged.setMessageHeaderId(EReferralMessageLog.CONVERSION_HEADER_PREFIX + UUID.randomUUID());
         staged.setEventCode(EReferralEventCode.NOTIFY_UPDATE_PROCESS_REQUEST.getCode());
         staged.setDirection(EReferralMessageLog.DIRECTION_OUTBOUND);
         staged.setServiceRequestRef(entity.getFhirServiceRequestId());
         staged.setCorrelationId(UUID.randomUUID().toString());
-        staged.setOutcome(EReferralMessageLog.OUTCOME_RETRY_PENDING);
+        staged.setOutcome(queued ? EReferralMessageLog.OUTCOME_RETRY_PENDING : EReferralMessageLog.OUTCOME_CANCELLED);
         staged.setRetryCount(0);
-        staged.setNextRetryAt(now);
+        staged.setNextRetryAt(queued ? now : null);
         staged.setDeadLettered(false);
+        staged.setErrorCategory(queued ? null : "PARTNER_ENDPOINT_UNCONFIGURED");
         staged.setCreatedAt(now);
         staged.setLastUpdateUser(providerNo);
         staged.setLastUpdateDate(now);
         messageLogDao.persist(staged);
-    }
-
-    private static boolean isDirectPartnerConfigured(SmartPlatformConfig config) {
-        return config.isEnabled()
-                && config.isDirectMessagingEnabled()
-                && config.getPccgEndpointUrl() != null
-                && !config.getPccgEndpointUrl().isBlank();
     }
 
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT",

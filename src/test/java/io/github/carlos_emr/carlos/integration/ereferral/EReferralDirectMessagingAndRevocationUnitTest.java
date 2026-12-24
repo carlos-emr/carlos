@@ -50,6 +50,7 @@ import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import io.github.carlos_emr.carlos.integration.ereferral.sdc.SdcQuestionnaireService;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralDirectMessagingService;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralRevocationService;
+import io.github.carlos_emr.carlos.integration.ereferral.web.ConvertEConsultToReferral2Action;
 import io.github.carlos_emr.carlos.integration.ereferral.web.FhirProcessMessageDispatcher;
 import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralDetail2Action;
 import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralWorkqueue2Action;
@@ -94,6 +95,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -637,16 +639,26 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         assertThat(reply).doesNotContain("needs-to-be-seen");
     }
 
-    @Test
-    void shouldKeepReferral_whenClinicianConvertedConsult() {
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"/gateway/pccg/v1", "https://partner.example.test/fhir"})
+    void shouldKeepReferral_whenClinicianConvertedConsult(String partnerAddress) throws Exception {
+        configDao.findSingleton().orElseThrow().setPccgEndpointUrl(partnerAddress);
+        when(messageLogDao.findByServiceRequestRef(anyString())).thenAnswer(inv -> msgLogStore.values().stream()
+                .filter(row -> inv.getArgument(0).equals(row.getServiceRequestRef())).toList());
+        when(requestDao.convertToReferralIfActive(anyString(), any(), any())).thenAnswer(inv -> {
+            requestStore.get(inv.getArgument(0, String.class)).setWorkflowKind(EReferralRequest.WORKFLOW_EREFERRAL);
+            return 1;
+        });
         String srId = "cd5278a4-0c4a-11ed-861d-0242ac120002";
         receiveConsultWithoutEconsultCategory(srId);
-        EReferralMessageLog conversion = new EReferralMessageLog();
-        conversion.setMessageHeaderId("mh-conv-fake");
-        when(messageLogDao.findByServiceRequestRef(srId)).thenReturn(List.of(conversion));
+        receive(consultTask("fake-mh-first", srId, "in-progress", ""));
+        assertThat(requestStore.get(srId).getWorkflowKind()).isEqualTo(EReferralRequest.WORKFLOW_ECONSULT);
 
+        convert(srId);
         receive(consultTask("fake-mh-late", srId, "completed", ""));
 
+        assertThat(requestStore.get(srId).getTaskStatus()).isEqualTo("completed");
         assertThat(requestStore.get(srId).getWorkflowKind()).isEqualTo(EReferralRequest.WORKFLOW_EREFERRAL);
     }
 
@@ -751,9 +763,24 @@ class EReferralDirectMessagingAndRevocationUnitTest {
                 securityInfoManager, onAvailability, requestDao, communicationDao), "/ereferral/viewWorkqueue");
     }
 
+    private void convert(String srId) throws Exception {
+        when(securityInfoManager.hasPrivilege(any(), eq("_con"), eq("w"), isNull())).thenReturn(true);
+        var action = new ConvertEConsultToReferral2Action(
+                securityInfoManager, onAvailability, requestDao, null, fixedClock);
+        action.setConfigDao(configDao);
+        action.setMessageLogDao(messageLogDao);
+        action.setServiceRequestId(srId);
+        assertThat(run(action, new MockHttpServletRequest("POST", "/ereferral/convertToReferral"))).isEqualTo("none");
+    }
+
     private MockHttpServletRequest show(ActionSupport action, String path) throws Exception {
         when(securityInfoManager.hasPrivilege(any(), eq("_con"), eq("r"), isNull())).thenReturn(true);
         MockHttpServletRequest request = new MockHttpServletRequest("GET", path);
+        assertThat(run(action, request)).isEqualTo("success");
+        return request;
+    }
+
+    private static String run(ActionSupport action, MockHttpServletRequest request) throws Exception {
         LoggedInInfo clinician = new LoggedInInfo();
         clinician.setLoggedInProvider(new Provider("999998"));
         request.getSession(true).setAttribute(clinician.LOGGED_IN_INFO_KEY, clinician);
@@ -761,11 +788,10 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         try {
             ServletActionContext.setRequest(request);
             ServletActionContext.setResponse(new MockHttpServletResponse());
-            assertThat(action.execute()).isEqualTo("success");
+            return action.execute();
         } finally {
             ActionContext.clear();
         }
-        return request;
     }
 
     private static String jsp(String name) throws Exception {

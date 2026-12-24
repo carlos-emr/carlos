@@ -90,7 +90,9 @@ public class EReferralOutboundRetryDeliveryHandler implements EReferralRetryWork
             return new EReferralRetryWorkerService.RetryAttemptOutcome(false, 503, "DIRECT_MESSAGING_DISABLED");
         }
         SmartPlatformConfig config = configOpt.get();
-        String targetUrl = resolveDirectPartnerEndpoint(config);
+        // Only an address the administrator entered receives messages and the partner credential; the launch origins
+        // (allowed_partner_origins) are never used instead.
+        String targetUrl = config.findPartnerMessagingUrl();
         if (targetUrl == null) {
             return new EReferralRetryWorkerService.RetryAttemptOutcome(false, 503, "PARTNER_ENDPOINT_UNCONFIGURED");
         }
@@ -205,16 +207,6 @@ public class EReferralOutboundRetryDeliveryHandler implements EReferralRetryWork
                     && EReferralMessageLog.DIRECTION_OUTBOUND.equals(candidate.getDirection())) {
                 return candidate;
             }
-        }
-        return null;
-    }
-
-    private static String resolveDirectPartnerEndpoint(SmartPlatformConfig config) {
-        // Only route server-to-server PHI + partner bearer credentials to an explicitly configured
-        // HTTPS messaging endpoint; never fall back to browser launch allowed_partner_origins.
-        String pccg = config.getPccgEndpointUrl();
-        if (pccg != null && pccg.trim().startsWith("https://")) {
-            return pccg.trim();
         }
         return null;
     }

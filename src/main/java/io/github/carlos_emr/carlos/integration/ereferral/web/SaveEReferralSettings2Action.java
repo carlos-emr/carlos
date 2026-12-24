@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLog
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralPartnerCredentialService;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
+import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
 import io.github.carlos_emr.carlos.integration.smart.protocol.SmartOriginValidator;
@@ -39,6 +40,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.time.Clock;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -62,6 +64,8 @@ public class SaveEReferralSettings2Action extends ActionSupport {
 
     /** Result that shows the settings page again after a refused save. */
     private static final String INVALID = "invalid";
+
+    private static final String REFUSED_ADDRESS = "ereferral.admin.error.address";
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient SmartFeatureAvailability availability;
@@ -184,16 +188,20 @@ public class SaveEReferralSettings2Action extends ActionSupport {
             return NONE;
         }
 
-        String normalizedPccg;
-        String normalizedAllowedOrigins;
+        // Form field to the text key of the reason it was refused.
+        Map<String, String> refused = new HashMap<>();
+        checkAddress("fhirBaseUrl", fhirBaseUrl, refused);
+        checkAddress("otnhubLaunchUrl", otnhubLaunchUrl, refused);
+        if (pccgEndpointUrl != null && pccgEndpointUrl.trim().startsWith("/")) {
+            refused.put("pccgEndpointUrl", "ereferral.admin.error.gatewayPath");
+        } else {
+            checkAddress("pccgEndpointUrl", pccgEndpointUrl, refused);
+        }
+        String normalizedAllowedOrigins = null;
         try {
-            validateOptionalHttps(fhirBaseUrl, "fhir_base_url");
-            validateOptionalHttps(otnhubLaunchUrl, "otnhub_launch_url");
-            normalizedPccg = validateOptionalPccgEndpoint(pccgEndpointUrl);
             normalizedAllowedOrigins = validateOptionalAllowedOrigins(allowedPartnerOrigins);
-        } catch (io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException invalid) {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
-            return NONE;
+        } catch (SmartProtocolException invalid) {
+            refused.put("allowedPartnerOrigins", REFUSED_ADDRESS);
         }
 
         String credential = trimToNull(partnerCredential);
@@ -201,19 +209,23 @@ public class SaveEReferralSettings2Action extends ActionSupport {
         if (credential != null) {
             // The credential travels in an HTTP header, which cannot carry spaces, line breaks or accents.
             if (!credential.matches("[\\x21-\\x7E]{1,8192}")) {
-                return refuse(request, response, "partnerCredential", "ereferral.admin.error.partnerCredentialInvalid");
-            }
-            try {
-                sealedCredential = credentialService.seal(credential);
-            } catch (IllegalStateException noUsableKey) {
-                return refuse(request, response, "partnerCredential", "ereferral.admin.error.partnerCredentialNotStored");
+                refused.put("partnerCredential", "ereferral.admin.error.partnerCredentialInvalid");
+            } else {
+                try {
+                    sealedCredential = credentialService.seal(credential);
+                } catch (IllegalStateException noUsableKey) {
+                    refused.put("partnerCredential", "ereferral.admin.error.partnerCredentialNotStored");
+                }
             }
         } else if (directMessagingEnabled && !credentialService.isStored()) {
-            return refuse(request, response, "partnerCredential", "ereferral.admin.error.partnerCredentialRequired");
+            refused.put("partnerCredential", "ereferral.admin.error.partnerCredentialRequired");
+        }
+        if (!refused.isEmpty()) {
+            return showAgain(request, response, refused);
         }
 
         String actor = loggedInInfo.getLoggedInProviderNo();
-        persistSettingsAtomically(actor, normalizedPccg, normalizedAllowedOrigins, sealedCredential);
+        persistSettingsAtomically(actor, normalizedAllowedOrigins, sealedCredential);
 
         if (auditService != null) {
             if (sealedCredential != null) {
@@ -232,15 +244,14 @@ public class SaveEReferralSettings2Action extends ActionSupport {
         return NONE;
     }
 
-    /** Shows the form again with the entries, except the credential, and the reason beside the field. */
-    private String refuse(HttpServletRequest request, HttpServletResponse response, String field, String reason) {
+    /** Shows the form again with the entries, except the credential, and the reason beside each refused field. */
+    private String showAgain(HttpServletRequest request, HttpServletResponse response, Map<String, String> refused) {
         SmartPlatformConfig entries = new SmartPlatformConfig();
         copyEntriesTo(entries);
-        entries.setPccgEndpointUrl(pccgEndpointUrl);
         entries.setAllowedPartnerOrigins(allowedPartnerOrigins);
         ViewEReferralSettings2Action.fillPage(
                 request, entries, messageLogDao.findDeadLettered(50), credentialService.isStored(), true);
-        request.setAttribute("ereferralSettingsErrors", Map.of(field, reason));
+        request.setAttribute("ereferralSettingsErrors", refused);
         response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
         return INVALID;
     }
@@ -252,12 +263,13 @@ public class SaveEReferralSettings2Action extends ActionSupport {
         config.setContextualLaunchEnabled(contextualLaunchEnabled);
         config.setCwmAnalyticsEnabled(cwmAnalyticsEnabled);
         config.setFhirBaseUrl(trimToNull(fhirBaseUrl));
+        config.setPccgEndpointUrl(trimToNull(pccgEndpointUrl));
         config.setOtnhubLaunchUrl(trimToNull(otnhubLaunchUrl));
         config.setMaxRetryAttempts(Math.max(1, Math.min(maxRetryAttempts, 10)));
     }
 
     private void persistSettingsAtomically(
-            String actor, String normalizedPccg, String normalizedAllowedOrigins, String sealedCredential) {
+            String actor, String normalizedAllowedOrigins, String sealedCredential) {
         Runnable saveWork = () -> {
             Optional<SmartPlatformConfig> existing = configDao.findSingletonForUpdate();
             if (existing.isEmpty()) {
@@ -269,7 +281,6 @@ public class SaveEReferralSettings2Action extends ActionSupport {
                 return created;
             });
             copyEntriesTo(config);
-            config.setPccgEndpointUrl(normalizedPccg);
             config.setAllowedPartnerOrigins(normalizedAllowedOrigins);
             config.setLastUpdateUser(actor);
             config.setLastUpdateDate(clock.instant());
@@ -307,28 +318,15 @@ public class SaveEReferralSettings2Action extends ActionSupport {
         }
     }
 
-    private void validateOptionalHttps(String url, String fieldName) {
-        if (url != null && !url.isBlank()) {
-            originValidator.validateHttpsUri(url.trim(), fieldName);
+    private void checkAddress(String field, String address, Map<String, String> refused) {
+        if (trimToNull(address) == null) {
+            return;
         }
-    }
-
-    private String validateOptionalPccgEndpoint(String raw) {
-        String trimmed = trimToNull(raw);
-        if (trimmed == null) {
-            return null;
+        try {
+            originValidator.validateHttpsUri(address.trim(), field);
+        } catch (SmartProtocolException invalid) {
+            refused.put(field, REFUSED_ADDRESS);
         }
-        if (trimmed.startsWith("/")) {
-            if (trimmed.startsWith("//")
-                    || trimmed.contains("..")
-                    || !trimmed.matches("^/[A-Za-z0-9._~:/@!$&'()*+,;=-]{1,500}$")) {
-                throw new io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException(
-                        400, "invalid_request", "Invalid relative pccg_endpoint_url path");
-            }
-            return trimmed;
-        }
-        originValidator.validateHttpsUri(trimmed, "pccg_endpoint_url");
-        return trimmed;
     }
 
     private String validateOptionalAllowedOrigins(String raw) {

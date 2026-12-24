@@ -66,11 +66,17 @@
         </div>
         <div class="mb-3">
             <label for="fhirBaseUrl" class="form-label"><fmt:message key="ereferral.admin.label.fhirBaseUrl"/></label>
-            <input type="url" class="form-control" id="fhirBaseUrl" name="fhirBaseUrl" value="${carlos:forHtmlAttribute(ereferralConfig.fhirBaseUrl)}">
+            <input type="url" class="form-control${empty ereferralSettingsErrors.fhirBaseUrl ? '' : ' is-invalid'}" id="fhirBaseUrl" name="fhirBaseUrl" value="${carlos:forHtmlAttribute(ereferralConfig.fhirBaseUrl)}" aria-invalid="${not empty ereferralSettingsErrors.fhirBaseUrl}" aria-describedby="fhirBaseUrlError">
+            <c:if test="${not empty ereferralSettingsErrors.fhirBaseUrl}">
+                <div class="invalid-feedback d-block" id="fhirBaseUrlError"><fmt:message key="${ereferralSettingsErrors.fhirBaseUrl}"/></div>
+            </c:if>
         </div>
         <div class="mb-3">
             <label for="pccgEndpointUrl" class="form-label"><fmt:message key="ereferral.admin.label.pccgEndpointUrl"/></label>
-            <input type="text" class="form-control" id="pccgEndpointUrl" name="pccgEndpointUrl" value="${carlos:forHtmlAttribute(ereferralConfig.pccgEndpointUrl)}">
+            <input type="text" class="form-control${empty ereferralSettingsErrors.pccgEndpointUrl ? '' : ' is-invalid'}" id="pccgEndpointUrl" name="pccgEndpointUrl" value="${carlos:forHtmlAttribute(ereferralConfig.pccgEndpointUrl)}" aria-invalid="${not empty ereferralSettingsErrors.pccgEndpointUrl}" aria-describedby="pccgEndpointUrlError">
+            <c:if test="${not empty ereferralSettingsErrors.pccgEndpointUrl}">
+                <div class="invalid-feedback d-block" id="pccgEndpointUrlError"><fmt:message key="${ereferralSettingsErrors.pccgEndpointUrl}"/></div>
+            </c:if>
         </div>
         <div class="mb-3">
             <label for="partnerCredential" class="form-label"><fmt:message key="ereferral.admin.label.partnerCredential"/></label>
@@ -82,11 +88,17 @@
         </div>
         <div class="mb-3">
             <label for="otnhubLaunchUrl" class="form-label"><fmt:message key="ereferral.admin.label.otnhubLaunchUrl"/></label>
-            <input type="url" class="form-control" id="otnhubLaunchUrl" name="otnhubLaunchUrl" value="${carlos:forHtmlAttribute(ereferralConfig.otnhubLaunchUrl)}">
+            <input type="url" class="form-control${empty ereferralSettingsErrors.otnhubLaunchUrl ? '' : ' is-invalid'}" id="otnhubLaunchUrl" name="otnhubLaunchUrl" value="${carlos:forHtmlAttribute(ereferralConfig.otnhubLaunchUrl)}" aria-invalid="${not empty ereferralSettingsErrors.otnhubLaunchUrl}" aria-describedby="otnhubLaunchUrlError">
+            <c:if test="${not empty ereferralSettingsErrors.otnhubLaunchUrl}">
+                <div class="invalid-feedback d-block" id="otnhubLaunchUrlError"><fmt:message key="${ereferralSettingsErrors.otnhubLaunchUrl}"/></div>
+            </c:if>
         </div>
         <div class="mb-3">
             <label for="allowedPartnerOrigins" class="form-label"><fmt:message key="ereferral.admin.label.allowedOrigins"/></label>
-            <textarea class="form-control" id="allowedPartnerOrigins" name="allowedPartnerOrigins" rows="2"><carlos:encode value="${ereferralConfig.allowedPartnerOrigins}"/></textarea>
+            <textarea class="form-control${empty ereferralSettingsErrors.allowedPartnerOrigins ? '' : ' is-invalid'}" id="allowedPartnerOrigins" name="allowedPartnerOrigins" rows="2" aria-invalid="${not empty ereferralSettingsErrors.allowedPartnerOrigins}" aria-describedby="allowedPartnerOriginsError"><carlos:encode value="${ereferralConfig.allowedPartnerOrigins}"/></textarea>
+            <c:if test="${not empty ereferralSettingsErrors.allowedPartnerOrigins}">
+                <div class="invalid-feedback d-block" id="allowedPartnerOriginsError"><fmt:message key="${ereferralSettingsErrors.allowedPartnerOrigins}"/></div>
+            </c:if>
         </div>
         <div class="mb-3">
             <label for="maxRetryAttempts" class="form-label"><fmt:message key="ereferral.admin.label.maxRetryAttempts"/></label>

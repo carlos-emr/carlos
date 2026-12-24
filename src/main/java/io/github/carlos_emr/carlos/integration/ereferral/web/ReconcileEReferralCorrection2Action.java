@@ -163,7 +163,7 @@ public class ReconcileEReferralCorrection2Action extends ActionSupport {
             return;
         }
         Optional<SmartPlatformConfig> configOpt = configDao.findSingleton();
-        if (configOpt.isEmpty() || !isDirectPartnerConfigured(configOpt.get())) {
+        if (configOpt.isEmpty() || !configOpt.get().isMessageDeliveryConfigured()) {
             return;
         }
         EReferralMessageLog staged = new EReferralMessageLog();
@@ -180,13 +180,6 @@ public class ReconcileEReferralCorrection2Action extends ActionSupport {
         staged.setLastUpdateUser(providerNo);
         staged.setLastUpdateDate(now);
         messageLogDao.persist(staged);
-    }
-
-    private static boolean isDirectPartnerConfigured(SmartPlatformConfig config) {
-        return config.isEnabled()
-                && config.isDirectMessagingEnabled()
-                && config.getPccgEndpointUrl() != null
-                && !config.getPccgEndpointUrl().isBlank();
     }
 
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT",

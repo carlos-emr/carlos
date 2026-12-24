@@ -15,9 +15,18 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicationDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao;
+import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestDao;
+import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralMessageLog;
+import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
+import io.github.carlos_emr.carlos.integration.ereferral.retry.EReferralOutboundRetryDeliveryHandler;
+import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralOutboundTransport;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralPartnerCredentialService;
+import io.github.carlos_emr.carlos.integration.ereferral.web.ConvertEConsultToReferral2Action;
+import io.github.carlos_emr.carlos.integration.ereferral.web.ReconcileEReferralCorrection2Action;
 import io.github.carlos_emr.carlos.integration.ereferral.web.SaveEReferralSettings2Action;
+import io.github.carlos_emr.carlos.integration.ereferral.web.SendEReferralMessage2Action;
 import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralSettings2Action;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.crypto.SmartKeyEnvelopeService;
@@ -34,7 +43,9 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
@@ -49,6 +60,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -64,6 +76,7 @@ class EReferralSettingsUnitTest {
 
     private static final String CREDENTIAL = "FAKE-partner-credential.1234";
     private static final String CREDENTIAL_KEY = "ereferral.partner.bearer";
+    private static final List<String> LANGUAGES = List.of("en", "es", "fr", "pl", "pt_BR");
 
     private final Clock clock = Clock.fixed(Instant.parse("2026-12-24T07:05:00Z"), ZoneOffset.UTC);
     private final AtomicReference<SmartCredentialVaultEntry> vault = new AtomicReference<>();
@@ -215,6 +228,127 @@ class EReferralSettingsUnitTest {
         assertThat(jsp()).doesNotContainPattern("name=\"partnerCredential\"[^>]*value=");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"/gateway/pccg/v1", " /fhir/r4/$process-message "})
+    void shouldRefuseGatewayPath_whichCarlosCannotReach(String path) throws Exception {
+        store(CREDENTIAL);
+
+        String result = save(action -> {
+            action.setDirectMessagingEnabled(true);
+            action.setPccgEndpointUrl(path);
+        });
+
+        assertRefused(result, "pccgEndpointUrl", "ereferral.admin.error.gatewayPath");
+        assertThat(saved.get()).isNull();
+        assertThat(((SmartPlatformConfig) request.getAttribute("ereferralConfig")).getPccgEndpointUrl())
+                .isEqualTo(path.trim());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"fhirBaseUrl", "pccgEndpointUrl", "otnhubLaunchUrl", "allowedPartnerOrigins"})
+    void shouldNameField_withRefusedAddress(String field) throws Exception {
+        for (String address : List.of("http://partner.example.test/fhir", "partner.example.test/fhir",
+                "https://10.0.0.5/fhir", "https://partner.example.test/a/../b")) {
+            String result = save(action -> enterAddress(action, field, address));
+
+            assertRefused(result, field, "ereferral.admin.error.address");
+            assertThat(saved.get()).isNull();
+        }
+    }
+
+    @Test
+    void shouldNameAllFields_whenSeveralAreRefused() throws Exception {
+        save(action -> {
+            action.setDirectMessagingEnabled(true);
+            action.setFhirBaseUrl("http://emr.example.test/fhir");
+            action.setPccgEndpointUrl("/gateway/pccg/v1");
+        });
+
+        assertThat(request.getAttribute("ereferralSettingsErrors")).isEqualTo(Map.of(
+                "fhirBaseUrl", "ereferral.admin.error.address",
+                "pccgEndpointUrl", "ereferral.admin.error.gatewayPath",
+                "partnerCredential", "ereferral.admin.error.partnerCredentialRequired"));
+    }
+
+    @Test
+    void shouldNotOfferGatewayPath_inAnyLanguage() throws Exception {
+        for (String language : LANGUAGES) {
+            assertThat(texts(language).getProperty("ereferral.admin.label.pccgEndpointUrl")).as(language)
+                    .contains("HTTPS").doesNotContain("PCCG")
+                    .doesNotContainPattern("(?i)gateway|passerelle|puerta de enlace|bramy");
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"/gateway/pccg/v1, 0", "'', 0", "https://partner.example.test/fhir, 1", "HTTPS://partner.example.test/fhir, 1"})
+    void shouldQueueNotices_onlyForAddressDeliveryCanReach(String address, int queued) throws Exception {
+        SmartPlatformConfig config = new SmartPlatformConfig();
+        config.setEnabled(true);
+        config.setDirectMessagingEnabled(true);
+        config.setPccgEndpointUrl(address);
+        saved.set(config);
+        when(security.hasPrivilege(any(), eq("_con"), any(), isNull())).thenReturn(true);
+        EReferralRequest referral = new EReferralRequest();
+        referral.setId(7L);
+        referral.setFhirServiceRequestId("fake-sr");
+        EReferralRequestDao requestDao = mock(EReferralRequestDao.class);
+        when(requestDao.findByFhirServiceRequestId("fake-sr")).thenReturn(Optional.of(referral));
+        when(requestDao.findByFhirServiceRequestIdForUpdate("fake-sr")).thenReturn(Optional.of(referral));
+        when(requestDao.convertToReferralIfActive(any(), any(), any())).thenReturn(1);
+        when(requestDao.reconcileCorrectionIfActive(any(), any(), any())).thenReturn(1);
+        EReferralCommunicationDao communicationDao = mock(EReferralCommunicationDao.class);
+        List<EReferralMessageLog> rows = new ArrayList<>();
+        doAnswer(call -> rows.add(call.getArgument(0))).when(messageLogDao).persist(any());
+
+        var send = new SendEReferralMessage2Action(
+                security, availability, configDao, requestDao, communicationDao, messageLogDao, clock);
+        send.setServiceRequestId("fake-sr");
+        send.setMessageText("FAKE message");
+        run(send, "POST", "/ereferral/sendMessage");
+        assertThat(rows).hasSize(queued).allMatch(EReferralSettingsUnitTest::isQueued);
+
+        var convert = new ConvertEConsultToReferral2Action(security, availability, requestDao, auditService, clock);
+        convert.setConfigDao(configDao);
+        convert.setMessageLogDao(messageLogDao);
+        convert.setServiceRequestId("fake-sr");
+        run(convert, "POST", "/ereferral/convertToReferral");
+        assertThat(rows).hasSize(queued + 1);
+        EReferralMessageLog conversion = rows.getLast();
+        assertThat(conversion.getMessageHeaderId()).startsWith("mh-conv-");
+        assertThat(conversion.getServiceRequestRef()).isEqualTo("fake-sr");
+        assertThat(isQueued(conversion)).as("kept without an address, but not queued").isEqualTo(queued == 1);
+
+        var reconcile = new ReconcileEReferralCorrection2Action(security, availability, requestDao, auditService, clock);
+        reconcile.setConfigDao(configDao);
+        reconcile.setMessageLogDao(messageLogDao);
+        reconcile.setServiceRequestId("fake-sr");
+        run(reconcile, "POST", "/ereferral/reconcileCorrection");
+        assertThat(rows.stream().filter(EReferralSettingsUnitTest::isQueued)).hasSize(3 * queued);
+
+        EReferralOutboundTransport transport = mock(EReferralOutboundTransport.class);
+        when(transport.redeliverViaDirectPartnerWithoutLogging(any(), any(), any(), any())).thenReturn(
+                new EReferralOutboundTransport.DeliveryResult(true, 200, "mh-rec-fake", "corr", null, null, false));
+        EReferralMessageLog due = new EReferralMessageLog();
+        due.setMessageHeaderId("mh-rec-fake");
+        due.setEventCode("notify-update-service-request");
+        due.setServiceRequestRef("fake-sr");
+        var delivery = new EReferralOutboundRetryDeliveryHandler(transport, configDao, requestDao, communicationDao);
+        assertThat(delivery.attemptRedelivery(due).delivered()).as("delivery agrees").isEqualTo(queued == 1);
+    }
+
+    private static boolean isQueued(EReferralMessageLog row) {
+        return EReferralMessageLog.OUTCOME_RETRY_PENDING.equals(row.getOutcome()) && row.getNextRetryAt() != null;
+    }
+
+    private static void enterAddress(SaveEReferralSettings2Action action, String field, String address) {
+        switch (field) {
+            case "fhirBaseUrl" -> action.setFhirBaseUrl(address);
+            case "pccgEndpointUrl" -> action.setPccgEndpointUrl(address);
+            case "otnhubLaunchUrl" -> action.setOtnhubLaunchUrl(address);
+            default -> action.setAllowedPartnerOrigins("https://first.example.test, " + address);
+        }
+    }
+
     /** The page comes back with the entries, the marked field and the reason, and the reason exists in all languages. */
     private void assertRefused(String result, String field, String reason) throws Exception {
         assertThat(result).isEqualTo("invalid");
@@ -223,14 +357,18 @@ class EReferralSettingsUnitTest {
         assertThat(request.getAttribute("ereferralLocale")).isNotNull();
         assertThat(request.getAttribute("canWriteSettings")).isEqualTo(true);
         assertThat(jsp()).contains("ereferralSettingsErrors." + field);
-        for (String language : new String[] {"en", "es", "fr", "pl", "pt_BR"}) {
-            Properties texts = new Properties();
-            try (var reader = Files.newBufferedReader(
-                    Path.of("src/main/resources/oscarResources_" + language + ".properties"))) {
-                texts.load(reader);
-            }
-            assertThat(texts.getProperty(reason)).as(reason + " in " + language).isNotBlank();
+        for (String language : LANGUAGES) {
+            assertThat(texts(language).getProperty(reason)).as(reason + " in " + language).isNotBlank();
         }
+    }
+
+    private static Properties texts(String language) throws Exception {
+        Properties texts = new Properties();
+        try (var reader = Files.newBufferedReader(
+                Path.of("src/main/resources/oscarResources_" + language + ".properties"))) {
+            texts.load(reader);
+        }
+        return texts;
     }
 
     private String save(Consumer<SaveEReferralSettings2Action> entries) throws Exception {

@@ -190,7 +190,7 @@ public class SendEReferralMessage2Action extends ActionSupport {
         communicationDao.persist(comm);
 
         Optional<SmartPlatformConfig> configOpt = configDao.findSingleton();
-        if (configOpt.isPresent() && isOutboundDeliveryConfigured(configOpt.get())) {
+        if (configOpt.isPresent() && configOpt.get().isMessageDeliveryConfigured()) {
             EReferralEventCode eventCode = isRmsTarget
                     ? EReferralEventCode.SEND_COMMUNICATION_FROM_PROVIDER
                     : EReferralEventCode.SEND_COMMUNICATION_FROM_REQUESTER;
@@ -210,13 +210,6 @@ public class SendEReferralMessage2Action extends ActionSupport {
             messageLogDao.persist(staged);
         }
         return Boolean.TRUE;
-    }
-
-    private static boolean isOutboundDeliveryConfigured(SmartPlatformConfig config) {
-        return config.isEnabled()
-                && config.isDirectMessagingEnabled()
-                && config.getPccgEndpointUrl() != null
-                && !config.getPccgEndpointUrl().isBlank();
     }
 
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT",
