@@ -32,7 +32,9 @@ import io.github.carlos_emr.carlos.commn.dao.InboxCategoryDao.Operation;
 import io.github.carlos_emr.carlos.commn.dao.InboxCategoryDao.PatientCount;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.service.InboxDateSearchTypeResolver;
+import io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService;
 import io.github.carlos_emr.carlos.inboxhub.inboxdata.InboxPatientFilter;
+import io.github.carlos_emr.carlos.lab.ca.on.HRMResultsData;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -43,6 +45,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.IntPredicate;
 import org.springframework.dao.DataAccessException;
 import org.springframework.transaction.TransactionException;
@@ -82,6 +85,7 @@ public class CategoryData {
 
     private InboxPatientFilter patientFilter;
     private IntPredicate hrmPatientReadable;
+    private HrmVersionService hrmVersions;
 
     private DateSearchType activeDateSearchType;
     private boolean populated;
@@ -194,6 +198,15 @@ public class CategoryData {
     }
 
     /**
+     * Configures the version choice of the HRM list, so that a report counts once, as its newest version.
+     *
+     * @param versions HrmVersionService version service; {@code null} counts every stored version
+     */
+    public void setHrmVersions(HrmVersionService versions) {
+        this.hrmVersions = versions;
+    }
+
+    /**
      * Validates date bounds, resolves the configured date-search mode once, executes all
      * applicable category count queries, and publishes aggregated totals and sorted patient summaries.
      *
@@ -228,7 +241,7 @@ public class CategoryData {
             boolean skipHrm = ABNORMAL_ONLY.equals(abnormalStatus);
             int matchedHrm = 0;
             if (!skipHrm) {
-                Counts hrmPatients = dao.count(filter, Operation.HRM_PATIENT, null);
+                Counts hrmPatients = countHrmPatients(dao, filter);
                 matchedHrm = mergePatientCounts(assembledPatients, hrmPatients, Operation.HRM_PATIENT);
             }
 
@@ -486,7 +499,7 @@ public class CategoryData {
         validateDateBounds();
         try {
             Filter filter = buildFilter(resolveOrReuseDateSearchType());
-            Counts counts = resolveCategoryDao().count(filter, Operation.HRM_PATIENT, null);
+            Counts counts = countHrmPatients(resolveCategoryDao(), filter);
             return mergePatientCounts(this.patients, counts, Operation.HRM_PATIENT);
         } catch (DataAccessException | PersistenceException | TransactionException failure) {
             throw new SQLException("Failed to execute inbox category count", failure);
@@ -501,6 +514,17 @@ public class CategoryData {
      */
     public int getHRMDocumentCountForUnmatched() throws SQLException {
         return executeSingleOperation(Operation.HRM_UNMATCHED, null);
+    }
+
+    /** Unmatched reports need no such choice: only reports filed to the same patients are versions of one another. */
+    private Counts countHrmPatients(InboxCategoryDao dao, Filter filter) throws SQLException {
+        Set<Integer> superseded = hrmVersions == null
+                ? Set.of()
+                : HRMResultsData.inboxVersions(hrmVersions, providerSearch ? targetProviderNo : null, status).superseded();
+        return superseded.isEmpty()
+                ? dao.count(filter, Operation.HRM_PATIENT, null)
+                : dao.count(filter, Operation.HRM_PATIENT, null,
+                        ids -> (patient, report) -> !superseded.contains(report));
     }
 
     private int executeSingleOperation(Operation operation, String demographicNo) throws SQLException {

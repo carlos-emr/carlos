@@ -201,7 +201,7 @@ public class InboxCategoryDao {
             case LAB_PATIENT -> state.getLabCountForPatientSearch(visible);
             case LAB_DEMOGRAPHIC -> state.getLabCountForDemographic(demographicNo);
             case DOCUMENT_PATIENT -> state.getDocumentCountForPatientSearch(visible);
-            case HRM_PATIENT -> state.getHRMDocumentCountForPatient();
+            case HRM_PATIENT -> state.getHRMDocumentCountForPatient(visible);
             case HRM_UNMATCHED -> state.getHRMDocumentCountForUnmatched();
         };
         return new Counts(total, state.patients);
@@ -507,7 +507,7 @@ public class InboxCategoryDao {
             params.addAll(labDateParams);
 
             List<Tuple> rows = queryRows(sql, params);
-            if (visible != null) return countVisible(rows, visible, true);
+            if (visible != null) return countVisible(rows, visible, Operation.LAB_PATIENT);
             int totalCount = 0;
             for (Tuple row : rows) {
                 int count = number(row.get(COUNT_COLUMN));
@@ -586,7 +586,7 @@ public class InboxCategoryDao {
             params.addAll(documentDateParams);
 
             List<Tuple> rows = queryRows(sql, params);
-            if (visible != null) return countVisible(rows, visible, false);
+            if (visible != null) return countVisible(rows, visible, Operation.DOCUMENT_PATIENT);
             int count = 0;
             for (Tuple row : rows) {
                 int documents = number(row.get(COUNT_COLUMN));
@@ -597,7 +597,8 @@ public class InboxCategoryDao {
             return count;
         }
 
-        private int countVisible(List<Tuple> rows, ReportVisibility visible, boolean labs) {
+        private int countVisible(List<Tuple> rows, ReportVisibility visible, Operation category) {
+            boolean labs = category == Operation.LAB_PATIENT;
             var byPatient = new java.util.LinkedHashMap<Integer, PatientCount>();
             int total = 0;
             for (List<Tuple> batch : com.google.common.collect.Lists.partition(rows, 500)) {
@@ -610,7 +611,8 @@ public class InboxCategoryDao {
                     var previous = byPatient.get(patient);
                     int count = previous == null ? 1 : previous.labs() + previous.documents() + 1;
                     byPatient.put(patient, new PatientCount(patient, row.get("first_name", String.class),
-                            row.get("last_name", String.class), labs ? count : 0, labs ? 0 : count, 0));
+                            row.get("last_name", String.class), labs ? count : 0, labs ? 0 : count,
+                            category == Operation.HRM_PATIENT ? count : 0));
                     total++;
                 }
             }
@@ -656,14 +658,16 @@ public class InboxCategoryDao {
         /**
          * Counts matching HRM documents and updates the patient summaries.
          *
+         * @param visible optional choice of the reports to count
          * @return total matching documents across the grouped patient rows
          * @throws SQLException if a database count operation fails
          */
-        public int getHRMDocumentCountForPatient() throws SQLException {
+        public int getHRMDocumentCountForPatient(ReportVisibility visible) throws SQLException {
             int count = 0;
 
             StringBuilder sql = new StringBuilder();
             sql.append("SELECT HIGH_PRIORITY d.demographic_no, d.first_name, d.last_name, COUNT(DISTINCT h.id) AS count ")
+               .append(visible == null ? "" : ", h.id AS report_no ")
                .append(" FROM HRMDocumentToDemographic hd ")
                .append(" LEFT JOIN HRMDocumentToProvider hp ON hd.hrmDocumentId = hp.hrmDocumentId ")
                .append(" LEFT JOIN HRMDocument h ON hd.hrmDocumentId = h.id ")
@@ -673,7 +677,8 @@ public class InboxCategoryDao {
                .append(hinFilter("LIKE :patientHealthNumber"))
                .append(" AND d.first_name ").append(StringUtils.isNotEmpty(patientFirstName) ? "LIKE :patientFirstName " : SQL_IS_NOT_NULL_NO_PREFIX)
                .append(hrmSignedOff).append(hrmDateSql).append(hrmProviderSql)
-               .append(" GROUP BY d.demographic_no ");
+               .append(visible == null ? " GROUP BY d.demographic_no "
+                       : " GROUP BY d.demographic_no, d.first_name, d.last_name, h.id ");
 
             Query query = entityManager.createNativeQuery(sql.toString(), Tuple.class);
 
@@ -691,6 +696,7 @@ public class InboxCategoryDao {
 
             // Executing the query and processing the results
             List<Tuple> results = query.getResultList();
+            if (visible != null) return countVisible(results, visible, Operation.HRM_PATIENT);
 
             for (Tuple result : results) {
                 int hrmCount = ((Number) result.get(COUNT_COLUMN)).intValue();

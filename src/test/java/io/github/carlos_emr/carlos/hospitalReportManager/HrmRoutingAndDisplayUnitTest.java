@@ -362,7 +362,7 @@ class HrmRoutingAndDisplayUnitTest {
         unmatchedRoute.setProviderNo("999998");
         unmatchedRoute.setSignedOff(0);
         when(toProvDao.findForInbox(any(), any(), any(), any(), any(), any(), any(),
-                Mockito.anyBoolean(), any(), any(), any()))
+                Mockito.anyBoolean(), any(), any(), any(), any()))
                 .thenReturn(List.of(matchedRoute, unmatchedRoute));
 
         HRMDocumentToDemographic link = new HRMDocumentToDemographic();
@@ -400,6 +400,8 @@ class HrmRoutingAndDisplayUnitTest {
              MockedStatic<HRMReportParser> parserMock = Mockito.mockStatic(HRMReportParser.class)) {
             springMock.when(() -> SpringUtils.getBean(DemographicManager.class)).thenReturn(demoMgr);
             springMock.when(() -> SpringUtils.getBean(HRMDocumentToProviderDao.class)).thenReturn(toProvDao);
+            springMock.when(() -> SpringUtils.getBean(HrmVersionService.class))
+                    .thenReturn(new HrmVersionService(docDao, toDemoDao, sec));
             springMock.when(() -> SpringUtils.getBean(HRMDocumentToDemographicDao.class)).thenReturn(toDemoDao);
             springMock.when(() -> SpringUtils.getBean(HRMDocumentDao.class)).thenReturn(docDao);
             springMock.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(sec);

@@ -54,6 +54,7 @@ import io.github.carlos_emr.carlos.documentManager.inbox.InboxIndexViewModel;
 import io.github.carlos_emr.carlos.documentManager.inbox.InboxPageViewModel;
 import io.github.carlos_emr.carlos.documentManager.inbox.InboxViewModelAssembler;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess;
+import io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService;
 import io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsData;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.lab.ca.on.HRMResultsData;
@@ -376,6 +377,7 @@ public class DmsInboxManage2Action extends ActionSupport {
                 endDate);
         categoryData.setPatientFilter(CategoryData.visibilityFor(securityInfoManager, loggedInInfo));
         categoryData.setHrmPatientReadable(HRMReportAccess.inboxPatientFilter(securityInfoManager, loggedInInfo));
+        categoryData.setHrmVersions(SpringUtils.getBean(HrmVersionService.class));
 
         try {
             categoryData.populateCountsAndPatients();

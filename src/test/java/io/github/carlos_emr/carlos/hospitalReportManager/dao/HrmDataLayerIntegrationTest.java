@@ -155,9 +155,9 @@ class HrmDataLayerIntegrationTest extends CarlosTestBase {
 
         // Page size 2 across 3 distinct documents -> page 0 has 2 unique docs, page 1 has 1 unique doc
         List<HRMDocumentToProvider> page0 = hrmDocumentToProviderDao.findForInbox(
-                "%", List.of(), null, null, null, 2, 0, true, 0, 2, null);
+                "%", List.of(), null, null, null, 2, 0, true, 0, 2, null, null);
         List<HRMDocumentToProvider> page1 = hrmDocumentToProviderDao.findForInbox(
-                "%", List.of(), null, null, null, 2, 0, true, 1, 2, null);
+                "%", List.of(), null, null, null, 2, 0, true, 1, 2, null, null);
 
         assertThat(page0).hasSize(2);
         assertThat(page1).hasSize(1);
@@ -193,7 +193,7 @@ class HrmDataLayerIntegrationTest extends CarlosTestBase {
 
         PatientSearch byAlias = PatientSearch.of("preferrednick", "fakelast", "98765");
         List<HRMDocumentToProvider> found = hrmDocumentToProviderDao.findForInbox(
-                "999200", List.of(), byAlias, null, null, 2, 0, false, null, null, null);
+                "999200", List.of(), byAlias, null, null, 2, 0, false, null, null, null, null);
         assertThat(found).hasSize(1);
         assertThat(found.get(0).getHrmDocumentId()).isEqualTo(doc.getId());
     }

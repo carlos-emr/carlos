@@ -140,15 +140,10 @@ public class HrmReportMutationService {
             return HrmReportMutationOutcome.failSignOff(403, MSG_ACCESS_DENIED);
         }
         return runLocked(actor, reportId.intValue(), true, locked -> {
-            Date now = new Date();
+            // A sign-off belongs to the version the provider reviewed. The Inbox leaves out the versions
+            // it replaces, so they are not signed here: that would record a review nobody made.
             int cleared = hrmProviderRoutingService.setSignedOff(
-                    reportId.intValue(), providerNo, signedOff.intValue(), now);
-            Integer parentId = locked.getParentReport();
-            if (signedOff.intValue() == 1 && parentId != null && parentId.intValue() > 0
-                    && parentId.intValue() != reportId.intValue()) {
-                cleared += hrmProviderRoutingService.setSignedOff(
-                        parentId.intValue(), providerNo, 1, now);
-            }
+                    reportId.intValue(), providerNo, signedOff.intValue(), new Date());
             return HrmReportMutationOutcome.okSignOff(cleared);
         });
     }

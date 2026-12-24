@@ -43,6 +43,7 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReport;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportParser;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil;
+import io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMCategoryDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
@@ -303,6 +304,7 @@ class Batch3bCharacterizationTest extends CarlosUnitTestBase {
             registerMock(HRMDocumentToDemographicDao.class, toDemoDao);
             registerMock(DemographicManager.class, demoMgr);
             registerMock(SecurityInfoManager.class, secMgr);
+            registerMock(HrmVersionService.class, new HrmVersionService(docDao, toDemoDao, secMgr));
 
             HRMDocumentToProvider olderRoute = new HRMDocumentToProvider();
             olderRoute.setHrmDocumentId(200);
@@ -310,7 +312,7 @@ class Batch3bCharacterizationTest extends CarlosUnitTestBase {
             newerRoute.setHrmDocumentId(100);
 
             when(toProvDao.findForInbox(anyString(), any(), any(), any(), any(), anyInt(), anyInt(),
-                    anyBoolean(), any(), any(), any()))
+                    anyBoolean(), any(), any(), any(), any()))
                     .thenReturn(List.of(olderRoute, newerRoute));
 
             HRMDocumentToDemographic oldLink = new HRMDocumentToDemographic();
@@ -393,6 +395,7 @@ class Batch3bCharacterizationTest extends CarlosUnitTestBase {
             registerMock(HRMDocumentToDemographicDao.class, toDemoDao);
             registerMock(DemographicManager.class, demoMgr);
             registerMock(SecurityInfoManager.class, secMgr);
+            registerMock(HrmVersionService.class, new HrmVersionService(docDao, toDemoDao, secMgr));
 
             HRMDocumentToProvider lockedRoute = new HRMDocumentToProvider();
             lockedRoute.setHrmDocumentId(10);
@@ -402,7 +405,7 @@ class Batch3bCharacterizationTest extends CarlosUnitTestBase {
             allowedRoute2.setHrmDocumentId(20);
 
             when(toProvDao.findForInbox(anyString(), any(), any(), any(), any(), anyInt(), anyInt(),
-                    anyBoolean(), any(), any(), any()))
+                    anyBoolean(), any(), any(), any(), any()))
                     .thenReturn(List.of(lockedRoute, allowedRoute1, allowedRoute2));
 
             HRMDocumentToDemographic lockedLink = new HRMDocumentToDemographic();
@@ -536,11 +539,12 @@ class Batch3bCharacterizationTest extends CarlosUnitTestBase {
             registerMock(HRMDocumentToDemographicDao.class, toDemoDao);
             registerMock(DemographicManager.class, demoMgr);
             registerMock(SecurityInfoManager.class, secMgr);
+            registerMock(HrmVersionService.class, new HrmVersionService(docDao, toDemoDao, secMgr));
 
             HRMDocumentToProvider route = new HRMDocumentToProvider();
             route.setHrmDocumentId(31);
             when(toProvDao.findForInbox(anyString(), any(), any(), any(), any(), anyInt(), anyInt(),
-                    anyBoolean(), any(), any(), any())).thenReturn(List.of(route));
+                    anyBoolean(), any(), any(), any(), any())).thenReturn(List.of(route));
             when(toDemoDao.findByHrmDocumentId(31)).thenReturn(Collections.emptyList());
 
             HRMDocument doc31 = new HRMDocument() {

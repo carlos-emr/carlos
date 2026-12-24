@@ -113,6 +113,8 @@ class DmsInboxManageViewModelCleanRoomUnitTest extends CarlosUnitTestBase {
         registerMock(DocumentDao.class, mock(DocumentDao.class));
         registerMock(PatientLabRoutingDao.class, mock(PatientLabRoutingDao.class));
         registerMock(SystemPreferencesDao.class, systemPreferencesDao);
+        registerMock(io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService.class, new io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService(
+                mock(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao.class), mock(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao.class), securityInfoManager));
 
         request = new MockHttpServletRequest();
         request.setContextPath("/carlos");

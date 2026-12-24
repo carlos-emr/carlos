@@ -147,6 +147,8 @@ class DmsInboxManage2ActionUnitTest extends CarlosUnitTestBase {
         registerMock(PatientLabRoutingDao.class, patients);
         registerMock(ProgramManager2.class, programs);
         registerMock(org.springframework.transaction.PlatformTransactionManager.class, transactions);
+        registerMock(io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService.class, new io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService(
+                mock(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao.class), mock(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao.class), securityInfoManager));
     }
 
     @AfterEach
@@ -343,6 +345,8 @@ class DmsInboxManage2ActionUnitTest extends CarlosUnitTestBase {
             // sidebar's counts must be given the same rule, and before they are counted.
             org.mockito.InOrder order = inOrder(counts);
             order.verify(counts).setHrmPatientReadable(notNull());
+            // The list leaves out superseded versions as well, so the counts are told which those are.
+            order.verify(counts).setHrmVersions(notNull());
             order.verify(counts).populateCountsAndPatients();
         }
     }

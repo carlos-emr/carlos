@@ -31,7 +31,9 @@ import jakarta.persistence.CacheRetrieveMode;
 import jakarta.persistence.CacheStoreMode;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.Query;
+import jakarta.persistence.Tuple;
 import jakarta.persistence.TypedQuery;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
@@ -360,6 +362,90 @@ public class HRMDocumentDao extends AbstractDaoImpl<HRMDocument> {
         query.setParameter("reportNo", sourceFacilityReportNo);
         query.setMaxResults(50);
         return query.getResultList();
+    }
+
+    /**
+     * A stored report that shares its facility and facility report number with another report of the
+     * same inbox view, once per patient it is filed to.
+     *
+     * @param documentId    int HRM document ID
+     * @param reportFile    String stored XML file name
+     * @param demographicNo int patient the report is filed to
+     * @param originalId    int first version the report is linked to, or its own ID when it has none
+     */
+    public record VersionCandidate(int documentId, String reportFile, int demographicNo, int originalId) {
+    }
+
+    /**
+     * Finds the reports of an inbox view that may be versions of one another. Which one is newest, and
+     * often whether they are versions at all, only the report file says, so the caller decides that.
+     *
+     * <p>A provider's view holds the reports routed to that provider. The unclaimed view also returns
+     * the versions other providers hold, because a claimed newer version replaces an unclaimed
+     * older one. Reports filed to no patient are left out: they are never versions of one another.</p>
+     *
+     * @param providerNo String provider number, {@code "-1"} for unclaimed, null or {@code "%"} for any
+     * @param signedOff  Integer 0 or 1 to leave out reports with no version in that sign-off state;
+     *                   null or any other value for all
+     * @return List of {@link VersionCandidate} rows ordered by document ID
+     */
+    public List<VersionCandidate> findVersionCandidates(String providerNo, Integer signedOff) {
+        boolean unclaimed = UNCLAIMED_PROVIDER_NO.equals(providerNo);
+        boolean oneProvider = providerNo != null && !unclaimed && !"%".equals(providerNo);
+        boolean oneState = signedOff != null && (signedOff.intValue() == 0 || signedOff.intValue() == 1);
+
+        // The routing tables store the document ID as text: joining from them to HRMDocument uses its
+        // primary key, joining the other way would scan them once per report.
+        StringBuilder sql = new StringBuilder(
+                "SELECT DISTINCT d.id AS documentId, d.reportFile AS reportFile, l.demographicNo AS demographicNo, "
+                        + "CASE WHEN d.parentReport > 0 THEN d.parentReport ELSE d.id END AS originalId "
+                        + "FROM HRMDocumentToProvider r "
+                        + "JOIN HRMDocument d ON d.id = r.hrmDocumentId "
+                        + "JOIN HRMDocumentToDemographic l ON l.hrmDocumentId = r.hrmDocumentId "
+                        + "JOIN (SELECT v.sourceFacility, v.sourceFacilityReportNo "
+                        + "FROM HRMDocumentToProvider p JOIN HRMDocument v ON v.id = p.hrmDocumentId "
+                        + "WHERE LENGTH(v.sourceFacility) > 0 AND LENGTH(v.sourceFacilityReportNo) > 0");
+        if (oneProvider) {
+            sql.append(" AND p.providerNo = :providerNo");
+        }
+        sql.append(" GROUP BY v.sourceFacility, v.sourceFacilityReportNo HAVING COUNT(DISTINCT v.id) > 1");
+        if (unclaimed || oneState) {
+            sql.append(" AND SUM(CASE WHEN 1 = 1");
+            if (unclaimed) {
+                sql.append(" AND p.providerNo = :providerNo");
+            }
+            if (oneState) {
+                sql.append(" AND p.signedOff = :signedOff");
+            }
+            sql.append(" THEN 1 ELSE 0 END) > 0");
+        }
+        sql.append(") g ON g.sourceFacility = d.sourceFacility "
+                + "AND g.sourceFacilityReportNo = d.sourceFacilityReportNo "
+                + "WHERE l.demographicNo > 0");
+        if (oneProvider) {
+            sql.append(" AND r.providerNo = :providerNo");
+        }
+        sql.append(" ORDER BY documentId");
+
+        // nosemgrep: java.lang.security.audit.formatted-sql-string.formatted-sql-string -- fixed clauses only; both values are bound below.
+        Query query = entityManager.createNativeQuery(sql.toString(), Tuple.class);
+        if (oneProvider || unclaimed) {
+            query.setParameter("providerNo", providerNo);
+        }
+        if (oneState) {
+            query.setParameter("signedOff", signedOff);
+        }
+        List<VersionCandidate> candidates = new ArrayList<>();
+        for (Object row : query.getResultList()) {
+            Tuple tuple = (Tuple) row;
+            candidates.add(new VersionCandidate(
+                    ((Number) tuple.get("documentId")).intValue(),
+                    (String) tuple.get("reportFile"),
+                    // The production column is text, holding a number.
+                    Integer.parseInt(tuple.get("demographicNo").toString().trim()),
+                    ((Number) tuple.get("originalId")).intValue()));
+        }
+        return candidates;
     }
 
     private static void applyLiveRepairProbeHints(Query query) {

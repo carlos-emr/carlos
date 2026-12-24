@@ -56,8 +56,8 @@ import org.apache.logging.log4j.Logger;
 
 /**
  * Assembles Hospital Report Manager (HRM) {@link LabResultData} inbox rows with
- * pre-load patient-access filtering, document deduplication, cross-patient version
- * grouping, strictly transitive version-recency ordering, {@code accessionNumber = null},
+ * pre-load patient-access filtering, document deduplication, version choice before paging,
+ * strictly transitive version-recency ordering, {@code accessionNumber = null},
  * and cancelled-report status mapping (#7307 P1 / #6928 W2B-D10-07).
  *
  * @since 2026-12-19
@@ -188,6 +188,8 @@ public class HRMResultsData {
         HRMDocumentDao documentDao = SpringUtils.getBean(HRMDocumentDao.class);
         SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
+        HrmVersionService.InboxVersions versions =
+                inboxVersions(SpringUtils.getBean(HrmVersionService.class), providerNo, status);
         List<HRMDocumentToProvider> routingRows = toProviderDao.findForInbox(
                 normalizedProvider,
                 demographicNumbers,
@@ -199,7 +201,8 @@ public class HRMResultsData {
                 isPaged,
                 page,
                 pageSize,
-                signedOffSince);
+                signedOffSince,
+                versions.superseded());
 
         if (routingRows == null || routingRows.isEmpty()) {
             return Collections.emptyList();
@@ -260,9 +263,11 @@ public class HRMResultsData {
 
             CandidateInboxEntry winner = groupEntries.get(0);
             LabResultData winnerRow = winner.row();
+            winnerRow.getDuplicateLabIds().addAll(versions.earlierVersionsOf(winner.docId()));
             for (int i = 1; i < groupEntries.size(); i++) {
                 Integer earlierId = groupEntries.get(i).docId();
-                if (earlierId != null && !earlierId.equals(winner.docId())) {
+                if (earlierId != null && !earlierId.equals(winner.docId())
+                        && !winnerRow.getDuplicateLabIds().contains(earlierId)) {
                     winnerRow.getDuplicateLabIds().add(earlierId);
                 }
             }
@@ -270,6 +275,20 @@ public class HRMResultsData {
         }
 
         return finalResults;
+    }
+
+    /**
+     * Chooses the report versions one inbox view offers. The sidebar counts call this too, so that they
+     * agree with the rows.
+     *
+     * @param versions   HrmVersionService version service
+     * @param providerNo String provider number, {@code "0"} (unclaimed), or null/empty (any provider)
+     * @param status     String status code of the view
+     * @return HrmVersionService.InboxVersions the newest versions and the earlier ones they replace
+     */
+    public static HrmVersionService.InboxVersions inboxVersions(
+            HrmVersionService versions, String providerNo, String status) {
+        return versions.inboxVersions(normalizeProviderNo(providerNo), Integer.valueOf(normalizeSignedOffFilter(status)));
     }
 
     /**

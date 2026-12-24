@@ -300,6 +300,7 @@ public class LabDataController {
             categoryData.setHrmPatientReadable(io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess
                     .inboxPatientFilter(SpringUtils.getBean(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class), loggedInInfo));
         }
+        categoryData.setHrmVersions(SpringUtils.getBean(io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService.class));
         try {
             categoryData.populateCountsAndPatients();
         } catch (SQLException e) {

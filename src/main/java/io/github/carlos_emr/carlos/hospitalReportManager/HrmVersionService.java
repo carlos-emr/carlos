@@ -4,6 +4,8 @@
  */
 package io.github.carlos_emr.carlos.hospitalReportManager;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
@@ -19,9 +21,20 @@ import org.springframework.stereotype.Service;
 @Service
 public class HrmVersionService {
     private static final int MAX_HISTORY_IDS = 100;
+    private static final int MAX_CACHED_VERSIONS = 20_000;
     private final HRMDocumentDao documents;
     private final HRMDocumentToDemographicDao patients;
     private final SecurityInfoManager security;
+    /**
+     * What a stored report file says about its version. A stored file never changes, and reading each
+     * one again for every inbox page would be slow. The entries name no patient.
+     */
+    private final Cache<StoredFile, StoredVersion> versions = Caffeine.newBuilder()
+            .maximumSize(MAX_CACHED_VERSIONS).build();
+
+    private record StoredFile(int document, String file) { }
+    private record StoredVersion(String facility, String reportNumber, String recipient, HrmVersionOrdering.VersionKey key) { }
+    private record LinkedVersions(int original, Set<Integer> patients) { }
 
     public HrmVersionService(HRMDocumentDao documents, HRMDocumentToDemographicDao patients,
             SecurityInfoManager security) {
@@ -48,15 +61,106 @@ public class HrmVersionService {
         }
 
         static ReportGroup of(HRMReport report, Set<Integer> patients, int document) {
-            // The viewer cannot establish a shared patient for unfiled reports, nor the report number of one
-            // that cannot be read. Keep each one selectable.
-            if (report == null || patients.isEmpty()) return single(document);
-            String facility = report.getSendingFacilityId();
-            String number = report.getSendingFacilityReportNo();
-            String recipient = report.getDeliverToUserId();
+            // A report that cannot be read has no report number. Keep it selectable.
+            if (report == null) return single(document);
+            return of(report.getSendingFacilityId(), report.getSendingFacilityReportNo(), report.getDeliverToUserId(),
+                    patients, document);
+        }
+
+        private static ReportGroup of(String facility, String number, String recipient, Set<Integer> patients, int document) {
+            // The viewer cannot establish a shared patient for unfiled reports. Keep each one selectable.
+            if (patients.isEmpty()) return single(document);
             if (org.apache.commons.lang3.StringUtils.isAnyBlank(facility, number, recipient)) return single(document);
             return new ReportGroup(facility, number, recipient, Set.copyOf(patients), null);
         }
+    }
+
+    /**
+     * The version choice behind one inbox view.
+     *
+     * @param earlierByNewest document ID of the newest version to the IDs of the versions it replaces, newest first
+     */
+    public record InboxVersions(Map<Integer, List<Integer>> earlierByNewest) {
+        public InboxVersions { earlierByNewest = Map.copyOf(earlierByNewest); }
+
+        /** @return the reports the view must not offer, because it stands for them with a newer version */
+        public Set<Integer> superseded() {
+            Set<Integer> ids = new HashSet<>();
+            earlierByNewest.values().forEach(ids::addAll);
+            return ids;
+        }
+
+        /** @return the versions {@code document} replaces, newest first; empty when there are none */
+        public List<Integer> earlierVersionsOf(Integer document) {
+            return earlierByNewest.getOrDefault(document, List.of());
+        }
+    }
+
+    /**
+     * Finds the newest version of each report in an inbox view, before the view is filtered by sign-off,
+     * date or page: an older version must not take the place of a newer one that was filed or falls outside
+     * the dates. A provider who was never sent the newer version keeps the older one.
+     *
+     * <p>Reports filed to the same patients are versions of one another when their files form one
+     * {@link ReportGroup}, or when they are stored with the same original. The link is needed because only
+     * the first recipient's copy of each version is kept: the files of two versions can name different
+     * recipients although both versions went to both.</p>
+     *
+     * <p>A report whose file cannot be read is no version of any other, so it never hides one.</p>
+     *
+     * @param providerNo provider number, {@code "-1"} for unclaimed reports, null or {@code "%"} for any provider
+     * @param signedOff  0 or 1 when the view lists only that sign-off state, which saves reading the other files
+     * @return the newest versions with the earlier ones they replace
+     */
+    public InboxVersions inboxVersions(String providerNo, Integer signedOff) {
+        Map<Integer, HRMDocumentDao.VersionCandidate> reports = new LinkedHashMap<>();
+        Map<Integer, Set<Integer>> patientsOf = new HashMap<>();
+        for (var candidate : documents.findVersionCandidates(providerNo, signedOff)) {
+            if (candidate.reportFile() == null) continue;
+            reports.put(candidate.documentId(), candidate);
+            patientsOf.computeIfAbsent(candidate.documentId(), id -> new HashSet<>()).add(candidate.demographicNo());
+        }
+        List<HrmVersionOrdering.VersionKey> keys = new ArrayList<>();
+        Map<Object, Integer> firstWith = new HashMap<>();
+        Map<Integer, Integer> sameReportAs = new HashMap<>();
+        reports.forEach((document, candidate) -> {
+            StoredVersion version = versions.get(new StoredFile(document, candidate.reportFile()), HrmVersionService::read);
+            if (version == null) return;
+            keys.add(version.key());
+            Set<Integer> patients = patientsOf.get(document);
+            for (Object shared : List.of(
+                    ReportGroup.of(version.facility(), version.reportNumber(), version.recipient(), patients, document),
+                    new LinkedVersions(candidate.originalId(), patients))) {
+                int other = representative(sameReportAs, firstWith.computeIfAbsent(shared, first -> document));
+                int self = representative(sameReportAs, document);
+                if (self != other) sameReportAs.put(self, other);
+            }
+        });
+        Map<Integer, List<HrmVersionOrdering.VersionKey>> groups = new HashMap<>();
+        for (var key : keys) {
+            groups.computeIfAbsent(representative(sameReportAs, key.documentId()), ignored -> new ArrayList<>()).add(key);
+        }
+        Map<Integer, List<Integer>> earlierByNewest = new HashMap<>();
+        for (var group : groups.values()) {
+            if (group.size() < 2) continue;
+            group.sort(HrmVersionOrdering.NEWEST_FIRST);
+            earlierByNewest.put(group.getFirst().documentId(),
+                    group.stream().skip(1).map(HrmVersionOrdering.VersionKey::documentId).toList());
+        }
+        return new InboxVersions(earlierByNewest);
+    }
+
+    private static int representative(Map<Integer, Integer> sameReportAs, Integer document) {
+        Integer current = document;
+        while (sameReportAs.containsKey(current)) current = sameReportAs.get(current);
+        return current;
+    }
+
+    /** Null for an unreadable file, which is then tried again next time instead of being remembered. */
+    private static StoredVersion read(StoredFile stored) {
+        HRMReport report = HRMReportParser.parseReport(null, stored.file());
+        return report == null ? null : new StoredVersion(report.getSendingFacilityId(), report.getSendingFacilityReportNo(),
+                report.getDeliverToUserId(), HrmVersionOrdering.VersionKey.of(stored.document(), report));
     }
 
     /** Request IDs are only hints: every rendered row is checked against the stored group and patient scope. */
@@ -83,10 +187,16 @@ public class HrmVersionService {
                 incomplete = true; continue;
             }
             HRMReport other = HRMReportParser.parseReport(info, candidate.getReportFile());
-            if (other == null || !group.equals(ReportGroup.of(other, scope, id))) { incomplete = true; continue; }
+            if (other == null || !(originalOf(candidate) == originalOf(displayed)
+                    || group.equals(ReportGroup.of(other, scope, id)))) { incomplete = true; continue; }
             rows.add(candidate);
         }
         return new History(format(rows, locale), incomplete);
+    }
+
+    private static int originalOf(HRMDocument document) {
+        Integer original = document.getParentReport();
+        return original != null && original > 0 ? original : document.getId();
     }
 
     private boolean canRead(LoggedInInfo info, Set<Integer> scope) {

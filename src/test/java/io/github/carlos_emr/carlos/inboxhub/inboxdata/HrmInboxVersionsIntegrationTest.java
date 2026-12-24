@@ -1,0 +1,292 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+package io.github.carlos_emr.carlos.inboxhub.inboxdata;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.commn.dao.InboxCategoryDao;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
+import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
+import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
+import io.github.carlos_emr.carlos.inboxhub.query.InboxhubQuery;
+import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
+import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * The Inbox Hub's rows, pages and sidebar counts for hospital reports with several versions.
+ *
+ * <p>Runs the hub's own list and count code against H2 with real report files. The only change to a
+ * statement drops the MariaDB-only {@code HIGH_PRIORITY} hint, which H2 rejects.</p>
+ *
+ * @since 2026-12-24
+ */
+@Tag("integration")
+@Tag("hrm")
+@Tag("lab")
+@Transactional
+@DisplayName("Hospital report versions in the Inbox Hub list and counts")
+class HrmInboxVersionsIntegrationTest extends CarlosTestBase {
+
+    private static final String PROVIDER = "984661";
+    private static final String COLLEAGUE = "984662";
+    private static final String UNCLAIMED = "-1";
+    private static final String UNCLAIMED_SEARCH = "0";
+    private static final String NEW = "N";
+    private static final String ACKNOWLEDGED = "A";
+    private static final String ANY_STATUS = "";
+
+    @Autowired private HRMDocumentDao documents;
+    @Autowired private HRMDocumentToProviderDao routes;
+    @Autowired private HRMDocumentToDemographicDao patientLinks;
+    @Autowired private InboxCategoryDao categoryDao;
+    @PersistenceContext(unitName = "entityManagerFactory") private EntityManager em;
+    @TempDir private Path documentDirectory;
+
+    private String previousDocumentDirectory;
+    private Object previousCategoryEntityManager;
+    private Integer patient;
+
+    @BeforeEach
+    void storeReportsInATemporaryDirectory() {
+        previousDocumentDirectory = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
+        CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", documentDirectory.toString());
+        previousCategoryEntityManager = ReflectionTestUtils.getField(categoryDao, "entityManager");
+        ReflectionTestUtils.setField(categoryDao, "entityManager", withoutHighPriorityHint(em));
+
+        Demographic demographic = new Demographic();
+        demographic.setFirstName("FAKE-Alice");
+        demographic.setLastName("FAKE-Patient");
+        demographic.setSex("F");
+        demographic.setYearOfBirth("1980");
+        demographic.setMonthOfBirth("04");
+        demographic.setDateOfBirth("15");
+        em.persist(demographic);
+        patient = demographic.getDemographicNo();
+    }
+
+    @AfterEach
+    void restoreSharedState() {
+        ReflectionTestUtils.setField(categoryDao, "entityManager", previousCategoryEntityManager);
+        if (previousDocumentDirectory == null) {
+            CarlosProperties.getInstance().remove("DOCUMENT_DIR");
+        } else {
+            CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", previousDocumentDirectory);
+        }
+    }
+
+    @Test
+    void shouldNotBringBackTheOriginal_whenTheCancellationIsFiled() throws Exception {
+        int original = report("FAKE-1", "20261201080000", "S", 1);
+        int cancellation = report("FAKE-1", "20261202080000", "C", 2);
+        route(original, PROVIDER, 0);
+        HRMDocumentToProvider newest = route(cancellation, PROVIDER, 0);
+        assertThat(rows(PROVIDER, NEW)).containsExactly(cancellation);
+
+        newest.setSignedOff(1);
+        routes.merge(newest);
+        em.flush();
+
+        assertThat(rows(PROVIDER, NEW)).isEmpty();
+        assertThat(count(PROVIDER, NEW)).isZero();
+        assertThat(rows(PROVIDER, ACKNOWLEDGED)).containsExactly(cancellation);
+        assertThat(count(PROVIDER, ACKNOWLEDGED)).isEqualTo(1);
+        assertThat(rows(PROVIDER, ANY_STATUS)).containsExactly(cancellation);
+        assertThat(count(PROVIDER, ANY_STATUS)).isEqualTo(1);
+    }
+
+    @Test
+    void shouldListAReportOnceAcrossPages_whenItsVersionsAreFarApart() throws Exception {
+        // The second version was stored last, as happens when a failed download is fetched again.
+        int first = report("FAKE-1", "20261201080000", "S", 1);
+        int third = report("FAKE-1", "20261209080000", "S", 9);
+        int second = report("FAKE-1", "20261205080000", "S", 5);
+        int newer = report("FAKE-2", "20261207080000", "S", 7);
+        int older = report("FAKE-3", "20261203080000", "S", 3);
+        for (int id : new int[] {first, second, third, newer, older}) {
+            route(id, PROVIDER, 0);
+        }
+
+        for (int pageSize : new int[] {1, 2, 20}) {
+            assertThat(rows(PROVIDER, NEW, pageSize)).as("page size %d", pageSize)
+                    .containsExactly(third, newer, older);
+        }
+        assertThat(count(PROVIDER, NEW)).isEqualTo(3);
+        LabResultData row = page(PROVIDER, NEW, 1, 1).get(0);
+        assertThat(row.getSegmentID()).isEqualTo(String.valueOf(third));
+        assertThat(row.getDuplicateLabIds()).as("the earlier versions the viewer can open")
+                .containsExactly(second, first);
+    }
+
+    @Test
+    void shouldKeepAnOlderVersionListed_whenTheProviderNeverReceivedTheNewerOne() throws Exception {
+        int original = report("FAKE-1", "20261201080000", "S", 1);
+        int correction = report("FAKE-1", "20261202080000", "S", 2);
+        route(original, PROVIDER, 0);
+        route(original, COLLEAGUE, 0);
+        route(correction, COLLEAGUE, 1);
+
+        assertThat(rows(PROVIDER, NEW)).containsExactly(original);
+        assertThat(count(PROVIDER, NEW)).isEqualTo(1);
+        assertThat(rows(COLLEAGUE, NEW)).isEmpty();
+        assertThat(count(COLLEAGUE, NEW)).isZero();
+    }
+
+    @Test
+    void shouldNotOfferAnOlderVersionForClaiming_whenANewerOneHasAProvider() throws Exception {
+        int original = report("FAKE-1", "20261201080000", "S", 1);
+        int correction = report("FAKE-1", "20261202080000", "S", 2);
+        int unrelated = report("FAKE-2", "20261201080000", "S", 1);
+        route(original, UNCLAIMED, 0);
+        route(correction, PROVIDER, 0);
+        route(unrelated, UNCLAIMED, 0);
+
+        assertThat(rows(UNCLAIMED_SEARCH, NEW)).containsExactly(unrelated);
+        assertThat(count(UNCLAIMED_SEARCH, NEW)).isEqualTo(1);
+    }
+
+    @Test
+    void shouldKeepTheOriginalOut_whenTheNewVersionWasStoredFromAnotherRecipientsCopy() throws Exception {
+        // One file is kept per version, from whichever recipient's copy arrives first. The others are routed to it.
+        int original = report("FAKE-1", "20261201080000", "S", 1, "D123456", null);
+        int cancellation = report("FAKE-1", "20261202080000", "C", 2, "D654321", original);
+        int unlinked = report("FAKE-1", "20261203080000", "S", 3, "D777777", null);
+        HRMDocumentToProvider newest = route(cancellation, PROVIDER, 0);
+        route(original, PROVIDER, 0);
+        route(original, COLLEAGUE, 0);
+        route(cancellation, COLLEAGUE, 0);
+        route(unlinked, COLLEAGUE, 0);
+        LabResultData row = page(PROVIDER, NEW, 1, 20).get(0);
+        assertThat(rows(PROVIDER, NEW)).containsExactly(cancellation);
+        assertThat(row.getDuplicateLabIds()).as("the original the viewer can open").containsExactly(original);
+
+        newest.setSignedOff(1);
+        routes.merge(newest);
+        em.flush();
+
+        assertThat(rows(PROVIDER, NEW)).isEmpty();
+        assertThat(count(PROVIDER, NEW)).isZero();
+        assertThat(rows(PROVIDER, ACKNOWLEDGED)).containsExactly(cancellation);
+        assertThat(rows(COLLEAGUE, NEW)).as("a report with no link to the others stays")
+                .containsExactly(unlinked, cancellation);
+        assertThat(count(COLLEAGUE, NEW)).isEqualTo(2);
+    }
+
+    private List<Integer> rows(String provider, String status) {
+        return rows(provider, status, 20);
+    }
+
+    /** Every row the hub loads, page after page, until a page is empty. */
+    private List<Integer> rows(String provider, String status, int pageSize) {
+        List<Integer> ids = new ArrayList<>();
+        for (int number = 1; number <= 20; number++) {
+            List<LabResultData> page = page(provider, status, number, pageSize);
+            if (page.isEmpty()) {
+                return ids;
+            }
+            page.forEach(row -> ids.add(Integer.valueOf(row.getSegmentID())));
+        }
+        throw new AssertionError("The Inbox never reached an empty page");
+    }
+
+    private List<LabResultData> page(String provider, String status, int number, int pageSize) {
+        InboxhubQuery query = query(provider, status);
+        query.setPage(number);
+        query.setPageSize(pageSize);
+        return new LabDataController().getLabData(new LoggedInInfo(), query);
+    }
+
+    private int count(String provider, String status) {
+        var counts = new LabDataController().getCategoryData(query(provider, status));
+        return counts.getMatchedHRMCount() + counts.getUnmatchedHRMCount();
+    }
+
+    private static InboxhubQuery query(String provider, String status) {
+        InboxhubQuery query = new InboxhubQuery();
+        query.setHrm(true);
+        query.setSearchProviderNo(provider);
+        query.setStatus(status);
+        return query;
+    }
+
+    private int report(String reportNumber, String messageDate, String status, int day) throws Exception {
+        return report(reportNumber, messageDate, status, day, "D123456", null);
+    }
+
+    private int report(String reportNumber, String messageDate, String status, int day, String recipient,
+            Integer original) throws Exception {
+        String xml = Files.readString(Path.of("src/test/resources/hrm/conformance/fake-hrm-version-initial.xml"))
+                .replace("FAKE-VER-8001", reportNumber)
+                .replace("D123456", recipient)
+                .replace("<ResultStatus>P<", "<ResultStatus>" + status + "<")
+                .replace("FAKE-MSG-VER-8001-V1", messageDate + "^^FAKE^^^" + messageDate);
+        String file = reportNumber + "-" + messageDate + ".xml";
+        Files.writeString(documentDirectory.resolve(file), xml);
+        Date received = new Date(1_796_000_000_000L + day * 86_400_000L);
+        HRMDocument document = new HRMDocument();
+        document.setSourceFacility("F007");
+        document.setSourceFacilityReportNo(reportNumber);
+        document.setReportFile(file);
+        document.setReportStatus(status);
+        document.setReportDate(received);
+        document.setTimeReceived(received);
+        document.setParentReport(original);
+        documents.persist(document);
+        HRMDocumentToDemographic link = new HRMDocumentToDemographic();
+        link.setHrmDocumentId(document.getId());
+        link.setDemographicNo(patient);
+        patientLinks.persist(link);
+        em.flush();
+        return document.getId();
+    }
+
+    private HRMDocumentToProvider route(int document, String provider, int signedOff) {
+        HRMDocumentToProvider route = new HRMDocumentToProvider();
+        route.setHrmDocumentId(document);
+        route.setProviderNo(provider);
+        route.setSignedOff(signedOff);
+        route.setViewed(0);
+        routes.persist(route);
+        em.flush();
+        return route;
+    }
+
+    private static EntityManager withoutHighPriorityHint(EntityManager manager) {
+        return (EntityManager) Proxy.newProxyInstance(EntityManager.class.getClassLoader(),
+                new Class<?>[] {EntityManager.class}, (proxy, method, arguments) -> {
+                    if ("createNativeQuery".equals(method.getName())) {
+                        arguments[0] = ((String) arguments[0]).replace("SELECT HIGH_PRIORITY ", "SELECT ");
+                    }
+                    try {
+                        return method.invoke(manager, arguments);
+                    } catch (InvocationTargetException failure) {
+                        throw failure.getCause();
+                    }
+                });
+    }
+}

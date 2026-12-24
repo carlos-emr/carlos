@@ -207,6 +207,23 @@ class HrmBatch7ModifyCleanRoomUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("signOff of an update records the review of that version only")
+    void shouldSignOnlyTheReviewedVersion_whenAnUpdateIsSignedOff() throws Exception {
+        HRMDocument update = stubOpenDocument(78);
+        update.setParentReport(77);
+        when(hrmProviderRoutingService.setSignedOff(eq(78), eq("999998"), eq(1), any(Date.class))).thenReturn(1);
+        request.setParameter("method", "signOff");
+        request.setParameter("reportId", "78");
+        request.setParameter("signedOff", "1");
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+        verify(hrmProviderRoutingService).setSignedOff(eq(78), eq("999998"), eq(1), any(Date.class));
+        verify(hrmProviderRoutingService, never()).setSignedOff(eq(77), any(), anyInt(), any());
+        assertThat(JSON.readTree(response.getContentAsString()).get("clearedCount").asInt()).isEqualTo(1);
+    }
+
+    @Test
     @DisplayName("assignProvider validates ProviderDao existence and delegates under findForUpdate lock")
     void shouldValidateProviderBeforeAssigning() throws Exception {
         stubOpenDocument(77);

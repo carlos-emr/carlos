@@ -146,6 +146,8 @@ class Batch6bCharacterizationTest extends CarlosUnitTestBase {
         registerMock(OscarLogDao.class, mock(OscarLogDao.class));
         registerMock(SystemPreferencesDao.class, systemPreferencesDao);
         registerMock(DemographicManager.class, mock(DemographicManager.class));
+        registerMock(io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService.class, new io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService(
+                mock(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao.class), mock(io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao.class), securityInfoManager));
 
         request = new MockHttpServletRequest();
         request.setContextPath("/carlos");

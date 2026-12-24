@@ -75,6 +75,32 @@ class HrmVersionServiceUnitTest extends CarlosUnitTestBase {
             parser.verify(() -> HRMReportParser.parseReport(info, "4.xml"), never());
         }
     }
+    @Test void shouldOfferAnEarlierVersion_whenItWasStoredFromAnotherRecipientsCopy() {
+        var docs = mock(HRMDocumentDao.class); var links = mock(HRMDocumentToDemographicDao.class);
+        var security = mock(SecurityInfoManager.class); var info = mock(LoggedInInfo.class);
+        when(security.hasPrivilege(info, "_hrm", "r", (String) null)).thenReturn(true);
+        authorizeDisplayedPatient(links, security, info);
+        var patient = new io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic();
+        patient.setDemographicNo(5);
+        HRMDocument shown = document(1), original = document(2), unlinked = document(3);
+        shown.setParentReport(2);
+        for (var row : List.of(original, unlinked)) {
+            when(links.findByHrmDocumentId(row.getId())).thenReturn(List.of(patient));
+            when(docs.find(row.getId().intValue())).thenReturn(row);
+        }
+        HRMReport cancellation = version("1002", "8"), first = version("1001", "7");
+        try (var parser = mockStatic(HRMReportParser.class)) {
+            parser.when(() -> HRMReportParser.parseReport(info, "2.xml")).thenReturn(first);
+            parser.when(() -> HRMReportParser.parseReport(info, "3.xml")).thenReturn(first);
+            var service = new HrmVersionService(docs, links, security);
+            var result = service.history(info, shown, cancellation, "2", Locale.ENGLISH);
+            assertThat(result.versions()).extracting(HrmVersionService.Version::id).containsExactly(2);
+            assertThat(result.incomplete()).isFalse();
+            result = service.history(info, shown, cancellation, "3", Locale.ENGLISH);
+            assertThat(result.versions()).isEmpty();
+            assertThat(result.incomplete()).isTrue();
+        }
+    }
     private HRMDocument document(int id) {
         var row = new HRMDocument(); org.springframework.test.util.ReflectionTestUtils.setField(row, "id", id);
         row.setReportFile(id + ".xml"); return row;
@@ -132,6 +158,68 @@ class HrmVersionServiceUnitTest extends CarlosUnitTestBase {
                 .isTrue();
         verifyNoInteractions(docs);
     }
+    @Test void shouldReplaceEveryOlderVersionByTheNewest_forAnInboxView() {
+        var docs = mock(HRMDocumentDao.class);
+        // Version 12 was stored after version 11 although the hospital sent it earlier. Report 14 is
+        // filed to another patient, report 15 went to another recipient and report 16 cannot be read.
+        when(docs.findVersionCandidates("7", 0)).thenReturn(List.of(candidate(10, 5), candidate(11, 5), candidate(12, 5),
+                candidate(14, 9), candidate(15, 5), candidate(16, 5)));
+        var service = new HrmVersionService(docs, mock(HRMDocumentToDemographicDao.class), mock(SecurityInfoManager.class));
+        HRMReport first = version("1001", "7"), third = version("1003", "7"), second = version("1002", "7");
+        HRMReport otherPatient = version("1009", "7"), otherRecipient = version("1009", "8");
+        try (var parser = mockStatic(HRMReportParser.class)) {
+            parser.when(() -> HRMReportParser.parseReport(null, "10.xml")).thenReturn(first);
+            parser.when(() -> HRMReportParser.parseReport(null, "11.xml")).thenReturn(third);
+            parser.when(() -> HRMReportParser.parseReport(null, "12.xml")).thenReturn(second);
+            parser.when(() -> HRMReportParser.parseReport(null, "14.xml")).thenReturn(otherPatient);
+            parser.when(() -> HRMReportParser.parseReport(null, "15.xml")).thenReturn(otherRecipient);
+
+            var versions = service.inboxVersions("7", 0);
+
+            assertThat(versions.superseded()).containsExactlyInAnyOrder(10, 12);
+            assertThat(versions.earlierVersionsOf(11)).containsExactly(12, 10);
+            assertThat(versions.earlierVersionsOf(16)).isEmpty();
+            service.inboxVersions("7", 0);
+            parser.verify(() -> HRMReportParser.parseReport(null, "11.xml"), times(1));
+            parser.verify(() -> HRMReportParser.parseReport(null, "16.xml"), times(2));
+        }
+    }
+
+    @Test void shouldGroupLinkedVersions_forDifferentRecipientsOfTheSamePatient() {
+        var docs = mock(HRMDocumentDao.class);
+        // 21 to 23 are linked to 20. 23 was corrected to another patient. 24 came without a link, but its file
+        // names the same report and recipient as 22. 25 names a recipient of its own and has no link.
+        when(docs.findVersionCandidates(null, null)).thenReturn(List.of(candidate(20, 5), candidate(24, 5),
+                candidate(21, 5, 20), candidate(22, 5, 20), candidate(23, 9, 20), candidate(25, 5)));
+        var service = new HrmVersionService(docs, mock(HRMDocumentToDemographicDao.class), mock(SecurityInfoManager.class));
+        Map<Integer, HRMReport> files = Map.of(20, version("1001", "7"), 21, version("1002", "8"), 22, version("1004", "9"),
+                23, version("1009", "7"), 24, version("1003", "9"), 25, version("1008", "6"));
+        try (var parser = mockStatic(HRMReportParser.class)) {
+            files.forEach((id, file) -> parser.when(() -> HRMReportParser.parseReport(null, id + ".xml")).thenReturn(file));
+
+            var versions = service.inboxVersions(null, null);
+
+            assertThat(versions.earlierByNewest()).containsExactly(Map.entry(22, List.of(24, 21, 20)));
+        }
+    }
+
+    private static HRMDocumentDao.VersionCandidate candidate(int id, int patient) {
+        return candidate(id, patient, id);
+    }
+
+    private static HRMDocumentDao.VersionCandidate candidate(int id, int patient, int original) {
+        return new HRMDocumentDao.VersionCandidate(id, id + ".xml", patient, original);
+    }
+
+    private static HRMReport version(String messageDate, String recipient) {
+        var report = mock(HRMReport.class);
+        when(report.getSendingFacilityId()).thenReturn("DEMO");
+        when(report.getSendingFacilityReportNo()).thenReturn("same-report");
+        when(report.getDeliverToUserId()).thenReturn(recipient);
+        when(report.getMessageUniqueId()).thenReturn("^^^^^" + messageDate);
+        return report;
+    }
+
     @Test void shouldMarkExcessiveHistoryHintsIncomplete_withoutLookingUpReports() {
         var docs = mock(HRMDocumentDao.class); var links = mock(HRMDocumentToDemographicDao.class);
         var security = mock(SecurityInfoManager.class); var info = mock(LoggedInInfo.class);

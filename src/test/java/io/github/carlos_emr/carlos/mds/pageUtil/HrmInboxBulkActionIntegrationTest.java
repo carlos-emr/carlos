@@ -262,7 +262,7 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
     /** Whether the provider's HRM inbox (unsigned reports) lists the report: the inbox's own query. */
     private boolean inInboxOf(String providerNo) {
         return Boolean.TRUE.equals(tx.execute(status -> routes
-                .findForInbox(providerNo, null, null, null, null, 2, 0, false, 0, 0, null).stream()
+                .findForInbox(providerNo, null, null, null, null, 2, 0, false, 0, 0, null, null).stream()
                 .anyMatch(row -> reportId.equals(row.getHrmDocumentId()))));
     }
 

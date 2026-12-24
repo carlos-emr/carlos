@@ -210,6 +210,7 @@ class LabDataControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldWrapSqlExceptionAsIllegalStateException_whenCategoryDataPopulationFails() {
+        createAndRegisterMock(io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService.class);
         InboxhubQuery query = new InboxhubQuery();
         query.setSearchProviderNo("-1");
         query.setDemographicNo("0");
@@ -228,6 +229,7 @@ class LabDataControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldReturnPopulatedCountsWithoutPatientRule_whenNoLoginIsGiven() throws Exception {
+        createAndRegisterMock(io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService.class);
         InboxhubQuery query = emptyPatientQuery();
         try (var categoryData = mockConstruction(io.github.carlos_emr.carlos.mds.data.CategoryData.class)) {
             var result = new LabDataController().getCategoryData(query);
@@ -240,6 +242,7 @@ class LabDataControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldLimitHrmCountsToReadablePatients_whenALoginIsGiven() throws Exception {
+        createAndRegisterMock(io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService.class);
         createAndRegisterMock(SecurityInfoManager.class);
         InboxhubQuery query = emptyPatientQuery();
         try (var categoryData = mockConstruction(io.github.carlos_emr.carlos.mds.data.CategoryData.class)) {
@@ -248,6 +251,7 @@ class LabDataControllerUnitTest extends CarlosUnitTestBase {
             // The HRM counts and patient list are filtered by what this login may open, before they are read.
             var order = org.mockito.Mockito.inOrder(result);
             order.verify(result).setHrmPatientReadable(org.mockito.ArgumentMatchers.notNull());
+            order.verify(result).setHrmVersions(org.mockito.ArgumentMatchers.notNull());
             order.verify(result).populateCountsAndPatients();
         }
     }

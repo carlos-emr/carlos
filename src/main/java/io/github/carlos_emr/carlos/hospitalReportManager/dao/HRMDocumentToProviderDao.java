@@ -32,6 +32,7 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Query;
 import jakarta.persistence.TypedQuery;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
@@ -263,6 +264,8 @@ public class HRMDocumentToProviderDao extends AbstractDaoImpl<HRMDocumentToProvi
      * @param page               Integer zero-based page number when paged
      * @param pageSize           Integer page size when paged
      * @param signedOffSince     Date optional inclusive lower bound on {@code signedOffTimestamp}
+     * @param supersededDocumentIds Collection optional report versions to leave out before paging, because the
+     *                           same view offers a newer one ({@code HrmVersionService.inboxVersions})
      * @return List of matching {@link HRMDocumentToProvider} rows
      */
     public List<HRMDocumentToProvider> findForInbox(
@@ -276,11 +279,13 @@ public class HRMDocumentToProviderDao extends AbstractDaoImpl<HRMDocumentToProvi
             boolean isPaged,
             Integer page,
             Integer pageSize,
-            Date signedOffSince) {
+            Date signedOffSince,
+            Collection<Integer> supersededDocumentIds) {
         String dateColumn = resolveInboxDateColumn();
         boolean filterViewed = viewed != null && viewed.intValue() != 2;
         boolean filterSignedOff = signedOff != null && signedOff.intValue() != 2;
         boolean anyProvider = providerNo == null || ANY_PROVIDER_PATTERN.equals(providerNo);
+        boolean hideSuperseded = supersededDocumentIds != null && !supersededDocumentIds.isEmpty();
 
         StringBuilder jpql = new StringBuilder(
                 "SELECT p FROM HRMDocumentToProvider p, HRMDocument d "
@@ -333,6 +338,9 @@ public class HRMDocumentToProviderDao extends AbstractDaoImpl<HRMDocumentToProvi
         }
         if (signedOffSince != null) {
             jpql.append(" AND p.signedOffTimestamp >= :signedOffSince");
+        }
+        if (hideSuperseded) {
+            jpql.append(" AND d.id NOT IN :supersededDocumentIds");
         }
 
         if (anyProvider) {
@@ -388,6 +396,9 @@ public class HRMDocumentToProviderDao extends AbstractDaoImpl<HRMDocumentToProvi
         }
         if (signedOffSince != null) {
             query.setParameter("signedOffSince", signedOffSince);
+        }
+        if (hideSuperseded) {
+            query.setParameter("supersededDocumentIds", supersededDocumentIds);
         }
 
         if (isPaged) {
