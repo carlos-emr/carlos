@@ -1038,14 +1038,16 @@ public class GDMLHandler implements MessageHandler {
         return field;
     }
 
+    /** The remarks about the patient as a whole: NTE-3 of each note after the PID segment, numbered, one to a line. */
     public String getNteForPID() {
         try {
-            String comments = new String();
-            int commentCount = msg.getRESPONSE().getPATIENT().getNTEReps();
-            for (int i = 0; i < commentCount; i++) {
-                comments += (i + 1) + "-" + msg.getRESPONSE().getPATIENT().getNTE().getSourceOfComment().getValue() + ". ";
+            var patient = msg.getRESPONSE().getPATIENT();
+            List<String> remarks = new ArrayList<>();
+            for (int i = 0; i < patient.getNTEReps(); i++) {
+                String remark = MessageHandler.commentText(patient.getNTE(i).getComment()).trim();
+                if (!remark.isEmpty()) remarks.add((remarks.size() + 1) + "-" + remark);
             }
-            return comments;
+            return String.join("<br />", remarks);
         } catch (Exception e) {
             logger.error("Could not generate nte segment for patient", e);
             return "";
