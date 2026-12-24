@@ -75,6 +75,8 @@ public class LogConst {
     public static final String CON_BILLING_HISTORY = "billing_history";
     public static final String CON_LOGIN = "login";
     public static final String CON_APPT = "appointment";
+    /** A schedule view and the patients it showed; contentId is the view and its dates. */
+    public static final String CON_SCHEDULE = "schedule";
     public static final String CON_ECHART = "eChart";
     public static final String CON_DEMOGRAPHIC = "demographic";
     public static final String CON_DEMOGRAPHIC_RELATION = "demographic_relations";

@@ -56,6 +56,7 @@
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.NavPath" %>
 <%@ page import="io.github.carlos_emr.carlos.schedule.workspace.ScheduleWallClock" %>
+<%@ page import="io.github.carlos_emr.carlos.schedule.service.ScheduleViewAuditService" %>
 
 
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
@@ -1591,6 +1592,11 @@
 
                             java.util.ResourceBundle wdProp = ResourceBundle.getBundle("oscarResources", request.getLocale());
 
+                            // What the page shows, for the audit trail (#7452).
+                            java.time.LocalDate firstShown = null, lastShown = null;
+                            Set<String> shownProviders = new LinkedHashSet<>();
+                            Set<Integer> shownPatients = new HashSet<>();
+
                             // for each providers schedule in the display
                             for (int iterNum = 0; iterNum < iterMax; iterNum++) {
 
@@ -1670,6 +1676,9 @@
                                 // The day's visits, after those of the day before that run past midnight (#7452).
                                 java.time.LocalDate shownDate = java.time.LocalDate.of(year, month, day);
                                 List<Appointment> appointments = appointmentDao.findByProvidersAndDateRange(List.of(curProvider_no[nProvider]), ScheduleWallClock.date(shownDate), ScheduleWallClock.date(shownDate), ConversionUtils.fromIntString(programId_oscarView), null);
+                                firstShown = firstShown == null ? shownDate : firstShown;
+                                lastShown = shownDate;
+                                shownProviders.add(curProvider_no[nProvider]);
                                 Integer appointmentCount = 0;
 
                                 for (Appointment appointment : appointments) {
@@ -2001,6 +2010,7 @@
 
                                                          //multi-site. if a site have been selected, only display appointment in that site
                                                    if (!bMultisites || (selectedSite == null && CurrentSiteMap.get(sitename) != null) || sitename.equals(selectedSite)) {
+                                                        shownPatients.add(demographic_no);
                                                         // Check if this is a cancelled appointment (C, CS, CV, N, NS, NV)
                                                         boolean isCancelled = noCountStatus.contains(status);
                                                     %>
@@ -2413,6 +2423,12 @@
                         </td>
                         <%
                             } //end of display team a, etc.
+
+                            if (firstShown != null) {
+                                SpringUtils.getBean(ScheduleViewAuditService.class).recordOpened(request, loggedInInfo1,
+                                        new ScheduleViewAuditService.View("legacy", isWeekView ? "week" : "day", firstShown, lastShown,
+                                                List.copyOf(shownProviders)), shownPatients);
+                            }
 
                         %>
 

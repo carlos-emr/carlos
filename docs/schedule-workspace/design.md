@@ -245,6 +245,26 @@ Times are wall-clock times with no zone, as the legacy schedule shows them (`Sch
 The appointment table stores the last minute (`09:14`); the calendar uses an exclusive end
 (`09:15`), so a read adds a minute and a write takes it off again.
 
+### The audit trail
+
+`ScheduleViewAuditService` writes who was shown to whom, for the legacy day and week as well as for
+the workspace's day, timeline and week: a `read` of `schedule` in the `log` table, with the view and
+its dates as `contentId` and `schedule=...; providers=...; demographicIds=...` as `data`.
+**Administration > Security Log Report** lists it.
+
+- An open schedule reads itself again every few minutes, so a read is not a row. One is written when
+  a person opens a view, and after that only for patients that view did not show before. The session
+  remembers the patients of its last 20 views.
+- The legacy page refreshes by opening its own address, so the view a schedule showed last is not
+  taken for a new one. Two legacy windows on different days that refresh in turn do write a row each
+  time.
+- A patient who is not on record yet is recorded whichever address was read: asking for `/poll`
+  instead of `/events` does not avoid the row.
+- A restricted visit shows no patient, so it names none. The month views show no patient and write
+  no row.
+- The row is written in the background and best effort, like the other `LogAction.addLog` rows: a
+  failure is logged and does not keep the clinic from its schedule.
+
 ## The write path
 
 `ScheduleMoveValidator` checks a move in this order:
@@ -423,6 +443,7 @@ underlines and numeric entities. The scripts set labels with `textContent` only.
 | DAO batch queries | `OscarAppointmentDaoProviderRangeIntegrationTest`, `DemographicCustDaoBatchIntegrationTest`, `TicklerDaoBatchIntegrationTest` |
 | Routing and preferences | `ViewProviderControlWorkspaceRoutingUnitTest`, `ScheduleViewRouteUnitTest`, `ScheduleWorkspacePreferenceResolverUnitTest`, `ProviderPropertyActionFullFormUnitTest`, `LoginFilterUnitTest` |
 | Server side | `Schedule*UnitTest` and `*ActionUnitTest` in `src/test/java/io/github/carlos_emr/carlos/schedule/workspace/` |
+| Audit trail | `ScheduleViewAuditServiceUnitTest` in `src/test/java/io/github/carlos_emr/carlos/schedule/service/` |
 | Write contract | `MutatorActionGetRejectionContractUnitTest` |
 | Scripts | `scripts/schedule-workspace-*.test.js`, `scripts/main-menu-csp.test.js` |
 | Browser | `scripts/schedule-workspace-playwright-checks.js` (in `scripts/playwright-suite.json`) |

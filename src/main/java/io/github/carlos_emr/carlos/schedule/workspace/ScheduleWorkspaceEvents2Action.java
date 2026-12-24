@@ -5,6 +5,8 @@
 package io.github.carlos_emr.carlos.schedule.workspace;
 
 import java.io.IOException;
+import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 import org.apache.struts2.ActionSupport;
@@ -16,6 +18,8 @@ import org.springframework.stereotype.Component;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import io.github.carlos_emr.carlos.app.ContainerRequestPath;
+import io.github.carlos_emr.carlos.schedule.service.ScheduleViewAuditService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -23,8 +27,9 @@ import jakarta.servlet.http.HttpSession;
 /**
  * The Schedule Workspace's read endpoints (#7452): {@code /schedule/workspace/events}, the range the
  * page asks for when the user navigates, and {@code /schedule/workspace/poll}, the same read on the
- * page's refresh timer. They differ only in the login filter: a poll does not count as activity, so
- * an open schedule does not keep an idle session alive.
+ * page's refresh timer. They differ in the login filter, where a poll does not count as activity, so
+ * an open schedule does not keep an idle session alive; and in the audit trail, where a poll is not a
+ * view someone opened ({@link ScheduleViewAuditService}).
  *
  * <p>GET or HEAD only (405 otherwise). The parameters are checked by
  * {@link ScheduleWorkspaceRequestValidator} (400 on a malformed or over-wide range); a missing
@@ -46,22 +51,26 @@ public class ScheduleWorkspaceEvents2Action extends ActionSupport {
     private final transient ScheduleRangeComposer rangeComposer;
     private final transient ScheduleViewContextLoader viewContextLoader;
     private final transient ScheduleClinicMessageLoader clinicMessageLoader;
+    private final transient ScheduleViewAuditService auditService;
 
     /**
      * @param validator           refuses a range the login may not read
      * @param rangeComposer       reads and composes the range
      * @param viewContextLoader   the session's group and site
      * @param clinicMessageLoader the clinic messages sent with every range
+     * @param auditService        records who was shown to whom
      */
     @Autowired
     public ScheduleWorkspaceEvents2Action(ScheduleWorkspaceRequestValidator validator,
                                          ScheduleRangeComposer rangeComposer,
                                          ScheduleViewContextLoader viewContextLoader,
-                                         ScheduleClinicMessageLoader clinicMessageLoader) {
+                                         ScheduleClinicMessageLoader clinicMessageLoader,
+                                         ScheduleViewAuditService auditService) {
         this.validator = validator;
         this.rangeComposer = rangeComposer;
         this.viewContextLoader = viewContextLoader;
         this.clinicMessageLoader = clinicMessageLoader;
+        this.auditService = auditService;
     }
 
     /**
@@ -97,6 +106,7 @@ public class ScheduleWorkspaceEvents2Action extends ActionSupport {
                     ScheduleRangeComposer.ALL_SITES.equals(site) ? null : site, session.getCreationTime()));
         }
         byte[] body = JSON.writeValueAsBytes(range);
+        audit(request, validated.get(), range);
         response.setContentType("application/json;charset=UTF-8");
         response.setHeader("Cache-Control", "no-store");
         response.setHeader("X-Content-Type-Options", "nosniff");
@@ -104,5 +114,24 @@ public class ScheduleWorkspaceEvents2Action extends ActionSupport {
             response.getOutputStream().write(body); // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- application/json serialized by Jackson from ScheduleRangeDto; nothing submitted is echoed raw
         }
         return NONE;
+    }
+
+    /** Before the answer is written: patients who may have been seen are on record even if it breaks off. */
+    private void audit(HttpServletRequest request, ScheduleWorkspaceRequest asked, ScheduleRangeDto range) {
+        if (asked.mode() == ScheduleWorkspaceMode.MONTH) {
+            // Shifts and holidays only: it shows no patient.
+            return;
+        }
+        ScheduleViewAuditService.View view = new ScheduleViewAuditService.View("workspace", asked.mode().parameter(),
+                asked.start(), asked.end().minusDays(1),
+                range.resources().stream().map(ScheduleRangeDto.ResourceDto::id).toList());
+        // A visit whose patient is hidden from the caller has no patient number here: nobody was shown.
+        List<Integer> patients = range.appointments().stream()
+                .map(ScheduleRangeDto.AppointmentEventDto::demographicNo).filter(Objects::nonNull).toList();
+        if (ContainerRequestPath.of(request).endsWith("/poll")) {
+            auditService.recordRefreshed(request, asked.loggedInInfo(), view, patients);
+        } else {
+            auditService.recordOpened(request, asked.loggedInInfo(), view, patients);
+        }
     }
 }

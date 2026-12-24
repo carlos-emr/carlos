@@ -14,6 +14,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.commn.model.SystemMessage;
@@ -33,6 +34,7 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import io.github.carlos_emr.carlos.schedule.service.ScheduleViewAuditService;
 import io.github.carlos_emr.carlos.schedule.workspace.ScheduleRangeDto.ResourceDto;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -52,6 +54,7 @@ class ScheduleWorkspaceEvents2ActionUnitTest {
     private ScheduleRangeComposer rangeComposer;
     private ScheduleWorkspaceEvents2Action action;
     private ClinicMessageManager clinicMessages;
+    private ScheduleViewAuditService audit;
     private LoggedInInfo info;
     private ScheduleWorkspaceRequest validated;
     private MockHttpServletRequest request;
@@ -65,8 +68,9 @@ class ScheduleWorkspaceEvents2ActionUnitTest {
         ScheduleWorkspaceSettingsLoader settingsLoader = mock(ScheduleWorkspaceSettingsLoader.class);
         when(settingsLoader.savedGroup(SELF)).thenReturn("FAKE Saved");
         clinicMessages = mock(ClinicMessageManager.class);
+        audit = mock(ScheduleViewAuditService.class);
         action = new ScheduleWorkspaceEvents2Action(validator, rangeComposer, new ScheduleViewContextLoader(settingsLoader),
-                new ScheduleClinicMessageLoader(clinicMessages));
+                new ScheduleClinicMessageLoader(clinicMessages), audit);
         info = loggedIn(SELF);
         validated = ScheduleWorkspaceFixtures.range(info, ScheduleWorkspaceMode.DAY, TODAY, 1);
         response = new MockHttpServletResponse();
@@ -99,6 +103,21 @@ class ScheduleWorkspaceEvents2ActionUnitTest {
                 true, List.of(new ResourceDto(SELF, "FAKE-First FAKE-Doctor", 0, true, List.of(), List.of())),
                 List.of(), List.of(), List.of(), List.of(), new ScheduleRangeDto.SelectionDto(".default", site, null), null,
                 List.of("ticklers"));
+    }
+
+    private static ScheduleRangeDto rangeOf(ScheduleRangeDto.AppointmentEventDto... appointments) {
+        ScheduleRangeDto range = range();
+        return new ScheduleRangeDto(range.mode(), range.start(), range.end(), range.today(), range.now(),
+                range.slotMinutes(), range.slotMinTime(), range.slotMaxTime(), range.canEdit(), range.resources(),
+                List.of(appointments), range.templates(), range.shifts(), range.holidays(), range.selection(),
+                range.clinicMessages(), range.warnings());
+    }
+
+    /** A visit of a patient, or a restricted one without a number. */
+    private static ScheduleRangeDto.AppointmentEventDto shown(String id, Integer patient) {
+        return new ScheduleRangeDto.AppointmentEventDto(id, SELF, TODAY + "T09:00:00", TODAY + "T09:15:00", patient == null,
+                false, true, null, patient, null, null, null, null, null, null, null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null, null, null, null);
     }
 
     @Test
@@ -138,6 +157,47 @@ class ScheduleWorkspaceEvents2ActionUnitTest {
         assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
         verify(rangeComposer).compose(validated,
                 new ScheduleRangeComposer.ViewContext("/carlos", null, false, null, "FAKE Saved"));
+    }
+
+    @Test
+    @DisplayName("a view someone opens is recorded with its providers and the patients it names")
+    void shouldRecordOpenedView_forEvents() throws Exception {
+        when(rangeComposer.compose(any(), any())).thenReturn(rangeOf(shown("1", 5001), shown("2", null)));
+        request.setServletPath("/schedule/workspace/events");
+
+        action.execute();
+
+        verify(audit).recordOpened(request, info, new ScheduleViewAuditService.View("workspace", "day", TODAY, TODAY,
+                List.of(SELF)), List.of(5001));
+        verifyNoMoreInteractions(audit);
+    }
+
+    @Test
+    @DisplayName("the page's own refresh is recorded as a refresh")
+    void shouldRecordRefresh_forPoll() throws Exception {
+        when(rangeComposer.compose(any(), any())).thenReturn(rangeOf(shown("1", 5001)));
+        request.setServletPath("/schedule/workspace/poll");
+
+        action.execute();
+
+        verify(audit).recordRefreshed(request, info, new ScheduleViewAuditService.View("workspace", "day", TODAY, TODAY,
+                List.of(SELF)), List.of(5001));
+        verifyNoMoreInteractions(audit);
+    }
+
+    @Test
+    @DisplayName("a week is recorded with its last day, and a month, which names no patient, not at all")
+    void shouldRecordDates_forWeekButNotMonth() throws Exception {
+        when(validator.validateRange(any(), any())).thenReturn(Optional.of(
+                ScheduleWorkspaceFixtures.range(info, ScheduleWorkspaceMode.WEEK, TODAY, 7)));
+        action.execute();
+        verify(audit).recordOpened(request, info, new ScheduleViewAuditService.View("workspace", "week", TODAY,
+                TODAY.plusDays(6), List.of(SELF)), List.of());
+
+        when(validator.validateRange(any(), any())).thenReturn(Optional.of(
+                ScheduleWorkspaceFixtures.range(info, ScheduleWorkspaceMode.MONTH, TODAY, 35)));
+        action.execute();
+        verifyNoMoreInteractions(audit);
     }
 
     @Test
