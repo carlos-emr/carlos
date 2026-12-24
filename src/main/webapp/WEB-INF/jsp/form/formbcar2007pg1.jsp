@@ -99,6 +99,7 @@
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <script type="text/javascript" src="<%= request.getContextPath() %>/js/formTicks.js"></script>
         <title><fmt:message key="form.bcar.titlePage1"/></title>
         <link rel="stylesheet" type="text/css"
               href="<%= request.getContextPath() %>/form/<%=bView?"bcArStyleView.css" : "bcAr2007Style.css"%>">
@@ -1623,8 +1624,7 @@
                     dd/mm/yyyy<br>
                     <input type="text" name="pg1_eddByUs" id="pg1_eddByUs" size="10"
                            maxlength="10" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("pg1_eddByUs", "")) %>"
-                           @oscar.formDB dbType="date"
-                    /
+                           @oscar.formDB dbType="date"/>
                     <input type="checkbox" name="pg1_eddByUsPerf" <%= props.getProperty("pg1_eddByUsPerf", "") %>
                            @oscar.formDB dbType="tinyint(1)"/>
                     US performed

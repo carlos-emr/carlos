@@ -136,6 +136,16 @@ public final class Frm2Action extends ActionSupport {
 
         PatientRecordAccess.require(securityInfoManager, loggedInInfo,
                 request.getParameter("demographic_no"), "_form", isReadOnlySubmit(submitType) ? "r" : "w");
+        var coverageWarning = LabCoverage.warning(formClassName, request::getParameter);
+        if (coverageWarning.isPresent()) {
+            response.setStatus(422);
+            try {
+                response.sendError(422, coverageWarning.get());
+            } catch (IOException e) {
+                log.error("Could not send 422 for conflicting lab coverage", e);
+            }
+            return NONE;
+        }
         String id = request.getParameter("formId");
         Integer formId = null;
 
@@ -200,6 +210,7 @@ public final class Frm2Action extends ActionSupport {
                     return NONE;
                 } else {
                     props = rec.getFormRecord(loggedInInfo, Integer.parseInt(request.getParameter("demographic_no")), formId);
+                    ShownTicks.clearAbsent(props, request);
 
                     String name;
                     for (Enumeration e = props.propertyNames(); e.hasMoreElements(); ) {
@@ -286,6 +297,8 @@ public final class Frm2Action extends ActionSupport {
                             props.remove(name);
                         }
                     }
+                    // The loop above finds the answers of a page by its name in theirs. Many ticks have no page in their name.
+                    ShownTicks.clearAbsent(props, request);
                 }
 
                 //update the current record

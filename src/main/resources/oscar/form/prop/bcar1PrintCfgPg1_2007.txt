@@ -50,7 +50,7 @@ pg1_obHistDate1	: left, 33, 240, 0, BaseFont.HELVETICA, 8
 pg1_birthOrAbort1	: center, 96, 240, 0, BaseFont.HELVETICA, 7 
 pg1_deliWeek1	: left, 156, 240, 0, BaseFont.HELVETICA, 8 
 pg1_laboHr1	: center, 130, 240, 0, BaseFont.HELVETICA, 8 
-pg1_deliType1	: center, 169, 243, 0, BaseFont.HELVETICA, 7, _, 225, 226, 8
+pg1_deliType1	: center, 178, 226, 0, BaseFont.HELVETICA, 7, _, 218, 243, 6, 234
 pg1_periComp1	: center, 342, 240, 0, BaseFont.HELVETICA, 8 
 pg1_obHistSex1	: center, 480, 240, 0, BaseFont.HELVETICA, 8 
 pg1_birthWeit1	: left, 500, 240, 0, BaseFont.HELVETICA, 8 
@@ -61,7 +61,7 @@ pg1_obHistDate2	: left, 33, 259, 0, BaseFont.HELVETICA, 8
 pg1_birthOrAbort2	: center, 96, 259, 0, BaseFont.HELVETICA, 7 
 pg1_deliWeek2	: left, 156, 259, 0, BaseFont.HELVETICA, 8 
 pg1_laboHr2	: center, 130, 259, 0, BaseFont.HELVETICA, 8 
-pg1_deliType2	: center, 169, 262, 0, BaseFont.HELVETICA, 7, _, 225, 244, 8
+pg1_deliType2	: center, 178, 244, 0, BaseFont.HELVETICA, 7, _, 218, 262, 6, 252
 pg1_periComp2	: center, 342, 259, 0, BaseFont.HELVETICA, 8 
 pg1_obHistSex2	: center, 480, 259, 0, BaseFont.HELVETICA, 8 
 pg1_birthWeit2	: left, 500, 259, 0, BaseFont.HELVETICA, 8
@@ -72,7 +72,7 @@ pg1_obHistDate3	: left, 33, 277, 0, BaseFont.HELVETICA, 8
 pg1_birthOrAbort3	: center, 96, 277, 0, BaseFont.HELVETICA, 7
 pg1_deliWeek3	: left, 156, 277, 0, BaseFont.HELVETICA, 8 
 pg1_laboHr3	: center, 130, 277, 0, BaseFont.HELVETICA, 8 
-pg1_deliType3	: center, 169, 281, 0, BaseFont.HELVETICA, 7, _, 225, 263, 8
+pg1_deliType3	: center, 178, 263, 0, BaseFont.HELVETICA, 7, _, 218, 281, 6, 271
 pg1_periComp3	: center, 342, 277, 0, BaseFont.HELVETICA, 8 
 pg1_obHistSex3	: center, 480, 277, 0, BaseFont.HELVETICA, 8 
 pg1_birthWeit3	: left, 500, 277, 0, BaseFont.HELVETICA, 8 
@@ -83,7 +83,7 @@ pg1_obHistDate4	: left, 33, 296, 0, BaseFont.HELVETICA, 8
 pg1_birthOrAbort4	: center, 96, 296, 0, BaseFont.HELVETICA, 7 
 pg1_deliWeek4	: left, 156, 296, 0, BaseFont.HELVETICA, 8 
 pg1_laboHr4	: center, 130, 296, 0, BaseFont.HELVETICA, 8 
-pg1_deliType4	: center, 169, 299, 0, BaseFont.HELVETICA, 7, _, 225, 282, 8
+pg1_deliType4	: center, 178, 282, 0, BaseFont.HELVETICA, 7, _, 218, 299, 6, 290
 pg1_periComp4	: center, 342, 296, 0, BaseFont.HELVETICA, 8 
 pg1_obHistSex4	: center, 480, 296, 0, BaseFont.HELVETICA, 8 
 pg1_birthWeit4	: left, 500, 296, 0, BaseFont.HELVETICA, 8 
@@ -94,7 +94,7 @@ pg1_obHistDate5	: left, 33, 315, 0, BaseFont.HELVETICA, 8
 pg1_birthOrAbort5	: center, 96, 315, 0, BaseFont.HELVETICA, 7 
 pg1_deliWeek5	: left, 156, 315, 0, BaseFont.HELVETICA, 8 
 pg1_laboHr5	: center, 130, 315, 0, BaseFont.HELVETICA, 8 
-pg1_deliType5	: center, 169, 318, 0, BaseFont.HELVETICA, 7, _, 225, 300, 8
+pg1_deliType5	: center, 178, 300, 0, BaseFont.HELVETICA, 7, _, 218, 318, 6, 308
 pg1_periComp5	: center, 342, 315, 0, BaseFont.HELVETICA, 8 
 pg1_obHistSex5	: center, 480, 315, 0, BaseFont.HELVETICA, 8 
 pg1_birthWeit5	: left, 500, 315, 0, BaseFont.HELVETICA, 8 

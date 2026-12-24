@@ -34,6 +34,7 @@ import java.sql.SQLException;
 import java.util.Date;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 
 import org.apache.commons.lang3.StringUtils;
 
@@ -46,6 +47,14 @@ import io.github.carlos_emr.SxmlMisc;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 
 public class FrmBCAR2007Record extends FrmRecord {
+    /**
+     * The Edinburgh depression scale with its total, and the number of drinks of the TWEAK questions, also in the edition of
+     * 2012. In each of them 0 is an answer, for example "Never" to thoughts of self-harm, so a question that nobody answered
+     * must stay without a value at every save.
+     */
+    static final Set<String> SCALE_COLUMNS = Set.of("ar2_EPDS1", "ar2_EPDS2", "ar2_EPDS3", "ar2_EPDS4", "ar2_EPDS5", "ar2_EPDS6",
+            "ar2_EPDS7", "ar2_EPDS8", "ar2_EPDS9", "ar2_EPDS10", "ar2_EPDSscore", "ar2_tweakT");
+
     private String _dateFormat = "dd/MM/yyyy";
 
     private DemographicExtDao demographicExtDao = SpringUtils.getBean(DemographicExtDao.class);
@@ -123,6 +132,7 @@ public class FrmBCAR2007Record extends FrmRecord {
 
         FrmRecordHelp frh = new FrmRecordHelp();
         frh.setDateFormat(_dateFormat);
+        frh.setUnansweredWhenEmpty(SCALE_COLUMNS);
         return ((frh).saveFormRecord(props, sql, demographic_no));
     }
 
