@@ -398,6 +398,72 @@ def fhir_version_cases():
     return cases
 
 
+def fhir_message(note="Knee pain for three weeks.", comment="Please bring the X-ray."):
+    """A FAKE Ontario eReferral message with the two features the published examples were refused for:
+    every resource names its profile (meta.profile), and the appointment carries an XHTML narrative."""
+    profile = "http://ehealthontario.ca/fhir/StructureDefinition/ca-on-eReferral-profile-"
+
+    def resource(kind, number, **content):
+        return {"fullUrl": f"urn:uuid:00000000-0000-4000-8000-{number:012}", "resource": {
+            "resourceType": kind, "id": f"fake-{number}", "meta": {"profile": [f"{profile}{kind}|1.0.0"]}, **content}}
+
+    narrative = ('<div xmlns="http://www.w3.org/1999/xhtml"><p><b>status</b>: booked</p>'
+                 '<table class="grid"><tr><td>FAKE Clinic</td></tr></table></div>')
+    return json.dumps({
+        "resourceType": "Bundle", "id": "fake-message", "type": "message",
+        "meta": {"profile": [f"{profile}Bundle|1.0.0"]}, "timestamp": "2026-12-20T10:00:01-05:00",
+        "entry": [
+            resource("MessageHeader", 1, source={"endpoint": "https://referrals.example.test/fhir"},
+                     eventCoding={"system": "https://ehealthontario.ca/fhir/CodeSystem/message-event-code",
+                                  "code": "notify-add-appointment"}, focus=[{"reference": "Appointment/fake-4"}]),
+            resource("Patient", 2, name=[{"family": "FAKE-Test", "given": ["FAKE-Ann"]}], gender="female",
+                     identifier=[{"system": "https://fhir.infoway-inforoute.ca/NamingSystem/ca-on-patient-hcn",
+                                  "value": "9876543210"}]),
+            resource("ServiceRequest", 3, status="active", intent="order", note=[{"text": note}]),
+            resource("Appointment", 4, status="booked", comment=comment,
+                     text={"status": "generated", "div": narrative}),
+        ]})
+
+
+def fhir_message_cases():
+    """Standard eReferral messages, admitted by 1315 on POST $process-message only."""
+    encoded = FHIR_MESSAGE.replace("$", "%24")
+    cases = []
+    for name, target, content_type in (
+        ("dollar", FHIR_MESSAGE, FHIR_JSON), ("encoded-dollar", encoded, FHIR_JSON),
+        ("charset", FHIR_MESSAGE, FHIR_JSON + ";charset=UTF-8"),
+        ("version", FHIR_MESSAGE, FHIR_JSON + "; fhirVersion=4.0"),
+        ("plain-json", FHIR_MESSAGE, "application/json"),
+    ):
+        cases.append(Case(f"fhir-message-{name}", 7483, "POST", target, fhir_message(),
+                          request_content_type=content_type))
+    # Only the field names and the narrative are exempt: attack text in a value is still refused.
+    for name, attack, signatures in (
+        ("xss", XSS, ("941110", "941160")),
+        ("xss-handler", '<img src="x" onerror="alert(1)">', ("941110", "941120", "941160")),
+        ("sqli", "1' OR 1=1--", ("942100",)),
+        ("lfi", "../../../../etc/passwd", ("930110",)),
+        ("file-name", "/etc/passwd", ("930120",)),
+        ("rfi", RFI, ("931100",)),
+        ("rce", "; cat /etc/passwd", ("932100", "932160")),
+        ("php", "<?php system('id'); ?>", ("933100",)),
+    ):
+        for route, target in (("dollar", FHIR_MESSAGE), ("encoded-dollar", encoded)):
+            cases.append(Case(f"fhir-message-{name}-blocked-{route}", 7483, "POST", target, fhir_message(note=attack),
+                              expect="inbound", signatures=signatures, request_content_type=FHIR_JSON))
+    name_attack = json.dumps({"resourceType": "Bundle", XSS: "x"})
+    cases.append(Case("fhir-message-xss-in-field-name-blocked", 7483, "POST", FHIR_MESSAGE, name_attack,
+                      expect="inbound", signatures=("941100", "941110", "941160"), request_content_type=FHIR_JSON))
+    for name, method, target in (
+        ("wrong-method", "PUT", FHIR_MESSAGE), ("route-suffix", "POST", FHIR_MESSAGE + "Evil"),
+        ("child-route", "POST", FHIR_MESSAGE + "/child"), ("other-fhir-route", "POST", "/carlos/fhir/r4/ServiceRequest"),
+        ("other-escape", "POST", FHIR_MESSAGE.replace("$", "%25")),
+    ):
+        cases.append(Case(f"fhir-message-{name}-blocked", 7483, method, target, fhir_message(), expect="inbound",
+                          signatures=("930120",), request_content_type=FHIR_JSON))
+    return cases
+
+
 def lab_upload_blob(sample, size=256):
     """Base64 of deterministic noise the size of one 2048-bit RSA block.
 
@@ -695,6 +761,7 @@ def build_cases(phrases, corpus, repo=ROOT):
     cases.extend(olis_reply_cases())
     cases.extend(olis_reason_cases(variants, inbound))
     cases.extend(fhir_version_cases())
+    cases.extend(fhir_message_cases())
 
     # Exclusion 1117: every free-text box the add-prevention and Rh-injection pages post. The
     # vaccine's lot and the XSS family stay inspected, as does the same text on another route
