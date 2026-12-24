@@ -779,6 +779,36 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
         org.mockito.Mockito.verify(masters, org.mockito.Mockito.never()).getWCBForm(org.mockito.ArgumentMatchers.any());
     }
 
+    @Test
+    void shouldRefuseMultipleOpenWcbClaimLines_onSingleInvoice() {
+        var first = workSafeClaim("19950", "1", 123, "12.34").row();
+        var second = workSafeClaim("19950", "1", 124, "12.34").row();
+        assertThatThrownBy(() -> submissionFor("WCB", null, false, first, second))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("one open form and one eligible claim");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "closed form, one open form and one eligible claim",
+            "wrong invoice, one open form and one eligible claim",
+            "blank fee code, fee codes do not match",
+            "mismatched fee code, fee codes do not match"
+    })
+    void shouldRejectIneligibleWorkSafeFormOrFeeMismatch_whenExporting(String defect, String expectedMessage) {
+        var fixture = workSafeClaim("19950", "1", 123, "12.34");
+        switch (defect) {
+            case "closed form" -> fixture.form().setStatus("S");
+            case "wrong invoice" -> fixture.form().setBilling_no(99);
+            case "blank fee code" -> fixture.row().setBillingCode(" ");
+            case "mismatched fee code" -> fixture.row().setBillingCode("19999");
+            default -> throw new AssertionError(defect);
+        }
+        assertThatThrownBy(() -> compensation(fixture, false))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining(expectedMessage);
+    }
+
     private TeleplanSubmission compensation(String fee, String units, int folio, boolean preview) throws Exception {
         return compensation(fee, units, folio, preview, "234.67");
     }

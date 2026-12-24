@@ -840,4 +840,69 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
         verify(transactions).commit(transaction);
     }
 
+    @Test
+    @DisplayName("should leave invoice header and WCB provider untouched when service location and provider are null")
+    void shouldLeaveHeaderAndWcbProviderUntouched_whenServiceLocationAndProviderAreNull() throws Exception {
+        providerConstruction.close();
+        providerConstruction = org.mockito.Mockito.mockConstruction(ProviderData.class, (mock, context) -> {
+            when(mock.getBilling_no()).thenReturn("G4321");
+            when(mock.getOhip_no()).thenReturn("54321");
+        });
+
+        Billing header = new Billing();
+        header.setProviderNo("101");
+        header.setProviderOhipNo("54321");
+        header.setStatus("W");
+        when(mockBillingDao.findForUpdate(40)).thenReturn(header);
+
+        Wcb form = new Wcb();
+        form.setProviderNo("101");
+        when(mockWcbDao.find(43)).thenReturn(form);
+
+        var action = postedSave("Submit");
+        action.setServiceLocation(null);
+        action.setProviderNo(null);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(form.getProviderNo()).isEqualTo("101");
+        assertThat(header.getProviderNo()).isEqualTo("101");
+        verify(mockBillingDao, never()).merge(any(Billing.class));
+        verify(transactions).commit(transaction);
+    }
+
+    @Test
+    @DisplayName("should skip invoice header merge when provider already matches and settled status is blank")
+    void shouldSkipHeaderMerge_whenProviderUnchangedAndSettledStatusBlank() throws Exception {
+        providerConstruction.close();
+        providerConstruction = org.mockito.Mockito.mockConstruction(ProviderData.class, (mock, context) -> {
+            when(mock.getBilling_no()).thenReturn("G4321");
+            when(mock.getOhip_no()).thenReturn("54321");
+        });
+
+        Billing header = new Billing();
+        header.setProviderNo("101");
+        header.setProviderOhipNo("54321");
+        header.setStatus("W");
+        when(mockBillingDao.findForUpdate(40)).thenReturn(header);
+
+        var action = postedSave("Submit");
+        action.setProviderNo("101");
+        action.setAdjAmount("10.00");
+        action.setAdjType("0");
+
+        try (var reconcile = org.mockito.Mockito.mockConstruction(MSPReconcile.class, (mock, context) ->
+                org.mockito.Mockito.doAnswer(invocation -> {
+                    java.util.function.Consumer<String> setter = invocation.getArgument(1);
+                    setter.accept("");
+                    return null;
+                }).when(mock).settleIfBalanced(eq("41"), any()))) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        }
+
+        assertThat(header.getStatus()).isEqualTo("W");
+        verify(mockBillingDao, never()).merge(any(Billing.class));
+        verify(transactions).commit(transaction);
+    }
+
 }

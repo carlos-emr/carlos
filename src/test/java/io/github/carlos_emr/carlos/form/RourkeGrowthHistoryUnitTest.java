@@ -292,6 +292,7 @@ class RourkeGrowthHistoryUnitTest extends CarlosUnitTestBase {
         var row2017 = new FormRourke2017();
         row2017.setDemographicNo(7);
         row2017.setC_birthDate(Date.valueOf("2020-01-15"));
+        row2017.setStartOfGestation(Date.valueOf("2019-04-15"));
         when(dao2017.find(42)).thenReturn(row2017);
 
         var row2020 = new FormRourke2020();
@@ -302,6 +303,7 @@ class RourkeGrowthHistoryUnitTest extends CarlosUnitTestBase {
         var htCreateOnly = new Measurement();
         htCreateOnly.setCreateDate(Date.valueOf("2021-01-15"));
         htCreateOnly.setDataField("75");
+        var htUnmatched = measurement("2021-03-15", "77");
         var htOutOfRange = measurement("2019-01-01", "50");
         var wtDifferentDate = measurement("2021-02-15", "9.5");
         var wtCreateOnly = new Measurement();
@@ -309,30 +311,42 @@ class RourkeGrowthHistoryUnitTest extends CarlosUnitTestBase {
         wtCreateOnly.setDataField("9.0");
         var wtOutOfRange = measurement("2045-01-01", "70");
 
-        when(measurements.findByType(7, "Ht")).thenReturn(List.of(htOutOfRange, htCreateOnly));
+        when(measurements.findByType(7, "Ht")).thenReturn(List.of(htOutOfRange, htCreateOnly, htUnmatched));
         when(measurements.findByType(7, "Wt")).thenReturn(List.of(wtOutOfRange, wtDifferentDate, wtCreateOnly));
 
         Properties headCirc2017;
+        Properties length2017;
         Properties length2020;
         Properties headCirc2020;
         try (var ectForms = mockStatic(EctFormData.class)) {
             ectForms.when(() -> EctFormData.getPatientFormsFromLocalAndRemote(null, "7", EctFormData.GROWTH_FORM_TABLE))
                     .thenReturn(new EctFormData.PatientForm[0]);
             headCirc2017 = record2017.getGraph(null, 7, 42);
+            record2017.setGraphType("LENGTH");
+            length2017 = record2017.getGraph(null, 7, 42);
             length2020 = record2020.getGraph(null, 7, 99);
             record2020.setGraphType("HEAD_CIRC");
             headCirc2020 = record2020.getGraph(null, 7, 99);
         }
 
+        Properties formRecord2017 = record2017.getFormRecord(null, 7, 42);
+        assertThat(formRecord2017.getProperty("c_gestationalAge")).isEqualTo("39 weeks");
         assertThat(headCirc2017.getProperty("xVal_0_1_0")).isEqualTo("75");
         assertThat(headCirc2017.getProperty("yVal_0_1_0")).isEqualTo("9.0");
+        assertThat(headCirc2017).doesNotContainKey("xVal_1_1_0");
+        assertThat(length2017.getProperty("xVal_0_1_0")).isEqualTo("15/01/2021");
+        assertThat(length2017.getProperty("xVal_1_1_0")).isEqualTo("15/03/2021");
+        assertThat(length2017.getProperty("xVal_2_0_0")).isEqualTo("15/02/2021");
+        assertThat(length2017.getProperty("xVal_3_0_0")).isEqualTo("15/01/2021");
         assertThat(headCirc2020.getProperty("xVal_0_1_0")).isEqualTo("75");
         assertThat(headCirc2020.getProperty("yVal_0_1_0")).isEqualTo("9.0");
+        assertThat(headCirc2020).doesNotContainKey("xVal_1_1_0");
         assertThat(length2020.getProperty("xVal_0_1_0")).isEqualTo("15/01/2021");
         assertThat(length2020.getProperty("yVal_0_1_0")).isEqualTo("75");
-        assertThat(length2020.getProperty("xVal_1_0_0")).isEqualTo("15/02/2021");
-        assertThat(length2020.getProperty("yVal_1_0_0")).isEqualTo("9.5");
-        assertThat(length2020.getProperty("xVal_2_0_0")).isEqualTo("15/01/2021");
-        assertThat(length2020.getProperty("yVal_2_0_0")).isEqualTo("9.0");
+        assertThat(length2020.getProperty("xVal_1_1_0")).isEqualTo("15/03/2021");
+        assertThat(length2020.getProperty("xVal_2_0_0")).isEqualTo("15/02/2021");
+        assertThat(length2020.getProperty("yVal_2_0_0")).isEqualTo("9.5");
+        assertThat(length2020.getProperty("xVal_3_0_0")).isEqualTo("15/01/2021");
+        assertThat(length2020.getProperty("yVal_3_0_0")).isEqualTo("9.0");
     }
 }
