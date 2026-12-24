@@ -270,6 +270,76 @@
             </div>
         </div>
         <div class="card-body">
+            <div id="olisResultTools" class="row g-2 mb-3 d-none">
+                <div class="col-6 col-md-3">
+                    <label for="olisSortBy" class="form-label small mb-1"><fmt:message key="olis.search.results.sortBy"/></label>
+                    <select id="olisSortBy" class="form-select form-select-sm">
+                        <option value="newest"><fmt:message key="olis.search.results.sort.newest"/></option>
+                        <option value="oldest"><fmt:message key="olis.search.results.sort.oldest"/></option>
+                        <option value="test"><fmt:message key="olis.search.results.sort.test"/></option>
+                        <option value="discipline"><fmt:message key="olis.search.results.discipline"/></option>
+                        <option value="status"><fmt:message key="olis.search.results.status"/></option>
+                        <option value="practitioner"><fmt:message key="olis.search.results.practitioner"/></option>
+                        <option value="lab"><fmt:message key="olis.search.results.lab"/></option>
+                        <option value="patient"><fmt:message key="olis.search.results.sort.patient"/></option>
+                    </select>
+                </div>
+                <div class="col-6 col-md-3">
+                    <label for="olisFilterFrom" class="form-label small mb-1"><fmt:message key="olis.search.results.collectedFrom"/></label>
+                    <input id="olisFilterFrom" type="date" class="form-control form-control-sm"/>
+                </div>
+                <div class="col-6 col-md-3">
+                    <label for="olisFilterTo" class="form-label small mb-1"><fmt:message key="olis.search.results.collectedTo"/></label>
+                    <input id="olisFilterTo" type="date" class="form-control form-control-sm"/>
+                </div>
+                <div class="col-6 col-md-3">
+                    <label for="olisFilterDiscipline" class="form-label small mb-1"><fmt:message key="olis.search.results.discipline"/></label>
+                    <select id="olisFilterDiscipline" class="form-select form-select-sm"></select>
+                </div>
+                <div class="col-6 col-md-3">
+                    <label for="olisFilterStatus" class="form-label small mb-1"><fmt:message key="olis.search.results.status"/></label>
+                    <select id="olisFilterStatus" class="form-select form-select-sm"></select>
+                </div>
+                <div class="col-6 col-md-3">
+                    <label for="olisFilterPractitioner" class="form-label small mb-1"><fmt:message key="olis.search.results.practitioner"/></label>
+                    <select id="olisFilterPractitioner" class="form-select form-select-sm"></select>
+                </div>
+                <div class="col-6 col-md-3">
+                    <label for="olisFilterLab" class="form-label small mb-1"><fmt:message key="olis.search.results.lab"/></label>
+                    <select id="olisFilterLab" class="form-select form-select-sm"></select>
+                </div>
+                <div class="col-6 col-md-3">
+                    <label for="olisFilterPatient" class="form-label small mb-1"><fmt:message key="olis.search.results.patient"/></label>
+                    <select id="olisFilterPatient" class="form-select form-select-sm"></select>
+                </div>
+                <p id="olisShownCount" class="col-12 small mb-0" role="status" aria-live="polite"></p>
+            </div>
+            <%-- The words that olis-search.js puts beside the results. --%>
+            <div id="olisResultWords" class="d-none"
+                 data-all="<fmt:message key="olis.search.results.all"/>"
+                 data-collected="<fmt:message key="olis.search.results.collected"/>"
+                 data-issued="<fmt:message key="olis.search.results.issued"/>"
+                 data-discipline="<fmt:message key="olis.search.results.discipline"/>"
+                 data-status="<fmt:message key="olis.search.results.status"/>"
+                 data-specimen="<fmt:message key="olis.search.results.specimen"/>"
+                 data-ordered-by="<fmt:message key="olis.search.results.orderedBy"/>"
+                 data-attending="<fmt:message key="olis.search.results.attending"/>"
+                 data-admitting="<fmt:message key="olis.search.results.admitting"/>"
+                 data-copied-to="<fmt:message key="olis.search.results.copiedTo"/>"
+                 data-patient="<fmt:message key="olis.search.results.patient"/>"
+                 data-matched="<fmt:message key="olis.search.results.matched"/>"
+                 data-unmatched="<fmt:message key="olis.search.results.unmatched"/>"
+                 data-not-stated="<fmt:message key="olis.search.results.notStated"/>"
+                 data-shown="<fmt:message key="olis.search.results.shown"/>"
+                 data-none-match="<fmt:message key="olis.search.results.noneMatch"/>"
+                 data-status-o="<fmt:message key="olis.search.status.ordered"/>"
+                 data-status-i="<fmt:message key="olis.search.status.collected"/>"
+                 data-status-p="<fmt:message key="olis.search.status.preliminary"/>"
+                 data-status-a="<fmt:message key="olis.search.status.partial"/>"
+                 data-status-f="<fmt:message key="olis.search.status.final"/>"
+                 data-status-c="<fmt:message key="olis.search.status.amended"/>"
+                 data-status-x="<fmt:message key="olis.search.status.cancelled"/>"
+                 data-status-e="<fmt:message key="olis.search.status.expired"/>"></div>
             <div id="olisResultsContainer" class="small text-body-secondary">
                 <fmt:message key="olis.search.empty"/>
             </div>

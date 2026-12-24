@@ -184,7 +184,7 @@ public class OlisFhirToHl7Converter {
         String orderingXcn = formatXcn(report.orderingProvider());
         String copiedToField = formatCopiedTo(report.copiedToProviders());
 
-        List<TestRequestRecord> requests = report.testRequests();
+        List<TestRequestRecord> requests = report.testRequests().stream().map(TestRequestRecord::asStored).toList();
         if (requests.isEmpty()) {
             // Emit minimal ORC/OBR shell so OlisHl7DisplayHandler and Hl7TextInfo always see an order
             er7.append("ORC|RE||")

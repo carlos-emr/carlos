@@ -42,7 +42,7 @@ import java.util.Date;
  *
  * @since 2026-12-24
  */
-final class OlisObservationTime {
+public final class OlisObservationTime {
 
     private OlisObservationTime() {
     }
@@ -79,14 +79,15 @@ final class OlisObservationTime {
     }
 
     /**
-     * The text stored beside a measurement. Its readers (the chart's lab values and the CDS export)
-     * know the handler layout only, so an ISO time is written in that layout and anything else,
-     * a partial date included, stays as the report states it.
+     * The text stored beside a measurement, and shown in the search results and on the print. Its readers
+     * (the chart's lab values and the CDS export) know the handler layout only, so an ISO time is written
+     * in that layout, on the clinic's clock, and anything else, a partial date included, stays as the
+     * report states it.
      *
      * @param source String the time as the report states it
-     * @return String the time for the measurement's extension values
+     * @return String the time in the handler layout, or the source text
      */
-    static String storedText(String source) {
+    public static String storedText(String source) {
         Date read = source.indexOf('T') > 0 ? read(source) : null;
         return read == null ? source.trim() : new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(read);
     }

@@ -416,6 +416,22 @@ class OlisInboxIngestionServiceUnitTest {
         assertThat(again.labNumber()).isEqualTo(lab);
     }
 
+    @Test
+    void shouldRecogniseTheStoredCopy_whenATestHasOnlySomeOfItsResults() {
+        String bundle = glucoseBundle("2026-12-17T21:15:00-05:00", "11.8")
+                .replace("\"status\": \"final\"", "\"status\": \"partial\"")
+                .replaceFirst("\"status\": \"partial\"", "\"status\": \"final\"");
+        int lab = service.ingestFhirBundle(bundle, false, 501, null, false, "999998").getFirst().labNumber();
+        // What every copy so far says: P for the test, which already is the status of the whole report.
+        assertThat(storedText(storedMessages.getFirst()))
+                .containsPattern("OBR\\|1\\|[^\r]*\\|P\\|").doesNotContain("ZRS|");
+
+        OlisIngestionResult again = service.ingestFhirBundle(bundle, false, 501, null, false, "999998").getFirst();
+
+        assertThat(again.status()).isEqualTo(OlisIngestionResult.Status.DUPLICATE_SKIPPED);
+        assertThat(again.labNumber()).isEqualTo(lab);
+    }
+
     @ParameterizedTest
     @CsvSource({"320", "920"})
     void shouldStoreAndFileTheReturnedResults_whenTheSearchCarriedAConsentWarning(String code) throws Exception {

@@ -34,13 +34,17 @@ import io.github.carlos_emr.carlos.integration.olis.fhir.OlisFhirQueryCriteria;
 import io.github.carlos_emr.carlos.integration.olis.fhir.OlisFhirQueryResult;
 import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7QueryProfile;
 import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7QueryRequest;
+import io.github.carlos_emr.carlos.integration.olis.ingest.OlisObservationTime;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisConfig;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisTransactionLog;
+import io.github.carlos_emr.carlos.integration.olis.nomenclature.OlisNomenclatureLoaderService;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisFhirBundleParser;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisHl7v251ResponseParser;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.ConsentWarning;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.ObservationRecord;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.PatientSnapshot;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.PractitionerInfo;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.TestRequestRecord;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisParseException;
 import io.github.carlos_emr.carlos.integration.olis.service.OlisQueryGateway;
@@ -67,6 +71,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
@@ -95,6 +100,7 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
     private final transient OlisFhirBundleParser fhirBundleParser;
     private final transient OlisHl7v251ResponseParser hl7ResponseParser;
     private final transient OlisConsentOverrideCoordinator consentCoordinator;
+    private final transient OlisNomenclatureLoaderService nomenclatureService;
 
     /**
      * Constructs the OLIS query execution action.
@@ -107,6 +113,7 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
      * @param fhirBundleParser    OlisFhirBundleParser FHIR R4 bundle parser
      * @param hl7ResponseParser   OlisHl7v251ResponseParser HL7 v2.5.1 response parser
      * @param consentCoordinator  OlisConsentOverrideCoordinator PCOI/CMS consent coordinator
+     * @param nomenclatureService OlisNomenclatureLoaderService the clinic's copy of the provincial code lists
      */
     public ExecuteOlisQuery2Action(
             SecurityInfoManager securityInfoManager,
@@ -116,7 +123,8 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
             OlisQueryGateway queryGateway,
             OlisFhirBundleParser fhirBundleParser,
             OlisHl7v251ResponseParser hl7ResponseParser,
-            OlisConsentOverrideCoordinator consentCoordinator) {
+            OlisConsentOverrideCoordinator consentCoordinator,
+            OlisNomenclatureLoaderService nomenclatureService) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.featureAvailability = Objects.requireNonNull(featureAvailability, "featureAvailability");
         this.configDao = Objects.requireNonNull(configDao, "configDao");
@@ -125,6 +133,7 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
         this.fhirBundleParser = Objects.requireNonNull(fhirBundleParser, "fhirBundleParser");
         this.hl7ResponseParser = Objects.requireNonNull(hl7ResponseParser, "hl7ResponseParser");
         this.consentCoordinator = Objects.requireNonNull(consentCoordinator, "consentCoordinator");
+        this.nomenclatureService = Objects.requireNonNull(nomenclatureService, "nomenclatureService");
     }
 
     /**
@@ -306,7 +315,7 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
                 body.put("message", "OLIS query did not complete (" + result.outcome().name() + ").");
             }
         }
-        body.put("reports", toReportDtos(reports));
+        body.put("reports", toReportDtos(reports, patient));
 
         OlisWebReplies.writeJson(response, HttpServletResponse.SC_OK, body);
     }
@@ -433,7 +442,7 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
             body.put("errorCode", soapResp.faultCategory() != null ? soapResp.faultCategory() : "SOAP_FAULT");
             body.put("message", "OLIS HL7 query returned a transport or SOAP fault.");
         }
-        body.put("reports", toReportDtos(reports));
+        body.put("reports", toReportDtos(reports, patient));
 
         OlisWebReplies.writeJson(response, HttpServletResponse.SC_OK, body);
     }
@@ -466,7 +475,7 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
         return "MDL";
     }
 
-    private static List<Map<String, Object>> toReportDtos(List<OlisNormalizedReport> reports) {
+    private List<Map<String, Object>> toReportDtos(List<OlisNormalizedReport> reports, Demographic chart) {
         List<Map<String, Object>> out = new ArrayList<>(reports.size());
         for (OlisNormalizedReport r : reports) {
             Map<String, Object> dto = new LinkedHashMap<>();
@@ -474,7 +483,12 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
             dto.put("fillerOrderNumber", r.fillerOrderNumber());
             dto.put("accessionNumber", r.accessionNumber());
             dto.put("reportStatus", r.reportStatus().name());
-            dto.put("issuedTimestamp", r.issuedTimestamp());
+            dto.put("issuedTimestamp", OlisObservationTime.storedText(r.issuedTimestamp()));
+            dto.put("patient", toPatientDto(r.patient(), chart));
+            dto.put("orderingProvider", nameOf(r.orderingProvider()));
+            dto.put("attendingProvider", nameOf(r.attendingProvider()));
+            dto.put("admittingProvider", nameOf(r.admittingProvider()));
+            dto.put("copiedToProviders", r.copiedToProviders().stream().map(PractitionerInfo::formattedName).toList());
             dto.put("overrideApplied", r.overrideApplied());
             dto.put("containsBlockedData", r.containsBlockedData());
             if (r.reportingLab() != null) {
@@ -493,10 +507,13 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
                 Map<String, Object> reqDto = new LinkedHashMap<>();
                 reqDto.put("requestCode", req.requestCode());
                 reqDto.put("requestName", req.parentResult() == null ? req.requestName() : req.heading());
-                reqDto.put("specimenCollectedAt", req.specimenCollectedAt());
-                reqDto.put("specimenReceivedAt", req.specimenReceivedAt());
+                reqDto.put("specimenCollectedAt", OlisObservationTime.storedText(req.specimenCollectedAt()));
+                reqDto.put("specimenReceivedAt", OlisObservationTime.storedText(req.specimenReceivedAt()));
                 reqDto.put("specimenType", req.specimenType());
                 reqDto.put("resultStatus", req.resultStatus());
+                // OLIS does not send the discipline; its code list, which the clinic uploads, has one for each request.
+                reqDto.put("discipline", nomenclatureService.findRequestCategoryByCode(req.requestCode())
+                        .orElse(r.discipline()));
                 reqDto.put("testRequestBlocked", req.testRequestBlocked());
                 reqDto.put("requestNotes", (parentBlocked && !r.overrideApplied()) ? List.of() : req.displayNotes());
                 reqDto.put("observations", toObservationDtos(req.observations(), parentBlocked, r.overrideApplied()));
@@ -507,6 +524,59 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
             out.add(dto);
         }
         return out;
+    }
+
+    private static Map<String, Object> toPatientDto(PatientSnapshot reported, Demographic chart) {
+        Map<String, Object> dto = new LinkedHashMap<>();
+        dto.put("name", reported.formattedFullName());
+        dto.put("birthDate", reported.dob());
+        dto.put("sex", reported.sex());
+        dto.put("hin", reported.hin());
+        dto.put("matched", isPatientOf(chart, reported));
+        return dto;
+    }
+
+    /** OntarioMD OLIS04.09: matched means that health number, sex, birth date and last name all agree. */
+    private static boolean isPatientOf(Demographic chart, PatientSnapshot reported) {
+        return chart != null
+                && isSame(chart.getHin(), reported.hin())
+                && isSameSex(chart.getSex(), reported.sex())
+                && isSame(formatDemoDob(chart), reported.dob())
+                && isSameName(chart.getLastName(), reported.lastName());
+    }
+
+    /**
+     * OLIS knows male, female and unknown only. A chart with another code (X, O, U) says nothing that OLIS could
+     * agree with, so it does not speak against the patient. Automatic filing compares in the same way
+     * ({@code LabRoutingLookupDao.findHl7Patients}).
+     */
+    private static boolean isSameSex(String inChart, String reported) {
+        String sex = StringUtils.trimToEmpty(inChart).toUpperCase(Locale.ROOT);
+        return switch (sex) {
+            case "" -> false;
+            case "M", "F" -> isSame(sex, reported);
+            default -> !reported.isBlank();
+        };
+    }
+
+    /** Laboratories write names without accents, apostrophes and hyphens, or with other ones than the chart. */
+    private static boolean isSameName(String inChart, String reported) {
+        String name = plainLetters(inChart);
+        return !name.isEmpty() && name.equals(plainLetters(reported));
+    }
+
+    private static String plainLetters(String name) {
+        return StringUtils.stripAccents(StringUtils.defaultString(name)).replaceAll("[^\\p{L}\\p{N}]+", "")
+                .toUpperCase(Locale.ROOT);
+    }
+
+    /** Spaces, hyphens and letter case make no difference; what the chart does not state is never the same. */
+    private static boolean isSame(String inChart, String reported) {
+        return inChart != null && !inChart.isBlank() && normalizeHin(inChart).equals(normalizeHin(reported));
+    }
+
+    private static String nameOf(PractitionerInfo practitioner) {
+        return practitioner == null ? "" : practitioner.formattedName();
     }
 
     private static List<Map<String, Object>> toObservationDtos(

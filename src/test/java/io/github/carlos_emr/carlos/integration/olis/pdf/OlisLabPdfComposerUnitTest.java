@@ -40,6 +40,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.Base64;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -185,6 +187,28 @@ class OlisLabPdfComposerUnitTest {
                         .contains(OlisNormalizedReport.BLOCKED_RESULT_PLACEHOLDER)
                         .doesNotContain("FAKE-LEAK-CHILD-VAL");
             }
+        }
+    }
+
+    @Test
+    void shouldPrintClinicTimes_whenTheReportStatesUtc() throws Exception {
+        TestRequestRecord timed = new TestRequestRecord(
+                "TR10001-1", "FAKE Timed", "HL79901", "FAKE-F-1", "FAKE-P-1",
+                "2026-12-18T02:15:00Z", "2026-12-18T04:45:00Z", "Serum", "", "F", "R",
+                false, "FAKE-LAB", "FAKE-LAB", List.of(), List.of());
+        OlisNormalizedReport report = new OlisNormalizedReport(
+                "FAKE-PGN-UTC", "FAKE-F-1", "FAKE-PGN-UTC", ReportStatus.FINAL,
+                "2026-12-18T13:00:00Z", "2026-12-18T13:00:00Z", SourceTransport.FHIR_R4, "CH",
+                PatientSnapshot.EMPTY, null, null, null, List.of(), null, null, null, null, null,
+                List.of(timed), List.of(), false, false, null);
+
+        try (PdfReader reader = new PdfReader(composer.compose(report, Instant.parse("2026-12-20T17:00:00Z")))) {
+            DateTimeFormatter clinic =
+                    DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneId.systemDefault());
+            assertThat(new PdfTextExtractor(reader).getTextFromPage(1).replaceAll("\\s+", " "))
+                    .contains("Issued: " + clinic.format(Instant.parse("2026-12-18T13:00:00Z")))
+                    .contains("Collected: " + clinic.format(Instant.parse("2026-12-18T02:15:00Z")))
+                    .contains("Received: " + clinic.format(Instant.parse("2026-12-18T04:45:00Z")));
         }
     }
 

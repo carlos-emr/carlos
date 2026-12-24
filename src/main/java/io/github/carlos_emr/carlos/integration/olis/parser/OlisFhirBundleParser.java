@@ -695,7 +695,7 @@ public class OlisFhirBundleParser {
                     extractSpecimenReceived(primarySpecimen),
                     extractSpecimenType(primarySpecimen),
                     extractSpecimenBodySite(primarySpecimen),
-                    ReportStatus.fromFhirStatus(report.hasStatus() ? report.getStatus().toCode() : null).toHl7Code(),
+                    toRequestStatus(report.hasStatus() ? report.getStatus().toCode() : null),
                     "",
                     false,
                     performingLab != null ? performingLab.displayLabel() : "",
@@ -870,9 +870,14 @@ public class OlisFhirBundleParser {
         if (own != null && own.getValue() instanceof Coding coding && coding.hasCode()) {
             String code = coding.getCode().trim();
             // O and I are HL7 codes already: ordered, and collected without results.
-            return "O".equals(code) || "I".equals(code) ? code : ReportStatus.fromFhirStatus(code).toHl7Code();
+            return "O".equals(code) || "I".equals(code) ? code : toRequestStatus(code);
         }
-        return ReportStatus.fromFhirStatus(report.hasStatus() ? report.getStatus().toCode() : null).toHl7Code();
+        return toRequestStatus(report.hasStatus() ? report.getStatus().toCode() : null);
+    }
+
+    /** {@code partial} stands for OBR-25 = A, some results with more to come, which is not the same as preliminary. */
+    private static String toRequestStatus(String fhirCode) {
+        return "partial".equals(fhirCode) ? "A" : ReportStatus.fromFhirStatus(fhirCode).toHl7Code();
     }
 
     private ObservationRecord parseObservation(

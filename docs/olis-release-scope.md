@@ -13,6 +13,9 @@ is right.
 
 The manual patient search over FHIR R4, with consent override, import into the inbox, PDF and nomenclature upload.
 
+OLIS does not send the discipline of a test. The result list takes it from the test request nomenclature, so it reads
+"Not stated" until an administrator has uploaded that list.
+
 ## Not offered
 
 - The HL7/SOAP connection.

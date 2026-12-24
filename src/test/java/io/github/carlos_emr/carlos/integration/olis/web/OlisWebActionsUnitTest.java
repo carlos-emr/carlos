@@ -109,7 +109,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.Base64;
 import java.util.Collections;
 import java.util.List;
@@ -162,6 +164,7 @@ class OlisWebActionsUnitTest {
     private LoggedInInfo loggedInInfo;
     private OlisConfig enabledConfig;
     private MockedStatic<LogAction> audit;
+    private OlisRequestNomenclatureDao requestNomenclatureDao;
 
     @BeforeEach
     void setUp() {
@@ -173,6 +176,7 @@ class OlisWebActionsUnitTest {
         configDao = mock(OlisConfigDao.class);
         demographicDao = mock(DemographicDao.class);
         when(demographicDao.clientExists(1001)).thenReturn(true);
+        requestNomenclatureDao = mock(OlisRequestNomenclatureDao.class);
 
         when(featureAvailability.isAvailable()).thenReturn(true);
 
@@ -428,7 +432,7 @@ class OlisWebActionsUnitTest {
 
         ExecuteOlisQuery2Action action = new ExecuteOlisQuery2Action(
                 securityInfoManager, featureAvailability, configDao, demographicDao, gateway,
-                new OlisFhirBundleParser(), new OlisHl7v251ResponseParser(), consentCoordinator);
+                new OlisFhirBundleParser(), new OlisHl7v251ResponseParser(), consentCoordinator, codeLists());
 
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(200);
@@ -596,11 +600,17 @@ class OlisWebActionsUnitTest {
         return new OlisFeatureAvailability(() -> "ON");
     }
 
+    /** The provincial code lists as the clinic uploaded them; empty unless a test fills {@link #requestNomenclatureDao}. */
+    private OlisNomenclatureLoaderService codeLists() {
+        return new OlisNomenclatureLoaderService(requestNomenclatureDao, mock(OlisResultNomenclatureDao.class),
+                securityInfoManager, FIXED_CLOCK);
+    }
+
     private ExecuteOlisQuery2Action queryAction(OlisFeatureAvailability availability, OlisQueryGateway gateway) {
         return new ExecuteOlisQuery2Action(
                 securityInfoManager, availability, configDao, demographicDao, gateway,
                 new OlisFhirBundleParser(), new OlisHl7v251ResponseParser(),
-                mock(OlisConsentOverrideCoordinator.class));
+                mock(OlisConsentOverrideCoordinator.class), codeLists());
     }
 
     @Test
@@ -635,7 +645,8 @@ class OlisWebActionsUnitTest {
 
         ExecuteOlisQuery2Action action = new ExecuteOlisQuery2Action(
                 securityInfoManager, featureAvailability, configDao, demographicDao, gateway,
-                new OlisFhirBundleParser(), new OlisHl7v251ResponseParser(), mock(OlisConsentOverrideCoordinator.class));
+                new OlisFhirBundleParser(), new OlisHl7v251ResponseParser(), mock(OlisConsentOverrideCoordinator.class),
+                codeLists());
 
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
         JsonNode sent = new ObjectMapper().readTree(response.getContentAsString()).get("reports").get(0);
@@ -739,6 +750,156 @@ class OlisWebActionsUnitTest {
         assertThat(second.at("/observations/1/value").asText())
                 .isEqualTo(OlisNormalizedReport.BLOCKED_RESULT_PLACEHOLDER);
         assertThat(response.getContentAsString()).doesNotContain("FAKE-MEMBER-HIDDEN");
+    }
+
+    /**
+     * A report of the patient of {@link #fakePatient()} with four practitioners, three collection times and two
+     * test requests, one with some of its results. As from OLIS, it does not name the discipline.
+     */
+    private static Bundle bundleWithCollectionTimes(String gender) {
+        return FhirContext.forR4Cached().newJsonParser().parseResource(Bundle.class, """
+                {"resourceType": "Bundle", "type": "searchset", "entry": [
+                  {"resource": {"resourceType": "Patient", "id": "p", "gender": "%s", "birthDate": "1984-05-14",
+                    "identifier": [{"type": {"coding": [{"code": "JHN"}]}, "value": "9999999901"}],
+                    "name": [{"family": "FAKE-Doe", "given": ["FAKE-Jane"]}]}},
+                  {"resource": {"resourceType": "Practitioner", "id": "d1", "name": [{"family": "FAKE-Order"}]}},
+                  {"resource": {"resourceType": "Practitioner", "id": "d2", "name": [{"family": "FAKE-Attend"}]}},
+                  {"resource": {"resourceType": "Practitioner", "id": "d3", "name": [{"family": "FAKE-Admit"}]}},
+                  {"resource": {"resourceType": "Practitioner", "id": "d4", "name": [{"family": "FAKE-Copy"}]}},
+                  {"resource": {"resourceType": "Encounter", "id": "e", "status": "finished", "class": {"code": "IMP"},
+                    "participant": [
+                      {"type": [{"coding": [{"code": "ATND"}]}], "individual": {"reference": "Practitioner/d2"}},
+                      {"type": [{"coding": [{"code": "ADM"}]}], "individual": {"reference": "Practitioner/d3"}}]}},
+                  {"resource": {"resourceType": "Specimen", "id": "s1", "receivedTime": "2026-12-18T04:45:00Z",
+                    "collection": {"collectedDateTime": "2026-12-18T02:15:00Z"}}},
+                  {"resource": {"resourceType": "Specimen", "id": "s2", "collection": {"collectedDateTime": "2026-12-18"}}},
+                  {"resource": {"resourceType": "ServiceRequest", "id": "r1", "status": "unknown", "intent": "order",
+                    "_status": {"extension": [{
+                      "url": "http://ehealthontario.ca/fhir/StructureDefinition/ca-on-ext-lab-request-status",
+                      "valueCoding": {"code": "partial"}}]},
+                    "code": {"coding": [{"code": "TR90001-1", "display": "FAKE Timed"}]},
+                    "requester": {"reference": "Practitioner/d1"}, "specimen": [{"reference": "Specimen/s1"}]}},
+                  {"resource": {"resourceType": "ServiceRequest", "id": "r2", "status": "unknown", "intent": "order",
+                    "_status": {"extension": [{
+                      "url": "http://ehealthontario.ca/fhir/StructureDefinition/ca-on-ext-lab-request-status",
+                      "valueCoding": {"code": "preliminary"}}]},
+                    "code": {"coding": [{"code": "TR90002-2", "display": "FAKE Dated"}]},
+                    "specimen": [{"reference": "Specimen/s2"}]}},
+                  {"resource": {"resourceType": "DiagnosticReport", "id": "r", "status": "partial",
+                    "code": {"text": "FAKE Report"},
+                    "subject": {"reference": "Patient/p"}, "encounter": {"reference": "Encounter/e"},
+                    "issued": "2026-12-18T13:00:00.000Z", "resultsInterpreter": [{"reference": "Practitioner/d4"}],
+                    "basedOn": [{"reference": "ServiceRequest/r1"}, {"reference": "ServiceRequest/r2"}]}}
+                ]}
+                """.formatted(gender));
+    }
+
+    /** What the result list gets for {@link #bundleWithCollectionTimes(String)} searched from this patient's chart. */
+    private JsonNode reportSentFor(Demographic chart, String gender) throws Exception {
+        when(securityInfoManager.hasPrivilege(any(), eq("_lab"), eq("r"), eq("1001"))).thenReturn(true);
+        when(demographicDao.getDemographicById(1001)).thenReturn(chart);
+        OlisQueryGateway gateway = mock(OlisQueryGateway.class);
+        when(gateway.executeFhirPatientQuery(any(), any(), any(), isNull())).thenReturn(new OlisFhirQueryResult(
+                OlisTransactionLog.Outcome.SUCCESS, 200, List.of(), List.of(bundleWithCollectionTimes(gender)),
+                new OlisFhirConsentDetector.ConsentDetectionResult(false, false, List.of(), List.of()),
+                "FAKE-REQ-001", "FAKE-CORR-001", "FAKE-GTWY-001", "FAKE-LOB-001", "FAKE-SUP-001",
+                false, null, "", 1, 0, 12L, 88L));
+        request.setMethod("POST");
+        request.setParameter("demographicNo", "1001");
+        request.setParameter("hin", "9999999901");
+        request.setParameter("birthDate", "1984-05-14");
+        request.setParameter("startDate", "2026-01-01");
+        assertThat(queryAction(asReleased(), gateway).execute()).isEqualTo(ActionSupport.NONE);
+        return new ObjectMapper().readTree(response.getContentAsString()).at("/reports/0");
+    }
+
+    @Test
+    void shouldSendClinicTimesAndPractitioners_forTheResultList() throws Exception {
+        JsonNode sent = reportSentFor(fakePatient(), "female");
+
+        DateTimeFormatter clinic = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneId.systemDefault());
+        assertThat(sent.at("/testRequests/0/specimenCollectedAt").asText())
+                .isEqualTo(clinic.format(Instant.parse("2026-12-18T02:15:00Z")));
+        assertThat(sent.at("/testRequests/0/specimenReceivedAt").asText())
+                .isEqualTo(clinic.format(Instant.parse("2026-12-18T04:45:00Z")));
+        assertThat(sent.at("/testRequests/1/specimenCollectedAt").asText()).isEqualTo("2026-12-18");
+        assertThat(sent.path("issuedTimestamp").asText())
+                .isEqualTo(clinic.format(Instant.parse("2026-12-18T13:00:00Z")));
+        assertThat(sent.path("orderingProvider").asText()).isEqualTo("FAKE-Order");
+        assertThat(sent.path("attendingProvider").asText()).isEqualTo("FAKE-Attend");
+        assertThat(sent.path("admittingProvider").asText()).isEqualTo("FAKE-Admit");
+        assertThat(sent.path("copiedToProviders")).hasSize(1);
+        assertThat(sent.at("/copiedToProviders/0").asText()).isEqualTo("FAKE-Copy");
+        assertThat(sent.at("/patient/name").asText()).isEqualTo("FAKE-Jane FAKE-Doe");
+        assertThat(sent.at("/patient/birthDate").asText()).isEqualTo("1984-05-14");
+        assertThat(sent.at("/patient/sex").asText()).isEqualTo("F");
+        assertThat(sent.at("/patient/hin").asText()).isEqualTo("9999999901");
+        assertThat(sent.at("/patient/matched").asBoolean()).isTrue();
+    }
+
+    @Test
+    void shouldTellSomeResultsFromPreliminaryOnes_inTheResultList() throws Exception {
+        JsonNode sent = reportSentFor(fakePatient(), "female");
+
+        assertThat(sent.at("/testRequests/0/requestName").asText()).isEqualTo("FAKE Timed");
+        assertThat(sent.at("/testRequests/0/resultStatus").asText()).isEqualTo("A");
+        assertThat(sent.at("/testRequests/1/resultStatus").asText()).isEqualTo("P");
+    }
+
+    @Test
+    void shouldNameTheDisciplineOfEachTest_fromTheUploadedCodeList() throws Exception {
+        OlisRequestNomenclature listed = new OlisRequestNomenclature();
+        listed.setCode("TR90001-1");
+        listed.setName("FAKE Timed");
+        listed.setCategory("Chemistry");
+        when(requestNomenclatureDao.findByCode("TR90001-1")).thenReturn(Optional.of(listed));
+
+        JsonNode sent = reportSentFor(fakePatient(), "female");
+
+        assertThat(sent.at("/testRequests/0/discipline").asText()).isEqualTo("Chemistry");
+        assertThat(sent.at("/testRequests/1/discipline").asText("missing"))
+                .as("a code that is not on the clinic's list").isEmpty();
+    }
+
+    /** OLIS knows male, female and unknown only, and a laboratory may leave out accents and apostrophes. */
+    @ParameterizedTest
+    @CsvSource({"X, FAKE-DOE, unknown", "O, FAKE-DOE, unknown", "U, FAKE-DOE, unknown", "X, FAKE-DOE, female",
+            "O, FAKE-DOE, male", "F, Fake-Do\u00e9, female", "F, FAKE D'OE, female"})
+    void shouldCallThePatientMatched_whenNothingContradictsTheChart(String sex, String lastName, String gender)
+            throws Exception {
+        Demographic chart = fakePatient();
+        chart.setSex(sex);
+        chart.setLastName(lastName);
+
+        assertThat(reportSentFor(chart, gender).at("/patient/matched").asBoolean()).isTrue();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"F, male", "M, female", "F, unknown", "M, unknown"})
+    void shouldCallThePatientUnmatched_whenOlisStatesAnotherSex(String sex, String gender) throws Exception {
+        Demographic chart = fakePatient();
+        chart.setSex(sex);
+
+        assertThat(reportSentFor(chart, gender).at("/patient/matched").asBoolean(true)).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"no health number", "other sex", "no sex", "other birth date", "no birth date", "other last name"})
+    void shouldCallThePatientUnmatched_whenOneIdentifierDiffersFromTheChart(String difference) throws Exception {
+        Demographic chart = fakePatient();
+        switch (difference) {
+            case "no health number" -> chart.setHin(null);
+            case "other sex" -> chart.setSex("M");
+            case "no sex" -> chart.setSex(null);
+            case "other birth date" -> chart.setDateOfBirth("15");
+            case "no birth date" -> chart.setDateOfBirth(null);
+            default -> chart.setLastName("FAKE-SMITH");
+        }
+
+        JsonNode sent = reportSentFor(chart, "female");
+
+        assertThat(sent.at("/patient/name").asText()).isEqualTo("FAKE-Jane FAKE-Doe");
+        assertThat(sent.at("/patient/matched").asBoolean(true)).isFalse();
     }
 
     @Test
@@ -1066,7 +1227,7 @@ class OlisWebActionsUnitTest {
 
         ExecuteOlisQuery2Action queryAction = new ExecuteOlisQuery2Action(
                 securityInfoManager, featureAvailability, configDao, demographicDao, gateway,
-                new OlisFhirBundleParser(), new OlisHl7v251ResponseParser(), coordinator);
+                new OlisFhirBundleParser(), new OlisHl7v251ResponseParser(), coordinator, codeLists());
 
         assertThat(queryAction.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(200);
@@ -1251,7 +1412,7 @@ class OlisWebActionsUnitTest {
         ExecuteOlisQuery2Action action = new ExecuteOlisQuery2Action(
                 securityInfoManager, featureAvailability, configDao, demographicDao, gateway,
                 new OlisFhirBundleParser(), new OlisHl7v251ResponseParser(),
-                mock(OlisConsentOverrideCoordinator.class));
+                mock(OlisConsentOverrideCoordinator.class), codeLists());
 
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);

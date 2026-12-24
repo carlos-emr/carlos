@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.integration.olis.pdf;
 
 import io.github.carlos_emr.carlos.commn.printing.PdfFonts;
+import io.github.carlos_emr.carlos.integration.olis.ingest.OlisObservationTime;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.ConsentWarning;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.ObservationRecord;
@@ -254,7 +255,7 @@ public class OlisLabPdfComposer {
                 labelFont, bodyFont);
         addKeyValuePair(table, "Accession #:", report.accessionNumber(), labelFont, bodyFont);
         addKeyValuePair(table, "MRN:", p.mrn(), labelFont, bodyFont);
-        addKeyValuePair(table, "Issued:", report.issuedTimestamp(), labelFont, bodyFont);
+        addKeyValuePair(table, "Issued:", OlisObservationTime.storedText(report.issuedTimestamp()), labelFont, bodyFont);
 
         doc.add(table);
     }
@@ -310,8 +311,8 @@ public class OlisLabPdfComposer {
         titleCell.setPadding(5f);
         reqHeader.addCell(titleCell);
 
-        addMetaCell(reqHeader, "Collected: " + req.specimenCollectedAt(), mutedFont);
-        addMetaCell(reqHeader, "Received: " + req.specimenReceivedAt(), mutedFont);
+        addMetaCell(reqHeader, "Collected: " + OlisObservationTime.storedText(req.specimenCollectedAt()), mutedFont);
+        addMetaCell(reqHeader, "Received: " + OlisObservationTime.storedText(req.specimenReceivedAt()), mutedFont);
         String specimenDesc = req.specimenType()
                 + (req.specimenSourceSite().isEmpty() ? "" : " (" + req.specimenSourceSite() + ")");
         addMetaCell(reqHeader, "Specimen: " + specimenDesc, mutedFont);

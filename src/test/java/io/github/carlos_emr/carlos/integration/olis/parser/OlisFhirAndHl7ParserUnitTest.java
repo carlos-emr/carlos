@@ -863,6 +863,9 @@ class OlisFhirAndHl7ParserUnitTest {
         assertThat(chartStatus("partial", "final", "final", "final")).isEqualTo("P [F, F]");
         assertThat(chartStatus("partial", "final", "I", "cancelled"))
                 .as("the only result so far could not be obtained, the other request still waits").isEqualTo("P [F, I]");
+        assertThat(chartStatus("partial", "partial", "final", "final")).isEqualTo("P [P, F]");
+        assertThat(chartStatus("partial", "partial", "final", "corrected"))
+                .as("a correction does not end the wait for the other results").isEqualTo("P [P, F]");
         assertThat(chartStatus("preliminary", "final", "O", "cancelled")).isEqualTo("P [F, O]");
         assertThat(chartStatus("registered", "cancelled", "I", "")).isEqualTo("I [X, I]");
         assertThat(chartStatus("corrected", "final", "final", "final")).isEqualTo("C [F, F]");

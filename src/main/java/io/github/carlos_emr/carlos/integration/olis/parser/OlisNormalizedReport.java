@@ -615,7 +615,7 @@ public record OlisNormalizedReport(
      * @param specimenReceivedAt  String specimen received timestamp ({@code OBR-14})
      * @param specimenType       String specimen type description
      * @param specimenSourceSite String anatomical collection site
-     * @param resultStatus       String HL7 {@code OBR-25} status code
+     * @param resultStatus       String HL7 {@code OBR-25} status code ({@code A} = some results, more expected)
      * @param priority           String HL7 priority code
      * @param testRequestBlocked boolean {@code true} if test-request-level block ({@code 320}) applies
      * @param performingLabName  String performing laboratory name for this request
@@ -694,6 +694,23 @@ public record OlisNormalizedReport(
                     placerOrderNumber, specimenCollectedAt, specimenReceivedAt, specimenType,
                     specimenSourceSite, resultStatus, priority, testRequestBlocked, performingLabName,
                     collectingLabName, observations, requestNotes, sensitivityMarked, parent);
+        }
+
+        /**
+         * Returns this request as a stored copy gives it. Every copy has {@code P} for a request with only some
+         * of its results, so {@code A} is stored and compared as {@code P}: a report is found again whichever
+         * build stored it.
+         *
+         * @return TestRequestRecord this request, or a copy of it with the stored status
+         */
+        TestRequestRecord asStored() {
+            if (!"A".equals(resultStatus)) {
+                return this;
+            }
+            return new TestRequestRecord(requestCode, requestName, codingSystem, fillerOrderNumber,
+                    placerOrderNumber, specimenCollectedAt, specimenReceivedAt, specimenType,
+                    specimenSourceSite, ReportStatus.PARTIAL.toHl7Code(), priority, testRequestBlocked,
+                    performingLabName, collectingLabName, observations, requestNotes, sensitivityMarked, parentResult);
         }
 
         /**
@@ -880,7 +897,7 @@ public record OlisNormalizedReport(
                     .append(req.requestCode()).append('|')
                     .append(req.fillerOrderNumber()).append('|')
                     .append(req.specimenCollectedAt()).append('|')
-                    .append(req.resultStatus()).append('|')
+                    .append(req.asStored().resultStatus()).append('|')
                     .append(req.testRequestBlocked()).append('\n');
             // Written only when set, so that other reports keep the fingerprint they were stored with.
             if (req.sensitivityMarked()) {

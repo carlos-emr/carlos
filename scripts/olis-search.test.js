@@ -1,8 +1,10 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 'use strict';
 
-// OLIS search: the answer of Ontario Health's consent window decides what the user is told and
-// whether the search runs again with the override. The messages are those of its developer guide.
+// OLIS search. The result list has to say when each test was collected, by whom it was ordered and
+// whether it is this patient's, and has to sort and filter by that: an old value looks like a new one
+// without its date. The answer of Ontario Health's consent window decides what the user is told and
+// whether the search runs again with the override; its messages are those of the developer guide.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -14,6 +16,10 @@ const WEBAPP = path.join(__dirname, '../src/main/webapp');
 const SOURCE = fs.readFileSync(path.join(WEBAPP, 'share/javascript/olis-search.js'), 'utf8');
 const PAGE = fs.readFileSync(path.join(WEBAPP, 'WEB-INF/jsp/olis/search.jsp'), 'utf8');
 const VIEWLET = 'https://viewlet.example.test';
+const LANGUAGES = ['en', 'es', 'fr', 'pl', 'pt_BR'];
+const WORDS = ['collected', 'issued', 'discipline', 'status', 'specimen', 'ordered-by', 'attending', 'admitting',
+    'copied-to', 'all', 'patient', 'matched', 'unmatched', 'not-stated', 'shown', 'none-match',
+    ...['a', 'c', 'e', 'f', 'i', 'o', 'p', 'x'].map((code) => `status-${code}`)];
 const TEXTS = ['cancelled', 'failed', 'partly', 'none', 'not-recorded'];
 
 class FakeElement {
@@ -56,7 +62,11 @@ function searchPage(answers = {}) {
         olisTransport: new FakeElement({}, 'FHIR_R4'),
         olisDemographicNo: new FakeElement({}, '1001'),
     };
-    for (const id of ['olisQueryForm', 'olisConsentPanel', 'olisConsentNotice', 'olisStatusBanner',
+    elements.olisResultWords = new FakeElement(Object.fromEntries(
+        WORDS.map((name) => [`data-${name}`, name === 'shown' ? 'FAKE {0} of {1}' : `[${name}]`])));
+    for (const id of ['olisSortBy', 'olisFilterFrom', 'olisFilterTo', 'olisFilterDiscipline', 'olisFilterStatus',
+        'olisFilterPractitioner', 'olisFilterLab', 'olisFilterPatient', 'olisResultTools', 'olisShownCount',
+        'olisQueryForm', 'olisConsentPanel', 'olisConsentNotice', 'olisStatusBanner',
         'olisConsentContinueBtn', 'olisConsentRefuseBtn', 'olisConsentCancelBtn', 'olisPcoiFrameContainer',
         'olisPcoiFrame', 'olisResultsContainer']) {
         elements[id] = new FakeElement();
@@ -84,8 +94,165 @@ function searchPage(answers = {}) {
         press: (id) => elements[id].fire(id === 'olisQueryForm' ? 'submit' : 'click'),
         sentTo: (action) => sent.filter((request) => request.action === action),
         settled: () => new Promise((resolve) => setImmediate(resolve)),
+        shown: () => elements.olisResultsContainer.text(),
+        choose(id, value) {
+            elements[id].value = value;
+            elements[id].fire('change');
+        },
     };
 }
+
+const request = (requestName, discipline, specimenCollectedAt, resultStatus = 'F') => (
+    {requestName, discipline, specimenCollectedAt, resultStatus, specimenType: 'FAKE serum', observations: []});
+const HEMATOLOGY = {placerGroupNumber: 'FAKE-1', issuedTimestamp: '2026-12-18 08:00:00',
+    reportingLab: {name: 'FAKE Lab North'}, orderingProvider: 'Dr. FAKE-Anna Order',
+    copiedToProviders: ['Dr. FAKE-Carl Copy'],
+    patient: {name: 'FAKE-Jane FAKE-Doe', birthDate: '1980-05-06', sex: 'F', hin: '9999999999', matched: true},
+    testRequests: [request('FAKE CBC', 'Hematology', '2026-12-17 21:15:00'),
+        request('FAKE ESR', 'Hematology', '2026-12-19 07:05:30', 'P')]};
+const CHEMISTRY = {placerGroupNumber: 'FAKE-2', reportingLab: {name: 'FAKE Lab South'},
+    orderingProvider: 'Dr. FAKE-Bob Second', attendingProvider: 'Dr. FAKE-Alma Attend',
+    admittingProvider: 'Dr. FAKE-Ada Admit',
+    patient: {name: 'FAKE-Jane FAKE-Smith', birthDate: '1980-05-06', sex: 'F', hin: '9999999999', matched: false},
+    testRequests: [request('FAKE Potassium', 'Chemistry', '2021-03-03 09:30:00'),
+        request('FAKE Sodium', 'Chemistry', '2026-12-18', 'X'), request('FAKE Urea', 'Chemistry', '')]};
+
+/** The search page after a search with these reports, in the order in which OLIS returned them. */
+async function pageWith(...reports) {
+    const page = searchPage({query: [{ok: true, reports}]});
+    page.press('olisQueryForm');
+    await page.settled();
+    page.tests = () => page.shown().filter((line) => /^FAKE (CBC|ESR|Potassium|Sodium|Urea)$/.test(line));
+    return page;
+}
+
+test('every test shows its collection time, status, specimen, discipline, practitioners and laboratory', async () => {
+    const page = await pageWith(HEMATOLOGY, CHEMISTRY);
+    const shown = page.shown().join('|');
+
+    for (const line of ['FAKE CBC|[collected]: |2026-12-17 21:15|[status]: |[status-f]|[discipline]: |Hematology|'
+            + '[specimen]: |FAKE serum',
+        'FAKE ESR|[collected]: |2026-12-19 07:05|[status]: |[status-p]',
+        'FAKE Sodium|[collected]: |2026-12-18|[status]: |[status-x]',
+        'FAKE Urea|[collected]: |[not-stated]|',
+        '[discipline]: |Chemistry|[specimen]: |FAKE serum',
+        '[ordered-by]: |Dr. FAKE-Anna Order|[copied-to]: |Dr. FAKE-Carl Copy|'
+            + '[issued]: |2026-12-18 08:00',
+        '[ordered-by]: |Dr. FAKE-Bob Second|[attending]: |Dr. FAKE-Alma Attend|'
+            + '[admitting]: |Dr. FAKE-Ada Admit',
+        'Reporting Lab: FAKE Lab South']) {
+        assert.ok(shown.includes(line), `${line}\n${shown}`);
+    }
+});
+
+test('each report names its patient and says whether it is the one of the chart', async () => {
+    const shown = (await pageWith(HEMATOLOGY, CHEMISTRY)).shown().join('|');
+
+    assert.ok(shown.includes('[patient]: |FAKE-Jane FAKE-Doe, 1980-05-06, F, 9999999999|[matched]'), shown);
+    assert.ok(shown.includes('[patient]: |FAKE-Jane FAKE-Smith, 1980-05-06, F, 9999999999|[unmatched]'), shown);
+});
+
+test('the newest collection comes first, and a test without a date comes last', async () => {
+    const page = await pageWith(CHEMISTRY, HEMATOLOGY);
+
+    // The tests of one report are not all collected at once, so its card is repeated where another comes between.
+    assert.deepEqual(page.tests(), ['FAKE ESR', 'FAKE Sodium', 'FAKE CBC', 'FAKE Potassium', 'FAKE Urea']);
+    assert.deepEqual(page.shown().filter((line) => line.endsWith('(FINAL)')),
+        ['FAKE-1 (FINAL)', 'FAKE-2 (FINAL)', 'FAKE-1 (FINAL)', 'FAKE-2 (FINAL)']);
+    assert.ok(!page.elements.olisResultTools.classList.contains('d-none'));
+    assert.equal(page.elements.olisShownCount.textContent, 'FAKE 5 of 5');
+});
+
+test('tests collected together keep the laboratory\'s order', async () => {
+    const page = await pageWith({...CHEMISTRY, testRequests: ['FAKE Urea', 'FAKE Potassium', 'FAKE Sodium']
+        .map((name) => request(name, 'Chemistry', '2026-12-17 21:15:00'))});
+
+    assert.deepEqual(page.tests(), ['FAKE Urea', 'FAKE Potassium', 'FAKE Sodium']);
+});
+
+for (const [order, ...tests] of [
+    ['oldest', 'Potassium', 'CBC', 'Sodium', 'ESR', 'Urea'],
+    ['test', 'CBC', 'ESR', 'Potassium', 'Sodium', 'Urea'],
+    ['discipline', 'Sodium', 'Potassium', 'Urea', 'ESR', 'CBC'],
+    ['status', 'CBC', 'Potassium', 'Urea', 'ESR', 'Sodium'],
+    ['practitioner', 'ESR', 'CBC', 'Sodium', 'Potassium', 'Urea'],
+    ['lab', 'ESR', 'CBC', 'Sodium', 'Potassium', 'Urea'],
+    ['patient', 'Sodium', 'Potassium', 'Urea', 'ESR', 'CBC']]) {
+    test(`sorts by ${order}, then by the newest collection`, async () => {
+        const page = await pageWith(CHEMISTRY, HEMATOLOGY);
+
+        page.choose('olisSortBy', order);
+
+        assert.deepEqual(page.tests(), tests.map((name) => `FAKE ${name}`));
+    });
+}
+
+for (const [id, value, left] of [
+    ['olisFilterDiscipline', 'Hematology', ['FAKE ESR', 'FAKE CBC']],
+    ['olisFilterStatus', 'F', ['FAKE CBC', 'FAKE Potassium', 'FAKE Urea']],
+    ['olisFilterPractitioner', 'Dr. FAKE-Carl Copy', ['FAKE ESR', 'FAKE CBC']],
+    ['olisFilterPractitioner', 'Dr. FAKE-Ada Admit', ['FAKE Sodium', 'FAKE Potassium', 'FAKE Urea']],
+    ['olisFilterLab', 'FAKE Lab North', ['FAKE ESR', 'FAKE CBC']],
+    ['olisFilterPatient', 'unmatched', ['FAKE Sodium', 'FAKE Potassium', 'FAKE Urea']],
+    // A test whose collection date is unknown may be of any day, so no date filter hides it.
+    ['olisFilterFrom', '2026-12-18', ['FAKE ESR', 'FAKE Sodium', 'FAKE Urea']],
+    ['olisFilterTo', '2026-12-17', ['FAKE CBC', 'FAKE Potassium', 'FAKE Urea']]]) {
+    test(`filters with ${id} ${value}`, async () => {
+        const page = await pageWith(CHEMISTRY, HEMATOLOGY);
+
+        page.choose(id, value);
+
+        assert.deepEqual(page.tests(), left);
+        assert.equal(page.elements.olisShownCount.textContent, `FAKE ${left.length} of 5`);
+    });
+}
+
+test('tests of one report can belong to different disciplines', async () => {
+    const page = await pageWith({...CHEMISTRY, testRequests: [request('FAKE Potassium', 'Chemistry', '2026-12-18'),
+        request('FAKE CBC', 'Hematology', '2026-12-18'), request('FAKE Urea', '', '2026-12-18', 'A')]});
+    assert.ok(page.shown().join('|').includes(
+        'FAKE Urea|[collected]: |2026-12-18|[status]: |[status-a]|[discipline]: |[not-stated]'), page.shown().join('|'));
+
+    page.choose('olisFilterDiscipline', 'Hematology');
+
+    assert.deepEqual(page.tests(), ['FAKE CBC']);
+    assert.ok(!page.shown().includes('Chemistry'));
+});
+
+test('the filters offer what the results hold', async () => {
+    const page = await pageWith(CHEMISTRY, HEMATOLOGY);
+    const offered = (id) => page.elements[id].children.map((option) => [option.value, option.textContent]);
+
+    assert.deepEqual(offered('olisFilterDiscipline'),
+        [['', '[all]'], ['Chemistry', 'Chemistry'], ['Hematology', 'Hematology']]);
+    assert.deepEqual(offered('olisFilterStatus'),
+        [['', '[all]'], ['F', '[status-f]'], ['P', '[status-p]'], ['X', '[status-x]']]);
+    assert.deepEqual(offered('olisFilterLab').map(([value]) => value), ['', 'FAKE Lab North', 'FAKE Lab South']);
+    assert.deepEqual(offered('olisFilterPatient'),
+        [['', '[all]'], ['matched', '[matched]'], ['unmatched', '[unmatched]']]);
+    assert.equal(offered('olisFilterPractitioner').length, 6);
+});
+
+test('a filter that leaves nothing says so, and a new search starts without filters', async () => {
+    const page = await pageWith(CHEMISTRY, HEMATOLOGY);
+    page.choose('olisFilterDiscipline', 'Hematology');
+    page.choose('olisFilterStatus', 'X');
+    assert.deepEqual(page.shown(), ['[none-match]']);
+
+    page.press('olisQueryForm');
+    await page.settled();
+
+    assert.equal(page.tests().length, 5);
+    assert.equal(page.elements.olisFilterDiscipline.value, '');
+    assert.equal(page.elements.olisFilterDiscipline.children.length, 3);
+});
+
+test('a report without tests is still shown', async () => {
+    const page = await pageWith({...CHEMISTRY, testRequests: []});
+
+    assert.ok(page.shown().includes('FAKE-2 (FINAL)'));
+    assert.equal(page.elements.olisShownCount.textContent, 'FAKE 0 of 0');
+});
 
 /** The search page with the consent window open; outcome is what the server makes of its answer. */
 async function pageWithViewletOpen(outcome, queries = [{ok: true, reports: []}]) {
@@ -242,14 +409,14 @@ test('a repeated search that fails keeps the word about the consent step', async
 });
 
 test('has the texts in every language of the page', () => {
-    for (const name of TEXTS) {
-        const key = new RegExp(`data-consent-${name}="<fmt:message key="([\\w.]+)"/>"`).exec(PAGE)?.[1];
+    for (const name of [...TEXTS.map((text) => `consent-${text}`), ...WORDS]) {
+        const key = new RegExp(`data-${name}="<fmt:message key="([\\w.]+)"/>"`).exec(PAGE)?.[1];
         assert.ok(key, `the page gives the script the text ${name}`);
-        for (const language of ['en', 'es', 'fr', 'pl', 'pt_BR']) {
+        for (const language of LANGUAGES) {
             const texts = fs.readFileSync(
                 path.join(__dirname, `../src/main/resources/oscarResources_${language}.properties`), 'latin1');
             const text = texts.split('\n').find((line) => line.startsWith(`${key}=`));
-            assert.match(text ?? '', /=[^"&<>]{20,}$/, `${language} ${key}`);
+            assert.match(text ?? '', name === 'shown' ? /\{0\}.*\{1\}/ : /=[^"&<>]{3,}$/, `${language} ${key}`);
         }
     }
 });

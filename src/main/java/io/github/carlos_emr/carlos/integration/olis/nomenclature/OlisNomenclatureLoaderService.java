@@ -288,6 +288,19 @@ public class OlisNomenclatureLoaderService {
     }
 
     /**
+     * Looks up the category (Chemistry, Microbiology, ...) of a Test Request code. OLIS does not send it
+     * with a report; its nomenclature gives one for every request.
+     *
+     * @param code String Test Request code (e.g. {@code TR10101-1})
+     * @return Optional&lt;String&gt; category if the code is loaded with one
+     */
+    @Transactional(readOnly = true)
+    public Optional<String> findRequestCategoryByCode(String code) {
+        return requestDao.findByCode(code).map(OlisRequestNomenclature::getCategory)
+                .filter(category -> !category.isBlank());
+    }
+
+    /**
      * Looks up the display name for a Test Result LOINC code.
      *
      * @param code String Test Result LOINC code (e.g. {@code 718-7})
