@@ -775,6 +775,10 @@ db-migrate reports success and db-validate passes, because validate compares
 the history against the WAR's migrations, not the live schema against either —
 and then fails at the first login with "unable to process login at this time".
 
+A database with MyISAM tables, which most OSCAR 19 databases have, is not
+adopted in place: db-migrate would stop at the first foreign key. Bring it in
+with `carlos-ctl import-o19` instead.
+
 The whole procedure, from the encrypted dump onwards, is in
 docs/oscar19-legacy-adoption.md.
 

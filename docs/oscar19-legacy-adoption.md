@@ -9,6 +9,10 @@ current migration level.
 > covers taking the clinic's own datadir and making it *be* the CARLOS
 > database. Use `import-o19` when you are transforming and merging; use this
 > when you are adopting.
+>
+> **A database with MyISAM tables is not adopted in place: use `import-o19`.**
+> Most OSCAR 19 databases have them. See
+> [Storage engines](#storage-engines-innodb-only) before you start.
 
 ---
 
@@ -20,24 +24,27 @@ openssl enc -d -aes-256-cbc -pbkdf2 -in dump.tar.gz.enc -out dump.tar.gz
 tar xzf dump.tar.gz
 sudo carlos-ctl backup full                 # verified rollback point, before anything
 sudo carlos-ctl db < dump.sql
-sudo carlos-ctl db < myisambackup.sql       # if the clinic dumped MyISAM separately
 
-# 2. Adopt — see the plan first if you like
+# 2. Stop here if this lists MyISAM tables of the clinic (see "Storage engines" below)
+echo "SELECT table_name, engine FROM information_schema.tables
+      WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE'
+      AND engine <> 'InnoDB'" | sudo carlos-ctl db
+
+# 3. Adopt — see the plan first if you like
 sudo carlos-ctl db-baseline --dry-run
 sudo carlos-ctl db-baseline
 
-# 3. Apply the forward deltas. If the clinic confirmed a single area code
+# 4. Apply the forward deltas. If the clinic confirmed a single area code
 # for the seven-digit values counted above, append --local-area-code NNN.
 sudo carlos-ctl db-migrate
 
-# 4. Verify, then destroy the plaintext dump
+# 5. Verify, then destroy the plaintext dump
 sudo carlos-ctl db-validate
 sudo carlos-ctl check
 shred -u dump.sql dump.tar.gz
-if [ -f myisambackup.sql ]; then shred -u myisambackup.sql; fi
 ```
 
-**Step 4's `shred` is not optional.** The decrypted dump is the clinic's entire
+**Step 5's `shred` is not optional.** The decrypted dump is the clinic's entire
 clinical record sitting in plaintext on disk. Remove it the moment the adoption
 is verified, and prefer a working directory on encrypted storage until then.
 Keep the encrypted original `dump.tar.gz.enc` as a recovery source under the
@@ -48,6 +55,28 @@ province-specific tables against the deployed ON and BC genesis files. It
 refuses an opposite or mixed province schema, including with `--stamp-only`;
 correct `CARLOS_PROVINCE` or select the matching database first. A schema with
 only common tables has no province evidence and uses the configured province.
+
+---
+
+## Storage engines: InnoDB only
+
+CARLOS migrations add foreign keys, and MariaDB needs InnoDB on both sides of
+one. `db-baseline` does not convert an existing table and does not check its
+engine yet, so it accepts a MyISAM database; the `db-migrate` that follows then
+stops with `ERROR 1005 ... errno: 150 "Foreign key constraint is incorrectly
+formed"`, and the service is not started.
+
+* **A new clinic:** when the query in step 2 lists the clinic's tables as
+  MyISAM, or the clinic delivers a separate MyISAM dump (`myisambackup.sql`),
+  do not run `db-baseline`. Bring the clinic in with
+  [`carlos-ctl import-o19`](o19-import-deb.md), which reads MyISAM sources.
+  `formRourke2009` alone does not matter: CARLOS itself keeps it out of InnoDB.
+* **A clinic adopted earlier** can still have single MyISAM tables. Some
+  migrations convert the tables they need first, for example `V1.0.59.37`
+  (`drugs`, `prescription`, `log`, `favorites`) and, in Ontario, `V1.0.59.86`
+  (`security`). `V1.0.59.34`, `V1.0.59.35` and `V1.0.59.62` need
+  `demographic`, `DigitalSignature` and `hl7TextMessage` in InnoDB and do not
+  convert them: check these three before an upgrade.
 
 ---
 
