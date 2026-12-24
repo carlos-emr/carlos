@@ -60,8 +60,13 @@ class DhdrHistoryPdfComposerUnitTest {
             "9876543225", "female", LocalDate.of(1980, 6, 15));
 
     private static DhdrEventRow row(int n, boolean service) {
+        return row(n, service, "", false);
+    }
+
+    private static DhdrEventRow row(int n, boolean service, String status, boolean notCompleted) {
         String name = "FAKE-drug-" + n;
-        return new DhdrEventRow("e" + n, "e" + n, service, "", "2026-11-01", "2026-11-01", 20_000L, "",
+        return new DhdrEventRow("e" + n, "e" + n, service, "", status, notCompleted, "2026-11-01", "2026-11-01",
+                20_000L, "",
                 service ? "" : name, name, "5 mg", false, "TAB", "1 TAB", "once per day", "with water", "30 days",
                 "30 TAB", "1", "30 TAB", "Test", "FAKE-Doctor", "FAKE-Doctor, Test", "555-0100", "FAKE Pharmacy",
                 "555-0102", "02345678", "DIN", "", "RX-" + n, "", "12345",
@@ -83,11 +88,16 @@ class DhdrHistoryPdfComposerUnitTest {
         for (int i = 0; i < services; i++) {
             serviceRows.add(row(1000 + i, true));
         }
+        return view(drugRows, serviceRows, notices, partial);
+    }
+
+    private static DhdrSearchResultViewModel view(List<DhdrEventRow> drugRows, List<DhdrEventRow> serviceRows,
+            List<DhdrNotice> notices, boolean partial) {
         DhdrFilterOptions none = new DhdrFilterOptions(List.of(), List.of(), List.of());
         return new DhdrSearchResultViewModel("RESULTS", "SUCCESS", "DAYS_BACK", 120, "2026-08-10", "2026-12-08",
                 "Last 120 days (2026-08-10 to 2026-12-08)", "2026-12-08 10:00", "FAKE Clinic", notices,
                 DhdrIdentityComparisons.compare(PATIENT, PATIENT, EN, TODAY), drugRows, serviceRows, none, none,
-                List.of(), drugs, services, partial, false, false, false, "token", "", List.of());
+                List.of(), drugRows.size(), serviceRows.size(), partial, false, false, false, "token", "", List.of());
     }
 
     private static String page(PdfReader reader, int page) throws Exception {
@@ -119,7 +129,8 @@ class DhdrHistoryPdfComposerUnitTest {
             }
             assertThat(page(reader, 1)).contains("DHDR drug and pharmacy service history")
                     .contains("Search period: Last 120 days").contains("Drug dispenses (30)");
-            assertThat(page(reader, pages)).contains("Pharmacy services (3)").contains("Records: 33");
+            assertThat(page(reader, pages)).contains("Pharmacy services (3)").contains("Records: 33")
+                    .doesNotContain("not counted");
         } finally {
             reader.close();
         }
@@ -185,6 +196,35 @@ class DhdrHistoryPdfComposerUnitTest {
             assertThat(reader.getNumberOfPages()).isEqualTo(1);
             assertThat(page(reader, 1)).contains("This document contains confidential personal health information")
                     .contains("Records: 0").contains("Page 1 of 1");
+        } finally {
+            reader.close();
+        }
+    }
+
+    @Test
+    @DisplayName("should mark a reversed dispense on its record and leave it out of the counts")
+    void shouldMarkAndNotCount_whenDispenseWasReversed() throws Exception {
+        DhdrHistoryPdfComposer composer = new DhdrHistoryPdfComposer(() -> "FAKE clinic confidentiality statement");
+        List<DhdrEventRow> drugs = List.of(row(1, false, "FAKE reversed mark", true), row(2, false),
+                row(3, false, "FAKE no-status mark", false));
+        List<DhdrEventRow> services = List.of(row(4, true, "FAKE not-completed mark", true));
+
+        byte[] pdf = composer.compose(view(drugs, services, List.of(), false), null, "2026-12-08 10:05", EN);
+
+        PdfReader reader = new PdfReader(pdf);
+        try {
+            StringBuilder all = new StringBuilder();
+            for (int p = 1; p <= reader.getNumberOfPages(); p++) {
+                all.append(page(reader, p)).append(' ');
+            }
+            // Every event is printed, reversed or not (DHDR13.01), each mark at the head of its own record.
+            // The PDF holds a page's headings and its records apart, so they are looked for apart.
+            assertThat(all.toString()).containsSubsequence("FAKE reversed mark", "FAKE-drug-1", "FAKE-drug-2",
+                    "FAKE no-status mark", "FAKE-drug-3", "FAKE not-completed mark", "FAKE service 4");
+            assertThat(all.toString()).containsSubsequence("Drug dispenses (2)", "Pharmacy services (0)",
+                    "Records: 2", "Reversed or not completed, not counted: 2");
+            assertThat(all.toString()).containsOnlyOnce("FAKE reversed mark").containsOnlyOnce("FAKE no-status mark")
+                    .containsOnlyOnce("FAKE not-completed mark");
         } finally {
             reader.close();
         }

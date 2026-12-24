@@ -64,6 +64,8 @@ import java.util.function.Supplier;
  * patient details, the print date and time, the disclaimer, the confidentiality statement and
  * "Page X of Y". The body lists every event, ungrouped, most recent first, drug dispenses and
  * then pharmacy services, each with all its summary and detail items, then the number of records.
+ * An event DHDR marks as reversed or not completed is printed too, marked and struck out, and is
+ * counted apart from the others.
  *
  * <p>Text goes through {@link PdfFonts}, so a name in any script prints with the bundled faces
  * and never depends on the host's fonts. The page numbers are stamped in a second pass, once the
@@ -157,11 +159,17 @@ public class DhdrHistoryPdfComposer {
         section(document, text(bundle, "print.drugs"), view.drugEvents(), false, bundle);
         section(document, text(bundle, "print.services"), view.serviceEvents(), true, bundle);
 
-        Paragraph count = PdfFonts.paragraph(text(bundle, "print.count",
-                String.valueOf(view.drugEvents().size() + view.serviceEvents().size())),
-                PdfFonts.getFont(BaseFont.HELVETICA_BOLD, 9));
+        Font countFont = PdfFonts.getFont(BaseFont.HELVETICA_BOLD, 9);
+        long records = counted(view.drugEvents()) + counted(view.serviceEvents());
+        long notCompleted = view.drugEvents().size() + view.serviceEvents().size() - records;
+        Paragraph count = PdfFonts.paragraph(text(bundle, "print.count", String.valueOf(records)), countFont);
         count.setSpacingBefore(8f);
         document.add(count);
+        if (notCompleted > 0) {
+            // Both numbers together are the events printed (DHDR13.01).
+            document.add(PdfFonts.paragraph(text(bundle, "print.notCounted", String.valueOf(notCompleted)),
+                    countFont));
+        }
         // A partial list says so again beside its count, which may be pages after the first notice.
         for (DhdrNotice notice : view.notices()) {
             if ("PARTIAL".equals(notice.kind())) {
@@ -170,6 +178,11 @@ public class DhdrHistoryPdfComposer {
         }
         document.close();
         return out.toByteArray();
+    }
+
+    /** The events that count: a reversed or uncompleted one is printed, but not as something the patient received. */
+    private static long counted(List<DhdrEventRow> rows) {
+        return rows.stream().filter(row -> !row.notCompleted()).count();
     }
 
     /** A notice's message followed by its items, such as why a list is partial. */
@@ -183,7 +196,7 @@ public class DhdrHistoryPdfComposer {
 
     private static void section(Document document, String heading, List<DhdrEventRow> rows, boolean services,
             ResourceBundle bundle) throws DocumentException {
-        Paragraph title = PdfFonts.paragraph(heading + " (" + rows.size() + ")", PdfFonts.getFont(BaseFont.HELVETICA_BOLD, 10));
+        Paragraph title = PdfFonts.paragraph(heading + " (" + counted(rows) + ")", PdfFonts.getFont(BaseFont.HELVETICA_BOLD, 10));
         title.setSpacingBefore(10f);
         title.setSpacingAfter(4f);
         document.add(title);
@@ -192,7 +205,7 @@ public class DhdrHistoryPdfComposer {
         }
     }
 
-    /** One event: every item as label and value, four pairs to a line. */
+    /** One event: how it is marked, if it is, and every item as label and value, four pairs to a line. */
     private static PdfPTable eventTable(DhdrEventRow row, boolean service, ResourceBundle bundle) {
         List<String[]> items = new ArrayList<>();
         items.add(pair(bundle, "col.dispensedDate", row.dispensedDate()));
@@ -237,11 +250,17 @@ public class DhdrHistoryPdfComposer {
             items.add(pair(bundle, "col.category", row.category()));
         }
         Font label = PdfFonts.getFont(BaseFont.HELVETICA_BOLD, 7);
-        Font value = PdfFonts.getFont(BaseFont.HELVETICA, 7);
+        Font value = PdfFonts.getFont(BaseFont.HELVETICA, 7,
+                row.notCompleted() ? Font.STRIKETHRU : Font.NORMAL, Color.BLACK);
         PdfPTable table = new PdfPTable(new float[] {1.1f, 2f, 1.1f, 2f, 1.1f, 2f, 1.1f, 2f});
         table.setWidthPercentage(100f);
         table.setSpacingAfter(6f);
         table.setKeepTogether(true);
+        if (!row.status().isEmpty()) {
+            PdfPCell mark = cell(row.status(), PdfFonts.getFont(BaseFont.HELVETICA_BOLD, 9), true);
+            mark.setColspan(table.getNumberOfColumns());
+            table.addCell(mark);
+        }
         for (String[] item : items) {
             table.addCell(cell(item[0], label, true));
             table.addCell(cell(item[1], value, false));

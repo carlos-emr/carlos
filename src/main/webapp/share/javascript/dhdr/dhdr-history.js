@@ -500,6 +500,12 @@
                 doc.getElementById('dhdrPrintForm').querySelector('input[name="printToken"]').value =
                     result.printToken || '';
                 said = text('label.announce.results', [result.drugTotal, result.serviceTotal]);
+                // The totals leave out events that are in the lists, so what they leave out is said too.
+                (result.notices || []).forEach(function (notice) {
+                    if (notice.kind === 'NOT_COMPLETED') {
+                        said += ' ' + notice.text;
+                    }
+                });
             } else {
                 views.clear();
                 results.hidden = true;

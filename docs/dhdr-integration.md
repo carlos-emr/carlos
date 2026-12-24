@@ -94,7 +94,10 @@ two JSON columns in the database afterwards (plan section 7).
   runs when the window comes back. A user with several organisations chooses in CARLOS.
 - **Results.** Drug dispenses and pharmacy services, each as a summary and a comparative view,
   with filters, sort, the patient identity compared with CARLOS's (differences are marked,
-  CARLOS's record is never changed) and the mandated disclaimer above the results. **Print**
+  CARLOS's record is never changed) and the mandated disclaimer above the results. An event
+  DHDR marks as reversed ("entered in error") or not completed stays in the list, marked and
+  struck out: it is not counted, a group is never shown as it while another of its events
+  counts, and a notice says how many there are. **Print**
   produces a PDF of what is on screen.
 - **Consent override.** When the patient has blocked access, the page shows the mandated
   message with **Continue**, **Refuse** and **Cancel**, and an optional reason of up to 512

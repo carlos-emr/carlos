@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.integration.dhdr.assembler;
 
 import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrAmount;
 import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrDispenseEvent;
+import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrDispenseEvent.DispenseStatus;
 import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrDispenseEvent.DrugIdentifierType;
 import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrDosage;
 import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrEventDate;
@@ -123,6 +124,10 @@ class DhdrSearchResultViewModelAssemblerUnitTest {
                 .build();
     }
 
+    private static DhdrDispenseEvent withStatus(String name, DispenseStatus status, boolean service) {
+        return DhdrDispenseEvent.builder().genericName(name).pharmacyService(service).status(status).build();
+    }
+
     private static DhdrDispenseEvent service() {
         return DhdrDispenseEvent.builder()
                 .pharmacyService(true)
@@ -163,6 +168,50 @@ class DhdrSearchResultViewModelAssemblerUnitTest {
         assertThat(view.periodText()).isEqualTo("Last 120 days (2026-08-10 to 2026-12-08)");
         verify(identityLoader).load(DEMO);
         verify(medicationLoader).load(DEMO);
+    }
+
+    @Test
+    @DisplayName("should mark reversed and uncompleted events, leave them out of the totals and say so")
+    void shouldMarkAndNotCount_forReversedDispense() {
+        when(identityLoader.load(DEMO)).thenReturn(Optional.empty());
+        LocalDate day = LocalDate.of(2026, 11, 1);
+        List<DhdrDispenseEvent> events = List.of(
+                withStatus("FAKE-reversed", DispenseStatus.REVERSED, false),
+                withStatus("FAKE-completed", DispenseStatus.COMPLETED, false),
+                withStatus("FAKE-stopped", DispenseStatus.NOT_COMPLETED, false),
+                drug("FAKE-no-status", null, day),
+                withStatus("FAKE-service", DispenseStatus.REVERSED, true));
+
+        DhdrSearchResultViewModel view = assemble(result(DhdrSearchOutcome.RESULTS, events, List.of(),
+                Truncation.NONE, false, false, 77L));
+
+        assertThat(view.drugEvents()).extracting(DhdrEventRow::genericName).containsExactly(
+                "FAKE-reversed", "FAKE-completed", "FAKE-stopped", "FAKE-no-status");
+        assertThat(view.drugEvents()).extracting(DhdrEventRow::status).containsExactly(
+                "Reversed (entered in error)", "", "Not completed", "Status not given");
+        assertThat(view.drugEvents()).extracting(DhdrEventRow::notCompleted)
+                .containsExactly(true, false, true, false);
+        assertThat(view.serviceEvents()).singleElement().extracting(DhdrEventRow::notCompleted).isEqualTo(true);
+        assertThat(view.drugTotal()).isEqualTo(2);
+        assertThat(view.serviceTotal()).isZero();
+        assertThat(view.notices()).singleElement().satisfies(notice -> {
+            assertThat(notice.kind()).isEqualTo("NOT_COMPLETED");
+            assertThat(notice.level()).isEqualTo(DhdrNotice.WARNING);
+            assertThat(notice.text()).startsWith("Reversed or not completed: 3.");
+        });
+    }
+
+    @Test
+    @DisplayName("should word the marks of an event that did not take place in every language CARLOS ships")
+    void shouldWordStatusMarks_inEveryLanguage() {
+        for (Locale locale : List.of(Locale.ENGLISH, Locale.FRENCH, Locale.of("es"), Locale.of("pl"),
+                Locale.of("pt", "BR"))) {
+            ResourceBundle bundle = ResourceBundle.getBundle("oscarResources", locale);
+            for (String key : List.of("label.status.REVERSED", "label.status.NOT_COMPLETED", "label.status.NOT_GIVEN",
+                    "label.notCounted", "col.status", "msg.notCompleted", "print.notCounted")) {
+                assertThat(bundle.containsKey("dhdr.history." + key)).as("%s in %s", key, locale).isTrue();
+            }
+        }
     }
 
     @ParameterizedTest

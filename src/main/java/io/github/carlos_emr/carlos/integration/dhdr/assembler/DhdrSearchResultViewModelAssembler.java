@@ -155,8 +155,8 @@ public class DhdrSearchResultViewModelAssembler {
                 filters(drugs),
                 filters(services),
                 medications.stream().map(record -> medicationRow(record, bundle)).toList(),
-                drugs.size(),
-                services.size(),
+                counted(drugs),
+                counted(services),
                 result.isTruncated(),
                 outcome == DhdrSearchOutcome.CONSENT_BLOCKED,
                 outcome.isReconnect(),
@@ -188,6 +188,12 @@ public class DhdrSearchResultViewModelAssembler {
         }
         if (result.patientsDiffer()) {
             notices.add(new DhdrNotice("PATIENTS_DIFFER", DhdrNotice.WARNING, text(bundle, "msg.patientsDiffer"),
+                    "", "", "", at, List.of(), List.of()));
+        }
+        long notCompleted = result.events().stream().filter(DhdrDispenseEvent::notCompleted).count();
+        if (notCompleted > 0 && result.outcome() == DhdrSearchOutcome.RESULTS) {
+            notices.add(new DhdrNotice("NOT_COMPLETED", DhdrNotice.WARNING,
+                    text(bundle, "msg.notCompleted", String.valueOf(notCompleted)),
                     "", "", "", at, List.of(), List.of()));
         }
         for (DhdrOutcomeIssue issue : result.issues()) {
@@ -323,6 +329,8 @@ public class DhdrSearchResultViewModelAssembler {
                 Objects.toString(event.groupKey(), id),
                 event.pharmacyService(),
                 category,
+                statusText(event.status(), bundle),
+                event.notCompleted(),
                 event.dispensed() == null ? "" : clean(event.dispensed().display()),
                 event.dispensed() == null ? "" : DhdrDisplayDates.date(event.dispensed().date()),
                 event.dispensedSortKey(),
@@ -357,6 +365,19 @@ public class DhdrSearchResultViewModelAssembler {
                 pharmacy == null ? "" : clean(pharmacy.phone()),
                 clean(event.serviceType()),
                 clean(event.serviceDescription()));
+    }
+
+    /** How an event is marked; a completed dispense is not marked. */
+    private static String statusText(DhdrDispenseEvent.DispenseStatus status, ResourceBundle bundle) {
+        if (status == DhdrDispenseEvent.DispenseStatus.COMPLETED) {
+            return "";
+        }
+        return text(bundle, "label.status." + (status == null ? "NOT_GIVEN" : status.name()));
+    }
+
+    /** The events that count: a reversed or uncompleted one is listed, but not as something the patient received. */
+    private static int counted(List<DhdrEventRow> rows) {
+        return (int) rows.stream().filter(row -> !row.notCompleted()).count();
     }
 
     /**

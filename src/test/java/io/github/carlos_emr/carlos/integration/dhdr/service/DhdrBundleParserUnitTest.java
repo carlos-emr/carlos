@@ -29,10 +29,13 @@ import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -198,6 +201,44 @@ class DhdrBundleParserUnitTest {
         assertThat(ungrouped.events()).hasSize(2);
         assertThat(ungrouped.events().get(0).groupKey()).startsWith("single|")
                 .isNotEqualTo(ungrouped.events().get(1).groupKey());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"completed,COMPLETED,false", "entered-in-error,REVERSED,true", "cancelled,NOT_COMPLETED,true",
+            "declined,NOT_COMPLETED,true", "stopped,NOT_COMPLETED,true", "on-hold,NOT_COMPLETED,true",
+            "preparation,NOT_COMPLETED,true", "in-progress,NOT_COMPLETED,true", "unknown,,false",
+            "FAKE-no-such-code,,false"})
+    @DisplayName("should read what became of the dispense in both shapes, and claim nothing DHDR did not say")
+    void shouldReadDispenseStatus_forEachCode(String code, DhdrDispenseEvent.DispenseStatus expected,
+            boolean notCompleted) {
+        String current = document("1", "2026-01-01", "FAKEDRUGINE", "10 MG", "TABLET", "00000001")
+                .replace("\"status\":\"completed\"", "\"status\":\"" + code + "\"");
+        String older = """
+            {"resourceType":"Bundle","type":"searchset","entry":[{"resource":{"resourceType":"MedicationDispense",
+             "id":"1","status":"%s","medicationCodeableConcept":{"text":"FAKEDRUGINE"}}}]}
+            """.formatted(code);
+
+        for (String reply : List.of(searchset(null, current), older)) {
+            assertThat(parser.parse(reply).events()).singleElement().satisfies(event -> {
+                assertThat(event.genericName()).isEqualTo("FAKEDRUGINE");
+                assertThat(event.status()).isEqualTo(expected);
+                assertThat(event.notCompleted()).isEqualTo(notCompleted);
+            });
+        }
+    }
+
+    @Test
+    @DisplayName("should read every dispense of a document that is itself entered in error as reversed")
+    void shouldReadDispenseAsReversed_whenItsDocumentIsEnteredInError() {
+        String deleted = document("1", "2026-01-01", "FAKEDRUGINE", "10 MG", "TABLET", "00000001")
+                .replace("\"status\":\"final\"", "\"status\":\"entered-in-error\"");
+        String amended = document("2", "2026-02-01", "FAKEDRUGINE", "10 MG", "TABLET", "00000001")
+                .replace("\"status\":\"final\"", "\"status\":\"amended\"");
+
+        DhdrBundlePage page = parser.parse(searchset(null, deleted, amended));
+
+        assertThat(page.events()).extracting(DhdrDispenseEvent::status).containsExactly(
+                DhdrDispenseEvent.DispenseStatus.REVERSED, DhdrDispenseEvent.DispenseStatus.COMPLETED);
     }
 
     @Test

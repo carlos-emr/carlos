@@ -53,7 +53,7 @@
 
     /** Columns of the drug views (DHDR04.01 a to p). */
     var DRUG_COLUMNS = [
-        {field: 'dispensedDate', label: 'col.dispensedDate', sort: 'date'},
+        {field: 'dispensedDate', label: 'col.dispensedDate', sort: 'date', render: dispensedDateCell},
         {field: 'pickupDate', label: 'col.pickupDate'},
         {field: 'genericName', label: 'col.genericName', sort: 'name', render: genericNameCell},
         {field: 'strength', label: 'col.strength', render: strengthCell},
@@ -72,7 +72,7 @@
 
     /** Columns of the pharmacy service views (DHDR07.01 a to h). */
     var SERVICE_COLUMNS = [
-        {field: 'dispensedDate', label: 'col.dispensedDate', sort: 'date'},
+        {field: 'dispensedDate', label: 'col.dispensedDate', sort: 'date', render: dispensedDateCell},
         {field: 'pickupDate', label: 'col.pickupDate'},
         {field: 'serviceType', label: 'col.serviceType'},
         {field: 'serviceDescription', label: 'col.serviceDescription', sort: 'name'},
@@ -101,7 +101,7 @@
 
     /** Everything a drug dispense's detail shows: summary a to p and detail b to h (DHDR06.01). */
     var DRUG_DETAIL = [
-        ['dispensedDate', 'col.dispensedDate'], ['pickupDate', 'col.pickupDate'],
+        ['status', 'col.status'], ['dispensedDate', 'col.dispensedDate'], ['pickupDate', 'col.pickupDate'],
         ['genericName', 'col.genericName'], ['strength', 'col.strength'], ['dosageForm', 'col.dosageForm'],
         ['dose', 'col.dose'], ['frequency', 'col.frequency'], ['instructions', 'col.instructions'],
         ['daysSupply', 'col.daysSupply'], ['quantity', 'col.quantity'],
@@ -116,7 +116,7 @@
 
     /** Everything a pharmacy service's detail shows. */
     var SERVICE_DETAIL = [
-        ['dispensedDate', 'col.dispensedDate'], ['pickupDate', 'col.pickupDate'],
+        ['status', 'col.status'], ['dispensedDate', 'col.dispensedDate'], ['pickupDate', 'col.pickupDate'],
         ['serviceType', 'col.serviceType'], ['serviceDescription', 'col.serviceDescription'],
         ['rxNumber', 'col.rxNumber'], ['otherRxNumber', 'col.otherRxNumber'], ['pharmacyName', 'col.pharmacy'],
         ['pharmacist', 'col.pharmacist'], ['pharmacyFax', 'col.pharmacyFax'], ['pharmacyPhone', 'col.pharmacyPhone'],
@@ -217,6 +217,21 @@
             return rowValue === chosen;
         }
         return rowValue.toUpperCase().toLowerCase() === String(chosen).toUpperCase().toLowerCase();
+    }
+
+    /** Whether an event counts: a reversed or uncompleted one is listed, but not as something the patient received. */
+    function counts(row) {
+        return !row.notCompleted;
+    }
+
+    /** The first column of every list, which cannot be hidden, so it carries the event's mark. */
+    function dispensedDateCell(td, row) {
+        td.appendChild(doc.createTextNode(value(row, 'dispensedDate')));
+        if (row.status) {
+            td.appendChild(doc.createTextNode(' '));
+            td.appendChild(element('span', 'badge ' + (counts(row) ? 'text-bg-light border' : 'text-bg-danger'),
+                row.status));
+        }
     }
 
     function genericNameCell(td, row, labels) {
@@ -355,8 +370,8 @@
 
         /**
          * Groups the events the filter left (DHDR04.02, DHDR07.02). A group is two or more events
-         * with one key, shown as its most recent event; the entries are ordered as the sort says,
-         * a group by its most recent event or by its name.
+         * with one key, shown as its most recent event that counts; the entries are ordered as the
+         * sort says, a group by the event it is shown as or by its name.
          */
         function grouped(rows) {
             var byKey = {};
@@ -371,7 +386,7 @@
             });
             var entries = keys.map(function (key) {
                 var members = byKey[key].slice().sort(byDateDesc);
-                var head = members[0];
+                var head = members.filter(counts)[0] || members[0];
                 return {key: key, head: head, members: members, dispensedSort: head.dispensedSort,
                     genericSort: head.genericSort, __order: head.__order};
             });
@@ -454,6 +469,9 @@
             (scope === 'service' ? SERVICE_DETAIL : DRUG_DETAIL).forEach(function (item) {
                 var field = item[0];
                 var key = item[1];
+                if (field === 'status' && !row.status) {
+                    return;
+                }
                 if (field === 'drugIdentifier' && row.drugIdentifierType === 'PIN') {
                     key = 'col.pin';
                 }
@@ -470,6 +488,7 @@
 
         function eventRow(tbody, row, scope, summary, tableId, span, child) {
             var tr = element('tr', child ? 'dhdr-group-member' : '');
+            tr.classList.toggle('dhdr-not-completed', !counts(row));
             tr.setAttribute('data-row', row.id);
             if (summary) {
                 tr.appendChild(element('td'));
@@ -487,6 +506,8 @@
         function groupRow(tbody, entry, scope, tableId, span) {
             var open = !!state.scopes[scope].expanded[entry.key];
             var tr = element('tr', 'table-light dhdr-group');
+            tr.classList.toggle('dhdr-not-completed', !counts(entry.head));
+            var counted = entry.members.filter(counts).length;
             var first = element('td', 'text-nowrap');
             var button = element('button', 'btn btn-sm btn-outline-secondary py-0');
             button.type = 'button';
@@ -496,7 +517,12 @@
             button.appendChild(doc.createTextNode(' '));
             button.appendChild(icon('fa-layer-group'));
             button.appendChild(doc.createTextNode(' '));
-            button.appendChild(element('span', 'badge text-bg-primary', entry.members.length));
+            button.appendChild(element('span', 'badge text-bg-primary', counted));
+            if (counted < entry.members.length) {
+                button.appendChild(doc.createTextNode(' '));
+                button.appendChild(element('span', 'badge text-bg-danger',
+                    text(labels, 'label.notCounted', [entry.members.length - counted])));
+            }
             button.appendChild(element('span', 'visually-hidden',
                 text(labels, open ? 'label.group.collapse' : 'label.group.expand', [entry.members.length])));
             first.appendChild(button);
@@ -632,8 +658,8 @@
         }
 
         function renderCounts() {
-            var drug = events('drug').length;
-            var service = events('service').length;
+            var drug = events('drug').filter(counts).length;
+            var service = events('service').filter(counts).length;
             var emr = ((state.result && state.result.emrMedications) || []).length;
             root.querySelectorAll('[data-count]').forEach(function (badge) {
                 var kind = badge.getAttribute('data-count');
@@ -641,9 +667,12 @@
             });
             var scope = scopeOf(state.view);
             var shown = toolbar.querySelector('#dhdrShownCount');
-            var total = events(scope).length;
+            var total = events(scope).filter(counts).length;
+            var rows = filtered(scope);
+            var counted = rows.filter(counts).length;
             shown.textContent = hasActiveFilter(scope)
-                ? text(labels, 'label.shownOf', [filtered(scope).length, total]) : '';
+                ? text(labels, 'label.shownOf', [counted, total]) + (counted < rows.length
+                    ? ' (' + text(labels, 'label.notCounted', [rows.length - counted]) + ')' : '') : '';
         }
 
         function renderSortButtons() {

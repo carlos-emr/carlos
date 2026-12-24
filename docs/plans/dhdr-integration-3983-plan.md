@@ -789,6 +789,15 @@ entries in the same document, contained resources, and direct references.
 | Detail f Regulatory body | prescriber `Practitioner.identifier.system`, shown as the college's name from a fixed table of the Ontario licence identifier systems (physician, nurse, pharmacist, midwife and the others Ontario Health publishes); an unknown system is shown as it is, so nothing is hidden when the table lacks an entry |
 | Detail g Pharmacist | dispenser `Practitioner.name` |
 | Detail h Pharmacy phone | pharmacy `Organization.telecom`, system `phone` |
+| Mark (not in OntarioMD's lists) | `MedicationDispense.status`, and `Composition.status` of its document |
+
+**Reversed events.** Ontario Health's guide gives the dispense two statuses: `completed` for one
+that occurred and `entered-in-error` for one the pharmacy reversed. FHIR makes the status a
+modifier, so it cannot be left out: a reversed dispense is not a drug the patient received. An
+event is marked "Reversed (entered in error)" for `entered-in-error` on the dispense or on its
+document, "Not completed" for any other FHIR status except `completed` and `unknown`, and "Status
+not given" when DHDR sent none that says anything. The first two are listed and printed, struck
+out, but are left out of every count, and a group is shown as its most recent event that counts.
 
 **Pharmacy service events** (DHDR07.01 a to h): a and b as above; c service type is the
 `code` of the `MedicationDispense.type` coding and d service description is that coding's
@@ -809,7 +818,8 @@ is then shown whole in the strength column and is not parsed. Grouping (DHDR04.0
 name, strength and dosage form when an event has both; otherwise it uses generic name and the
 DIN or PIN, which can never merge two strengths, at the cost of not merging the same drug from
 two manufacturers. Each event carries its group key, and the page groups whatever events the
-current filter leaves, so a group always shows the most recent event that is still listed.
+current filter leaves, so a group always shows the most recent event that is still listed and
+counts.
 
 **Drug or service.** An event is a pharmacy service when `MedicationDispense.category` has the
 code `service`, whichever code-system address accompanies it. Every other event, including the
@@ -841,7 +851,8 @@ Where the views sort by "dispensed date", an EMR record sorts by the date in ite
 they sort by generic name, it sorts by its generic name when it has one, else by the name
 shown in item c.
 
-**Counts** are computed from the parsed events, not taken from the Bundle's `total`. In FHIR
+**Counts** are computed from the parsed events that took place, not taken from the Bundle's
+`total`; reversed and uncompleted events are counted apart, in a notice and on the printout. In FHIR
 that field counts the resources the search matched, which here are documents; the one published
 example cannot show the difference, so the plan does not depend on it.
 
@@ -1801,14 +1812,15 @@ The new pages follow the current CARLOS page standard
 | Disclaimer | `alert alert-warning`, not dismissible; `fa-triangle-exclamation`; link with `fa-up-right-from-square` | The mandated text with a working link, above the results. It never overlays them and never needs closing. |
 | Notices | `alert-danger` with `fa-circle-xmark`, `alert-warning` with `fa-triangle-exclamation`, `alert-info` with `fa-circle-info` | Each message from DHDR with code, description, severity, date and time, a support reference, and what to do next |
 | Views | `nav nav-tabs`, each tab with a `badge` count | Drug dispenses: Summary (default) and Comparative. Pharmacy services: Summary and Comparative. |
-| Toolbar | `form-select-sm` filters; active filters as `badge` chips with a close button; `btn-group-sm` sort buttons; `fa-filter`, `fa-arrow-down-wide-short`, `fa-arrow-up-wide-short`, `fa-angles-down`, `fa-angles-up`, `fa-eye`, `fa-eye-slash`, `fa-print` | Filter by generic name, dispensed date and prescriber, filled with the values returned; sort by generic name or dispensed date, either direction, with the active sort marked and announced through `aria-sort`; expand all and collapse all; show or hide the columns decision D14 lists; show or hide the DHDR side; print. Each tab's badge is the total returned; while a filter is active the list also says "N of TOTAL shown". |
+| Toolbar | `form-select-sm` filters; active filters as `badge` chips with a close button; `btn-group-sm` sort buttons; `fa-filter`, `fa-arrow-down-wide-short`, `fa-arrow-up-wide-short`, `fa-angles-down`, `fa-angles-up`, `fa-eye`, `fa-eye-slash`, `fa-print` | Filter by generic name, dispensed date and prescriber, filled with the values returned; sort by generic name or dispensed date, either direction, with the active sort marked and announced through `aria-sort`; expand all and collapse all; show or hide the columns decision D14 lists; show or hide the DHDR side; print. Each tab's badge is the total returned without the reversed or uncompleted events; while a filter is active the list also says "N of TOTAL shown", with the number not counted beside it. |
 | Tables | `table table-sm table-hover align-middle` in `table-responsive` | See below |
 
 **Summary views.** Events most recent first. The server gives every event a group key
 (section 5.3: generic name, strength and dosage form, with the stated fallback; services: the
 service type) and the page forms the groups from the events the current filter leaves. Two
 or more events that share a key form a group, shown as its most
-recent event on a `table-light` row with `fa-layer-group`, a count badge and a chevron button
+recent event that counts on a `table-light` row with `fa-layer-group`, a count badge, a second
+badge for events not counted and a chevron button
 (`fa-chevron-right`, `fa-chevron-down`, with `aria-expanded`). Groups start collapsed. Expanding
 one lists its events most recent first. Groups are ordered by their most recent event, or by
 generic name when that sort is chosen. A filter removes events first and groups what is left,
@@ -1863,7 +1875,8 @@ A PDF built with the bundled fonts (`PdfFonts`). Every page carries the EMR pati
 DHDR patient details (name, health card number, date of birth, gender and age in both), the
 print date and time, the disclaimer, the confidentiality statement and "Page X of Y". The body
 lists every event, ungrouped, most recent first, drug dispenses then pharmacy services, with all
-summary and detail fields, then the record count. It states the period, that no filter is
+summary and detail fields, then the record count and, apart from it, the number of reversed or
+uncompleted events, each marked and struck out. It states the period, that no filter is
 applied, and that the order is by dispensed date, most recent first. When the clinic has not configured a confidentiality statement, a standard one from the
 language bundle is printed, because the requirement is unconditional.
 

@@ -1114,6 +1114,67 @@ async function run(browser) {
       watch.assertClean();
     });
 
+    await check('a reversed dispense is listed and marked, never counted and never stands for its group', async () => {
+      const reversedMark = label('dhdr.history.label.status.REVERSED');
+      const notCounted = (n) => format(label('dhdr.history.label.notCounted'), [n]);
+      const warning = format(label('dhdr.history.msg.notCompleted'), [4]);
+      const reversed = (values) => drugEvent({status: reversedMark, notCompleted: true, prescriber: ALPHA, ...values});
+      const [d1, d4, d2] = drugEvents();
+      const [s1, s2] = serviceEvents();
+      state.searchReplies.push(searchResult({
+        drugEvents: [
+          reversed({id: 'r1', groupKey: ATORVASTATIN, dispensedDate: '2026-11-25', genericName: 'ATORVASTATIN',
+            genericSort: 'atorvastatin', strength: '20 mg'}),
+          d1,
+          reversed({id: 'r4', groupKey: d4.groupKey, dispensedDate: '2026-10-06', genericName: 'METFORMIN',
+            genericSort: 'metformin', strength: '500 mg'}),
+          d4, d2,
+          reversed({id: 'r5', groupKey: 'amoxicillin|500 mg|capsule', dispensedDate: '2026-08-01',
+            genericName: 'AMOXICILLIN', genericSort: 'amoxicillin', strength: '500 mg'})],
+        serviceEvents: [{...s1, status: reversedMark, notCompleted: true}, s2],
+        drugTotal: 3, serviceTotal: 1, notices: [notice({kind: 'NOT_COMPLETED', text: warning})]}));
+      await search(page);
+      const counts = await page.locator('[data-count]').evaluateAll((badges) =>
+        badges.map((badge) => `${badge.getAttribute('data-count')}=${badge.textContent}`));
+      assert.deepEqual([...new Set(counts)].sort(), ['drug=3', 'emr=2', 'service=1']);
+      assert((await page.locator('#dhdrNotices').textContent()).includes(warning));
+      const said = `${format(label('dhdr.history.label.announce.results'), [3, 1])} ${warning}`;
+      await page.waitForFunction((text) => document.getElementById('dhdrAnnouncer').textContent === text, said);
+      // The newest event of each group is the reversed one: the group stands at, and is ordered by, the
+      // newest that took place, and says how many it holds beside those counted.
+      assert.deepEqual(await rowIds(page, DRUG_SUMMARY), [`group:${ATORVASTATIN}:2`, `group:${d4.groupKey}:1`, 'r5']);
+      const groups = page.locator(`${DRUG_SUMMARY} tr.dhdr-group`);
+      const groupTexts = await groups.allTextContents();
+      assert.match(groupTexts[0], /2026-11-20/);
+      assert.match(groupTexts[1], /2026-10-05/);
+      for (const text of groupTexts) {
+        assert(text.includes(notCounted(1)), 'a closed group hides that it holds a reversed dispense');
+        assert(!text.includes(reversedMark), 'a group is shown as its reversed dispense');
+      }
+      const struck = (selector) => page.locator(`${selector} tbody tr[data-row], ${selector} tbody tr.dhdr-group`)
+        .evaluateAll((rows) => rows.filter((row) => [...row.cells].every((cell) =>
+          getComputedStyle(cell).textDecorationLine === 'line-through')).map((row) => row.getAttribute('data-row')));
+      assert.deepEqual(await struck(DRUG_SUMMARY), ['r5']);
+      await page.locator('#dhdrExpandAll').click();
+      assert.deepEqual(await rowIds(page, DRUG_SUMMARY),
+        [`group:${ATORVASTATIN}:2`, 'r1', 'd1', 'd2', `group:${d4.groupKey}:1`, 'r4', 'd4', 'r5']);
+      assert.deepEqual(await struck(DRUG_SUMMARY), ['r1', 'r4', 'r5']);
+      assert.deepEqual(await page.locator(`${DRUG_SUMMARY} tr[data-row]`, {hasText: reversedMark})
+        .evaluateAll((rows) => rows.map((row) => row.getAttribute('data-row'))), ['r1', 'r4', 'r5']);
+      await page.locator(`${DRUG_SUMMARY} tr[data-row="r1"] [data-detail]`).click();
+      const detail = page.locator(`${DRUG_SUMMARY} tr.dhdr-detail`);
+      assert((await detail.textContent()).startsWith(`${label('dhdr.history.col.status')}${reversedMark}`));
+      await page.locator(`${DRUG_SUMMARY} tr[data-row="d1"] [data-detail]`).click();
+      assert((await detail.nth(1).textContent()).startsWith(label('dhdr.history.col.dispensedDate')));
+      await page.locator('#dhdrFilterGeneric').selectOption('AMOXICILLIN');
+      assert.equal(await page.locator('#dhdrShownCount').textContent(),
+        `${format(label('dhdr.history.label.shownOf'), [0, 3])} (${notCounted(1)})`);
+      assert.deepEqual(await struck('#dhdrPaneDrugComparative table[data-list="drug"]'), ['r5']);
+      assert.deepEqual(await struck('#dhdrPaneServiceSummary table[data-list="service"]'), ['s1']);
+      await search(page);
+      watch.assertClean();
+    });
+
     await check('save default, and the printout opens as a PDF', async () => {
       await page.locator('#dhdrSaveDefault').click();
       await page.locator('#dhdrDefaultSaved').waitFor({state: 'visible'});

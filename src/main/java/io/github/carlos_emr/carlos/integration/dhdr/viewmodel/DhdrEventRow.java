@@ -32,6 +32,10 @@ package io.github.carlos_emr.carlos.integration.dhdr.viewmodel;
  * @param groupKey            String the key the summary views group by (DHDR04.02, DHDR07.02)
  * @param service             boolean whether this is a pharmacy service
  * @param category            String the category, shown only when it is not "drug" or "service"
+ * @param status              String how the event is marked when DHDR does not say that it took place,
+ *                            such as "Reversed (entered in error)"; empty for a completed one
+ * @param notCompleted        boolean whether DHDR says the event was reversed or not completed: it is
+ *                            shown struck out, is not counted and does not stand for its group
  * @param dispensedDate       String a: the dispensed date
  * @param dispensedDay        String the dispensed day, {@code yyyy-MM-dd}, for the date filter
  * @param dispensedSort       long the dispensed date for ordering; {@link Long#MIN_VALUE} when absent
@@ -74,6 +78,8 @@ public record DhdrEventRow(
         String groupKey,
         boolean service,
         String category,
+        String status,
+        boolean notCompleted,
         String dispensedDate,
         String dispensedDay,
         long dispensedSort,

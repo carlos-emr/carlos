@@ -47,6 +47,7 @@ import org.hl7.fhir.r4.model.BaseDateTimeType;
 import org.hl7.fhir.r4.model.Bundle;
 import org.hl7.fhir.r4.model.CodeableConcept;
 import org.hl7.fhir.r4.model.Coding;
+import org.hl7.fhir.r4.model.Composition;
 import org.hl7.fhir.r4.model.ContactPoint;
 import org.hl7.fhir.r4.model.DomainResource;
 import org.hl7.fhir.r4.model.Dosage;
@@ -190,7 +191,7 @@ public class DhdrBundleParser {
                 documentIds.add(describeDocument(document, entry.getFullUrl()));
                 readDocument(document, outer, events, dispenseRefs, issues);
             } else if (entryResource instanceof MedicationDispense dispense) {
-                DhdrDispenseEvent event = readDispense(dispense, entry.getFullUrl(), null, outer, null);
+                DhdrDispenseEvent event = readDispense(dispense, entry.getFullUrl(), null, outer, null, false);
                 events.add(event);
                 addReference(dispenseRefs, event);
             } else if (entryResource instanceof OperationOutcome outcome) {
@@ -209,16 +210,20 @@ public class DhdrBundleParser {
             List<DhdrOutcomeIssue> issues) {
         Index inner = Index.of(document);
         Patient documentPatient = null;
+        boolean documentInError = false;
         for (Bundle.BundleEntryComponent entry : document.getEntry()) {
-            if (entry.getResource() instanceof Patient patient) {
+            if (entry.getResource() instanceof Patient patient && documentPatient == null) {
                 documentPatient = patient;
-                break;
+            } else if (entry.getResource() instanceof Composition composition
+                    && composition.getStatus() == Composition.CompositionStatus.ENTEREDINERROR) {
+                documentInError = true;
             }
         }
         for (Bundle.BundleEntryComponent entry : document.getEntry()) {
             Resource resource = entry.getResource();
             if (resource instanceof MedicationDispense dispense) {
-                DhdrDispenseEvent event = readDispense(dispense, entry.getFullUrl(), inner, outer, documentPatient);
+                DhdrDispenseEvent event = readDispense(dispense, entry.getFullUrl(), inner, outer, documentPatient,
+                        documentInError);
                 events.add(event);
                 addReference(dispenseRefs, event);
             } else if (resource instanceof OperationOutcome outcome) {
@@ -238,7 +243,8 @@ public class DhdrBundleParser {
     }
 
     private DhdrDispenseEvent readDispense(
-            MedicationDispense dispense, String entryAddress, Index inner, Index outer, Patient documentPatient) {
+            MedicationDispense dispense, String entryAddress, Index inner, Index outer, Patient documentPatient,
+            boolean documentInError) {
         References references = new References(dispense, inner, outer);
         DhdrDispenseEvent.Builder event = DhdrDispenseEvent.builder();
 
@@ -248,6 +254,7 @@ public class DhdrBundleParser {
 
         DispenseCategory category = category(dispense);
         event.category(category.code()).pharmacyService(category.service());
+        event.status(status(dispense, documentInError));
 
         event.dispensed(eventDate(dispense.getWhenPreparedElement()));
         event.pickedUp(eventDate(dispense.getWhenHandedOverElement()));
@@ -337,6 +344,27 @@ public class DhdrBundleParser {
             }
         }
         return new DispenseCategory(category, service);
+    }
+
+    /**
+     * What became of the dispense. Ontario Health sends "completed" for a dispense that occurred and
+     * "entered-in-error" for one the pharmacy reversed, and gives the document of a deleted record the
+     * status "entered-in-error" too, whatever its dispense says. The other FHIR codes are not
+     * published DHDR usage, but none of them means that the patient received the item.
+     *
+     * @return DispenseStatus the status, or {@code null} for "unknown" and for one that cannot be read
+     */
+    private static DhdrDispenseEvent.DispenseStatus status(MedicationDispense dispense, boolean documentInError) {
+        if (documentInError) {
+            return DhdrDispenseEvent.DispenseStatus.REVERSED;
+        }
+        return switch (dispense.getStatus()) {
+            case null -> null;
+            case UNKNOWN, NULL -> null;
+            case COMPLETED -> DhdrDispenseEvent.DispenseStatus.COMPLETED;
+            case ENTEREDINERROR -> DhdrDispenseEvent.DispenseStatus.REVERSED;
+            default -> DhdrDispenseEvent.DispenseStatus.NOT_COMPLETED;
+        };
     }
 
     /** The drug's code: the referenced Medication's, or the one written on the dispense itself. */

@@ -43,6 +43,11 @@
     border-left: 3px solid var(--bs-primary);
 }
 
+/* An event DHDR says was reversed or not completed. Its mark, a badge, is not struck out. */
+.dhdr-table tr.dhdr-not-completed > td {
+    text-decoration: line-through;
+}
+
 /* The in-place detail reads as part of the event above it. */
 .dhdr-table tr.dhdr-detail > td {
     background-color: var(--bs-tertiary-bg);
