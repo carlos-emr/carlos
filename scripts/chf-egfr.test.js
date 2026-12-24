@@ -1,22 +1,4 @@
-/*
- * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
- * SPDX-License-Identifier: AGPL-3.0-only
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU Affero General Public License as
- * published by the Free Software Foundation, version 3 of the License.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU Affero General Public License for more details.
- *
- * You should have received a copy of the GNU Affero General Public License
- * along with this program. If not, see <https://www.gnu.org/licenses/>.
- *
- * CARLOS EMR Project
- * https://github.com/carlos-emr/carlos
- */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 'use strict';
 
 const assert = require('node:assert/strict');
@@ -99,6 +81,21 @@ test('reopened records with legacy-corrupted sex require clinician confirmation 
   assert.equal(missingConfirmed.prompts.length, 1);
   assert.deepEqual(missingConfirmed.results, ['01', '02', '44']);
   assert.equal(missingConfirmed.finalSex, 'M');
+
+  const missingDeclined = change(3, '', '150', {chartSex: 'M', confirmResult: false});
+  assert.equal(missingDeclined.prompts.length, 1);
+  assert.deepEqual(missingDeclined.results, ['01', '02', '']);
+  assert.equal(missingDeclined.finalSex, '');
+
+  const reverseConfirmed = change(1, 'M', '150', {chartSex: 'F', confirmResult: true});
+  assert.equal(reverseConfirmed.prompts.length, 1);
+  assert.deepEqual(reverseConfirmed.results, ['33', '02', '03']);
+  assert.equal(reverseConfirmed.finalSex, 'F');
+
+  const unrecognizedChart = change(2, 'F', '150', {chartSex: 'U', confirmResult: false});
+  assert.equal(unrecognizedChart.prompts.length, 0);
+  assert.deepEqual(unrecognizedChart.results, ['01', '33', '03']);
+  assert.equal(unrecognizedChart.finalSex, 'F');
 });
 
 test('the existing upper bound of 90 and age eligibility are unchanged', () => {

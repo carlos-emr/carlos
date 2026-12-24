@@ -1,21 +1,6 @@
 /*
- * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
- * SPDX-License-Identifier: AGPL-3.0-only
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU Affero General Public License as
- * published by the Free Software Foundation, version 3 of the License.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU Affero General Public License for more details.
- *
- * You should have received a copy of the GNU Affero General Public License
- * along with this program. If not, see <https://www.gnu.org/licenses/>.
- *
- * CARLOS EMR Project
- * https://github.com/carlos-emr/carlos
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
  */
 package io.github.carlos_emr.carlos.form;
 
@@ -348,5 +333,61 @@ class RourkeGrowthHistoryUnitTest extends CarlosUnitTestBase {
         assertThat(length2020.getProperty("yVal_2_0_0")).isEqualTo("9.5");
         assertThat(length2020.getProperty("xVal_3_0_0")).isEqualTo("15/01/2021");
         assertThat(length2020.getProperty("yVal_3_0_0")).isEqualTo("9.0");
+    }
+
+    @Test
+    void shouldFailClosed_onDemographicOwnershipMismatchAndMalformedGrowthHistory() throws Exception {
+        assertThatThrownBy(() -> RourkeGrowthHistory.plotBirthDate("0001-01-01", () -> null, 7))
+                .isInstanceOf(SecurityException.class);
+        var wrongPatient = new Demographic(99, "FAKE", "Other");
+        assertThatThrownBy(() -> RourkeGrowthHistory.plotBirthDate("0001-01-01", () -> wrongPatient, 7))
+                .isInstanceOf(SecurityException.class);
+        var nullDob = new Demographic(7, "FAKE", "Patient");
+        assertThatThrownBy(() -> RourkeGrowthHistory.plotBirthDate("0001-01-01", () -> nullDob, 7))
+                .isInstanceOf(IllegalStateException.class);
+        var impossibleDob = new Demographic(7, "FAKE", "Patient");
+        impossibleDob.setYearOfBirth("2020");
+        impossibleDob.setMonthOfBirth("02");
+        impossibleDob.setDateOfBirth("30");
+        assertThatThrownBy(() -> RourkeGrowthHistory.plotBirthDate("0001-01-01", () -> impossibleDob, 7))
+                .isInstanceOf(IllegalStateException.class);
+
+        var wrongTable = new EctFormData.PatientForm("other_table", "Other", 1, 7);
+        var wrongOwner = new EctFormData.PatientForm(EctFormData.GROWTH_FORM_TABLE, "Growth 0-36m", 1, 99);
+        var validVersion = new EctFormData.PatientForm(EctFormData.GROWTH_FORM_TABLE, "Growth 0-36m", 5, 7);
+
+        try (var ectForms = mockStatic(EctFormData.class)) {
+            ectForms.when(() -> EctFormData.getPatientFormsFromLocalAndRemote(null, "7", EctFormData.GROWTH_FORM_TABLE))
+                    .thenReturn(new EctFormData.PatientForm[]{wrongTable});
+            assertThatThrownBy(() -> RourkeGrowthHistory.addLatest(new Properties(), null, 7))
+                    .isInstanceOf(IllegalStateException.class);
+
+            ectForms.when(() -> EctFormData.getPatientFormsFromLocalAndRemote(null, "7", EctFormData.GROWTH_FORM_TABLE))
+                    .thenReturn(new EctFormData.PatientForm[]{wrongOwner});
+            assertThatThrownBy(() -> RourkeGrowthHistory.addLatest(new Properties(), null, 7))
+                    .isInstanceOf(SecurityException.class);
+
+            ectForms.when(() -> EctFormData.getPatientFormsFromLocalAndRemote(null, "7", EctFormData.GROWTH_FORM_TABLE))
+                    .thenReturn(new EctFormData.PatientForm[]{validVersion});
+            try (var factory = mockConstruction(FrmRecordFactory.class,
+                    (created, ctx) -> when(created.factory("Growth0_36")).thenReturn(null))) {
+                assertThatThrownBy(() -> RourkeGrowthHistory.addLatest(new Properties(), null, 7))
+                        .isInstanceOf(IllegalStateException.class);
+                assertThat(factory.constructed()).hasSize(1);
+            }
+
+            var badPrior = new Properties();
+            badPrior.setProperty("date_1", "2020/99/99");
+            var reader = mock(FrmRecord.class);
+            when(reader.getFormRecord(null, 7, 5)).thenReturn(null, badPrior);
+            try (var factory = mockConstruction(FrmRecordFactory.class,
+                    (created, ctx) -> when(created.factory("Growth0_36")).thenReturn(reader))) {
+                assertThatThrownBy(() -> RourkeGrowthHistory.addLatest(new Properties(), null, 7))
+                        .isInstanceOf(IllegalStateException.class);
+                assertThatThrownBy(() -> RourkeGrowthHistory.addLatest(new Properties(), null, 7))
+                        .isInstanceOf(IllegalStateException.class);
+                assertThat(factory.constructed()).hasSize(2);
+            }
+        }
     }
 }

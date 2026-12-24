@@ -717,6 +717,7 @@ o=<%=provNo%>');"><fmt:message key='encounter.formFemaleAnnual.btnRisk'/></a></t
                 <td><fmt:message key='encounter.formFemaleAnnual.formBP'/>:
                     <input type="text" name="bprTop" size="5" maxlength="3"
                            value="<%= SafeEncode.forHtmlAttribute(props.getProperty("bprTop", "")) %>"/>/ <input
+                            aria-label="<fmt:message key='encounter.formFemaleAnnual.formBP'/> <fmt:message key='encounter.formFemaleAnnual.msgR'/>"
                             type="text" name="bprBottom" size="5" maxlength="3"
                             value="<%= SafeEncode.forHtmlAttribute(props.getProperty("bprBottom", "")) %>"/> <fmt:message key='encounter.formFemaleAnnual.msgR'/></td>
                 <td align="right"><fmt:message key='encounter.formFemaleAnnual.formPulse'/>:
@@ -736,6 +737,7 @@ o=<%=provNo%>');"><fmt:message key='encounter.formFemaleAnnual.btnRisk'/></a></t
                 <td><fmt:message key='encounter.formFemaleAnnual.formBP'/>:
                     <input type="text" name="bplTop" size="5" maxlength="3"
                            value="<%= SafeEncode.forHtmlAttribute(props.getProperty("bplTop", "")) %>"/>/ <input
+                            aria-label="<fmt:message key='encounter.formFemaleAnnual.formBP'/> <fmt:message key='encounter.formFemaleAnnual.msgL'/>"
                             type="text" name="bplBottom" size="5" maxlength="3"
                             value="<%= SafeEncode.forHtmlAttribute(props.getProperty("bplBottom", "")) %>"/> <fmt:message key='encounter.formFemaleAnnual.msgL'/></td>
                 <td align="right"><fmt:message key='encounter.formFemaleAnnual.formRhythm'/>:

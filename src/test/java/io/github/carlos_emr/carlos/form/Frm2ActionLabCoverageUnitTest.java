@@ -1,21 +1,6 @@
 /*
- * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
- * SPDX-License-Identifier: AGPL-3.0-only
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU Affero General Public License as
- * published by the Free Software Foundation, version 3 of the License.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU Affero General Public License for more details.
- *
- * You should have received a copy of the GNU Affero General Public License
- * along with this program. If not, see <https://www.gnu.org/licenses/>.
- *
- * CARLOS EMR Project
- * https://github.com/carlos-emr/carlos
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
  */
 package io.github.carlos_emr.carlos.form;
 
@@ -196,5 +181,70 @@ class Frm2ActionLabCoverageUnitTest extends CarlosUnitTestBase {
             assertThat(new Frm2Action().execute()).isNull();
             assertThat(factory.constructed()).hasSize(2);
         }
+    }
+
+    @Test
+    void shouldRefuseMergedDbAndPostCoverageConflict_whenCLastVisitedTriggersMerge() throws Exception {
+        var request = new MockHttpServletRequest("POST", "/form/formname");
+        request.setParameter("form_class", "LabReq07");
+        request.setParameter("demographic_no", "1");
+        request.setParameter("formId", "7");
+        request.setParameter("submit", "save");
+        request.setParameter("c_lastVisited", "pg9");
+        request.setParameter("psa_uninsured", "on");
+        var response = new MockHttpServletResponse();
+        var actor = mock(LoggedInInfo.class);
+        var security = createAndRegisterMock(SecurityInfoManager.class);
+        when(security.hasPrivilege(actor, "_form", "w", null)).thenReturn(true);
+        when(security.hasPrivilege(actor, "_form", "w", "1")).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(actor, 1)).thenReturn(true);
+        var saved = new Properties();
+        saved.setProperty("psa_insured", "checked='checked'");
+        var formRecord = mock(FrmRecord.class);
+        when(formRecord.getFormRecord(actor, 1, 7)).thenReturn(saved);
+        try (var servlet = mockStatic(ServletActionContext.class);
+             var login = mockStatic(LoggedInInfo.class);
+             var factory = mockConstruction(FrmRecordFactory.class,
+                     (created, context) -> when(created.factory("LabReq07")).thenReturn(formRecord))) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(actor);
+            assertThat(new Frm2Action().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(factory.constructed()).hasSize(1);
+        }
+        verify(formRecord, org.mockito.Mockito.never()).saveFormRecord(any(), any(Properties.class));
+        assertThat(response.getStatus()).isEqualTo(422);
+        assertThat(response.getErrorMessage()).contains("PSA", "before saving or printing");
+    }
+
+    @Test
+    void shouldRefuseReadOnlyPrintAllAndUnreadableCoverageValue() throws Exception {
+        var request = new MockHttpServletRequest("POST", "/form/formname");
+        request.setParameter("form_class", "LabReq10");
+        request.setParameter("demographic_no", "1");
+        request.setParameter("formId", "7");
+        request.setParameter("submit", "printAll");
+        request.setParameter("vitd_insured", "2");
+        var response = new MockHttpServletResponse();
+        var actor = mock(LoggedInInfo.class);
+        var security = createAndRegisterMock(SecurityInfoManager.class);
+        when(security.hasPrivilege(actor, "_form", "w", null)).thenReturn(true);
+        when(security.hasPrivilege(actor, "_form", "r", null)).thenReturn(true);
+        when(security.hasPrivilege(actor, "_form", "r", "1")).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(actor, 1)).thenReturn(true);
+        var formRecord = mock(FrmRecord.class);
+        try (var servlet = mockStatic(ServletActionContext.class);
+             var login = mockStatic(LoggedInInfo.class);
+             var factory = mockConstruction(FrmRecordFactory.class,
+                     (created, context) -> when(created.factory("LabReq10")).thenReturn(formRecord))) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(actor);
+            assertThat(new Frm2Action().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(factory.constructed()).hasSize(1);
+        }
+        verifyNoInteractions(formRecord);
+        assertThat(response.getStatus()).isEqualTo(422);
+        assertThat(response.getErrorMessage()).contains("Vitamin D", "before saving or printing");
     }
 }

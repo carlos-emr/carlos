@@ -738,7 +738,7 @@ public class FrmPDFServlet extends HttpServlet {
                             float width = Math.abs(Float.parseFloat(cfgVal[7].trim()) - x);
                             answers.line(alignmentOf(cfgVal[0]), propValue, new Font(bf, Float.parseFloat(cfgVal[5].trim())),
                                     x, (height - Integer.parseInt(cfgVal[2].trim())), width);
-                        } else if (cfgVal.length >= 7) {
+                        } else if (cfgVal.length >= 7 && !cfgVal[6].trim().isEmpty()) {
                             // A seventh column is fixed text (a checkbox's "X"), printed only when the field has a value.
                             PdfFonts.showTextAligned(cb, alignmentOf(cfgVal[0]), propValue.isEmpty() ? "" : cfgVal[6].trim(),
                                     new Font(bf, Float.parseFloat(cfgVal[5].trim())),

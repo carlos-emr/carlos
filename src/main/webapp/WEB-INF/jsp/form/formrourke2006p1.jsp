@@ -406,7 +406,7 @@
         <table cellpadding="0" cellspacing="0" width="100%" border="0">
             <tr valign="top">
                 <td align="center"><fmt:message key='encounter.formRourke1.formBirhtRemarks'/><br>
-                    <textarea id="c_birthRemarks" name="c_birthRemarks"
+                    <textarea id="c_birthRemarks" name="c_birthRemarks" aria-label="<fmt:message key='encounter.formRourke1.formBirhtRemarks'/>"
                               rows="2" cols="17"><carlos:encode value='<%= props.getProperty("c_birthRemarks", "") %>' context="html"/></textarea>
                 </td>
                 <td nowrap align="center"><fmt:message key='encounter.formRourke1.formRiksFactors'/><br>
@@ -433,6 +433,7 @@
                             type="text" ondblclick="htEnglish2Metric(this);" name="c_length"
                             size="6" maxlength="6"
                             value="<%= SafeEncode.forHtmlAttribute(props.getProperty("c_length", "")) %>"/> <fmt:message key='encounter.formRourke1.msgLenghtUnit'/> &nbsp;&nbsp; <fmt:message key='encounter.formRourke1.msgHeadCirc'/>: <input type="text"
+                                                                                   aria-label="<fmt:message key='encounter.formRourke1.msgHeadCirc'/>"
                                                                                    ondblclick="htEnglish2Metric(this);"
                                                                                    name="c_headCirc" size="6"
                                                                                    maxlength="6"
@@ -522,7 +523,7 @@
                                           name="p1_pConcern1w" style="width: 100%" cols="10"
                                           rows="5"><%= SafeEncode.forHtmlContent(props.getProperty("p1_pConcern1w", "")) %></textarea>
                 </td>
-                <td colspan="3"><textarea id="p1_pConcern2w"
+                <td colspan="3"><textarea id="p1_pConcern2w" aria-label="<fmt:message key='encounter.formRourke1.formParentalConcerns'/> 2w"
                                           name="p1_pConcern2w" style="width: 100%" cols="10"
                                           rows="5"><carlos:encode value='<%= props.getProperty("p1_pConcern2w", "") %>' context="html"/></textarea>
                 </td>

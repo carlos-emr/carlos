@@ -90,7 +90,8 @@ class WcbContactPhoneUnitTest {
         String rest = submission.Line8("1", new Billingmaster(), report);
 
         assertThat(first).contains("FAKE ice".concat(" ".repeat(17)) + "FAKE strain left knee".concat(" ".repeat(99)));
-        assertThat(List.of(first, problem, clinical, rest)).allSatisfy(note -> assertThat(note).hasSize(426).isNotEmpty().doesNotContain("?"));
+        assertThat(List.of(first, problem, clinical, rest)).isNotEmpty()
+                .allSatisfy(note -> assertThat(note).hasSize(426).isNotEmpty().doesNotContain("?"));
         assertThat(problem.substring(26, 186)).isEqualTo("FAKE first line second line".concat(" ".repeat(133)));
         assertThat(problem.substring(186).stripTrailing()).isEqualTo("FAKE lifting bending");
         assertThat(clinical.substring(26)).isEqualTo("a " + "b".repeat(398));

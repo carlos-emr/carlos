@@ -203,6 +203,7 @@ public class FrmLabReq07Record extends FrmRecord {
     }
 
     public int saveFormRecord(Properties props) throws SQLException {
+        LabCoverage.validateSubmission("LabReq07", props);
         String demographic_no = props.getProperty("demographic_no");
         String sql = "SELECT * FROM formLabReq07 WHERE demographic_no=? AND ID=0";
 

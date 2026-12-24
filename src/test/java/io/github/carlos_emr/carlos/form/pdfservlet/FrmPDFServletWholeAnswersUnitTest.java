@@ -176,7 +176,9 @@ class FrmPDFServletWholeAnswersUnitTest {
     @CsvSource({"bcar1,bcar1PrintCfgPg1,pg1_curMedic,206,360,394,363", "bcar1,bcar1PrintCfgPg1,pg1_operationSpec,220,402,394,414",
             "bcar1,bcar1PrintCfgPg1,pg1_cvOrRespSpec,260,425,394,433", "bcar1,bcar1PrintCfgPg1,pg1_disOtherSpec,548,701,594,713",
             "bcar2,bcar2PrintCfgPg1,ar2_probComment,345,620,594,626", "bcar2,bcar2PrintCfgPg2,ar2_probComment,345,620,594,626",
-            "bcbirthsummary2008,bclb2008PrintCfgPg1,birMDPres,385,550,572,571", "bcbirthsummary2008,bclb2008PrintCfgPg1,birOtherPres,385,622,572,642",
+            "bcbirthsummary2008,bclb2008PrintCfgPg1,birMDPres,385,550,572,571",
+            "bcbirthsummary2008,bclb2008PrintCfgPg1,birNurPres,385,586,572,607",
+            "bcbirthsummary2008,bclb2008PrintCfgPg1,birOtherPres,385,622,572,642",
             "bcNewBorn2008pg2,bcNB2008PrintCfgPg2,Section16Text,350,450,588,483",
             "bcNewBorn2008pg2,bcNB2008PrintCfgPg2,ProblemsrequiringFollowup,350,543,588,577",
             "bcNewBorn2008pg2,bcNB2008PrintCfgPg3,Section16TextPg3,350,450,588,483",
@@ -583,5 +585,15 @@ class FrmPDFServletWholeAnswersUnitTest {
     void shouldPrintPropertyValue_whenDoubleUnderscoreEntryHasNoFixedTextColumn() throws Exception {
         place("__customNote", "left, 50, 100, 0, " + BIG, "FAKE-double-underscore");
         assertThat(print()).extracting(Word::text).containsExactly("FAKE-double-underscore");
+    }
+
+    @Test
+    void shouldPrintPropertyValue_whenSeventhColumnIsBlankOrOnBirthSummary2008LabNumInserted() throws Exception {
+        place("blankSeventh", "left, 50, 100, 0, " + BIG + ", ", "FAKE-value");
+        assertThat(print()).extracting(Word::text).containsExactly("FAKE-value");
+
+        form("bcbirthsummary2008", "bclb2008PrintCfgPg1");
+        request.setParameter("labNumInserted", "2");
+        assertThat(word(print(), "2").x()).isEqualTo(306f, within(1f));
     }
 }

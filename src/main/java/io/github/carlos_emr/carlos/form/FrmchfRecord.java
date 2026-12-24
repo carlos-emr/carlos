@@ -54,6 +54,8 @@ public class FrmchfRecord extends FrmRecord {
      * @param sex String raw demographic or form sex value
      * @return String normalized code ({@code "M"}, {@code "F"}, or empty string)
      */
+    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public static String normalizeSex(String sex) {
         if (sex == null) {
             return "";

@@ -138,13 +138,7 @@ public final class Frm2Action extends ActionSupport {
                 request.getParameter("demographic_no"), "_form", isReadOnlySubmit(submitType) ? "r" : "w");
         var coverageWarning = LabCoverage.warning(formClassName, request::getParameter);
         if (coverageWarning.isPresent()) {
-            response.setStatus(422);
-            try {
-                response.sendError(422, coverageWarning.get());
-            } catch (IOException e) {
-                log.error("Could not send 422 for conflicting lab coverage", e);
-            }
-            return NONE;
+            return sendLabCoverageConflict(coverageWarning.get());
         }
         String id = request.getParameter("formId");
         Integer formId = null;
@@ -305,6 +299,11 @@ public final class Frm2Action extends ActionSupport {
                 for (Enumeration varEnum = request.getParameterNames(); varEnum.hasMoreElements(); ) {
                     name = (String) varEnum.nextElement();
                     props.setProperty(name, request.getParameter(name));
+                }
+
+                var mergedCoverageWarning = LabCoverage.warning(formClassName, props::getProperty);
+                if (mergedCoverageWarning.isPresent()) {
+                    return sendLabCoverageConflict(mergedCoverageWarning.get());
                 }
 
                 props.setProperty("provider_no", loggedInInfo.getLoggedInProviderNo());
@@ -468,6 +467,16 @@ public final class Frm2Action extends ActionSupport {
         } catch (Exception e) {
             throw new RuntimeException(e);
         }
+    }
+
+    private String sendLabCoverageConflict(String warning) {
+        response.setStatus(422);
+        try {
+            response.sendError(422, warning);
+        } catch (IOException e) {
+            log.error("Could not send 422 for conflicting lab coverage", e);
+        }
+        return NONE;
     }
 
     /**

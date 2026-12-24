@@ -155,7 +155,7 @@
     <input type="text" maxlength="60" size="30" value="<carlos:encode value='<%= props.getProperty("c_pName", "") %>' context="htmlAttribute"/>"
            readonly="true"/>
     &nbsp;&nbsp;<fmt:message key="encounter.formRourke1.msgBirthDate"/> (d/m/yyyy):
-    <input type="text" id="c_birthDate3" size="10" maxlength="10" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("c_birthDate", "")) %>"
+    <input type="text" id="c_birthDate3" aria-label="<fmt:message key='encounter.formRourke1.msgBirthDate'/>" size="10" maxlength="10" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("c_birthDate", "")) %>"
            readonly="true">
     &nbsp;&nbsp;Age: <input type="text" id="currentAge3" size="10" maxlength="10" readonly="true"
                             ondblclick="calcAge();">

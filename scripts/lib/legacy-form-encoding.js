@@ -51,13 +51,14 @@ const ROURKE_FORM_PAGES = [
   ...[1, 2, 3, 4].flatMap(guide => [`formrourke2006p${guide}.jsp`, `formrourke2009p${guide}.jsp`]), 'formrourke2009complete.jsp',
 ];
 
-/** Every other form page that printed typed text without an encoder (#3050): 44 pages and prints. */
+/** Every other form page that printed typed text without an encoder (#3050): 46 pages and prints. */
 const REMAINING_FORM_PAGES = [
-  'formadfv2.jsp', 'formannualfemale.jsp', 'formannualfemaleV2.jsp', 'formannualmale.jsp',
+  'form2minwalk.jsp', 'formadfv2.jsp', 'formannualfemale.jsp', 'formannualfemaleV2.jsp', 'formannualmale.jsp',
   'formannualmaleV2.jsp', 'formBCAR2020Attachments.jsp', 'formBCAR2020pg1.jsp', 'formBCAR2020pg2.jsp', 'formBCAR2020pg3.jsp',
   'formBCAR2020pg4.jsp', 'formBCAR2020pg5.jsp', 'formcaregiver.jsp', 'formCESD.jsp', 'formchf.jsp', 'formcostquestionnaire.jsp',
   'formcounsellorassessment.jsp', 'formDischargeSummary.jsp', 'formDischargeSummaryPrint.jsp', 'formfalls.jsp',
-  'formgripstrength.jsp', 'formhomefalls.jsp', 'formimmunallergy.jsp', 'formintakeinfo.jsp', 'formlabreqprint.jsp',
+  'formgripstrength.jsp', 'formhomefalls.jsp', 'formimmunallergy.jsp', 'formintakeinfo.jsp', 'formInternetAccess.jsp',
+  'formlabreqprint.jsp',
   'formlatelifeFDIdisability.jsp', 'formlatelifeFDIfunction.jsp', 'formmmse.jsp', 'formperimenopausal.jsp',
   'formPositionHazard.jsp', 'formreceptionassessment.jsp', 'formrourke2017complete.jsp', 'formrourke2017p3.jsp',
   'formrourke2017p4.jsp', 'formrourke2020complete.jsp', 'formRourke2020p3.jsp', 'formRourke2020p4.jsp',
@@ -77,7 +78,7 @@ const ENCODER_FOR = {
 const FITTING_ENCODERS = {
   ATTR: ['forHtmlAttribute', 'forHtml', 'htmlEscape', 'forUriComponent', 'forUri'],
   ATTR_UNQUOTED: ['forHtmlUnquotedAttribute'],
-  ATTR_EVENT: ['forJavaScriptAttribute', 'forJavaScript'],
+  ATTR_EVENT: ['forJavaScriptAttribute'],
   TEXT: ['forHtmlContent', 'forHtml', 'forHtmlAttribute', 'htmlEscape'],
   JS_STRING: ['forJavaScript', 'forJavaScriptBlock', 'forUriComponent'],
   JS_COMMENT: ['forJavaScript'],
