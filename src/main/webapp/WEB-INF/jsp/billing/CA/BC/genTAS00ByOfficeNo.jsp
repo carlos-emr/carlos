@@ -47,7 +47,8 @@
 
 <%@ page import="java.math.*, java.util.*, java.sql.*, io.github.carlos_emr.*"
          errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
-<%@page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
+<%@page import="io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanAmount" %>
+<%@page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 
 
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
@@ -238,12 +239,7 @@
 </html>
 <%!
     String moneyFormat(String str) {
-        String moneyStr = "0.00";
-        try {
-            moneyStr = new java.math.BigDecimal(str).movePointLeft(2).toString();
-        } catch (Exception moneyException) {
-            MiscUtils.getLogger().error("Error", moneyException);
-        }
-        return moneyStr;
+        // This page prints the result as it is.
+        return SafeEncode.forHtmlContent(TeleplanAmount.plain(str));
     }
 %>

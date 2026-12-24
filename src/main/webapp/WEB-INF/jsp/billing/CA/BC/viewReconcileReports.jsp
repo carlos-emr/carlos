@@ -52,6 +52,7 @@
 
 <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@page import="io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS21Dao" %>
+<%@page import="io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanAmount" %>
 <%@page import="io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanS21" %>
 
 <%
@@ -218,15 +219,6 @@
 </html>
 <%!
     String moneyFormat(String str) {
-        String moneyStr = "0.00";
-        if (str != null && !str.isEmpty()) {
-            try {
-                moneyStr = new java.math.BigDecimal(str).movePointLeft(2).toString();
-            } catch (NumberFormatException moneyException) {
-                MiscUtils.getLogger().error("Error", moneyException);
-                moneyStr = str;
-            }
-        }
-        return moneyStr;
+        return TeleplanAmount.plain(str);
     }
 %>
