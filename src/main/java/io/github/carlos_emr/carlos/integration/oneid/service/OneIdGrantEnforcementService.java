@@ -42,6 +42,7 @@ import io.github.carlos_emr.carlos.integration.oneid.model.OneIdSecurityEpoch;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdUaoAuthority;
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdTokenValidator;
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdUaoIdentifier;
+import io.github.carlos_emr.carlos.integration.oneid.session.CarlosInactivityLimit;
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdAssuranceCookie;
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdCorrelationCookie;
 import io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionService;
@@ -305,7 +306,6 @@ public class OneIdGrantEnforcementService {
                 return invalidateAndDecide(request, response, session, isHeartbeat, "DIRECT_MODE_DISABLED");
             }
             OneIdProfileConfig config = loadedOpt.get().config();
-            OneIdRegistrationProfile profile = loadedOpt.get().profile();
 
             Optional<OneIdBrowserGrant> grantOpt = browserGrantDao.findByGrantHandleSha256(handleSha);
             if (grantOpt.isEmpty()) {
@@ -326,7 +326,7 @@ public class OneIdGrantEnforcementService {
             // logout revocation can NEVER be overwritten and out-of-order requests never shorten idle.
             if (isGenuineUserActivity(request)
                     && PrimarySessionCompletionService.GRANT_STATUS_ACTIVE.equals(grant.getStatus())) {
-                Instant nextIdle = now.plusSeconds(profile.getMaxIdleSeconds());
+                Instant nextIdle = now.plusSeconds(CarlosInactivityLimit.seconds());
                 Instant cap = grant.getAbsoluteExpiresAt();
                 if (grant.getBrokerExpiresAt() != null && grant.getBrokerExpiresAt().isBefore(cap)) {
                     cap = grant.getBrokerExpiresAt();

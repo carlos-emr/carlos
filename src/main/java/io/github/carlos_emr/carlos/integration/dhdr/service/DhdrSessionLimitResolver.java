@@ -31,6 +31,7 @@ import io.github.carlos_emr.carlos.integration.oneid.model.OneIdBrowserGrant;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdExactBytes;
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdTokenValidator;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader;
+import io.github.carlos_emr.carlos.integration.oneid.session.CarlosInactivityLimit;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
@@ -54,10 +55,10 @@ import java.util.function.Supplier;
  * bounded as the gateway client bounds it; with no readable profile it is the client's default.</p>
  *
  * <p>Work inside the viewlet is not activity CARLOS can see, so the window shows the shortest
- * inactivity limit that applies: {@code INACTIVITY_LIMIT_MINS} (60 minutes by default), the
- * container's session timeout, and, for a session opened with ONE ID, the ONE ID profile's idle
- * limit. A session opened with ONE ID also ends at its sign-in grant's absolute limit or broker
- * end, whichever comes first; no activity moves that time.</p>
+ * inactivity limit that applies: {@code INACTIVITY_LIMIT_MINS} (60 minutes by default) or the
+ * container's session timeout. A session opened with ONE ID follows the same limits, and also
+ * ends at its sign-in grant's own end, eight hours after sign-in; no activity moves that
+ * time.</p>
  *
  * <p>Nothing here changes a limit: it only reads them. The limits are shown, not enforced here,
  * so a profile or grant that cannot be read leaves the other limits standing rather than failing
@@ -74,7 +75,7 @@ import java.util.function.Supplier;
 public class DhdrSessionLimitResolver {
 
     /** The general inactivity limit when {@code INACTIVITY_LIMIT_MINS} is not set or not a number. */
-    static final int DEFAULT_INACTIVITY_LIMIT_MINS = 60;
+    static final int DEFAULT_INACTIVITY_LIMIT_MINS = CarlosInactivityLimit.DEFAULT_MINUTES;
 
     private static final Logger LOGGER = LogManager.getLogger(DhdrSessionLimitResolver.class);
 
@@ -112,7 +113,7 @@ public class DhdrSessionLimitResolver {
     public DhdrSessionLimits resolve(HttpServletRequest request) {
         Objects.requireNonNull(request, "request");
         Optional<OneIdRegistrationProfile> profile = activeProfile();
-        long idleSeconds = generalLimitMinutes() * 60L;
+        long idleSeconds = CarlosInactivityLimit.minutes(inactivitySetting.get()) * 60L;
         Instant fixedEnd = null;
         HttpSession session = request.getSession(false);
         if (session != null) {
@@ -122,11 +123,6 @@ public class DhdrSessionLimitResolver {
             }
             Object handle = session.getAttribute(SessionConstants.ONEID_PRIMARY_GRANT_HANDLE);
             if (handle instanceof String raw && !raw.isBlank()) {
-                Optional<Integer> oneIdIdle = profile.map(OneIdRegistrationProfile::getMaxIdleSeconds)
-                        .filter(seconds -> seconds > 0);
-                if (oneIdIdle.isPresent()) {
-                    idleSeconds = Math.min(idleSeconds, oneIdIdle.get());
-                }
                 fixedEnd = grantEnd(raw);
             }
         }
@@ -136,22 +132,6 @@ public class DhdrSessionLimitResolver {
                 .orElse(OneAccessGatewayConfig.DEFAULT_READ_TIMEOUT_SECONDS);
         return new DhdrSessionLimits((int) Math.max(1, Math.min(Integer.MAX_VALUE, idleSeconds)), fixedEnd,
                 loadSeconds);
-    }
-
-    /** {@code INACTIVITY_LIMIT_MINS}, read as {@code LoginFilter} and the logout broadcast read it. */
-    private long generalLimitMinutes() {
-        String raw = inactivitySetting.get();
-        if (raw != null && !raw.isBlank()) {
-            try {
-                int minutes = Integer.parseInt(raw.trim());
-                if (minutes > 0) {
-                    return minutes;
-                }
-            } catch (NumberFormatException notANumber) {
-                LOGGER.debug("INACTIVITY_LIMIT_MINS is not a number; the default applies");
-            }
-        }
-        return DEFAULT_INACTIVITY_LIMIT_MINS;
     }
 
     private Optional<OneIdRegistrationProfile> activeProfile() {

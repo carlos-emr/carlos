@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.filter;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -59,6 +60,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
@@ -76,6 +78,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -247,6 +250,74 @@ class OneIdBoundaryAndGrantEnforcementUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should advance idle expiry atomically only on genuine user activity and permit fresh post-invalidation grants")
     void shouldAdvanceIdleExpiry_onlyOnGenuineUserActivity() {
+        String rawHandle = "active-direct-handle";
+        arrangeLiveDirectGrant(rawHandle);
+
+        // 1. Background autoRefresh=true MUST NOT extend idle_expires_at.
+        MockHttpServletRequest pollReq = new MockHttpServletRequest("GET", "/carlos/demographic/DemographicSearch");
+        pollReq.setContextPath("/carlos");
+        pollReq.setParameter("autoRefresh", "true");
+        pollReq.getSession(true).setAttribute(SessionConstants.ONEID_PRIMARY_GRANT_HANDLE, rawHandle);
+        assertThat(enforcementService.enforceDirectPrimarySession(pollReq, new MockHttpServletResponse()))
+                .isEqualTo(OneIdGrantEnforcementService.EnforcementAction.ALLOW);
+        verify(grantDao, never()).advanceIdleExpiryIfActive(any(), any(), any());
+        verify(grantDao, never()).merge(any());
+
+        // 2. LoginFilter inactivity-exempt schedule refresh (/provider/providercontrol) MUST NOT extend idle_expires_at.
+        MockHttpServletRequest exemptReq = new MockHttpServletRequest("GET", "/carlos/provider/providercontrol");
+        exemptReq.setContextPath("/carlos");
+        exemptReq.getSession(true).setAttribute(SessionConstants.ONEID_PRIMARY_GRANT_HANDLE, rawHandle);
+        assertThat(enforcementService.enforceDirectPrimarySession(exemptReq, new MockHttpServletResponse()))
+                .isEqualTo(OneIdGrantEnforcementService.EnforcementAction.ALLOW);
+        verify(grantDao, never()).advanceIdleExpiryIfActive(any(), any(), any());
+
+        // 3. Genuine clinician click extends idle_expires_at via atomic conditional UPDATE (never merge).
+        MockHttpServletRequest realReq = new MockHttpServletRequest("GET", "/carlos/demographic/DemographicSearch");
+        realReq.setContextPath("/carlos");
+        realReq.getSession(true).setAttribute(SessionConstants.ONEID_PRIMARY_GRANT_HANDLE, rawHandle);
+        assertThat(enforcementService.enforceDirectPrimarySession(realReq, new MockHttpServletResponse()))
+                .isEqualTo(OneIdGrantEnforcementService.EnforcementAction.ALLOW);
+        verify(grantDao).advanceIdleExpiryIfActive(eq(55L), any(Instant.class), eq(NOW));
+        verify(grantDao, never()).merge(any());
+
+        // 4. Gateway verification rejects deactivated local UAO immediately.
+        OneIdUaoAuthority inactiveUao = new OneIdUaoAuthority();
+        inactiveUao.setActive(false);
+        when(uaoAuthorityDao.findByProviderNoAndUaoUpi("999998", OneIdExactBytes.toUtf8Bytes("UAO-HIC-001")))
+                .thenReturn(Optional.of(inactiveUao));
+        assertThat(enforcementService.verifyActiveGrantForGateway(realReq)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should move the end of a direct session's idle time by the CARLOS inactivity limit, up to its fixed end")
+    void shouldAdvanceIdleByTheCarlosLimit_forADirectSession() {
+        String rawHandle = "active-direct-handle";
+        OneIdBrowserGrant grant = arrangeLiveDirectGrant(rawHandle);
+        grant.setBrokerExpiresAt(grant.getAbsoluteExpiresAt());
+        MockHttpServletRequest click = new MockHttpServletRequest("GET", "/carlos/demographic/DemographicSearch");
+        click.setContextPath("/carlos");
+        click.getSession(true).setAttribute(SessionConstants.ONEID_PRIMARY_GRANT_HANDLE, rawHandle);
+        CarlosProperties properties = mock(CarlosProperties.class);
+        when(properties.getProperty("INACTIVITY_LIMIT_MINS")).thenReturn("45");
+
+        try (MockedStatic<CarlosProperties> carlosProperties = mockStatic(CarlosProperties.class)) {
+            carlosProperties.when(CarlosProperties::getInstance).thenReturn(properties);
+
+            assertThat(enforcementService.enforceDirectPrimarySession(click, new MockHttpServletResponse()))
+                    .isEqualTo(OneIdGrantEnforcementService.EnforcementAction.ALLOW);
+            verify(grantDao).advanceIdleExpiryIfActive(55L, NOW.plusSeconds(45 * 60), NOW);
+
+            // Twenty minutes before the end only those twenty minutes are left.
+            grant.setAbsoluteExpiresAt(NOW.plusSeconds(1200));
+            grant.setBrokerExpiresAt(NOW.plusSeconds(1200));
+            assertThat(enforcementService.enforceDirectPrimarySession(click, new MockHttpServletResponse()))
+                    .isEqualTo(OneIdGrantEnforcementService.EnforcementAction.ALLOW);
+            verify(grantDao).advanceIdleExpiryIfActive(55L, NOW.plusSeconds(1200), NOW);
+        }
+    }
+
+    /** An active direct sign-in grant 55 of login 202, eight hours from its end, with a live link and account. */
+    private OneIdBrowserGrant arrangeLiveDirectGrant(String rawHandle) {
         OneIdProfileConfig cfg = new OneIdProfileConfig();
         cfg.setDeploymentIdFromString(DEPLOY_ID);
         cfg.setProfileStatus(OneIdProfileStatus.ACTIVE.name());
@@ -261,7 +332,6 @@ class OneIdBoundaryAndGrantEnforcementUnitTest extends CarlosUnitTestBase {
         when(profileLoader.loadActiveProfile())
                 .thenReturn(Optional.of(new OneIdProfileRuntimeLoader.LoadedProfile(cfg, profile)));
 
-        String rawHandle = "active-direct-handle";
         String handleSha = OneIdTokenValidator.sha256Hex(OneIdExactBytes.toUtf8Bytes(rawHandle));
         OneIdBrowserGrant grant = new OneIdBrowserGrant();
         grant.setId(55L);
@@ -301,39 +371,6 @@ class OneIdBoundaryAndGrantEnforcementUnitTest extends CarlosUnitTestBase {
         when(providerDao.getProvider("999998")).thenReturn(prov);
         when(securityInfoManager.hasPrivilegeReadOnly(any(), eq(OneIdPrivileges.USE), eq("r"), eq(null)))
                 .thenReturn(true);
-
-        // 1. Background autoRefresh=true MUST NOT extend idle_expires_at.
-        MockHttpServletRequest pollReq = new MockHttpServletRequest("GET", "/carlos/demographic/DemographicSearch");
-        pollReq.setContextPath("/carlos");
-        pollReq.setParameter("autoRefresh", "true");
-        pollReq.getSession(true).setAttribute(SessionConstants.ONEID_PRIMARY_GRANT_HANDLE, rawHandle);
-        assertThat(enforcementService.enforceDirectPrimarySession(pollReq, new MockHttpServletResponse()))
-                .isEqualTo(OneIdGrantEnforcementService.EnforcementAction.ALLOW);
-        verify(grantDao, never()).advanceIdleExpiryIfActive(any(), any(), any());
-        verify(grantDao, never()).merge(any());
-
-        // 2. LoginFilter inactivity-exempt schedule refresh (/provider/providercontrol) MUST NOT extend idle_expires_at.
-        MockHttpServletRequest exemptReq = new MockHttpServletRequest("GET", "/carlos/provider/providercontrol");
-        exemptReq.setContextPath("/carlos");
-        exemptReq.getSession(true).setAttribute(SessionConstants.ONEID_PRIMARY_GRANT_HANDLE, rawHandle);
-        assertThat(enforcementService.enforceDirectPrimarySession(exemptReq, new MockHttpServletResponse()))
-                .isEqualTo(OneIdGrantEnforcementService.EnforcementAction.ALLOW);
-        verify(grantDao, never()).advanceIdleExpiryIfActive(any(), any(), any());
-
-        // 3. Genuine clinician click extends idle_expires_at via atomic conditional UPDATE (never merge).
-        MockHttpServletRequest realReq = new MockHttpServletRequest("GET", "/carlos/demographic/DemographicSearch");
-        realReq.setContextPath("/carlos");
-        realReq.getSession(true).setAttribute(SessionConstants.ONEID_PRIMARY_GRANT_HANDLE, rawHandle);
-        assertThat(enforcementService.enforceDirectPrimarySession(realReq, new MockHttpServletResponse()))
-                .isEqualTo(OneIdGrantEnforcementService.EnforcementAction.ALLOW);
-        verify(grantDao).advanceIdleExpiryIfActive(eq(55L), any(Instant.class), eq(NOW));
-        verify(grantDao, never()).merge(any());
-
-        // 4. Gateway verification rejects deactivated local UAO immediately.
-        OneIdUaoAuthority inactiveUao = new OneIdUaoAuthority();
-        inactiveUao.setActive(false);
-        when(uaoAuthorityDao.findByProviderNoAndUaoUpi("999998", OneIdExactBytes.toUtf8Bytes("UAO-HIC-001")))
-                .thenReturn(Optional.of(inactiveUao));
-        assertThat(enforcementService.verifyActiveGrantForGateway(realReq)).isEmpty();
+        return grant;
     }
 }

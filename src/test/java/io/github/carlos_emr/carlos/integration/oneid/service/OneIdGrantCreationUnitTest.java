@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.service;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.PMmodule.model.SecUserRole;
@@ -61,6 +62,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
@@ -79,8 +81,11 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -454,6 +459,27 @@ class OneIdGrantCreationUnitTest extends CarlosUnitTestBase {
             assertThat(outcome.reasonCode()).isEqualTo("NO_ACTIVE_UAO");
             assertThat(persisted).isEmpty();
             verifyTokensQuarantinedWithoutGrant(config, tokens);
+        }
+
+        @Test
+        @DisplayName("should give the session the CARLOS inactivity limit and eight hours, not the ten minutes of its access token")
+        void shouldOutliveTheAccessToken_forADirectSignIn() {
+            OneIdVerifiedTokens tenMinuteTokens = tokens(ORG_A, ORG_A, LAUNCH);
+            CarlosProperties properties = spy(CarlosProperties.getInstance());
+            doReturn("45").when(properties).getProperty("INACTIVITY_LIMIT_MINS");
+
+            try (MockedStatic<CarlosProperties> carlosProperties = mockStatic(CarlosProperties.class)) {
+                carlosProperties.when(CarlosProperties::getInstance).thenReturn(properties);
+                stage(config(true, false, false), tenMinuteTokens);
+            }
+
+            OneIdBrowserGrant grant = onlyGrant();
+            assertThat(grant.getIdleExpiresAt()).isEqualTo(NOW.plusSeconds(45 * 60));
+            assertThat(grant.getAbsoluteExpiresAt()).isEqualTo(NOW.plusSeconds(8 * 3600));
+            assertThat(grant.getBrokerExpiresAt()).isEqualTo(NOW.plusSeconds(8 * 3600));
+            // Signing out at any time in between can still hand ONE ID the ID token it issued.
+            verify(cleanupService).quarantineTokens(any(), any(), any(), anyLong(), any(), eq(tenMinuteTokens),
+                    eq(false), eq(NOW.plusSeconds(8 * 3600)));
         }
 
         private OneIdDirectLoginService.DirectLoginOutcome stage(

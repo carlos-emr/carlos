@@ -43,6 +43,7 @@ import io.github.carlos_emr.carlos.integration.oneid.model.OneIdExactBytes;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdProfileConfig;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdSecurityEpoch;
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdTokenValidator;
+import io.github.carlos_emr.carlos.integration.oneid.session.CarlosInactivityLimit;
 import io.github.carlos_emr.carlos.integration.oneid.session.CommittedOneIdPrimaryGrant;
 import io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionOutcome;
 import io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionRequest;
@@ -131,6 +132,12 @@ public class OneIdDirectLoginService {
 
     /** Pre-auth challenge session TTL in seconds. */
     public static final int PRE_AUTH_CHALLENGE_TTL_SECONDS = 300;
+
+    /** The longest a CARLOS session opened with ONE ID lasts, counted from the ONE ID sign-in: eight hours. */
+    static final long MAX_SESSION_SECONDS = 8 * 3600L;
+
+    /** The local proofs must follow within ten minutes of the ONE ID sign-in, or the user signs in again. */
+    static final long MAX_PENDING_SECONDS = 600;
 
     private static final Logger logger = MiscUtils.getLogger();
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -451,8 +458,10 @@ public class OneIdDirectLoginService {
 
         String rawHandle = mintHexSecret32();
         String handleSha = OneIdTokenValidator.sha256Hex(OneIdExactBytes.toUtf8Bytes(rawHandle));
-        Instant absoluteExpiresAt = computeBoundedAbsoluteExpiry(now, profile, tokens);
-        Instant idleExpiresAt = now.plusSeconds(Math.max(60, profile.getMaxIdleSeconds()));
+        // The tokens prove who signed in; the CARLOS session that follows does not use them, so their
+        // ten-minute life does not end it. The user may go on after ONE ID's own session has ended
+        // (Ontario Health ONE ID specification, DC_GR_14).
+        Instant sessionEndsAt = now.plusSeconds(MAX_SESSION_SECONDS);
 
         OneIdBrowserGrant grant = new OneIdBrowserGrant();
         grant.setDeploymentId(config.getDeploymentId());
@@ -485,13 +494,15 @@ public class OneIdDirectLoginService {
         grant.setAmrValues(OneIdStepUpService.serializeAmrValues(tokens.amrValues()));
         grant.setBrokerIat(tokens.brokerIat());
         grant.setBrokerAuthTime(tokens.brokerAuthTime());
-        grant.setIdleExpiresAt(idleExpiresAt);
-        grant.setAbsoluteExpiresAt(absoluteExpiresAt);
-        grant.setBrokerExpiresAt(tokens.brokerExpiresAt());
+        grant.setIdleExpiresAt(idleEnd(now, sessionEndsAt));
+        grant.setAbsoluteExpiresAt(sessionEndsAt);
+        // The column is required, and every check ends the grant at the earliest of the three times.
+        grant.setBrokerExpiresAt(sessionEndsAt);
         grant.setCreatedAt(now);
         grant.setUpdatedAt(now);
         browserGrantDao.persist(grant);
 
+        // Kept to the session's end: signing out sends the ID token back so that ONE ID ends its session too.
         tokenCleanupService.quarantineTokens(
                 deploymentId,
                 grant.getId(),
@@ -500,7 +511,7 @@ public class OneIdDirectLoginService {
                 profile,
                 tokens,
                 false,
-                absoluteExpiresAt);
+                sessionEndsAt);
 
         // Rotate to a 300s pre-auth session carrying NO "user" attribute (LoginFilter blocks all clinical routes).
         HttpSession oldSession = request.getSession(false);
@@ -913,6 +924,8 @@ public class OneIdDirectLoginService {
                         }
                     }
                     grant.setStatus(targetStatus);
+                    // The user has just answered the local proof: the inactivity limit starts here.
+                    grant.setIdleExpiresAt(idleEnd(now, grant.getAbsoluteExpiresAt()));
                     grant.setUpdatedAt(now);
                     if (grant.getId() == null) {
                         browserGrantDao.merge(grant);
@@ -1186,6 +1199,8 @@ public class OneIdDirectLoginService {
                         && !GRANT_STATUS_PENDING_UAO.equals(grant.getStatus()))
                 || grant.getProfileGeneration() != config.getProfileGeneration()
                 || grant.getModeGeneration() != config.getDirectModeGeneration()
+                || (grant.getCreatedAt() != null
+                        && !now.isBefore(grant.getCreatedAt().plusSeconds(MAX_PENDING_SECONDS)))
                 || !now.isBefore(grant.getIdleExpiresAt())
                 || !now.isBefore(grant.getAbsoluteExpiresAt())
                 || !now.isBefore(grant.getBrokerExpiresAt())) {
@@ -1241,11 +1256,10 @@ public class OneIdDirectLoginService {
         return val instanceof Integer n ? n : 0;
     }
 
-    private static Instant computeBoundedAbsoluteExpiry(
-            Instant now, OneIdRegistrationProfile profile, OneIdVerifiedTokens tokens) {
-        Instant maxLocal = now.plusSeconds(Math.max(300, profile.getMaxGrantLifetimeSeconds()));
-        Instant broker = tokens.brokerExpiresAt();
-        return (broker != null && broker.isBefore(maxLocal)) ? broker : maxLocal;
+    /** The end of the user's inactivity limit when the user acts at {@code now}, never after the session's own end. */
+    private static Instant idleEnd(Instant now, Instant sessionEndsAt) {
+        Instant idle = now.plusSeconds(CarlosInactivityLimit.seconds());
+        return idle.isAfter(sessionEndsAt) ? sessionEndsAt : idle;
     }
 
     private static String mintHexSecret32() {

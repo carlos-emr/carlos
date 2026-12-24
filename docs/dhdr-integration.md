@@ -248,9 +248,8 @@ Page rules the browser check found and now pins:
 
 ## Known limits
 
-- **ONE ID session length.** A session opened with ONE ID ends about ten minutes after
-  sign-in, the access token's life; that is the ONE ID foundation's rule and is not changed
-  here. A password session is not affected.
+- **ONE ID session length.** A session opened with ONE ID follows the CARLOS inactivity limit
+  and ends eight hours after sign-in at the latest. A password session has no such end.
 - **Ten-minute access token.** Searches reconnect, without asking when ONE ID still has the
   user's session. A consent override needs the minimum token life you set; the viewlet window
   shows the time left.

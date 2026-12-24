@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.service;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.PMmodule.model.SecUserRole;
@@ -100,9 +101,11 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -757,6 +760,57 @@ class OneIdDirectLoginAndStepUpParityUnitTest extends CarlosUnitTestBase {
             verify(completionService, never()).completePrimarySession(any());
             verify(auditService).record(eq(DEPLOY_ID), eq("ONEID_DIRECT_LOGIN_REVOKED"), eq("DENIED"),
                     eq("REAUTH_REQUIRED"), eq(404), any(), eq(905L), eq("127.0.0.1"), any(), any());
+        }
+    }
+
+    @Test
+    @DisplayName("should ask for a new ONE ID sign-in when the local proof comes ten minutes after it")
+    void shouldRefuseTheLocalProof_whenTheSignInIsTenMinutesOld() {
+        try (MockedStatic<MfaManager> mfaStatic = passwordOnlyMfaPolicy()) {
+            OneIdProfileConfig config = activeConfig(true, false, false);
+            OneIdBrowserGrant grant = stageRevocationFixture(config, "2.16.840.1:CLINIC-A");
+            grant.setCreatedAt(NOW.minusSeconds(600));
+
+            OneIdDirectLoginService.DirectLoginOutcome outcome = revocationAwareService().submitLocalProof(
+                    preAuthRequest("revoked-handle"), new MockHttpServletResponse(), config, sampleProfile(),
+                    passwordProof(), "127.0.0.1");
+
+            assertThat(outcome.status()).isEqualTo(OneIdDirectLoginService.OutcomeStatus.DENIED);
+            verify(completionService, never()).completePrimarySession(any());
+        }
+    }
+
+    @Test
+    @DisplayName("should start the CARLOS inactivity limit when the session opens, not when ONE ID answered")
+    void shouldStartTheIdleLimit_whenTheSessionOpens() {
+        CarlosProperties properties = spy(CarlosProperties.getInstance());
+        doReturn("45").when(properties).getProperty("INACTIVITY_LIMIT_MINS");
+        try (MockedStatic<MfaManager> mfaStatic = passwordOnlyMfaPolicy();
+             MockedStatic<CarlosProperties> carlosProperties = mockStatic(CarlosProperties.class)) {
+            carlosProperties.when(CarlosProperties::getInstance).thenReturn(properties);
+            OneIdProfileConfig config = activeConfig(true, false, false);
+            OneIdBrowserGrant grant = stageRevocationFixture(config, "2.16.840.1:CLINIC-A");
+            grant.setCreatedAt(NOW.minusSeconds(300));
+            when(grantDao.transitionStatusConditionally(eq(905L), any(), any(), any())).thenReturn(1);
+            when(completionService.completePrimarySession(any())).thenAnswer(invocation -> {
+                PrimarySessionCompletionRequest request = invocation.getArgument(0);
+                request.getOneIdGrantCommitCallback().commitGrant(false, null);
+                return PrimarySessionCompletionOutcome.missingProvider();
+            });
+
+            revocationAwareService().submitLocalProof(
+                    preAuthRequest("revoked-handle"), new MockHttpServletResponse(), config, sampleProfile(),
+                    passwordProof(), "127.0.0.1");
+
+            assertThat(grant.getIdleExpiresAt()).isEqualTo(NOW.plusSeconds(45 * 60));
+
+            // Never past the end of the session itself.
+            grant.setStatus(OneIdDirectLoginService.GRANT_STATUS_PENDING_LOCAL_PROOF);
+            grant.setAbsoluteExpiresAt(NOW.plusSeconds(60));
+            revocationAwareService().submitLocalProof(
+                    preAuthRequest("revoked-handle"), new MockHttpServletResponse(), config, sampleProfile(),
+                    passwordProof(), "127.0.0.1");
+            assertThat(grant.getIdleExpiresAt()).isEqualTo(NOW.plusSeconds(60));
         }
     }
 
