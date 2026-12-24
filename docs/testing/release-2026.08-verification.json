@@ -5233,6 +5233,26 @@
               "name": "shouldLetARootDelegatedOperatorAbandonABrowserStartedRun_forItsProviderOnly",
               "container": "",
               "check": "java-cds-transfer-import"
+            },
+            {
+              "name": "shouldOpenCarlosAgain_whenARunThatWroteNothingIsCancelled",
+              "container": "",
+              "check": "java-cds-transfer-import"
+            },
+            {
+              "name": "shouldKeepCarlosClosedAndSaySo_whenACancelledRunHasWrittenAChart",
+              "container": "",
+              "check": "java-cds-transfer-import"
+            },
+            {
+              "name": "shouldOpenCarlosAgain_whenTheWorkerOfACancelledRunDied",
+              "container": "",
+              "check": "java-cds-transfer-import"
+            },
+            {
+              "name": "shouldLeaveCarlosClosedForALaterFailure_whenTheReleasedRunOnlyDeliversItsReports",
+              "container": "",
+              "check": "java-cds-transfer-import"
             }
           ]
         },

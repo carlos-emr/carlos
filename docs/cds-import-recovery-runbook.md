@@ -42,12 +42,13 @@ An unknown field, missing report or failed status request remains unknown. A sta
 | Source/native hash or target drift | Stop for explicit reconciliation; preserve subsequent clinical edits | Original and current digests, target IDs and conflict diagnostics |
 | Written import that cannot complete (the same defect stops every resume, or an upgrade changed its ruleset) | Cancel it (`--cancel`, or in the browser), then close it with an audited abandon (`carlos-ctl cds-import --abandon`); a root-delegated operator for its provider may do both, also for a run started in the browser; reconcile each released chart clinically | Run ID, prior reports, the stated reason and the regenerated reports' abandonment section |
 | Blocking clinical meaning/constraint finding | Use versioned correction/decline review with a clinical reason | Original indexed field, original value, proposed correction and review version |
+| Stopped import that wrote nothing and will not be resumed | Cancel it (`--cancel`, or in the browser); the cancel [opens CARLOS again](cds-import-operator-guide.md#cancelling-an-import-that-wrote-nothing) | Run ID, `maintenanceReleaseState` and `maintenanceActive` |
 | Inactive correction draft | Complete the required corrections and whole-source revalidation | Draft lineage, diagnostics, reason and validation results |
 | Source or rules changed after a proven zero-write failure | Use the documented new-submission and explicit unwritten-revision approval flow | Both accepted histories and the server's eligibility proof |
 | Source/rules changed after clinical writes | Recover the original compatible run; obtain a reviewed reconciliation decision | Matching runtime/policy, original source, native receipts and holds |
 | Clinical completion but reports failed | Retry supported report/release recovery without replaying clinical units | Completed clinical result and failed report-generation evidence |
 | Cleanup failed or found unknown ownership | Repair and reconcile the named ownership problem; retain disputed bytes | Cleanup codes, ownership catalogue and publication/source references |
-| Maintenance release pending/deferred | Use supported completed-run Resume to retry the release proof | Zero-hold proof, release state and authoritative completed run |
+| Maintenance release pending/deferred | Use supported completed-run Resume to retry the release proof; for a cancelled run that wrote nothing, cancel it again while `maintenanceActive` is `true` (never Resume it: that imports again) | Zero-hold proof, release state and authoritative completed or cancelled run |
 | Status or login expired | Sign in and reopen the exact bookmark; refresh read-only status | Last-confirmed handle and counts; no replacement submission |
 | Failed worker/supervisor alert | Repair the runtime and follow its documented restart/recovery path | Safe worker code, original accepted work and supervision evidence |
 

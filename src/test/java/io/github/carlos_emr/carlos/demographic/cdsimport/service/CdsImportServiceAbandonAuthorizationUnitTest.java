@@ -29,6 +29,8 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.demographic.cdsimport.command.CdsImportCommand;
@@ -60,6 +62,7 @@ class CdsImportServiceAbandonAuthorizationUnitTest {
     private final CdsImportAccessService access = mock(CdsImportAccessService.class);
     private final CdsImportCommand command = mock(CdsImportCommand.class);
     private final CdsImportReviewService reviews = mock(CdsImportReviewService.class);
+    private final CdsImportExecutionService execution = mock(CdsImportExecutionService.class);
     private CdsImportService service;
 
     @BeforeEach
@@ -80,7 +83,7 @@ class CdsImportServiceAbandonAuthorizationUnitTest {
                 new CdsImportService(
                         ledger,
                         jobs,
-                        mock(CdsImportExecutionService.class),
+                        execution,
                         mock(CdsImportResultService.class),
                         access,
                         mock(CdsImportConfigurationService.class),
@@ -123,6 +126,20 @@ class CdsImportServiceAbandonAuthorizationUnitTest {
         verify(ledger).cancel(RUN);
         org.assertj.core.api.Assertions.assertThat(service.status(delegated, RUN)).isSameAs(job);
         verify(ledger, never()).authorizationStopped(anyString(), anyLong());
+    }
+
+    @Test
+    void shouldOpenCarlosFromTheCommandLine_whenTheCancelledRunWroteNothing() throws Exception {
+        var delegated = new CdsImportActorDto("unix:operator", "999998", null, null, 1, 2);
+        service.cancel(delegated, RUN);
+        verifyNoInteractions(execution);
+
+        when(ledger.cancelledReleaseRequested(RUN)).thenReturn(true);
+        service.cancel(delegated, RUN);
+
+        // The release only: the run is never executed for an operator that did not start it.
+        verify(execution).releaseCancelled(RUN);
+        verifyNoMoreInteractions(execution);
     }
 
     @Test

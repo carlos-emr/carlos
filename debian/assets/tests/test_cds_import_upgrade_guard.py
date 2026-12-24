@@ -124,7 +124,18 @@ class TestUpgradeGuardVerdicts(unittest.TestCase):
         # Every named command runs as written: the provider is required by every verb.
         self.assertIn("carlos-ctl cds-import --provider <id> --status <run-id>", result.stderr)
         # An installed engine without the abandon is named, with the way forward.
-        self.assertIn("offers no abandon (CDS_HANDSHAKE)", result.stderr)
+        self.assertIn("installed version offers no abandon", result.stderr)
+        self.assertIn("(CDS_HANDSHAKE)", result.stderr)
+
+    def test_refusal_names_the_cancel_that_opens_the_emr_when_nothing_was_saved(self):
+        # The window is open but no chart is held: an abandon does not apply to such an import.
+        host = self._host(row="1\t0\t")
+        result = host.run("upgrade", "2026.08.0")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("stopped before saving anything, cancel it", result.stderr)
+        self.assertIn("carlos-ctl cds-import --provider <id> --cancel <run-id>", result.stderr)
+        # An engine from before this release cancels without opening the EMR.
+        self.assertIn("If cancelling does not open the EMR", result.stderr)
 
     def test_upgrade_proceeds_after_an_abandon_released_the_holds_and_the_window(self):
         # An abandon leaves held=FALSE for its charts and maintenance inactive; the run itself

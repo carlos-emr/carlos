@@ -156,6 +156,44 @@ test('recovery controls retry a fatal review but block normal pending validation
   assert.equal(client.recoveryControls({maintenanceReleasePending: true, maintenanceReleaseState: 'RELEASE_DEFERRED'}).resumeDisabled, false);
 });
 
+test('a stopped import says that CARLOS is closed and names the step that opens it again', () => {
+  const stopped = {maintenanceActive: true, operationTerminal: true, cancelRequested: false, committedUnits: 0,
+    alreadyCompleteUnits: 0, maintenanceReleasePending: false, maintenanceReleaseState: 'NOT_APPLICABLE'};
+  const notice = (state, patch = {}, french = false) => client.maintenanceNotice({state}, {...stopped, ...patch}, french);
+  for (const state of ['REVIEW_REQUIRED', 'FAILED_BEFORE_WRITE', 'INCOMPLETE', 'DRY_RUN_INCOMPLETE']) {
+    assert.match(notice(state), /Nothing from it was saved: resume it, or cancel it to open CARLOS again/);
+    assert.match(notice(state, {}, true), /Rien de cette importation n’a été enregistré/);
+  }
+  // Saved, reused or uncertain records: a cancel does not open CARLOS, so it is never offered.
+  for (const [state, patch] of [['INCOMPLETE', {committedUnits: 1}], ['INCOMPLETE', {alreadyCompleteUnits: 1}],
+    ['INCOMPLETE', {committedUnits: undefined}], ['RECONCILIATION_REQUIRED', {}]]) {
+    assert.match(notice(state, patch), /may already be in patient charts.*abandon it/);
+    assert.doesNotMatch(notice(state, patch), /cancel/i);
+    assert.match(notice(state, patch, true), /abandonner/);
+  }
+  const cancelled = {cancelRequested: true, maintenanceReleasePending: true};
+  assert.match(notice('CANCELLED_BEFORE_WRITE', {...cancelled, maintenanceReleaseState: 'RELEASE_PENDING', operationTerminal: false}),
+    /being opened again/);
+  for (const maintenanceReleaseState of ['RELEASE_DEFERRED', 'REQUIRES_RECONCILIATION'])
+    assert.match(notice('CANCELLED_BEFORE_WRITE', {...cancelled, maintenanceReleaseState}), /still closed.*use Request cancellation here again/);
+  // While the reports of the deferred attempt are written the advice is the same, never Resume.
+  assert.match(notice('CANCELLED_BEFORE_WRITE', {...cancelled, maintenanceReleaseState: 'RELEASE_DEFERRED', operationTerminal: false}),
+    /still closed.*use Request cancellation here again/);
+  // Another import opened CARLOS since: the old request stays on record, but nothing is left to do.
+  for (const maintenanceReleaseState of ['RELEASE_DEFERRED', 'REQUIRES_RECONCILIATION']) {
+    const opened = {...cancelled, maintenanceReleaseState, maintenanceActive: false};
+    for (const state of ['CANCELLED_BEFORE_WRITE', 'INCOMPLETE', 'DRY_RUN_INCOMPLETE'])
+      assert.match(notice(state, opened), /Nothing from it was saved.*CARLOS is open.*nothing more needs to be done/);
+    assert.match(notice('CANCELLED_BEFORE_WRITE', opened, true), /CARLOS est ouvert.*rien d’autre à faire/);
+  }
+  // CARLOS is open again, the import still runs, or the run ended by finishing: nothing to say here.
+  assert.equal(notice('CANCELLED_BEFORE_WRITE', {cancelRequested: true, maintenanceActive: false, maintenanceReleaseState: 'RELEASED'}), null);
+  assert.equal(notice('RUNNING', {operationTerminal: false}), null);
+  assert.equal(notice('FAILED_BEFORE_WRITE', {maintenanceActive: undefined}), null);
+  for (const state of ['COMPLETE', 'DRY_RUN_COMPLETE', 'ABANDONED'])
+    assert.equal(notice(state, {maintenanceReleasePending: true, maintenanceReleaseState: 'RELEASE_DEFERRED'}), null);
+});
+
 test('the public worker alert blocks a fatal supervisor without blocking recoverable workers', () => {
   const stopped = client.recoveryControls({workerAlert: 'IMPORT_SUPERVISOR_FATAL'});
   assert.equal(stopped.fatalSupervisor, true);
