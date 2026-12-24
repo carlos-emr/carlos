@@ -568,6 +568,22 @@ public class BillingShortcutPg2Service {
             }
         }
 
+        // "Only Above" takes a percentage of the codes typed above the first percentage code typed. A
+        // code ticked in the list has no row among them, so when every percentage code is ticked there
+        // is nothing to take it of. Refuse it rather than guess: a premium may be paid only on some of
+        // the bill's codes, so the biller says which ones it covers.
+        if (!"allAboveCode".equals(rulePerc) && rulePercLabelNum == -1 && !percentageRows.isEmpty()) {
+            for (PercentageCodeRow row : percentageRows) {
+                String shown = SafeEncode.forHtml(row.code());
+                result.errors.add(errorLine("percentage code " + shown + " is ticked in the code list, so Cal.% mode"
+                        + " Only Above, which takes a percentage of the codes typed above a percentage code, has"
+                        + " nothing to take it of. Use Back to Edit and choose Cal.% mode All, or untick " + shown
+                        + " and type it below the codes it applies to."));
+                unpricedRows.append(unpricedRow(shown, "Not priced in Cal.% mode Only Above"));
+            }
+            percentageRows.clear();
+        }
+
         // A percentage line is priced once, whatever unit count was entered; say so rather than
         // letting the unit look honoured.
         for (PercentageCodeRow row : percentageRows) {
