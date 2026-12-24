@@ -482,6 +482,14 @@
             }, Promise.resolve());
         }
 
+        // importNode only copies, so each node must also leave the source or the loop never ends.
+        function moveChildren(source, target) {
+            while (source.firstChild) {
+                target.appendChild(document.importNode(source.firstChild, true));
+                source.removeChild(source.firstChild);
+            }
+        }
+
         function setLoaderVisible(visible) {
             var loader = document.getElementById("loader");
             if (loader) {
@@ -538,9 +546,7 @@
                     if (state.viewMode === "list") {
                         if (reset) {
                             docViews.textContent = "";
-                            while (parsed.body.firstChild) {
-                                docViews.appendChild(document.importNode(parsed.body.firstChild, true));
-                            }
+                            moveChildren(parsed.body, docViews);
                             if (typeof jQuery === "function" && typeof jQuery.fn.tablesorter === "function") {
                                 var $table = jQuery("#summaryView");
                                 if ($table.length) {
@@ -576,9 +582,7 @@
                         if (reset) {
                             docViews.textContent = "";
                         }
-                        while (parsed.body.firstChild) {
-                            docViews.appendChild(document.importNode(parsed.body.firstChild, true));
-                        }
+                        moveChildren(parsed.body, docViews);
                     }
                 }
 
@@ -672,9 +676,7 @@
                     var currentList = document.getElementById("categoryList");
                     if (newList && currentList) {
                         currentList.textContent = "";
-                        while (newList.firstChild) {
-                            currentList.appendChild(document.importNode(newList.firstChild, true));
-                        }
+                        moveChildren(newList, currentList);
                     }
                     if (currentDigestEl && newDigestEl) {
                         currentDigestEl.value = newDigest;

@@ -1,0 +1,206 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (c) 2026 CARLOS Contributors
+ */
+'use strict';
+// The production oscarMDS/Index.jsp (markup, styles and script) with its own script and style files, in Chromium.
+// Only the server is a fixture: it pages FAKE documents and labs by offset, each kind on its own, as the inbox does.
+//
+// Run: node --test scripts/inbox-classic-list-browser-checks.js
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const http = require('node:http');
+const {test, before, after} = require('node:test');
+const {chromium} = require('playwright');
+
+const ROOT = path.join(__dirname, '..');
+const WEBAPP = path.join(ROOT, 'src/main/webapp');
+const INDEX_JSP = path.join(WEBAPP, 'WEB-INF/jsp/oscarMDS/Index.jsp');
+const LABELS = Object.fromEntries(fs.readFileSync(path.join(ROOT, 'src/main/resources/oscarResources_en.properties'), 'utf8')
+    .split(/\r?\n/).map(line => /^([\w.-]+)\s*[=:]\s*(.*)$/.exec(line)).filter(Boolean)
+    .map(([, key, value]) => [key, value.replace(/\\u([0-9a-fA-F]{4})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)))]));
+const TYPES = {'.js': 'application/javascript', '.css': 'text/css', '.png': 'image/png', '.gif': 'image/gif'};
+const PAGE_SIZE = 20;
+
+let browser;
+before(async () => { browser = await chromium.launch({headless: true,
+    ...(process.env.PLAYWRIGHT_BROWSER_PATH ? {executablePath: process.env.PLAYWRIGHT_BROWSER_PATH} : {})}); });
+after(async () => { if (browser) await browser.close(); });
+
+function label(key) {
+    assert.ok(Object.hasOwn(LABELS, key), 'No English text for ' + key);
+    return LABELS[key];
+}
+
+/** Index.jsp for an inbox opened as a list or as previews, with the page's own expressions filled in. */
+function indexHtml(listView) {
+    const values = {
+        'ctxPath': '', 'calLang': 'en', 'pageContext.request.locale.language': 'en',
+        'initialListView ? \'true\' : \'false\'': String(listView), 'initialListView ? "true" : "false"': String(listView),
+        'vm != null ? vm.selectedCategory() : 1': '1', 'vm != null ? vm.categoryDigest() : 0': '7',
+        "vm != null ? vm.activeCategoryKind() : 'all'": 'all', "vm != null ? vm.abnormalStatus() : 'all'": 'all',
+        "vm != null ? vm.providerNo() : ''": '999998', "vm != null ? vm.searchProviderNo() : ''": '999998',
+        "vm != null ? vm.ackStatus() : ''": 'N', "vm != null ? vm.activePatientId() : ''": '',
+        "vm != null ? vm.startDate() : ''": '', "vm != null ? vm.endDate() : ''": '',
+        "vm != null ? vm.patientFirstName() : ''": '', "vm != null ? vm.patientLastName() : ''": '',
+        "vm != null ? vm.patientHealthNumber() : ''": '',
+        'vm.providerNo()': '999998', 'vm.searchProviderNo()': '999998', 'vm.ackStatus()': 'N'
+    };
+    const html = fs.readFileSync(INDEX_JSP, 'utf8')
+        .replace(/<%--[\s\S]*?--%>/g, '').replace(/<%@[\s\S]*?%>/g, '')
+        .replace(/<fmt:message\s+key=(["'])([^"']+)\1\s*\/>/g, (_, quote, key) => label(key))
+        .replace(/<c:if test="\$\{initialListView\}">([^<]*)<\/c:if>/g, listView ? '$1' : '')
+        .replace(/<c:if test="\$\{!initialListView\}">([^<]*)<\/c:if>/g, listView ? '' : '$1')
+        .replace(/<c:forEach[\s\S]*?<\/c:forEach>/g, '')
+        .replace(/<oscar:oscarPropertiesCheck[\s\S]*?<\/oscar:oscarPropertiesCheck>/g, '')
+        .replace(/<c:if [\s\S]*?<\/c:if>/g, '').replace(/<c:when [\s\S]*?<\/c:when>/g, '')
+        .replace(/<c:set [^>]*\/>|<\/?c:(?:choose|otherwise)>|<fmt:setBundle [^>]*\/>/g, '')
+        .replace(/\$\{([^{}]*)\}/g, (_, expression) => {
+            const inner = (/^carlos:\w+\((.*)\)$/.exec(expression.trim()) || [null, expression.trim()])[1];
+            if (/ : 0$|\) : 0$/.test(inner) && !Object.hasOwn(values, inner)) return '0';
+            assert.ok(Object.hasOwn(values, inner), 'No fixture value for ${' + expression + '}');
+            return values[inner];
+        });
+    assert.ok(!/<%|\$\{|<\/?(?:c|fmt|oscar|carlos):/.test(html), 'Unrendered JSP in the browser fixture');
+    return html;
+}
+
+const keyOf = item => item.type + ':' + item.id;
+const items = (type, from, count) => Array.from({length: count}, (_, i) => ({id: String(from + i), type}));
+
+/** What oscarMDS/Page.jsp answers: the same ids and data attributes the page script reads. */
+function contentHtml(rows, {page, listView, end}) {
+    let html = '';
+    if (listView) {
+        html += page === 0
+            ? '<div id="scrollNumber1"><input id="topFBtn" type="button" value="Forward" onclick="submitForward(\'999998\', \'N\')"/>'
+                + '<input id="topFileBtn" type="button" value="File" onclick="submitFile(\'999998\', \'N\')"/></div>'
+                + '<div id="listViewDocs"><table id="summaryView" class="tablesorter"><thead><tr><th>'
+                + '<input type="checkbox" name="checkA" onclick="checkAllLabs(\'lab_form\')"/></th><th>Patient</th></tr></thead>'
+                + '<tbody id="carlos-inbox-summary-body">'
+            : '<table hidden><tbody id="carlos-inbox-summary-body">';
+        for (const {id, type} of rows) {
+            html += `<tr id="labdoc_${id}" data-lab-type="${type}" data-segment-id="${id}"><td>`
+                + `<input type="checkbox" name="flaggedLabs" value="${id}:${type}"/></td><td>FAKE-Pat, FAKE-${type}${id}</td></tr>`;
+        }
+        html += '</tbody></table>' + (page === 0 ? '</div>' : '');
+    } else {
+        for (const {id, type} of rows) {
+            html += `<div id="${type === 'DOC' ? 'document_' : 'labdoc_'}${id}" data-lab-type="${type}" data-segment-id="${id}">`
+                + `<div style="height:120px">FAKE preview ${type} ${id} <input type="text" id="comment_${type}_${id}"/></div></div>`;
+        }
+    }
+    if (end) {
+        html += `<div class="text-center text-muted py-2">${label(page === 0 ? 'oscarMDS.index.msgNoReports' : 'oscarMDS.index.msgNoMoreReports')}</div>`
+            + '<div hidden data-carlos-inbox-end="true"></div>';
+    }
+    return html + `<script>oldestLab = "2026-08-0${page + 1} 00:00:00";</script>`;
+}
+
+/**
+ * Opens the inbox over a fixture server and hands the page and the server's state to a check.
+ * state.answer(page) may take over a list request: return nothing to let the normal answer go out.
+ */
+async function withInbox({listView = true, docs = [], labs = [], height = 700, hidden = new Set(), answer = null}, body) {
+    const state = {docs, labs, hidden, answer, pages: [], errors: [], alerts: [], filed: []};
+    const sources = ['docs', 'labs'];
+    const contentFor = (query) => {
+        const page = Number(query.get('page')) - 1;
+        const size = Number(query.get('pageSize'));
+        const raw = sources.flatMap(source => state[source].slice(page * size, (page + 1) * size));
+        // Rows this user may not see are taken out after paging; the server then does not call it the end.
+        const rows = raw.filter(item => !state.hidden.has(keyOf(item)));
+        return contentHtml(rows, {page, listView: query.get('isListView') === 'true', end: raw.length === 0});
+    };
+    const server = http.createServer((req, res) => {
+        const url = new URL(req.url, 'http://fixture');
+        const send = (text, type = 'text/html; charset=UTF-8', status = 200) => {
+            res.writeHead(status, {'Content-Type': type});
+            res.end(text);
+        };
+        if (url.pathname === '/documentManager/inboxManage' && url.searchParams.get('method') === 'prepareForContentPage') {
+            const page = Number(url.searchParams.get('page'));
+            state.pages.push(page);
+            const normal = () => send(contentFor(url.searchParams));
+            const taken = state.answer && state.answer({page, query: url.searchParams, res, send, normal});
+            if (!taken) normal();
+            return;
+        }
+        if (url.pathname === '/documentManager/inboxManage' || url.pathname === '/oscarMDS/Index') return send(indexHtml(listView));
+        if (url.pathname === '/csrfguard') return send('var masterTokenValue = "FAKE-TOKEN";', 'application/javascript');
+        if (url.pathname === '/oscarMDS/FileLabs') {
+            let data = '';
+            req.on('data', chunk => { data += chunk; });
+            req.on('end', () => {
+                const {files} = JSON.parse(new URLSearchParams(data).get('flaggedLabs'));
+                state.filed.push(...files);
+                const gone = new Set(files.map(value => value.split(':').reverse().join(':')));
+                for (const source of sources) state[source] = state[source].filter(item => !gone.has(keyOf(item)));
+                send(JSON.stringify({success: true, files}), 'application/json');
+            });
+            return;
+        }
+        const file = path.join(WEBAPP, path.normalize(url.pathname));
+        if (!file.startsWith(WEBAPP + path.sep) || file.includes('WEB-INF') || !fs.existsSync(file)) return send('', 'text/plain', 404);
+        send(fs.readFileSync(file), TYPES[path.extname(file)] || 'application/octet-stream');
+    });
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    const context = await browser.newContext({baseURL: `http://127.0.0.1:${server.address().port}`, viewport: {width: 1000, height}});
+    const page = await context.newPage();
+    page.setDefaultTimeout(8000);
+    // A copy loop that never ends would hang the browser and this check with it. The largest inbox here needs a few hundred copies.
+    await page.addInitScript(() => {
+        const importNode = Document.prototype.importNode;
+        let copies = 0;
+        Document.prototype.importNode = function (...args) {
+            if (++copies > 5000) throw new Error('FAKE guard: the page is copying nodes without end');
+            return importNode.apply(this, args);
+        };
+    });
+    // #dialog is opened for Forward only; closing it after File is a known harmless complaint of jQuery UI.
+    page.on('pageerror', error => { if (!/methods on dialog prior to initialization/.test(error.message)) state.errors.push(error.message); });
+    page.on('dialog', dialog => { state.alerts.push(dialog.message()); void dialog.dismiss(); });
+    try {
+        await page.goto('/oscarMDS/Index');
+        await body(page, state);
+        assert.deepEqual(state.errors, []);
+        assert.deepEqual(state.alerts, []);
+    } finally {
+        await context.close();
+        server.closeAllConnections();
+        await new Promise(resolve => server.close(resolve));
+    }
+}
+
+const shownItems = page => page.evaluate(() => Array.from(document.querySelectorAll('#docViews [data-segment-id]'))
+    .filter(el => el.style.display !== 'none').map(el => el.dataset.labType + ':' + el.dataset.segmentId));
+const settled = page => page.waitForFunction(() => !window.carlosInboxState.loading);
+
+for (const listView of [true, false]) {
+    const view = listView ? 'List' : 'Preview';
+
+    test(`shouldShowEachItemOnce_whenThe${view}PageArrives`, async () => withInbox(
+        {listView, docs: items('DOC', 100, 3), labs: items('HL7', 100, 2)}, async page => {
+            await settled(page);
+            assert.deepEqual(await shownItems(page), ['DOC:100', 'DOC:101', 'DOC:102', 'HL7:100', 'HL7:101']);
+        }));
+}
+
+test('shouldRefreshTheSidebarOnce_afterAnItemIsRemoved', async () => withInbox(
+    {docs: items('DOC', 100, 2)}, async (page, state) => {
+        await settled(page);
+        await page.evaluate(() => window.refreshCategoryList());
+        assert.equal(await page.locator('#categoryList #carlos-cat-all').count(), 1);
+        assert.equal(await page.locator('#categoryList .documentSummaryList').count(), 1);
+    }));
+
+test('shouldFileTheTickedRows_fromTheCopiedButtons', async () => withInbox(
+    {docs: items('DOC', 100, 3), labs: items('HL7', 100, 1)}, async (page, state) => {
+        await settled(page);
+        await page.locator('input[name="flaggedLabs"][value="100:DOC"]').check();
+        await page.locator('#topFileBtn').click();
+        await page.waitForFunction(() => !document.querySelector('[data-lab-type="DOC"][data-segment-id="100"]'));
+        assert.deepEqual(state.filed, ['100:DOC']);
+        assert.ok((await shownItems(page)).includes('HL7:100'), 'the lab with the same number stays');
+    }));
