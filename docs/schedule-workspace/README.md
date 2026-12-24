@@ -170,6 +170,8 @@ free, and it is not shown at all.
   `refresh.appointmentprovideradminday.jsp` interval, but not more often than every ten seconds. Either
   way the counts in the top menu (labs, messages, ticklers, consultations) and the clinic messages are
   read again. A background refresh does not keep an idle session alive.
+- A [long clinic message](../images/schedule-workspace/30-workspace-long-clinic-message.png) takes a quarter
+  of the window at most and scrolls there. Close it with **×**.
 - The words are in the first of your browser's languages that CARLOS is translated into, as in the top
   menu, and otherwise in English.
 
