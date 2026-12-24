@@ -116,7 +116,8 @@ public class FhirProcessMessageDispatcher implements FhirR4EndpointDispatcher {
         return parsed.stream().anyMatch(s ->
                 s.allows("Bundle", 'c')
                         || s.allows("ServiceRequest", 'c')
-                        || s.allows("ServiceRequest", 'u'));
+                        || s.allows("ServiceRequest", 'u')
+                        || s.allows("ServiceRequest", 'd'));
     }
 
     private static boolean isAcceptedFhirJson(String contentType) {

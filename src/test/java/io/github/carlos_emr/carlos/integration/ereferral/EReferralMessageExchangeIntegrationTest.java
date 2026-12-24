@@ -473,6 +473,70 @@ class EReferralMessageExchangeIntegrationTest {
         assertThat(messageLogDao.findRecent(100)).hasSize(2);
     }
 
+    // ---- who may change a referral ---------------------------------------------------------------------------------
+
+    @ParameterizedTest
+    @EnumSource(EReferralEventCode.class)
+    void shouldRefuseEveryEvent_whenClinicianMayNotWriteConsultations(EReferralEventCode event) {
+        receiveReferral();
+        when(security.hasPrivilege(any(), eq("_con"), eq("w"), any())).thenReturn(false);
+
+        assertThat(refused(messageAbout(event, SR), app(EVERY_SCOPE)).getHttpStatus()).isEqualTo(403);
+
+        assertThat(messageLogDao.findRecent(100)).hasSize(1);
+    }
+
+    @Test
+    void shouldAcceptEvent_whenSystemWithoutClinicianSendsIt() {
+        when(security.hasPrivilege(any(), anyString(), anyString(), any())).thenReturn(false);
+        SmartPrincipal system = new SmartPrincipal(
+                "grant-1", "client-1", null, null, null, null, null, "system/ServiceRequest.cruds", null, "NATIVE_MFA");
+
+        receive(message(EReferralEventCode.ADD_SERVICE_REQUEST, "mh-1", referral("FAKE first reason"), jane(HCN)), system);
+
+        assertThat(stored().getDemographicNo()).isEqualTo(CHART);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "ADD_SERVICE_REQUEST, user/Bundle.c, true",
+        "ADD_SERVICE_REQUEST, user/ServiceRequest.d, false",
+        "NOTIFY_ADD_PROCESS_REQUEST, user/ServiceRequest.c, true",
+        "NOTIFY_UPDATE_SERVICE_REQUEST, user/Bundle.c user/ServiceRequest.crs, false",
+        "NOTIFY_UPDATE_SERVICE_REQUEST, user/ServiceRequest.u, true",
+        "NOTIFY_DATA_CORRECTION, user/Bundle.c user/ServiceRequest.crs, false",
+        "NOTIFY_DATA_CORRECTION, user/ServiceRequest.u, true",
+        "NOTIFY_UPDATE_SERVICE_RECORD, user/Bundle.c user/ServiceRequest.crs, false",
+        "NOTIFY_UPDATE_PROCESS_REQUEST, user/Bundle.c user/ServiceRequest.crs, false",
+        "NOTIFY_UPDATE_PROCESS_REQUEST, user/ServiceRequest.u, true",
+        "REVOKE_SERVICE_REQUEST, user/Bundle.c user/ServiceRequest.crs, false",
+        "REVOKE_SERVICE_REQUEST, user/ServiceRequest.u, true",
+        "REVOKE_SERVICE_REQUEST, user/ServiceRequest.d, true"
+    })
+    void shouldDecideOnEvent_byScopeOfApp(EReferralEventCode event, String scopes, boolean accepted) {
+        receiveReferral();
+        Bundle message = messageAbout(event, SR);
+
+        if (accepted) {
+            receive(message, app(scopes));
+            assertThat(messageLogDao.findRecent(100)).hasSize(2);
+        } else {
+            assertThat(refused(message, app(scopes)).getHttpStatus()).isEqualTo(403);
+            assertThat(stored().isRevoked()).isFalse();
+        }
+    }
+
+    @Test
+    void shouldLimitUpdateToLaunchPatient_whenOnlyPatientScopeAllowsIt() {
+        receiveReferralOfSam();
+        Bundle update = messageAbout(EReferralEventCode.NOTIFY_UPDATE_SERVICE_REQUEST, SAMS_SR);
+
+        assertThat(refused(update, app("user/ServiceRequest.c patient/ServiceRequest.u")).getHttpStatus()).isEqualTo(404);
+
+        assertThat(requestDao.findByFhirServiceRequestId(SAMS_SR).orElseThrow().getPayloadJson())
+                .contains("FAKE reason of Sam");
+    }
+
     // ---- referrals the sender may not know about -------------------------------------------------------------------
 
     @ParameterizedTest

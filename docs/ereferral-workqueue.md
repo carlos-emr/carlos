@@ -95,6 +95,10 @@ arrive at `$process-message`.
 - **Withdrawals.** When `revoke-service-request` names such a referral, the withdrawal is recorded
   and nothing is erased. The answer says so and carries the Task status `received`, not
   `cancelled`. If the referral arrives later from the same sender, it is refused with 409.
+- **Permissions.** `notify-update-...` events and `notify-data-correction` need a `ServiceRequest`
+  permission with `u`, `revoke-service-request` one with `u` or `d`. For all other events
+  `ServiceRequest` with `c` or `u`, or `Bundle` with `c`, is enough. The clinician who opened the
+  application must also have `_con` write, as on the pages of CARLOS.
 
 ## How long a partner can report back
 

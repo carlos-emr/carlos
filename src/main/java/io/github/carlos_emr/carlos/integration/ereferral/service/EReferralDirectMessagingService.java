@@ -67,6 +67,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.hl7.fhir.instance.model.api.IIdType;
@@ -270,8 +271,7 @@ public class EReferralDirectMessagingService {
             String rawJson,
             SmartAuthorizationService.SmartPrincipal principal,
             String correlationId) {
-        CallerAuthorization caller = buildCallerAuthorization(principal);
-        return processInboundInternal(rawJson, caller, correlationId);
+        return processInboundInternal(rawJson, eventCode -> buildCallerAuthorization(principal, eventCode), correlationId);
     }
 
     /**
@@ -287,7 +287,7 @@ public class EReferralDirectMessagingService {
             String correlationId) {
         CallerAuthorization caller = new CallerAuthorization(
                 false, false, true, clientId, actorProviderNo, defaultDemographicNo);
-        return processInboundInternal(rawJson, caller, correlationId);
+        return processInboundInternal(rawJson, eventCode -> caller, correlationId);
     }
 
     /**
@@ -331,7 +331,7 @@ public class EReferralDirectMessagingService {
 
     private ProcessMessageResult processInboundInternal(
             String rawJson,
-            CallerAuthorization caller,
+            Function<EReferralEventCode, CallerAuthorization> authorization,
             String correlationId) {
         String corr = (correlationId == null || correlationId.isBlank())
                 ? UUID.randomUUID().toString()
@@ -385,6 +385,8 @@ public class EReferralDirectMessagingService {
                 new EReferralMessageValidationException(
                         422, "code-invalid", "UNSUPPORTED_EVENT_CODE",
                         "Unsupported or missing MessageHeader.eventCoding.code"));
+
+        CallerAuthorization caller = authorization.apply(eventCode);
 
         String localEndpoint = resolveLocalEndpoint(configOpt.get());
         String senderEndpoint = header.hasSource() ? header.getSource().getEndpoint() : null;
@@ -1056,21 +1058,32 @@ public class EReferralDirectMessagingService {
         return new DispatchOutcome(response, srId, entity.getDemographicNo());
     }
 
-    private CallerAuthorization buildCallerAuthorization(SmartAuthorizationService.SmartPrincipal principal) {
+    /**
+     * Works out for whom the caller may send this event: the scopes must allow this kind of change, and a clinician
+     * behind the token must be allowed to change consultations, as on the pages of CARLOS.
+     */
+    private CallerAuthorization buildCallerAuthorization(
+            SmartAuthorizationService.SmartPrincipal principal, EReferralEventCode eventCode) {
         if (principal == null || principal.grantedScopes() == null || principal.grantedScopes().isBlank()) {
             throw new EReferralMessageValidationException(
                     403, ISSUE_FORBIDDEN, "INSUFFICIENT_SCOPE", "SMART principal and write scope required");
         }
         List<SmartScopeParser.ParsedScope> parsed = SmartScopeParser.parse(principal.grantedScopes());
-        boolean patientWrite = hasMessageWriteInContext(parsed, "patient");
-        boolean userWrite = hasMessageWriteInContext(parsed, "user");
-        boolean systemWrite = hasMessageWriteInContext(parsed, "system");
+        boolean patientWrite = allowsEventInContext(parsed, "patient", eventCode);
+        boolean userWrite = allowsEventInContext(parsed, "user", eventCode);
+        boolean systemWrite = allowsEventInContext(parsed, "system", eventCode);
         if (!patientWrite && !userWrite && !systemWrite) {
             throw new EReferralMessageValidationException(
                     403, ISSUE_FORBIDDEN, "INSUFFICIENT_SCOPE", "SMART write scope required for $process-message");
         }
         boolean patientScopedOnly = patientWrite && !userWrite && !systemWrite;
         boolean systemOnly = systemWrite && !patientWrite && !userWrite;
+        boolean withoutClinician = principal.providerNo() == null || principal.providerNo().isBlank();
+        if (!(systemOnly && withoutClinician) && !mayWriteConsultations(principal.providerNo())) {
+            throw new EReferralMessageValidationException(
+                    403, ISSUE_FORBIDDEN, "CONSULTATION_ACCESS_DENIED",
+                    "Clinician may not change consultation requests");
+        }
         return new CallerAuthorization(
                 true,
                 patientScopedOnly,
@@ -1080,11 +1093,14 @@ public class EReferralDirectMessagingService {
                 principal.demographicNo());
     }
 
-    private static boolean hasMessageWriteInContext(List<SmartScopeParser.ParsedScope> parsed, String ctx) {
-        return parsed.stream().anyMatch(s -> ctx.equals(s.context())
-                && (s.allows("Bundle", 'c')
-                        || s.allows("ServiceRequest", 'c')
-                        || s.allows("ServiceRequest", 'u')));
+    private static boolean allowsEventInContext(
+            List<SmartScopeParser.ParsedScope> parsed, String ctx, EReferralEventCode eventCode) {
+        return parsed.stream().filter(s -> ctx.equals(s.context())).anyMatch(s -> switch (eventCode) {
+            case NOTIFY_UPDATE_SERVICE_REQUEST, NOTIFY_DATA_CORRECTION,
+                    NOTIFY_UPDATE_SERVICE_RECORD, NOTIFY_UPDATE_PROCESS_REQUEST -> s.allows("ServiceRequest", 'u');
+            case REVOKE_SERVICE_REQUEST -> s.allows("ServiceRequest", 'u') || s.allows("ServiceRequest", 'd');
+            default -> s.allows("Bundle", 'c') || s.allows("ServiceRequest", 'c') || s.allows("ServiceRequest", 'u');
+        });
     }
 
     /**
@@ -1140,14 +1156,22 @@ public class EReferralDirectMessagingService {
     }
 
     private boolean isClinicianChartAuthorized(String providerNo, int demographicNo) {
-        if (securityInfoManager == null || providerNo == null || providerNo.isBlank()) {
-            return false;
-        }
+        return securityInfoManager != null && providerNo != null && !providerNo.isBlank()
+                && SmartPrivileges.hasPatientChartAccess(securityInfoManager, sessionOf(providerNo), demographicNo);
+    }
+
+    private boolean mayWriteConsultations(String providerNo) {
+        return securityInfoManager != null && providerNo != null && !providerNo.isBlank()
+                && securityInfoManager.hasPrivilege(sessionOf(providerNo), "_con", SecurityInfoManager.WRITE, null);
+    }
+
+    /** What the access rights are read from: the app has a token of the clinician and no browser session. */
+    private static LoggedInInfo sessionOf(String providerNo) {
         LoggedInInfo syntheticInfo = new LoggedInInfo();
         Provider p = new Provider();
         p.setProviderNo(providerNo);
         syntheticInfo.setLoggedInProvider(p);
-        return SmartPrivileges.hasPatientChartAccess(securityInfoManager, syntheticInfo, demographicNo);
+        return syntheticInfo;
     }
 
     private static void rejectIfRevoked(EReferralRequest entity, String message) {

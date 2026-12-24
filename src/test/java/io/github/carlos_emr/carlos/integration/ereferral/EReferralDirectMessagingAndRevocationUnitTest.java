@@ -275,6 +275,7 @@ class EReferralDirectMessagingAndRevocationUnitTest {
                 .thenReturn(true);
         when(securityInfoManager.isAllowedAccessToPatientRecord(any(), org.mockito.ArgumentMatchers.eq(1001)))
                 .thenReturn(true);
+        when(securityInfoManager.hasPrivilege(any(), eq("_con"), eq("w"), isNull())).thenReturn(true);
 
         revocationService = new EReferralRevocationService(
                 requestDao, communicationDao, qrDao, null, fixedClock);
