@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.integration.ereferral.web;
 
+import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicationDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralQuestionnaireResponseDao;
@@ -30,6 +31,7 @@ import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralCommunic
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralMessageLog;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralQuestionnaireResponse;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
+import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralClinicalDetailLoader;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -65,6 +67,7 @@ public class ViewEReferralDetail2Action extends ActionSupport {
     private final transient EReferralCommunicationDao communicationDao;
     private final transient EReferralQuestionnaireResponseDao qrDao;
     private final transient EReferralMessageLogDao messageLogDao;
+    private transient ConsultationRequestDao consultationRequestDao;
 
     private String serviceRequestId;
 
@@ -76,6 +79,7 @@ public class ViewEReferralDetail2Action extends ActionSupport {
                 SpringUtils.getBean(EReferralCommunicationDao.class),
                 SpringUtils.getBean(EReferralQuestionnaireResponseDao.class),
                 SpringUtils.getBean(EReferralMessageLogDao.class));
+        this.consultationRequestDao = SpringUtils.getBean(ConsultationRequestDao.class);
     }
 
     public ViewEReferralDetail2Action(
@@ -91,6 +95,10 @@ public class ViewEReferralDetail2Action extends ActionSupport {
         this.communicationDao = Objects.requireNonNull(communicationDao, "communicationDao");
         this.qrDao = Objects.requireNonNull(qrDao, "qrDao");
         this.messageLogDao = Objects.requireNonNull(messageLogDao, "messageLogDao");
+    }
+
+    public void setConsultationRequestDao(ConsultationRequestDao consultationRequestDao) {
+        this.consultationRequestDao = consultationRequestDao;
     }
 
     public String getServiceRequestId() {
@@ -144,6 +152,8 @@ public class ViewEReferralDetail2Action extends ActionSupport {
 
         request.setAttribute("ereferralLocale", LocaleUtils.resolveBundleLocale(request));
         request.setAttribute("ereferralRequest", entity);
+        request.setAttribute("ereferralClinicalDetails", entity.isRevoked()
+                ? null : new EReferralClinicalDetailLoader(consultationRequestDao).load(entity));
         request.setAttribute("ereferralCommunications", comms);
         request.setAttribute("ereferralNeedsToBeSeen", !entity.isRevoked()
                 && !communicationDao.findNeedsToBeSeen(List.of(entity.getId())).isEmpty());

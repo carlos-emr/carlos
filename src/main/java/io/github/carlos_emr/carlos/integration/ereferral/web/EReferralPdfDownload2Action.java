@@ -25,7 +25,6 @@ package io.github.carlos_emr.carlos.integration.ereferral.web;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.EReferAttachmentDao;
-import io.github.carlos_emr.carlos.commn.model.ConsultationRequest;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.EReferAttachment;
 import io.github.carlos_emr.carlos.commn.model.EReferAttachmentData;
@@ -37,6 +36,8 @@ import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralQuestion
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import io.github.carlos_emr.carlos.integration.ereferral.pdf.EReferralPdfComposer;
 import io.github.carlos_emr.carlos.integration.ereferral.sdc.SdcQuestionnaireService;
+import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralClinicalDetailLoader;
+import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralClinicalDetailLoader.ClinicalDetails;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -184,13 +185,13 @@ public class EReferralPdfDownload2Action extends ActionSupport {
         }
 
         String patientLabel = buildPatientLabel(entity.getDemographicNo());
-        String reasonText = resolveClinicalReason(entity);
+        ClinicalDetails details = new EReferralClinicalDetailLoader(consultationRequestDao).load(entity);
         List<EReferralCommunication> communications = communicationDao != null && entity.getId() != null
                 ? communicationDao.findByEReferralRequestId(entity.getId())
                 : List.of();
         List<EReferralPdfComposer.AttachmentEntry> attachments = resolveAttachmentManifest(entity);
 
-        byte[] pdfBytes = pdfComposer.compose(entity, patientLabel, reasonText, answers, communications, attachments);
+        byte[] pdfBytes = pdfComposer.compose(entity, patientLabel, details, answers, communications, attachments);
         response.setStatus(HttpServletResponse.SC_OK);
         response.setContentType("application/pdf");
         response.setHeader("X-Content-Type-Options", "nosniff");
@@ -231,17 +232,6 @@ public class EReferralPdfDownload2Action extends ActionSupport {
             sb.append(" | HCN: ").append(masked);
         }
         return sb.isEmpty() ? null : sb.toString();
-    }
-
-    private String resolveClinicalReason(EReferralRequest entity) {
-        if (consultationRequestDao != null && entity.getConsultationRequestId() != null) {
-            ConsultationRequest consult = consultationRequestDao.find(entity.getConsultationRequestId());
-            if (consult != null && consult.getReasonForReferral() != null
-                    && !consult.getReasonForReferral().isBlank()) {
-                return consult.getReasonForReferral().trim();
-            }
-        }
-        return null;
     }
 
     private List<EReferralPdfComposer.AttachmentEntry> resolveAttachmentManifest(EReferralRequest entity) {

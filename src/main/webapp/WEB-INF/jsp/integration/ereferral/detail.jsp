@@ -68,6 +68,32 @@
                 </a>
             </div>
 
+            <dl class="row">
+                <dt class="col-sm-3"><fmt:message key="ereferral.detail.reason"/></dt>
+                <dd class="col-sm-9">
+                    <c:forEach items="${ereferralClinicalDetails.reasons}" var="reason">
+                        <p class="mb-1" style="white-space: pre-line"><carlos:encode value="${reason}"/></p>
+                    </c:forEach>
+                    <c:if test="${empty ereferralClinicalDetails.reasons}"><fmt:message key="${empty ereferralQuestionnaires ? 'ereferral.detail.noReason' : 'ereferral.detail.reasonInForm'}"/></c:if>
+                </dd>
+                <c:if test="${not empty ereferralClinicalDetails.service}">
+                    <dt class="col-sm-3"><fmt:message key="ereferral.detail.requestedService"/></dt>
+                    <dd class="col-sm-9"><carlos:encode value="${ereferralClinicalDetails.service}"/></dd>
+                </c:if>
+                <c:if test="${not empty ereferralClinicalDetails.priority}">
+                    <dt class="col-sm-3"><fmt:message key="ereferral.detail.priority"/></dt>
+                    <dd class="col-sm-9"><carlos:encode value="${ereferralClinicalDetails.priority}"/></dd>
+                </c:if>
+                <c:if test="${not empty ereferralClinicalDetails.notes}">
+                    <dt class="col-sm-3"><fmt:message key="ereferral.detail.notes"/></dt>
+                    <dd class="col-sm-9">
+                        <c:forEach items="${ereferralClinicalDetails.notes}" var="note">
+                            <p class="mb-1" style="white-space: pre-line"><carlos:encode value="${note}"/></p>
+                        </c:forEach>
+                    </dd>
+                </c:if>
+            </dl>
+
             <h2 class="h5"><fmt:message key="ereferral.detail.communications"/></h2>
             <c:forEach items="${ereferralCommunications}" var="comm">
                 <div class="card mb-2">

@@ -26,6 +26,7 @@ import io.github.carlos_emr.carlos.commn.printing.PdfFonts;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralCommunication;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import io.github.carlos_emr.carlos.integration.ereferral.sdc.SdcQuestionnaireService;
+import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralClinicalDetailLoader.ClinicalDetails;
 import java.awt.Color;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -118,7 +119,10 @@ public class EReferralPdfComposer {
             String reasonText,
             List<SdcQuestionnaireService.ExtractedAnswer> sdcAnswers,
             List<AttachmentEntry> attachments) {
-        return compose(request, patientLabel, reasonText, sdcAnswers, List.of(), attachments);
+        ClinicalDetails details = new ClinicalDetails(
+                reasonText == null || reasonText.isBlank() ? List.of() : List.of(reasonText.trim()),
+                null, null, List.of());
+        return compose(request, patientLabel, details, sdcAnswers, List.of(), attachments);
     }
 
     /**
@@ -127,7 +131,7 @@ public class EReferralPdfComposer {
      *
      * @param request        EReferralRequest referral metadata (refuses revoked referrals)
      * @param patientLabel   String optional non-empty display label for the printed chart copy
-     * @param reasonText     String optional referral clinical reason text
+     * @param details        ClinicalDetails the reason, requested service, priority and notes of the referral
      * @param sdcAnswers     List&lt;SdcQuestionnaireService.ExtractedAnswer&gt; extracted SDC Q&amp;A rows
      * @param communications List&lt;EReferralCommunication&gt; optional clinical communications thread
      * @param attachments    List&lt;AttachmentEntry&gt; optional linked attachments (valid PDFs appended)
@@ -136,7 +140,7 @@ public class EReferralPdfComposer {
     public byte[] compose(
             EReferralRequest request,
             String patientLabel,
-            String reasonText,
+            ClinicalDetails details,
             List<SdcQuestionnaireService.ExtractedAnswer> sdcAnswers,
             List<EReferralCommunication> communications,
             List<AttachmentEntry> attachments) {
@@ -145,7 +149,7 @@ public class EReferralPdfComposer {
             throw new IllegalStateException("Cannot compose clinical PDF for a revoked referral");
         }
         byte[] summaryPdf = renderSummaryPage(
-                request, patientLabel, reasonText, sdcAnswers, communications, attachments);
+                request, patientLabel, details, sdcAnswers, communications, attachments);
         List<AttachmentEntry> pdfAttachments = attachments == null ? List.of()
                 : attachments.stream()
                         .filter(a -> a != null && isPdfBytes(a.pdfBytes()))
@@ -159,7 +163,7 @@ public class EReferralPdfComposer {
     private byte[] renderSummaryPage(
             EReferralRequest request,
             String patientLabel,
-            String reasonText,
+            ClinicalDetails details,
             List<SdcQuestionnaireService.ExtractedAnswer> sdcAnswers,
             List<EReferralCommunication> communications,
             List<AttachmentEntry> attachments) {
@@ -191,11 +195,30 @@ public class EReferralPdfComposer {
             if (request.getCentralIntakeRoutingId() != null && !request.getCentralIntakeRoutingId().isBlank()) {
                 addRow(meta, "Central Intake Routing", request.getCentralIntakeRoutingId(), labelFont, bodyFont);
             }
+            if (details.service() != null) {
+                addRow(meta, "Requested Service", details.service(), labelFont, bodyFont);
+            }
+            if (details.priority() != null) {
+                addRow(meta, "Priority", details.priority(), labelFont, bodyFont);
+            }
             doc.add(meta);
 
-            if (reasonText != null && !reasonText.isBlank()) {
-                doc.add(paragraph("Clinical Reason", headingFont, 6f));
-                doc.add(paragraph(reasonText.trim(), bodyFont, 6f));
+            doc.add(paragraph("Clinical Reason", headingFont, 6f));
+            // An update replaces the stored message, so the packet says when the newest one gives no reason.
+            // The reason can stand among the answers of a form instead.
+            String noReason = sdcAnswers == null || sdcAnswers.isEmpty()
+                    ? "The newest message gives no reason for referral."
+                    : "The newest message gives no separate reason for referral. "
+                            + "A form came with this referral and may give it: see its answers below.";
+            for (String reason : details.reasons().isEmpty() ? List.of(noReason) : details.reasons()) {
+                doc.add(paragraph(reason, bodyFont, 6f));
+            }
+
+            if (!details.notes().isEmpty()) {
+                doc.add(paragraph("Notes", headingFont, 6f));
+                for (String note : details.notes()) {
+                    doc.add(paragraph(note, bodyFont, 6f));
+                }
             }
 
             if (sdcAnswers != null && !sdcAnswers.isEmpty()) {

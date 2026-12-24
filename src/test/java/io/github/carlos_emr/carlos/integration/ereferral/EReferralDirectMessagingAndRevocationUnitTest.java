@@ -35,7 +35,9 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.model.ConsultationRequest;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicationDao;
@@ -49,13 +51,16 @@ import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralCommunic
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralMessageLog;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralQuestionnaireResponse;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
+import io.github.carlos_emr.carlos.integration.ereferral.pdf.EReferralPdfComposer;
 import io.github.carlos_emr.carlos.integration.ereferral.retry.EReferralOutboundRetryDeliveryHandler;
 import io.github.carlos_emr.carlos.integration.ereferral.sdc.SdcQuestionnaireService;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralDirectMessagingService;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralOutboundTransport;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralRevocationService;
 import io.github.carlos_emr.carlos.integration.ereferral.web.ConvertEConsultToReferral2Action;
+import io.github.carlos_emr.carlos.integration.ereferral.web.EReferralPdfDownload2Action;
 import io.github.carlos_emr.carlos.integration.ereferral.web.FhirProcessMessageDispatcher;
+import io.github.carlos_emr.carlos.integration.ereferral.web.PrintEReferralPacket2Action;
 import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralDetail2Action;
 import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralWorkqueue2Action;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
@@ -63,6 +68,7 @@ import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolExcepti
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuthorizationService;
+import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -91,6 +97,7 @@ import org.hl7.fhir.r4.model.Patient;
 import org.hl7.fhir.r4.model.PractitionerRole;
 import org.hl7.fhir.r4.model.QuestionnaireResponse;
 import org.hl7.fhir.r4.model.Reference;
+import org.hl7.fhir.r4.model.Resource;
 import org.hl7.fhir.r4.model.ServiceRequest;
 import org.hl7.fhir.r4.model.StringType;
 import org.hl7.fhir.r4.model.Task;
@@ -98,11 +105,14 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.openpdf.text.pdf.PdfReader;
+import org.openpdf.text.pdf.parser.PdfTextExtractor;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -1060,5 +1070,136 @@ class EReferralDirectMessagingAndRevocationUnitTest {
 
     private static String readPage(String name) throws Exception {
         return Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/integration/ereferral", name));
+    }
+
+    private static final String NO_REASON = "The newest message gives no reason for referral.";
+
+    @Test
+    void shouldShowReasonServicePriorityAndNotes_onPageAndInBothPdfs(@TempDir Path directory) throws Exception {
+        ServiceRequest sr = buildFakeServiceRequest("fake-sr-reason", "eReferral");
+        sr.addReasonCode(new CodeableConcept().addCoding(
+                new Coding("http://snomed.info/sct", "FAKE-1", "FAKE chest pain <on exertion>")));
+        sr.setCode(new CodeableConcept().addCoding(
+                new Coding("http://snomed.info/sct", "FAKE-2", "FAKE cardiology service")));
+        sr.setPriority(ServiceRequest.ServiceRequestPriority.URGENT);
+        sr.addNote().setText("FAKE note: please call the daughter");
+        receiveServiceRequest(EReferralEventCode.ADD_SERVICE_REQUEST, "mh-reason", sr);
+
+        assertThat(readCopies("fake-sr-reason", null, directory)).allSatisfy(copy -> assertThat(copy).contains(
+                CANARY_REASON, "FAKE chest pain <on exertion>", "FAKE cardiology service", "urgent",
+                "FAKE note: please call the daughter"));
+    }
+
+    @Test
+    void shouldSayThatNewestMessageGivesNoReason_whenUpdateLeavesItOut(@TempDir Path directory) throws Exception {
+        ServiceRequest sr = buildFakeServiceRequest("fake-sr-update", "eReferral");
+        receiveServiceRequest(EReferralEventCode.ADD_SERVICE_REQUEST, "mh-first", sr);
+        sr.setReasonCode(null);
+        receiveServiceRequest(EReferralEventCode.NOTIFY_UPDATE_SERVICE_REQUEST, "mh-second", sr);
+
+        assertThat(readCopies("fake-sr-update", null, directory)).allSatisfy(copy ->
+                assertThat(copy).contains(NO_REASON).doesNotContain(CANARY_REASON));
+    }
+
+    @Test
+    void shouldPointToTheForm_whenReasonCanStandInItsAnswers(@TempDir Path directory) throws Exception {
+        ServiceRequest sr = buildFakeServiceRequest("fake-sr-form", "eReferral");
+        sr.setReasonCode(null);
+        receiveServiceRequest(EReferralEventCode.ADD_SERVICE_REQUEST, "mh-form", sr, buildFakeQr("fake-qr-reason"));
+
+        List<String> copies = readCopies("fake-sr-form", null, directory);
+
+        assertThat(copies).allSatisfy(copy -> assertThat(copy).doesNotContain(NO_REASON)
+                .contains("The newest message gives no separate reason for referral."));
+        assertThat(copies.get(0)).contains("A form came with this referral and may give it: see the PDF packet.");
+        assertThat(copies.subList(1, 3)).allSatisfy(pdf -> assertThat(pdf).contains(
+                "A form came with this referral and may give it: see its answers below.", CANARY_QR_ANSWER));
+    }
+
+    @Test
+    void shouldShowReasonOfLinkedConsultation_ratherThanThatOfMessage(@TempDir Path directory) throws Exception {
+        ServiceRequest sr = buildFakeServiceRequest("fake-sr-linked", "eReferral");
+        sr.setPriority(ServiceRequest.ServiceRequestPriority.ASAP);
+        receiveServiceRequest(EReferralEventCode.ADD_SERVICE_REQUEST, "mh-linked", sr);
+        requestStore.get("fake-sr-linked").setConsultationRequestId(77);
+        ConsultationRequest consultation = new ConsultationRequest();
+        consultation.setReasonForReferral("FAKE reason typed in the consultation");
+        ConsultationRequestDao consultations = mock(ConsultationRequestDao.class);
+        when(consultations.find(any())).thenReturn(consultation);
+
+        assertThat(readCopies("fake-sr-linked", consultations, directory)).allSatisfy(copy ->
+                assertThat(copy).contains("FAKE reason typed in the consultation", "asap")
+                        .doesNotContain(CANARY_REASON));
+    }
+
+    @Test
+    void shouldReadOnlyThisReferral_fromStoredMessage(@TempDir Path directory) throws Exception {
+        EReferralRequest referral = storeReferral("fake-sr-own", EReferralRequest.WORKFLOW_EREFERRAL, "active");
+        ServiceRequest origin = buildFakeServiceRequest("fake-sr-origin", "eReferral");
+        origin.setReasonCode(List.of(new CodeableConcept().setText("FAKE reason of another request")));
+        referral.setPayloadJson(EReferralMessageBundleBuilder.encode(
+                EReferralMessageBundleBuilder.buildServiceRequestBundle(
+                        EReferralEventCode.ADD_SERVICE_REQUEST, "mh-two",
+                        "https://source.example.test/fhir/r4", "https://emr.example.test/carlos/fhir/r4",
+                        origin, null, List.of(buildFakeServiceRequest("fake-sr-own", "eReferral")))));
+
+        assertThat(readCopies("fake-sr-own", null, directory)).allSatisfy(copy ->
+                assertThat(copy).contains(CANARY_REASON).doesNotContain("FAKE reason of another request"));
+
+        referral.setPayloadJson("{ not a message");
+        assertThat(readCopies("fake-sr-own", null, directory)).allSatisfy(copy ->
+                assertThat(copy).contains(NO_REASON));
+    }
+
+    private void receiveServiceRequest(
+            EReferralEventCode event, String messageHeaderId, ServiceRequest sr, Resource... attached) {
+        messagingService.processInboundMessage(
+                EReferralMessageBundleBuilder.encode(EReferralMessageBundleBuilder.buildServiceRequestBundle(
+                        event, messageHeaderId,
+                        "https://source.example.test/fhir/r4", "https://emr.example.test/carlos/fhir/r4",
+                        sr, buildFakePatient("1001"), List.of(attached))),
+                "fake-client", "999998", 1001, "corr-" + messageHeaderId);
+    }
+
+    /** The text a clinician reads on the details page and in each of the two PDFs. */
+    private List<String> readCopies(String srId, ConsultationRequestDao consultations, Path directory)
+            throws Exception {
+        var packet = new PrintEReferralPacket2Action(securityInfoManager, onAvailability, requestDao, qrDao,
+                new SdcQuestionnaireService(), new EReferralPdfComposer());
+        packet.setConsultationRequestDao(consultations);
+        packet.setServiceRequestId(srId);
+        var summary = new EReferralPdfDownload2Action(onAvailability, requestDao, qrDao,
+                new SdcQuestionnaireService(), new EReferralPdfComposer(), securityInfoManager);
+        summary.setConsultationRequestDao(consultations);
+        summary.setServiceRequestId(srId);
+        return List.of(readDetailPage(srId, consultations, directory), readPdf(packet), readPdf(summary));
+    }
+
+    private String readDetailPage(String srId, ConsultationRequestDao consultations, Path directory)
+            throws Exception {
+        var action = new ViewEReferralDetail2Action(
+                securityInfoManager, onAvailability, requestDao, communicationDao, qrDao);
+        action.setConsultationRequestDao(consultations);
+        action.setServiceRequestId(srId);
+        MockHttpServletRequest shown = new MockHttpServletRequest("GET", "/ereferral/viewDetail");
+        assertThat(run(action, shown, new MockHttpServletResponse())).isEqualTo("success");
+        String page = "/WEB-INF/jsp/integration/ereferral/detail.jsp";
+        try (var server = JspRenderServer.builder(directory).jsp(page).start()) {
+            return server.render(page, request -> shown.getAttributeNames().asIterator()
+                            .forEachRemaining(name -> request.setAttribute(name, shown.getAttribute(name))))
+                    .assertOk().document().text();
+        }
+    }
+
+    private String readPdf(ActionSupport action) throws Exception {
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        run(action, new MockHttpServletRequest("GET", "/ereferral/printPacket"), response);
+        StringBuilder text = new StringBuilder();
+        try (PdfReader pdf = new PdfReader(response.getContentAsByteArray())) {
+            for (int page = 1; page <= pdf.getNumberOfPages(); page++) {
+                text.append(new PdfTextExtractor(pdf).getTextFromPage(page)).append(' ');
+            }
+        }
+        return text.toString().replaceAll("\\s+", " ");
     }
 }

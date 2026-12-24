@@ -1111,7 +1111,7 @@ public class EReferralDirectMessagingService {
         return id;
     }
 
-    private static String extractResourceId(Resource resource) {
+    static String extractResourceId(Resource resource) {
         if (resource == null || resource.getIdElement() == null || resource.getIdElement().isEmpty()) {
             return null;
         }
