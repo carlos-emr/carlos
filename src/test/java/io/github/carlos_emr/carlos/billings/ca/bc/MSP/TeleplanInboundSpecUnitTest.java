@@ -902,6 +902,9 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
         String clinical = "A".repeat(400) + "B".repeat(397) + "END";
         fixture.form().setW_clinicinfo(clinical);
         assertThat(compensation(fixture, false).getMspFile()).contains("B".repeat(397) + "END");
+        // The two notes carry one blank for each line break, so this one fits as well.
+        fixture.form().setW_clinicinfo("A".repeat(399) + "\r\n" + clinical.substring(400));
+        assertThat(compensation(fixture, false).getMspFile()).contains("A".repeat(399) + " ", "B".repeat(397) + "END");
         fixture.form().setW_clinicinfo(clinical + "!");
         var preview = compensation(fixture, true);
         assertThat(preview.getMspFile()).doesNotContain("C02", "N01");
