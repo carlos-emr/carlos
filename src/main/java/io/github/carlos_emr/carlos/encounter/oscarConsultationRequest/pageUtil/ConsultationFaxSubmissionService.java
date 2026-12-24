@@ -282,6 +282,13 @@ public class ConsultationFaxSubmissionService {
             return RESULT_ERROR;
         }
 
+        String noteRefusal = input.coverpage() ? FaxCoverForm.noteRefusal(request, input.effectiveCoverNote()) : null;
+        if (noteRefusal != null) {
+            return enterCorrectionWorkflow(
+                    loggedInInfo, request, verifiedReqIdStr, verifiedDemoStr, input,
+                    activeAccounts, parsedCopies, noteRefusal);
+        }
+
         request.setAttribute(ConsultationLetterDataAssembler.FAX_TRANSMISSION_ATTRIBUTE, Boolean.TRUE);
         request.setAttribute(ConsultationLetterDataAssembler.FAX_COPY_TO_ATTRIBUTE, parsedCopies);
 

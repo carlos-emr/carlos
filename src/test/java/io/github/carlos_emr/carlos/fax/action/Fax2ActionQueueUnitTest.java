@@ -365,6 +365,43 @@ class Fax2ActionQueueUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should ask for shorter comments when the cover page cannot show all of them")
+    void shouldAskForShorterComments_whenTheCoverPageCannotShowThemAll() {
+        setUpCommonMocks();
+        String path = APP_TEMP_ROOT + "/fax.pdf";
+        var claims = boundClaims(path);
+        request.getSession().setAttribute(Fax2Action.CLAIMED_FAX_FILE_PATHS_SESSION_KEY, claims);
+        EFormData form = new EFormData();
+        form.setDemographicId(42);
+        when(createAndRegisterMock(EFormDataDao.class).find(7)).thenReturn(form);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(42))).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(any(), eq("_eform"), eq("r"), eq("42"))).thenReturn(true);
+        String longComments = "FAKE instruction for the receiving clinic.\n".repeat(80);
+        try (var servlet = mockStatic(ServletActionContext.class)) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            Fax2Action action = new Fax2Action();
+            action.setTransactionType("EFORM");
+            action.setTransactionId(7);
+            action.setDemographicNo(42);
+            action.setFaxFilePath(path);
+            action.setRecipientFaxNumber("604-555-0101");
+            action.setCoverpage("true");
+            action.setComments(longComments);
+
+            assertThat(action.queue()).isEqualTo("preview");
+            assertThat(request.getAttribute("faxCorrection")).asString().contains("cover page");
+            assertThat(claims).containsKey(path);
+            verify(faxManager, never()).persistAndLogFaxJobs(any(), anyMap(), any(), any());
+
+            // Without a cover page the comments are not faxed, so their length does not matter.
+            action.setCoverpage("false");
+            assertThat(action.queue()).isEqualTo("preview");
+            verify(faxManager).persistAndLogFaxJobs(any(), anyMap(), any(), any());
+        }
+    }
+
+    @Test
     void shouldCancelAValidNativePost_withoutQueuingOrAuditing() {
         setUpCommonMocks();
         String path = APP_TEMP_ROOT + "/fax.pdf";

@@ -305,6 +305,37 @@ class ConsultationFaxSubmit2ActionUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @Test
+    void shouldAskForAShorterNote_whenTheCoverPageCannotShowAllOfIt() throws Exception {
+        MockHttpServletRequest req = authenticatedRequest("POST");
+        req.setParameter("requestId", "10");
+        req.setParameter("demographicNo", "200");
+        req.setParameter("senderFaxNumber", "4165550100");
+        req.setParameter("recipient", "Dr. FAKE");
+        req.setParameter("recipientFaxNumber", "4165550199");
+        req.setParameter("coverpage", "true");
+        req.setParameter("comments", "FAKE instruction for the receiving clinic.\n".repeat(80));
+        MockHttpServletResponse resp = new MockHttpServletResponse();
+
+        grantAllPrivileges(200);
+        stubConsultation(10, 200);
+        when(faxConfigDao.findAll(null, null)).thenReturn(List.of(activeSrFaxConfig("4165550100")));
+
+        String prevFax = setConsultFaxEnabled("yes");
+        try (MockedStatic<ServletActionContext> struts = mockStatic(ServletActionContext.class)) {
+            struts.when(ServletActionContext::getRequest).thenReturn(req);
+            struts.when(ServletActionContext::getResponse).thenReturn(resp);
+
+            assertThat(action.execute()).isEqualTo("preview");
+            assertThat(String.valueOf(req.getAttribute("faxCorrection"))).contains("cover page");
+            assertThat(req.getAttribute("fax")).isEqualTo("4165550199");
+            verify(documentAttachmentManager, never()).renderConsultationFormWithAttachments(any(), any());
+            verify(faxManager, never()).persistAndLogConsultationFaxJobs(any(), anyList(), anyInt());
+        } finally {
+            restoreProperty("consultation_fax_enabled", prevFax);
+        }
+    }
+
     private void grantAllPrivileges(int demographicNo) {
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_con"), eq("r"), isNull()))
                 .thenReturn(true);
