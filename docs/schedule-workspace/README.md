@@ -217,12 +217,17 @@ free, and it is not shown at all.
 - **E**, **M** and **Rx** open once CARLOS has noted which appointment they are for, because Health
   Tracker and the prescription page work on that appointment. When CARLOS does not confirm it, nothing
   opens and the page says so; click again. When your browser blocks the window because the answer took a while, the page
-  says so and **Retry** opens it.
+  says so and **Retry** opens it. If the appointment was moved while you waited, the link opens for its new time, or the
+  page says that the schedule is still loading. **Open link in new tab** in the browser's own menu cannot wait: CARLOS
+  notes the appointment when the menu comes up, and the page says so if that failed. Close such a tab and open it again.
 - When the page has to be opened again (another site, or preferences you have just saved), it waits for
   a move or a status change that has not been answered. If that change is refused, the page stays until
   you have closed the message, or pressed **Reload page** on it.
 - Messages appear over the last rows at the bottom right, so that one that comes or goes never moves
   the schedule under the pointer. Close one with **×** to see what is behind it.
+- On a touch screen, tap an appointment or a free time as you would click it. To move an appointment, hold it
+  for a second, until it lifts, and then drag it. Let go without dragging and it gets a handle to change its
+  length. To book several slots, hold a free time for a second and drag.
 - Drag over free time in one column to book the time you selected: the booking form opens with
   that start, end and length. As with a click, a reserved or on-call slot in the selection asks
   first, and a same-day or same-week slot you may not book yet is refused. A selection stays
