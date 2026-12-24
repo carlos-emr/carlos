@@ -36,6 +36,7 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -74,11 +75,14 @@ public class GroupNoteSelect2Action extends ActionSupport {
             request.setAttribute("groupNoteUnsaved", true);
             return SUCCESS;
         }
-        List<GroupNoteLink> existing = links.findLinksByNoteId(Integer.parseInt(selection.noteId()));
+        List<GroupNoteLink> existing = links.findLinksOfEveryRevision(Integer.parseInt(selection.noteId()));
         List<Member> members = members(selection, existing);
         List<Member> current = new ArrayList<>();
+        Set<Integer> listed = new HashSet<>();
         for (var link : existing) {
             if (!link.isActive() || !canRead(selection.login(), link.getDemographicNo())) continue;
+            // A patient linked on two revisions of the note is one member of the group.
+            if (!listed.add(link.getDemographicNo())) continue;
             Demographic client = demographics.getDemographic(String.valueOf(link.getDemographicNo()));
             if (client != null) current.add(new Member(String.valueOf(link.getDemographicNo()),
                     client.getFormattedName(), link.isAnonymous()));
@@ -106,7 +110,7 @@ public class GroupNoteSelect2Action extends ActionSupport {
             if (Integer.parseInt(count) != 0) return refuse(response, 400, null);
         }
         Set<String> available = new LinkedHashSet<>();
-        List<GroupNoteLink> existing = links.findLinksByNoteId(Integer.parseInt(selection.noteId()));
+        List<GroupNoteLink> existing = links.findLinksOfEveryRevision(Integer.parseInt(selection.noteId()));
         for (Member member : members(selection, existing)) available.add(member.id());
         Set<String> selected = new LinkedHashSet<>();
         String[] posted = request.getParameterValues("group_client_id");

@@ -109,14 +109,14 @@ class GroupNoteSelectionConcurrencyIntegrationTest extends CaseManagementNoteDao
             if(who!=null)events.add(who+":locked");return found;
         }).when(observed).lockNoteForGroupUpdate(source.getId().intValue());
         doAnswer(call->{
-            var result=groups.findLinksByNoteId(call.getArgument(0));String who=label.get();
+            var result=groups.findLinksOfEveryRevision(call.getArgument(0));String who=label.get();
             if(who!=null&&TransactionSynchronizationManager.isActualTransactionActive()){
                 events.add(who+":plan:"+result.size());sessions.put(who,entityManager.unwrap(org.hibernate.engine.spi.SharedSessionContractImplementor.class).getSessionIdentifier().toString());
                 if(who.equals("X")){xPlan.countDown();await(xRelease,"release first planned request");}
                 else{yPlan.countDown();yProgress.countDown();await(yRelease,"release second planned request");}
             }
             return result;
-        }).when(observed).findLinksByNoteId(source.getId().intValue());
+        }).when(observed).findLinksOfEveryRevision(source.getId().intValue());
         var login=mock(LoggedInInfo.class);when(login.getLoggedInProviderNo()).thenReturn("999998");
         var sysPrefs=mock(SystemPreferencesDao.class);when(sysPrefs.isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes)).thenReturn(true);
         var security=mock(SecurityInfoManager.class);when(security.hasPrivilege(eq(login),anyString(),anyString(),anyString())).thenReturn(true);
