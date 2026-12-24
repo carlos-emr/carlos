@@ -461,6 +461,27 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
         assertThat(form.isRestoredDraftPending()).isEqualTo(!"discarded".equals(state));
     }
 
+    /** Leaving an editor removes the draft it stored last, also when the page never heard of that draft. */
+    @ParameterizedTest
+    @CsvSource({"'',0,0", "'',43,43", "42,43,43", "42,0,42"})
+    void shouldRemoveOnlyTheDraftOfItsOwnEditor_whenCancelling(String posted, int stored, int removed) {
+        var request = request("101");
+        ChartProgramContext.remember(request, "0");
+        request.setParameter(ChartProgramContext.PARAMETER, ChartProgramContext.token(request));
+        request.setParameter("encounterDraftId", posted);
+        request.setParameter("encounterDraftEditor", "6f0c7e1a-1111-4222-8333-000000000001");
+        when(manager.isClientInProgramDomain("999998", "101")).thenReturn(true);
+        if (stored > 0) EncounterEditorDraft.of(request, "101").replace("", _ -> stored);
+        var entry = action(request);
+        entry.setDemographicNo("101");
+
+        assertThat(entry.cancel()).isEqualTo("windowClose");
+
+        if (removed > 0) verify(manager).discardTmpSave("999998", "101", "0", removed);
+        else verify(manager, never()).discardTmpSave(any(), any(), any(), anyInt());
+        verify(manager, never()).deleteTmpSave(any(), any(), any());
+    }
+
     @Test
     void shouldKeepTheDraft_whenCancellingOutsideThePatientProgramDomain() {
         var request = request("101");

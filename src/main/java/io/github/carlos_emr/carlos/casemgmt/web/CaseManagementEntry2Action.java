@@ -2288,7 +2288,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
             String ongoingIssues = ongoing;
             boolean verified = verify;
             String draftProgram = ChartProgramContext.resolve(request);
-            Integer openedDraftId = openedDraftId();
+            Integer openedDraftId = openedDraftId(demo);
             note = caseManagementMgr.saveWithOwnedNoteLock(selectedLock, () -> {
                 if (openedDraftId != null) {
                     return caseManagementMgr.saveCaseManagementNote(loggedInInfo, submitted, issuelist, chartSummary, ongoingIssues,
@@ -2734,7 +2734,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         try {
             // As for the full form: the lock is checked again inside the save's transaction.
             CaseManagementNote submitted = note;
-            Integer openedDraftId = openedDraftId();
+            Integer openedDraftId = openedDraftId(demo);
             saved = caseManagementMgr.saveWithOwnedNoteLock(selectedLock,
                     () -> openedDraftId == null
                             ? caseManagementMgr.saveCompactNoteRevision(loggedInInfo, submitted, issues, program)
@@ -3210,17 +3210,23 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
 
         try {
             logger.debug("CANCEL P:" + providerNo + " D:" + demo + " PROG:" + programNo);
+            if (StringUtils.isBlank(draftId) && StringUtils.isNotBlank(demo)) {
+                // The editor may have stored a draft without hearing of it.
+                Integer unheardOf = openedDraftId(demo);
+                if (unheardOf != null) draftId = unheardOf > 0 ? unheardOf.toString() : "";
+            }
             if (StringUtils.isNotBlank(draftId)) {
                 if (!requireNoteWriteAccess()) return NONE;
-                int requestedDraft = Integer.parseInt(draftId);
-                if (requestedDraft <= 0) throw new NumberFormatException("Invalid draft identifier");
+                if (Integer.parseInt(draftId) <= 0) throw new NumberFormatException("Invalid draft identifier");
                 String patient = (String) request.getAttribute("casemgmt_DemoNo");
+                int requestedDraft = openedDraftId(patient);
                 CaseManagementEntryFormBean editor = (CaseManagementEntryFormBean) session.getAttribute(
                         ChartProgramContext.formKey(request, patient));
                 this.caseManagementMgr.discardTmpSave(providerNo, patient,
                         (String) request.getAttribute(AUTHORIZED_NOTE_PROGRAM), requestedDraft);
                 if (editor != null) editor.forgetDraft(requestedDraft);
-            } else {
+            } else if (draftId == null) {
+                // An older client. An editor without a draft leaves the drafts of other editors alone.
                 // Clinic mode does not delete a draft without its ID. Keep its selection, too.
                 this.caseManagementMgr.deleteTmpSave(providerNo, demo, programNo);
             }
@@ -4084,9 +4090,8 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
     }
 
     // Only older clients omit the field. A blank or invalid selection never identifies a draft to delete.
-    private Integer openedDraftId() {
-        String value = request.getParameter("encounterDraftId");
-        return value == null ? null : NumberUtils.toInt(value, 0);
+    private Integer openedDraftId(String patient) {
+        return EncounterEditorDraft.of(request, patient).opened(request.getParameter("encounterDraftId"));
     }
 
     private java.util.function.Predicate<String> authorizedDraftWriter() {
@@ -4137,14 +4142,17 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         CasemgmtNoteLock lock = editingNoteLock(demographicNo, reference, true);
         if (lock == null) return null;
 
-        Integer openedDraftId = openedDraftId();
+        EncounterEditorDraft editorDraft = EncounterEditorDraft.of(request, demographicNo);
         return text -> {
-            Integer savedDraft = openedDraftId == null
+            Integer savedDraft = editorDraft.replace(request.getParameter("encounterDraftId"), openedDraftId -> openedDraftId == null
                     ? caseManagementMgr.replaceTmpSaveWithOwnedLock(lock, programId, noteId, text)
-                    : caseManagementMgr.replaceTmpSaveWithOwnedLock(lock, programId, noteId, text, openedDraftId);
+                    : caseManagementMgr.replaceTmpSaveWithOwnedLock(lock, programId, noteId, text, openedDraftId));
             if (savedDraft != null) {
-                if (editor != null) editor.trackDraft(savedDraft);
-                response.setHeader(DRAFT_ID_HEADER, savedDraft.toString());
+                // A measurement group can still be undone; its draft would then not exist.
+                EncounterEditorDraft.afterCommit(() -> {
+                    if (editor != null) editor.trackDraft(savedDraft);
+                    response.setHeader(DRAFT_ID_HEADER, savedDraft.toString());
+                });
                 return true;
             }
             if (matchesAutosaveSelection(demographicNo, reference, null)) {

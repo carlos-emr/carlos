@@ -219,6 +219,71 @@ class CaseManagementAutosaveContextUnitTest extends CarlosUnitTestBase {
         assertThat(form.isLockPending()).isTrue();
     }
 
+    /** The page names the newest draft it heard of; the server knows which one its editor stored last. */
+    @Test
+    void shouldReplaceTheDraftThePageNeverHeardOf_whenAnAutosaveAnswerWasLost() {
+        when(manager.replaceTmpSaveWithOwnedLock(eq(submittedLock), eq("11"), eq("501"), anyString(), anyInt()))
+                .thenReturn(41, 42, 43, 51);
+
+        autosave("", EDITOR);
+        autosave("", EDITOR);
+        autosave("41", EDITOR);
+        autosave("", EDITOR + ".1");
+
+        var replaced = org.mockito.ArgumentCaptor.forClass(Integer.class);
+        verify(manager, times(4)).replaceTmpSaveWithOwnedLock(eq(submittedLock), eq("11"), eq("501"), anyString(), replaced.capture());
+        assertThat(replaced.getAllValues()).as("another editor of the window has its own draft").containsExactly(0, 41, 42, 0);
+        assertThat(response.getHeader("X-Carlos-Encounter-Draft-Id")).isEqualTo("51");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "editor/1", "two"})
+    void shouldRememberNoDraft_whenTheEditorIsNotNamedExactlyOnce(String editor) {
+        when(manager.replaceTmpSaveWithOwnedLock(eq(submittedLock), eq("11"), eq("501"), anyString(), anyInt())).thenReturn(41);
+        for (int i = 0; i < 2; i++) {
+            if ("two".equals(editor)) autosave("", EDITOR, EDITOR);
+            else autosave("", editor);
+        }
+
+        verify(manager, times(2)).replaceTmpSaveWithOwnedLock(submittedLock, "11", "501", "Current unsaved text", 0);
+    }
+
+    /** A measurement group stores the draft inside its own transaction. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldFollowTheDraftOnlyOnceItIsCommitted_whenItIsStoredWithAMeasurementGroup(boolean committed) {
+        var form = new CaseManagementEntryFormBean();
+        form.setCaseNote(note);
+        request.getSession().setAttribute(ChartProgramContext.formKey(request, "101"), form);
+        when(manager.replaceTmpSaveWithOwnedLock(eq(submittedLock), eq("11"), eq("501"), anyString(), anyInt())).thenReturn(41, 42);
+        org.springframework.transaction.support.TransactionSynchronizationManager.initSynchronization();
+        try {
+            autosave("", EDITOR);
+            assertThat(response.getHeader("X-Carlos-Encounter-Draft-Id")).isNull();
+            assertThat(form.selectedDraftId()).isNull();
+            if (committed) org.springframework.transaction.support.TransactionSynchronizationUtils.triggerAfterCommit();
+        } finally {
+            org.springframework.transaction.support.TransactionSynchronizationManager.clearSynchronization();
+        }
+        assertThat(response.getHeader("X-Carlos-Encounter-Draft-Id")).isEqualTo(committed ? "41" : null);
+        assertThat(form.selectedDraftId()).isEqualTo(committed ? 41 : null);
+
+        autosave("", EDITOR);
+
+        // The first autosave replaced no draft; the second replaces the first one's only if that draft exists.
+        verify(manager, times(committed ? 1 : 0)).replaceTmpSaveWithOwnedLock(eq(submittedLock), eq("11"), eq("501"), anyString(), eq(41));
+        verify(manager, times(committed ? 1 : 2)).replaceTmpSaveWithOwnedLock(eq(submittedLock), eq("11"), eq("501"), anyString(), eq(0));
+    }
+
+    private static final String EDITOR = "6f0c7e1a-1111-4222-8333-000000000001";
+
+    private void autosave(String draft, String... editors) {
+        request.setParameter("encounterDraftId", draft);
+        request.setParameter("encounterDraftEditor", editors);
+        action.autosave();
+        assertThat(response.getStatus()).isEqualTo(200);
+    }
+
     @Test
     void shouldKeepAutosaveRetryable_whenTheLockLookupTemporarilyFails() {
         var cached = (CasemgmtNoteLock) request.getSession().getAttribute("casemgmtNoteLock101");

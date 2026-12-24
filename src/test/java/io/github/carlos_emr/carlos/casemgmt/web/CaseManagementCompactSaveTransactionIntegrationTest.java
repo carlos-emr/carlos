@@ -359,6 +359,40 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         assertThat(original.getProgram_no()).isEqualTo("8");
     }
 
+    /** The network can drop the answer to an autosave that the server stored. */
+    @ParameterizedTest
+    @CsvSource({"1,false", "2,false", "3,false", "1,true", "3,true"})
+    void shouldLeaveNoDraftOfTheSavedNote_whenAnAutosaveAnswerWasLost(int lost, boolean fullSave) throws Exception {
+        doReturn(false).when(properties).isProgramsEnabled();
+        doReturn(false).when(properties).isFacilityFilteringEnabled();
+        ChartProgramContext.remember(request, "0");
+        access.when(() -> ProgramAccessCache.getAccessMap(0L)).thenReturn(readGrants);
+        request.getSession().setAttribute(ChartProgramContext.formKey(request, "1"), form);
+        List<List<String>> otherDrafts = snapshot().drafts();
+        request.setParameter("note_id", originalId.toString());
+        request.setParameter("encounterDraftEditor", UUID.randomUUID().toString());
+        request.setParameter("encounterDraftId", "");
+        action.setCaseNote(new CaseManagementNote()); // execute() fills it from the session's form
+        for (int turn = 1; turn <= 3; turn++) {
+            request.setParameter("note", marker + " words typed by turn " + turn);
+            action.autosave();
+            assertThat(response.getStatus()).isEqualTo(200);
+            String stored = response.getHeader("X-Carlos-Encounter-Draft-Id");
+            draftIds.add(Integer.valueOf(stored));
+            if (turn != lost) request.setParameter("encounterDraftId", stored);
+        }
+        assertThat(snapshot().drafts()).as("each autosave replaces the one before").hasSize(otherDrafts.size() + 1);
+
+        if (fullSave) {
+            prepareFullSave(submittedText);
+            assertThat(action.save()).isEqualTo("view");
+        } else {
+            assertThat(action.ajaxsave()).isEqualTo("issueList_ajax");
+        }
+
+        assertThat(snapshot().drafts()).isEqualTo(otherDrafts);
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldReturn409WithoutIssueOrDraftWrites_whenTheSelectedRevisionBecameStale(boolean signed) throws Exception {
