@@ -24,12 +24,20 @@
 package io.github.carlos_emr.carlos.eform.util;
 
 import io.github.carlos_emr.carlos.commn.model.EFormValue;
-import io.github.carlos_emr.carlos.utility.SafeEncode;
+import java.math.BigDecimal;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.jsoup.Jsoup;
+import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
 
 /**
  * Stage 4 signature URL canonicalization, linear-time geometry extraction, and signature image
@@ -52,6 +60,19 @@ final class EFormPdfSignatureSplicer {
     private static final String UNRENDERED_MARKER =
             "<div id=\"carlos-signature-unrendered\" style=\"display:none\"></div>";
     private static final int MAX_INIT_BLOCK_SCAN = 4096;
+    /**
+     * The offsets and sizes that signatureControl.jsp takes. Both must read the same values, or the PDF
+     * puts a signature elsewhere than the screen; scripts/fixtures/eform/signature-position-cases.json
+     * drives the tests of both sides.
+     */
+    private static final String NUMBER = "(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)";
+    private static final Pattern OFFSET = Pattern.compile("(-?" + NUMBER + ")(px|%|em|rem|cm|mm|in|pt)?");
+    private static final Pattern SIZE = Pattern.compile("(" + NUMBER + ")(%)?");
+    private static final Pattern PLAIN_NUMBER = Pattern.compile("-?" + NUMBER);
+    private static final Set<String> PLACE_OPTIONS =
+            Set.of("eform", "left", "right", "top", "bottom", "width", "height");
+    private static final BigDecimal MAX_SIZE_PX = BigDecimal.valueOf(4096);
+    private static final BigDecimal MAX_SIZE_PERCENT = BigDecimal.valueOf(999);
 
     private EFormPdfSignatureSplicer() {
     }
@@ -104,13 +125,14 @@ final class EFormPdfSignatureSplicer {
 
     /**
      * Splices stored digital signatures into {@code <div id="signatureDisplay"></div>} placeholders
-     * using explicit {@code px} geometry from {@code signatureControl.initialize({...})}.
+     * at the place and size that {@code signatureControl.initialize({...})} gives on screen. A signature
+     * whose place cannot be read is not guessed: the marker asks for approval of the document instead.
      *
      * @param html                 current composed eForm HTML
      * @param values               stored {@link EFormValue} entries for the form
      * @param effectiveContextPath normalized effective context path
      * @return HTML with spliced signature images or an unrendered-signature marker
-     * @throws IllegalStateException when a signed form lacks valid geometry or a valid URL
+     * @throws IllegalStateException when a signed form holds an invalid signature URL
      */
     static String spliceSignatures(String html, List<EFormValue> values, String effectiveContextPath) {
         if (values == null || values.isEmpty()) {
@@ -125,24 +147,13 @@ final class EFormPdfSignatureSplicer {
             if (rawUrl == null || rawUrl.isBlank()) {
                 continue;
             }
-            SignatureGeometry geometry = extractSignatureGeometry(updated);
-            if (geometry == null) {
-                throw new IllegalStateException(
-                        "Signed eForm is missing valid signatureControl.initialize geometry");
-            }
             String canonicalUrl = normalizePdfSignatureUrl(rawUrl, effectiveContextPath);
             if (canonicalUrl == null) {
                 throw new IllegalStateException("Signed eForm contains an invalid signature URL");
             }
-            String replacement = "<div id=\"signatureDisplay\"><img src=\""
-                    + SafeEncode.forHtmlAttribute(canonicalUrl)
-                    + "\" style=\"position:absolute;left:" + geometry.left()
-                    + "px;top:" + geometry.top()
-                    + "px;" + sizeDeclaration("width", geometry.width())
-                    + sizeDeclaration("height", geometry.height())
-                    + "\"/></div>";
-
-            String spliced = replaceEmptySignatureDisplay(updated, replacement);
+            SignatureGeometry geometry = extractSignatureGeometry(updated);
+            String spliced = geometry == null
+                    ? null : fillEmptySignatureDisplay(updated, canonicalUrl, geometry);
             if (spliced != null) {
                 updated = spliced;
             } else {
@@ -153,29 +164,23 @@ final class EFormPdfSignatureSplicer {
     }
 
     /**
-     * The generator writes 0 for a signature box that was never drawn. The screen ignores that size and
-     * shows the signature at its own, so the PDF does too: an image of no size is on no page.
-     */
-    private static String sizeDeclaration(String property, int pixels) {
-        return pixels == 0 ? "" : property + ":" + pixels + "px;";
-    }
-
-    /**
      * Extracts {@code signatureControl.initialize({ ... })} geometry in strict linear time
      * {@code O(N)} without backtracking regular expressions.
      *
      * @param html eForm HTML containing inline script initialization
-     * @return parsed geometry when {@code eform: true} and numeric bounds are present, else {@code null}
+     * @return the place and size of a call with {@code eform: true} or without options, as CSS; else
+     *         {@code null}, also when a value is computed by the page and cannot be read here
      */
     static SignatureGeometry extractSignatureGeometry(String html) {
         if (html == null || html.isEmpty()) {
             return null;
         }
+        boolean calledWithoutOptions = false;
         int searchFrom = 0;
         while (searchFrom < html.length()) {
             int marker = html.indexOf("signatureControl", searchFrom);
             if (marker < 0) {
-                return null;
+                break;
             }
             int cursor = marker + "signatureControl".length();
             searchFrom = cursor;
@@ -193,6 +198,10 @@ final class EFormPdfSignatureSplicer {
                 continue;
             }
             cursor = skipWhitespace(html, cursor + 1);
+            if (cursor < html.length() && html.charAt(cursor) == ')') {
+                calledWithoutOptions = true;
+                continue;
+            }
             if (cursor >= html.length() || html.charAt(cursor) != '{') {
                 continue;
             }
@@ -206,15 +215,14 @@ final class EFormPdfSignatureSplicer {
             }
             searchFrom = blockEnd + 1;
         }
-        return null;
+        return calledWithoutOptions ? new SignatureGeometry("", "") : null;
     }
 
     private static SignatureGeometry parseGeometryBlock(String body) {
         Boolean eformFlag = null;
-        Integer height = null;
-        Integer width = null;
-        Integer top = null;
-        Integer left = null;
+        // A later value of the same name wins, as in the page's own object.
+        Map<String, String> offsets = new TreeMap<>();
+        Map<String, String> sizes = new TreeMap<>(Comparator.reverseOrder());
 
         int i = 0;
         int len = body.length();
@@ -257,6 +265,11 @@ final class EFormPdfSignatureSplicer {
             }
             i = skipWhitespace(body, i);
             if (i >= len || body.charAt(i) != ':') {
+                // A computed name, another object's values or a place given by a variable: the page knows
+                // them, this does not. Any other option says nothing about the place.
+                if (key.isEmpty() || PLACE_OPTIONS.contains(key)) {
+                    return null;
+                }
                 i = advanceToNextCommaOrEnd(body, i);
                 continue;
             }
@@ -278,21 +291,79 @@ final class EFormPdfSignatureSplicer {
                         eformFlag = Boolean.FALSE;
                     }
                 }
-                case "height" -> height = parseNonNegativeInt(unquoted);
-                case "width" -> width = parseNonNegativeInt(unquoted);
-                case "top" -> top = parseNonNegativeInt(unquoted);
-                case "left" -> left = parseNonNegativeInt(unquoted);
+                case "left", "right", "top", "bottom" -> {
+                    if (!isReadable(rawValue)) {
+                        return null;
+                    }
+                    offsets.put(key, offset(unquoted));
+                }
+                case "width", "height" -> {
+                    if (!isReadable(rawValue)) {
+                        return null;
+                    }
+                    sizes.put(key, size(unquoted));
+                }
                 default -> {
                     // Ignore unrelated signatureControl options such as target/callback.
                 }
             }
         }
 
-        if (Boolean.TRUE.equals(eformFlag)
-                && height != null && width != null && top != null && left != null) {
-            return new SignatureGeometry(height, width, top, left);
+        if (!Boolean.TRUE.equals(eformFlag)) {
+            return null;
         }
-        return null;
+        String position = declarations(offsets);
+        return new SignatureGeometry(
+                position.isEmpty() ? "" : "position:absolute;" + position, declarations(sizes));
+    }
+
+    /** Whether a value is written out: text in quotes without escapes, a number, or nothing. */
+    private static boolean isReadable(String rawValue) {
+        if (rawValue.startsWith("\"") || rawValue.startsWith("'")) {
+            return findClosingQuote(rawValue, 0, rawValue.charAt(0)) == rawValue.length() - 1
+                    && rawValue.indexOf('\\') < 0;
+        }
+        return "null".equals(rawValue) || "undefined".equals(rawValue) || PLAIN_NUMBER.matcher(rawValue).matches();
+    }
+
+    /** The CSS offset for a value, or {@code null} for one that the screen leaves out too. */
+    private static String offset(String value) {
+        Matcher matcher = OFFSET.matcher(value);
+        if (!matcher.matches()) {
+            return null;
+        }
+        return plain(new BigDecimal(matcher.group(1))) + (matcher.group(2) == null ? "px" : matcher.group(2));
+    }
+
+    /**
+     * The CSS size for a value, or {@code null} for one that the screen leaves out too. The generator
+     * wrote 0 for a signature box that was never drawn: the image then keeps its own size.
+     */
+    private static String size(String value) {
+        Matcher matcher = SIZE.matcher(value);
+        if (!matcher.matches()) {
+            return null;
+        }
+        BigDecimal number = new BigDecimal(matcher.group(1));
+        if (matcher.group(2) == null) {
+            return number.compareTo(BigDecimal.ONE) >= 0 && number.compareTo(MAX_SIZE_PX) <= 0
+                    ? plain(number) + "px" : null;
+        }
+        return number.signum() > 0 && number.compareTo(MAX_SIZE_PERCENT) <= 0 ? plain(number) + "%" : null;
+    }
+
+    private static String plain(BigDecimal number) {
+        return number.stripTrailingZeros().toPlainString();
+    }
+
+    private static String declarations(Map<String, String> values) {
+        StringBuilder css = new StringBuilder();
+        values.forEach((property, value) -> {
+            if (value != null) {
+                css.append(property).append(':').append(value).append(';');
+            }
+        });
+        return css.toString();
     }
 
     private static int findMatchingBraceBounded(String text, int openBrace, int maxChars) {
@@ -454,17 +525,6 @@ final class EFormPdfSignatureSplicer {
         return raw;
     }
 
-    private static Integer parseNonNegativeInt(String value) {
-        if (!EFormRenderLoopbackSupport.isAsciiDigits(value)) {
-            return null;
-        }
-        try {
-            return Integer.parseInt(value);
-        } catch (NumberFormatException _) {
-            return null;
-        }
-    }
-
     private static boolean containsForbiddenUrlCharacters(String value) {
         for (int i = 0; i < value.length(); i++) {
             char c = value.charAt(i);
@@ -510,10 +570,14 @@ final class EFormPdfSignatureSplicer {
     }
 
     /**
-     * Replaces the first empty {@code <div id="signatureDisplay"></div>} placeholder in linear
-     * time without touching the document DOCTYPE or Quirks Mode structure.
+     * Puts the signature into the first empty {@code <div id="signatureDisplay"></div>} placeholder in
+     * linear time without touching the document DOCTYPE or Quirks Mode structure. As on screen, the
+     * placeholder takes the position and keeps its own attributes, and the image takes the size.
+     *
+     * @return the changed HTML, or {@code null} when there is no empty placeholder
      */
-    private static String replaceEmptySignatureDisplay(String html, String replacement) {
+    private static String fillEmptySignatureDisplay(
+            String html, String signatureUrl, SignatureGeometry geometry) {
         String lower = html.toLowerCase(Locale.ROOT);
         int searchFrom = 0;
         while (searchFrom < lower.length()) {
@@ -530,12 +594,26 @@ final class EFormPdfSignatureSplicer {
                 int afterOpen = skipWhitespace(html, tagEnd + 1);
                 if (lower.startsWith("</div>", afterOpen)) {
                     int closeEnd = afterOpen + "</div>".length();
-                    return html.substring(0, divStart) + replacement + html.substring(closeEnd);
+                    return html.substring(0, divStart) + signatureDisplay(openTag, signatureUrl, geometry)
+                            + html.substring(closeEnd);
                 }
             }
             searchFrom = tagEnd + 1;
         }
         return null;
+    }
+
+    private static String signatureDisplay(String openTag, String signatureUrl, SignatureGeometry geometry) {
+        Document fragment = Jsoup.parseBodyFragment(openTag + "</div>");
+        EFormRichTextLetterSanitizer.configureDocumentOutput(fragment);
+        Element display = fragment.body().child(0);
+        if (!geometry.position().isEmpty()) {
+            String own = display.attr("style").trim();
+            display.attr("style",
+                    own + (own.isEmpty() || own.endsWith(";") ? "" : ";") + geometry.position());
+        }
+        display.appendElement("img").attr("src", signatureUrl).attr("style", geometry.size());
+        return display.outerHtml();
     }
 
     private static boolean hasSignatureDisplayId(String openTag) {
@@ -582,6 +660,12 @@ final class EFormPdfSignatureSplicer {
         return html + snippet;
     }
 
-    record SignatureGeometry(int height, int width, int top, int left) {
+    /**
+     * Where a signature goes, as CSS declarations built from checked values only.
+     *
+     * @param position declarations for the signature area; empty when it stays in the text flow
+     * @param size     declarations for the image; empty when it keeps its own size
+     */
+    record SignatureGeometry(String position, String size) {
     }
 }

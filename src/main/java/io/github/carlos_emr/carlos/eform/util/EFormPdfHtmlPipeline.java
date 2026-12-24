@@ -113,7 +113,7 @@ final class EFormPdfHtmlPipeline {
                 throw new IllegalStateException("Normalized eForm HTML is absent");
             }
 
-            // Stage 4: Signature image splicing (fail-closed on missing geometry or invalid URL)
+            // Stage 4: Signature image splicing (fail-closed on an invalid URL; a place that cannot be read asks for approval)
             html = EFormPdfSignatureSplicer.spliceSignatures(html, values, effectiveContextPath);
 
             // Stage 5: DOM-scoped legacy URL & image-marker rewrites preserving DOCTYPE/Quirks Mode

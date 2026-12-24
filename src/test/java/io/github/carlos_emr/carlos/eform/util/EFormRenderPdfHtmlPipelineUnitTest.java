@@ -27,19 +27,27 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.model.EFormValue;
 import io.github.carlos_emr.carlos.eform.data.EForm;
 import io.github.carlos_emr.carlos.managers.NioFileManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import java.util.stream.StreamSupport;
 import org.jsoup.Jsoup;
+import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -48,7 +56,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
@@ -154,8 +164,9 @@ class EFormRenderPdfHtmlPipelineUnitTest extends CarlosUnitTestBase {
 
         String spliced = EFormPdfSignatureSplicer.spliceSignatures(withPlaceholder, List.of(sigVal), "/carlos");
         assertThat(spliced).contains(
-                "<div id=\"signatureDisplay\"><img src=\"/carlos/EFormSignatureViewForPdfGenerationServlet?digitalSignatureId=77\" "
-                        + "style=\"position:absolute;left:20px;top:30px;width:200px;height:50px;\"/></div>");
+                "<div id=\"signatureDisplay\" style=\"position:absolute;left:20px;top:30px;\">"
+                        + "<img src=\"/carlos/EFormSignatureViewForPdfGenerationServlet?digitalSignatureId=77\" "
+                        + "style=\"width:200px;height:50px;\"></div>");
 
         String withoutPlaceholder = "<html><body>"
                 + "<script>signatureControl.initialize({eform:true,height:40,width:180,top:10,left:15});</script>"
@@ -164,8 +175,69 @@ class EFormRenderPdfHtmlPipelineUnitTest extends CarlosUnitTestBase {
         assertThat(unrendered).contains("id=\"carlos-signature-unrendered\"");
 
         String missingGeometry = "<html><body><div id=\"signatureDisplay\"></div></body></html>";
-        assertThatThrownBy(() -> EFormPdfSignatureSplicer.spliceSignatures(missingGeometry, List.of(sigVal), ""))
+        assertThat(EFormPdfSignatureSplicer.spliceSignatures(missingGeometry, List.of(sigVal), ""))
+                .contains("id=\"carlos-signature-unrendered\"")
+                .doesNotContain("digitalSignatureId=77");
+        String calledWithoutOptions = "<html><body><div id=\"signatureDisplay\"></div>"
+                + "<script>signatureControl.initialize();</script></body></html>";
+        assertThat(EFormPdfSignatureSplicer.spliceSignatures(calledWithoutOptions, List.of(sigVal), ""))
+                .contains("digitalSignatureId=77")
+                .doesNotContain("carlos-signature-unrendered");
+        assertThatThrownBy(() -> EFormPdfSignatureSplicer.spliceSignatures(calledWithoutOptions,
+                List.of(value("signatureValue", "https://example.invalid/imageRenderingServlet?digitalSignatureId=77")), ""))
                 .isInstanceOf(IllegalStateException.class);
+    }
+
+    static Stream<Arguments> placedSignatures() throws IOException {
+        return signaturePositionCases("placed");
+    }
+
+    static Stream<Arguments> unreadableSignaturePositions() throws IOException {
+        return signaturePositionCases("unreadable");
+    }
+
+    // The same file drives scripts/eform-saved-signature-image.test.js against signatureControl.jsp.
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("placedSignatures")
+    void shouldPlaceSignatureAsThePageScriptDoes_forSharedCases(String name, JsonNode testCase) {
+        String html = "<html><body><div id=\"signatureDisplay\"></div><script>signatureControl.initialize({eform: true, "
+                + testCase.get("options").asText() + "});</script></body></html>";
+
+        Document page = Jsoup.parse(EFormPdfSignatureSplicer.spliceSignatures(html, List.of(storedSignature()), "/carlos"));
+
+        assertThat(page.selectFirst("#carlos-signature-unrendered")).isNull();
+        Element image = page.selectFirst("#signatureDisplay > img");
+        assertThat(image).isNotNull();
+        assertThat(declarations(image.attr("style"))).isEqualTo(declarations(testCase.get("size")));
+        Map<String, String> position = declarations(testCase.get("position"));
+        if (!position.isEmpty()) {
+            position.put("position", "absolute");
+        }
+        assertThat(declarations(page.selectFirst("#signatureDisplay").attr("style"))).isEqualTo(position);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("unreadableSignaturePositions")
+    void shouldAskForApproval_whenSignaturePositionCannotBeRead(String name, JsonNode testCase) {
+        String html = "<html><body><div id=\"signatureDisplay\"></div><script>signatureControl.initialize({eform: true, "
+                + testCase.get("options").asText() + "});</script></body></html>";
+
+        Document page = Jsoup.parse(EFormPdfSignatureSplicer.spliceSignatures(html, List.of(storedSignature()), "/carlos"));
+
+        assertThat(page.selectFirst("#carlos-signature-unrendered")).isNotNull();
+        assertThat(page.select("img")).isEmpty();
+    }
+
+    @Test
+    void shouldKeepOwnPlaceOfTheSignatureArea_whenOptionsGiveNone() {
+        String html = "<html><body><div class=\"sig\" id=\"signatureDisplay\" style=\"position:absolute; top:12px; left:7px\"></div>"
+                + "<script>signatureControl.initialize({eform: true, left: 30});</script></body></html>";
+
+        Element area = Jsoup.parse(EFormPdfSignatureSplicer.spliceSignatures(html, List.of(storedSignature()), ""))
+                .selectFirst("#signatureDisplay");
+
+        assertThat(area.className()).isEqualTo("sig");
+        assertThat(declarations(area.attr("style"))).isEqualTo(Map.of("position", "absolute", "top", "12px", "left", "30px"));
     }
 
     @ParameterizedTest
@@ -202,7 +274,7 @@ class EFormRenderPdfHtmlPipelineUnitTest extends CarlosUnitTestBase {
 
         for (String contextPath : List.of("/carlos", "")) {
             assertThat(EFormPdfSignatureSplicer.spliceSignatures(html, List.of(sigVal), contextPath))
-                    .contains("<div id=\"signatureDisplay\"><img src=\"" + contextPath
+                    .contains("<img src=\"" + contextPath
                             + "/EFormSignatureViewForPdfGenerationServlet?digitalSignatureId=77\" ")
                     .doesNotContain("carlos-signature-unrendered");
         }
@@ -387,6 +459,32 @@ class EFormRenderPdfHtmlPipelineUnitTest extends CarlosUnitTestBase {
                 .filter(declaration -> declaration.startsWith("width:") || declaration.startsWith("height:"))
                 .map(declaration -> declaration + ";")
                 .collect(Collectors.joining());
+    }
+
+    private static Stream<Arguments> signaturePositionCases(String kind) throws IOException {
+        JsonNode cases = new ObjectMapper().readTree(Files.readString(
+                Path.of("scripts", "fixtures", "eform", "signature-position-cases.json"),
+                StandardCharsets.UTF_8)).get(kind);
+        assertThat(cases).isNotEmpty();
+        return StreamSupport.stream(cases.spliterator(), false)
+                .map(testCase -> Arguments.of(testCase.get("name").asText(), testCase));
+    }
+
+    private static Map<String, String> declarations(String style) {
+        Map<String, String> declarations = new LinkedHashMap<>();
+        for (String declaration : style.split(";")) {
+            if (!declaration.isBlank()) {
+                declarations.put(declaration.substring(0, declaration.indexOf(':')).trim(),
+                        declaration.substring(declaration.indexOf(':') + 1).trim());
+            }
+        }
+        return declarations;
+    }
+
+    private static Map<String, String> declarations(JsonNode expected) {
+        Map<String, String> declarations = new LinkedHashMap<>();
+        expected.properties().forEach(entry -> declarations.put(entry.getKey(), entry.getValue().asText()));
+        return declarations;
     }
 
     private static EFormValue value(String name, String val) {

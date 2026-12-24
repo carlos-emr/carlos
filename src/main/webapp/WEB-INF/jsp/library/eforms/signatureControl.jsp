@@ -32,6 +32,7 @@
     var TABLET_SIGNATURE_PATH = "/signature_pad/tabletSignature";
     var LEGACY_TABLET_SIGNATURE_PATH = "/signature_pad/tabletSignature.jsp";
     var MAX_DIMENSION_PX = 4096;
+    var MAX_DIMENSION_PERCENT = 999;
 
     function normalizeContextPath(raw) {
         if (!raw || typeof raw !== "string") {
@@ -169,36 +170,33 @@
         return parsed.pathname + "?source=signature_stored&digitalSignatureId=" + ids[0] + "&r=" + Date.now();
     }
 
+    // EFormPdfSignatureSplicer reads the same options for the PDF. Change both together, and
+    // scripts/fixtures/eform/signature-position-cases.json, which drives the tests of both.
+    var NUMBER = "(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)";
+    var SIZE = new RegExp("^(" + NUMBER + ")(%?)$");
+    var OFFSET = new RegExp("^(-?)(" + NUMBER + ")(px|%|em|rem|cm|mm|in|pt)?$");
+
     function validateDimension(value) {
         if (value === null || value === undefined || value === "") {
             return null;
         }
-        var text = String(value).trim();
-        if (/^[1-9][0-9]*$/.test(text)) {
-            var px = Number(text);
-            if (px >= 1 && px <= MAX_DIMENSION_PX) {
-                return String(px);
-            }
+        var match = SIZE.exec(String(value).trim());
+        if (!match) {
             return null;
         }
-        if (/^(?:0|[1-9][0-9]{0,2})%$/.test(text)) {
-            return text;
+        var size = Number(match[1]);
+        if (match[2]) {
+            return size > 0 && size <= MAX_DIMENSION_PERCENT ? size + "%" : null;
         }
-        return null;
+        return size >= 1 && size <= MAX_DIMENSION_PX ? String(size) : null;
     }
 
     function normalizeCssOffset(value) {
         if (value === null || value === undefined || value === "") {
             return null;
         }
-        var text = String(value).trim();
-        if (/^-?[0-9]+$/.test(text)) {
-            return text + "px";
-        }
-        if (/^-?[0-9]+(?:px|%|em|rem|cm|mm|in|pt)$/.test(text)) {
-            return text;
-        }
-        return null;
+        var match = OFFSET.exec(String(value).trim());
+        return match ? match[1] + Number(match[2]) + (match[3] || "px") : null;
     }
 
     function notifyUser(message) {

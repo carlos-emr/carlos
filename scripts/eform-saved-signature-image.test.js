@@ -22,7 +22,7 @@ const NOT_ADDED = 'FAKE note: the new signature could not be added to this form.
 /** One element of the stand-in page: its value, its attributes and its child nodes. */
 function element(tag) {
   return {
-    tag, value: '', attrs: {}, children: [], css: {}, markup: [], set width(size) { this.attrs.width = String(size); }, set height(size) { this.attrs.height = String(size); },
+    tag, value: '', attrs: {}, children: [], css: {}, style: {}, markup: [], set width(size) { this.attrs.width = String(size); }, set height(size) { this.attrs.height = String(size); },
     setAttribute(name, value) { this.attrs[name] = String(value); },
     appendChild(child) { this.children.push(child); },
     replaceChildren(...children) { this.children = children; },
@@ -250,6 +250,18 @@ test('pixel and percentage sizes are set on the image; other values are left out
     assert.deepEqual(sizes, expected);
   }
 });
+
+// The same file drives EFormRenderPdfHtmlPipelineUnitTest, so the PDF places a signature where the screen does.
+for (const { name, options, position, size } of require('./fixtures/eform/signature-position-cases.json').placed) {
+  test(`the place and size of a signature are read from its options: ${name}`, () => {
+    const { context, nodes } = page(`${STORED}42`);
+    vm.runInContext(`signatureControl.initialize({eform: true, ${options}});`, context);
+    const { src, alt, ...sizes } = shownAndKept(nodes, 42);
+    assert.deepEqual(sizes, Object.fromEntries(Object.entries(size).map(([side, value]) => [side, value.replace('px', '')])));
+    assert.deepEqual({ ...nodes['#signatureDisplay'].style },
+      Object.keys(position).length ? { position: 'absolute', ...position } : {});
+  });
+}
 
 test('a signature saved from the pad is shown and kept as the stored-signature address', () => {
   const { context, nodes } = page('');
