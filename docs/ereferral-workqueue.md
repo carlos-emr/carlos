@@ -106,6 +106,9 @@ arrive at `$process-message`.
 - **Task and referral status.** A Task with `cancelled`, `failed` or `entered-in-error` is shown as
   the Task status. The status of the referral stays, and nothing is erased. Only
   `revoke-service-request` withdraws a referral.
+- **Messages between clinicians.** When a partner sends a `Communication` again with another text,
+  the details page shows the new text and the earlier one. A `Communication` with the id of a
+  message written in CARLOS is refused with 409.
 
 ## How long a partner can report back
 

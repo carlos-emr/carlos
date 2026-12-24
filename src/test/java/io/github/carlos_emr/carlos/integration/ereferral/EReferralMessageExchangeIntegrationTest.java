@@ -628,6 +628,48 @@ class EReferralMessageExchangeIntegrationTest {
                 .hasSize(status == Task.TaskStatus.CANCELLED ? 0 : 1);
     }
 
+    // ---- messages between the clinicians ---------------------------------------------------------------------------
+
+    @Test
+    void shouldRefuseCommunication_whenItNamesMessageThisClinicWrote() {
+        receiveReferral();
+        EReferralCommunication own = new EReferralCommunication();
+        own.setFhirCommunicationId("fake-comm-own");
+        own.setEreferralRequestId(stored().getId());
+        own.setDirection(EReferralMessageLog.DIRECTION_OUTBOUND);
+        own.setSenderRole("REQUESTER");
+        own.setMessageText("FAKE text of this clinic");
+        own.setSentAt(LocalDateTime.of(2027, 1, 4, 14, 0));
+        own.setLastUpdateDate(LocalDateTime.of(2027, 1, 4, 14, 0));
+        communicationDao.persist(own);
+        session.flush();
+
+        assertThat(refused(communication("mh-c", "fake-comm-own", "FAKE replaced"), app(EVERY_SCOPE)).getHttpStatus())
+                .isEqualTo(409);
+
+        EReferralCommunication kept = communicationDao.findByFhirCommunicationId("fake-comm-own").orElseThrow();
+        assertThat(kept.getMessageText()).isEqualTo("FAKE text of this clinic");
+        assertThat(kept.getDirection()).isEqualTo(EReferralMessageLog.DIRECTION_OUTBOUND);
+    }
+
+    @Test
+    void shouldKeepEarlierTexts_untilReferralIsRevoked() {
+        receiveReferral();
+        receive(communication("mh-c1", "fake-comm-1", "FAKE first text"));
+        receive(communication("mh-c2", "fake-comm-1", "FAKE second text"));
+        receive(communication("mh-c3", "fake-comm-1", "FAKE second text"));
+        receive(communication("mh-c4", "fake-comm-1", "FAKE third text"));
+
+        EReferralCommunication amended = communicationDao.findByFhirCommunicationId("fake-comm-1").orElseThrow();
+        assertThat(amended.getMessageText()).isEqualTo("FAKE third text");
+        assertThat(amended.getEarlierTextsJson()).containsOnlyOnce("FAKE first text")
+                .containsOnlyOnce("FAKE second text").doesNotContain("FAKE third text");
+
+        send(EReferralEventCode.REVOKE_SERVICE_REQUEST, "mh-revoke", referral("FAKE"), null);
+        session.clear();
+        assertThat(communicationDao.findByFhirCommunicationId("fake-comm-1").orElseThrow().getEarlierTextsJson()).isNull();
+    }
+
     // ---- what the tests are written in -----------------------------------------------------------------------------
 
     private void chart(int demographicNo, String lastName, String firstName, String birthDate, String hcn) {

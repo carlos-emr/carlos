@@ -189,6 +189,7 @@ public class EReferralRevocationService {
         if (comms != null) {
             for (EReferralCommunication comm : comms) {
                 comm.setMessageText(null);
+                comm.setEarlierTextsJson(null);
                 comm.setPayloadRedacted(true);
                 comm.setLastUpdateUser(actorUser);
                 comm.setLastUpdateDate(now);

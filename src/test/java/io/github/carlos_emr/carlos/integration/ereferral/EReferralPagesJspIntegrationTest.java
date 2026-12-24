@@ -24,9 +24,11 @@ package io.github.carlos_emr.carlos.integration.ereferral;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralCommunication;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralCorrectionLoader.ChangedValue;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralCorrectionLoader.WaitingCorrection;
+import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralEarlierTexts;
 import io.github.carlos_emr.carlos.integration.ereferral.web.EReferralPatientDto;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
@@ -224,6 +226,26 @@ class EReferralPagesJspIntegrationTest {
         String mark = text(Locale.ENGLISH, "ereferral.badge.correctionWaiting");
         assertThat(html.select("tbody tr").get(0).text()).contains("active", mark);
         assertThat(html.select("tbody tr").get(1).text()).doesNotContain(mark);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"en", "fr", "es", "pl", "pt-BR"})
+    @DisplayName("should show what an amended message said before")
+    void shouldShowEarlierText_ofAmendedMessage(String language) throws Exception {
+        EReferralCommunication message = new EReferralCommunication();
+        message.setFhirCommunicationId("fake-comm-1");
+        message.setSenderRole("PROVIDER");
+        message.setMessageText("FAKE new text");
+        EReferralEarlierTexts.Entry earlier =
+                new EReferralEarlierTexts.Entry("FAKE old text <b>", "2027-01-04T14:30:00Z");
+
+        Document html = detail(Locale.forLanguageTag(language), referral("active"), null, Map.of(
+                "ereferralCommunications", List.of(message),
+                "ereferralEarlierTexts", Map.of("fake-comm-1", List.of(earlier))));
+
+        assertThat(html.select(".card-body p").eachText()).hasSize(2).first().isEqualTo("FAKE new text");
+        assertThat(html.select(".card-body p").last().text())
+                .contains(earlier.when()).endsWith(" FAKE old text <b>").doesNotContain("???", "{0}");
     }
 
     @ParameterizedTest(name = "{0}")

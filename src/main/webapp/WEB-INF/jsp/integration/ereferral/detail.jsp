@@ -205,6 +205,12 @@
                             <span class="badge ${deliveryState eq 'ereferral.delivery.sent' ? 'text-bg-success' : deliveryState eq 'ereferral.delivery.queued' ? 'text-bg-secondary' : 'text-bg-danger'}"><fmt:message key="${deliveryState}"/></span>
                         </c:if>
                         <p class="mb-0"><carlos:encode value="${comm.messageText}"/></p>
+                        <c:forEach items="${ereferralEarlierTexts[comm.fhirCommunicationId]}" var="earlier">
+                            <fmt:message key="ereferral.detail.earlierText" var="earlierLabel">
+                                <fmt:param value="${earlier.when()}"/>
+                            </fmt:message>
+                            <p class="mb-0 small text-muted" style="white-space: pre-line"><carlos:encode value="${earlierLabel}"/> <carlos:encode value="${earlier.text}"/></p>
+                        </c:forEach>
                     </div>
                 </div>
             </c:forEach>

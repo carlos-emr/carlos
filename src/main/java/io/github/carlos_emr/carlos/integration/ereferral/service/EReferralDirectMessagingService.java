@@ -1054,6 +1054,11 @@ public class EReferralDirectMessagingService {
                         409, ISSUE_CONFLICT, "COMMUNICATION_PARENT_MISMATCH",
                         "Communication id is already bound to a different ServiceRequest");
             }
+            if (!EReferralMessageLog.DIRECTION_INBOUND.equals(prior.getDirection())) {
+                throw new EReferralMessageValidationException(
+                        409, ISSUE_CONFLICT, "COMMUNICATION_ID_IN_USE",
+                        "Communication id belongs to a message this clinic wrote");
+            }
             if (prior.isPayloadRedacted()) {
                 throw new EReferralMessageValidationException(
                         409, ISSUE_CONFLICT, "COMMUNICATION_REDACTED",
@@ -1061,6 +1066,12 @@ public class EReferralDirectMessagingService {
             }
         }
         EReferralCommunication row = existingComm.orElseGet(EReferralCommunication::new);
+        String text = msgText.isEmpty() ? null : msgText.toString();
+        if (row.getMessageText() != null && !row.getMessageText().equals(text)) {
+            // Somebody may have acted on the earlier text.
+            row.setEarlierTextsJson(EReferralEarlierTexts.add(
+                    row.getEarlierTextsJson(), row.getMessageText(), row.getSentAt()));
+        }
         row.setFhirCommunicationId(commId);
         row.setEreferralRequestId(expectedParentId);
         row.setDirection(EReferralMessageLog.DIRECTION_INBOUND);
@@ -1070,7 +1081,7 @@ public class EReferralDirectMessagingService {
                 ? LocalDateTime.ofInstant(comm.getSent().toInstant(), ZoneOffset.UTC)
                 : now);
         row.setPayloadRedacted(false);
-        row.setMessageText(msgText.isEmpty() ? null : msgText.toString());
+        row.setMessageText(text);
         row.setLastUpdateUser(actor);
         row.setLastUpdateDate(now);
         if (row.getId() == null) {

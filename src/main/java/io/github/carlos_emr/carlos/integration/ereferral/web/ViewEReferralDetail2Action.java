@@ -35,6 +35,7 @@ import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralQuestion
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralClinicalDetailLoader;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralCorrectionLoader;
+import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralEarlierTexts;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -49,6 +50,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
@@ -169,6 +171,9 @@ public class ViewEReferralDetail2Action extends ActionSupport {
                 ? null : EReferralCorrectionLoader.load(entity, qrs));
         request.setAttribute("ereferralPatient", patient != null ? EReferralPatientDto.of(patient) : null);
         request.setAttribute("ereferralCommunications", comms);
+        request.setAttribute("ereferralEarlierTexts", comms.stream().collect(Collectors.toMap(
+                EReferralCommunication::getFhirCommunicationId,
+                message -> EReferralEarlierTexts.read(message.getEarlierTextsJson()))));
         request.setAttribute("ereferralNeedsToBeSeen", !entity.isRevoked()
                 && !communicationDao.findNeedsToBeSeen(List.of(entity.getId())).isEmpty());
         request.setAttribute("ereferralDeliveryStates", deliveryStates(comms));

@@ -83,7 +83,7 @@ public class EReferralCommunicationDao extends AbstractDaoImpl<EReferralCommunic
         }
         return entityManager.createQuery(
                         "UPDATE EReferralCommunication c "
-                                + "SET c.messageText = NULL, c.payloadRedacted = TRUE, "
+                                + "SET c.messageText = NULL, c.earlierTextsJson = NULL, c.payloadRedacted = TRUE, "
                                 + "c.lastUpdateUser = :actor, c.lastUpdateDate = :now "
                                 + "WHERE c.ereferralRequestId = :reqId")
                 .setParameter("actor", actorUser)
