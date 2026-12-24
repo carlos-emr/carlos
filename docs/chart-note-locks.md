@@ -19,6 +19,7 @@ The prompts are the ones OSCAR 19 shows.
 | The other editor is gone (closed laptop, crashed browser, lost connection) | After the lease (five minutes by default) the note opens normally, with no prompt, for whoever asks next. |
 | A window whose note was moved or taken over saves, or saves a draft | The save is refused and the page says the note is being edited in another window. The text stays on screen, and the last draft stored before the takeover is kept. |
 | An unused issue is deleted while a saved note is open | The deletion saves the open note too, and its editor goes on with the version just saved. Text typed or issues ticked while the deletion was running stay in the editor, still unsaved. No draft is stored during the deletion. |
+| The chart opens with an unsaved draft of a note that has a newer version | The chart opens on the newest version when the provider may edit it, and otherwise as if there were no draft. The draft's text is shown beside the editor for copying. It is not put into the editor, because no save is accepted on the older version. "Discard this text" deletes the draft. A draft that is blank, or repeats the newest version, holds no unsaved text: it is removed, and the chart opens as if it had not been there. |
 | A new note | Never blocked by anyone else's new note. |
 
 CARLOS is stricter than OSCAR 19 in one place. OSCAR 19 let the displaced window save anyway, so

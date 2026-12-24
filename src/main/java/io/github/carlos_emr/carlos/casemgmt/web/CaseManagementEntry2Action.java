@@ -661,15 +661,32 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
 
         logger.debug("NoteId {}", LogSafe.sanitize(nId));
 
-        CaseManagementTmpSave tmpsavenote = caseManagementMgr.getTmpSave(providerNo, demono, programIdString);
+        CaseManagementTmpSave tmpsavenote = draftWorthKeeping(loggedInInfo, demono, programIdString);
         current = System.currentTimeMillis();
         logger.debug("Get tmp note " + String.valueOf(current - start));
         start = current;
 
+        boolean newNoteRequested = "new".equals(request.getParameter("note_edit"));
+        // A ranked clinic draft can belong to a different editor for this patient.
+        boolean opensOnDraft = tmpsavenote != null && !newNoteRequested && !forceNote.equals("true")
+                && (requestedNoteId <= 0 || Objects.equals(tmpsavenote.getNoteId(), requestedNoteId));
+        CaseManagementNote newerRevision = tmpsavenote == null ? null : caseManagementMgr.getNewerRevision(tmpsavenote);
+        if (newerRevision != null) {
+            // The draft was typed for a revision that has been replaced since. No save is accepted
+            // there, and the chart asks for one before it opens another note, so an editor holding
+            // the draft could not be left. Open the newest revision instead and show the text beside it.
+            if (mayReadChartNotes(loggedInInfo, demono)) publishOutdatedDraft(tmpsavenote);
+            if (opensOnDraft && mayOpenNewestRevision(loggedInInfo, demono, programIdString, newerRevision)) {
+                requestedNoteId = Math.toIntExact(newerRevision.getId());
+                nId = String.valueOf(requestedNoteId);
+            }
+            opensOnDraft = false;
+        }
+
         logger.debug("Get Note for editing");
 
         // create a new note
-        if (request.getParameter("note_edit") != null && request.getParameter("note_edit").equals("new")) {
+        if (newNoteRequested) {
             logger.debug("NEW NOTE GENERATED");
             request.setAttribute("newNote", "true"); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep
             request.setAttribute("issueStatusChanged", "false"); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep
@@ -701,15 +718,14 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
                 note.setEncounter_type(bean.encType);
             }
 
-            // A current-editor reconciliation must not erase its recoverable draft.
-            if (!"true".equals(request.getParameter("preserveIssueEditor"))) {
+            // A current-editor reconciliation must not erase its recoverable draft. A draft of an
+            // older revision is only shown, so the provider decides when it goes.
+            if (!"true".equals(request.getParameter("preserveIssueEditor")) && newerRevision == null) {
                 resetTemp(providerNo, demono, programIdString);
             }
 
         }
-        // A ranked clinic draft can belong to a different editor for this patient.
-        else if (tmpsavenote != null && !forceNote.equals("true")
-                && (requestedNoteId <= 0 || Objects.equals(tmpsavenote.getNoteId(), requestedNoteId))) {
+        else if (opensOnDraft) {
             logger.debug("tempsavenote is NOT NULL");
             CaseManagementNote original = tmpsavenote.getNoteId() != null && tmpsavenote.getNoteId() > 0
                     ? caseManagementMgr.getNote(String.valueOf(tmpsavenote.getNoteId())) : null;
@@ -911,17 +927,74 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
 
     /** Authorizes a referenced note before its history, editor model or links can be changed. */
     private boolean authorizeEditorNoteReference(LoggedInInfo login, String patient, String program, CaseManagementNote note) {
-        if (!patient.equals(note.getDemographic_no())
-                || !securityInfoManager.hasPrivilege(login, "_eChart", "r", patient)
-                || !securityInfoManager.hasPrivilege(login, "_casemgmt.notes", "r", patient)
-                || !securityInfoManager.isAllowedAccessToPatientRecord(login, Integer.parseInt(patient))
-                || !caseManagementMgr.isClientInProgramDomain(login.getLoggedInProviderNo(), patient)
-                || caseManagementMgr.filterNotes(login,
-                    login.getLoggedInProviderNo(), List.of(note), program).isEmpty()) {
+        if (!mayReadEditorNote(login, patient, program, note)) {
             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
             return false;
         }
         return true;
+    }
+
+    private boolean mayReadEditorNote(LoggedInInfo login, String patient, String program, CaseManagementNote note) {
+        return patient.equals(note.getDemographic_no())
+                && mayReadChartNotes(login, patient)
+                && !caseManagementMgr.filterNotes(login,
+                    login.getLoggedInProviderNo(), List.of(note), program).isEmpty();
+    }
+
+    private boolean mayReadChartNotes(LoggedInInfo login, String patient) {
+        return securityInfoManager.hasPrivilege(login, "_eChart", "r", patient)
+                && securityInfoManager.hasPrivilege(login, "_casemgmt.notes", "r", patient)
+                && securityInfoManager.isAllowedAccessToPatientRecord(login, Integer.parseInt(patient))
+                && caseManagementMgr.isClientInProgramDomain(login.getLoggedInProviderNo(), patient);
+    }
+
+    /**
+     * Whether the chart may open the newest revision in place of the one a draft was typed for. As
+     * in the note list, an unsigned note is edited by its own author only. A refusal is no error:
+     * the chart then opens as it does without a draft.
+     */
+    private boolean mayOpenNewestRevision(LoggedInInfo login, String patient, String program, CaseManagementNote newest) {
+        return (newest.isSigned() || Objects.equals(login.getLoggedInProviderNo(), newest.getProviderNo()))
+                && mayReadEditorNote(login, patient, program, newest);
+    }
+
+    /**
+     * The provider's draft the chart opens with. A draft of an older revision that holds no unsaved
+     * text is removed first. The chart has nothing to show for it, so the provider could not discard
+     * it, and it would choose the note at every visit and hide the drafts ranked after it.
+     */
+    private CaseManagementTmpSave draftWorthKeeping(LoggedInInfo login, String patient, String program) {
+        String provider = login.getLoggedInProviderNo();
+        CaseManagementTmpSave draft = caseManagementMgr.getTmpSave(provider, patient, program);
+        while (draft != null && draft.getId() != null) {
+            CaseManagementNote newest = caseManagementMgr.getNewerRevision(draft);
+            if (newest == null || !mayReadChartNotes(login, patient)
+                    || hasUnsavedText(login, patient, program, draft, newest)) return draft;
+            caseManagementMgr.discardTmpSave(provider, patient, program, draft.getId());
+            CaseManagementTmpSave next = caseManagementMgr.getTmpSave(provider, patient, program);
+            if (next != null && draft.getId().equals(next.getId())) return null;
+            draft = next;
+        }
+        return draft;
+    }
+
+    /** A blank draft holds nothing. Nor does one that repeats a newest revision the provider may read. */
+    private boolean hasUnsavedText(LoggedInInfo login, String patient, String program,
+                                   CaseManagementTmpSave draft, CaseManagementNote newest) {
+        String text = comparableNoteText(draft.getNote());
+        return !text.isEmpty() && !(text.equals(comparableNoteText(newest.getNote()))
+                && mayReadEditorNote(login, patient, program, newest));
+    }
+
+    /** Hands the text of a draft that can no longer be saved to the page, which shows it for copying. */
+    private void publishOutdatedDraft(CaseManagementTmpSave draft) {
+        if (draft.getId() == null) return;
+        request.setAttribute("outdatedDraftId", draft.getId());
+        request.setAttribute("outdatedDraftText", draft.getNote());
+    }
+
+    private static String comparableNoteText(String text) {
+        return StringUtils.defaultString(text).replace("\r\n", "\n").strip();
     }
 
     /**

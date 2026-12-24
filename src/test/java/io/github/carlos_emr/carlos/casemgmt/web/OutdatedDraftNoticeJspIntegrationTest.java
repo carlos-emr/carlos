@@ -1,0 +1,161 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+package io.github.carlos_emr.carlos.casemgmt.web;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean;
+import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
+import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsSourceFieldPresenceResolver;
+import io.github.carlos_emr.carlos.encounter.display.EchartCalculatorResolver;
+import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver;
+import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferences;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.managers.ProgramManager2;
+import io.github.carlos_emr.carlos.test.web.JspRenderServer;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.web.context.WebApplicationContext;
+
+/**
+ * Renders the text of a draft that can no longer be saved, as {@code CaseManagementEntry2Action.edit()}
+ * hands it to the chart's note panel and to the classic note editor.
+ *
+ * @since 2026-12-24
+ */
+@Tag("integration")
+@Tag("casemgmt")
+class OutdatedDraftNoticeJspIntegrationTest {
+    private static final String CLASSIC_EDITOR = "/WEB-INF/jsp/casemgmt/CaseManagementEntry.jsp";
+    private static final String CHART_NOTES = "/WEB-INF/jsp/casemgmt/ChartNotes.jsp";
+    private static final String PATIENT = "1001";
+    private static final String PROVIDER = "999998";
+    private static final String DRAFT = "FAKE typed text\n</textarea><b id=injected>FAKE</b> & co";
+
+    @TempDir
+    static Path directory;
+    private static JspRenderServer server;
+
+    @BeforeAll
+    static void startServer() throws Exception {
+        EchartDisplayPreferenceResolver preferences = mock(EchartDisplayPreferenceResolver.class);
+        when(preferences.resolve(PROVIDER)).thenReturn(EchartDisplayPreferences.defaults());
+        server = JspRenderServer.builder(directory)
+                .jsp(CLASSIC_EDITOR, CHART_NOTES)
+                .grantRole("doctor", "x")
+                .bean(DemographicManager.class, mock(DemographicManager.class))
+                .bean(ProgramManager2.class, mock(ProgramManager2.class))
+                .bean(EchartDisplayPreferenceResolver.class, preferences)
+                .bean(CdsSourceFieldPresenceResolver.class, mock(CdsSourceFieldPresenceResolver.class))
+                .bean(EchartCalculatorResolver.class,
+                        new EchartCalculatorResolver(mock(SystemPreferencesDao.class)))
+                .start();
+    }
+
+    @AfterAll
+    static void stopServer() throws Exception {
+        if (server != null) {
+            server.close();
+        }
+    }
+
+    @Test
+    void shouldOfferTheTextForCopyingAndDiscarding_inTheChart() throws Exception {
+        Document html = render(CHART_NOTES, true);
+
+        Element notice = assertTextShown(html);
+        Element discard = notice.selectFirst("button[data-note-action=discardDraft]");
+        assertThat(discard.attr("type")).isEqualTo("button");
+        assertThat(discard.attr("data-draft-id")).isEqualTo("42");
+        assertThat(discard.text()).isEqualTo("Discard this text");
+        assertThat(discard.attr("data-confirm")).startsWith("Discard this unsaved text?");
+        assertThat(discard.attr("data-failed")).startsWith("The text could not be discarded");
+        // The open note has no draft of its own yet: Exit must not name the outdated one.
+        assertThat(html.selectFirst("form[name=caseManagementEntryForm] input[name=encounterDraftId]").val()).isEmpty();
+        assertThat(html.select("button[data-note-action=collapse]")).as("the whole panel rendered").hasSize(1);
+    }
+
+    /** The classic editor does not load the chart's click handler, so it only shows the text. */
+    @Test
+    void shouldOfferTheTextForCopyingOnly_inTheClassicEditor() throws Exception {
+        Element notice = assertTextShown(render(CLASSIC_EDITOR, true));
+
+        assertThat(notice.select("button")).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {CHART_NOTES, CLASSIC_EDITOR})
+    void shouldShowNoNotice_withoutAnOutdatedDraft(String page) throws Exception {
+        Document html = render(page, false);
+
+        assertThat(html.select("form[name=caseManagementEntryForm]")).hasSize(1);
+        assertThat(html.select("[data-outdated-draft], [data-note-action=discardDraft]")).isEmpty();
+    }
+
+    private static Element assertTextShown(Document html) {
+        assertThat(html.select("[data-outdated-draft]")).hasSize(1);
+        Element notice = html.selectFirst("[data-outdated-draft]");
+        assertThat(notice.closest("form")).as("the text is never posted with the note").isNull();
+        assertThat(notice.text()).contains("Unsaved text for an older version of a note", "can no longer be saved there");
+        Element text = notice.selectFirst("textarea");
+        assertThat(text.val()).isEqualTo(DRAFT);
+        assertThat(text.hasAttr("readonly")).isTrue();
+        assertThat(text.hasAttr("name")).isFalse();
+        assertThat(html.getElementById("injected")).isNull();
+        return notice;
+    }
+
+    private static Document render(String page, boolean outdatedDraft) throws Exception {
+        return server.request(page)
+                .parameter("method", "edit")
+                .parameter("from", "casemgmt")
+                .parameter("demographicNo", PATIENT)
+                .parameter("providerNo", PROVIDER)
+                .render(request -> openChart(request, outdatedDraft))
+                .assertOk()
+                .document();
+    }
+
+    /** The session and request state CaseManagementEntry2Action.edit() leaves for both pages. */
+    private static void openChart(HttpServletRequest request, boolean outdatedDraft) {
+        HttpSession session = request.getSession();
+        session.setAttribute("userrole", "doctor");
+        session.setAttribute("user", PROVIDER);
+        LoggedInInfo login = new LoggedInInfo();
+        login.setLoggedInProvider(new Provider(PROVIDER));
+        LoggedInInfo.setLoggedInInfoIntoSession(session, login);
+        CaseManagementEntryFormBean form = new CaseManagementEntryFormBean();
+        form.setIssueCheckList(new ArrayList<>());
+        session.setAttribute("caseManagementEntryForm" + PATIENT, form);
+        request.setAttribute("change_flag", "false");
+        request.setAttribute("from", "casemgmt");
+        request.setAttribute("demoName", "FAKE, Patient");
+        request.setAttribute("newNote", "false");
+        request.setAttribute("noteId", "502");
+        if (outdatedDraft) {
+            request.setAttribute("outdatedDraftId", 42);
+            request.setAttribute("outdatedDraftText", DRAFT);
+        }
+        WebApplicationContext web = mock(WebApplicationContext.class);
+        when(web.getBean(CaseManagementManager.class)).thenReturn(mock(CaseManagementManager.class));
+        request.getServletContext().setAttribute(WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, web);
+    }
+}

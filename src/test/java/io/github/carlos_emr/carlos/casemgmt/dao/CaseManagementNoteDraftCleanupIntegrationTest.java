@@ -242,6 +242,42 @@ class CaseManagementNoteDraftCleanupIntegrationTest extends CaseManagementNoteDa
     }
 
     @Test
+    void shouldNameTheNewestRevision_whenADraftsNoteWasRevisedSince() throws Exception {
+        CaseManagementTmpSave draft = drafts.find(ownedDraftIds.getFirst());
+        assertThat(service.getNewerRevision(draft)).as("the draft's note is still the newest").isNull();
+
+        CaseManagementNote saved = save(null);
+        assertThat(service.getNewerRevision(draft).getId()).isEqualTo(saved.getId());
+
+        submitted.setId(saved.getId());
+        submitted.setNote("Second revision");
+        CaseManagementNote again = save(null);
+        assertThat(service.getNewerRevision(draft).getId()).isEqualTo(again.getId());
+        draft.setNoteId(Math.toIntExact(again.getId()));
+        assertThat(service.getNewerRevision(draft)).as("typed on the newest revision").isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"no draft", "new note", "no note reference", "note removed", "note of another patient",
+            "note without a uuid"})
+    void shouldNameNoNewerRevision_whenTheDraftHasNoRevisedNoteOfItsPatient(String state) throws Exception {
+        save(null);
+        CaseManagementTmpSave draft = drafts.find(ownedDraftIds.getFirst());
+        switch (state) {
+            case "no draft" -> draft = null;
+            case "new note" -> draft.setNoteId(0);
+            case "no note reference" -> draft.setNoteId(null);
+            case "note removed" -> draft.setNoteId(Integer.MAX_VALUE);
+            case "note of another patient" -> draft.setDemographicNo(2);
+            default -> tx().executeWithoutResult(status -> entityManager.createQuery(
+                    "update CaseManagementNote n set n.uuid = null where n.id = :id")
+                    .setParameter("id", sourceNoteId).executeUpdate());
+        }
+
+        assertThat(service.getNewerRevision(draft)).isNull();
+    }
+
+    @Test
     void shouldRollBackInsertedRevisionAndPreserveEveryDraft_whenRevisionStorageFails() {
         CaseManagementNoteDAO failingNotes = mock(CaseManagementNoteDAO.class, delegatesTo(caseManagementNoteDAO));
         doAnswer(call -> {

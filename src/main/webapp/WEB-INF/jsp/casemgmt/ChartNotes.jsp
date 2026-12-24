@@ -531,6 +531,8 @@
     </form>
 </div>
 
+<c:set var="outdatedDraftDiscard" value="true"/>
+<%@ include file="/WEB-INF/jsp/casemgmt/outdatedDraft.jspf" %>
 
 <%-- Insert smart note templates here --%>
 <div style="display:none;" id="templateContainer">
@@ -718,7 +720,7 @@
 
 </form>
 
-<script src="${carlos:forHtmlAttribute(ctx)}/js/chartNotes.js" integrity="sha384-eG8P3zoALCgylxR5yiY4Dc1XUiSl3Vm1MRvXrIv5P3lYGhXr2tDI/LKSndrkcWUr"></script>
+<script src="${carlos:forHtmlAttribute(ctx)}/js/chartNotes.js" integrity="sha384-00kOjZbwH8TqU0i97qEpYBx35LMPkjVIboBWJDOJjyjtv+96G1dg9DjAJQgOMVuA"></script>
 
 <%
     } catch (Exception e) {

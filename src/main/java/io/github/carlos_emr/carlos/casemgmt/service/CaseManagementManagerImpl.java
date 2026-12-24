@@ -1260,6 +1260,18 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
                 : restoreTmpSave(providerNo, demographicNo, programId, since);
     }
 
+    @Override
+    public CaseManagementNote getNewerRevision(CaseManagementTmpSave draft) {
+        if (draft == null || draft.getNoteId() == null || draft.getNoteId() <= 0) return null;
+        CaseManagementNote original = caseManagementNoteDAO.getNote(draft.getNoteId().longValue());
+        // A legacy note without a uuid has no revisions, and a blank uuid would match unrelated notes.
+        if (original == null || StringUtils.isBlank(original.getUuid())) return null;
+        CaseManagementNote newest = caseManagementNoteDAO.getMostRecentNote(original.getUuid());
+        if (newest == null || Objects.equals(newest.getId(), original.getId())
+                || !String.valueOf(draft.getDemographicNo()).equals(newest.getDemographic_no())) return null;
+        return newest;
+    }
+
     private static Date draftCutoff() {
         if (!CarlosProperties.getInstance().isPropertyActive("maxTmpSave")) return null;
         Calendar cal = Calendar.getInstance();

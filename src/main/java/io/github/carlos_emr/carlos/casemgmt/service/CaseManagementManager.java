@@ -322,6 +322,18 @@ public interface CaseManagementManager {
 
     public CaseManagementTmpSave getTmpSave(String providerNo, String demographicNo, String programId);
 
+    /**
+     * The newest revision of the note a draft was typed for, when the note was revised after the
+     * draft's own version. A draft on such an older version can no longer be saved there: every
+     * save is refused with {@link StaleNoteRevisionException}.
+     *
+     * @param draft an unsaved chart draft
+     * @return the newest revision, or null when the draft's note is current, was a new note, no
+     *         longer exists or does not belong to the draft's patient
+     * @since 2026-12-24
+     */
+    CaseManagementNote getNewerRevision(CaseManagementTmpSave draft);
+
     public CaseManagementTmpSave restoreTmpSave(String providerNo, String demographicNo, String programId);
 
     public CaseManagementTmpSave restoreTmpSave(String providerNo, String demographicNo, String programId, Date date);

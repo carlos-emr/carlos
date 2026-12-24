@@ -4007,6 +4007,29 @@ function updateCPPNote() {
         return false;
     }
 
+    // Text typed for an older version of a note is shown beside the editor (outdatedDraft.jspf)
+    // until the provider discards it. It leaves the page only once the server has answered.
+    function discardOutdatedDraft(button) {
+        if (!confirm(button.dataset.confirm)) return false;
+        var url = chartActionUrl("/CaseManagementEntry");
+        function stillKept() {
+            button.disabled = false;
+            alert(button.dataset.failed);
+        }
+        button.disabled = true;
+        CarlosAjax.request(url, {
+            method: 'post',
+            postBody: "method=cancel&demographicNo=" + encodeURIComponent(demographicNo)
+                + "&encounterDraftId=" + encodeURIComponent(button.dataset.draftId),
+            onSuccess: function (response) {
+                if (!saveAnsweredByAction(response, url)) return stillKept();
+                button.closest('[data-outdated-draft]').remove();
+            },
+            onFailure: stillKept
+        });
+        return false;
+    }
+
     // Bind each newly rendered editor once. AJAX replaces the note controls, while
     // the CPP dialog keeps its own form throughout the chart's lifetime.
     var disposeNoteIssueSearch = null;
