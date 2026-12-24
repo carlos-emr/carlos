@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.integration.olis.ingest;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
@@ -61,6 +62,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -339,5 +344,68 @@ class OlisMeasurementFilingIntegrationTest extends CarlosTestBase {
 
         // Neither the invalidated value nor the notice that stands in place of the blocked one.
         assertThat(onChart()).containsExactly("9.1");
+    }
+
+    /** The same report for a patient whom the clinic knows by health number. */
+    private String forPatient(String bundle) {
+        return bundle.replace("{\"resourceType\": \"DiagnosticReport\",",
+                "{\"resourceType\": \"DiagnosticReport\", \"contained\": [{\"resourceType\": \"Patient\", \"id\": \"p\","
+                        + " \"identifier\": [{\"type\": {\"coding\": [{\"code\": \"JHN\"}]}, \"value\": \"9999999997\"}],"
+                        + " \"name\": [{\"family\": \"" + placerGroup + "\", \"given\": [\"FAKE-OLIS\"]}],"
+                        + " \"gender\": \"female\", \"birthDate\": \"1980-01-03\"}],"
+                        + " \"subject\": {\"reference\": \"#p\"},");
+    }
+
+    private List<Integer> charts(int report) {
+        return tx.execute(status -> patients.findByLabNoAndLabType(report, "HL7").stream()
+                .map(PatientLabRouting::getDemographicNo).toList());
+    }
+
+    @Test
+    void shouldPutTheStoredReportIntoTheChart_whenItIsImportedThere() {
+        // Its birth date differs by a day from the chart's, so nobody was matched when it was stored.
+        String first = forPatient(copy("final", "2025-03-05T08:00:00-05:00", result(A1C, "9.1", "final")));
+        String corrected = forPatient(copy("corrected", "2025-03-06T08:00:00-05:00", result(A1C, "5.4", "corrected")));
+        int older = importCopy(null, first).labNumber();
+        int newer = importCopy(null, corrected).labNumber();
+        assertThat(newer).isNotEqualTo(older);
+        assertThat(charts(newer)).containsExactly(0);
+
+        var imported = importCopy(patient, first);
+
+        assertThat(imported.status()).isEqualTo(OlisIngestionResult.Status.DUPLICATE_SKIPPED);
+        assertThat(imported.matchedDemographicNo()).isEqualTo(patient);
+        assertThat(imported.measurementsFiled()).isEqualTo(1);
+        assertThat(charts(older)).containsExactly(patient);
+        assertThat(charts(newer)).containsExactly(patient);
+        // Its corrected copy goes along, and the chart gets that copy's value.
+        assertThat(onChart()).containsExactly("5.4");
+
+        assertThat(importCopy(patient, corrected).measurementsFiled()).isZero();
+        assertThat(onChart()).containsExactly("5.4");
+    }
+
+    @Test
+    void shouldAddOneInboxEntry_whenTheSameImportIsSentTwiceAtOnce() throws Exception {
+        String bundle = forPatient(copy("final", "2025-03-05T08:00:00-05:00", result(A1C, "9.1", "final")));
+        int stored = importCopy(patient, bundle).labNumber();
+        try (var sender = Executors.newSingleThreadExecutor()) {
+            // Without a chosen chart, so only the lock on the inbox entries keeps the two apart.
+            Future<OlisIngestionResult> second = tx.execute(status -> {
+                // The first of the two imports: it holds the report and has not committed yet.
+                assertThat(importStored(bundle).routedProviderNos()).containsExactly("999997");
+                Future<OlisIngestionResult> sent = sender.submit(() -> tx.execute(other -> importStored(bundle)));
+                assertThatThrownBy(() -> sent.get(1, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);
+                return sent;
+            });
+            assertThat(second.get(60, TimeUnit.SECONDS).routedProviderNos()).isEmpty();
+        }
+        List<String> inbox = tx.execute(status -> providers.findAllLabRoutingByIdandType(stored, "HL7").stream()
+                .map(entry -> entry.getProviderNo() + ":" + entry.getStatus()).sorted().toList());
+        assertThat(inbox).containsExactly("999997:N", "999998:N");
+    }
+
+    private OlisIngestionResult importStored(String bundle) {
+        return ingestion.ingestFhirBundle(bundle, false, null, "999997", false, "999997").getFirst();
     }
 }

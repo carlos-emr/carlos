@@ -111,6 +111,9 @@ public class OlisFhirBundleParser {
 
     private static final int MAX_HAS_MEMBER_DEPTH = 16;
 
+    /** Naming system of the licence numbers of the College of Physicians and Surgeons of Ontario, without its host. */
+    private static final String ONTARIO_PHYSICIAN_LICENCE = "/ca-on-license-physician";
+
     private final FhirContext fhirContext;
     private final OlisFhirConsentDetector consentDetector;
     private final OlisNomenclatureLoaderService nomenclatureService;
@@ -1171,10 +1174,13 @@ public class OlisFhirBundleParser {
     private static PractitionerInfo toPractitionerInfo(Practitioner prac) {
         String idVal = "";
         String idType = "";
+        boolean otherRegister = false;
         if (prac.hasIdentifier()) {
             Identifier id = prac.getIdentifierFirstRep();
             idVal = id.hasValue() ? id.getValue().trim() : "";
             idType = extractIdentifierType(id);
+            // The OLIS guide states profession and province in the naming system, and gives no identifier type.
+            otherRegister = id.hasSystem() && !id.getSystem().trim().endsWith(ONTARIO_PHYSICIAN_LICENCE);
         }
         String last = "";
         String first = "";
@@ -1201,7 +1207,7 @@ public class OlisFhirBundleParser {
                 display = hn.getText().trim();
             }
         }
-        return new PractitionerInfo(idVal, idType, last, first, middle, prefix, suffix, "", display);
+        return new PractitionerInfo(idVal, idType, last, first, middle, prefix, suffix, "", display, otherRegister);
     }
 
     private static OrganizationInfo toOrgInfo(Organization org, String role) {

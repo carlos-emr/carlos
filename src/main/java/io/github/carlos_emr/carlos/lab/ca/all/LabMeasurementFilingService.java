@@ -258,6 +258,21 @@ public class LabMeasurementFilingService {
         });
     }
 
+    /**
+     * Files the current one of an OLIS report's stored copies, as {@link #fileAfterCommit} does, after
+     * the caller has linked those copies to a chart.
+     *
+     * @param copies        List&lt;Integer&gt; lab numbers of the copies, all linked to the chart
+     * @param demographicNo int the chart
+     * @return int how many measurements the current copy holds
+     */
+    public int fileCurrentOlisCopyAfterCommit(List<Integer> copies, int demographicNo) {
+        String current = Hl7textResultsData.currentOlisVersion(copies.stream().map(String::valueOf).toArray(String[]::new));
+        LabMeasurementFilingDto filing = filingReader.apply(current, String.valueOf(demographicNo));
+        fileAfterCommit(filing);
+        return filing.measurements().size();
+    }
+
     /** What runs after the commit: never throws, except for a {@link VirtualMachineError}. */
     void filedAfterCommit(LabMeasurementFilingDto dto) {
         try {

@@ -43,12 +43,15 @@ import io.github.carlos_emr.carlos.integration.olis.parser.OlisHl7v251ResponsePa
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.PatientSnapshot;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.PractitionerInfo;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.TestRequestRecord;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisParseException;
 import io.github.carlos_emr.carlos.integration.olis.service.OlisPollIngestionCallback;
 import io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingService;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.OlisHl7DisplayHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.util.ObservationTime;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -69,6 +72,7 @@ import java.util.Set;
 import java.util.StringJoiner;
 import java.util.TreeSet;
 import org.apache.logging.log4j.Logger;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -86,6 +90,9 @@ import org.springframework.transaction.annotation.Transactional;
  *       (never overwritten or deleted); amendments ({@code C}) and cancellations ({@code X})
  *       reopen acknowledged labs as unread ({@code status = "N"}) in every routed clinician's
  *       inbox.</li>
+ *   <li>A report that is already stored is not stored again, but it reaches the inbox and the chart
+ *       of whoever fetched it, once. This needs {@code READ_COMMITTED}: after waiting for the routing
+ *       lock, the entries that another import just committed must be visible.</li>
  *   <li>Blocked observations without an audited clinician consent override are NEVER written as
  *       raw values into {@code measurements}. {@link OlisReportMeasurements} decides which results
  *       are filed, and {@link LabMeasurementFilingService} replaces the values of earlier copies.</li>
@@ -163,7 +170,7 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
      * @return IngestionPageSummary counts and optional {@code DSC-1} continuation pointer
      */
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     @edu.umd.cs.findbugs.annotations.SuppressFBWarnings(
             value = "IMPROPER_UNICODE",
             justification = "HL7 MSH/MSA/QAK protocol codes are strictly ASCII")
@@ -214,7 +221,7 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
      * @param actor                 String importing provider number
      * @return List&lt;OlisIngestionResult&gt; per-report ingestion results
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public List<OlisIngestionResult> ingestFhirBundle(
             String fhirPayload,
             boolean xml,
@@ -245,7 +252,7 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
      * @param actor                 String operator or {@code SYSTEM}
      * @return OlisIngestionResult persisted or deduplicated ingestion result
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public OlisIngestionResult ingestNormalizedReport(
             OlisNormalizedReport report,
             Integer explicitDemographicNo,
@@ -288,16 +295,8 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
         Integer duplicateLabNo = findDuplicateLabNumber(existingVersions, encodedBase64, fingerprint);
         if (duplicateLabNo != null) {
             LOGGER.info("Skipping duplicate OLIS report already stored as lab {}", duplicateLabNo);
-            return new OlisIngestionResult(
-                    OlisIngestionResult.Status.DUPLICATE_SKIPPED,
-                    duplicateLabNo,
-                    fingerprint,
-                    resolveExistingPatient(duplicateLabNo),
-                    List.of(),
-                    priorLabNos,
-                    false,
-                    0,
-                    LabAttachmentReference.stored(PatientLabRoutingDao.HL7, duplicateLabNo));
+            return deliverStoredReport(report, duplicateLabNo, fingerprint, priorLabNos,
+                    matchedPatient.demographicNo(), explicitProviderNo, actor);
         }
 
         // 1. Persist Hl7TextMessage with mandatory type = "OLIS_HL7"
@@ -340,17 +339,9 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
         hl7TextInfoDao.persist(info);
 
         // 3. Persist PatientLabRouting with mandatory lab_type = "HL7" (#857)
-        int routedDemoNo = matchedPatient.demographicNo() != null
-                ? matchedPatient.demographicNo() : PatientLabRoutingDao.UNMATCHED;
         Date now = Date.from(clock.instant());
-
-        PatientLabRouting patientRouting = new PatientLabRouting();
-        patientRouting.setLabNo(labNumber);
-        patientRouting.setLabType(PatientLabRoutingDao.HL7);
-        patientRouting.setDemographicNo(routedDemoNo);
-        patientRouting.setCreated(now);
-        patientRouting.setDateModified(now);
-        patientLabRoutingDao.persist(patientRouting);
+        persistPatientRouting(labNumber, matchedPatient.demographicNo() != null
+                ? matchedPatient.demographicNo() : PatientLabRoutingDao.UNMATCHED, now);
 
         // 4. Resolve providers & reopen acknowledged prior versions on amendment/correction/cancellation
         ProviderRoutingOutcome routingOutcome = routeToProviders(
@@ -378,6 +369,152 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
                 routingOutcome.reopenedForAmendmentOrCancellation(),
                 measurementsFiled,
                 attachmentRef);
+    }
+
+    /**
+     * Handles a report that is already stored. It is not stored again, but whoever fetched it still
+     * gets it: it goes to their inbox once, and into the chart when the stored copy has none yet.
+     * Entries that exist, unread or signed off, stay as they are.
+     */
+    private OlisIngestionResult deliverStoredReport(
+            OlisNormalizedReport report,
+            Integer duplicateLabNo,
+            String fingerprint,
+            List<Integer> storedLabNos,
+            Integer demographicNo,
+            String explicitProviderNo,
+            String actor) {
+        // Acknowledging, matching and filing hold the same locks; every caller takes them in this order.
+        storedLabNos.forEach(providerLabRoutingDao::lockRoutingReport);
+        Date now = Date.from(clock.instant());
+
+        int measurementsFiled = 0;
+        if (demographicNo != null && demographicNo > 0 && linkUnmatchedCopies(storedLabNos, demographicNo, now)) {
+            measurementsFiled = measurementFiling.fileCurrentOlisCopyAfterCommit(storedLabNos, demographicNo);
+        }
+        List<String> routed = isRealProvider(explicitProviderNo)
+                && addToInbox(storedLabNos, duplicateLabNo, explicitProviderNo.trim(), now)
+                ? List.of(explicitProviderNo.trim()) : List.of();
+        Integer chart = resolveExistingPatient(duplicateLabNo);
+        logRejectedCopy(report, duplicateLabNo, chart, explicitProviderNo, actor);
+
+        return new OlisIngestionResult(
+                OlisIngestionResult.Status.DUPLICATE_SKIPPED,
+                duplicateLabNo,
+                fingerprint,
+                chart,
+                routed,
+                storedLabNos,
+                false,
+                measurementsFiled,
+                LabAttachmentReference.stored(PatientLabRoutingDao.HL7, duplicateLabNo));
+    }
+
+    /** Links every copy that no chart holds yet, as matching the report by hand does. */
+    private boolean linkUnmatchedCopies(List<Integer> storedLabNos, int demographicNo, Date now) {
+        boolean linked = false;
+        for (int labNo : storedLabNos) {
+            List<PatientLabRouting> links = patientLabRoutingDao.findByLabNoAndLabTypeForUpdate(
+                    labNo, PatientLabRoutingDao.HL7);
+            if (links.stream().noneMatch(link -> link.getDemographicNo() != null && link.getDemographicNo() > 0)) {
+                links.forEach(unmatched -> patientLabRoutingDao.remove(unmatched.getId()));
+                persistPatientRouting(labNo, demographicNo, now);
+                linked = true;
+            }
+        }
+        return linked;
+    }
+
+    private void persistPatientRouting(int labNo, int demographicNo, Date now) {
+        PatientLabRouting routing = new PatientLabRouting();
+        routing.setLabNo(labNo);
+        routing.setLabType(PatientLabRoutingDao.HL7);
+        routing.setDemographicNo(demographicNo);
+        routing.setCreated(now);
+        routing.setDateModified(now);
+        patientLabRoutingDao.persist(routing);
+    }
+
+    /**
+     * Gives the provider an unread entry for the fetched copy and for each copy stored after it, down
+     * from the newest and only as far as the provider has none. A copy that OLIS released before the
+     * fetched one but that was stored after it is left out. An unread entry of the unclaimed list goes,
+     * because the report now has an owner; one that somebody already dealt with stays.
+     */
+    private boolean addToInbox(List<Integer> storedLabNos, int fetchedLabNo, String providerNo, Date now) {
+        boolean added = false;
+        Date fetchedRelease = releaseTime(fetchedLabNo);
+        for (int labNo : storedLabNos.reversed()) {
+            if (labNo < fetchedLabNo) {
+                break;
+            }
+            Date release = releaseTime(labNo);
+            if (release != null && fetchedRelease != null && release.before(fetchedRelease)) {
+                continue;
+            }
+            List<ProviderLabRoutingModel> entries = providerLabRoutingDao.findAllLabRoutingByIdandType(
+                    labNo, ProviderLabRoutingDao.LAB_TYPE.HL7.name());
+            if (entries.stream().anyMatch(entry -> isFor(entry, providerNo))) {
+                break;
+            }
+            persistUnreadEntry(labNo, providerNo, now);
+            for (ProviderLabRoutingModel entry : entries) {
+                if (isFor(entry, ProviderLabRoutingDao.UNCLAIMED_PROVIDER)
+                        && ProviderLabRoutingDao.STATUS.N.name().equals(entry.getStatus())) {
+                    providerLabRoutingDao.remove(entry.getId());
+                }
+            }
+            added = true;
+        }
+        return added;
+    }
+
+    /** When OLIS released a stored copy, or {@code null} when the copy does not say it in a readable way. */
+    private Date releaseTime(int labNo) {
+        Hl7TextMessage stored = hl7TextMessageDao.find(labNo);
+        if (stored == null || stored.getBase64EncodedeMessage() == null) {
+            return null;
+        }
+        try {
+            return ObservationTime.parse(parseDisplayHandler(new String(Base64.getMimeDecoder()
+                    .decode(stored.getBase64EncodedeMessage()), StandardCharsets.UTF_8)).getMsgDate());
+        } catch (IllegalArgumentException | OlisParseException e) {
+            return null;
+        }
+    }
+
+    private static boolean isFor(ProviderLabRoutingModel entry, String providerNo) {
+        return entry.getProviderNo() != null && providerNo.equals(entry.getProviderNo().trim());
+    }
+
+    private static boolean isRealProvider(String providerNo) {
+        return providerNo != null && !providerNo.isBlank()
+                && !ProviderLabRoutingDao.UNCLAIMED_PROVIDER.equals(providerNo.trim());
+    }
+
+    private void persistUnreadEntry(int labNo, String providerNo, Date now) {
+        providerLabRoutingDao.persist(new ProviderLabRoutingModel(providerNo, labNo,
+                ProviderLabRoutingDao.STATUS.N.name(), "", now, ProviderLabRoutingDao.LAB_TYPE.HL7.name()));
+    }
+
+    /**
+     * Records the copy that was not stored (OntarioMD OLIS06.03: who asked for it, for whom, why it was
+     * rejected, and the order group, test request, collection and last update times that identify it).
+     * The query itself is in the OLIS transaction log.
+     */
+    private static void logRejectedCopy(
+            OlisNormalizedReport report, Integer storedLabNo, Integer demographicNo, String requestingProviderNo, String actor) {
+        StringJoiner details = new StringJoiner("; ");
+        details.add("reason=already stored").add("removal=system").add("downloaded from=OLIS")
+                .add("transport=" + report.sourceTransport())
+                .add("requesting provider=" + (isRealProvider(requestingProviderNo) ? requestingProviderNo.trim() : "none"))
+                .add("ORC.4=" + report.placerGroupNumber());
+        for (TestRequestRecord request : report.testRequests()) {
+            details.add("OBR.4=" + request.requestCode() + " OBR.7=" + request.specimenCollectedAt());
+        }
+        details.add("OBR.22=" + firstNonBlank(report.lastUpdatedTimestamp(), report.issuedTimestamp()));
+        LogAction.addLog(actor, "reject duplicate", LogConst.CON_HL7_LAB, String.valueOf(storedLabNo), null,
+                demographicNo == null ? null : String.valueOf(demographicNo), details.toString());
     }
 
     private OlisHl7DisplayHandler parseDisplayHandler(String er7) {
@@ -568,9 +705,10 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
         for (PractitionerInfo cc : report.copiedToProviders()) {
             addMatchedProviders(targetProviders, cc);
         }
+        addMatchedPhysician(targetProviders, report.attendingProvider());
+        addMatchedPhysician(targetProviders, report.admittingProvider());
 
-        if (explicitProviderNo != null && !explicitProviderNo.isBlank()
-                && !ProviderLabRoutingDao.UNCLAIMED_PROVIDER.equals(explicitProviderNo.trim())) {
+        if (isRealProvider(explicitProviderNo)) {
             targetProviders.add(explicitProviderNo.trim());
         }
 
@@ -616,7 +754,6 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
         }
 
         String hl7LabType = ProviderLabRoutingDao.LAB_TYPE.HL7.name();
-        String newStatus = ProviderLabRoutingDao.STATUS.N.name();
         List<String> routed = new ArrayList<>(targetProviders.size());
 
         for (String providerNo : targetProviders) {
@@ -626,9 +763,7 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
                 routed.add(providerNo);
                 continue;
             }
-            ProviderLabRoutingModel row = new ProviderLabRoutingModel(
-                    providerNo, labNumber, newStatus, "", timestamp, hl7LabType);
-            providerLabRoutingDao.persist(row);
+            persistUnreadEntry(labNumber, providerNo, timestamp);
             routed.add(providerNo);
         }
 
@@ -640,26 +775,33 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
             return;
         }
         String id = practitioner.identifier();
-        boolean matchedForPractitioner = false;
-        List<String> byPractitionerNo = labRoutingLookupDao.findProviders("practitionerno", id, true, null, false);
-        if (byPractitionerNo != null) {
-            for (String p : byPractitionerNo) {
-                if (p != null && !p.isBlank() && !ProviderLabRoutingDao.UNCLAIMED_PROVIDER.equals(p.trim())) {
-                    targetProviders.add(p.trim());
-                    matchedForPractitioner = true;
-                }
+        if (!addProvidersWith("practitionerno", id, targetProviders)) {
+            addProvidersWith("ohip_no", id, targetProviders);
+        }
+    }
+
+    /**
+     * Adds the provider who has the licence number of an attending or admitting physician. A billing
+     * number that happens to be equal does not count, and neither does a number from the register of
+     * another profession or province.
+     */
+    private void addMatchedPhysician(Set<String> targetProviders, PractitionerInfo physician) {
+        if (physician != null && !physician.identifier().isEmpty()
+                && !physician.otherRegister()) {
+            addProvidersWith("practitionerno", physician.identifier(), targetProviders);
+        }
+    }
+
+    private boolean addProvidersWith(String numberColumn, String number, Set<String> targetProviders) {
+        List<String> matches = labRoutingLookupDao.findProviders(numberColumn, number, true, null, false);
+        boolean added = false;
+        for (String providerNo : matches == null ? List.<String>of() : matches) {
+            if (isRealProvider(providerNo)) {
+                targetProviders.add(providerNo.trim());
+                added = true;
             }
         }
-        if (!matchedForPractitioner) {
-            List<String> byOhip = labRoutingLookupDao.findProviders("ohip_no", id, true, null, false);
-            if (byOhip != null) {
-                for (String p : byOhip) {
-                    if (p != null && !p.isBlank() && !ProviderLabRoutingDao.UNCLAIMED_PROVIDER.equals(p.trim())) {
-                        targetProviders.add(p.trim());
-                    }
-                }
-            }
-        }
+        return added;
     }
 
     private String formatObrDateForStorage(String rawDate) {

@@ -28,8 +28,10 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
@@ -50,6 +52,7 @@ import io.github.carlos_emr.carlos.integration.olis.parser.OlisFhirToHl7Converte
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisHl7v251ResponseParser;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport;
 import io.github.carlos_emr.carlos.integration.olis.service.OlisPollIngestionCallback;
+import io.github.carlos_emr.carlos.log.LogAction;
 import java.lang.reflect.Field;
 import java.text.SimpleDateFormat;
 import java.time.Clock;
@@ -67,6 +70,9 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
+import org.mockito.MockedStatic;
 
 /**
  * Unit tests for {@link OlisInboxIngestionService} verifying OSCAR 19 storage/routing invariants
@@ -91,6 +97,7 @@ class OlisInboxIngestionServiceUnitTest {
     private OlisInboxIngestionService service;
 
     private AtomicInteger nextLabId;
+    private int lastRoutingId;
     private List<Hl7TextMessage> storedMessages;
     private List<Hl7TextInfo> storedInfos;
     private List<ProviderLabRoutingModel> storedProviderRoutings;
@@ -132,9 +139,12 @@ class OlisInboxIngestionServiceUnitTest {
 
         doAnswer(inv -> {
             ProviderLabRoutingModel row = inv.getArgument(0);
+            setField(row, "id", ++lastRoutingId);
             storedProviderRoutings.add(row);
             return null;
         }).when(providerLabRoutingDao).persist(any(ProviderLabRoutingModel.class));
+        doAnswer(inv -> storedProviderRoutings.removeIf(row -> row.getId().equals(inv.getArgument(0))))
+                .when(providerLabRoutingDao).remove(any(Object.class));
 
         doAnswer(inv -> {
             PatientLabRouting row = inv.getArgument(0);
@@ -179,6 +189,8 @@ class OlisInboxIngestionServiceUnitTest {
                     .filter(r -> r.getLabNo() == labNo && type.equals(r.getLabType()))
                     .toList();
         });
+        when(patientLabRoutingDao.findByLabNoAndLabTypeForUpdate(anyInt(), anyString())).thenAnswer(inv ->
+                patientLabRoutingDao.findByLabNoAndLabType(inv.getArgument(0), inv.getArgument(1)));
         when(measurementMapDao.findOntarioFlowsheet(anyString(), any(), anyBoolean())).thenReturn(List.of());
         when(measurementMapDao.findMeasurements(anyString(), anyString(), anyString())).thenReturn(List.of());
 
@@ -537,6 +549,186 @@ class OlisInboxIngestionServiceUnitTest {
         assertThat(result.status()).isEqualTo(OlisIngestionResult.Status.INGESTED);
         assertThat(result.measurementsFiled()).isEqualTo(filed);
         assertThat(storedMeasurements).hasSize(filed);
+    }
+
+    @Test
+    void shouldDeliverTheStoredReportToASecondDoctor_whenItIsFetchedAgain() {
+        OlisNormalizedReport report = namedReport("", "");
+        int lab = service.ingestNormalizedReport(report, 501, "999998", "999998").labNumber();
+        storedProviderRoutings.getFirst().setStatus("A");
+
+        OlisIngestionResult second = service.ingestNormalizedReport(report, 501, "999997", "999997");
+
+        assertThat(second.status()).isEqualTo(OlisIngestionResult.Status.DUPLICATE_SKIPPED);
+        assertThat(second.labNumber()).isEqualTo(lab);
+        assertThat(second.matchedDemographicNo()).isEqualTo(501);
+        assertThat(second.routedProviderNos()).containsExactly("999997");
+        assertThat(inbox(lab)).containsExactlyInAnyOrder("999998:A", "999997:N");
+
+        // Neither the doctor who signed it off nor the one who has it unread gets it a second time.
+        assertThat(service.ingestNormalizedReport(report, 501, "999998", "999998").routedProviderNos()).isEmpty();
+        assertThat(service.ingestNormalizedReport(report, 501, "999997", "999997").routedProviderNos()).isEmpty();
+        assertThat(inbox(lab)).containsExactlyInAnyOrder("999998:A", "999997:N");
+        assertThat(storedMessages).hasSize(1);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"N, 999997:N", "F, 0:F 999997:N", "A, 0:A 999997:N"})
+    void shouldTakeTheReportOutOfTheUnclaimedList_whenADoctorFetchesIt(String unclaimed, String after) {
+        OlisNormalizedReport report = namedReport("", "");
+        int lab = service.ingestNormalizedReport(report, 501, null, "SYSTEM").labNumber();
+        assertThat(inbox(lab)).containsExactly("0:N");
+        storedProviderRoutings.getFirst().setStatus(unclaimed);
+
+        service.ingestNormalizedReport(report, 501, "999997", "999997");
+
+        assertThat(inbox(lab)).containsExactlyInAnyOrder(after.split(" "));
+    }
+
+    @Test
+    void shouldDeliverTheNewestStoredCopyOnce_whenAnOlderOneIsFetchedAgain() {
+        OlisNormalizedReport first = namedReport("", "");
+        int older = service.ingestNormalizedReport(first, 501, "999998", "999998").labNumber();
+        OlisNormalizedReport amended = new OlisHl7v251ResponseParser().parseSingleReport(
+                first.rawHl7Message().replace("|5.2|", "|11.8|").replace("|||F", "|||C"));
+        int newer = service.ingestNormalizedReport(amended, 501, "999998", "999998").labNumber();
+        assertThat(newer).isNotEqualTo(older);
+        service.ingestNormalizedReport(amended, 501, "999997", "999997");
+        assertThat(inbox(newer)).containsExactlyInAnyOrder("999998:N", "999997:N");
+
+        // The colleague already has the amended copy, so the superseded one does not come back as unread.
+        service.ingestNormalizedReport(first, 501, "999997", "999997");
+        assertThat(inbox(older)).containsExactly("999998:N");
+
+        // A third doctor who fetched only the superseded copy must learn about the amended one.
+        service.ingestNormalizedReport(first, 501, "999996", "999996");
+        assertThat(inbox(newer)).contains("999996:N");
+    }
+
+    @Test
+    void shouldDeliverTheCorrectedCopy_whenTheSupersededOneWasStoredAfterIt() {
+        OlisNormalizedReport superseded = namedReport("", "");
+        OlisNormalizedReport corrected = new OlisHl7v251ResponseParser().parseSingleReport(superseded.rawHl7Message()
+                .replace("|20261220100000|", "|20261220140000|").replace("|5.2|", "|11.8|").replace("|||F", "|||C"));
+        int current = service.ingestNormalizedReport(corrected, 501, "999998", "999998").labNumber();
+        // A colleague imports the first release from a search page that was still open.
+        int late = service.ingestNormalizedReport(superseded, 501, "999997", "999997").labNumber();
+        assertThat(late).isGreaterThan(current);
+
+        service.ingestNormalizedReport(corrected, 501, "999997", "999997");
+        service.ingestNormalizedReport(corrected, 501, "999996", "999996");
+
+        assertThat(inbox(current)).contains("999997:N", "999996:N");
+        // Nobody who asked for the corrected copy gets the superseded one as unread.
+        assertThat(inbox(late)).doesNotContain("999996:N");
+    }
+
+    @Test
+    void shouldRouteToTheAttendingAndAdmittingPractitioners_whenTheReportIsFirstStored() {
+        when(labRoutingLookupDao.findProviders(eq("practitionerno"), eq("60001"), eq(true), any(), eq(false)))
+                .thenReturn(List.of("999995"));
+        when(labRoutingLookupDao.findProviders(eq("practitionerno"), eq("60002"), eq(true), any(), eq(false)))
+                .thenReturn(List.of("999994"));
+
+        int lab = service.ingestNormalizedReport(namedReport("60001^FAKE-ATTENDING^DOC^^^^^^^^^^MDL^^^^^^^^^ON&Ontario&HL70347",
+                "60002^FAKE-ADMITTING^DOC"), 501, null, "SYSTEM").labNumber();
+
+        assertThat(inbox(lab)).containsExactlyInAnyOrder("999995:N", "999994:N");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "60003^FAKE-ATTENDING^DOC",
+            "60004^FAKE-ATTENDING^NURSE^^^^^^^^^^NPL^^^^^^^^^ON&Ontario&HL70347",
+            "60004^FAKE-ATTENDING^MIDWIFE^^^^^^^^^^ML^^^^^^^^^ON&Ontario&HL70347",
+            "60004^FAKE-ATTENDING^DOC^^^^^^^^^^MDL^^^^^^^^^MB&Manitoba&HL70347"})
+    void shouldNotRouteToAnUnrelatedProvider_whenAnAttendingPractitionersNumberOnlyLooksAlike(String attending) {
+        // A billing number, and an Ontario physician's licence number, that equal this practitioner's own licence number.
+        when(labRoutingLookupDao.findProviders(eq("ohip_no"), eq("60003"), eq(true), any(), eq(false)))
+                .thenReturn(List.of("999993"));
+        when(labRoutingLookupDao.findProviders(eq("practitionerno"), eq("60004"), eq(true), any(), eq(false)))
+                .thenReturn(List.of("999993"));
+
+        int lab = service.ingestNormalizedReport(namedReport(attending, ""), 501, null, "SYSTEM").labNumber();
+
+        assertThat(inbox(lab)).containsExactly("0:N");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "https://fhir.infoway-inforoute.ca/NamingSystem/ca-on-license-physician, 999995:N",
+            "https://fhir.infoway-inforoute.ca/NamingSystem/ca-on-license-nurse, 0:N",
+            "https://fhir.infoway-inforoute.ca/NamingSystem/ca-on-license-dental-surgeon, 0:N",
+            "https://fhir.infoway-inforoute.ca/NamingSystem/ca-mb-license-physician, 0:N",
+            "http://ehealthontario.ca/fhir/NamingSystem/lab/us-ny-provider-physician-id, 0:N",
+            "https://fhir.infoway-inforoute.ca/NamingSystem/ca-on-provider-upi, 0:N"})
+    void shouldRouteFhirAttendingAndAdmittingOnlyToOntarioPhysicians_byLicenceNamingSystem(String system, String inbox) {
+        when(labRoutingLookupDao.findProviders(eq("practitionerno"), eq("60001"), eq(true), any(), eq(false)))
+                .thenReturn(List.of("999995"));
+
+        for (String role : List.of("ATND", "ADM")) {
+            int lab = service.ingestFhirBundle(encounterBundle("PGN-" + role, role, system, "60001"),
+                    false, 501, null, false, "SYSTEM").getFirst().labNumber();
+
+            assertThat(inbox(lab)).as(role).containsExactly(inbox);
+        }
+    }
+
+    @Test
+    void shouldLogTheRejectedCopy_whenTheReportIsAlreadyStored() {
+        OlisNormalizedReport report = namedReport("", "");
+        int lab = service.ingestNormalizedReport(report, 501, "999998", "999998").labNumber();
+        try (MockedStatic<LogAction> log = mockStatic(LogAction.class)) {
+            service.ingestNormalizedReport(report, 501, "999997", "999997");
+
+            var details = ArgumentCaptor.forClass(String.class);
+            log.verify(() -> LogAction.addLog(eq("999997"), eq("reject duplicate"), eq("lab"), eq(String.valueOf(lab)),
+                    isNull(), eq("501"), details.capture()));
+            assertThat(details.getValue())
+                    .contains("PGN-NAMED-1", "TR10101-1", "2026-12-20 09:00:00", "2026-12-20 10:00:00", "999997", "HL7_SOAP")
+                    .doesNotContain("FAKE-NAMED", "9999999996", "5.2");
+        }
+    }
+
+    /** A report that names the given attending and admitting practitioners (PV1-7 and PV1-17). */
+    private static OlisNormalizedReport namedReport(String attending, String admitting) {
+        return new OlisHl7v251ResponseParser().parseSingleReport(String.join("\r",
+                "MSH|^~\\&|OLIS|FAKE-LAB|CARLOS|CARLOS|20261220100000||ORU^R01|FAKE-NAMED-1|P|2.5.1",
+                "PID|1||9999999996^^^ON^JHN||FAKE-NAMED^PATIENT||19800202|M",
+                "PV1|1|O|||||" + attending + "||||||||||" + admitting,
+                "ORC|RE||FILL-NAMED-1|PGN-NAMED-1",
+                "OBR|1||FILL-NAMED-1|TR10101-1^Chemistry^LN|||20261220090000||||||||||||||||||F",
+                "OBX|1|NM|2345-7^Glucose^LN|1|5.2|mmol/L|3.6-6.0|N|||F"));
+    }
+
+    /** A report whose encounter names one practitioner; the naming system says whose number the identifier is. */
+    private static String encounterBundle(String report, String role, String system, String number) {
+        return """
+                {"resourceType": "Bundle", "type": "searchset", "entry": [
+                  {"fullUrl": "urn:uuid:prac-1", "resource": {
+                    "resourceType": "Practitioner", "id": "prac-1",
+                    "identifier": [{"system": "%3$s", "value": "%4$s"}],
+                    "name": [{"family": "FAKE-ENCOUNTER", "given": ["FAKE-DOC"]}]}},
+                  {"fullUrl": "urn:uuid:enc-1", "resource": {
+                    "resourceType": "Encounter", "id": "enc-1", "status": "finished",
+                    "participant": [{"type": [{"coding": [{"code": "%2$s"}]}],
+                                     "individual": {"reference": "urn:uuid:prac-1"}}]}},
+                  {"fullUrl": "urn:uuid:obs-1", "resource": {
+                    "resourceType": "Observation", "id": "obs-1", "status": "final",
+                    "code": {"coding": [{"system": "http://loinc.org", "code": "2345-7", "display": "Glucose"}]},
+                    "effectiveDateTime": "2026-12-20T09:00:00-05:00", "valueQuantity": {"value": 5.2, "unit": "mmol/L"}}},
+                  {"fullUrl": "urn:uuid:dr-1", "resource": {
+                    "resourceType": "DiagnosticReport", "id": "dr-1", "status": "final",
+                    "identifier": [{"type": {"coding": [{"code": "PGN"}]}, "value": "%1$s"}],
+                    "encounter": {"reference": "urn:uuid:enc-1"},
+                    "result": [{"reference": "urn:uuid:obs-1"}]}}
+                ]}
+                """.formatted(report, role, system, number);
+    }
+
+    private List<String> inbox(int lab) {
+        return storedProviderRoutings.stream().filter(row -> row.getLabNo() == lab)
+                .map(row -> row.getProviderNo() + ":" + row.getStatus()).toList();
     }
 
     /** One A1c as an OLIS patient query returns it: collection, release and report times are separate. */

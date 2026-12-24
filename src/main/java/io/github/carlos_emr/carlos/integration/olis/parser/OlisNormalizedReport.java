@@ -286,6 +286,9 @@ public record OlisNormalizedReport(
      * @param suffix         String name suffix
      * @param degree         String academic/professional degree
      * @param displayName    String optional pre-formatted display name
+     * @param otherRegister  boolean whether the source says that the identifier is not a licence number of the
+     *                       College of Physicians and Surgeons of Ontario; each register numbers its own members,
+     *                       so the same number can belong to somebody else there
      */
     public record PractitionerInfo(
             String identifier,
@@ -296,7 +299,8 @@ public record OlisNormalizedReport(
             String prefix,
             String suffix,
             String degree,
-            String displayName) {
+            String displayName,
+            boolean otherRegister) {
 
         /** Compact constructor enforcing non-null fields. */
         public PractitionerInfo {

@@ -115,6 +115,27 @@
         banner.textContent = message;
     }
 
+    /** Says which results are new in the chart and which CARLOS already had. */
+    function showImported(results) {
+        function labNumbers(alreadyStored) {
+            return results.filter(function (result) {
+                return (result.status === 'DUPLICATE_SKIPPED') === alreadyStored;
+            }).map(function (result) {
+                return result.labNumber;
+            }).join(', ');
+        }
+        var added = labNumbers(false);
+        var stored = labNumbers(true);
+        var messages = [];
+        if (added || !stored) {
+            messages.push('Imported OLIS result into chart and inbox (Lab #' + added + ').');
+        }
+        if (stored) {
+            messages.push((el('olisSearchApp').getAttribute('data-already-stored') || '').replace('{0}', stored));
+        }
+        showStatus(added || !stored ? 'success' : 'info', messages.join(' '));
+    }
+
     function hideStatus() {
         var banner = el('olisStatusBanner');
         if (banner) {
@@ -567,9 +588,7 @@
                     resultHandle: state.lastResultHandle
                 }).then(function (resp) {
                     if (resp.ok) {
-                        var labNum = (resp.imported && resp.imported.length > 0 && resp.imported[0].labNumber)
-                                ? resp.imported[0].labNumber : '';
-                        showStatus('success', 'Imported OLIS result into chart and inbox (Lab #' + labNum + ').');
+                        showImported(resp.imported || []);
                     } else {
                         showStatus('danger', resp.message || resp.errorCode || 'Import failed.');
                     }

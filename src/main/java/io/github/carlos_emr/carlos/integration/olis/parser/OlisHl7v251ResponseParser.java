@@ -813,7 +813,15 @@ public class OlisHl7v251ResponseParser {
         if (id.isEmpty() && last.isEmpty() && first.isEmpty()) {
             return null;
         }
-        return new PractitionerInfo(id, idType, last, first, middle, prefix, suffix, degree, "");
+        return new PractitionerInfo(id, idType, last, first, middle, prefix, suffix, degree, "", isOtherRegister(c));
+    }
+
+    /** OLIS states the licence type in component 13 and the province or state in component 22 (Table 90 of its specification). */
+    private static boolean isOtherRegister(String[] xcn) {
+        String licenceType = component(xcn, 12).trim();
+        String jurisdiction = component(xcn, 21).split("&", -1)[0].trim();
+        return !(licenceType.isEmpty() || "MDL".equals(licenceType))
+                || !(jurisdiction.isEmpty() || "ON".equals(jurisdiction));
     }
 
     private static OrganizationInfo parseOrgField(String rawField, String fallbackId, String role) {

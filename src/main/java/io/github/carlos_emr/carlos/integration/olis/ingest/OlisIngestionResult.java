@@ -34,7 +34,7 @@ import java.util.Objects;
  * @param labNumber                          Integer persisted (or existing deduplicated) {@code hl7TextMessage.lab_id}
  * @param contentFingerprint                 String deterministic SHA-256 deduplication fingerprint
  * @param matchedDemographicNo               Integer matched patient demographic number, or {@code null} if unmatched
- * @param routedProviderNos                  List&lt;String&gt; provider numbers routed under {@code lab_type = "HL7"}
+ * @param routedProviderNos                  List&lt;String&gt; provider numbers this call routed under {@code lab_type = "HL7"}
  * @param priorVersionLabNumbers             List&lt;Integer&gt; prior version lab numbers chained on the same order
  * @param reopenedForAmendmentOrCancellation boolean {@code true} if an acknowledged prior version was reopened unread
  * @param measurementsFiled                  int count of measurements handed over for filing after the commit
@@ -56,7 +56,7 @@ public record OlisIngestionResult(
     public enum Status {
         /** New report version persisted and routed to clinical inbox. */
         INGESTED,
-        /** Identical report content already present in the version chain; skipped idempotently. */
+        /** Identical report content already stored: not stored again, only delivered to whoever fetched it. */
         DUPLICATE_SKIPPED
     }
 
