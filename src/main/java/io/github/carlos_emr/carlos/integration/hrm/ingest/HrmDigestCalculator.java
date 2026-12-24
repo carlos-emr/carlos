@@ -37,6 +37,10 @@ import java.util.regex.Pattern;
  * deduplication lookup columns ({@code reportHash}, {@code reportLessTransactionInfoHash},
  * {@code reportLessDemographicInfoHash}). Security/integrity auditing uses SHA-256.</p>
  *
+ * <p>OntarioMD gives every message its own Message Unique ID, also when a hospital sends the same
+ * report again (HRM 4.3, section 2.8.1), so its value is left out of every deduplication digest.
+ * The SHA-256 digest covers the bytes as received.</p>
+ *
  * @since 2026-12-20
  */
 public final class HrmDigestCalculator {
@@ -50,6 +54,10 @@ public final class HrmDigestCalculator {
             "<(?:[A-Za-z_][\\w.-]*:)?Demographics\\b[^>]*>.*?</(?:[A-Za-z_][\\w.-]*:)?Demographics>"
                     + "|<(?:[A-Za-z_][\\w.-]*:)?Demographics\\b[^>]*/>",
             Pattern.DOTALL);
+
+    private static final Pattern MESSAGE_UNIQUE_ID_VALUE = elementContent("MessageUniqueID");
+    private static final Pattern TRANSACTION_INFO_CONTENT = elementContent("TransactionInformation");
+    private static final Pattern DEMOGRAPHICS_CONTENT = elementContent("Demographics");
 
     private HrmDigestCalculator() {
     }
@@ -65,14 +73,44 @@ public final class HrmDigestCalculator {
             throw new IllegalArgumentException("HRM XML bytes must not be empty");
         }
         String xmlText = new String(xmlBytes, StandardCharsets.UTF_8);
+        String withoutMessageId = emptied(MESSAGE_UNIQUE_ID_VALUE, xmlText);
         String withoutTransaction = TRANSACTION_INFO_BLOCK.matcher(xmlText).replaceAll("");
-        String withoutDemographics = DEMOGRAPHICS_BLOCK.matcher(xmlText).replaceAll("");
+        String withoutDemographics = DEMOGRAPHICS_BLOCK.matcher(withoutMessageId).replaceAll("");
 
         return new HrmReportDigests(
-                md5Hex(xmlBytes),
+                md5Hex(withoutMessageId.getBytes(StandardCharsets.UTF_8)),
                 md5Hex(withoutTransaction.getBytes(StandardCharsets.UTF_8)),
                 md5Hex(withoutDemographics.getBytes(StandardCharsets.UTF_8)),
                 sha256Hex(xmlBytes));
+    }
+
+    /**
+     * Computes the digests in the form the former importer stored them, in which the changing
+     * elements were emptied and their tags kept. Used only to find reports that were brought over
+     * from OSCAR 19; new reports are stored with {@link #compute(byte[])}.
+     *
+     * @param xmlBytes byte[] validated UTF-8 HRM XML document bytes
+     * @return HrmReportDigests digest bundle to look migrated reports up with
+     */
+    static HrmReportDigests computeFormerImporterStyle(byte[] xmlBytes) {
+        String xmlText = new String(xmlBytes, StandardCharsets.UTF_8);
+        String withoutMessageId = emptied(MESSAGE_UNIQUE_ID_VALUE, xmlText);
+        return new HrmReportDigests(
+                md5Hex(withoutMessageId.getBytes(StandardCharsets.UTF_8)),
+                md5Hex(emptied(TRANSACTION_INFO_CONTENT, xmlText).getBytes(StandardCharsets.UTF_8)),
+                md5Hex(emptied(DEMOGRAPHICS_CONTENT, withoutMessageId).getBytes(StandardCharsets.UTF_8)),
+                sha256Hex(xmlBytes));
+    }
+
+    private static Pattern elementContent(String localName) {
+        return Pattern.compile(
+                "(<(?:[A-Za-z_][\\w.-]*:)?" + localName + "\\b[^>]*(?<!/)>).*?(</(?:[A-Za-z_][\\w.-]*:)?"
+                        + localName + ">)",
+                Pattern.DOTALL);
+    }
+
+    private static String emptied(Pattern elementContent, String xmlText) {
+        return elementContent.matcher(xmlText).replaceAll("$1$2");
     }
 
     @SuppressFBWarnings(

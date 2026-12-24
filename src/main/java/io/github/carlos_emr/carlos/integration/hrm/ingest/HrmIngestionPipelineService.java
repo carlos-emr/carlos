@@ -270,6 +270,8 @@ public class HrmIngestionPipelineService {
             byte[] decryptedXmlBytes,
             HrmReportDigests digests,
             AtomicReference<File> writtenFileRef) {
+        HrmReportDigests formerStyle = HrmDigestCalculator.computeFormerImporterStyle(decryptedXmlBytes);
+
         // Case A: Exact duplicate (full-document MD5 match).
         CommittedPersistence exactDuplicate = handleExactDuplicateIfPresent(digests);
         if (exactDuplicate != null) {
@@ -277,14 +279,14 @@ public class HrmIngestionPipelineService {
         }
 
         // Case B: Same clinical report addressed to another clinic recipient (transaction-free MD5 match).
-        CommittedPersistence routedExisting = handleTransactionFreeDuplicateIfPresent(report, digests);
+        CommittedPersistence routedExisting = handleTransactionFreeDuplicateIfPresent(report, digests, formerStyle);
         if (routedExisting != null) {
             return routedExisting;
         }
 
         // Resolve patient demographic before version-chain lookup so parent matching is patient-scoped.
         Demographic matchedDemo = hrmRoutingService.matchDemographic(report);
-        Integer parentReportId = resolveParentReportId(report, digests, matchedDemo);
+        Integer parentReportId = resolveParentReportId(report, digests, formerStyle, matchedDemo);
 
         // Durable atomic write to DOCUMENT_DIR immediately prior to persisting the new HRMDocument row.
         File storedFile;
@@ -330,8 +332,11 @@ public class HrmIngestionPipelineService {
     }
 
     private CommittedPersistence handleTransactionFreeDuplicateIfPresent(
-            HRMReport report, HrmReportDigests digests) {
+            HRMReport report, HrmReportDigests digests, HrmReportDigests formerStyle) {
         List<HRMDocument> txFreeMatches = hrmDocumentDao.findByTransactionFreeHash(digests.transactionFreeMd5());
+        if (txFreeMatches == null || txFreeMatches.isEmpty()) {
+            txFreeMatches = hrmDocumentDao.findByTransactionFreeHash(formerStyle.transactionFreeMd5());
+        }
         if (txFreeMatches == null || txFreeMatches.isEmpty()) {
             return null;
         }
@@ -435,15 +440,18 @@ public class HrmIngestionPipelineService {
     }
 
     private Integer resolveParentReportId(
-            HRMReport report, HrmReportDigests digests, Demographic matchedDemo) {
+            HRMReport report, HrmReportDigests digests, HrmReportDigests formerStyle, Demographic matchedDemo) {
         // Check changed-demographic parent linkage first.
-        List<HRMDocument> nonDemoMatches = hrmDocumentDao.findByNonDemographicHash(digests.demographicFreeMd5());
-        if (nonDemoMatches != null && !nonDemoMatches.isEmpty()) {
-            List<HRMDocument> roots = hrmDocumentDao.findRootReportsByNonDemographicHash(digests.demographicFreeMd5());
-            if (roots != null && !roots.isEmpty()) {
-                return roots.get(0).getId();
+        for (String demographicFreeMd5 :
+                List.of(digests.demographicFreeMd5(), formerStyle.demographicFreeMd5())) {
+            List<HRMDocument> nonDemoMatches = hrmDocumentDao.findByNonDemographicHash(demographicFreeMd5);
+            if (nonDemoMatches != null && !nonDemoMatches.isEmpty()) {
+                List<HRMDocument> roots = hrmDocumentDao.findRootReportsByNonDemographicHash(demographicFreeMd5);
+                if (roots != null && !roots.isEmpty()) {
+                    return roots.get(0).getId();
+                }
+                return rootIdOf(nonDemoMatches.get(0));
             }
-            return rootIdOf(nonDemoMatches.get(0));
         }
 
         // Check amended/cancelled version linkage sharing facility + facility report number,

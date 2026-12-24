@@ -325,6 +325,84 @@ class HrmIngestionPipelineServiceUnitTest {
     }
 
     @Test
+    void shouldLinkReportSentAgainForCorrectedPatient_withNewMessageNumber() throws Exception {
+        String originalXml = buildHrmXml("FAKE-Wrong", "9999999999", "D12345", "FAKE-RPT-9");
+        HRMDocument original = storedDocument(70, HrmDigestCalculator.compute(originalXml.getBytes(StandardCharsets.UTF_8)));
+
+        String corrected = buildHrmXml("FAKE-Right", "8888888888", "D12345", "FAKE-RPT-9")
+                .replace("FAKE-MSG-FAKE-RPT-9", "FAKE-MSG-SENT-AGAIN");
+        HRMDocument filed = ingestNewDocument(corrected, 71);
+
+        assertThat(filed.getParentReport()).isEqualTo(original.getId());
+    }
+
+    @Test
+    void shouldFindReportsOfTheFormerImporter_byDigestsWithEmptiedElements() throws Exception {
+        // Reports brought over from OSCAR 19 carry digests in which the changing elements were
+        // emptied instead of taken out.
+        String originalXml = buildHrmXml("FAKE-Wrong", "9999999999", "D12345", "FAKE-RPT-10");
+        String emptiedId = emptied(originalXml, "MessageUniqueID");
+        HRMDocument original = storedDocument(80, new HrmReportDigests(
+                HrmDigestCalculator.md5Hex(emptiedId.getBytes(StandardCharsets.UTF_8)),
+                HrmDigestCalculator.md5Hex(
+                        emptied(originalXml, "TransactionInformation").getBytes(StandardCharsets.UTF_8)),
+                HrmDigestCalculator.md5Hex(emptied(emptiedId, "Demographics").getBytes(StandardCharsets.UTF_8)),
+                null));
+
+        HrmIngestionResult sameAgain = ingest(originalXml.replace("FAKE-MSG-FAKE-RPT-10", "FAKE-MSG-AGAIN"));
+        assertThat(sameAgain.outcome()).isEqualTo(Outcome.DUPLICATE_EXACT);
+        assertThat(sameAgain.hrmDocumentId()).isEqualTo(80);
+
+        HrmIngestionResult otherRecipient = ingest(
+                buildHrmXml("FAKE-Wrong", "9999999999", "D54321", "FAKE-RPT-10"));
+        assertThat(otherRecipient.outcome()).isEqualTo(Outcome.ROUTED_EXISTING);
+        assertThat(otherRecipient.hrmDocumentId()).isEqualTo(80);
+
+        String corrected = buildHrmXml("FAKE-Right", "8888888888", "D12345", "FAKE-RPT-10")
+                .replace("FAKE-MSG-FAKE-RPT-10", "FAKE-MSG-CORRECTED");
+        assertThat(ingestNewDocument(corrected, 81).getParentReport()).isEqualTo(original.getId());
+    }
+
+    /** Makes the mocked repository answer digest lookups for one stored report, as the table would. */
+    private HRMDocument storedDocument(int id, HrmReportDigests stored) {
+        HRMDocument document = new HRMDocument();
+        document.setId(id);
+        document.setNumDuplicatesReceived(0);
+        when(documentDao.findByHash(stored.fullReportMd5())).thenReturn(List.of(id));
+        when(documentDao.findForUpdate(id)).thenReturn(document);
+        when(documentDao.findByTransactionFreeHash(stored.transactionFreeMd5())).thenReturn(List.of(document));
+        when(documentDao.findByNonDemographicHash(stored.demographicFreeMd5())).thenReturn(List.of(document));
+        when(documentDao.findRootReportsByNonDemographicHash(stored.demographicFreeMd5()))
+                .thenReturn(List.of(document));
+        return document;
+    }
+
+    private HrmIngestionResult ingest(String xml) throws Exception {
+        byte[] encrypted = encryptAesEcb(xml.getBytes(StandardCharsets.UTF_8), FAKE_AES_HEX_KEY);
+        when(sftpClient.downloadFile("Test", "FAKE-next.enc", 25 * 1024 * 1024)).thenReturn(encrypted);
+        return pipeline.ingestRemoteFile(
+                sftpClient, "Test", new HrmRemoteFile("FAKE-next.enc", encrypted.length, 1700000000L),
+                FAKE_AES_HEX_KEY, 25 * 1024 * 1024, true, 6L);
+    }
+
+    private HRMDocument ingestNewDocument(String xml, int newId) throws Exception {
+        doAnswer(inv -> {
+            HRMDocument d = inv.getArgument(0);
+            d.setId(newId);
+            return null;
+        }).when(documentDao).persist(any(HRMDocument.class));
+        assertThat(ingest(xml).outcome()).isEqualTo(Outcome.INGESTED);
+        ArgumentCaptor<HRMDocument> persisted = ArgumentCaptor.forClass(HRMDocument.class);
+        verify(documentDao).persist(persisted.capture());
+        return persisted.getValue();
+    }
+
+    private static String emptied(String xml, String element) {
+        int start = xml.indexOf("<" + element + ">") + element.length() + 2;
+        return xml.substring(0, start) + xml.substring(xml.indexOf("</" + element + ">"));
+    }
+
+    @Test
     void shouldMarkCommittedAckFailed_whenLocalCommitSucceedsButRemoteDeleteThrows() throws Exception {
         byte[] xmlBytes = buildHrmXml("FAKE-Pat", "9999999999", "D12345", "FAKE-RPT-4").getBytes(StandardCharsets.UTF_8);
         byte[] encrypted = encryptAesEcb(xmlBytes, FAKE_AES_HEX_KEY);

@@ -83,6 +83,37 @@ class HrmDigestAndSftpSecurityUnitTest {
     }
 
     @Test
+    void shouldRecogniseReportSentAgain_withNewMessageNumberAndCorrectedName() {
+        // OntarioMD gives every message its own Message Unique ID, also when the report is the same.
+        String original = reportXml("FAKE-ONE", "20261201080000^FAKE-1^FAKE^MR^RPT-1^20261201", "FAKE-BODY");
+        String sentAgain = reportXml("FAKE-ONE", "20261205090000^FAKE-2^FAKE^MR^RPT-1^20261201", "FAKE-BODY");
+        String corrected = reportXml("FAKE-TWO", "20261205090000^FAKE-3^FAKE^MR^RPT-1^20261201", "FAKE-BODY");
+        String otherContent = reportXml("FAKE-TWO", "20261205090000^FAKE-4^FAKE^MR^RPT-1^20261201", "FAKE-OTHER-BODY");
+
+        HrmReportDigests first = HrmDigestCalculator.compute(original.getBytes(StandardCharsets.UTF_8));
+        HrmReportDigests again = HrmDigestCalculator.compute(sentAgain.getBytes(StandardCharsets.UTF_8));
+        HrmReportDigests fixed = HrmDigestCalculator.compute(corrected.getBytes(StandardCharsets.UTF_8));
+        HrmReportDigests other = HrmDigestCalculator.compute(otherContent.getBytes(StandardCharsets.UTF_8));
+
+        assertThat(again.fullReportMd5()).isEqualTo(first.fullReportMd5());
+        assertThat(fixed.fullReportMd5()).isNotEqualTo(first.fullReportMd5());
+        assertThat(fixed.demographicFreeMd5()).isEqualTo(first.demographicFreeMd5());
+        assertThat(other.fullReportMd5()).isNotEqualTo(first.fullReportMd5());
+        assertThat(other.demographicFreeMd5()).isNotEqualTo(first.demographicFreeMd5());
+        // The audit hash still identifies the bytes that were received.
+        assertThat(again.payloadSha256()).isNotEqualTo(first.payloadSha256());
+    }
+
+    private static String reportXml(String patientName, String messageUniqueId, String body) {
+        return "<OmdCds><PatientRecord>\n"
+                + "<Demographics><Name>" + patientName + "</Name></Demographics>\n"
+                + "<ReportsReceived><Content>" + body + "</Content></ReportsReceived>\n"
+                + "<TransactionInformation><MessageUniqueID>" + messageUniqueId + "</MessageUniqueID>\n"
+                + "<DeliverToUserID>D11111</DeliverToUserID></TransactionInformation>\n"
+                + "</PatientRecord></OmdCds>";
+    }
+
+    @Test
     void shouldRejectTraversalPaths_forRemoteFilenamesAndDirectories() {
         for (String bad : new String[]{"", " ", ".", "..", "../evil.xml", "a/b.xml", "a\\b.xml", "x..y.xml", "bad\0name"}) {
             assertThatThrownBy(() -> HrmRemoteFilenameValidator.validateRemoteFilename(bad))
