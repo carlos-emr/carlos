@@ -290,7 +290,7 @@
 
                 <input type="hidden" name="forwardTo" value="<%=pageNo%>"/>
                 <input type="hidden" name="pageNo" value="<%=pageNo%>"/>
-                <input type="hidden" name="formCreated" value="<%= props.getProperty("formCreated", "") %>"/>
+                <input type="hidden" name="formCreated" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("formCreated", "")) %>"/>
 
                 <input type="hidden" id="printPg1" name="printPg1" value=""/>
                 <input type="hidden" id="printPg2" name="printPg2" value=""/>

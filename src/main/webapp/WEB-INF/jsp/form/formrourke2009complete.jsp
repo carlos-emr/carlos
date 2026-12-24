@@ -55,6 +55,7 @@
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecord" %>
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecordFactory" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 
 <%
 
@@ -72,7 +73,7 @@
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
 
-    <title><%= "Rourke2009 Record for " + props.getProperty("c_pName", "") + " DOB: " + props.getProperty("c_birthDate", "")%>
+    <title><%= SafeEncode.forHtmlContent("Rourke2009 Record for " + props.getProperty("c_pName", "") + " DOB: " + props.getProperty("c_birthDate", ""))%>
     </title>
     <link rel="stylesheet" type="text/css" href="rourkeStyle.css">
     <!-- calendar stylesheet -->
@@ -703,7 +704,7 @@
             //adjust height of divs/tables so they align properly
             adjustSizes();
 
-            var updated = "<%=props.getProperty("updated","")%>";
+            var updated = "<%=SafeEncode.forJavaScript(props.getProperty("updated",""))%>";
             if (updated == "true") {
                 alert("Synchronizing demographic information\nRemember to save changes");
             }
@@ -730,7 +731,7 @@
         </tr>
     </table>
 </form>
-<form id="frmPopUp" method="get" action=""></form>
+<form id="frmPopUp" method="get" action="" target="_blank"></form>
 <form id="graph" method="post" action=""></form>
 </body>
 </html>

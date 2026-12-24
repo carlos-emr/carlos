@@ -52,6 +52,7 @@
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecord" %>
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecordFactory" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%
     String formClass = "GripStrength";
     String formLink = "formgripstrength.jsp";
@@ -125,9 +126,9 @@
     -->
     <form action="${pageContext.request.contextPath}/form/formname" method="post">
         <input type="hidden" name="demographic_no"
-               value="<%= props.getProperty("demographic_no", "0") %>"/>
+               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("demographic_no", "0")) %>"/>
         <input type="hidden" name="formCreated"
-               value="<%= props.getProperty("formCreated", "") %>"/>
+               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("formCreated", "")) %>"/>
         <input type="hidden" name="form_class" value="<%=formClass%>"/>
         <input type="hidden" name="form_link" value="<%=formLink%>"/>
         <input type="hidden" name="formId" value="<%=formId%>"/>
@@ -167,36 +168,36 @@
                                         <td bgcolor="white" align="center">1 = <input type="text"
                                                                                       onchange="javascript: calScore(domValues, domResult);"
                                                                                       name="dom1"
-                                                                                      value="<%= props.getProperty("dom1", "") %>"/>
+                                                                                      value="<%= SafeEncode.forHtmlAttribute(props.getProperty("dom1", "")) %>"/>
                                         </td>
                                         <td bgcolor="white" align="center">1 = <input type="text"
                                                                                       onchange="javascript: calScore(nonDomValues, nonDomResult);"
                                                                                       name="nonDom1"
-                                                                                      value="<%= props.getProperty("nonDom1", "") %>"/>
+                                                                                      value="<%= SafeEncode.forHtmlAttribute(props.getProperty("nonDom1", "")) %>"/>
                                         </td>
                                     </tr>
                                     <tr>
                                         <td bgcolor="white" align="center">2 = <input type="text"
                                                                                       onchange="javascript: calScore(domValues, domResult);"
                                                                                       name="dom2"
-                                                                                      value="<%= props.getProperty("dom2", "") %>"/>
+                                                                                      value="<%= SafeEncode.forHtmlAttribute(props.getProperty("dom2", "")) %>"/>
                                         </td>
                                         <td bgcolor="white" align="center">2 = <input type="text"
                                                                                       onchange="javascript: calScore(nonDomValues, nonDomResult);"
                                                                                       name="nonDom2"
-                                                                                      value="<%= props.getProperty("nonDom2", "") %>"/>
+                                                                                      value="<%= SafeEncode.forHtmlAttribute(props.getProperty("nonDom2", "")) %>"/>
                                         </td>
                                     </tr>
                                     <tr>
                                         <td bgcolor="white" align="center">3 = <input type="text"
                                                                                       onchange="javascript: calScore(domValues, domResult);"
                                                                                       name="dom3"
-                                                                                      value="<%= props.getProperty("dom3", "") %>"/>
+                                                                                      value="<%= SafeEncode.forHtmlAttribute(props.getProperty("dom3", "")) %>"/>
                                         </td>
                                         <td bgcolor="white" align="center">3 = <input type="text"
                                                                                       onchange="javascript: calScore(nonDomValues, nonDomResult);"
                                                                                       name="nonDom3"
-                                                                                      value="<%= props.getProperty("nonDom3", "") %>"/>
+                                                                                      value="<%= SafeEncode.forHtmlAttribute(props.getProperty("nonDom3", "")) %>"/>
                                         </td>
                                     </tr>
                                     <tr>
@@ -205,10 +206,10 @@
                                     <tr>
                                         <td bgcolor="white" align="center"><fmt:message key="form.gripStrength.average"/> = <input
                                                 type="text" readonly="true" name="domAvg"
-                                                value="<%= props.getProperty("domAvg", "") %>"/></td>
+                                                value="<%= SafeEncode.forHtmlAttribute(props.getProperty("domAvg", "")) %>"/></td>
                                         <td bgcolor="white" align="center"><fmt:message key="form.gripStrength.average"/> = <input
                                                 type="text" readonly="true" name="nonDomAvg"
-                                                value="<%= props.getProperty("nonDomAvg", "") %>"/></td>
+                                                value="<%= SafeEncode.forHtmlAttribute(props.getProperty("nonDomAvg", "")) %>"/></td>
                                     </tr>
                                 </table>
                             </td>
@@ -234,9 +235,9 @@
                                                                                          value="<fmt:message key='global.btnPrint'/>"
                                                                                          onclick="javascript:window.print();"/>
                             </td>
-                            <td align="right"><fmt:message key="form.gripStrength.studyId"/> <%= props.getProperty("studyID", "N/A") %>
+                            <td align="right"><fmt:message key="form.gripStrength.studyId"/> <%= SafeEncode.forHtmlContent(props.getProperty("studyID", "N/A")) %>
                                 <input type="hidden" name="studyID"
-                                       value="<%= props.getProperty("studyID", "N/A") %>"/></td>
+                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("studyID", "N/A")) %>"/></td>
                         </tr>
                     </table>
                 </td>
