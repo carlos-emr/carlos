@@ -484,7 +484,10 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
         consult.setReferralDate(date);
         consult.setServiceId(parseOptionalId(this.getService()));
         consult.setSignatureImg(signatureId);
-        consult.setProviderNo(this.getProviderNo());
+        // The form posts a referring practitioner only when it offers the list to choose from.
+        if (!this.getProviderNo().isEmpty()) {
+            consult.setProviderNo(this.getProviderNo());
+        }
         consult.setLetterheadName(this.getLetterheadName());
         consult.setLetterheadAddress(this.getLetterheadAddress());
         consult.setLetterheadPhone(this.getLetterheadPhone());
@@ -552,7 +555,8 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
         else requests.merge(consult);
         int id = consult.getId();
         saveFormExtensions(extras, id, create);
-        String provider = consult.getProviderNo();
+        // Who attached the records. The column is NOT NULL, a stored referring practitioner may be missing.
+        String provider = StringUtils.defaultIfEmpty(this.getProviderNo(), loggedInInfo.getLoggedInProviderNo());
         documentAttachmentManager.attachToConsult(loggedInInfo, DocumentType.DOC, getDocNo(), provider, id, patient);
         documentAttachmentManager.attachToConsult(loggedInInfo, DocumentType.LAB, getLabNo(), provider, id, patient);
         documentAttachmentManager.attachToConsult(loggedInInfo, DocumentType.FORM, getFormNo(), provider, id, patient);

@@ -981,6 +981,46 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     /**
+     * The form of a saved request posts no practitioner when it does not offer the list: the
+     * editor has no fax rights, or the clinic switched faxing or the list off.
+     */
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = "  ")
+    @DisplayName("keeps the stored referring practitioner when the update posts none")
+    void shouldKeepReferringPractitioner_whenNoneIsPostedOnUpdate(String posted) throws Exception {
+        ConsultationRequest existing = updateWithStoredFollowUp();
+        existing.setProviderNo("900001");
+        openEditForm(existing);
+        action.setProviderNo(posted);
+        action.setDocNo(new String[]{"44"});
+        when(consultationSignatureService.resolveSignatureProviderNo(eq("999998"), any(), eq("999998"))).thenReturn("999998");
+
+        action.execute();
+
+        verify(consultationRequestDao).merge(existing);
+        assertThat(existing.getProviderNo()).isEqualTo("900001");
+        // consultdocs.provider_no is NOT NULL and names who attached the record.
+        verify(documentAttachmentManager).attachToConsult(loggedInInfo, DocumentType.DOC, new String[]{"44"},
+                "999998", 9, 1);
+    }
+
+    @Test
+    @DisplayName("stores the referring practitioner the editor picked from the list")
+    void shouldReplaceReferringPractitioner_whenOneIsPostedOnUpdate() throws Exception {
+        ConsultationRequest existing = updateWithStoredFollowUp();
+        existing.setProviderNo("900001");
+        openEditForm(existing);
+        action.setProviderNo("900002");
+        when(consultationSignatureService.resolveSignatureProviderNo("999998", "900002", "999998")).thenReturn("999998");
+
+        action.execute();
+
+        verify(consultationRequestDao).merge(existing);
+        assertThat(existing.getProviderNo()).isEqualTo("900002");
+    }
+
+    /**
      * Issue #5272: the form posts Last Follow-up empty when the clinician clears it. The update
      * branch only ever set a non-blank date, so a cleared field kept the stored date.
      */

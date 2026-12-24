@@ -2597,7 +2597,9 @@ if (userAgent != null) {
             }
         %>
 
-        <% if (!canFaxConsult || !CarlosProperties.getInstance().isPropertyActive("consultation_dynamic_labelling_enabled")) { %>
+        <%-- Without the practitioner list only a new request takes the signed-in user. A saved request
+             posts no number, and the update then keeps its stored referring practitioner. --%>
+        <% if (requestId == null && (!canFaxConsult || !CarlosProperties.getInstance().isPropertyActive("consultation_dynamic_labelling_enabled"))) { %>
         <input type="hidden" name="providerNo" value="<%=providerNo%>">
         <% } %>
         <input type="hidden" name="demographicNo" id="demographicNo" value="<carlos:encode value='<%= demo %>' context="htmlAttribute"/>">
