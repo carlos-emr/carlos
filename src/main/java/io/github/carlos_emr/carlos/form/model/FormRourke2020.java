@@ -1537,7 +1537,7 @@ public class FormRourke2020 extends AbstractModel<Integer> implements Serializab
 
         setFormProperty(props, "p5_1InjeRota", getP5_1InjeRota());
         setFormProperty(props, "p5_2InjeRota", getP5_2InjeRota());
-        setFormProperty(props, "p5_3InjeRota", getP5_2InjeRota());
+        setFormProperty(props, "p5_3InjeRota", getP5_3InjeRota());
         setFormProperty(props, "p5_1LotNRota", getP5_1LotNRota());
         setFormProperty(props, "p5_2LotNRota", getP5_2LotNRota());
         setFormProperty(props, "p5_3LotNRota", getP5_3LotNRota());

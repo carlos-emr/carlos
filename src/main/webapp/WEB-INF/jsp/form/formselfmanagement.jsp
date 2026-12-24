@@ -49,6 +49,7 @@
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecord" %>
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecordFactory" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 <%
@@ -353,9 +354,9 @@
     -->
     <form action="${pageContext.request.contextPath}/form/formname" method="post">
         <input type="hidden" name="demographic_no"
-               value="<%= props.getProperty("demographic_no", "0") %>"/>
+               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("demographic_no", "0")) %>"/>
         <input type="hidden" name="formCreated"
-               value="<%= props.getProperty("formCreated", "") %>"/>
+               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("formCreated", "")) %>"/>
         <input type="hidden" name="form_class" value="<%=formClass%>"/>
         <input type="hidden" name="form_link" value="<%=formLink%>"/>
         <input type="hidden" name="formId" value="<%=formId%>"/>
@@ -423,19 +424,19 @@
                                         </td>
                                         <td align="center"><input type="text" name="ex1" size="5"
                                                                   maxLength="1" onchange="javascript: exScore1();"
-                                                                  value="<%= props.getProperty("ex1", "") %>"/></td>
+                                                                  value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ex1", "")) %>"/></td>
                                     </tr>
                                     <tr bgcolor="white">
                                         <td colspan="4">2. Walk for exercise</td>
                                         <td align="center"><input type="text" name="ex2" size="5"
                                                                   maxLength="1" onchange="javascript: exScore2();"
-                                                                  value="<%= props.getProperty("ex2", "") %>"/></td>
+                                                                  value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ex2", "")) %>"/></td>
                                     </tr>
                                     <tr bgcolor="white">
                                         <td colspan="4">3. Swimming or aquatic exercise</td>
                                         <td align="center"><input type="text" name="ex3" size="5"
                                                                   maxLength="1" onchange="javascript: exScore2();"
-                                                                  value="<%= props.getProperty("ex3", "") %>"/></td>
+                                                                  value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ex3", "")) %>"/></td>
                                     </tr>
                                     <tr bgcolor="white">
                                         <td colspan="4">4. Bicycling (including stationary exercise
@@ -443,7 +444,7 @@
                                         </td>
                                         <td align="center"><input type="text" name="ex4" size="5"
                                                                   maxLength="1" onchange="javascript: exScore2();"
-                                                                  value="<%= props.getProperty("ex4", "") %>"/></td>
+                                                                  value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ex4", "")) %>"/></td>
                                     </tr>
                                     <tr bgcolor="white">
                                         <td colspan="4">5. Other aerobic exercise equipment
@@ -451,17 +452,17 @@
                                         </td>
                                         <td align="center"><input type="text" name="ex5" size="5"
                                                                   maxLength="1" onchange="javascript: exScore2();"
-                                                                  value="<%= props.getProperty("ex5", "") %>"/></td>
+                                                                  value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ex5", "")) %>"/></td>
                                     </tr>
                                     <tr bgcolor="white">
                                         <td colspan="2">6. Other aerobic exercise - specify:</td>
                                         <td colspan="2" align="center"><input type="text"
                                                                               name="ex6Spec" size="45" maxLength="255"
-                                                                              value="<%= props.getProperty("ex6Spec", "") %>"/>
+                                                                              value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ex6Spec", "")) %>"/>
                                         </td>
                                         <td align="center"><input type="text" name="ex6" size="5"
                                                                   maxLength="1" onchange="javascript: exScore2();"
-                                                                  value="<%= props.getProperty("ex6", "") %>"/></td>
+                                                                  value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ex6", "")) %>"/></td>
                                     </tr>
                                     <tr>
                                         <td colspan="5">&nbsp;</td>
@@ -499,7 +500,7 @@
                                         </td>
                                         <td align="center"><input type="text" name="exTime1"
                                                                   size="5" maxLength="3" readonly="true"
-                                                                  value="<%= props.getProperty("exTime1", "") %>"/></td>
+                                                                  value="<%= SafeEncode.forHtmlAttribute(props.getProperty("exTime1", "")) %>"/></td>
                                     </tr>
                                     <tr bgcolor="white">
                                         <td colspan="4">Time spent in aerobic exercise is the sum of
@@ -507,7 +508,7 @@
                                         </td>
                                         <td align="center"><input type="text" name="exTime2To6"
                                                                   size="5" maxLength="3" readonly="true"
-                                                                  value="<%= props.getProperty("exTime2To6", "") %>"/>
+                                                                  value="<%= SafeEncode.forHtmlAttribute(props.getProperty("exTime2To6", "")) %>"/>
                                         </td>
                                     </tr>
                                     <tr bgcolor="white">
@@ -573,7 +574,7 @@
                                         </td>
                                         <td align="center"><input type="text" name="cog1" size="5"
                                                                   maxLength="1" onchange="javascript: cognitiveScore()"
-                                                                  value="<%= props.getProperty("cog1", "") %>"/></td>
+                                                                  value="<%= SafeEncode.forHtmlAttribute(props.getProperty("cog1", "")) %>"/></td>
                                     </tr>
                                     <tr bgcolor="white">
                                         <td colspan="5">2. Don't think of it as discomfort but as
@@ -581,7 +582,7 @@
                                         </td>
                                         <td align="center"><input type="text" name="cog2" size="5"
                                                                   maxLength="1" onchange="javascript: cognitiveScore()"
-                                                                  value="<%= props.getProperty("cog2", "") %>"/></td>
+                                                                  value="<%= SafeEncode.forHtmlAttribute(props.getProperty("cog2", "")) %>"/></td>
                                     </tr>
                                     <tr bgcolor="white">
                                         <td colspan="5">3. Play mental games or sing songs to keep
@@ -589,13 +590,13 @@
                                         </td>
                                         <td align="center"><input type="text" name="cog3" size="5"
                                                                   maxLength="1" onchange="javascript: cognitiveScore()"
-                                                                  value="<%= props.getProperty("cog3", "") %>"/></td>
+                                                                  value="<%= SafeEncode.forHtmlAttribute(props.getProperty("cog3", "")) %>"/></td>
                                     </tr>
                                     <tr bgcolor="white">
                                         <td colspan="5">4. Practice progressive muscle relaxation?</td>
                                         <td align="center"><input type="text" name="cog4" size="5"
                                                                   maxLength="1" onchange="javascript: cognitiveScore()"
-                                                                  value="<%= props.getProperty("cog4", "") %>"/></td>
+                                                                  value="<%= SafeEncode.forHtmlAttribute(props.getProperty("cog4", "")) %>"/></td>
                                     </tr>
                                     <tr bgcolor="white">
                                         <td colspan="5">5. Practice visualization or guided imagery,
@@ -603,13 +604,13 @@
                                         </td>
                                         <td align="center"><input type="text" name="cog5" size="5"
                                                                   maxLength="1" onchange="javascript: cognitiveScore()"
-                                                                  value="<%= props.getProperty("cog5", "") %>"/></td>
+                                                                  value="<%= SafeEncode.forHtmlAttribute(props.getProperty("cog5", "")) %>"/></td>
                                     </tr>
                                     <tr bgcolor="white">
                                         <td colspan="5">6. Talk to yourself in positive ways?</td>
                                         <td align="center"><input type="text" name="cog6" size="5"
                                                                   maxLength="1" onchange="javascript: cognitiveScore()"
-                                                                  value="<%= props.getProperty("cog6", "") %>"/></td>
+                                                                  value="<%= SafeEncode.forHtmlAttribute(props.getProperty("cog6", "")) %>"/></td>
                                     </tr>
                                     <tr>
                                         <td colspan="6">&nbsp;</td>
@@ -625,7 +626,7 @@
                                     <tr>
                                         <td colspan="6">Score: <input type="text" name="cogScore"
                                                                       readonly="true"
-                                                                      value="<%= props.getProperty("cogScore", "") %>"/>
+                                                                      value="<%= SafeEncode.forHtmlAttribute(props.getProperty("cogScore", "")) %>"/>
                                         </td>
                                     </tr>
                                     <tr>
@@ -668,14 +669,14 @@
                                         <td width="35%"></td>
                                         <td width="65%"><input type="text" name="mentalStressTimes"
                                                                onchange="javascript:calMentalStressScore()" size="5"
-                                                               value="<%= props.getProperty("mentalStressTimes", "") %>"/>
+                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("mentalStressTimes", "")) %>"/>
                                             times
                                         </td>
                                     </tr>
                                     <tr bgcolor="white">
                                         <td>Describe what you do to relax:</td>
                                         <td><input type="text" name="mentalStressToRelax" size="60"
-                                                   value="<%= props.getProperty("mentalStressToRelax", "") %>"/></td>
+                                                   value="<%= SafeEncode.forHtmlAttribute(props.getProperty("mentalStressToRelax", "")) %>"/></td>
                                     </tr>
                                     <tr>
                                         <td colspan="2">&nbsp;</td>
@@ -710,7 +711,7 @@
                                     </tr>
                                     <tr>
                                         <td>Score: <input type="text" name="mentalStressScore"
-                                                          value="<%= props.getProperty("mentalStressScore", "") %>"/>
+                                                          value="<%= SafeEncode.forHtmlAttribute(props.getProperty("mentalStressScore", "")) %>"/>
                                         </td>
                                     </tr>
                                     <tr>
@@ -849,7 +850,7 @@
                                     <tr>
                                         <td>Score: <input type="text" name="tangibleHelpScore"
                                                           readonly="true"
-                                                          value="<%= props.getProperty("tangibleHelpScore", "") %>"/>
+                                                          value="<%= SafeEncode.forHtmlAttribute(props.getProperty("tangibleHelpScore", "")) %>"/>
                                         </td>
                                     </tr>
                                     <tr>
@@ -900,7 +901,7 @@
                                     <tr>
                                         <td colspan="3">Score: <input type="text"
                                                                       name="emotionalSupportScore" readonly="true"
-                                                                      value="<%= props.getProperty("emotionalSupportScore", "") %>"/>
+                                                                      value="<%= SafeEncode.forHtmlAttribute(props.getProperty("emotionalSupportScore", "")) %>"/>
                                         </td>
                                     </tr>
                                     <tr>
@@ -961,7 +962,7 @@
                                                 style="font-weight: bold">last 9 months</font>? <input
                                                 type="text" name="healthEducationHours"
                                                 onchange="javascript: healthEdScore()" size="10"
-                                                value="<%= props.getProperty("healthEducationHours", "") %>"/>
+                                                value="<%= SafeEncode.forHtmlAttribute(props.getProperty("healthEducationHours", "")) %>"/>
                                         </td>
                                     </tr>
                                     <tr>
@@ -1000,7 +1001,7 @@
                                     <tr>
                                         <td colspan="4">Score: <input type="text"
                                                                       name="healthEducationScore" readonly="true"
-                                                                      value="<%= props.getProperty("healthEducationScore", "") %>"/>
+                                                                      value="<%= SafeEncode.forHtmlAttribute(props.getProperty("healthEducationScore", "")) %>"/>
                                         </td>
                                     </tr>
                                     <tr>
@@ -1033,7 +1034,7 @@
                                                 style="font-weight: bold">last 9 months</font>? <input
                                                 type="text" name="exercisePrgmHours"
                                                 onchange="javascript:exPrgmScore()" size="10"
-                                                value="<%= props.getProperty("exercisePrgmHours", "") %>"/></td>
+                                                value="<%= SafeEncode.forHtmlAttribute(props.getProperty("exercisePrgmHours", "")) %>"/></td>
                                     </tr>
                                     <tr>
                                         <td colspan="4">&nbsp;</td>
@@ -1071,7 +1072,7 @@
                                     <tr>
                                         <td colspan="4">Score: <input type="text"
                                                                       name="exercisePrgmScore" readonly="true"
-                                                                      value="<%= props.getProperty("exercisePrgmScore", "") %>"/>
+                                                                      value="<%= SafeEncode.forHtmlAttribute(props.getProperty("exercisePrgmScore", "")) %>"/>
                                         </td>
                                     </tr>
                                     <tr>
@@ -1137,7 +1138,7 @@
                                         </td>
                                         <td align="center"><input type="text" name="communicate1"
                                                                   onchange="javascript: commScore()" size="5"
-                                                                  value="<%= props.getProperty("communicate1", "") %>"/>
+                                                                  value="<%= SafeEncode.forHtmlAttribute(props.getProperty("communicate1", "")) %>"/>
                                         </td>
                                     </tr>
                                     <tr bgcolor="white">
@@ -1146,7 +1147,7 @@
                                         </td>
                                         <td align="center"><input type="text" name="communicate2"
                                                                   onchange="javascript: commScore()" size="5"
-                                                                  value="<%= props.getProperty("communicate2", "") %>"/>
+                                                                  value="<%= SafeEncode.forHtmlAttribute(props.getProperty("communicate2", "")) %>"/>
                                         </td>
                                     </tr>
                                     <tr bgcolor="white">
@@ -1155,7 +1156,7 @@
                                         </td>
                                         <td align="center"><input type="text" name="communicate3"
                                                                   onchange="javascript: commScore()" size="5"
-                                                                  value="<%= props.getProperty("communicate3", "") %>"/>
+                                                                  value="<%= SafeEncode.forHtmlAttribute(props.getProperty("communicate3", "")) %>"/>
                                         </td>
                                     </tr>
                                     <tr>
@@ -1172,7 +1173,7 @@
                                     <tr>
                                         <td colspan="6">Score: <input type="text"
                                                                       name="communicateScore" readonly="true"
-                                                                      value="<%= props.getProperty("communicateScore", "") %>"/>
+                                                                      value="<%= SafeEncode.forHtmlAttribute(props.getProperty("communicateScore", "")) %>"/>
                                         </td>
                                     </tr>
                                     <tr>
@@ -1213,9 +1214,9 @@
                                                                                          value="<fmt:message key='global.btnPrint'/>"
                                                                                          onclick="javascript:window.print();"/>
                             </td>
-                            <td align="right">Study ID: <%= props.getProperty("studyID", "N/A") %>
+                            <td align="right">Study ID: <%= SafeEncode.forHtmlContent(props.getProperty("studyID", "N/A")) %>
                                 <input type="hidden" name="studyID"
-                                       value="<%= props.getProperty("studyID", "N/A") %>"/></td>
+                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("studyID", "N/A")) %>"/></td>
                         </tr>
                     </table>
                 </td>

@@ -501,6 +501,25 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FOUND);
     }
 
+    /** Each text goes into one line of the claim. The longest prior problem has 160 letters, a line break counting as one. */
+    @Test
+    void shouldStoreOneBlank_forEachLineBreak() throws Exception {
+        var action = postedSave("Submit");
+        action.setW_ftreatment("FAKE\r\nice");
+        action.setW_problem("P".repeat(80) + "\r\n" + "Q".repeat(79));
+        action.setW_diagnosis("FAKE strain\r\nleft knee");
+        action.setW_clinicinfo("FAKE one\r\n\r\ntwo");
+        action.setW_capreason("FAKE lifting\nbending");
+
+        Wcb saved = saveInvoiceClaim(action);
+
+        assertThat(saved.getfTreatment()).isEqualTo("FAKE ice");
+        assertThat(saved.getProblem()).isEqualTo("P".repeat(80) + " " + "Q".repeat(79));
+        assertThat(saved.getDiagnosis()).isEqualTo("FAKE strain left knee");
+        assertThat(saved.getClinicInfo()).isEqualTo("FAKE one  two");
+        assertThat(saved.getCapReason()).isEqualTo("FAKE lifting bending");
+    }
+
     @ParameterizedTest
     @CsvSource({"121, 0, 0, 0", "0, 161, 0, 0", "0, 0, 241, 0", "0, 0, 0, 26"})
     void shouldRefuseOversizedNotes_beforeSettling(int diagnosis, int problem, int reason, int treatment) throws Exception {
@@ -818,6 +837,71 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(lockedClaim.getBillingstatus()).isEqualTo("S");
         assertThat(header.getStatus()).isEqualTo("S");
         verify(mockBillingDao).merge(header);
+        verify(transactions).commit(transaction);
+    }
+
+    @Test
+    @DisplayName("should leave invoice header and WCB provider untouched when service location and provider are null")
+    void shouldLeaveHeaderAndWcbProviderUntouched_whenServiceLocationAndProviderAreNull() throws Exception {
+        providerConstruction.close();
+        providerConstruction = org.mockito.Mockito.mockConstruction(ProviderData.class, (mock, context) -> {
+            when(mock.getBilling_no()).thenReturn("G4321");
+            when(mock.getOhip_no()).thenReturn("54321");
+        });
+
+        Billing header = new Billing();
+        header.setProviderNo("101");
+        header.setProviderOhipNo("54321");
+        header.setStatus("W");
+        when(mockBillingDao.findForUpdate(40)).thenReturn(header);
+
+        Wcb form = new Wcb();
+        form.setProviderNo("101");
+        when(mockWcbDao.find(43)).thenReturn(form);
+
+        var action = postedSave("Submit");
+        action.setServiceLocation(null);
+        action.setProviderNo(null);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(form.getProviderNo()).isEqualTo("101");
+        assertThat(header.getProviderNo()).isEqualTo("101");
+        verify(mockBillingDao, never()).merge(any(Billing.class));
+        verify(transactions).commit(transaction);
+    }
+
+    @Test
+    @DisplayName("should skip invoice header merge when provider already matches and settled status is blank")
+    void shouldSkipHeaderMerge_whenProviderUnchangedAndSettledStatusBlank() throws Exception {
+        providerConstruction.close();
+        providerConstruction = org.mockito.Mockito.mockConstruction(ProviderData.class, (mock, context) -> {
+            when(mock.getBilling_no()).thenReturn("G4321");
+            when(mock.getOhip_no()).thenReturn("54321");
+        });
+
+        Billing header = new Billing();
+        header.setProviderNo("101");
+        header.setProviderOhipNo("54321");
+        header.setStatus("W");
+        when(mockBillingDao.findForUpdate(40)).thenReturn(header);
+
+        var action = postedSave("Submit");
+        action.setProviderNo("101");
+        action.setAdjAmount("10.00");
+        action.setAdjType("0");
+
+        try (var reconcile = org.mockito.Mockito.mockConstruction(MSPReconcile.class, (mock, context) ->
+                org.mockito.Mockito.doAnswer(invocation -> {
+                    java.util.function.Consumer<String> setter = invocation.getArgument(1);
+                    setter.accept("");
+                    return null;
+                }).when(mock).settleIfBalanced(eq("41"), any()))) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        }
+
+        assertThat(header.getStatus()).isEqualTo("W");
+        verify(mockBillingDao, never()).merge(any(Billing.class));
         verify(transactions).commit(transaction);
     }
 

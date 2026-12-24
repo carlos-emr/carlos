@@ -49,6 +49,7 @@
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecord" %>
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRourkeRecord" %>
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecordFactory" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <html>
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
@@ -120,9 +121,14 @@
             anchor.innerHTML = anchor.innerHTML + controlString;
         }
 
+        /** The text of the record as HTML, because the labels are written into the page as HTML. */
+        function asHtml(text) {
+            return String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+        }
+
         function fPercent(x, y, name) {
             var s = '<div ID="top" style="position:absolute; z-index:2; visibility:visible; left:' + x + '%; top:' + y + '%;">'
-                + name
+                + asHtml(name)
                 + '</div>';
             addControl(s);
         }
@@ -176,7 +182,7 @@
                     y = eval(yShift + ((line - 1) * lineShift));
 
                     var s = '<div ID="data" class="data" style="position:absolute; z-index:2; visibility:visible; left:' + x + 'px; top:' + y + 'px;">'
-                        + name
+                        + asHtml(name)
                         + '</div>';
                     addControl(s);
                 }
@@ -216,129 +222,129 @@
         }
 
         function graphChart() {
-            fPercent(65, 7.9, "<%=props.getProperty("pName", "")%>");
+            fPercent(65, 7.9, "<%=SafeEncode.forJavaScript(props.getProperty("pName", ""))%>");
 
-            graphLength(ageBirth, "<%=props.getProperty("length", "")%>");
-            graphLength(age1w, "<%=props.getProperty("ht1w", "")%>");
-            graphLength(age2w, "<%=props.getProperty("ht2w", "")%>");
-            graphLength(age1m, "<%=props.getProperty("ht1m", "")%>");
-            graphLength(age2m, "<%=props.getProperty("ht2m", "")%>");
-            graphLength(age4m, "<%=props.getProperty("ht4m", "")%>");
-            graphLength(age6m, "<%=props.getProperty("ht6m", "")%>");
-            graphLength(age9m, "<%=props.getProperty("ht9m", "")%>");
-            graphLength(age12m, "<%=props.getProperty("ht12m", "")%>");
-            graphLength(age18m, "<%=props.getProperty("ht18m", "")%>");
-            graphLength(age2y, "<%=props.getProperty("ht2y", "")%>");
+            graphLength(ageBirth, "<%=SafeEncode.forJavaScript(props.getProperty("length", ""))%>");
+            graphLength(age1w, "<%=SafeEncode.forJavaScript(props.getProperty("ht1w", ""))%>");
+            graphLength(age2w, "<%=SafeEncode.forJavaScript(props.getProperty("ht2w", ""))%>");
+            graphLength(age1m, "<%=SafeEncode.forJavaScript(props.getProperty("ht1m", ""))%>");
+            graphLength(age2m, "<%=SafeEncode.forJavaScript(props.getProperty("ht2m", ""))%>");
+            graphLength(age4m, "<%=SafeEncode.forJavaScript(props.getProperty("ht4m", ""))%>");
+            graphLength(age6m, "<%=SafeEncode.forJavaScript(props.getProperty("ht6m", ""))%>");
+            graphLength(age9m, "<%=SafeEncode.forJavaScript(props.getProperty("ht9m", ""))%>");
+            graphLength(age12m, "<%=SafeEncode.forJavaScript(props.getProperty("ht12m", ""))%>");
+            graphLength(age18m, "<%=SafeEncode.forJavaScript(props.getProperty("ht18m", ""))%>");
+            graphLength(age2y, "<%=SafeEncode.forJavaScript(props.getProperty("ht2y", ""))%>");
 
-            graphWeight(ageBirth, "<%=props.getProperty("birthWeight", "")%>");
-            graphWeight(age1w, "<%=props.getProperty("wt1w", "")%>");
-            graphWeight(age2w, "<%=props.getProperty("wt2w", "")%>");
-            graphWeight(age1m, "<%=props.getProperty("wt1m", "")%>");
-            graphWeight(age2m, "<%=props.getProperty("wt2m", "")%>");
-            graphWeight(age4m, "<%=props.getProperty("wt4m", "")%>");
-            graphWeight(age6m, "<%=props.getProperty("wt6m", "")%>");
-            graphWeight(age9m, "<%=props.getProperty("wt9m", "")%>");
-            graphWeight(age12m, "<%=props.getProperty("wt12m", "")%>");
-            graphWeight(age18m, "<%=props.getProperty("wt18m", "")%>");
-            graphWeight(age2y, "<%=props.getProperty("wt2y", "")%>");
+            graphWeight(ageBirth, "<%=SafeEncode.forJavaScript(props.getProperty("birthWeight", ""))%>");
+            graphWeight(age1w, "<%=SafeEncode.forJavaScript(props.getProperty("wt1w", ""))%>");
+            graphWeight(age2w, "<%=SafeEncode.forJavaScript(props.getProperty("wt2w", ""))%>");
+            graphWeight(age1m, "<%=SafeEncode.forJavaScript(props.getProperty("wt1m", ""))%>");
+            graphWeight(age2m, "<%=SafeEncode.forJavaScript(props.getProperty("wt2m", ""))%>");
+            graphWeight(age4m, "<%=SafeEncode.forJavaScript(props.getProperty("wt4m", ""))%>");
+            graphWeight(age6m, "<%=SafeEncode.forJavaScript(props.getProperty("wt6m", ""))%>");
+            graphWeight(age9m, "<%=SafeEncode.forJavaScript(props.getProperty("wt9m", ""))%>");
+            graphWeight(age12m, "<%=SafeEncode.forJavaScript(props.getProperty("wt12m", ""))%>");
+            graphWeight(age18m, "<%=SafeEncode.forJavaScript(props.getProperty("wt18m", ""))%>");
+            graphWeight(age2y, "<%=SafeEncode.forJavaScript(props.getProperty("wt2y", ""))%>");
 
 //        fData(1, 1, "date1");
             var i = 1;
-            fData(1, i, "<%=props.getProperty("birthDate", "")%>");
-            fData(3, i, "<%=props.getProperty("birthWeight", "")%> kg");
-            fData(4, i, "<%=props.getProperty("length", "")%> cm");
-            fData(5, i, "<%=props.getProperty("headCirc", "")%> cm");
+            fData(1, i, "<%=SafeEncode.forJavaScript(props.getProperty("birthDate", ""))%>");
+            fData(3, i, "<%=SafeEncode.forJavaScript(props.getProperty("birthWeight", ""))%> kg");
+            fData(4, i, "<%=SafeEncode.forJavaScript(props.getProperty("length", ""))%> cm");
+            fData(5, i, "<%=SafeEncode.forJavaScript(props.getProperty("headCirc", ""))%> cm");
 
-            var d = "<%=props.getProperty("date1w","")%>";
+            var d = "<%=SafeEncode.forJavaScript(props.getProperty("date1w",""))%>";
             if (d != "") {
                 i++;
-                fData(1, i, "<%=props.getProperty("date1w", "")%>");
+                fData(1, i, "<%=SafeEncode.forJavaScript(props.getProperty("date1w", ""))%>");
                 fData(2, i, age1w.substring(0, 4) + ' mo');
-                fData(3, i, "<%=props.getProperty("wt1w", "")%> kg");
-                fData(4, i, "<%=props.getProperty("ht1w", "")%> cm");
-                fData(5, i, "<%=props.getProperty("hc1w", "")%> cm");
+                fData(3, i, "<%=SafeEncode.forJavaScript(props.getProperty("wt1w", ""))%> kg");
+                fData(4, i, "<%=SafeEncode.forJavaScript(props.getProperty("ht1w", ""))%> cm");
+                fData(5, i, "<%=SafeEncode.forJavaScript(props.getProperty("hc1w", ""))%> cm");
             }
-            d = "<%=props.getProperty("date2w","")%>";
+            d = "<%=SafeEncode.forJavaScript(props.getProperty("date2w",""))%>";
             if (d != "") {
                 i++;
-                fData(1, i, "<%=props.getProperty("date2w", "")%>");
+                fData(1, i, "<%=SafeEncode.forJavaScript(props.getProperty("date2w", ""))%>");
                 fData(2, i, age2w.substring(0, 4) + ' mo');
-                fData(3, i, "<%=props.getProperty("wt2w", "")%> kg");
-                fData(4, i, "<%=props.getProperty("ht2w", "")%> cm");
-                fData(5, i, "<%=props.getProperty("hc2w", "")%> cm");
+                fData(3, i, "<%=SafeEncode.forJavaScript(props.getProperty("wt2w", ""))%> kg");
+                fData(4, i, "<%=SafeEncode.forJavaScript(props.getProperty("ht2w", ""))%> cm");
+                fData(5, i, "<%=SafeEncode.forJavaScript(props.getProperty("hc2w", ""))%> cm");
             }
-            d = "<%=props.getProperty("date1m","")%>";
+            d = "<%=SafeEncode.forJavaScript(props.getProperty("date1m",""))%>";
             if (d != "") {
                 i++;
-                fData(1, i, "<%=props.getProperty("date1m", "")%>");
+                fData(1, i, "<%=SafeEncode.forJavaScript(props.getProperty("date1m", ""))%>");
                 fData(2, i, age1m.substring(0, 3) + ' mo');
-                fData(3, i, "<%=props.getProperty("wt1m", "")%> kg");
-                fData(4, i, "<%=props.getProperty("ht1m", "")%> cm");
-                fData(5, i, "<%=props.getProperty("hc1m", "")%> cm");
+                fData(3, i, "<%=SafeEncode.forJavaScript(props.getProperty("wt1m", ""))%> kg");
+                fData(4, i, "<%=SafeEncode.forJavaScript(props.getProperty("ht1m", ""))%> cm");
+                fData(5, i, "<%=SafeEncode.forJavaScript(props.getProperty("hc1m", ""))%> cm");
             }
-            d = "<%=props.getProperty("date2m","")%>";
+            d = "<%=SafeEncode.forJavaScript(props.getProperty("date2m",""))%>";
             if (d != "") {
                 i++;
-                fData(1, i, "<%=props.getProperty("date2m", "")%>");
+                fData(1, i, "<%=SafeEncode.forJavaScript(props.getProperty("date2m", ""))%>");
                 fData(2, i, age2m.substring(0, 3) + ' mo');
-                fData(3, i, "<%=props.getProperty("wt2m", "")%> kg");
-                fData(4, i, "<%=props.getProperty("ht2m", "")%> cm");
-                fData(5, i, "<%=props.getProperty("hc2m", "")%> cm");
+                fData(3, i, "<%=SafeEncode.forJavaScript(props.getProperty("wt2m", ""))%> kg");
+                fData(4, i, "<%=SafeEncode.forJavaScript(props.getProperty("ht2m", ""))%> cm");
+                fData(5, i, "<%=SafeEncode.forJavaScript(props.getProperty("hc2m", ""))%> cm");
             }
-            d = "<%=props.getProperty("date4m","")%>";
+            d = "<%=SafeEncode.forJavaScript(props.getProperty("date4m",""))%>";
             if (d != "") {
                 i++;
-                fData(1, i, "<%=props.getProperty("date4m", "")%>");
+                fData(1, i, "<%=SafeEncode.forJavaScript(props.getProperty("date4m", ""))%>");
                 fData(2, i, age4m.substring(0, 3) + ' mo');
-                fData(3, i, "<%=props.getProperty("wt4m", "")%> kg");
-                fData(4, i, "<%=props.getProperty("ht4m", "")%> cm");
-                fData(5, i, "<%=props.getProperty("hc4m", "")%> cm");
+                fData(3, i, "<%=SafeEncode.forJavaScript(props.getProperty("wt4m", ""))%> kg");
+                fData(4, i, "<%=SafeEncode.forJavaScript(props.getProperty("ht4m", ""))%> cm");
+                fData(5, i, "<%=SafeEncode.forJavaScript(props.getProperty("hc4m", ""))%> cm");
             }
-            d = "<%=props.getProperty("date6m","")%>";
+            d = "<%=SafeEncode.forJavaScript(props.getProperty("date6m",""))%>";
             if (d != "") {
                 i++;
-                fData(1, i, "<%=props.getProperty("date6m", "")%>");
+                fData(1, i, "<%=SafeEncode.forJavaScript(props.getProperty("date6m", ""))%>");
                 fData(2, i, age6m.substring(0, 3) + ' mo');
-                fData(3, i, "<%=props.getProperty("wt6m", "")%> kg");
-                fData(4, i, "<%=props.getProperty("ht6m", "")%> cm");
-                fData(5, i, "<%=props.getProperty("hc6m", "")%> cm");
+                fData(3, i, "<%=SafeEncode.forJavaScript(props.getProperty("wt6m", ""))%> kg");
+                fData(4, i, "<%=SafeEncode.forJavaScript(props.getProperty("ht6m", ""))%> cm");
+                fData(5, i, "<%=SafeEncode.forJavaScript(props.getProperty("hc6m", ""))%> cm");
             }
-            d = "<%=props.getProperty("date9m","")%>";
+            d = "<%=SafeEncode.forJavaScript(props.getProperty("date9m",""))%>";
             if (d != "") {
                 i++;
                 var a = "<%=age(props.getProperty("birthDate"),props.getProperty("date9m"))%>";
-                fData(1, i, "<%=props.getProperty("date9m", "")%>");
+                fData(1, i, "<%=SafeEncode.forJavaScript(props.getProperty("date9m", ""))%>");
                 fData(2, i, age9m.substring(0, 3) + ' mo');
-                fData(3, i, "<%=props.getProperty("wt9m", "")%> kg");
-                fData(4, i, "<%=props.getProperty("ht9m", "")%> cm");
-                fData(5, i, "<%=props.getProperty("hc9m", "")%> cm");
+                fData(3, i, "<%=SafeEncode.forJavaScript(props.getProperty("wt9m", ""))%> kg");
+                fData(4, i, "<%=SafeEncode.forJavaScript(props.getProperty("ht9m", ""))%> cm");
+                fData(5, i, "<%=SafeEncode.forJavaScript(props.getProperty("hc9m", ""))%> cm");
             }
-            d = "<%=props.getProperty("date12m","")%>";
+            d = "<%=SafeEncode.forJavaScript(props.getProperty("date12m",""))%>";
             if (d != "") {
                 i++;
-                fData(1, i, "<%=props.getProperty("date12m", "")%>");
+                fData(1, i, "<%=SafeEncode.forJavaScript(props.getProperty("date12m", ""))%>");
                 fData(2, i, age12m.substring(0, 4) + ' mo');
-                fData(3, i, "<%=props.getProperty("wt12m", "")%> kg");
-                fData(4, i, "<%=props.getProperty("ht12m", "")%> cm");
-                fData(5, i, "<%=props.getProperty("hc12m", "")%> cm");
+                fData(3, i, "<%=SafeEncode.forJavaScript(props.getProperty("wt12m", ""))%> kg");
+                fData(4, i, "<%=SafeEncode.forJavaScript(props.getProperty("ht12m", ""))%> cm");
+                fData(5, i, "<%=SafeEncode.forJavaScript(props.getProperty("hc12m", ""))%> cm");
             }
-            d = "<%=props.getProperty("date18m","")%>";
+            d = "<%=SafeEncode.forJavaScript(props.getProperty("date18m",""))%>";
             if (d != "") {
                 i++;
-                fData(1, i, "<%=props.getProperty("date18m", "")%>");
+                fData(1, i, "<%=SafeEncode.forJavaScript(props.getProperty("date18m", ""))%>");
                 fData(2, i, age18m.substring(0, 4) + ' mo');
-                fData(3, i, "<%=props.getProperty("wt18m", "")%> kg");
-                fData(4, i, "<%=props.getProperty("ht18m", "")%> cm");
-                fData(5, i, "<%=props.getProperty("hc18m", "")%> cm");
+                fData(3, i, "<%=SafeEncode.forJavaScript(props.getProperty("wt18m", ""))%> kg");
+                fData(4, i, "<%=SafeEncode.forJavaScript(props.getProperty("ht18m", ""))%> cm");
+                fData(5, i, "<%=SafeEncode.forJavaScript(props.getProperty("hc18m", ""))%> cm");
             }
-            d = "<%=props.getProperty("date2y","")%>";
+            d = "<%=SafeEncode.forJavaScript(props.getProperty("date2y",""))%>";
             if (d != "") {
                 i++;
-                fData(1, i, "<%=props.getProperty("date2y", "")%>");
+                fData(1, i, "<%=SafeEncode.forJavaScript(props.getProperty("date2y", ""))%>");
                 fData(2, i, age2y.substring(0, 4) + ' mo');
-                fData(3, i, "<%=props.getProperty("wt2y", "")%> kg");
-                fData(4, i, "<%=props.getProperty("ht2y", "")%> cm");
-                fData(5, i, "<%=props.getProperty("hc2y", "")%> cm");
+                fData(3, i, "<%=SafeEncode.forJavaScript(props.getProperty("wt2y", ""))%> kg");
+                fData(4, i, "<%=SafeEncode.forJavaScript(props.getProperty("ht2y", ""))%> cm");
+                fData(5, i, "<%=SafeEncode.forJavaScript(props.getProperty("hc2y", ""))%> cm");
             }
         }
 

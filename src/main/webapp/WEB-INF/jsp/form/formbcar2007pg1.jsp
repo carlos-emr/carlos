@@ -99,6 +99,7 @@
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <script type="text/javascript" src="<%= request.getContextPath() %>/js/formTicks.js"></script>
         <title><fmt:message key="form.bcar.titlePage1"/></title>
         <link rel="stylesheet" type="text/css"
               href="<%= request.getContextPath() %>/form/<%=bView?"bcArStyleView.css" : "bcAr2007Style.css"%>">
@@ -1623,8 +1624,7 @@
                     dd/mm/yyyy<br>
                     <input type="text" name="pg1_eddByUs" id="pg1_eddByUs" size="10"
                            maxlength="10" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("pg1_eddByUs", "")) %>"
-                           @oscar.formDB dbType="date"
-                    /
+                           @oscar.formDB dbType="date"/>
                     <input type="checkbox" name="pg1_eddByUsPerf" <%= props.getProperty("pg1_eddByUsPerf", "") %>
                            @oscar.formDB dbType="tinyint(1)"/>
                     US performed
@@ -1637,15 +1637,15 @@
                 </td>
             </tr>
         </table>
-        <table width="100%" border="1" cellspacing="0" cellpadding="0">
+        <table role="presentation" width="100%" border="1" cellspacing="0" cellpadding="0">
             <tr>
                 <td width="33%" valign="top">
 
-                    <table width="100%" border="1" cellspacing="0" cellpadding="0">
+                    <table role="presentation" width="100%" border="1" cellspacing="0" cellpadding="0">
                         <tr>
                             <td>
 
-                                <table class="shrinkMe" width="100%" border="0" cellspacing="0"
+                                <table role="presentation" class="shrinkMe" width="100%" border="0" cellspacing="0"
                                        cellpadding="0">
                                     <tr>
                                         <td colspan="3"><b>5. Present Pregnancy</b></td>
@@ -1713,7 +1713,7 @@
                         <tr>
                             <td>
 
-                                <table width="100%" border="0" cellspacing="0" cellpadding="0">
+                                <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0">
                                     <tr>
                                         <td colspan="3" nowrap><b>6. Family History</b></td>
                                     </tr>
@@ -1830,7 +1830,7 @@
                 </td>
                 <td width="33%" valign="top">
 
-                    <table width="100%" border="0" cellspacing="0" cellpadding="0">
+                    <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0">
                         <tr>
                             <td colspan="3"><b>7. Medical History</b></td>
                         </tr>
@@ -1974,7 +1974,7 @@
             <tr>
                 <td></td>
                 <td colspan="2" align="right">
-                    <table width="100%" border="0" cellspacing="0" cellpadding="0">
+                    <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0">
                         <tr>
                             <td valign="top" width="1%"><input type="checkbox"
                                                                name="pg1_hxAnxiety"
@@ -2032,11 +2032,11 @@
             </td>
             <td valign="top">
 
-                <table width="100%" border="1" cellspacing="0" cellpadding="0">
+                <table role="presentation" width="100%" border="1" cellspacing="0" cellpadding="0">
                     <tr>
                         <td>
 
-                            <table width="100%" border="0" cellspacing="0" cellpadding="0">
+                            <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0">
                                 <tr>
                                     <td colspan="4"><b>8. Lifestyle & Social</b></td>
                                 </tr>
@@ -2103,7 +2103,7 @@
                                 </tr>
                                 <tr>
                                     <td colspan="3">
-                                        <table width="100%" border="0" cellspacing="0" cellpadding="0">
+                                        <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0">
                                             <tr>
                                                 <td colspan="3"></td>
                                                 <td><span class="small8">dd/mm/yyyy</span><img

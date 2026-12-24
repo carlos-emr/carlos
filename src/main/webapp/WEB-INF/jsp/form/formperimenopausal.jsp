@@ -53,6 +53,7 @@
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecord" %>
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecordFactory" %>
 <%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 
 <html>
     <head>
@@ -275,13 +276,13 @@
 
     <form action="${pageContext.request.contextPath}/form/formname" method="post">
         <input type="hidden" name="demographic_no"
-               value="<%= props.getProperty("demographic_no", "0") %>"/>
+               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("demographic_no", "0")) %>"/>
         <input type="hidden" name="ID"
-               value="<%= props.getProperty("ID", "0") %>"/>
+               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ID", "0")) %>"/>
         <input type="hidden" name="provider_no"
                value="<carlos:encode value='<%= StringUtils.noNull(request.getParameter("provNo")) %>' context="htmlAttribute"/>"/>
         <input type="hidden" name="formCreated"
-               value="<%= props.getProperty("formCreated", "") %>"/>
+               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("formCreated", "")) %>"/>
         <input type="hidden" name="form_class" value="<%=formClass%>"/>
         <input type="hidden" name="form_link" value="<%=formLink%>"/>
         <input type="hidden" name="provNo"
@@ -321,10 +322,10 @@
                             </td>
                             <td width="25%">Age at Menopause: <input type="text"
                                                                      name="ageMenopause" size="3"
-                                                                     value="<%=props.getProperty("ageMenopause", "")%>"/>
+                                                                     value="<%=SafeEncode.forHtmlAttribute(props.getProperty("ageMenopause", ""))%>"/>
                             </td>
                             <td>Present Age: <input type="hidden" name="age"
-                                                    value="<%=props.getProperty("age", "")%>"/> <%=props.getProperty("age", "")%>
+                                                    value="<%=SafeEncode.forHtmlAttribute(props.getProperty("age", ""))%>"/> <%=SafeEncode.forHtmlContent(props.getProperty("age", ""))%>
                             </td>
                         </tr>
                     </table>
@@ -472,7 +473,7 @@
                         </tr>
                         <tr>
                             <td colspan="3"><textarea name="orf_comments"
-                                                      style="height: 72px;"><%=props.getProperty("orf_comments", "")%></textarea>
+                                                      style="height: 72px;"><%=SafeEncode.forHtmlContent(props.getProperty("orf_comments", ""))%></textarea>
                             </td>
                         </tr>
                         <tr>
@@ -538,7 +539,7 @@
                         </tr>
                         <tr>
                             <td colspan="3"><textarea name="cs_comments"
-                                                      style="height: 73px;"><%=props.getProperty("cs_comments", "")%></textarea>
+                                                      style="height: 73px;"><%=SafeEncode.forHtmlContent(props.getProperty("cs_comments", ""))%></textarea>
                             </td>
                         </tr>
                     </table>
@@ -636,7 +637,7 @@
                         </tr>
                         <tr>
                             <td colspan="3"><textarea
-                                    name="crf_comments"><%=props.getProperty("crf_comments", "")%></textarea>
+                                    name="crf_comments"><%=SafeEncode.forHtmlContent(props.getProperty("crf_comments", ""))%></textarea>
                             </td>
                         </tr>
                         <tr>
@@ -668,7 +669,7 @@
                         <tr>
                             <td>Hysterectomy &nbsp;&nbsp;&nbsp;Age: <input type="text"
                                                                            name="ageHysterectomy" size="2"
-                                                                           value="<%=props.getProperty("ageHysterectomy", "")%>"/>
+                                                                           value="<%=SafeEncode.forHtmlAttribute(props.getProperty("ageHysterectomy", ""))%>"/>
                             </td>
                             <td><input type="checkbox" name="rh_hYes"
                                     <%=props.getProperty("rh_hYes", "")%> /></td>
@@ -707,7 +708,7 @@
                         </tr>
                         <tr>
                             <td>Other <input type="text" name="rh_other"
-                                             value="<%=props.getProperty("rh_other", "")%>"/></td>
+                                             value="<%=SafeEncode.forHtmlAttribute(props.getProperty("rh_other", ""))%>"/></td>
                             <td><input type="checkbox" name="rh_oYes"
                                     <%=props.getProperty("rh_oYes", "")%> /></td>
                             <td><input type="checkbox" name="rh_oNo"
@@ -715,7 +716,7 @@
                         </tr>
                         <tr>
                             <td colspan="3"><textarea
-                                    name="rh_comments"><%=props.getProperty("rh_comments", "")%></textarea>
+                                    name="rh_comments"><%=SafeEncode.forHtmlContent(props.getProperty("rh_comments", ""))%></textarea>
                             </td>
                         </tr>
                         <tr>
@@ -725,28 +726,28 @@
                         <tr>
                             <td>Calcium Supplement</td>
                             <td colspan="2"><input type="text" style="width: 100%;"
-                                                   name="cm_cs" value="<%=props.getProperty("cm_cs", "")%>"/></td>
+                                                   name="cm_cs" value="<%=SafeEncode.forHtmlAttribute(props.getProperty("cm_cs", ""))%>"/></td>
                         </tr>
                         <tr>
                             <td>Vitamin D Supplement</td>
                             <td colspan="2"><input type="text" style="width: 100%;"
-                                                   name="cm_vds" value="<%=props.getProperty("cm_vds", "")%>"/></td>
+                                                   name="cm_vds" value="<%=SafeEncode.forHtmlAttribute(props.getProperty("cm_vds", ""))%>"/></td>
                         </tr>
                         <tr>
                             <td><input type="text" name="cm_other1" size="50"
-                                       value="<%=props.getProperty("cm_other1", "")%>"/></td>
+                                       value="<%=SafeEncode.forHtmlAttribute(props.getProperty("cm_other1", ""))%>"/></td>
                             <td colspan="2"><input type="text" style="width: 100%;"
-                                                   name="cm_o1" value="<%=props.getProperty("cm_o1", "")%>"/></td>
+                                                   name="cm_o1" value="<%=SafeEncode.forHtmlAttribute(props.getProperty("cm_o1", ""))%>"/></td>
                         </tr>
                         <tr>
                             <td><input type="text" name="cm_other2" size="50"
-                                       value="<%=props.getProperty("cm_other2", "")%>"/></td>
+                                       value="<%=SafeEncode.forHtmlAttribute(props.getProperty("cm_other2", ""))%>"/></td>
                             <td colspan="2"><input type="text" style="width: 100%;"
-                                                   name="cm_o2" value="<%=props.getProperty("cm_o2", "")%>"/></td>
+                                                   name="cm_o2" value="<%=SafeEncode.forHtmlAttribute(props.getProperty("cm_o2", ""))%>"/></td>
                         </tr>
                         <tr>
                             <td colspan="3"><textarea
-                                    name="cm_comments"><%=props.getProperty("cm_comments", "")%></textarea>
+                                    name="cm_comments"><%=SafeEncode.forHtmlContent(props.getProperty("cm_comments", ""))%></textarea>
                             </td>
                         </tr>
                     </table>
@@ -791,12 +792,12 @@
                                     <%=props.getProperty("hrtNo", "")%> /></td>
                             <td colspan="6">If yes, when? <input type="text"
                                                                  style="width: 75%;" name="whenHrt"
-                                                                 value="<%=props.getProperty("whenHrt", "")%>"/></td>
+                                                                 value="<%=SafeEncode.forHtmlAttribute(props.getProperty("whenHrt", ""))%>"/></td>
                         </tr>
                         <tr>
                             <td colspan="9">Reason Discontinued<br>
                                 <textarea name="reasonDiscontinued"
-                                          style="width: 100%; height: 75px;"><%=props.getProperty("reasonDiscontinued", "")%></textarea>
+                                          style="width: 100%; height: 75px;"><%=SafeEncode.forHtmlContent(props.getProperty("reasonDiscontinued", ""))%></textarea>
                             </td>
                         </tr>
                     </table>
@@ -815,159 +816,159 @@
                         <tr>
                             <td width="14%">Date</td>
                             <td width="9%"><input type="text" name="date1"
-                                                  value="<%=props.getProperty("date1", "")%>"/></td>
+                                                  value="<%=SafeEncode.forHtmlAttribute(props.getProperty("date1", ""))%>"/></td>
                             <td width="9%"><input type="text" name="date2"
-                                                  value="<%=props.getProperty("date2", "")%>"/></td>
+                                                  value="<%=SafeEncode.forHtmlAttribute(props.getProperty("date2", ""))%>"/></td>
                             <td width="9%"><input type="text" name="date3"
-                                                  value="<%=props.getProperty("date3", "")%>"/></td>
+                                                  value="<%=SafeEncode.forHtmlAttribute(props.getProperty("date3", ""))%>"/></td>
                             <td width="9%"><input type="text" name="date4"
-                                                  value="<%=props.getProperty("date4", "")%>"/></td>
+                                                  value="<%=SafeEncode.forHtmlAttribute(props.getProperty("date4", ""))%>"/></td>
                             <td width="14%">&nbsp;</td>
                             <td width="9%"><input type="text" name="date5"
-                                                  value="<%=props.getProperty("date5", "")%>"/></td>
+                                                  value="<%=SafeEncode.forHtmlAttribute(props.getProperty("date5", ""))%>"/></td>
                             <td width="9%"><input type="text" name="date6"
-                                                  value="<%=props.getProperty("date6", "")%>"/></td>
+                                                  value="<%=SafeEncode.forHtmlAttribute(props.getProperty("date6", ""))%>"/></td>
                             <td width="9%"><input type="text" name="date7"
-                                                  value="<%=props.getProperty("date7", "")%>"/></td>
+                                                  value="<%=SafeEncode.forHtmlAttribute(props.getProperty("date7", ""))%>"/></td>
                             <td width="9%"><input type="text" name="date8"
-                                                  value="<%=props.getProperty("date8", "")%>"/></td>
+                                                  value="<%=SafeEncode.forHtmlAttribute(props.getProperty("date8", ""))%>"/></td>
                         </tr>
                         <tr>
                             <td>ETOH USE - # drinks/day</td>
-                            <td><textarea name="etohUse1"><%=props.getProperty("etohUse1", "")%></textarea></td>
-                            <td><textarea name="etohUse2"><%=props.getProperty("etohUse2", "")%></textarea></td>
-                            <td><textarea name="etohUse3"><%=props.getProperty("etohUse3", "")%></textarea></td>
-                            <td><textarea name="etohUse4"><%=props.getProperty("etohUse4", "")%></textarea></td>
+                            <td><textarea name="etohUse1" aria-label="ETOH use drinks per day visit 1"><%=SafeEncode.forHtmlContent(props.getProperty("etohUse1", ""))%></textarea></td>
+                            <td><textarea name="etohUse2" aria-label="ETOH use drinks per day visit 2"><%=SafeEncode.forHtmlContent(props.getProperty("etohUse2", ""))%></textarea></td>
+                            <td><textarea name="etohUse3" aria-label="ETOH use drinks per day visit 3"><%=SafeEncode.forHtmlContent(props.getProperty("etohUse3", ""))%></textarea></td>
+                            <td><textarea name="etohUse4" aria-label="ETOH use drinks per day visit 4"><%=SafeEncode.forHtmlContent(props.getProperty("etohUse4", ""))%></textarea></td>
                             <td>Smoking Cessation - # pack/yrs</td>
                             <td><textarea
-                                    name="smokingCessation1"><%=props.getProperty("smokingCessation1", "")%></textarea>
+                                    name="smokingCessation1"><%=SafeEncode.forHtmlContent(props.getProperty("smokingCessation1", ""))%></textarea>
                             </td>
                             <td><textarea
-                                    name="smokingCessation2"><%=props.getProperty("smokingCessation2", "")%></textarea>
+                                    name="smokingCessation2"><%=SafeEncode.forHtmlContent(props.getProperty("smokingCessation2", ""))%></textarea>
                             </td>
                             <td><textarea
-                                    name="smokingCessation3"><%=props.getProperty("smokingCessation3", "")%></textarea>
+                                    name="smokingCessation3"><%=SafeEncode.forHtmlContent(props.getProperty("smokingCessation3", ""))%></textarea>
                             </td>
                             <td><textarea
-                                    name="smokingCessation4"><%=props.getProperty("smokingCessation4", "")%></textarea>
+                                    name="smokingCessation4"><%=SafeEncode.forHtmlContent(props.getProperty("smokingCessation4", ""))%></textarea>
                             </td>
                         </tr>
                         <tr>
                             <td>Exercise - Type/Frequency</td>
-                            <td><textarea name="exercise1"><%=props.getProperty("exercise1", "")%></textarea></td>
-                            <td><textarea name="exercise2"><%=props.getProperty("exercise2", "")%></textarea></td>
-                            <td><textarea name="exercise3"><%=props.getProperty("exercise3", "")%></textarea></td>
-                            <td><textarea name="exercise4"><%=props.getProperty("exercise4", "")%></textarea></td>
+                            <td><textarea name="exercise1" aria-label="Exercise type and frequency visit 1"><%=SafeEncode.forHtmlContent(props.getProperty("exercise1", ""))%></textarea></td>
+                            <td><textarea name="exercise2" aria-label="Exercise type and frequency visit 2"><%=SafeEncode.forHtmlContent(props.getProperty("exercise2", ""))%></textarea></td>
+                            <td><textarea name="exercise3" aria-label="Exercise type and frequency visit 3"><%=SafeEncode.forHtmlContent(props.getProperty("exercise3", ""))%></textarea></td>
+                            <td><textarea name="exercise4" aria-label="Exercise type and frequency visit 4"><%=SafeEncode.forHtmlContent(props.getProperty("exercise4", ""))%></textarea></td>
                             <td>Vision 65+</td>
-                            <td><textarea name="vision1"><%=props.getProperty("vision1", "")%></textarea></td>
-                            <td><textarea name="vision2"><%=props.getProperty("vision2", "")%></textarea></td>
-                            <td><textarea name="vision3"><%=props.getProperty("vision3", "")%></textarea></td>
-                            <td><textarea name="vision4"><%=props.getProperty("vision4", "")%></textarea></td>
+                            <td><textarea name="vision1" aria-label="Vision 65+ visit 1"><%=SafeEncode.forHtmlContent(props.getProperty("vision1", ""))%></textarea></td>
+                            <td><textarea name="vision2" aria-label="Vision 65+ visit 2"><%=SafeEncode.forHtmlContent(props.getProperty("vision2", ""))%></textarea></td>
+                            <td><textarea name="vision3" aria-label="Vision 65+ visit 3"><%=SafeEncode.forHtmlContent(props.getProperty("vision3", ""))%></textarea></td>
+                            <td><textarea name="vision4" aria-label="Vision 65+ visit 4"><%=SafeEncode.forHtmlContent(props.getProperty("vision4", ""))%></textarea></td>
                         </tr>
                         <tr>
                             <td>Low Fat / High Fibre Diet</td>
-                            <td><textarea name="lowFat1"><%=props.getProperty("lowFat1", "")%></textarea></td>
-                            <td><textarea name="lowFat2"><%=props.getProperty("lowFat2", "")%></textarea></td>
-                            <td><textarea name="lowFat3"><%=props.getProperty("lowFat3", "")%></textarea></td>
-                            <td><textarea name="lowFat4"><%=props.getProperty("lowFat4", "")%></textarea></td>
+                            <td><textarea name="lowFat1" aria-label="Low fat high fibre diet visit 1"><%=SafeEncode.forHtmlContent(props.getProperty("lowFat1", ""))%></textarea></td>
+                            <td><textarea name="lowFat2" aria-label="Low fat high fibre diet visit 2"><%=SafeEncode.forHtmlContent(props.getProperty("lowFat2", ""))%></textarea></td>
+                            <td><textarea name="lowFat3" aria-label="Low fat high fibre diet visit 3"><%=SafeEncode.forHtmlContent(props.getProperty("lowFat3", ""))%></textarea></td>
+                            <td><textarea name="lowFat4" aria-label="Low fat high fibre diet visit 4"><%=SafeEncode.forHtmlContent(props.getProperty("lowFat4", ""))%></textarea></td>
                             <td>TD Last</td>
-                            <td><textarea name="tdLast1"><%=props.getProperty("tdLast1", "")%></textarea></td>
-                            <td><textarea name="tdLast2"><%=props.getProperty("tdLast2", "")%></textarea></td>
-                            <td><textarea name="tdLast3"><%=props.getProperty("tdLast3", "")%></textarea></td>
-                            <td><textarea name="tdLast4"><%=props.getProperty("tdLast4", "")%></textarea></td>
+                            <td><textarea name="tdLast1" aria-label="TD last visit 1"><%=SafeEncode.forHtmlContent(props.getProperty("tdLast1", ""))%></textarea></td>
+                            <td><textarea name="tdLast2" aria-label="TD last visit 2"><%=SafeEncode.forHtmlContent(props.getProperty("tdLast2", ""))%></textarea></td>
+                            <td><textarea name="tdLast3" aria-label="TD last visit 3"><%=SafeEncode.forHtmlContent(props.getProperty("tdLast3", ""))%></textarea></td>
+                            <td><textarea name="tdLast4" aria-label="TD last visit 4"><%=SafeEncode.forHtmlContent(props.getProperty("tdLast4", ""))%></textarea></td>
                         </tr>
                         <tr>
                             <td>Calcium 1000 - 1500 mg/day</td>
-                            <td><textarea name="calcium1"><%=props.getProperty("calcium1", "")%></textarea></td>
-                            <td><textarea name="calcium2"><%=props.getProperty("calcium2", "")%></textarea></td>
-                            <td><textarea name="calcium3"><%=props.getProperty("calcium3", "")%></textarea></td>
-                            <td><textarea name="calcium4"><%=props.getProperty("calcium4", "")%></textarea></td>
+                            <td><textarea name="calcium1" aria-label="Calcium 1000-1500 mg/day visit 1"><%=SafeEncode.forHtmlContent(props.getProperty("calcium1", ""))%></textarea></td>
+                            <td><textarea name="calcium2" aria-label="Calcium 1000-1500 mg/day visit 2"><%=SafeEncode.forHtmlContent(props.getProperty("calcium2", ""))%></textarea></td>
+                            <td><textarea name="calcium3" aria-label="Calcium 1000-1500 mg/day visit 3"><%=SafeEncode.forHtmlContent(props.getProperty("calcium3", ""))%></textarea></td>
+                            <td><textarea name="calcium4" aria-label="Calcium 1000-1500 mg/day visit 4"><%=SafeEncode.forHtmlContent(props.getProperty("calcium4", ""))%></textarea></td>
                             <td>Flu 65+</td>
-                            <td><textarea name="flu1"><%=props.getProperty("flu1", "")%></textarea></td>
-                            <td><textarea name="flu2"><%=props.getProperty("flu2", "")%></textarea></td>
-                            <td><textarea name="flu3"><%=props.getProperty("flu3", "")%></textarea></td>
-                            <td><textarea name="flu4"><%=props.getProperty("flu4", "")%></textarea></td>
+                            <td><textarea name="flu1" aria-label="Flu 65+ visit 1"><%=SafeEncode.forHtmlContent(props.getProperty("flu1", ""))%></textarea></td>
+                            <td><textarea name="flu2" aria-label="Flu 65+ visit 2"><%=SafeEncode.forHtmlContent(props.getProperty("flu2", ""))%></textarea></td>
+                            <td><textarea name="flu3" aria-label="Flu 65+ visit 3"><%=SafeEncode.forHtmlContent(props.getProperty("flu3", ""))%></textarea></td>
+                            <td><textarea name="flu4" aria-label="Flu 65+ visit 4"><%=SafeEncode.forHtmlContent(props.getProperty("flu4", ""))%></textarea></td>
                         </tr>
                         <tr>
                             <td>Vitamin D - 400 mg/day</td>
-                            <td><textarea name="vitaminD1"><%=props.getProperty("vitaminD1", "")%></textarea></td>
-                            <td><textarea name="vitaminD2"><%=props.getProperty("vitaminD2", "")%></textarea></td>
-                            <td><textarea name="vitaminD3"><%=props.getProperty("vitaminD3", "")%></textarea></td>
-                            <td><textarea name="vitaminD4"><%=props.getProperty("vitaminD4", "")%></textarea></td>
+                            <td><textarea name="vitaminD1" aria-label="Vitamin D 400 mg/day visit 1"><%=SafeEncode.forHtmlContent(props.getProperty("vitaminD1", ""))%></textarea></td>
+                            <td><textarea name="vitaminD2" aria-label="Vitamin D 400 mg/day visit 2"><%=SafeEncode.forHtmlContent(props.getProperty("vitaminD2", ""))%></textarea></td>
+                            <td><textarea name="vitaminD3" aria-label="Vitamin D 400 mg/day visit 3"><%=SafeEncode.forHtmlContent(props.getProperty("vitaminD3", ""))%></textarea></td>
+                            <td><textarea name="vitaminD4" aria-label="Vitamin D 400 mg/day visit 4"><%=SafeEncode.forHtmlContent(props.getProperty("vitaminD4", ""))%></textarea></td>
                             <td nowrap="true">Pneumovax - 65+<br>
                                 Date: <input type="text" style="width: 100%;" name="pneumovaxDate"
-                                             value="<%=props.getProperty("pneumovaxDate", "")%>"/></td>
-                            <td><textarea name="pneumovax1"><%=props.getProperty("pneumovax1", "")%></textarea></td>
-                            <td><textarea name="pneumovax2"><%=props.getProperty("pneumovax2", "")%></textarea></td>
-                            <td><textarea name="pneumovax3"><%=props.getProperty("pneumovax3", "")%></textarea></td>
-                            <td><textarea name="pneumovax4"><%=props.getProperty("pneumovax4", "")%></textarea></td>
+                                             value="<%=SafeEncode.forHtmlAttribute(props.getProperty("pneumovaxDate", ""))%>"/></td>
+                            <td><textarea name="pneumovax1" aria-label="Pneumovax 65+ visit 1"><%=SafeEncode.forHtmlContent(props.getProperty("pneumovax1", ""))%></textarea></td>
+                            <td><textarea name="pneumovax2" aria-label="Pneumovax 65+ visit 2"><%=SafeEncode.forHtmlContent(props.getProperty("pneumovax2", ""))%></textarea></td>
+                            <td><textarea name="pneumovax3" aria-label="Pneumovax 65+ visit 3"><%=SafeEncode.forHtmlContent(props.getProperty("pneumovax3", ""))%></textarea></td>
+                            <td><textarea name="pneumovax4" aria-label="Pneumovax 65+ visit 4"><%=SafeEncode.forHtmlContent(props.getProperty("pneumovax4", ""))%></textarea></td>
                         </tr>
                         <tr>
                             <td>Pap Smear</td>
-                            <td><textarea name="papSmear1"><%=props.getProperty("papSmear1", "")%></textarea></td>
-                            <td><textarea name="papSmear2"><%=props.getProperty("papSmear2", "")%></textarea></td>
-                            <td><textarea name="papSmear3"><%=props.getProperty("papSmear3", "")%></textarea></td>
-                            <td><textarea name="papSmear4"><%=props.getProperty("papSmear4", "")%></textarea></td>
+                            <td><textarea name="papSmear1" aria-label="Pap smear visit 1"><%=SafeEncode.forHtmlContent(props.getProperty("papSmear1", ""))%></textarea></td>
+                            <td><textarea name="papSmear2" aria-label="Pap smear visit 2"><%=SafeEncode.forHtmlContent(props.getProperty("papSmear2", ""))%></textarea></td>
+                            <td><textarea name="papSmear3" aria-label="Pap smear visit 3"><%=SafeEncode.forHtmlContent(props.getProperty("papSmear3", ""))%></textarea></td>
+                            <td><textarea name="papSmear4" aria-label="Pap smear visit 4"><%=SafeEncode.forHtmlContent(props.getProperty("papSmear4", ""))%></textarea></td>
                             <td>Height</td>
-                            <td><textarea name="height1"><%=props.getProperty("height1", "")%></textarea></td>
-                            <td><textarea name="height2"><%=props.getProperty("height2", "")%></textarea></td>
-                            <td><textarea name="height3"><%=props.getProperty("height3", "")%></textarea></td>
-                            <td><textarea name="height4"><%=props.getProperty("height4", "")%></textarea></td>
+                            <td><textarea name="height1" aria-label="Height visit 1"><%=SafeEncode.forHtmlContent(props.getProperty("height1", ""))%></textarea></td>
+                            <td><textarea name="height2" aria-label="Height visit 2"><%=SafeEncode.forHtmlContent(props.getProperty("height2", ""))%></textarea></td>
+                            <td><textarea name="height3" aria-label="Height visit 3"><%=SafeEncode.forHtmlContent(props.getProperty("height3", ""))%></textarea></td>
+                            <td><textarea name="height4" aria-label="Height visit 4"><%=SafeEncode.forHtmlContent(props.getProperty("height4", ""))%></textarea></td>
                         </tr>
                         <tr>
                             <td>Blood Pressure</td>
-                            <td><textarea name="bloodPressure1"><%=props.getProperty("bloodPressure1", "")%></textarea>
+                            <td><textarea name="bloodPressure1" aria-label="Blood pressure visit 1"><%=SafeEncode.forHtmlContent(props.getProperty("bloodPressure1", ""))%></textarea>
                             </td>
-                            <td><textarea name="bloodPressure2"><%=props.getProperty("bloodPressure2", "")%></textarea>
+                            <td><textarea name="bloodPressure2" aria-label="Blood pressure visit 2"><%=SafeEncode.forHtmlContent(props.getProperty("bloodPressure2", ""))%></textarea>
                             </td>
-                            <td><textarea name="bloodPressure3"><%=props.getProperty("bloodPressure3", "")%></textarea>
+                            <td><textarea name="bloodPressure3" aria-label="Blood pressure visit 3"><%=SafeEncode.forHtmlContent(props.getProperty("bloodPressure3", ""))%></textarea>
                             </td>
-                            <td><textarea name="bloodPressure4"><%=props.getProperty("bloodPressure4", "")%></textarea>
+                            <td><textarea name="bloodPressure4" aria-label="Blood pressure visit 4"><%=SafeEncode.forHtmlContent(props.getProperty("bloodPressure4", ""))%></textarea>
                             </td>
                             <td>Weight</td>
-                            <td><textarea name="weight1"><%=props.getProperty("weight1", "")%></textarea></td>
-                            <td><textarea name="weight2"><%=props.getProperty("weight2", "")%></textarea></td>
-                            <td><textarea name="weight3"><%=props.getProperty("weight3", "")%></textarea></td>
-                            <td><textarea name="weight4"><%=props.getProperty("weight4", "")%></textarea></td>
+                            <td><textarea name="weight1" aria-label="Weight visit 1"><%=SafeEncode.forHtmlContent(props.getProperty("weight1", ""))%></textarea></td>
+                            <td><textarea name="weight2" aria-label="Weight visit 2"><%=SafeEncode.forHtmlContent(props.getProperty("weight2", ""))%></textarea></td>
+                            <td><textarea name="weight3" aria-label="Weight visit 3"><%=SafeEncode.forHtmlContent(props.getProperty("weight3", ""))%></textarea></td>
+                            <td><textarea name="weight4" aria-label="Weight visit 4"><%=SafeEncode.forHtmlContent(props.getProperty("weight4", ""))%></textarea></td>
                         </tr>
                         <tr>
                             <td>Clinical Breast Exam</td>
-                            <td><textarea name="cbe1"><%=props.getProperty("cbe1", "")%></textarea></td>
-                            <td><textarea name="cbe2"><%=props.getProperty("cbe2", "")%></textarea></td>
-                            <td><textarea name="cbe3"><%=props.getProperty("cbe3", "")%></textarea></td>
-                            <td><textarea name="cbe4"><%=props.getProperty("cbe4", "")%></textarea></td>
+                            <td><textarea name="cbe1" aria-label="Clinical breast exam visit 1"><%=SafeEncode.forHtmlContent(props.getProperty("cbe1", ""))%></textarea></td>
+                            <td><textarea name="cbe2" aria-label="Clinical breast exam visit 2"><%=SafeEncode.forHtmlContent(props.getProperty("cbe2", ""))%></textarea></td>
+                            <td><textarea name="cbe3" aria-label="Clinical breast exam visit 3"><%=SafeEncode.forHtmlContent(props.getProperty("cbe3", ""))%></textarea></td>
+                            <td><textarea name="cbe4" aria-label="Clinical breast exam visit 4"><%=SafeEncode.forHtmlContent(props.getProperty("cbe4", ""))%></textarea></td>
                             <td>Bone Mineral Density (see guidelines)</td>
-                            <td><textarea name="bmd1"><%=props.getProperty("bmd1", "")%></textarea></td>
-                            <td><textarea name="bmd2"><%=props.getProperty("bmd2", "")%></textarea></td>
-                            <td><textarea name="bmd3"><%=props.getProperty("bmd3", "")%></textarea></td>
-                            <td><textarea name="bmd4"><%=props.getProperty("bmd4", "")%></textarea></td>
+                            <td><textarea name="bmd1" aria-label="Bone mineral density visit 1"><%=SafeEncode.forHtmlContent(props.getProperty("bmd1", ""))%></textarea></td>
+                            <td><textarea name="bmd2" aria-label="Bone mineral density visit 2"><%=SafeEncode.forHtmlContent(props.getProperty("bmd2", ""))%></textarea></td>
+                            <td><textarea name="bmd3" aria-label="Bone mineral density visit 3"><%=SafeEncode.forHtmlContent(props.getProperty("bmd3", ""))%></textarea></td>
+                            <td><textarea name="bmd4" aria-label="Bone mineral density visit 4"><%=SafeEncode.forHtmlContent(props.getProperty("bmd4", ""))%></textarea></td>
                         </tr>
                         <tr>
                             <td>Mammography (50 - 69)</td>
-                            <td><textarea name="mammography1"><%=props.getProperty("mammography1", "")%></textarea></td>
-                            <td><textarea name="mammography2"><%=props.getProperty("mammography2", "")%></textarea></td>
-                            <td><textarea name="mammography3"><%=props.getProperty("mammography3", "")%></textarea></td>
-                            <td><textarea name="mammography4"><%=props.getProperty("mammography4", "")%></textarea></td>
+                            <td><textarea name="mammography1" aria-label="Mammography 50-69 visit 1"><%=SafeEncode.forHtmlContent(props.getProperty("mammography1", ""))%></textarea></td>
+                            <td><textarea name="mammography2" aria-label="Mammography 50-69 visit 2"><%=SafeEncode.forHtmlContent(props.getProperty("mammography2", ""))%></textarea></td>
+                            <td><textarea name="mammography3" aria-label="Mammography 50-69 visit 3"><%=SafeEncode.forHtmlContent(props.getProperty("mammography3", ""))%></textarea></td>
+                            <td><textarea name="mammography4" aria-label="Mammography 50-69 visit 4"><%=SafeEncode.forHtmlContent(props.getProperty("mammography4", ""))%></textarea></td>
                             <td><input type="text" name="other1" style="width: 100%;"
-                                       value="<%=props.getProperty("other1", "")%>"/></td>
-                            <td><textarea name="other11"><%=props.getProperty("other11", "")%></textarea></td>
-                            <td><textarea name="other12"><%=props.getProperty("other12", "")%></textarea></td>
-                            <td><textarea name="other13"><%=props.getProperty("other13", "")%></textarea></td>
-                            <td><textarea name="other14"><%=props.getProperty("other14", "")%></textarea></td>
+                                       value="<%=SafeEncode.forHtmlAttribute(props.getProperty("other1", ""))%>"/></td>
+                            <td><textarea name="other11" aria-label="Other screening 1 visit 1"><%=SafeEncode.forHtmlContent(props.getProperty("other11", ""))%></textarea></td>
+                            <td><textarea name="other12" aria-label="Other screening 1 visit 2"><%=SafeEncode.forHtmlContent(props.getProperty("other12", ""))%></textarea></td>
+                            <td><textarea name="other13" aria-label="Other screening 1 visit 3"><%=SafeEncode.forHtmlContent(props.getProperty("other13", ""))%></textarea></td>
+                            <td><textarea name="other14" aria-label="Other screening 1 visit 4"><%=SafeEncode.forHtmlContent(props.getProperty("other14", ""))%></textarea></td>
                         </tr>
                         <tr>
                             <td><input type="text" name="other2" style="width: 100%;"
-                                       value="<%=props.getProperty("other2", "")%>"/></td>
-                            <td><textarea name="other21"><%=props.getProperty("other21", "")%></textarea></td>
-                            <td><textarea name="other22"><%=props.getProperty("other22", "")%></textarea></td>
-                            <td><textarea name="other23"><%=props.getProperty("other23", "")%></textarea></td>
-                            <td><textarea name="other24"><%=props.getProperty("other24", "")%></textarea></td>
+                                       value="<%=SafeEncode.forHtmlAttribute(props.getProperty("other2", ""))%>"/></td>
+                            <td><textarea name="other21" aria-label="Other screening 2 visit 1"><%=SafeEncode.forHtmlContent(props.getProperty("other21", ""))%></textarea></td>
+                            <td><textarea name="other22" aria-label="Other screening 2 visit 2"><%=SafeEncode.forHtmlContent(props.getProperty("other22", ""))%></textarea></td>
+                            <td><textarea name="other23" aria-label="Other screening 2 visit 3"><%=SafeEncode.forHtmlContent(props.getProperty("other23", ""))%></textarea></td>
+                            <td><textarea name="other24" aria-label="Other screening 2 visit 4"><%=SafeEncode.forHtmlContent(props.getProperty("other24", ""))%></textarea></td>
                             <td><input type="text" name="other3" style="width: 100%;"
-                                       value="<%=props.getProperty("other3", "")%>"/></td>
-                            <td><textarea name="other31"><%=props.getProperty("other31", "")%></textarea></td>
-                            <td><textarea name="other32"><%=props.getProperty("other32", "")%></textarea></td>
-                            <td><textarea name="other33"><%=props.getProperty("other33", "")%></textarea></td>
-                            <td><textarea name="other34"><%=props.getProperty("other34", "")%></textarea></td>
+                                       value="<%=SafeEncode.forHtmlAttribute(props.getProperty("other3", ""))%>"/></td>
+                            <td><textarea name="other31" aria-label="Other screening 3 visit 1"><%=SafeEncode.forHtmlContent(props.getProperty("other31", ""))%></textarea></td>
+                            <td><textarea name="other32" aria-label="Other screening 3 visit 2"><%=SafeEncode.forHtmlContent(props.getProperty("other32", ""))%></textarea></td>
+                            <td><textarea name="other33" aria-label="Other screening 3 visit 3"><%=SafeEncode.forHtmlContent(props.getProperty("other33", ""))%></textarea></td>
+                            <td><textarea name="other34" aria-label="Other screening 3 visit 4"><%=SafeEncode.forHtmlContent(props.getProperty("other34", ""))%></textarea></td>
                         </tr>
                     </table>
                 </td>

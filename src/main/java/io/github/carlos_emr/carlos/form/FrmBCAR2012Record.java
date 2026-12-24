@@ -128,6 +128,7 @@ public class FrmBCAR2012Record extends FrmRecord {
 
         FrmRecordHelp frh = new FrmRecordHelp();
         frh.setDateFormat(_dateFormat);
+        frh.setUnansweredWhenEmpty(FrmBCAR2007Record.SCALE_COLUMNS);
         int recordId = ((frh).saveFormRecord(props, sql, demographic_no));
         return recordId;
     }

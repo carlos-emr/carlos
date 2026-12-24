@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/FrmLabReqPreSetDaoImpl.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 12,
-    "lines": 16.67,
-    "instructions": 8.51,
-    "branches": 0.0,
-    "sourceBlob": "cbe8e1dd7369e5cc086456cfb75fc3c321ce2a06"
+    "executableLines": 5,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "bf96fbc2522b16d7db2e0c3d0b1a1b22a6c62e21"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "a02d6efd2388ecdb839de99891e14bd62a7ebf4af06a9b554fbb04fa632f1671"
 }

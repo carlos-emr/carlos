@@ -83,7 +83,7 @@
 <html>
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <title><%= "Rourke2017 Record for " + SafeEncode.forHtmlAttribute(props.getProperty("c_pName", "")) + " DOB: " + props.getProperty("c_birthDate", "")%>
+    <title><%= SafeEncode.forHtmlContent("Rourke2017 Record for " + props.getProperty("c_pName", "") + " DOB: " + props.getProperty("c_birthDate", ""))%>
     </title>
     <link rel="stylesheet" type="text/css"
           href="<%= request.getContextPath() %>/library/jquery/jquery-ui-1.14.2.min.css"/>
@@ -707,7 +707,7 @@
             //adjust height of divs/tables so they align properly
             adjustSizes();
 
-            var updated = "<%=props.getProperty("updated","")%>";
+            var updated = "<%=SafeEncode.forJavaScript(props.getProperty("updated",""))%>";
             if (updated == "true") {
                 alert("Synchronizing demographic information\nRemember to save changes");
             }

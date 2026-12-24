@@ -6,28 +6,17 @@
 # Remove entries as families migrate to FormPropertyEncoder; never add new entries.
 
 src/main/webapp/WEB-INF/jsp/form/form2minwalk.jsp
-src/main/webapp/WEB-INF/jsp/form/formBCAR2020Attachments.jsp
-src/main/webapp/WEB-INF/jsp/form/formBCAR2020pg1.jsp
-src/main/webapp/WEB-INF/jsp/form/formBCAR2020pg2.jsp
-src/main/webapp/WEB-INF/jsp/form/formBCAR2020pg3.jsp
-src/main/webapp/WEB-INF/jsp/form/formBCAR2020pg4.jsp
-src/main/webapp/WEB-INF/jsp/form/formBCAR2020pg5.jsp
 src/main/webapp/WEB-INF/jsp/form/formBCNewBorn2008pg1.jsp
 src/main/webapp/WEB-INF/jsp/form/formBCNewBorn2008pg2.jsp
 src/main/webapp/WEB-INF/jsp/form/formBCNewBorn2008pg3.jsp
 src/main/webapp/WEB-INF/jsp/form/formCESD.jsp
-src/main/webapp/WEB-INF/jsp/form/formDischargeSummary.jsp
-src/main/webapp/WEB-INF/jsp/form/formDischargeSummaryPrint.jsp
 src/main/webapp/WEB-INF/jsp/form/formInternetAccess.jsp
 src/main/webapp/WEB-INF/jsp/form/formPositionHazard.jsp
 src/main/webapp/WEB-INF/jsp/form/formRhImmuneGlobulin.jsp
 src/main/webapp/WEB-INF/jsp/form/formRourke2020p1.jsp
-src/main/webapp/WEB-INF/jsp/form/formRourke2020p3.jsp
-src/main/webapp/WEB-INF/jsp/form/formRourke2020p4.jsp
 src/main/webapp/WEB-INF/jsp/form/formSF36.jsp
 src/main/webapp/WEB-INF/jsp/form/formSF36caregiver.jsp
 src/main/webapp/WEB-INF/jsp/form/formSatisfactionScale.jsp
-src/main/webapp/WEB-INF/jsp/form/formSelfAssessment.jsp
 src/main/webapp/WEB-INF/jsp/form/formadfv2.jsp
 src/main/webapp/WEB-INF/jsp/form/formalpha.jsp
 src/main/webapp/WEB-INF/jsp/form/formannualfemale.jsp
@@ -56,7 +45,6 @@ src/main/webapp/WEB-INF/jsp/form/formchf.jsp
 src/main/webapp/WEB-INF/jsp/form/formcostquestionnaire.jsp
 src/main/webapp/WEB-INF/jsp/form/formcounsellorassessment.jsp
 src/main/webapp/WEB-INF/jsp/form/formfalls.jsp
-src/main/webapp/WEB-INF/jsp/form/formgripstrength.jsp
 src/main/webapp/WEB-INF/jsp/form/formhomefalls.jsp
 src/main/webapp/WEB-INF/jsp/form/formimmunallergy.jsp
 src/main/webapp/WEB-INF/jsp/form/formintakeinfo.jsp
@@ -69,18 +57,10 @@ src/main/webapp/WEB-INF/jsp/form/formreceptionassessment.jsp
 src/main/webapp/WEB-INF/jsp/form/formrourke2006p1.jsp
 src/main/webapp/WEB-INF/jsp/form/formrourke2006p3.jsp
 src/main/webapp/WEB-INF/jsp/form/formrourke2006p4.jsp
-src/main/webapp/WEB-INF/jsp/form/formrourke2009complete.jsp
 src/main/webapp/WEB-INF/jsp/form/formrourke2009p1.jsp
 src/main/webapp/WEB-INF/jsp/form/formrourke2009p3.jsp
 src/main/webapp/WEB-INF/jsp/form/formrourke2009p4.jsp
-src/main/webapp/WEB-INF/jsp/form/formrourke2017complete.jsp
 src/main/webapp/WEB-INF/jsp/form/formrourke2017p1.jsp
-src/main/webapp/WEB-INF/jsp/form/formrourke2017p3.jsp
-src/main/webapp/WEB-INF/jsp/form/formrourke2017p4.jsp
-src/main/webapp/WEB-INF/jsp/form/formrourke2020complete.jsp
 src/main/webapp/WEB-INF/jsp/form/formselfadministered.jsp
-src/main/webapp/WEB-INF/jsp/form/formselfefficacy.jsp
 src/main/webapp/WEB-INF/jsp/form/formselfmanagement.jsp
 src/main/webapp/WEB-INF/jsp/form/formtreatmentpref.jsp
-src/main/webapp/WEB-INF/jsp/form/graphHeadCirc.jsp
-src/main/webapp/WEB-INF/jsp/form/graphLengthWeight.jsp

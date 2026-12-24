@@ -49,6 +49,7 @@
 <%@ page import="io.github.carlos_emr.carlos.form.*, io.github.carlos_emr.carlos.form.data.*" %>
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecord" %>
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecordFactory" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 <%
@@ -127,9 +128,9 @@
     -->
     <form action="${pageContext.request.contextPath}/form/formname" method="post">
         <input type="hidden" name="demographic_no"
-               value="<%= props.getProperty("demographic_no", "0") %>"/>
+               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("demographic_no", "0")) %>"/>
         <input type="hidden" name="formCreated"
-               value="<%= props.getProperty("formCreated", "") %>"/>
+               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("formCreated", "")) %>"/>
         <input type="hidden" name="form_class" value="<%=formClass%>"/>
         <input type="hidden" name="form_link" value="<%=formLink%>"/>
         <input type="hidden" name="formId" value="<%=formId%>"/>
@@ -179,7 +180,7 @@
                                         <td></td>
                                         <td colspan="4"><fmt:message key="form.2MinWalk.distance"/>: <input type="text" size="10"
                                                                          name="distance"
-                                                                         value="<%= props.getProperty("distance", "") %>"/>
+                                                                         value="<%= SafeEncode.forHtmlAttribute(props.getProperty("distance", "")) %>"/>
                                             <fmt:message key="form.2MinWalk.unitMeter"/>
                                         </td>
                                     </tr>
@@ -225,7 +226,7 @@
                                         <td width="5%" align="right"></td>
                                         <td colspan="4"><fmt:message key="form.2MinWalk.comments"/> <input type="text" size="80"
                                                                          name="Q1Cmt"
-                                                                         value="<%= props.getProperty("Q1Cmt", "") %>"/>
+                                                                         value="<%= SafeEncode.forHtmlAttribute(props.getProperty("Q1Cmt", "")) %>"/>
                                         </td>
                                     </tr>
                                     <tr>
@@ -253,7 +254,7 @@
                                         <td width="5%" align="right"></td>
                                         <td colspan="2">Time 1:<input type="text" size="10"
                                                                       name="Q2time1"
-                                                                      value="<%= props.getProperty("Q2time1", "") %>"/>
+                                                                      value="<%= SafeEncode.forHtmlAttribute(props.getProperty("Q2time1", "")) %>"/>
                                         </td>
                                         <td width="5%" align="right"></td>
                                         <td width="55%"></td>
@@ -262,7 +263,7 @@
                                         <td width="5%" align="right"></td>
                                         <td colspan="2">Time 2:<input type="text" size="10"
                                                                       name="Q2time2"
-                                                                      value="<%= props.getProperty("Q2time2", "") %>"/>
+                                                                      value="<%= SafeEncode.forHtmlAttribute(props.getProperty("Q2time2", "")) %>"/>
                                         </td>
                                         <td width="5%" align="right"></td>
                                         <td width="55%"></td>
@@ -271,7 +272,7 @@
                                         <td width="5%" align="right"></td>
                                         <td colspan="4"><fmt:message key="form.2MinWalk.comments"/> <input type="text" size="80"
                                                                          name="Q2Cmt"
-                                                                         value="<%= props.getProperty("Q2Cmt", "") %>"/>
+                                                                         value="<%= SafeEncode.forHtmlAttribute(props.getProperty("Q2Cmt", "")) %>"/>
                                         </td>
                                     </tr>
                                     <tr>
@@ -326,7 +327,7 @@
                                         <td width="5%" align="right"></td>
                                         <td colspan="4"><fmt:message key="form.2MinWalk.comments"/> <input type="text" size="80"
                                                                          name="Q3Cmt"
-                                                                         value="<%= props.getProperty("Q3Cmt", "") %>"/>
+                                                                         value="<%= SafeEncode.forHtmlAttribute(props.getProperty("Q3Cmt", "")) %>"/>
                                         </td>
                                     </tr>
                                 </table>
@@ -354,9 +355,9 @@
                                                                                          value="<fmt:message key='global.btnPrint'/>"
                                                                                          onclick="javascript:window.print();"/>
                             </td>
-                            <td align="right"><fmt:message key="form.common.studyId"/>: <%= props.getProperty("studyID", "N/A") %>
+                            <td align="right"><fmt:message key="form.common.studyId"/>: <%= SafeEncode.forHtmlContent(props.getProperty("studyID", "N/A")) %>
                                 <input type="hidden" name="studyID"
-                                       value="<%= props.getProperty("studyID", "N/A") %>"/></td>
+                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("studyID", "N/A")) %>"/></td>
                         </tr>
                     </table>
                 </td>

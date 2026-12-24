@@ -31,10 +31,14 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import java.util.List;
 import java.util.Properties;
 
 import io.github.carlos_emr.carlos.commn.model.FrmLabReqPreSet;
 
 public interface FrmLabReqPreSetDao extends AbstractDao<FrmLabReqPreSet> {
+    /** Active rows in ID order, including duplicates for validation before resolving a lab preset. */
+    List<FrmLabReqPreSet> findActiveByLabType(String labType);
+
     Properties fillPropertiesByLabType(String labType, Properties prop);
 }

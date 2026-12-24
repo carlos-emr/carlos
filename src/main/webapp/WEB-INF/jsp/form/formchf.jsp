@@ -50,6 +50,7 @@
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecord" %>
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecordFactory" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <html>
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
@@ -448,6 +449,17 @@
             }
 
 
+            function normalizeChfSex(raw) {
+                var value = String(raw == null ? "" : raw).trim().toUpperCase();
+                if (value === "M" || value === "MALE") {
+                    return "M";
+                }
+                if (value === "F" || value === "FEMALE") {
+                    return "F";
+                }
+                return "";
+            }
+
             function geteGFR(cr) {
 // Function that takes the passes creatinine in umol/l and returns eGFR in ml/min
 // Revised MDRD equation for all races except black where the number is 1.23x higher:
@@ -455,17 +467,42 @@
 // Ontario clinical chemists use 186 as the mulitplier, others use 175
                 var today = new Date();
                 var year = today.getFullYear();
-                var age = year - document.forms[0].birthDate.value.split('/', 1);
-                if (age < 18 | age > 85) {
+                var form = document.forms[0];
+                var birthMatch = /^\s*(\d{4})/.exec(form.birthDate ? String(form.birthDate.value || "") : "");
+                var age = birthMatch ? (year - Number(birthMatch[1])) : NaN;
+                if (!Number.isFinite(age) || age < 18 || age > 85) {
                     //alert("Age needs to be between 18 and 85 for the MDRD equation to be valid");
                     return "";
                 }
-                var female_sex = false;
-                if (document.forms[0].sex.value = "F") {
-                    female_sex = true;
+                var crText = String(cr == null ? "" : cr).trim();
+                var crNum = Number(crText);
+                if (crText === "" || !Number.isFinite(crNum) || crNum <= 0) {
+                    return "";
                 }
+                // Do not assign to the hidden sex control unless the clinician explicitly confirms a discrepancy.
+                var recordSex = normalizeChfSex(form.sex ? form.sex.value : "");
+                var rawChartSex = typeof form.getAttribute === "function" ? form.getAttribute("data-chart-sex") : form.chartSex;
+                var chartSex = normalizeChfSex(rawChartSex);
+                var sex = recordSex;
+                if (chartSex && chartSex !== recordSex) {
+                    var promptMessage = recordSex
+                        ? "The sex recorded on this CHF form (" + recordSex + ") does not match the patient's chart sex (" + chartSex + "). Older CHF forms could overwrite sex to F.\n\nClick OK to update this form's sex to " + chartSex + " and calculate eGFR using " + chartSex + ", or Cancel to withhold automatic eGFR calculation."
+                        : "This CHF form does not have a valid sex recorded, while the patient's chart sex is " + chartSex + ".\n\nClick OK to set this form's sex to " + chartSex + " and calculate eGFR using " + chartSex + ", or Cancel to withhold automatic eGFR calculation.";
+                    if (typeof confirm === "function" && confirm(promptMessage)) {
+                        if (form.sex) {
+                            form.sex.value = chartSex;
+                        }
+                        sex = chartSex;
+                    } else {
+                        return "";
+                    }
+                }
+                if (sex !== "M" && sex !== "F") {
+                    return "";
+                }
+                var female_sex = sex === "F";
                 var eGFR = Math.round(Math.min((186.0
-                    * Math.pow((cr / 88.4), -1.154)
+                    * Math.pow((crNum / 88.4), -1.154)
                     * Math.pow(age, -0.203)
                     * (female_sex ? 0.742 : 1.0)), 90)); // changes in values over (60) 90 120 are not clinically significant
                 return eGFR;
@@ -478,21 +515,34 @@
     <body bgproperties="fixed" class="chfform" bgcolor="#EEEEFF"
           onLoad="javascript:window.focus()" topmargin="0" leftmargin="0"
           rightmargin="0">
-    <form action="${pageContext.request.contextPath}/form/formname" method="post">
+    <%
+        String chfRecordSex = props.getProperty("sex", "");
+        String chfChartSex = props.getProperty(FrmchfRecord.CHART_SEX_PROPERTY, "");
+        if (formId > 0 && FrmchfRecord.needsSexVerification(chfRecordSex, chfChartSex)) {
+    %>
+        <div role="alert" data-chf-sex-discrepancy="true"
+             style="background-color: #fff3cd; border: 1px solid #856404; color: #533f03; padding: 8px 12px; margin: 6px; font-family: Arial, Verdana, Helvetica, sans-serif; font-size: 90%;">
+            <strong>Sex mismatch warning:</strong>
+            The sex saved on this CHF record (<%= SafeEncode.forHtml(chfRecordSex.isEmpty() ? "missing" : chfRecordSex) %>) does not match the patient's chart sex (<%= SafeEncode.forHtml(FrmchfRecord.normalizeSex(chfChartSex)) %>).
+            Older CHF forms could overwrite sex to F when calculating eGFR. Saved eGFR values are shown unchanged; confirm the patient's sex before recalculating or saving.
+        </div>
+    <% } %>
+    <form action="${pageContext.request.contextPath}/form/formname" method="post"
+          data-chart-sex="<%= SafeEncode.forHtmlAttribute(chfChartSex) %>">
 
 
 
     <input type="hidden" name="demographic_no"
-               value="<%= props.getProperty("demographic_no", "0") %>"/>
+               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("demographic_no", "0")) %>"/>
         <input type="hidden" name="ID"
-               value="<%= props.getProperty("ID", "0") %>"/>
+               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ID", "0")) %>"/>
         <input type="hidden" name="provider_no" value=<%="" + provNo%>/>
         <input type="hidden" name="form_class" value="<%=formClass%>"/>
         <input type="hidden" name="form_link" value="<%=formLink%>"/>
         <input type="hidden" name="sex"
-               value="<%= props.getProperty("sex", "0") %>"/>
+               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("sex", "")) %>"/>
         <input type="hidden" name="formCreated"
-               value="<%= props.getProperty("formCreated", "") %>"/>
+               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("formCreated", "")) %>"/>
 
 
         <table class="hideprint" bgcolor="#778899" width=100%>
@@ -524,10 +574,10 @@
                             <tr valign="top">
                                 <td width="33%">Patient Name: <input type="hidden"
                                                                      name="pName"
-                                                                     value="<%= props.getProperty("pName", "") %>"/><%= props.getProperty("pName", "") %>
+                                                                     value="<%= SafeEncode.forHtmlAttribute(props.getProperty("pName", "")) %>"/><%= SafeEncode.forHtmlContent(props.getProperty("pName", "")) %>
                                     <br>
                                     DOB: <input type="hidden" name="birthDate"
-                                                value="<%= props.getProperty("birthDate", "0") %>"/><%= props.getProperty("birthDate", "0") %>
+                                                value="<%= SafeEncode.forHtmlAttribute(props.getProperty("birthDate", "0")) %>"/><%= SafeEncode.forHtmlContent(props.getProperty("birthDate", "0")) %>
                                 </td>
                                 <td width="33%">Diagnosis: <input tabindex="1" type="checkbox"
                                                                   name="SHFDx"
@@ -546,14 +596,14 @@
                         Annual Influenza Vaccine: <input tabindex="3" type="text"
                                                          class="CHFInput" name="dateFlu" id="dateFlu"
                                                          onchange="checkIt(this,'^20\\d{2}\/\\d{2}\/\\d{2}$','The immunisation date should be in the format 20YY/MM/DD');"
-                                                         size="10" value="<%= props.getProperty("dateFlu", "") %>"/>
+                                                         size="10" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("dateFlu", "")) %>"/>
                         <img
                                 src="<%= request.getContextPath() %>/images/cal.gif" class="hideprint" id="dateFlu_cal">
 
                         Pneumococcal Vaccine: <input tabindex="4" type="text"
                                                      class="CHFInput" name="datePneumo" id="datePneumo"
                                                      onchange="checkIt(this,'^\\d{4}\/\\d{2}\/\\d{2}$','The immunisation date should be in the format YYYY/MM/DD');"
-                                                     size="10" value="<%= props.getProperty("datePneumo", "") %>"/> <img
+                                                     size="10" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("datePneumo", "")) %>"/> <img
                             src="<%= request.getContextPath() %>/images/cal.gif" class="hideprint" id="datePneumo_cal">
                         <span class="fine"> (A single re-immunization is appropriate
 			after 5 years.)</span></td>
@@ -574,14 +624,14 @@
                                                              name="dateEcho" id="dateEcho"
                                                              onchange="checkIt(this,'^(19|20)\\d{2}\/\\d{2}\/\\d{2}$','The echocardiography date should be in the format YYYY/MM/DD');"
                                                              size="10"
-                                                             value="<%= props.getProperty("dateEcho", "") %>"/> <img
+                                                             value="<%= SafeEncode.forHtmlAttribute(props.getProperty("dateEcho", "")) %>"/> <img
                                             src="<%= request.getContextPath() %>/images/cal.gif" class="hideprint" id="dateEcho_cal"><br>
                                     <span class="fine">consider echo within first yr of
 					diagnosis</span> <br>
                                     Chest radiograph: <input tabindex="6" type="text" class="CHFInput"
                                                              name="dateCXR" id="dateCXR"
                                                              onchange="checkIt(this,'^(19|20)\\d{2}\/\\d{2}\/\\d{2}$','The radiography date should be in the format YYYY/MM/DD');"
-                                                             size="10" value="<%= props.getProperty("dateCXR", "") %>"/>
+                                                             size="10" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("dateCXR", "")) %>"/>
                                     <img
                                             src="<%= request.getContextPath() %>/images/cal.gif" class="hideprint" id="dateCXR_cal">
                                     <br>
@@ -601,7 +651,7 @@
                                             tabindex="10" type="text" class="CHFInput" name="dateEKG"
                                             id="dateEKG"
                                             onchange="checkIt(this,'^(19|20)\\d{2}\/\\d{2}\/\\d{2}$','The electrocardiography date should be in the format YYYY/MM/DD');"
-                                            size="10" value="<%= props.getProperty("dateEKG", "") %>"/> <img
+                                            size="10" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("dateEKG", "")) %>"/> <img
                                             src="<%= request.getContextPath() %>/images/cal.gif" class="hideprint" id="dateEKG_cal">
                                 </td>
                                 <td width="6%">&nbsp;</td>
@@ -642,17 +692,17 @@
                     <td width="23%" bgcolor="#D9D9D9">Date:<input tabindex="19"
                                                                   type="text" class="CHFInput" name="date1" id="date1"
                                                                   size="10"
-                                                                  value="<%= props.getProperty("date1", "") %>"/> <img
+                                                                  value="<%= SafeEncode.forHtmlAttribute(props.getProperty("date1", "")) %>"/> <img
                             src="<%= request.getContextPath() %>/images/cal.gif" class="hideprint" id="date1_cal"></td>
                     <td width="24%" bgcolor="#D9D9D9">Date:<input tabindex="119"
                                                                   type="text" class="CHFInput" name="date2" id="date2"
                                                                   size="10"
-                                                                  value="<%= props.getProperty("date2", "") %>"/> <img
+                                                                  value="<%= SafeEncode.forHtmlAttribute(props.getProperty("date2", "")) %>"/> <img
                             src="<%= request.getContextPath() %>/images/cal.gif" class="hideprint" id="date2_cal"></td>
                     <td width="25%" bgcolor="#D9D9D9">Date:<input tabindex="219"
                                                                   type="text" class="CHFInput" name="date3" id="date3"
                                                                   size="10"
-                                                                  value="<%= props.getProperty("date3", "") %>"/> <img
+                                                                  value="<%= SafeEncode.forHtmlAttribute(props.getProperty("date3", "")) %>"/> <img
                             src="<%= request.getContextPath() %>/images/cal.gif" class="hideprint" id="date3_cal"></td>
                 </tr>
                 <script type="text/javascript" language="Javascript">
@@ -669,7 +719,7 @@
                                         name="weight1"
                                         onchange="checkIt(this,'^\\d{2,3}(\\.\\d)?$','Adult weight in kilograms is usually between 40 and 150 (enter just the number)');"
                                         size="3" maxlength="5"
-                                        value="<%= props.getProperty("weight1", "") %>"/>kg
+                                        value="<%= SafeEncode.forHtmlAttribute(props.getProperty("weight1", "")) %>"/>kg
                     </td>
                     <td width="24%"><span class="hideprint"><input
                             tabindex="120" type="text" style="background: #eeeeff"
@@ -678,7 +728,7 @@
                                         name="weight2"
                                         onchange="checkIt(this,'^\\d{2,3}(\\.\\d)?$','Adult weight in kilograms is usually between 40 and 150 (enter just the number)');"
                                         size="3" maxlength="5"
-                                        value="<%= props.getProperty("weight2", "") %>"/>kg
+                                        value="<%= SafeEncode.forHtmlAttribute(props.getProperty("weight2", "")) %>"/>kg
                     </td>
                     <td width="25%"><span class="hideprint"><input
                             tabindex="220" type="text" style="background: #eeeeff"
@@ -687,7 +737,7 @@
                                         name="weight3"
                                         onchange="checkIt(this,'^\\d{2,3}(\\.\\d)?$','Adult weight in kilograms is usually between 40 and 150 (enter just the number)');"
                                         size="3" maxlength="5"
-                                        value="<%= props.getProperty("weight3", "") %>"/>kg
+                                        value="<%= SafeEncode.forHtmlAttribute(props.getProperty("weight3", "")) %>"/>kg
                     </td>
                 </tr>
 
@@ -825,19 +875,19 @@
                     <td width="23%"><input tabindex="41" type="text"
                                            class="CHFTextarea" name="BP1"
                                            onchange="checkIt(this,'^\\d{2,3}\/\\d{2,3}$','BPs should be numbers in the format NNN/NN');"
-                                           maxlength="7" size="6" value="<%= props.getProperty("BP1", "") %>"/>
+                                           maxlength="7" size="6" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("BP1", "")) %>"/>
                         mmHg
                     </td>
                     <td width="24%"><input tabindex="141" type="text"
                                            class="CHFTextarea" name="BP2"
                                            onchange="checkIt(this,'^\\d{2,3}\/\\d{2,3}$','BPs should be numbers in the format NNN/NN');"
-                                           maxlength="7" size="6" value="<%= props.getProperty("BP2", "") %>"/>
+                                           maxlength="7" size="6" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("BP2", "")) %>"/>
                         mmHg
                     </td>
                     <td width="25%"><input tabindex="241" type="text"
                                            class="CHFTextarea" name="BP3"
                                            onchange="checkIt(this,'^\\d{2,3}\/\\d{2,3}$','BPs should be numbers in the format NNN/NN');"
-                                           maxlength="7" size="6" value="<%= props.getProperty("BP3", "") %>"/>
+                                           maxlength="7" size="6" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("BP3", "")) %>"/>
                         mmHg
                     </td>
                 </tr>
@@ -885,7 +935,7 @@
                             for="edemano1"> no</label> <br>
                         <input tabindex="46" type="text" class="CHFTextarea" name="edema1"
                                maxlength="30" size="30"
-                               value="<%= props.getProperty("edema1", "") %>"/></td>
+                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("edema1", "")) %>"/></td>
                     <td width="24%"><input tabindex="144" type="checkbox"
                                            name="edemayes2" id="edemayes2"
                                            onClick="edemano2.checked=!edemayes2.checked;"
@@ -897,7 +947,7 @@
                             for="edemano2"> no</label> <br>
                         <input tabindex="146" type="text" class="CHFTextarea" name="edema2"
                                maxlength="30" size="30"
-                               value="<%= props.getProperty("edema2", "") %>"/></td>
+                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("edema2", "")) %>"/></td>
                     <td width="25%"><input tabindex="244" type="checkbox"
                                            name="edemayes3" id="edemayes3"
                                            onClick="edemano3.checked=!edemayes3.checked;"
@@ -909,7 +959,7 @@
                             for="edemano3"> no</label> <br>
                         <input tabindex="246" type="text" class="CHFTextarea" name="edema3"
                                maxlength="30" size="30"
-                               value="<%= props.getProperty("edema3", "") %>"/></td>
+                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("edema3", "")) %>"/></td>
                 </tr>
 
                 <tr valign="top">
@@ -925,7 +975,7 @@
                             for="cracklesno1"> no</label> <br>
                         <input tabindex="53" type="text" class="CHFTextarea" name="crackles1"
                                maxlength="30" size="30"
-                               value="<%= props.getProperty("crackles1", "") %>"/></td>
+                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("crackles1", "")) %>"/></td>
                     <td width="24%"><input tabindex="151" type="checkbox"
                                            name="cracklesyes2" id="cracklesyes2"
                                            onClick="cracklesno2.checked=!cracklesyes2.checked;"
@@ -937,7 +987,7 @@
                             for="cracklesno2"> no</label> <br>
                         <input tabindex="153" type="text" class="CHFTextarea"
                                name="crackles2" maxlength="30" size="30"
-                               value="<%= props.getProperty("crackles2", "") %>"/></td>
+                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("crackles2", "")) %>"/></td>
                     <td width="25%"><input tabindex="251" type="checkbox"
                                            name="cracklesyes3" id="cracklesyes3"
                                            onClick="cracklesno3.checked=!cracklesyes3.checked;"
@@ -949,20 +999,20 @@
                             for="cracklesno3"> no</label> <br>
                         <input tabindex="253" type="text" class="CHFTextarea"
                                name="crackles3" maxlength="30" size="30"
-                               value="<%= props.getProperty("crackles3", "") %>"/></td>
+                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("crackles3", "")) %>"/></td>
                 </tr>
 
                 <tr valign="top">
                     <td width="21%" colspan="2">Signs of Pharmacological Intolerance</td>
                     <td width="23%"><input tabindex="61" type="text"
                                            class="CHFTextarea" name="PI1" maxlength="60" size="30"
-                                           value="<%= props.getProperty("PI1", "") %>"/></td>
+                                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("PI1", "")) %>"/></td>
                     <td width="24%"><input tabindex="161" type="text"
                                            class="CHFTextarea" name="PI2" maxlength="60" size="30"
-                                           value="<%= props.getProperty("PI2", "") %>"/></td>
+                                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("PI2", "")) %>"/></td>
                     <td width="25%"><input tabindex="261" type="text"
                                            class="CHFTextarea" name="PI3" maxlength="60" size="30"
-                                           value="<%= props.getProperty("PI3", "") %>"/></td>
+                                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("PI3", "")) %>"/></td>
                 </tr>
 
                 <tr valign="top">
@@ -971,19 +1021,19 @@
                     <td width="23%"><input tabindex="62" type="text"
                                            class="CHFTextarea" name="Na1"
                                            onchange="checkIt(this,'^\\d{2,3}(\\.\\d)?$','Sodium normal range is 137-145!\nPlease use just numbers in the format NNN');"
-                                           maxlength="3" size="4" value="<%= props.getProperty("Na1", "") %>"/>
+                                           maxlength="3" size="4" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("Na1", "")) %>"/>
                         mmol/L
                     </td>
                     <td width="24%"><input tabindex="162" type="text"
                                            class="CHFTextarea" name="Na2"
                                            onchange="checkIt(this,'^\\d{2,3}(\\.\\d)?$','Sodium normal range is 137-145!\nPlease use just numbers in the format NNN');"
-                                           maxlength="3" size="4" value="<%= props.getProperty("Na2", "") %>"/>
+                                           maxlength="3" size="4" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("Na2", "")) %>"/>
                         mmol/L
                     </td>
                     <td width="25%"><input tabindex="262" type="text"
                                            class="CHFTextarea" name="Na3"
                                            onchange="checkIt(this,'^\\d{2,3}(\\.\\d)?$','Sodium normal range is 137-145!\nPlease use just numbers in the format NNN');"
-                                           maxlength="3" size="4" value="<%= props.getProperty("Na3", "") %>"/>
+                                           maxlength="3" size="4" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("Na3", "")) %>"/>
                         mmol/L
                     </td>
                 </tr>
@@ -993,19 +1043,19 @@
                     <td width="23%"><input tabindex="63" type="text"
                                            class="CHFTextarea" name="K1"
                                            onchange="checkIt(this,'^\\d(\\.\\d)?$','Potassium is usually between 3.5-5.1!\nPlease use just numbers in the format N or N.N');"
-                                           maxlength="3" size="4" value="<%= props.getProperty("K1", "") %>"/>
+                                           maxlength="3" size="4" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("K1", "")) %>"/>
                         mmol/L
                     </td>
                     <td width="24%"><input tabindex="163" type="text"
                                            class="CHFTextarea" name="K2"
                                            onchange="checkIt(this,'^\\d(\\.\\d)?$','Potassium is usually between 3.5-5.1!\nPlease use just numbers in the format N or N.N');"
-                                           maxlength="3" size="4" value="<%= props.getProperty("K2", "") %>"/>
+                                           maxlength="3" size="4" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("K2", "")) %>"/>
                         mmol/L
                     </td>
                     <td width="25%"><input tabindex="263" type="text"
                                            class="CHFTextarea" name="K3"
                                            onchange="checkIt(this,'^\\d(\\.\\d)?$','Potassium is usually between 3.5-5.1!\nPlease use just numbers in the format N or N.N');"
-                                           maxlength="3" size="4" value="<%= props.getProperty("K3", "") %>"/>
+                                           maxlength="3" size="4" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("K3", "")) %>"/>
                         mmol/L
                     </td>
                 </tr>
@@ -1019,19 +1069,19 @@
                                            class="CHFTextarea" name="creat1"
                                            onchange="if (checkIt(this,'^\\d{2,3}$','Creatinine is usually between 62-115!\n Please use just numbers in the format NN or NNN')) {eGFR1.value=geteGFR(this.value);};"
                                            maxlength="3" size="4"
-                                           value="<%= props.getProperty("creat1", "") %>"/> mmol/L
+                                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("creat1", "")) %>"/> &micro;mol/L
                     </td>
                     <td width="24%"><input tabindex="164" type="text"
                                            class="CHFTextarea" name="creat2"
                                            onchange="if (checkIt(this,'^\\d{2,3}$','Creatinine is usually between 62-115!\n Please use just numbers in the format NN or NNN')) {eGFR2.value=geteGFR(this.value);};"
                                            maxlength="3" size="4"
-                                           value="<%= props.getProperty("creat2", "") %>"/> mmol/L
+                                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("creat2", "")) %>"/> &micro;mol/L
                     </td>
                     <td width="25%"><input tabindex="264" type="text"
                                            class="CHFTextarea" name="creat3"
                                            onchange="if (checkIt(this,'^\\d{2,3}$','Creatinine is usually between 62-115!\n Please use just numbers in the format NN or NNN')) {eGFR3.value=geteGFR(this.value);};"
                                            maxlength="3" size="4"
-                                           value="<%= props.getProperty("creat3", "") %>"/> mmol/L
+                                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("creat3", "")) %>"/> &micro;mol/L
                     </td>
                 </tr>
                 </tr>
@@ -1041,19 +1091,19 @@
                     <td width="23%"><input tabindex="65" type="text"
                                            class="CHFTextarea" name="eGFR1"
                                            onchange="checkIt(this,'^\\d{2,3}$','The glomerular filtration rate is usually between 30-100!\nPlease type just numbers');"
-                                           maxlength="3" size="4" value="<%= props.getProperty("eGFR1", "") %>"/>
+                                           maxlength="3" size="4" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("eGFR1", "")) %>"/>
                         mL/min
                     </td>
                     <td width="24%"><input tabindex="165" type="text"
                                            class="CHFTextarea" name="eGFR2"
                                            onchange="checkIt(this,'^\\d{2,3}$','The glomerular filtration rate is usually between 30-100!\nPlease type just numbers');"
-                                           maxlength="3" size="4" value="<%= props.getProperty("eGFR2", "") %>"/>
+                                           maxlength="3" size="4" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("eGFR2", "")) %>"/>
                         mL/min
                     </td>
                     <td width="25%"><input tabindex="265" type="text"
                                            class="CHFTextarea" name="eGFR3"
                                            onchange="checkIt(this,'^\\d{2,3}$','The glomerular filtration rate is usually between 30-100!\nPlease type just numbers');"
-                                           maxlength="3" size="4" value="<%= props.getProperty("eGFR3", "") %>"/>
+                                           maxlength="3" size="4" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("eGFR3", "")) %>"/>
                         mL/min
                     </td>
                 </tr>
@@ -1065,15 +1115,15 @@
 			since last assessment</span></td>
                     <td width="23%"><input tabindex="66" type="text"
                                            class="CHFTextarea" name="ervisits1" maxlength="20" size="4"
-                                           value="<%= props.getProperty("ervisits1", "") %>"/> visits
+                                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ervisits1", "")) %>"/> visits
                     </td>
                     <td width="24%"><input tabindex="166" type="text"
                                            class="CHFTextarea" name="ervisits12" maxlength="20" size="4"
-                                           value="<%= props.getProperty("ervisits2", "") %>"/> visits
+                                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ervisits2", "")) %>"/> visits
                     </td>
                     <td width="25%"><input tabindex="266" type="text"
                                            class="CHFTextarea" name="ervisits13" maxlength="20" size="4"
-                                           value="<%= props.getProperty("ervisits3", "") %>"/> visits
+                                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ervisits3", "")) %>"/> visits
                     </td>
                 </tr>
 
@@ -1178,13 +1228,13 @@
                         <span class="fine"> Indicate goal &rarr; </span></td>
                     <td width="23%"><input tabindex="81" type="text"
                                            class="CHFTextarea" name="goal1" size="30" maxlength="60"
-                                           value="<%= props.getProperty("goal1", "") %>"/></td>
+                                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("goal1", "")) %>"/></td>
                     <td width="24%"><input tabindex="181" type="text"
                                            class="CHFTextarea" name="goal2" size="30" maxlength="60"
-                                           value="<%= props.getProperty("goal2", "") %>"/></td>
+                                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("goal2", "")) %>"/></td>
                     <td width="25%"><input tabindex="281" type="text"
                                            class="CHFTextarea" name="goal3" size="30" maxlength="60"
-                                           value="<%= props.getProperty("goal3", "") %>"/></td>
+                                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("goal3", "")) %>"/></td>
                 </tr>
 
                 <tr valign="top">
@@ -1192,13 +1242,13 @@
                         <span class="fine">Indicate challenge &rarr;</span></td>
                     <td width="23%"><input tabindex="82" type="text"
                                            class="CHFTextarea" name="challenge1" size="30" maxlength="60"
-                                           value="<%= props.getProperty("challenge1", "") %>"/></td>
+                                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("challenge1", "")) %>"/></td>
                     <td width="24%"><input tabindex="182" type="text"
                                            class="CHFTextarea" name="challenge2" size="30" maxlength="60"
-                                           value="<%= props.getProperty("challenge2", "") %>"/></td>
+                                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("challenge2", "")) %>"/></td>
                     <td width="25%"><input tabindex="282" type="text"
                                            class="CHFTextarea" name="challenge3" size="30" maxlength="60"
-                                           value="<%= props.getProperty("challenge3", "") %>"/></td>
+                                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("challenge3", "")) %>"/></td>
                 </tr>
 
                 <tr valign="top">
@@ -1223,7 +1273,7 @@
                                 for="noACE" class="fine">Contraindicated</label></td>
                     <td width="23%"><input tabindex="85" type="text"
                                            class="CHFTextarea" name="ACE1" size="30" maxlength="40"
-                                           value="<%= props.getProperty("ACE1", "") %>"/> <select
+                                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ACE1", "")) %>"/> <select
                             name="ACEsel1" size="1" class="hideprint"
                             onchange="setTarget('ACE',1);">
                         <option value="" selected="selected">- pick ACE / dose /
@@ -1254,7 +1304,7 @@
                             for="ACEtargetN1"> no</label></td>
                     <td width="24%"><input tabindex="185" type="text"
                                            class="CHFTextarea" name="ACE2" size="30" maxlength="40"
-                                           value="<%= props.getProperty("ACE2", "") %>"/> <select
+                                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ACE2", "")) %>"/> <select
                             name="ACEsel2" size="1" class="hideprint"
                             onchange="setTarget('ACE',2);">
                         <option value="" selected="selected">- pick ACE / dose /
@@ -1285,7 +1335,7 @@
                             for="ACEtargetN2"> no</label></td>
                     <td width="25%"><input tabindex="285" type="text"
                                            class="CHFTextarea" name="ACE3" size="30" maxlength="40"
-                                           value="<%= props.getProperty("ACE3", "") %>"/> <select
+                                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ACE3", "")) %>"/> <select
                             name="ACEsel3" size="1" class="hideprint"
                             onchange="setTarget('ACE',3);">
                         <option value="" selected="selected">- pick ACE / dose /
@@ -1326,7 +1376,7 @@
                                 for="nobb" class="fine">Contraindicated</label></td>
                     <td width="23%"><input tabindex="90" type="text"
                                            class="CHFTextarea" name="bb1" size="30" maxlength="40"
-                                           value="<%= props.getProperty("bb1", "") %>"/> <select
+                                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("bb1", "")) %>"/> <select
                             name="bbsel1" size="1" class="hideprint"
                             onchange="setTarget('bb',1);">
                         <option value="" selected="selected">pick
@@ -1358,7 +1408,7 @@
                             for="bbtargetN1"> no</label></td>
                     <td width="24%"><input tabindex="190" type="text"
                                            class="CHFTextarea" name="bb2" size="30" maxlength="40"
-                                           value="<%= props.getProperty("bb2", "") %>"/> <select
+                                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("bb2", "")) %>"/> <select
                             name="bbsel2" size="1" class="hideprint"
                             onchange="setTarget('bb',2);">
                         <option value="" selected="selected">pick
@@ -1390,7 +1440,7 @@
                             for="bbtargetN2"> no</label></td>
                     <td width="25%"><input tabindex="290" type="text"
                                            class="CHFTextarea" name="bb3" size="30" maxlength="40"
-                                           value="<%= props.getProperty("bb3", "") %>"/> <select
+                                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("bb3", "")) %>"/> <select
                             name="bbsel3" size="1" class="hideprint"
                             onchange="setTarget('bb',3);">
                         <option value="" selected="selected">pick
@@ -1427,7 +1477,7 @@
 			Receptor Blocker if ACEI intolerant</span></td>
                     <td width="23%"><input tabindex="93" type="text"
                                            class="CHFTextarea" name="ARB1" size="30" maxlength="40"
-                                           value="<%= props.getProperty("ARB1", "") %>"/> <select
+                                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ARB1", "")) %>"/> <select
                             name="ARBsel1" size="1" class="hideprint"
                             onchange="setTarget('ARB',1);">
                         <option value="" selected="selected">- pick ARB / dose /
@@ -1451,7 +1501,7 @@
                             for="ARBtargetN1"> no</label></td>
                     <td width="24%"><input tabindex="193" type="text"
                                            class="CHFTextarea" name="ARB2" size="30" maxlength="40"
-                                           value="<%= props.getProperty("ARB2", "") %>"/> <select
+                                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ARB2", "")) %>"/> <select
                             name="ARBsel2" size="1" class="hideprint"
                             onchange="setTarget('ARB',2);">
                         <option value="" selected="selected">- pick ARB / dose /
@@ -1475,7 +1525,7 @@
                             for="ARBtargetN2"> no</label></td>
                     <td width="25%"><input tabindex="293" type="text"
                                            class="CHFTextarea" name="ARB3" size="30" maxlength="40"
-                                           value="<%= props.getProperty("ARB3", "") %>"/> <select
+                                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ARB3", "")) %>"/> <select
                             name="ARBsel3" size="1" class="hideprint"
                             onchange="setTarget('ARB',3);">
                         <option value="" selected="selected">- pick ARB / dose /
@@ -1505,17 +1555,17 @@
 			effective dose</span></td>
                     <td width="23%"><input tabindex="96" type="text"
                                            class="CHFTextarea" name="loop1" size="30" maxlength="40"
-                                           value="<%= props.getProperty("loop1", "") %>"/><BR>
+                                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("loop1", "")) %>"/><BR>
                         Agent / dose
                     </td>
                     <td width="24%"><input tabindex="196" type="text"
                                            class="CHFTextarea" name="loop2" size="30" maxlength="40"
-                                           value="<%= props.getProperty("loop2", "") %>"/><BR>
+                                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("loop2", "")) %>"/><BR>
                         Agent / dose
                     </td>
                     <td width="25%"><input tabindex="296" type="text"
                                            class="CHFTextarea" name="loop3" size="30" maxlength="40"
-                                           value="<%= props.getProperty("loop3", "") %>"/><BR>
+                                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("loop3", "")) %>"/><BR>
                         Agent / dose
                     </td>
                 </tr>
@@ -1527,21 +1577,21 @@
                                            class="CHFTextarea" name="spironolactone1"
                                            onchange="checkIt(this,'^\\d{2,3}(\\.\\d)?$','The daily Spironolactone dose usually is between 12.5 and 200\n(enter just the number)');"
                                            size="30" maxlength="4"
-                                           value="<%= props.getProperty("spironolactone1", "") %>"/><br>
+                                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("spironolactone1", "")) %>"/><br>
                         mg/d dose
                     </td>
                     <td width="24%"><input tabindex="197" type="text"
                                            class="CHFTextarea" name="spironolactone2"
                                            onchange="checkIt(this,'^\\d{2,3}(\\.\\d)?$','The daily Spironolactone dose usually is between 12.5 and 200\n(enter just the number)');"
                                            size="30" maxlength="20"
-                                           value="<%= props.getProperty("spironolactone2", "") %>"/><br>
+                                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("spironolactone2", "")) %>"/><br>
                         mg/d dose
                     </td>
                     <td width="25%"><input tabindex="297" type="text"
                                            class="CHFTextarea" name="spironolactone3"
                                            onchange="checkIt(this,'^\\d{2,3}(\\.\\d)?$','The daily Spironolactone dose usually is between 12.5 and 200\n(enter just the number)');"
                                            size="30" maxlength="20"
-                                           value="<%= props.getProperty("spironolactone3", "") %>"/><br>
+                                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("spironolactone3", "")) %>"/><br>
                         mg/d dose
                     </td>
                 </tr>
@@ -1553,21 +1603,21 @@
                                            class="CHFTextarea" name="digoxin1"
                                            onchange="checkIt(this,'^0\\.\\d{3,4}$','The daily Digoxin dose usually is between 0.0625 and 0.250\n(enter just the number)');"
                                            size="30" maxlength="6"
-                                           value="<%= props.getProperty("digoxin1", "") %>"/><br>
+                                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("digoxin1", "")) %>"/><br>
                         mg/d dose
                     </td>
                     <td width="24%"><input tabindex="198" type="text"
                                            class="CHFTextarea" name="digoxin2"
                                            onchange="checkIt(this,'^0\\.\\d{3,4}$','The daily Digoxin dose usually is between 0.0625 and 0.250\n(enter just the number)');"
                                            size="30" maxlength="6"
-                                           value="<%= props.getProperty("digoxin2", "") %>"/><br>
+                                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("digoxin2", "")) %>"/><br>
                         mg/d dose
                     </td>
                     <td width="25%"><input tabindex="298" type="text"
                                            class="CHFTextarea" name="digoxin3"
                                            onchange="checkIt(this,'^0\\.\\d{3,4}$','The daily Digoxin dose usually is between 0.0625 and 0.250\n(enter just the number)');"
                                            size="30" maxlength="6"
-                                           value="<%= props.getProperty("digoxin3", "") %>"/><br>
+                                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("digoxin3", "")) %>"/><br>
                         mg/d dose
                     </td>
                 </tr>
@@ -1577,19 +1627,19 @@
                     <td width="23%"><input tabindex="99" type="text"
                                            class="CHFTextarea" name="ASA1"
                                            onchange="checkIt(this,'^\\d{2,4}$','The daily aspirin dose usually is between 80 and 325\n(enter just the number)');"
-                                           size="30" maxlength="4" value="<%= props.getProperty("ASA1", "") %>"/><br>
+                                           size="30" maxlength="4" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ASA1", "")) %>"/><br>
                         mg/d dose
                     </td>
                     <td width="24%"><input tabindex="199" type="text"
                                            class="CHFTextarea" name="ASA2"
                                            onchange="checkIt(this,'^\\d{2,4}$','The daily aspirin dose usually is between 80 and 325\n(enter just the number)');"
-                                           size="30" maxlength="4" value="<%= props.getProperty("ASA2", "") %>"/><br>
+                                           size="30" maxlength="4" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ASA2", "")) %>"/><br>
                         mg/d dose
                     </td>
                     <td width="25%"><input tabindex="299" type="text"
                                            class="CHFTextarea" name="ASA3"
                                            onchange="checkIt(this,'^\\d{2,4}$','The daily aspirin dose usually is between 80 and 325\n(enter just the number)');"
-                                           size="30" maxlength="4" value="<%= props.getProperty("ASA3", "") %>"/><br>
+                                           size="30" maxlength="4" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ASA3", "")) %>"/><br>
                         mg/d dose
                     </td>
                 </tr>
@@ -1598,17 +1648,17 @@
                         <span class="fine">if A-fib present</span></td>
                     <td width="23%"><input tabindex="100" type="text"
                                            class="CHFTextarea" name="anticoagulant1" size="30" maxlength="40"
-                                           value="<%= props.getProperty("anticoagulant1", "") %>"/> Agent /
+                                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("anticoagulant1", "")) %>"/> Agent /
                         dose
                     </td>
                     <td width="24%"><input tabindex="200" type="text"
                                            class="CHFTextarea" name="anticoagulant2" size="30" maxlength="40"
-                                           value="<%= props.getProperty("anticoagulant2", "") %>"/> Agent /
+                                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("anticoagulant2", "")) %>"/> Agent /
                         dose
                     </td>
                     <td width="25%"><input tabindex="300" type="text"
                                            class="CHFTextarea" name="anticoagulant3" size="30" maxlength="40"
-                                           value="<%= props.getProperty("anticoagulant3", "") %>"/> Agent /
+                                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("anticoagulant3", "")) %>"/> Agent /
                         dose
                     </td>
                 </tr>
@@ -1617,13 +1667,13 @@
                 <td width="21%" colspan="2">Signature</td>
                 <td width="23%"><input type="text" class="CHFTextarea"
                                        name="sig1" size="30" maxlength="20"
-                                       value="<%= props.getProperty("sig1", "") %>"/></td>
+                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("sig1", "")) %>"/></td>
                 <td width="24%"><input type="text" class="CHFTextarea"
                                        name="sig2" size="30" maxlength="20"
-                                       value="<%= props.getProperty("sig2", "") %>"/></td>
+                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("sig2", "")) %>"/></td>
                 <td width="25%"><input type="text" class="CHFTextarea"
                                        name="sig3" size="30" maxlength="20"
-                                       value="<%= props.getProperty("sig3", "") %>"/></td>
+                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("sig3", "")) %>"/></td>
                 </tr>
 
                 <tr valign="top" class="hideprint">

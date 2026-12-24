@@ -48,6 +48,7 @@
         import="io.github.carlos_emr.carlos.util.*, io.github.carlos_emr.carlos.form.*, io.github.carlos_emr.carlos.form.data.*, io.github.carlos_emr.carlos.utility.*" %>
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecord" %>
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecordFactory" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
@@ -326,9 +327,9 @@
            scope="request"/>
     <form action="${pageContext.request.contextPath}/form/formname" method="post">
     <input type="hidden" name="demographic_no"
-               value="<%= props.getProperty("demographic_no", "0") %>"/>
+               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("demographic_no", "0")) %>"/>
         <input type="hidden" name="formCreated"
-               value="<%= props.getProperty("formCreated", "") %>"/>
+               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("formCreated", "")) %>"/>
         <input type="hidden" name="form_class" value="<%=formClass%>"/>
 
         <% if (formId > 0) { %>
@@ -397,40 +398,40 @@
                 <td width="10%" align="left">Client Name:</td>
                 <td width="25%"><input type="text" name="clientName"
                                        readonly="true" style="width: 100%" size="30" maxlength="30"
-                                       value="<%= props.getProperty("clientName", "") %>"/></td>
+                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("clientName", "")) %>"/></td>
                 <td width="15%" align="right">DOB<small>(yyyy/mm/dd)</small>:</td>
                 <td width="15%"><input type="text" name="birthDate"
                                        readonly="true" style="width: 100%" size="20" maxlength="12"
-                                       value="<%= props.getProperty("birthDate", "") %>"/></td>
+                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("birthDate", "")) %>"/></td>
                 <td width="5%" align="right">OHIP#:</td>
                 <td width="30%"><input type="text" name="ohip" readonly="true"
                                        style="width: 100%" size="20" maxlength="20"
-                                       value="<%= props.getProperty("ohip", "") %>"/></td>
+                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ohip", "")) %>"/></td>
             </tr>
 
             <tr width="100%">
                 <td width="5%" align="left">Admit Date:</td>
                 <td width="10%"><input type="text" name="admitDate"
                                        readonly="true" style="width: 100%" size="10" maxlength="10"
-                                       value="<%= props.getProperty("admitDate", "") %>"/></td>
+                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("admitDate", "")) %>"/></td>
                 <td width="10%" align="right"><fmt:message key="form.dischargeSummary.dischargeDate"/><small>(yyyy/mm/dd):<small></td>
                 <td width="5%"><input type="text" name="dischargeDate"
                                       style="width: 100%" size="10" maxlength="12"
-                                      value="<%= props.getProperty("dischargeDate", "") %>"/></td>
+                                      value="<%= SafeEncode.forHtmlAttribute(props.getProperty("dischargeDate", "")) %>"/></td>
                 <!--
 	 <td width="5%" align="right"><fmt:message key="form.dischargeSummary.programName"/>: </td>
-	 <td width="25%"><input type="text" name="programName" readonly style="width:100%" value="<%= props.getProperty("programName", "") %>"/></td>
+	 <td width="25%"><input type="text" name="programName" readonly style="width:100%" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("programName", "")) %>"/></td>
 	-->
                 <td width="5%" align="right">Allergies:</td>
                 <td width="25%"><input type="text" name="allergies" readonly
                                        style="width: 100%"
-                                       value="<%= props.getProperty("allergies", "") %>"/></td>
+                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("allergies", "")) %>"/></td>
             </tr>
             <!--
 	 <tr width="100%">
 	 <td align="left">Allergies: </td>
      <td colspan="5">
-      <input type="text" name="allergies" readonly="true" style="width:100%" value="<%= props.getProperty("allergies", "") %>"/>
+      <input type="text" name="allergies" readonly="true" style="width:100%" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("allergies", "")) %>"/>
 	 </td>
     </tr>
      -->
@@ -440,27 +441,27 @@
             <tr>
                 <td colspan="3"><fmt:message key="form.dischargeSummary.admittingDiagnosis"/>: <textarea
                         name="admissionNotes" style="width: 100%" cols="20" rows="3"
-                        @oscar.formDB dbType="text"/><%= props.getProperty("admissionNotes", "") %></textarea>
+                        @oscar.formDB dbType="text"/><%= SafeEncode.forHtmlContent(props.getProperty("admissionNotes", "")) %></textarea>
                 </td>
             </tr>
             <tr>
                 <td colspan="3"><fmt:message key="form.dischargeSummary.problemList"/>: <textarea name="currentIssues"
                                                         readonly style="width: 100%" cols="20" rows="3" @oscar.formDB
-                                                        dbType="text"/><%= props.getProperty("currentIssues", "") %></textarea>
+                                                        dbType="text"/><%= SafeEncode.forHtmlContent(props.getProperty("currentIssues", "")) %></textarea>
                 </td>
             </tr>
             <tr>
                 <td colspan="3">Brief Summary of stay (special
                     procedures/treatment/complications): <textarea name="briefSummary"
                                                                    style="width: 100%" cols="20" rows="3" @oscar.formDB
-                                                                   dbType="text"/><%= props.getProperty("briefSummary", "") %></textarea>
+                                                                   dbType="text"/><%= SafeEncode.forHtmlContent(props.getProperty("briefSummary", "")) %></textarea>
                 </td>
             </tr>
             <tr>
                 <td colspan="3">Discharge Plan of
                     Care/Recommendations/Outstanding Issues: <textarea
                             name="dischargePlan" style="width: 100%" cols="20" rows="3"
-                            @oscar.formDB dbType="text"/><%= props.getProperty("dischargePlan", "") %></textarea>
+                            @oscar.formDB dbType="text"/><%= SafeEncode.forHtmlContent(props.getProperty("dischargePlan", "")) %></textarea>
                 </td>
             </tr>
         </table>
@@ -509,65 +510,65 @@
             <tr>
                 <td align="left"><input type="text" name="doctor1"
                                         style="width: 100%" size="30" maxlength="30"
-                                        value="<%= props.getProperty("doctor1", "") %>"/></td>
+                                        value="<%= SafeEncode.forHtmlAttribute(props.getProperty("doctor1", "")) %>"/></td>
                 <td align="left"><input type="text" name="phoneNumber1"
                                         style="width: 100%" size="25" maxlength="30"
-                                        value="<%= props.getProperty("phoneNumber1", "") %>"/></td>
+                                        value="<%= SafeEncode.forHtmlAttribute(props.getProperty("phoneNumber1", "")) %>"/></td>
                 <td align="left"><input type="text" name="date1"
                                         style="width: 100%" size="20" maxlength="20"
-                                        value="<%= props.getProperty("date1", "") %>"/></td>
+                                        value="<%= SafeEncode.forHtmlAttribute(props.getProperty("date1", "")) %>"/></td>
                 <td align="left"><input type="text" name="location1"
                                         style="width: 100%" size="45" maxlength="45"
-                                        value="<%= props.getProperty("location1", "") %>"/></td>
+                                        value="<%= SafeEncode.forHtmlAttribute(props.getProperty("location1", "")) %>"/></td>
             </tr>
             <tr>
                 <td align="left"><input type="text" name="doctor2"
                                         style="width: 100%" size="30" maxlength="30"
-                                        value="<%= props.getProperty("doctor2", "") %>"/></td>
+                                        value="<%= SafeEncode.forHtmlAttribute(props.getProperty("doctor2", "")) %>"/></td>
                 <td align="left"><input type="text" name="phoneNumber2"
                                         style="width: 100%" size="25" maxlength="30"
-                                        value="<%= props.getProperty("phoneNumber2", "") %>"/></td>
+                                        value="<%= SafeEncode.forHtmlAttribute(props.getProperty("phoneNumber2", "")) %>"/></td>
                 <td align="left"><input type="text" name="date2"
                                         style="width: 100%" size="20" maxlength="20"
-                                        value="<%= props.getProperty("date2", "") %>"/></td>
+                                        value="<%= SafeEncode.forHtmlAttribute(props.getProperty("date2", "")) %>"/></td>
                 <td align="left"><input type="text" name="location2"
                                         style="width: 100%" size="45" maxlength="45"
-                                        value="<%= props.getProperty("location2", "") %>"/></td>
+                                        value="<%= SafeEncode.forHtmlAttribute(props.getProperty("location2", "")) %>"/></td>
             </tr>
             <tr>
                 <td align="left"><input type="text" name="doctor3"
                                         style="width: 100%" size="30" maxlength="30"
-                                        value="<%= props.getProperty("doctor3", "") %>"/></td>
+                                        value="<%= SafeEncode.forHtmlAttribute(props.getProperty("doctor3", "")) %>"/></td>
                 <td align="left"><input type="text" name="phoneNumber3"
                                         style="width: 100%" size="25" maxlength="30"
-                                        value="<%= props.getProperty("phoneNumber3", "") %>"/></td>
+                                        value="<%= SafeEncode.forHtmlAttribute(props.getProperty("phoneNumber3", "")) %>"/></td>
                 <td align="left"><input type="text" name="date3"
                                         style="width: 100%" size="20" maxlength="20"
-                                        value="<%= props.getProperty("date3", "") %>"/></td>
+                                        value="<%= SafeEncode.forHtmlAttribute(props.getProperty("date3", "")) %>"/></td>
                 <td align="left"><input type="text" name="location3"
                                         style="width: 100%" size="35" maxlength="35"
-                                        value="<%= props.getProperty("location3", "") %>"/></td>
+                                        value="<%= SafeEncode.forHtmlAttribute(props.getProperty("location3", "")) %>"/></td>
             </tr>
             <tr>
                 <td align="left"><input type="text" name="doctor4"
                                         style="width: 100%" size="30" maxlength="30"
-                                        value="<%= props.getProperty("doctor4", "") %>"/></td>
+                                        value="<%= SafeEncode.forHtmlAttribute(props.getProperty("doctor4", "")) %>"/></td>
                 <td align="left"><input type="text" name="phoneNumber4"
                                         style="width: 100%" size="25" maxlength="30"
-                                        value="<%= props.getProperty("phoneNumber4", "") %>"/></td>
+                                        value="<%= SafeEncode.forHtmlAttribute(props.getProperty("phoneNumber4", "")) %>"/></td>
                 <td align="left"><input type="text" name="date4"
                                         style="width: 100%" size="20" maxlength="20"
-                                        value="<%= props.getProperty("date4", "") %>"/></td>
+                                        value="<%= SafeEncode.forHtmlAttribute(props.getProperty("date4", "")) %>"/></td>
                 <td align="left"><input type="text" name="location4"
                                         style="width: 100%" size="35" maxlength="35"
-                                        value="<%= props.getProperty("location4", "") %>"/></td>
+                                        value="<%= SafeEncode.forHtmlAttribute(props.getProperty("location4", "")) %>"/></td>
             </tr>
         </table>
         <br>
         <table width="100%" border="1" cellspacing="0" cellpadding="0">
             <tr>
                 <td width="50%"><fmt:message key="form.dischargeSummary.currentMedications"/> <!--
-		<textarea name="prescriptionSummary" readonly="true" style="width:100%" cols="30" rows="7" @oscar.formDB dbType="text"/><%= props.getProperty("prescriptionSummary", "") %></textarea>
+		<textarea name="prescriptionSummary" readonly="true" style="width:100%" cols="30" rows="7" @oscar.formDB dbType="text"/><%= SafeEncode.forHtmlContent(props.getProperty("prescriptionSummary", "")) %></textarea>
 	 --> <textarea name="prescriptionSummary" readonly="true"
                    style="width: 100%" cols="30" rows="4" @oscar.formDB dbType="text"/>Please see Attached
                     Summary</textarea>
@@ -615,7 +616,7 @@
                                     <tr>
                                         <td><textarea name="changeMedications" style="width: 100%"
                                                       cols="30" rows="3" @oscar.formDB
-                                                      dbType="text"/><%= props.getProperty("changeMedications", "") %></textarea>
+                                                      dbType="text"/><%= SafeEncode.forHtmlContent(props.getProperty("changeMedications", "")) %></textarea>
                                         </td>
                                     </tr>
                                 </table>
@@ -653,7 +654,7 @@
                         <!--
 		<tr>
 			<td><fmt:message key="form.dischargeSummary.counsellingProvidedBy"/></td>
-			<td><input type="text" name="counsellorName" style="width:100%" size="26" maxlength="26" value="<%= props.getProperty("counsellorName", "") %>"/><td>
+			<td><input type="text" name="counsellorName" style="width:100%" size="26" maxlength="26" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("counsellorName", "")) %>"/><td>
 			<td></td>
 			<td></td>
 			<td></td>
@@ -684,7 +685,7 @@
 		</tr>
 		<tr>
 			<td><fmt:message key="form.dischargeSummary.ifYesSpecify"/></td>
-			<td colspan="6"><input type="text" name="followUpRequiredDetail" style="width:100%" size="60" maxlength="60" value="<%= props.getProperty("followUpRequiredDetail", "") %>"/><td>						
+			<td colspan="6"><input type="text" name="followUpRequiredDetail" style="width:100%" size="60" maxlength="60" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("followUpRequiredDetail", "")) %>"/><td>						
 		</tr>
 	-->
 
@@ -705,57 +706,57 @@
             <tr>
                 <td><input type="text" name="referralProgram1"
                            style="width: 100%" size="255" maxlength="255"
-                           value="<%= props.getProperty("referralProgram1", "") %>"/></td>
+                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("referralProgram1", "")) %>"/></td>
                 <td><input type="text" name="referralMade1" style="width: 100%"
                            size="255" maxlength="255"
-                           value="<%= props.getProperty("referralMade1","") %>"/></td>
+                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("referralMade1","")) %>"/></td>
                 <td><input type="text" name="referralOutcome1"
                            style="width: 100%" size="255" maxlength="255"
-                           value="<%= props.getProperty("referralOutcome1","") %>"/></td>
+                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("referralOutcome1","")) %>"/></td>
             </tr>
             <tr>
                 <td><input type="text" name="referralProgram2"
                            style="width: 100%" size="255" maxlength="255"
-                           value="<%= props.getProperty("referralProgram2", "") %>"/></td>
+                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("referralProgram2", "")) %>"/></td>
                 <td><input type="text" name="referralMade2" style="width: 100%"
                            size="255" maxlength="255"
-                           value="<%= props.getProperty("referralMade2","") %>"/></td>
+                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("referralMade2","")) %>"/></td>
                 <td><input type="text" name="referralOutcome2"
                            style="width: 100%" size="255" maxlength="255"
-                           value="<%= props.getProperty("referralOutcome2","") %>"/></td>
+                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("referralOutcome2","")) %>"/></td>
             </tr>
             <tr>
                 <td><input type="text" name="referralProgram3"
                            style="width: 100%" size="255" maxlength="255"
-                           value="<%= props.getProperty("referralProgram3", "") %>"/></td>
+                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("referralProgram3", "")) %>"/></td>
                 <td><input type="text" name="referralMade3" style="width: 100%"
                            size="255" maxlength="255"
-                           value="<%= props.getProperty("referralMade3","") %>"/></td>
+                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("referralMade3","")) %>"/></td>
                 <td><input type="text" name="referralOutcome3"
                            style="width: 100%" size="255" maxlength="255"
-                           value="<%= props.getProperty("referralOutcome3","") %>"/></td>
+                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("referralOutcome3","")) %>"/></td>
             </tr>
             <tr>
                 <td><input type="text" name="referralProgram4"
                            style="width: 100%" size="255" maxlength="255"
-                           value="<%= props.getProperty("referralProgram4", "") %>"/></td>
+                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("referralProgram4", "")) %>"/></td>
                 <td><input type="text" name="referralMade4" style="width: 100%"
                            size="255" maxlength="255"
-                           value="<%= props.getProperty("referralMade4","") %>"/></td>
+                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("referralMade4","")) %>"/></td>
                 <td><input type="text" name="referralOutcome4"
                            style="width: 100%" size="255" maxlength="255"
-                           value="<%= props.getProperty("referralOutcome4","") %>"/></td>
+                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("referralOutcome4","")) %>"/></td>
             </tr>
             <tr>
                 <td><input type="text" name="referralProgram5"
                            style="width: 100%" size="255" maxlength="255"
-                           value="<%= props.getProperty("referralProgram5", "") %>"/></td>
+                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("referralProgram5", "")) %>"/></td>
                 <td><input type="text" name="referralMade5" style="width: 100%"
                            size="255" maxlength="255"
-                           value="<%= props.getProperty("referralMade5","") %>"/></td>
+                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("referralMade5","")) %>"/></td>
                 <td><input type="text" name="referralOutcome5"
                            style="width: 100%" size="255" maxlength="255"
-                           value="<%= props.getProperty("referralOutcome5","") %>"/></td>
+                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("referralOutcome5","")) %>"/></td>
             </tr>
         </table>
         <br>
@@ -763,7 +764,7 @@
             <tr>
                 <td colspan="6"><fmt:message key="form.dischargeSummary.notes"/>: <textarea name="notes"
                                                  style="width: 100%" cols="20" rows="3" @oscar.formDB
-                                                 dbType="text"/><%= props.getProperty("notes", "") %></textarea>
+                                                 dbType="text"/><%= SafeEncode.forHtmlContent(props.getProperty("notes", "")) %></textarea>
                 </td>
             </tr>
 
@@ -771,14 +772,14 @@
                 <td align="left"><fmt:message key="form.dischargeSummary.infirmaryHealthCareProvider"/></td>
                 <td><input type="text" name="providerName" readonly="true"
                            style="width: 100%" size="30" maxlength="30"
-                           value="<%= props.getProperty("providerName", "") %>"/></td>
+                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("providerName", "")) %>"/></td>
                 <td><fmt:message key="form.dischargeSummary.providersSignature"/></td>
                 <td><input type="text" name="signature" size="25" maxlength="25"
-                           value="<%= props.getProperty("signature", "") %>" @oscar.formDB/>
+                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("signature", "")) %>" @oscar.formDB/>
                 </td>
                 <td><fmt:message key="form.dischargeSummary.date"/> (yyyy/mm/dd):</td>
                 <td><input type="text" name="signatureDate" size="10"
-                           maxlength="10" value="<%= props.getProperty("signatureDate", "") %>"/>
+                           maxlength="10" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("signatureDate", "")) %>"/>
                 </td>
             </tr>
 

@@ -52,6 +52,7 @@
 <%@ page import="io.github.carlos_emr.carlos.form.data.FrmData" %>
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecordFactory" %>
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRourke2006Record" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
@@ -340,13 +341,13 @@
     <form action="${pageContext.request.contextPath}/form/formname" method="post">
 
         <input type="hidden" name="demographic_no"
-               value="<%= props.getProperty("demographic_no", "0") %>"/>
+               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("demographic_no", "0")) %>"/>
         <input type="hidden" name="ID"
-               value="<%= props.getProperty("ID", "0") %>"/>
+               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ID", "0")) %>"/>
         <input type="hidden" name="provider_no"
                value="<carlos:encode value='<%= StringUtils.noNull(request.getParameter("provNo")) %>' context="htmlAttribute"/>"/>
         <input type="hidden" name="formCreated"
-               value="<%= props.getProperty("formCreated", "") %>"/>
+               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("formCreated", "")) %>"/>
         <input type="hidden" name="form_class" value="<%=formClass%>"/>
         <input type="hidden" name="form_link" value="<%=formLink%>"/>
         <input type="hidden" name="formId" value="<%=formId%>"/>
@@ -397,20 +398,20 @@
         <table cellpadding="0" cellspacing="0" width="100%" border="0">
             <tr valign="top">
                 <td align="center"><fmt:message key='encounter.formRourke2006_2.formRiskFactors'/><br>
-                    <textarea wrap="physical" id="c_riskFactors" name="c_riskFactors"
-                              rows="3" cols="17"><%= props.getProperty("c_riskFactors", "") %></textarea>
+                    <textarea id="c_riskFactors" name="c_riskFactors" aria-label="<fmt:message key='encounter.formRourke2006_2.formRiskFactors'/>"
+                              rows="3" cols="17"><carlos:encode value='<%= props.getProperty("c_riskFactors", "") %>' context="html"/></textarea>
                 </td>
                 <td nowrap align="center"><fmt:message key='encounter.formRourke2006_2.formFamHistory'/><br>
                     <textarea id="c_famHistory" name="c_famHistory" rows="3"
-                              cols="17"><%= props.getProperty("c_famHistory", "") %></textarea>
+                              cols="17"><%= SafeEncode.forHtmlContent(props.getProperty("c_famHistory", "")) %></textarea>
                 </td>
                 <td width="65%" nowrap align="center">
                     <p><fmt:message key='encounter.formRourke1.msgName'/>: <input
                             type="text" name="c_pName" maxlength="60" size="30"
-                            value="<%= props.getProperty("c_pName", "") %>" readonly="true"/>
+                            value="<%= SafeEncode.forHtmlAttribute(props.getProperty("c_pName", "")) %>" readonly="true"/>
                         &nbsp;&nbsp; <fmt:message key='encounter.formRourke1.msgBirthDate'/> (d/m/yyyy): <input
                                 type="text" name="c_birthDate" size="10" maxlength="10"
-                                value="<%= props.getProperty("c_birthDate", "") %>" readonly="true">
+                                value="<%= SafeEncode.forHtmlAttribute(props.getProperty("c_birthDate", "")) %>" readonly="true">
                         &nbsp;&nbsp; <% if (!((FrmRourke2006Record) rec).isFemale(demoNo)) {
                         %><fmt:message key='encounter.formRourke1.msgMale'/> <input type="hidden"
                                                                                   name="c_male" value="x"> <%
@@ -460,42 +461,42 @@
             <tr align="center">
                 <td><input type="text" class="wide"
                            ondblclick="htEnglish2Metric(this);" name="p4_ht18m" size="4"
-                           maxlength="5" value="<%= props.getProperty("p4_ht18m", "") %>"></td>
+                           maxlength="5" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("p4_ht18m", "")) %>"></td>
                 <td><input type="text" class="wide"
                            ondblclick="wtEnglish2Metric(this);" name="p4_wt18m" size="4"
-                           maxlength="5" value="<%= props.getProperty("p4_wt18m", "") %>"></td>
+                           maxlength="5" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("p4_wt18m", "")) %>"></td>
                 <td><input type="text" class="wide"
                            ondblclick="htEnglish2Metric(this);" name="p4_hc18m" size="4"
-                           maxlength="5" value="<%= props.getProperty("p4_hc18m", "") %>"></td>
+                           maxlength="5" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("p4_hc18m", "")) %>"></td>
                 <td><input type="text" class="wide"
                            ondblclick="htEnglish2Metric(this);" name="p4_ht24m" size="4"
-                           maxlength="5" value="<%= props.getProperty("p4_ht24m", "") %>"></td>
+                           maxlength="5" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("p4_ht24m", "")) %>"></td>
                 <td><input type="text" class="wide"
                            ondblclick="wtEnglish2Metric(this);" name="p4_wt24m" size="4"
-                           maxlength="5" value="<%= props.getProperty("p4_wt24m", "") %>"></td>
+                           maxlength="5" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("p4_wt24m", "")) %>"></td>
                 <td><input type="text" class="wide"
                            ondblclick="htEnglish2Metric(this);" name="p4_hc24m" size="4"
-                           maxlength="5" value="<%= props.getProperty("p4_hc24m", "") %>"></td>
+                           maxlength="5" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("p4_hc24m", "")) %>"></td>
                 <td><input type="text" class="wide"
                            ondblclick="htEnglish2Metric(this);" name="p4_ht48m" size="4"
-                           maxlength="5" value="<%= props.getProperty("p4_ht48m", "") %>"></td>
+                           maxlength="5" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("p4_ht48m", "")) %>"></td>
                 <td><input type="text" class="wide"
                            ondblclick="wtEnglish2Metric(this);" name="p4_wt48m" size="4"
-                           maxlength="5" value="<%= props.getProperty("p4_wt48m", "") %>"></td>
+                           maxlength="5" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("p4_wt48m", "")) %>"></td>
             </tr>
             <tr align="center">
                 <td class="column"><a><fmt:message key='encounter.formRourke1.formParentalConcerns'/></a></td>
                 <td colspan="3"><textarea id="p4_pConcern18m"
                                           name="p4_pConcern18m" class="wide" cols="10"
-                                          rows="5"><%= props.getProperty("p4_pConcern18m", "") %></textarea>
+                                          rows="5"><%= SafeEncode.forHtmlContent(props.getProperty("p4_pConcern18m", "")) %></textarea>
                 </td>
                 <td colspan="3"><textarea id="p4_pConcern24m"
                                           name="p4_pConcern24m" class="wide" cols="10"
-                                          rows="5"><%= props.getProperty("p4_pConcern24m", "") %></textarea>
+                                          rows="5"><%= SafeEncode.forHtmlContent(props.getProperty("p4_pConcern24m", "")) %></textarea>
                 </td>
                 <td colspan="2"><textarea id="p4_pConcern48m"
                                           name="p4_pConcern48m" class="wide" cols="10"
-                                          rows="5"><%= props.getProperty("p4_pConcern48m", "") %></textarea>
+                                          rows="5"><%= SafeEncode.forHtmlContent(props.getProperty("p4_pConcern48m", "")) %></textarea>
                 </td>
             </tr>
             <tr align="center">
@@ -1796,15 +1797,15 @@
             <td class="column"><a><fmt:message key='encounter.formRourke1.msgProblemsAndPlans'/></a></td>
             <td colspan="3" valign="top"><textarea id="p4_problems18m"
                                                    name="p4_problems18m" rows="5" cols="25"
-                                                   class="wide"><%= props.getProperty("p4_problems18m", "") %></textarea>
+                                                   class="wide"><%= SafeEncode.forHtmlContent(props.getProperty("p4_problems18m", "")) %></textarea>
             </td>
             <td colspan="3" valign="top"><textarea id="p4_problems24m"
                                                    name="p4_problems24m" rows="5" cols="25"
-                                                   class="wide"><%= props.getProperty("p4_problems24m", "") %></textarea>
+                                                   class="wide"><%= SafeEncode.forHtmlContent(props.getProperty("p4_problems24m", "")) %></textarea>
             </td>
             <td colspan="2" valign="top"><textarea id="p4_problems48m"
                                                    name="p4_problems48m" rows="5" cols="25"
-                                                   class="wide"><%= props.getProperty("p4_problems48m", "") %></textarea>
+                                                   class="wide"><%= SafeEncode.forHtmlContent(props.getProperty("p4_problems48m", "")) %></textarea>
             </td>
         </tr>
         <tr>
@@ -1820,13 +1821,13 @@
             <td class="column"><a><fmt:message key='encounter.formRourke1.formSignature'/></a></td>
             <td colspan="3"><input type="text" class="wide"
                                    style="width: 100%" name="p4_signature18m"
-                                   value="<%= props.getProperty("p4_signature18m", "") %>"/></td>
+                                   value="<%= SafeEncode.forHtmlAttribute(props.getProperty("p4_signature18m", "")) %>"/></td>
             <td colspan="3"><input type="text" class="wide" maxlength="42"
                                    style="width: 100%" name="p4_signature24m"
-                                   value="<%= props.getProperty("p4_signature24m", "") %>"/></td>
+                                   value="<%= SafeEncode.forHtmlAttribute(props.getProperty("p4_signature24m", "")) %>"/></td>
             <td colspan="2"><input type="text" class="wide"
                                    style="width: 100%" name="p4_signature48m"
-                                   value="<%= props.getProperty("p4_signature48m", "") %>"/></td>
+                                   value="<%= SafeEncode.forHtmlAttribute(props.getProperty("p4_signature48m", "")) %>"/></td>
         </tr>
 
         </table>
@@ -1868,7 +1869,7 @@
         </p>
 
     </form>
-    <form id="frmPopUp" method="get" action=""></form>
+    <form id="frmPopUp" method="get" action="" target="_blank"></form>
     <form id="graph" method="post" action=""></form>
     </body>
     <script type="text/javascript">
