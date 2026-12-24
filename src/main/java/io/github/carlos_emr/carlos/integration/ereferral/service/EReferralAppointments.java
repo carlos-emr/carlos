@@ -102,6 +102,13 @@ public final class EReferralAppointments {
         }
     }
 
+    /** Whether a message says something else about an appointment that is stored already. */
+    static boolean changesAny(String stored, List<Entry> reported) {
+        List<Entry> known = read(stored);
+        return reported.stream().anyMatch(entry -> known.stream()
+                .anyMatch(last -> last.id().equals(entry.id()) && !last.equals(entry)));
+    }
+
     /** Adds what a message reports to the stored content. A newer report of an appointment replaces the older one. */
     static String merge(String stored, List<Entry> reported) {
         Map<String, Entry> newest = new LinkedHashMap<>();

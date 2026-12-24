@@ -102,10 +102,12 @@ arrive at `$process-message`.
   `cancelled`. If the referral arrives later from the same sender, it is refused with 409. If CARLOS
   holds the referral, send the withdrawal again with access to it, for example from the right
   patient's chart: the referral is then withdrawn, also when the message is the same.
-- **Permissions.** `notify-update-...` events and `notify-data-correction` need a `ServiceRequest`
-  permission with `u`, `revoke-service-request` one with `u` or `d`. For all other events
-  `ServiceRequest` with `c` or `u`, or `Bundle` with `c`, is enough. The clinician who opened the
-  application must also have `_con` write, as on the pages of CARLOS.
+- **Permissions.** Events that change a referral need a `ServiceRequest` permission with `u`: the
+  `notify-update-...` events, `notify-data-correction`, `notify-add-process-request` and
+  `notify-add-service-record`. `revoke-service-request` needs one with `u` or `d`. For all other
+  events `ServiceRequest` with `c` or `u`, or `Bundle` with `c`, is enough. `notify-add-appointment`
+  can then add appointments; to change one that CARLOS holds, it needs `u` as well. The clinician
+  who opened the application must also have `_con` write, as on the pages of CARLOS.
 - **Order of status reports.** CARLOS applies Tasks in the order of `Task.lastModified`, or of
   `Bundle.timestamp` when a Task has no time. An older one that arrives late is recorded and its
   status is not applied.

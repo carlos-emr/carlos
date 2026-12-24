@@ -32,6 +32,7 @@ import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralQuestion
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import io.github.carlos_emr.carlos.integration.ereferral.retry.EReferralOutboundRetryDeliveryHandler;
 import io.github.carlos_emr.carlos.integration.ereferral.sdc.SdcQuestionnaireService;
+import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralAppointments;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralCorrectionLoader.ChangedValue;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralCorrectionLoader.WaitingCorrection;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralDirectMessagingService;
@@ -654,7 +655,12 @@ class EReferralMessageExchangeIntegrationTest {
     @CsvSource({
         "ADD_SERVICE_REQUEST, user/Bundle.c, true",
         "ADD_SERVICE_REQUEST, user/ServiceRequest.d, false",
-        "NOTIFY_ADD_PROCESS_REQUEST, user/ServiceRequest.c, true",
+        "NOTIFY_ADD_APPOINTMENT, user/Bundle.c, true",
+        "SEND_COMMUNICATION_FROM_PROVIDER, user/ServiceRequest.c, true",
+        "NOTIFY_ADD_PROCESS_REQUEST, user/Bundle.c user/ServiceRequest.crs, false",
+        "NOTIFY_ADD_PROCESS_REQUEST, user/ServiceRequest.u, true",
+        "NOTIFY_ADD_SERVICE_RECORD, user/Bundle.c user/ServiceRequest.crs, false",
+        "NOTIFY_ADD_SERVICE_RECORD, user/ServiceRequest.u, true",
         "NOTIFY_UPDATE_SERVICE_REQUEST, user/Bundle.c user/ServiceRequest.crs, false",
         "NOTIFY_UPDATE_SERVICE_REQUEST, user/ServiceRequest.u, true",
         "NOTIFY_DATA_CORRECTION, user/Bundle.c user/ServiceRequest.crs, false",
@@ -677,6 +683,21 @@ class EReferralMessageExchangeIntegrationTest {
             assertThat(refused(message, app(scopes)).getHttpStatus()).isEqualTo(403);
             assertThat(stored().isRevoked()).isFalse();
         }
+    }
+
+    @Test
+    void shouldRefuseChangedAppointment_whenAppMayOnlyCreate() {
+        receiveReferral();
+        SmartPrincipal creator = app("user/Bundle.c user/ServiceRequest.c");
+        receive(appointmentMessage("mh-a", Appointment.AppointmentStatus.BOOKED, null), creator);
+        receive(appointmentMessage("mh-b", Appointment.AppointmentStatus.BOOKED, null), creator);
+
+        assertThat(refused(appointmentMessage("mh-c", Appointment.AppointmentStatus.CANCELLED, null), creator)
+                .getHttpStatus()).isEqualTo(403);
+        assertThat(appointmentStatus()).isEqualTo("booked");
+
+        receive(appointmentMessage("mh-c", Appointment.AppointmentStatus.CANCELLED, null), app("user/ServiceRequest.u"));
+        assertThat(appointmentStatus()).isEqualTo("cancelled");
     }
 
     @Test
@@ -979,6 +1000,24 @@ class EReferralMessageExchangeIntegrationTest {
         return message;
     }
 
+    private static Appointment appointment(Appointment.AppointmentStatus status) {
+        Appointment appointment = new Appointment();
+        appointment.setId("fake-appointment");
+        appointment.setStatus(status);
+        return appointment;
+    }
+
+    private static Bundle appointmentMessage(String headerId, Appointment.AppointmentStatus status, String sent) {
+        Bundle message = EReferralMessageBundleBuilder.buildAppointmentBundle(
+                headerId, PARTNER, CARLOS, SR, appointment(status));
+        message.setTimestampElement(sent == null ? null : new InstantType(sent));
+        return message;
+    }
+
+    private String appointmentStatus() {
+        return EReferralAppointments.read(stored().getAppointmentsJson()).getFirst().status();
+    }
+
     private static Bundle communication(String headerId, String id, String text) {
         Communication communication = new Communication();
         communication.setId(id);
@@ -994,13 +1033,8 @@ class EReferralMessageExchangeIntegrationTest {
         return switch (event.getBundleFamily()) {
             case TASK -> EReferralMessageBundleBuilder.buildTaskBundle(event, headerId, null, PARTNER, CARLOS,
                     serviceRequestId, Task.TaskStatus.ACCEPTED, EReferralRequest.WORKFLOW_EREFERRAL, null, false);
-            case APPOINTMENT -> {
-                Appointment appointment = new Appointment();
-                appointment.setId("fake-appointment");
-                appointment.setStatus(Appointment.AppointmentStatus.BOOKED);
-                yield EReferralMessageBundleBuilder.buildAppointmentBundle(
-                        headerId, PARTNER, CARLOS, serviceRequestId, appointment);
-            }
+            case APPOINTMENT -> EReferralMessageBundleBuilder.buildAppointmentBundle(
+                    headerId, PARTNER, CARLOS, serviceRequestId, appointment(Appointment.AppointmentStatus.BOOKED));
             case COMMUNICATION -> {
                 Communication communication = new Communication();
                 communication.setId("fake-comm-any");

@@ -69,6 +69,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.apache.logging.log4j.LogManager;
@@ -445,7 +446,8 @@ public class EReferralDirectMessagingService {
             case NOTIFY_ADD_PROCESS_REQUEST, NOTIFY_UPDATE_PROCESS_REQUEST -> handleProcessRequestTask(
                     bundle, header, eventCode, localEndpoint, senderEndpoint, actor, caller, now);
             case NOTIFY_ADD_APPOINTMENT -> handleAppointment(
-                    bundle, header, eventCode, localEndpoint, senderEndpoint, actor, caller, now);
+                    bundle, header, eventCode, localEndpoint, senderEndpoint, actor, caller, now,
+                    () -> authorization.apply(EReferralEventCode.NOTIFY_UPDATE_PROCESS_REQUEST));
             case SEND_COMMUNICATION_FROM_REQUESTER, SEND_COMMUNICATION_FROM_PROVIDER -> handleCommunication(
                     bundle, header, eventCode, localEndpoint, senderEndpoint, actor, caller, now);
         };
@@ -836,7 +838,7 @@ public class EReferralDirectMessagingService {
         if (carriesAppointment && !hasResource(bundle, Task.class)) {
             // The performer reports a changed appointment with this event, with or without a Task.
             return handleAppointment(
-                    bundle, header, eventCode, localEndpoint, senderEndpoint, actor, caller, now);
+                    bundle, header, eventCode, localEndpoint, senderEndpoint, actor, caller, now, () -> caller);
         }
         Task task = requireFirstResource(bundle, Task.class, "MISSING_TASK");
         if (task.getStatus() == null) {
@@ -860,7 +862,7 @@ public class EReferralDirectMessagingService {
         boolean overtaken = reportedAt != null && entity.getTaskAppliedAt() != null
                 && reportedAt.isBefore(entity.getTaskAppliedAt());
         if (carriesAppointment) {
-            storeAppointments(bundle, entity, overtaken);
+            storeAppointments(bundle, entity, overtaken, () -> caller);
         }
 
         Extension answer = findNeedToBeSeenAnswer(task);
@@ -932,7 +934,8 @@ public class EReferralDirectMessagingService {
             String senderEndpoint,
             String actor,
             CallerAuthorization caller,
-            LocalDateTime now) {
+            LocalDateTime now,
+            Supplier<CallerAuthorization> forChanges) {
         Appointment appt = requireFirstResource(bundle, Appointment.class, "MISSING_APPOINTMENT");
         String srId = basedOnServiceRequestIds(appt).stream().findFirst()
                 .orElseGet(() -> resolveTargetServiceRequestId(bundle, header));
@@ -943,7 +946,7 @@ public class EReferralDirectMessagingService {
         }
         EReferralRequest entity = requirePermittedReferral(requestDao.findByFhirServiceRequestIdForUpdate(srId), caller);
         rejectIfRevoked(entity, "Cannot attach Appointment to a revoked ServiceRequest");
-        storeAppointments(bundle, entity, false);
+        storeAppointments(bundle, entity, false, forChanges);
 
         // Preserve ServiceRequest.status (e.g. "active") rather than overwriting it with Appointment.status.
         entity.setLastUpdateUser(actor);
@@ -970,8 +973,12 @@ public class EReferralDirectMessagingService {
      * Stores every appointment of a message with its referral, or refuses the message. The caller must hold the
      * lock on the row: the stored appointments are read, completed and written back. A message that a newer one has
      * overtaken adds the appointments not known yet and changes none.
+     *
+     * @param forChanges Supplier what the caller may do to an appointment stored before: a permission to add one is
+     *                   not a permission to change it
      */
-    private void storeAppointments(Bundle bundle, EReferralRequest entity, boolean overtaken) {
+    private void storeAppointments(
+            Bundle bundle, EReferralRequest entity, boolean overtaken, Supplier<CallerAuthorization> forChanges) {
         List<EReferralAppointments.Entry> reported = new ArrayList<>();
         List<Appointment> appointments = bundle.getEntry().stream()
                 .map(Bundle.BundleEntryComponent::getResource)
@@ -997,6 +1004,9 @@ public class EReferralDirectMessagingService {
                     .map(EReferralAppointments.Entry::id).toList();
             reported.removeIf(entry -> known.contains(entry.id()));
         } else {
+            if (EReferralAppointments.changesAny(entity.getAppointmentsJson(), reported)) {
+                authorizeCallerForPatient(forChanges.get(), entity.getDemographicNo());
+            }
             appointments.forEach(appointment -> syncConsultationAppointment(appointment, entity));
         }
         entity.setAppointmentsJson(EReferralAppointments.merge(entity.getAppointmentsJson(), reported));
@@ -1158,8 +1168,10 @@ public class EReferralDirectMessagingService {
     private static boolean allowsEventInContext(
             List<SmartScopeParser.ParsedScope> parsed, String ctx, EReferralEventCode eventCode) {
         return parsed.stream().filter(s -> ctx.equals(s.context())).anyMatch(s -> switch (eventCode) {
+            // The first routing record and the first Task change the status of the referral like the later ones.
             case NOTIFY_UPDATE_SERVICE_REQUEST, NOTIFY_DATA_CORRECTION,
-                    NOTIFY_UPDATE_SERVICE_RECORD, NOTIFY_UPDATE_PROCESS_REQUEST -> s.allows("ServiceRequest", 'u');
+                    NOTIFY_ADD_SERVICE_RECORD, NOTIFY_UPDATE_SERVICE_RECORD,
+                    NOTIFY_ADD_PROCESS_REQUEST, NOTIFY_UPDATE_PROCESS_REQUEST -> s.allows("ServiceRequest", 'u');
             case REVOKE_SERVICE_REQUEST -> s.allows("ServiceRequest", 'u') || s.allows("ServiceRequest", 'd');
             default -> s.allows("Bundle", 'c') || s.allows("ServiceRequest", 'c') || s.allows("ServiceRequest", 'u');
         });
