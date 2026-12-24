@@ -57,6 +57,9 @@ public class EReferralMessageLog extends AbstractModel<Long> {
     public static final String OUTCOME_REJECTED = "REJECTED";
     public static final String OUTCOME_CANCELLED = "CANCELLED";
 
+    /** Start of the message id of a queued notice that a clinician here turned the eConsult into an eReferral. */
+    public static final String CONVERSION_HEADER_PREFIX = "mh-conv-";
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;

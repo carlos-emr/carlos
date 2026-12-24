@@ -84,9 +84,16 @@ public enum EReferralEventCode {
     /** Ontario HCN (OHIP health card number) NamingSystem URI. */
     public static final String ONTARIO_HCN_SYSTEM = "https://fhir.infoway-inforoute.ca/NamingSystem/ca-on-patient-hcn";
 
-    /** Extension URI on Task signaling eConsult-to-eReferral conversion recommendation. */
+    /**
+     * Task extension with which the performer of an eConsult says whether the patient needs to be seen in person, as
+     * published in the Ontario guide 0.11.0 and 0.11.1. CARLOS uses this address in messages of its own.
+     */
     public static final String NEED_TO_BE_SEEN_EXTENSION_URL =
-            "http://ehealthontario.ca/fhir/StructureDefinition/ext-need-to-be-seen";
+            "http://ehealthontario.ca/fhir/StructureDefinition/ca-on-eConsult-ext-patient-needs-to-be-seen";
+
+    /** The same extension as published in the pan-Canadian guide 1.0.0-TU. */
+    public static final String NEED_TO_BE_SEEN_EXTENSION_URL_PAN_CANADIAN =
+            "http://fhir.infoway-inforoute.ca/io/CA-eReC/StructureDefinition/CA-eReC-patient-needs-to-be-seen-EXT";
 
     /** The four Ontario eReferral–eConsult {@code MessageDefinition} bundle families. */
     public enum BundleFamily {

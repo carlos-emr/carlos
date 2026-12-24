@@ -59,7 +59,12 @@
                     <c:forEach items="${ereferralRequests}" var="item">
                         <tr>
                             <td><carlos:encode value="${item.fhirServiceRequestId}"/></td>
-                            <td><carlos:encode value="${item.workflowKind}"/></td>
+                            <td>
+                                <carlos:encode value="${item.workflowKind}"/>
+                                <c:if test="${ereferralNeedsToBeSeenIds.contains(item.id)}">
+                                    <span class="badge text-bg-warning"><fmt:message key="ereferral.badge.needsToBeSeen"/></span>
+                                </c:if>
+                            </td>
                             <td>
                                 <c:choose>
                                     <c:when test="${item.revoked}">

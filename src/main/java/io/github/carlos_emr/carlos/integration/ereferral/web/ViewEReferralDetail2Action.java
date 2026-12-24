@@ -137,6 +137,8 @@ public class ViewEReferralDetail2Action extends ActionSupport {
         request.setAttribute("ereferralLocale", LocaleUtils.resolveBundleLocale(request));
         request.setAttribute("ereferralRequest", entity);
         request.setAttribute("ereferralCommunications", comms);
+        request.setAttribute("ereferralNeedsToBeSeen", !entity.isRevoked()
+                && !communicationDao.findNeedsToBeSeen(List.of(entity.getId())).isEmpty());
         request.setAttribute("ereferralQuestionnaires", qrs);
         request.setAttribute("ereferralCanWrite",
                 Boolean.valueOf(securityInfoManager.hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.WRITE, null)));

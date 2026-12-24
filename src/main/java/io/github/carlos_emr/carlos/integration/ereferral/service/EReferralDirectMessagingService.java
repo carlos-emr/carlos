@@ -68,6 +68,7 @@ import org.apache.logging.log4j.Logger;
 import org.hl7.fhir.r4.model.Appointment;
 import org.hl7.fhir.r4.model.BooleanType;
 import org.hl7.fhir.r4.model.Bundle;
+import org.hl7.fhir.r4.model.Coding;
 import org.hl7.fhir.r4.model.Communication;
 import org.hl7.fhir.r4.model.Extension;
 import org.hl7.fhir.r4.model.Identifier;
@@ -95,7 +96,8 @@ import org.springframework.transaction.annotation.Transactional;
  *   <li>Idempotency keyed on {@code MessageHeader.id} via {@code ereferral_message_log}.</li>
  *   <li>Mandatory atomic PHI erasure via {@link EReferralRevocationService} on
  *       {@code revoke-service-request}.</li>
- *   <li>eReferral ↔ eConsult conversion via {@code need-to-be-seen} Task extension.</li>
+ *   <li>The performer's answer that the patient needs to be seen (Task extension) is stored for the
+ *       clinician, and turns an eConsult into an eReferral.</li>
  *   <li>Zero PHI in application logs, {@code ereferral_message_log}, or {@code OperationOutcome}.</li>
  * </ul>
  *
@@ -126,6 +128,8 @@ public class EReferralDirectMessagingService {
     private static final String ERR_SR_NOT_FOUND = "SERVICE_REQUEST_NOT_FOUND";
     private static final String MSG_SR_NOT_FOUND = "Referenced ServiceRequest not found";
     private static final String ACK_PREFIX = "ack-";
+    /** Task.code of an eConsult in the guide's code system {@code https://ehealthontario.ca/fhir/CodeSystem/task-code}. */
+    private static final String ECONSULT_TASK_CODE = "process-request-consult";
 
     private static final Logger LOG = LogManager.getLogger(EReferralDirectMessagingService.class);
 
@@ -698,13 +702,15 @@ public class EReferralDirectMessagingService {
         rejectIfRevoked(entity, "Cannot update Task for a revoked ServiceRequest");
 
         entity.setTaskStatus(truncate(task.getStatus().toCode(), MAX_STATUS_LEN));
-        if (task.hasCode() && task.getCode().hasCoding()) {
-            String codeVal = task.getCode().getCodingFirstRep().getCode();
-            if (codeVal != null && codeVal.toLowerCase(Locale.ROOT).contains("econsult")) {
-                entity.setWorkflowKind(EReferralRequest.WORKFLOW_ECONSULT);
-            }
+        // The Tasks of an eConsult keep their code after the consult became a referral; that must not undo it.
+        if (isEconsultTask(task) && !isConvertedToReferral(entity)) {
+            entity.setWorkflowKind(EReferralRequest.WORKFLOW_ECONSULT);
         }
-        boolean needToBeSeen = hasNeedToBeSeenTrue(task);
+        Extension answer = findNeedToBeSeenAnswer(task);
+        boolean needToBeSeen = answer != null && isTrue(answer);
+        if (answer != null) {
+            communicationDao.saveNeedsToBeSeen(entity.getId(), needToBeSeen, actor, now);
+        }
         boolean convertedFromEconsult = false;
         if (needToBeSeen && EReferralRequest.WORKFLOW_ECONSULT.equals(entity.getWorkflowKind())) {
             entity.setWorkflowKind(EReferralRequest.WORKFLOW_EREFERRAL);
@@ -727,7 +733,7 @@ public class EReferralDirectMessagingService {
                 task.getStatus(),
                 entity.getWorkflowKind(),
                 convertedFromEconsult ? "Converted eConsult to eReferral" : "Task status recorded",
-                needToBeSeen);
+                needToBeSeen ? answer.getUrl() : null);
         return new DispatchOutcome(response, srId, entity.getDemographicNo());
     }
 
@@ -1187,9 +1193,42 @@ public class EReferralDirectMessagingService {
         return EReferralRequest.WORKFLOW_EREFERRAL;
     }
 
-    private static boolean hasNeedToBeSeenTrue(Task task) {
-        Extension ext = task.getExtensionByUrl(EReferralEventCode.NEED_TO_BE_SEEN_EXTENSION_URL);
-        return ext != null && ext.getValue() instanceof BooleanType bt && Boolean.TRUE.equals(bt.getValue());
+    private static boolean isEconsultTask(Task task) {
+        for (Coding coding : task.getCode().getCoding()) {
+            String code = coding.getCode() != null ? coding.getCode().toLowerCase(Locale.ROOT) : "";
+            if (ECONSULT_TASK_CODE.equals(code) || code.contains("econsult")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean isConvertedToReferral(EReferralRequest entity) {
+        return !communicationDao.findNeedsToBeSeen(List.of(entity.getId())).isEmpty()
+                || messageLogDao.findByServiceRequestRef(entity.getFhirServiceRequestId()).stream()
+                        .anyMatch(row -> row.getMessageHeaderId()
+                                .startsWith(EReferralMessageLog.CONVERSION_HEADER_PREFIX));
+    }
+
+    /**
+     * Returns the extension with the performer's answer, under either published address, or {@code null} when the Task
+     * does not answer the question. A Task carrying both addresses counts as "yes" when either says so.
+     */
+    private static Extension findNeedToBeSeenAnswer(Task task) {
+        Extension answer = null;
+        for (Extension ext : task.getExtension()) {
+            boolean published = EReferralEventCode.NEED_TO_BE_SEEN_EXTENSION_URL.equals(ext.getUrl())
+                    || EReferralEventCode.NEED_TO_BE_SEEN_EXTENSION_URL_PAN_CANADIAN.equals(ext.getUrl());
+            if (published && ext.getValue() instanceof BooleanType bt && bt.getValue() != null
+                    && (answer == null || !isTrue(answer))) {
+                answer = ext;
+            }
+        }
+        return answer;
+    }
+
+    private static boolean isTrue(Extension ext) {
+        return ext.getValue() instanceof BooleanType bt && Boolean.TRUE.equals(bt.getValue());
     }
 
     private Integer resolveDemographicNo(

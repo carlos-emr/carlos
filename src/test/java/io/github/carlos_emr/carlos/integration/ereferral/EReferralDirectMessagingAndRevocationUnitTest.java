@@ -25,13 +25,17 @@ package io.github.carlos_emr.carlos.integration.ereferral;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicationDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralQuestionnaireResponseDao;
@@ -47,21 +51,31 @@ import io.github.carlos_emr.carlos.integration.ereferral.sdc.SdcQuestionnaireSer
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralDirectMessagingService;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralRevocationService;
 import io.github.carlos_emr.carlos.integration.ereferral.web.FhirProcessMessageDispatcher;
+import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralDetail2Action;
+import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralWorkqueue2Action;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuthorizationService;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Collection;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.stream.Collectors;
+import org.apache.struts2.ActionContext;
+import org.apache.struts2.ActionSupport;
+import org.apache.struts2.ServletActionContext;
 import org.hl7.fhir.r4.model.Appointment;
 import org.hl7.fhir.r4.model.Bundle;
 import org.hl7.fhir.r4.model.CodeableConcept;
@@ -79,6 +93,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -106,6 +122,7 @@ class EReferralDirectMessagingAndRevocationUnitTest {
     private Map<String, EReferralMessageLog> msgLogStore;
     private Map<String, EReferralCommunication> commStore;
     private Map<String, EReferralQuestionnaireResponse> qrStore;
+    private Map<Long, Boolean> needsToBeSeenStore;
 
     private SmartFeatureAvailability onAvailability;
     private SmartPlatformConfigDao configDao;
@@ -123,6 +140,7 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         msgLogStore = new ConcurrentHashMap<>();
         commStore = new ConcurrentHashMap<>();
         qrStore = new ConcurrentHashMap<>();
+        needsToBeSeenStore = new ConcurrentHashMap<>();
 
         onAvailability = mock(SmartFeatureAvailability.class);
         when(onAvailability.isOntarioBillingRegion()).thenReturn(true);
@@ -190,6 +208,14 @@ class EReferralDirectMessagingAndRevocationUnitTest {
             commStore.put(c.getFhirCommunicationId(), c);
             return c;
         }).when(communicationDao).merge(any(EReferralCommunication.class));
+
+        doAnswer(inv -> needsToBeSeenStore.put(inv.getArgument(0), inv.getArgument(1)))
+                .when(communicationDao).saveNeedsToBeSeen(any(), anyBoolean(), any(), any());
+        when(communicationDao.findNeedsToBeSeen(any())).thenAnswer(inv -> {
+            Collection<Long> ids = inv.getArgument(0);
+            return ids.stream().filter(id -> Boolean.TRUE.equals(needsToBeSeenStore.get(id)))
+                    .collect(Collectors.toSet());
+        });
 
         qrDao = mock(EReferralQuestionnaireResponseDao.class);
         when(qrDao.findByFhirQrId(anyString())).thenAnswer(inv ->
@@ -553,6 +579,156 @@ class EReferralDirectMessagingAndRevocationUnitTest {
                             .isEqualTo(409));
         }
         assertThat(requestStore.get(srId).isRevoked()).isTrue();
+    }
+
+    /** Published in the Ontario guide 0.11.0 and 0.11.1. */
+    private static final String ONTARIO_ADDRESS =
+            "http://ehealthontario.ca/fhir/StructureDefinition/ca-on-eConsult-ext-patient-needs-to-be-seen";
+    /** Published in the pan-Canadian guide 1.0.0-TU. */
+    private static final String INFOWAY_ADDRESS =
+            "http://fhir.infoway-inforoute.ca/io/CA-eReC/StructureDefinition/CA-eReC-patient-needs-to-be-seen-EXT";
+
+    @ParameterizedTest
+    @ValueSource(strings = {ONTARIO_ADDRESS, INFOWAY_ADDRESS})
+    void shouldStoreAndShowThatPatientMustBeSeen_forBothPublishedAddresses(String address) throws Exception {
+        String srId = "cd5278a4-0c4a-11ed-861d-0242ac120002";
+        Long rowId = receiveConsultWithoutEconsultCategory(srId);
+
+        String reply = receive(consultTask("fake-mh-seen", srId, "completed", needsToBeSeen(address, true)));
+
+        assertThat(needsToBeSeenStore).containsEntry(rowId, true);
+        assertThat(requestStore.get(srId).getTaskStatus()).isEqualTo("completed");
+        assertThat(reply)
+                .as("the reply uses the address of the guide version the partner uses")
+                .contains("\"" + address + "\"")
+                .containsOnlyOnce("needs-to-be-seen");
+        assertThat(showDetail(srId).getAttribute("ereferralNeedsToBeSeen")).isEqualTo(Boolean.TRUE);
+        assertThat(showWorkqueue().getAttribute("ereferralNeedsToBeSeenIds")).isEqualTo(java.util.Set.of(rowId));
+        assertThat(jsp("detail.jsp")).contains("<c:if test=\"${ereferralNeedsToBeSeen}\">");
+        assertThat(jsp("workqueue.jsp")).contains("ereferralNeedsToBeSeenIds.contains(item.id)");
+    }
+
+    @Test
+    void shouldRecogniseEconsult_byPublishedTaskCode() {
+        String srId = "cd5278a4-0c4a-11ed-861d-0242ac120002";
+        Long rowId = receiveConsultWithoutEconsultCategory(srId);
+        assertThat(requestStore.get(srId).getWorkflowKind()).isEqualTo(EReferralRequest.WORKFLOW_EREFERRAL);
+
+        receive(consultTask("fake-mh-ready", srId, "ready", ""));
+
+        assertThat(requestStore.get(srId).getWorkflowKind()).isEqualTo(EReferralRequest.WORKFLOW_ECONSULT);
+        assertThat(needsToBeSeenStore).doesNotContainKey(rowId);
+    }
+
+    @Test
+    void shouldKeepAnswerUntilPartnerChangesIt_acrossLaterTasks() {
+        String srId = "cd5278a4-0c4a-11ed-861d-0242ac120002";
+        Long rowId = receiveConsultWithoutEconsultCategory(srId);
+        receive(consultTask("fake-mh-1", srId, "completed", needsToBeSeen(ONTARIO_ADDRESS, true)));
+
+        receive(consultTask("fake-mh-2", srId, "completed", ""));
+        assertThat(needsToBeSeenStore).containsEntry(rowId, true);
+        assertThat(requestStore.get(srId).getWorkflowKind())
+                .as("a later consult Task does not undo the conversion to a referral")
+                .isEqualTo(EReferralRequest.WORKFLOW_EREFERRAL);
+
+        String reply = receive(consultTask("fake-mh-3", srId, "completed", needsToBeSeen(ONTARIO_ADDRESS, false)));
+        assertThat(needsToBeSeenStore).containsEntry(rowId, false);
+        assertThat(reply).doesNotContain("needs-to-be-seen");
+    }
+
+    @Test
+    void shouldKeepReferral_whenClinicianConvertedConsult() {
+        String srId = "cd5278a4-0c4a-11ed-861d-0242ac120002";
+        receiveConsultWithoutEconsultCategory(srId);
+        EReferralMessageLog conversion = new EReferralMessageLog();
+        conversion.setMessageHeaderId("mh-conv-fake");
+        when(messageLogDao.findByServiceRequestRef(srId)).thenReturn(List.of(conversion));
+
+        receive(consultTask("fake-mh-late", srId, "completed", ""));
+
+        assertThat(requestStore.get(srId).getWorkflowKind()).isEqualTo(EReferralRequest.WORKFLOW_EREFERRAL);
+    }
+
+    /** As in the guide's consult sample, nothing in the request itself says that it is an eConsult. */
+    private Long receiveConsultWithoutEconsultCategory(String srId) {
+        Bundle add = EReferralMessageBundleBuilder.buildServiceRequestBundle(
+                EReferralEventCode.ADD_SERVICE_REQUEST, "fake-mh-add",
+                "https://source.example.test/fhir/r4", "https://emr.example.test/carlos/fhir/r4",
+                buildFakeServiceRequest(srId, "424008009"), buildFakePatient("1001"), List.of());
+        receive(EReferralMessageBundleBuilder.encode(add));
+        return requestStore.get(srId).getId();
+    }
+
+    private String receive(String json) {
+        return messagingService.processInboundMessage(json, "fake-client", "999998", 1001, "corr-seen").responseJson();
+    }
+
+    private static String needsToBeSeen(String address, boolean value) {
+        return "\"extension\": [{\"url\": \"" + address + "\", \"valueBoolean\": " + value + "}],";
+    }
+
+    /**
+     * The guide's own notify-update-process-request message for a consult (MessageHeader, Task and ServiceRequest
+     * joined by {@code urn:uuid} references, Task without {@code focus}), with FAKE parties.
+     */
+    private static String consultTask(String headerId, String srId, String status, String extension) {
+        return """
+                {"resourceType": "Bundle", "type": "message",
+                 "meta": {"profile": ["http://ehealthontario.ca/fhir/StructureDefinition/eReferralBundle|1.0.0"]},
+                 "entry": [
+                  {"fullUrl": "urn:uuid:%1$s",
+                   "resource": {"resourceType": "MessageHeader", "id": "%1$s",
+                    "eventCoding": {"system": "https://ehealthontario.ca/fhir/CodeSystem/message-event-code",
+                                    "code": "notify-update-process-request"},
+                    "destination": [{"name": "RMS Source", "endpoint": "https://source.example.test/$process-message"}],
+                    "source": {"name": "RMS Target", "endpoint": "https://target.example.test/$process-message"},
+                    "focus": [{"reference": "urn:uuid:688d994e-0c4a-11ed-861d-0242ac120002"}]}},
+                  {"fullUrl": "urn:uuid:688d994e-0c4a-11ed-861d-0242ac120002",
+                   "resource": {"resourceType": "Task", "id": "688d994e-0c4a-11ed-861d-0242ac120002", %4$s
+                    "basedOn": [{"reference": "urn:uuid:%2$s"}],
+                    "status": "%3$s", "intent": "proposal",
+                    "code": {"coding": [{"system": "https://ehealthontario.ca/fhir/CodeSystem/task-code",
+                                         "code": "process-request-consult"}],
+                             "text": "Process Request Consult"}}},
+                  {"fullUrl": "urn:uuid:%2$s",
+                   "resource": {"resourceType": "ServiceRequest", "id": "%2$s", "status": "active",
+                    "intent": "order", "subject": {"display": "FAKE Patient"}}}]}
+                """.formatted(headerId, srId, status, extension);
+    }
+
+    private MockHttpServletRequest showDetail(String srId) throws Exception {
+        var action = new ViewEReferralDetail2Action(
+                securityInfoManager, onAvailability, requestDao, communicationDao, qrDao);
+        action.setServiceRequestId(srId);
+        return show(action, "/ereferral/viewDetail");
+    }
+
+    private MockHttpServletRequest showWorkqueue() throws Exception {
+        when(requestDao.findRecent(50)).thenReturn(List.copyOf(requestStore.values()));
+        return show(new ViewEReferralWorkqueue2Action(
+                securityInfoManager, onAvailability, requestDao, communicationDao), "/ereferral/viewWorkqueue");
+    }
+
+    private MockHttpServletRequest show(ActionSupport action, String path) throws Exception {
+        when(securityInfoManager.hasPrivilege(any(), eq("_con"), eq("r"), isNull())).thenReturn(true);
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", path);
+        LoggedInInfo clinician = new LoggedInInfo();
+        clinician.setLoggedInProvider(new Provider("999998"));
+        request.getSession(true).setAttribute(clinician.LOGGED_IN_INFO_KEY, clinician);
+        ActionContext.of().bind();
+        try {
+            ServletActionContext.setRequest(request);
+            ServletActionContext.setResponse(new MockHttpServletResponse());
+            assertThat(action.execute()).isEqualTo("success");
+        } finally {
+            ActionContext.clear();
+        }
+        return request;
+    }
+
+    private static String jsp(String name) throws Exception {
+        return Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/integration/ereferral", name));
     }
 
     private static ServiceRequest buildFakeServiceRequest(String id, String categoryCode) {

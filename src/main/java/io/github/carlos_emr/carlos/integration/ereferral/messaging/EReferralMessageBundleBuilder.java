@@ -139,6 +139,29 @@ public final class EReferralMessageBundleBuilder {
             String workflowKind,
             String statusReasonText,
             boolean needToBeSeen) {
+        return buildTaskBundle(
+                eventCode, messageHeaderId, inResponseToMessageHeaderId, sourceEndpoint, destinationEndpoint,
+                fhirServiceRequestId, taskStatus, workflowKind, statusReasonText,
+                needToBeSeen ? EReferralEventCode.NEED_TO_BE_SEEN_EXTENSION_URL : null);
+    }
+
+    /**
+     * Same as above for a reply to a partner: the guide versions publish the need-to-be-seen extension under different
+     * addresses, and the partner only recognises its own.
+     *
+     * @param needToBeSeenExtensionUrl String address to state "needs to be seen" under, or {@code null} to say nothing
+     */
+    public static Bundle buildTaskBundle(
+            EReferralEventCode eventCode,
+            String messageHeaderId,
+            String inResponseToMessageHeaderId,
+            String sourceEndpoint,
+            String destinationEndpoint,
+            String fhirServiceRequestId,
+            Task.TaskStatus taskStatus,
+            String workflowKind,
+            String statusReasonText,
+            String needToBeSeenExtensionUrl) {
         requireFamily(eventCode, EReferralEventCode.BundleFamily.TASK);
         Task task = new Task();
         task.setId("task-" + UUID.randomUUID());
@@ -152,9 +175,8 @@ public final class EReferralMessageBundleBuilder {
         if (statusReasonText != null && !statusReasonText.isBlank()) {
             task.setStatusReason(new CodeableConcept().setText(statusReasonText));
         }
-        if (needToBeSeen) {
-            task.addExtension(new Extension(
-                    EReferralEventCode.NEED_TO_BE_SEEN_EXTENSION_URL, new BooleanType(true)));
+        if (needToBeSeenExtensionUrl != null) {
+            task.addExtension(new Extension(needToBeSeenExtensionUrl, new BooleanType(true)));
         }
         task.setAuthoredOn(new Date());
 

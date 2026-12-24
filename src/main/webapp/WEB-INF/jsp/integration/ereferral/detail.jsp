@@ -56,6 +56,9 @@
             </div>
         </c:when>
         <c:otherwise>
+            <c:if test="${ereferralNeedsToBeSeen}">
+                <div class="alert alert-warning" role="status"><fmt:message key="ereferral.detail.needsToBeSeen"/></div>
+            </c:if>
             <c:url var="pdfUrl" value="/ereferral/printPacket">
                 <c:param name="serviceRequestId" value="${ereferralRequest.fhirServiceRequestId}"/>
             </c:url>

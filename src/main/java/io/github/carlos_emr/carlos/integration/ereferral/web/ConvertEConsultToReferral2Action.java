@@ -167,7 +167,7 @@ public class ConvertEConsultToReferral2Action extends ActionSupport {
             return;
         }
         EReferralMessageLog staged = new EReferralMessageLog();
-        staged.setMessageHeaderId("mh-conv-" + UUID.randomUUID());
+        staged.setMessageHeaderId(EReferralMessageLog.CONVERSION_HEADER_PREFIX + UUID.randomUUID());
         staged.setEventCode(EReferralEventCode.NOTIFY_UPDATE_PROCESS_REQUEST.getCode());
         staged.setDirection(EReferralMessageLog.DIRECTION_OUTBOUND);
         staged.setServiceRequestRef(entity.getFhirServiceRequestId());

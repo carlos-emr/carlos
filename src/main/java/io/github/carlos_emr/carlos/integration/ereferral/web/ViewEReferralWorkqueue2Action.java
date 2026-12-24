@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.integration.ereferral.web;
 
+import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicationDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestDao;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
@@ -53,6 +54,7 @@ public class ViewEReferralWorkqueue2Action extends ActionSupport {
     private final transient SecurityInfoManager securityInfoManager;
     private final transient SmartFeatureAvailability availability;
     private final transient EReferralRequestDao requestDao;
+    private final transient EReferralCommunicationDao communicationDao;
 
     private String demographicNo;
 
@@ -60,16 +62,19 @@ public class ViewEReferralWorkqueue2Action extends ActionSupport {
         this(
                 SpringUtils.getBean(SecurityInfoManager.class),
                 SpringUtils.getBean(SmartFeatureAvailability.class),
-                SpringUtils.getBean(EReferralRequestDao.class));
+                SpringUtils.getBean(EReferralRequestDao.class),
+                SpringUtils.getBean(EReferralCommunicationDao.class));
     }
 
     public ViewEReferralWorkqueue2Action(
             SecurityInfoManager securityInfoManager,
             SmartFeatureAvailability availability,
-            EReferralRequestDao requestDao) {
+            EReferralRequestDao requestDao,
+            EReferralCommunicationDao communicationDao) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.availability = Objects.requireNonNull(availability, "availability");
         this.requestDao = Objects.requireNonNull(requestDao, "requestDao");
+        this.communicationDao = Objects.requireNonNull(communicationDao, "communicationDao");
     }
 
     public String getDemographicNo() {
@@ -119,6 +124,8 @@ public class ViewEReferralWorkqueue2Action extends ActionSupport {
 
         request.setAttribute("ereferralLocale", LocaleUtils.resolveBundleLocale(request));
         request.setAttribute("ereferralRequests", rows);
+        request.setAttribute("ereferralNeedsToBeSeenIds", communicationDao.findNeedsToBeSeen(
+                rows.stream().filter(row -> !row.isRevoked()).map(EReferralRequest::getId).toList()));
         request.setAttribute("ereferralCanWrite",
                 Boolean.valueOf(securityInfoManager.hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.WRITE, null)));
         return SUCCESS;
