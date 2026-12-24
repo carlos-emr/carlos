@@ -79,6 +79,8 @@ public class OlisRequestNomenclatureDao extends AbstractDaoImpl<OlisRequestNomen
 
     /**
      * Searches active request nomenclature entries by code or name substring (case-insensitive).
+     * What was typed in full comes first, then what begins with it: the published lists hold more
+     * matches for a common test than the cap lets through, and it must not cut off the test itself.
      *
      * @param query      String search term (blank returns first {@code maxResults} active rows)
      * @param maxResults int result cap (bounded to 1..200)
@@ -94,13 +96,18 @@ public class OlisRequestNomenclatureDao extends AbstractDaoImpl<OlisRequestNomen
             q.setMaxResults(limit);
             return q.getResultList();
         }
-        String escaped = escapeLike(query.trim().toLowerCase(Locale.ROOT));
+        String typed = query.trim().toLowerCase(Locale.ROOT);
+        String escaped = escapeLike(typed);
         TypedQuery<OlisRequestNomenclature> q = entityManager.createQuery(
                 "SELECT r FROM OlisRequestNomenclature r WHERE r.active = true "
                         + "AND (LOWER(r.code) LIKE :pattern ESCAPE '!' OR LOWER(r.name) LIKE :pattern ESCAPE '!') "
-                        + "ORDER BY r.sortKey ASC, r.code ASC",
+                        + "ORDER BY CASE WHEN LOWER(r.name) = :typed OR LOWER(r.code) = :typed THEN 0 "
+                        + "WHEN LOWER(r.name) LIKE :start ESCAPE '!' OR LOWER(r.code) LIKE :start ESCAPE '!' THEN 1 "
+                        + "ELSE 2 END, r.sortKey ASC, r.code ASC",
                 OlisRequestNomenclature.class);
         q.setParameter("pattern", "%" + escaped + "%");
+        q.setParameter("typed", typed);
+        q.setParameter("start", escaped + "%");
         q.setMaxResults(limit);
         return q.getResultList();
     }

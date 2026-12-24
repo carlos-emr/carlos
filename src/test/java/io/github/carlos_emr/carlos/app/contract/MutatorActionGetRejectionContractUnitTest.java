@@ -1385,7 +1385,7 @@ class MutatorActionGetRejectionContractUnitTest {
                     // change nothing.
                     "io.github.carlos_emr.carlos.integration.dhdr.web.",
                     // OntarioMD OLIS v4.4: 9 POST-only mutators registered above, 2 GET/POST read
-                    // gates in NON_MUTATOR_GATES, and 4 GET-only views.
+                    // gates in NON_MUTATOR_GATES, 4 GET-only views and the GET-only code lookup.
                     "io.github.carlos_emr.carlos.integration.olis.web.",
                     // Ontario eReferral-eConsult & SMART-on-FHIR v2.0 (Track 2 Batch 11c): 9 POST-only
                     // mutators registered above, 2 read-only PDF downloads, and GET View*/Resume* pages.

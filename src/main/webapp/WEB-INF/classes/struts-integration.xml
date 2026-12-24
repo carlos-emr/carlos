@@ -313,6 +313,7 @@
         <action name="olis/search" class="io.github.carlos_emr.carlos.integration.olis.web.ViewOlisSearch2Action">
             <result name="success">/WEB-INF/jsp/olis/search.jsp</result>
         </action>
+        <action name="olis/codes" class="io.github.carlos_emr.carlos.integration.olis.web.SearchOlisCodes2Action"/>
         <action name="olis/query" class="io.github.carlos_emr.carlos.integration.olis.web.ExecuteOlisQuery2Action"/>
         <action name="olis/resume" class="io.github.carlos_emr.carlos.integration.olis.web.ResumeOlisSearch2Action">
             <result name="success">/WEB-INF/jsp/olis/resume.jsp</result>

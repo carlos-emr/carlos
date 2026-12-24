@@ -153,6 +153,28 @@ class OlisClosedHl7JspIntegrationTest {
         assertThat(page.getElementById("olisSearchSubmitBtn").hasAttr("disabled")).isTrue();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"en-CA", "fr-CA", "es", "pl", "pt-BR"})
+    void shouldOfferALookupAndSayThatTheListIsShortened_forBothCodeFilters(String tag) throws Exception {
+        Document page = search(tag, true);
+
+        assertThat(page.select("[data-code-table]").eachAttr("data-code-table")).containsExactly("REQUEST", "RESULT");
+        for (Element field : page.select("[data-code-table]")) {
+            assertThat(page.getElementById(field.attr("data-code-list")).normalName()).isEqualTo("select");
+            assertThat(field.attr("aria-label")).isNotBlank().doesNotContain("???");
+        }
+        String notice = ResourceBundle.getBundle("oscarResources", Locale.forLanguageTag(tag))
+                .getString("olis.search.codes.shortened");
+        // Only the list of result codes is full.
+        assertThat(page.getElementById("olisRequestCodesNote").text()).isEmpty();
+        assertThat(page.getElementById("olisResultCodesNote").text()).isEqualTo(notice);
+        Element app = page.getElementById("olisSearchApp");
+        assertThat(app.attr("data-codes-url")).isEqualTo("/carlos/olis/codes");
+        assertThat(app.attr("data-codes-shortened")).isEqualTo(notice);
+        assertThat(app.attr("data-codes-none") + app.attr("data-codes-failed")).isNotBlank().doesNotContain("???");
+        assertThat(page.select("script[src$=/share/javascript/olis-code-lookup.js]")).hasSize(1);
+    }
+
     private static Document settings(String tag, boolean hl7Offered, String outcome) throws Exception {
         return settings(tag, hl7Offered, outcome, 0, 0);
     }
@@ -180,6 +202,8 @@ class OlisClosedHl7JspIntegrationTest {
             request.setAttribute("olisFhirEnabled", fhirEnabled);
             request.setAttribute("olisHl7SoapEnabled", false);
             request.setAttribute("olisDemographicNo", 1001);
+            request.setAttribute("olisRequestCodesShortened", false);
+            request.setAttribute("olisResultCodesShortened", true);
         }).assertOk().document();
     }
 }

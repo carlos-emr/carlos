@@ -74,6 +74,8 @@ import io.github.carlos_emr.carlos.integration.olis.ingest.OlisInboxIngestionSer
 import io.github.carlos_emr.carlos.integration.olis.ingest.OlisIngestionResult;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisConfig;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisConsentOverrideLog;
+import io.github.carlos_emr.carlos.integration.olis.model.OlisRequestNomenclature;
+import io.github.carlos_emr.carlos.integration.olis.model.OlisResultNomenclature;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisTransactionLog;
 import io.github.carlos_emr.carlos.integration.olis.nomenclature.OlisNomenclatureImportResult;
 import io.github.carlos_emr.carlos.integration.olis.nomenclature.OlisNomenclatureLoaderService;
@@ -107,6 +109,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Base64;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -260,6 +263,103 @@ class OlisWebActionsUnitTest {
         assertThat(request.getAttribute("olisFhirEnabled")).isEqualTo(true);
         assertThat(request.getAttribute("olisHl7SoapEnabled")).isEqualTo(true);
         assertThat(request.getAttribute("olisConfig")).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {199, 200})
+    void shouldTellThePageThatTheCodeListsAreShortened_whenTheyAreFull(int codes) throws Exception {
+        when(securityInfoManager.hasPrivilege(any(), eq("_lab"), eq("r"), isNull())).thenReturn(true);
+        OlisNomenclatureLoaderService nomenclature = mock(OlisNomenclatureLoaderService.class);
+        when(nomenclature.searchRequestCodes("", 200)).thenReturn(Collections.nCopies(codes, requestCode("TR90001-1", "FAKE")));
+        when(nomenclature.searchResultCodes("", 200)).thenReturn(Collections.nCopies(codes, resultCode("90001-1", "FAKE")));
+        request.setMethod("GET");
+
+        new ViewOlisSearch2Action(securityInfoManager, featureAvailability, configDao, demographicDao, nomenclature,
+                mock(PcoiFramePolicyResolver.class)).execute();
+
+        assertThat(request.getAttribute("olisRequestCodesShortened")).isEqualTo(codes == 200);
+        assertThat(request.getAttribute("olisResultCodesShortened")).isEqualTo(codes == 200);
+    }
+
+    @Test
+    void shouldFindATestCode_byPartOfItsName() throws Exception {
+        when(securityInfoManager.hasPrivilege(any(), eq("_lab"), eq("r"), isNull())).thenReturn(true);
+        OlisNomenclatureLoaderService nomenclature = mock(OlisNomenclatureLoaderService.class);
+        when(nomenclature.searchRequestCodes("sodium", 200)).thenReturn(List.of(requestCode("TR90001-1", "FAKE Sodium")));
+        when(nomenclature.searchResultCodes("sodium", 200)).thenReturn(List.of(resultCode("90001-1", "FAKE Sodium result")));
+
+        assertThat(codes("GET", "REQUEST", "sodium", nomenclature))
+                .isEqualTo(json("{'ok':true,'codes':[{'code':'TR90001-1','name':'FAKE Sodium'}],'shortened':false}"));
+        assertThat(codes("GET", "RESULT", "sodium", nomenclature))
+                .isEqualTo(json("{'ok':true,'codes':[{'code':'90001-1','name':'FAKE Sodium result'}],'shortened':false}"));
+    }
+
+    @Test
+    void shouldSayThatThereAreMoreCodes_whenALookupFillsTheList() throws Exception {
+        when(securityInfoManager.hasPrivilege(any(), eq("_lab"), eq("r"), isNull())).thenReturn(true);
+        OlisNomenclatureLoaderService nomenclature = mock(OlisNomenclatureLoaderService.class);
+        when(nomenclature.searchResultCodes("a", 200)).thenReturn(Collections.nCopies(200, resultCode("90001-1", "FAKE")));
+
+        JsonNode reply = codes("GET", "RESULT", "a", nomenclature);
+
+        assertThat(reply.path("codes")).hasSize(200);
+        assertThat(reply.path("shortened").asBoolean()).isTrue();
+    }
+
+    @Test
+    void shouldRefuseTheCodeLookup_withoutTheRightOrInTheWrongPlace() throws Exception {
+        OlisNomenclatureLoaderService nomenclature = mock(OlisNomenclatureLoaderService.class);
+        when(securityInfoManager.hasPrivilege(any(), eq("_lab"), eq("r"), isNull())).thenReturn(false);
+        assertThatThrownBy(() -> codes("GET", "REQUEST", "sodium", nomenclature))
+                .isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_lab)");
+        when(securityInfoManager.hasPrivilege(any(), eq("_lab"), eq("r"), isNull())).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(any(), eq("_olis"), eq("r"), isNull())).thenReturn(false);
+        assertThatThrownBy(() -> codes("GET", "REQUEST", "sodium", nomenclature))
+                .isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_olis)");
+        when(securityInfoManager.hasPrivilege(any(), eq("_olis"), eq("r"), isNull())).thenReturn(true);
+
+        codes("POST", "REQUEST", "sodium", nomenclature);
+        assertThat(response.getStatus()).isEqualTo(405);
+        assertThat(codes("GET", "PATIENT", "sodium", nomenclature).path("ok").asBoolean()).isFalse();
+        assertThat(response.getStatus()).isEqualTo(400);
+        enabledConfig.setEnabled(false);
+        codes("GET", "REQUEST", "sodium", nomenclature);
+        assertThat(response.getStatus()).isEqualTo(404);
+        enabledConfig.setEnabled(true);
+        when(featureAvailability.isAvailable()).thenReturn(false);
+        codes("GET", "REQUEST", "sodium", nomenclature);
+        assertThat(response.getStatus()).isEqualTo(404);
+        verifyNoInteractions(nomenclature);
+    }
+
+    private JsonNode codes(String method, String table, String query, OlisNomenclatureLoaderService nomenclature)
+            throws Exception {
+        request.setMethod(method);
+        request.setParameter("table", table);
+        request.setParameter("query", query);
+        response = new MockHttpServletResponse();
+        ServletActionContext.setResponse(response);
+        assertThat(new SearchOlisCodes2Action(securityInfoManager, featureAvailability, configDao, nomenclature).execute())
+                .isEqualTo(ActionSupport.NONE);
+        return new ObjectMapper().readTree(response.getContentAsString());
+    }
+
+    private static JsonNode json(String text) throws Exception {
+        return new ObjectMapper().readTree(text.replace('\'', '"'));
+    }
+
+    private static OlisRequestNomenclature requestCode(String code, String name) {
+        OlisRequestNomenclature entry = new OlisRequestNomenclature();
+        entry.setCode(code);
+        entry.setName(name);
+        return entry;
+    }
+
+    private static OlisResultNomenclature resultCode(String code, String name) {
+        OlisResultNomenclature entry = new OlisResultNomenclature();
+        entry.setCode(code);
+        entry.setName(name);
+        return entry;
     }
 
     @Test

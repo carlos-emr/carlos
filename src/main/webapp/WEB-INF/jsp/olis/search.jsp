@@ -50,6 +50,7 @@
     <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/share/css/olis.css"/>
     <script defer src="${carlos:forHtmlAttribute(ctx)}/share/javascript/olis-resume.js"></script>
     <script defer src="${carlos:forHtmlAttribute(ctx)}/share/javascript/olis-search.js"></script>
+    <script defer src="${carlos:forHtmlAttribute(ctx)}/share/javascript/olis-code-lookup.js"></script>
 </head>
 <body class="bg-light">
 <main id="olisSearchApp" class="container-fluid py-3 olis-shell"
@@ -62,6 +63,10 @@
       data-viewlet-attempt-url="${carlos:forHtmlAttribute(ctx)}/olis/viewletAttempt"
       data-viewlet-outcome-url="${carlos:forHtmlAttribute(ctx)}/olis/viewletOutcome"
       data-can-import="${olisCanImport ? 'true' : 'false'}"
+      data-codes-url="${carlos:forHtmlAttribute(ctx)}/olis/codes"
+      data-codes-shortened="<fmt:message key="olis.search.codes.shortened"/>"
+      data-codes-none="<fmt:message key="olis.search.codes.none"/>"
+      data-codes-failed="<fmt:message key="olis.search.codes.failed"/>"
       data-already-stored="<fmt:message key="olis.search.import.alreadyStored"/>"
       data-demographic-no="${carlos:forHtmlAttribute(olisDemographicNo)}">
 
@@ -161,8 +166,11 @@
                         <option value="CR"><fmt:message key="olis.search.abnormal.critical"/></option>
                     </select>
                 </div>
-                <div class="col-md-2">
+                <div class="col-md-6">
                     <label for="olisRequestCodes" class="form-label small mb-1"><fmt:message key="olis.search.label.requestCodes"/></label>
+                    <input id="olisRequestCodeFind" type="search" maxlength="100" class="form-control form-control-sm mb-1"
+                           data-code-table="REQUEST" data-code-list="olisRequestCodes" aria-describedby="olisRequestCodesNote"
+                           aria-label="<fmt:message key="olis.search.codes.findRequest"/>" placeholder="<fmt:message key="olis.search.codes.findRequest"/>"/>
                     <select id="olisRequestCodes" name="requestCodes" class="form-select form-select-sm" multiple size="3">
                         <c:forEach var="rc" items="${olisRequestCodes}">
                             <option value="${carlos:forHtmlAttribute(rc.code)}">
@@ -170,9 +178,13 @@
                             </option>
                         </c:forEach>
                     </select>
+                    <div id="olisRequestCodesNote" class="form-text" aria-live="polite"><c:if test="${olisRequestCodesShortened}"><fmt:message key="olis.search.codes.shortened"/></c:if></div>
                 </div>
-                <div class="col-md-2">
+                <div class="col-md-6">
                     <label for="olisResultCodes" class="form-label small mb-1"><fmt:message key="olis.search.label.resultCodes"/></label>
+                    <input id="olisResultCodeFind" type="search" maxlength="100" class="form-control form-control-sm mb-1"
+                           data-code-table="RESULT" data-code-list="olisResultCodes" aria-describedby="olisResultCodesNote"
+                           aria-label="<fmt:message key="olis.search.codes.findResult"/>" placeholder="<fmt:message key="olis.search.codes.findResult"/>"/>
                     <select id="olisResultCodes" name="resultCodes" class="form-select form-select-sm" multiple size="3">
                         <c:forEach var="res" items="${olisResultCodes}">
                             <option value="${carlos:forHtmlAttribute(res.code)}">
@@ -180,6 +192,7 @@
                             </option>
                         </c:forEach>
                     </select>
+                    <div id="olisResultCodesNote" class="form-text" aria-live="polite"><c:if test="${olisResultCodesShortened}"><fmt:message key="olis.search.codes.shortened"/></c:if></div>
                 </div>
                 <div class="col-12 d-flex gap-2">
                     <button id="olisSearchSubmitBtn" type="submit" class="btn btn-primary btn-sm" ${olisNoTransport ? 'disabled' : ''}>

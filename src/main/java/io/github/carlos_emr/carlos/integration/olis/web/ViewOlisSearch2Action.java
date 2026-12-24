@@ -55,7 +55,6 @@ import org.springframework.beans.factory.annotation.Qualifier;
 public class ViewOlisSearch2Action extends ActionSupport {
 
     private static final long serialVersionUID = 1L;
-    private static final int MAX_FILTER_OPTIONS = 250;
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient OlisFeatureAvailability featureAvailability;
@@ -131,8 +130,10 @@ public class ViewOlisSearch2Action extends ActionSupport {
 
         boolean canImport = securityInfoManager.hasPrivilege(
                 loggedInInfo, OlisPrivileges.LAB, "w", demoParam);
-        List<OlisRequestNomenclature> requestCodes = nomenclatureService.searchRequestCodes("", MAX_FILTER_OPTIONS);
-        List<OlisResultNomenclature> resultCodes = nomenclatureService.searchResultCodes("", MAX_FILTER_OPTIONS);
+        List<OlisRequestNomenclature> requestCodes =
+                nomenclatureService.searchRequestCodes("", SearchOlisCodes2Action.MAX_LISTED_CODES);
+        List<OlisResultNomenclature> resultCodes =
+                nomenclatureService.searchResultCodes("", SearchOlisCodes2Action.MAX_LISTED_CODES);
 
         request.setAttribute("olisFhirEnabled", config.isFhirEnabled());
         request.setAttribute("olisHl7SoapEnabled",
@@ -143,6 +144,10 @@ public class ViewOlisSearch2Action extends ActionSupport {
         request.setAttribute("olisCanImport", canImport);
         request.setAttribute("olisRequestCodes", requestCodes);
         request.setAttribute("olisResultCodes", resultCodes);
+        request.setAttribute("olisRequestCodesShortened",
+                requestCodes.size() >= SearchOlisCodes2Action.MAX_LISTED_CODES);
+        request.setAttribute("olisResultCodesShortened",
+                resultCodes.size() >= SearchOlisCodes2Action.MAX_LISTED_CODES);
         request.setAttribute("olisFrameOrigins", frameOrigins);
         return SUCCESS;
     }
