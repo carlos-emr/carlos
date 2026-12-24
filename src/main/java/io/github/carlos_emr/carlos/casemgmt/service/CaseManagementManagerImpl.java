@@ -2579,7 +2579,7 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
             try {
                 Appointment appointment = appointmentDao.find(Integer.parseInt(appointmentNo));
                 encounterText = "[" + UtilDateUtilities.DateToString(appointment.getAppointmentDate(),
-                        "dd-MMM-yyyy", locale) + " .: " + appointment.getReason() + "] \n";
+                        "dd-MMM-yyyy", locale) + " .: " + StringUtils.defaultString(appointment.getReason()) + "] \n";
                 note.setAppointmentNo(Integer.parseInt(appointmentNo));
             } catch (Exception e) {
                 logger.error("error parsing appointmentNo", e);
