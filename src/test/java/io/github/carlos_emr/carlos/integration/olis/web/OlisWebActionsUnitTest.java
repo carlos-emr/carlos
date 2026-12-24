@@ -92,6 +92,7 @@ import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLaunchContextR
 import io.github.carlos_emr.carlos.integration.pcoi.PcoiConsentCodes;
 import io.github.carlos_emr.carlos.integration.pcoi.PcoiFramePolicyResolver;
 import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -152,6 +153,7 @@ class OlisWebActionsUnitTest {
     private MockHttpServletResponse response;
     private LoggedInInfo loggedInInfo;
     private OlisConfig enabledConfig;
+    private MockedStatic<LogAction> audit;
 
     @BeforeEach
     void setUp() {
@@ -185,10 +187,12 @@ class OlisWebActionsUnitTest {
         ActionContext.of().bind();
         ServletActionContext.setRequest(request);
         ServletActionContext.setResponse(response);
+        audit = mockStatic(LogAction.class);
     }
 
     @AfterEach
     void tearDown() {
+        audit.close();
         ActionContext.clear();
     }
 
@@ -419,13 +423,11 @@ class OlisWebActionsUnitTest {
 
         SaveOlisSettings2Action action = new SaveOlisSettings2Action(
                 securityInfoManager, asReleased(), vaultService, pollStateDao, FIXED_CLOCK);
-        try (MockedStatic<LogAction> audit = mockStatic(LogAction.class)) {
-            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
-            assertThat(response.getStatus()).isEqualTo(303);
-            assertThat(response.getHeader("Location")).isEqualTo("/carlos/admin/olis/settings?outcome=SAVED");
-            audit.verify(() -> LogAction.addLogSynchronous(
-                    loggedInInfo, "olis.config.save", "enabled=true,fhirEnabled=true,hl7SoapEnabled=false"));
-        }
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(303);
+        assertThat(response.getHeader("Location")).isEqualTo("/carlos/admin/olis/settings?outcome=SAVED");
+        audit.verify(() -> LogAction.addLogSynchronous(
+                loggedInInfo, "olis.config.save", "enabled=true,fhirEnabled=true,hl7SoapEnabled=false"));
 
         assertThat(enabledConfig.isHl7SoapEnabled()).isFalse();
         assertThat(enabledConfig.isFhirEnabled()).isTrue();
@@ -566,6 +568,8 @@ class OlisWebActionsUnitTest {
         assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
         assertThat(response.getHeader("Cache-Control")).contains("no-store");
         assertThat(response.getContentAsByteArray()).startsWith("%PDF-".getBytes(StandardCharsets.US_ASCII));
+        // The request names no patient: the entry carries the one the lab belongs to.
+        audit.verify(() -> LogAction.addLog(loggedInInfo, LogConst.READ, LogConst.CON_OLIS, "501", "1001", "print"));
     }
 
     @Test
@@ -636,6 +640,8 @@ class OlisWebActionsUnitTest {
         assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
         assertThat((List<?>) request.getAttribute("olisConsentRows")).hasSize(2);
         assertThat(request.getAttribute("olisLastNameFilter")).isEqualTo("");
+        audit.verify(() -> LogAction.addLog(
+                loggedInInfo, LogConst.READ, LogConst.CON_OLIS, "consentReport", null, "consentReport"));
 
         request = new MockHttpServletRequest("POST", "/carlos/admin/olis/consentReport");
         request.setContextPath("/carlos");
@@ -647,6 +653,9 @@ class OlisWebActionsUnitTest {
         assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
         assertThat((List<?>) request.getAttribute("olisConsentRows")).hasSize(1);
         assertThat(request.getAttribute("olisLastNameFilter")).isEqualTo("ALPHA");
+        // The entry says that the list was narrowed down, never by which name.
+        audit.verify(() -> LogAction.addLog(
+                loggedInInfo, LogConst.READ, LogConst.CON_OLIS, "consentReport", null, "consentReport filtered"));
     }
 
     @Test
@@ -742,6 +751,8 @@ class OlisWebActionsUnitTest {
         ViewOlisTransactionLog2Action txAction = new ViewOlisTransactionLog2Action(
                 securityInfoManager, featureAvailability, txDao);
         assertThat(txAction.execute()).isEqualTo(ActionSupport.SUCCESS);
+        audit.verify(() -> LogAction.addLog(
+                loggedInInfo, LogConst.READ, LogConst.CON_OLIS, "transactionLog", null, "transactionLog"));
     }
 
     @Test
@@ -775,6 +786,8 @@ class OlisWebActionsUnitTest {
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(response.getContentAsString()).contains("CONSENT_OVERRIDE_NOT_VERIFIED");
         verifyNoInteractions(ingestion);
+        audit.verify(() -> LogAction.addLog(loggedInInfo, LogConst.REFUSED, LogConst.CON_OLIS, null, "1001",
+                "import: no verified consent override"));
 
         // PrintOlisReport2Action must also reject forged override flags with 403
         response = new MockHttpServletResponse();
@@ -788,6 +801,7 @@ class OlisWebActionsUnitTest {
 
         assertThat(printAction.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(403);
+        audit.verify(() -> LogAction.addLog(loggedInInfo, LogConst.REFUSED, LogConst.CON_OLIS, null, "1001", "print"));
 
         // Once server records verified override, PrintOlisReport2Action succeeds
         when(coordinator.hasVerifiedActiveOverride(
@@ -797,6 +811,7 @@ class OlisWebActionsUnitTest {
         assertThat(printAction.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentType()).isEqualTo("application/pdf");
+        audit.verify(() -> LogAction.addLog(loggedInInfo, LogConst.READ, LogConst.CON_OLIS, null, "1001", "print"));
     }
 
     @Test
@@ -904,6 +919,8 @@ class OlisWebActionsUnitTest {
         assertThat(reply.path("ok").asBoolean()).isFalse();
         assertThat(reply.path("errorCode").asText()).isEqualTo("CHART_NOT_FOUND");
         assertThat(reply.path("message").asText()).isEqualTo(LocaleUtils.getMessage(request, "olis.search.import.noChart"));
+        audit.verify(() -> LogAction.addLog(
+                loggedInInfo, LogConst.REFUSED, LogConst.CON_OLIS, null, null, "import: no chart 1099"));
     }
 
     @Test
@@ -920,6 +937,29 @@ class OlisWebActionsUnitTest {
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentAsString()).contains("\"matchedDemographicNo\":1001");
+        audit.verify(() -> LogAction.addLog(
+                loggedInInfo, LogConst.IMPORT, LogConst.CON_OLIS, "811", "1001", "INGESTED"));
+    }
+
+    @Test
+    void shouldRecordTheReportsAlreadyStored_whenALaterReportFails() throws Exception {
+        when(securityInfoManager.hasPrivilege(any(), eq("_lab"), eq("w"), eq("1001"))).thenReturn(true);
+        String bundle = Files.readString(Path.of("src/test/resources/olis/conformance/fhir-chemistry-final.json"));
+        var report = new OlisFhirBundleParser().parseJson(bundle, false).reports().get(0);
+        String handle = OlisSearchSessionStore.storeResult(request.getSession(), "999998", 1001,
+                OlisTransactionLog.Transport.FHIR_R4, List.of(report, report), false, Instant.now());
+        OlisInboxIngestionService ingestion = mock(OlisInboxIngestionService.class);
+        when(ingestion.ingestNormalizedReport(any(), any(), any(), any()))
+                .thenReturn(ingestedInto(1001)).thenThrow(new IllegalStateException("FAKE database failure"));
+        request.setMethod("POST");
+        request.setParameter("demographicNo", "1001");
+        request.setParameter("resultHandle", handle);
+        ImportOlisResult2Action action = importAction(ingestion, mock(OlisConsentOverrideCoordinator.class));
+
+        assertThatThrownBy(action::execute).isInstanceOf(IllegalStateException.class);
+
+        audit.verify(() -> LogAction.addLog(
+                loggedInInfo, LogConst.IMPORT, LogConst.CON_OLIS, "811", "1001", "INGESTED"));
     }
 
     private ImportOlisResult2Action importAction(
@@ -964,6 +1004,8 @@ class OlisWebActionsUnitTest {
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(403);
         verifyNoInteractions(msgDao);
+        // The entry belongs to the patient whose lab it is, or a review of that chart would not show it.
+        audit.verify(() -> LogAction.addLog(loggedInInfo, LogConst.REFUSED, LogConst.CON_OLIS, "701", "1002", "print"));
 
         // Case 2: Caller omits demographicNo, has general _lab r, but lacks _lab r on owner 1002 -> SecurityException
         request = new MockHttpServletRequest("GET", "/carlos/olis/pdf");

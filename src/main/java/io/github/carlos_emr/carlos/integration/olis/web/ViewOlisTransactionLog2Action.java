@@ -26,6 +26,8 @@ import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailabili
 import io.github.carlos_emr.carlos.integration.olis.config.OlisPrivileges;
 import io.github.carlos_emr.carlos.integration.olis.dao.OlisTransactionLogDao;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisTransactionLog;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
@@ -101,6 +103,8 @@ public class ViewOlisTransactionLog2Action extends ActionSupport {
                 ? transactionLogDao.findByDemographicNo(demoFilter, limit)
                 : transactionLogDao.findRecent(limit);
 
+        LogAction.addLog(loggedInInfo, LogConst.READ, LogConst.CON_OLIS, "transactionLog", null,
+                demoFilter != null ? "transactionLog filtered" : "transactionLog");
         OlisWebReplies.applySensitiveHeaders(response);
         request.setAttribute("olisTransactions", entries);
         request.setAttribute("olisLimit", limit);

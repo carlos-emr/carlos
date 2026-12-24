@@ -28,6 +28,8 @@ import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailabili
 import io.github.carlos_emr.carlos.integration.olis.config.OlisPrivileges;
 import io.github.carlos_emr.carlos.integration.olis.dao.OlisConsentOverrideLogDao;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisConsentOverrideLog;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
@@ -147,6 +149,9 @@ public class ViewOlisConsentReport2Action extends ActionSupport {
             entries = consentOverrideLogDao.findRecent(limit);
         }
 
+        // The entry says that the report was read, never the filters: they can be a patient's name.
+        LogAction.addLog(loggedInInfo, LogConst.READ, LogConst.CON_OLIS, "consentReport", null,
+                demoFilter != null || lastNameFilter != null ? "consentReport filtered" : "consentReport");
         OlisWebReplies.applySensitiveHeaders(response);
         request.setAttribute("olisConsentRows", entries);
         request.setAttribute("olisLimit", limit);

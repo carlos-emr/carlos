@@ -36,6 +36,8 @@ import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.ObservationRecord;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.TestRequestRecord;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisParseException;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -134,6 +136,8 @@ public class ImportOlisResult2Action extends ActionSupport {
         }
         // A lab routed to a number without a chart can be opened by nobody and is listed as matched.
         if (demographicNo != null && !demographicDao.clientExists(demographicNo)) {
+            LogAction.addLog(loggedInInfo, LogConst.REFUSED, LogConst.CON_OLIS, null, null,
+                    "import: no chart " + demographicNo);
             OlisWebReplies.writeJson(response, HttpServletResponse.SC_BAD_REQUEST,
                     Map.of("ok", false,
                             "errorCode", "CHART_NOT_FOUND",
@@ -166,15 +170,15 @@ public class ImportOlisResult2Action extends ActionSupport {
                     verifiedOverride = consentCoordinator.hasVerifiedActiveOverride(
                             providerNo, demographicNo, stored.transport());
                     if (!verifiedOverride) {
-                        writeOverrideDenied(response);
+                        refuseOverride(response, loggedInInfo, demographicNo);
                         return NONE;
                     }
                 }
                 results = new ArrayList<>(stored.reports().size());
                 for (OlisNormalizedReport report : stored.reports()) {
                     OlisNormalizedReport safeReport = report.withOverrideApplied(verifiedOverride);
-                    results.add(ingestionService.ingestNormalizedReport(
-                            safeReport, demographicNo, providerNo, providerNo));
+                    results.add(recorded(loggedInInfo, ingestionService.ingestNormalizedReport(
+                            safeReport, demographicNo, providerNo, providerNo)));
                 }
             } else {
                 if (payload == null || payload.isBlank()) {
@@ -196,15 +200,15 @@ public class ImportOlisResult2Action extends ActionSupport {
                         verifiedOverride = consentCoordinator.hasVerifiedActiveOverride(
                                 providerNo, demographicNo, OlisTransactionLog.Transport.HL7_SOAP);
                         if (!verifiedOverride) {
-                            writeOverrideDenied(response);
+                            refuseOverride(response, loggedInInfo, demographicNo);
                             return NONE;
                         }
                     }
                     results = new ArrayList<>(parsedList.size());
                     for (OlisNormalizedReport parsed : parsedList) {
                         OlisNormalizedReport effective = parsed.withOverrideApplied(verifiedOverride);
-                        results.add(ingestionService.ingestNormalizedReport(
-                                effective, demographicNo, providerNo, providerNo));
+                        results.add(recorded(loggedInInfo, ingestionService.ingestNormalizedReport(
+                                effective, demographicNo, providerNo, providerNo)));
                     }
                 } else {
                     boolean verifiedOverride = false;
@@ -212,13 +216,14 @@ public class ImportOlisResult2Action extends ActionSupport {
                         verifiedOverride = consentCoordinator.hasVerifiedActiveOverride(
                                 providerNo, demographicNo, OlisTransactionLog.Transport.FHIR_R4);
                         if (!verifiedOverride) {
-                            writeOverrideDenied(response);
+                            refuseOverride(response, loggedInInfo, demographicNo);
                             return NONE;
                         }
                     }
                     boolean isXml = "FHIR_XML".equals(normalizedFormat) || payload.trim().startsWith("<");
                     results = ingestionService.ingestFhirBundle(
                             payload, isXml, demographicNo, providerNo, verifiedOverride, providerNo);
+                    results.forEach(result -> recorded(loggedInInfo, result));
                 }
             }
 
@@ -244,7 +249,18 @@ public class ImportOlisResult2Action extends ActionSupport {
         return NONE;
     }
 
-    private static void writeOverrideDenied(HttpServletResponse response) throws IOException {
+    /** Writes the audit entry of one stored report at once: a later report of the same import can still fail. */
+    private static OlisIngestionResult recorded(LoggedInInfo loggedInInfo, OlisIngestionResult result) {
+        LogAction.addLog(loggedInInfo, LogConst.IMPORT, LogConst.CON_OLIS,
+                Objects.toString(result.labNumber(), null),
+                Objects.toString(result.matchedDemographicNo(), null), result.status().name());
+        return result;
+    }
+
+    private static void refuseOverride(
+            HttpServletResponse response, LoggedInInfo loggedInInfo, Integer demographicNo) throws IOException {
+        LogAction.addLog(loggedInInfo, LogConst.REFUSED, LogConst.CON_OLIS, null,
+                Objects.toString(demographicNo, null), "import: no verified consent override");
         OlisWebReplies.writeJson(response, HttpServletResponse.SC_FORBIDDEN,
                 Map.of("ok", false,
                         "errorCode", "CONSENT_OVERRIDE_NOT_VERIFIED",

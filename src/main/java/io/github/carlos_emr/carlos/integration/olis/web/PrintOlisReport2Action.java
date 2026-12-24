@@ -40,6 +40,8 @@ import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisParseException;
 import io.github.carlos_emr.carlos.integration.olis.pdf.OlisLabPdfComposer;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.OlisHl7DisplayHandler;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
@@ -150,8 +152,12 @@ public class PrintOlisReport2Action extends ActionSupport {
             return NONE;
         }
 
-        ResolvedReport resolved = resolveReport(request, method, loggedInInfo, demographicNo);
+        Integer labNo = OlisWebReplies.parsePositiveInt(request.getParameter("labNo"));
+        ResolvedReport resolved = resolveReport(request, method, loggedInInfo, labNo, demographicNo);
         if (resolved.httpErrorStatus() != null) {
+            if (resolved.httpErrorStatus() == HttpServletResponse.SC_FORBIDDEN) {
+                audit(loggedInInfo, LogConst.REFUSED, labNo, resolved.demographicNo());
+            }
             OlisWebReplies.sendError(response, resolved.httpErrorStatus());
             return NONE;
         }
@@ -161,6 +167,7 @@ public class PrintOlisReport2Action extends ActionSupport {
         }
 
         byte[] pdfBytes = pdfComposer.compose(resolved.report(), clock.instant());
+        audit(loggedInInfo, LogConst.READ, labNo, resolved.demographicNo());
         OlisWebReplies.applySensitiveHeaders(response);
         response.setStatus(HttpServletResponse.SC_OK);
         response.setContentType("application/pdf");
@@ -173,13 +180,23 @@ public class PrintOlisReport2Action extends ActionSupport {
         return NONE;
     }
 
-    private record ResolvedReport(OlisNormalizedReport report, Integer httpErrorStatus) {
-        static ResolvedReport ok(OlisNormalizedReport report) {
-            return new ResolvedReport(report, null);
+    private static void audit(LoggedInInfo loggedInInfo, String action, Integer labNo, Integer demographicNo) {
+        LogAction.addLog(loggedInInfo, action, LogConst.CON_OLIS, Objects.toString(labNo, null),
+                Objects.toString(demographicNo, null), "print");
+    }
+
+    /** The report to print or the status to answer, and the chart the report belongs to (null for an unmatched lab). */
+    private record ResolvedReport(OlisNormalizedReport report, Integer demographicNo, Integer httpErrorStatus) {
+        static ResolvedReport ok(OlisNormalizedReport report, Integer demographicNo) {
+            return new ResolvedReport(report, demographicNo, null);
+        }
+
+        static ResolvedReport refused(Integer demographicNo) {
+            return new ResolvedReport(null, demographicNo, HttpServletResponse.SC_FORBIDDEN);
         }
 
         static ResolvedReport error(int status) {
-            return new ResolvedReport(null, status);
+            return new ResolvedReport(null, null, status);
         }
     }
 
@@ -187,8 +204,8 @@ public class PrintOlisReport2Action extends ActionSupport {
             HttpServletRequest request,
             String method,
             LoggedInInfo loggedInInfo,
+            Integer labNo,
             Integer callerDemographicNo) {
-        Integer labNo = OlisWebReplies.parsePositiveInt(request.getParameter("labNo"));
         if (labNo != null) {
             return resolveStoredLabReport(labNo, loggedInInfo, callerDemographicNo);
         }
@@ -203,7 +220,7 @@ public class PrintOlisReport2Action extends ActionSupport {
         Integer ownerDemoNo = resolveOwnerDemographicNo(labNo);
         if (ownerDemoNo != null) {
             if (callerDemographicNo != null && !ownerDemoNo.equals(callerDemographicNo)) {
-                return ResolvedReport.error(HttpServletResponse.SC_FORBIDDEN);
+                return ResolvedReport.refused(ownerDemoNo);
             }
             OlisPrivileges.requireClinicalAccess(securityInfoManager, loggedInInfo, "r", ownerDemoNo);
         }
@@ -217,7 +234,7 @@ public class PrintOlisReport2Action extends ActionSupport {
                     Base64.getMimeDecoder().decode(stored.getBase64EncodedeMessage()), StandardCharsets.UTF_8);
             OlisHl7DisplayHandler handler = new OlisHl7DisplayHandler();
             handler.init(er7);
-            return ResolvedReport.ok(handler.getNormalizedReport());
+            return ResolvedReport.ok(handler.getNormalizedReport(), ownerDemoNo);
         } catch (IllegalArgumentException | HL7Exception e) {
             return ResolvedReport.error(HttpServletResponse.SC_NOT_FOUND);
         }
@@ -260,10 +277,11 @@ public class PrintOlisReport2Action extends ActionSupport {
             verifiedOverride = consentCoordinator.hasVerifiedActiveOverride(
                     providerNo, callerDemographicNo, stored.transport());
             if (!verifiedOverride) {
-                return ResolvedReport.error(HttpServletResponse.SC_FORBIDDEN);
+                return ResolvedReport.refused(callerDemographicNo);
             }
         }
-        return ResolvedReport.ok(stored.reports().get(reportIndex).withOverrideApplied(verifiedOverride));
+        return ResolvedReport.ok(
+                stored.reports().get(reportIndex).withOverrideApplied(verifiedOverride), callerDemographicNo);
     }
 
     private ResolvedReport resolveRawPayloadReport(
@@ -287,7 +305,7 @@ public class PrintOlisReport2Action extends ActionSupport {
             verifiedOverride = consentCoordinator.hasVerifiedActiveOverride(
                     providerNo, callerDemographicNo, requiredTransport);
             if (!verifiedOverride) {
-                return ResolvedReport.error(HttpServletResponse.SC_FORBIDDEN);
+                return ResolvedReport.refused(callerDemographicNo);
             }
         }
         try {
@@ -302,10 +320,10 @@ public class PrintOlisReport2Action extends ActionSupport {
                 verifiedOverride = consentCoordinator.hasVerifiedActiveOverride(
                         providerNo, callerDemographicNo, requiredTransport);
                 if (!verifiedOverride) {
-                    return ResolvedReport.error(HttpServletResponse.SC_FORBIDDEN);
+                    return ResolvedReport.refused(callerDemographicNo);
                 }
             }
-            return ResolvedReport.ok(parsed.withOverrideApplied(verifiedOverride));
+            return ResolvedReport.ok(parsed.withOverrideApplied(verifiedOverride), callerDemographicNo);
         } catch (OlisParseException e) {
             return ResolvedReport.error(HttpServletResponse.SC_BAD_REQUEST);
         }
