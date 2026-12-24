@@ -731,7 +731,8 @@
       "sources": [
         "pom.xml",
         "scripts/ci/run-package-lifecycle.py",
-        "scripts/ci/run-package-lifecycle-cell.py"
+        "scripts/ci/run-package-lifecycle-cell.py",
+        "scripts/ci/check_main_changes.py"
       ],
       "implementation": "The six migrations V1.0.59.27 through V1.0.59.32 exist on both pinned heads; verify history, entity/manifest/consent behavior and supported upgrades. Preserve historical migration bytes; use forward repair if needed. Add upgrades from both older supported installs and the current main schema.",
       "cases": "ON and BC fresh, N-1 upgrade, resumed OSCAR19 import; long text beyond former capacities, BCAR2007 urine culture, archive values/timestamps, duplicate/live consent history and idempotent reapply; pinned CLI/manifest/schema hashes; imported appointment name and RxSummary behavior. If a main-to-release path is unsupported, refuse before mutation.",
@@ -744,6 +745,7 @@
         "build",
         "packaged-full",
         "scope-and-main-disposition",
+        "main-changes-restored",
         "deb-clean-upgrade-reinstall",
         "debian-python",
         "o19-generator-python",
@@ -7088,6 +7090,19 @@
         "--migration-integrity-only",
         "--output",
         "{run}/scope.json"
+      ],
+      "timeoutSeconds": 120
+    },
+    {
+      "id": "main-changes-restored",
+      "kind": "command",
+      "profiles": [
+        "all"
+      ],
+      "repetitions": 1,
+      "command": [
+        "python3",
+        "scripts/ci/check_main_changes.py"
       ],
       "timeoutSeconds": 120
     },
