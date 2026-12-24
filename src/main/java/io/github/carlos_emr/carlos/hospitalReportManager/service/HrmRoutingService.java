@@ -40,6 +40,7 @@ import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentSubClass;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -68,6 +69,7 @@ public class HrmRoutingService {
 
     private static final String UNCLAIMED_PROVIDER_NO = "-1";
     private static final String FORWARD_TYPE_HRM = "HRM";
+    private static final String ACTIVE_PROVIDER_STATUS = "1";
 
     /**
      * Stored licence types by the college prefix of an addressee: the OLIS names, and for Ontario nurses also
@@ -204,6 +206,54 @@ public class HrmRoutingService {
         });
 
         return Boolean.TRUE.equals(matched);
+    }
+
+    /**
+     * Puts a new version of a report, unsigned, in the inbox of every provider who held an earlier
+     * version. Sign-off belongs to one version, so the rows of the earlier versions are only read. An
+     * automatic route keeps its source patient, so it is still withdrawn when that patient changes.
+     *
+     * @param newVersionId   Integer HRM document ID of the version just stored
+     * @param firstVersionId Integer HRM document ID every later version names as its parent
+     * @return boolean {@code true} iff at least one active provider now holds the new version this way
+     */
+    public boolean deliverToEarlierHolders(Integer newVersionId, Integer firstVersionId) {
+        Set<Integer> earlierVersions = new LinkedHashSet<>();
+        earlierVersions.add(firstVersionId);
+        for (HRMDocument later : hrmDocumentDao.findChildrenOfParent(firstVersionId)) {
+            earlierVersions.add(later.getId());
+        }
+        earlierVersions.remove(newVersionId);
+
+        Map<String, HRMDocumentToProvider> holders = new LinkedHashMap<>();
+        for (Integer version : earlierVersions) {
+            for (HRMDocumentToProvider held : hrmDocumentToProviderDao.findByHrmDocumentId(version)) {
+                String providerNo = held.getProviderNo() == null ? "" : held.getProviderNo().trim();
+                if (!providerNo.isEmpty() && !UNCLAIMED_PROVIDER_NO.equals(providerNo)) {
+                    // A provider who was also given the report by hand keeps that independent access.
+                    holders.merge(providerNo, held,
+                            (known, other) -> known.getMrpDemographicNo() == null ? known : other);
+                }
+            }
+        }
+
+        boolean reachesActiveProvider = false;
+        for (Map.Entry<String, HRMDocumentToProvider> holder : holders.entrySet()) {
+            List<HRMDocumentToProvider> existing =
+                    hrmDocumentToProviderDao.findByHrmDocumentIdAndProviderNoList(newVersionId, holder.getKey());
+            if (existing == null || existing.isEmpty()) {
+                HRMDocumentToProvider routing = new HRMDocumentToProvider();
+                routing.setHrmDocumentId(newVersionId);
+                routing.setProviderNo(holder.getKey());
+                routing.setSignedOff(Integer.valueOf(0));
+                routing.setViewed(Integer.valueOf(0));
+                routing.setMrpDemographicNo(holder.getValue().getMrpDemographicNo());
+                hrmDocumentToProviderDao.persist(routing);
+            }
+            Provider provider = providerDao.getProvider(holder.getKey());
+            reachesActiveProvider |= provider != null && ACTIVE_PROVIDER_STATUS.equals(provider.getStatus());
+        }
+        return reachesActiveProvider;
     }
 
     /**

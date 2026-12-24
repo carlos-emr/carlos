@@ -56,6 +56,16 @@ public class HRMDocumentDao extends AbstractDaoImpl<HRMDocument> {
     private static final int REPAIR_PROBE_TIMEOUT_MS = 5000;
     private static final String UNCLAIMED_PROVIDER_NO = "-1";
 
+    /**
+     * A new version has routing rows of its own and leaves those of the original alone, so the list of
+     * originals looks at the rows of every version. Collecting the originals of the matching rows keeps
+     * the subquery independent of the outer row; checking the versions of each original in turn takes
+     * minutes on a large table.
+     */
+    private static final String ORIGINAL_OF_A_ROUTED_VERSION =
+            "d.id IN (SELECT CASE WHEN v.parentReport > 0 THEN v.parentReport ELSE v.id END "
+                    + "FROM HRMDocument v, HRMDocumentToProvider dp WHERE dp.hrmDocumentId = v.id";
+
     private static final Map<String, String> ALLOWED_SORT_COLUMNS = Map.of(
             "dob", "d.dob",
             "formattedName", "d.formattedName",
@@ -170,7 +180,8 @@ public class HRMDocumentDao extends AbstractDaoImpl<HRMDocument> {
 
     /**
      * Queries root HRM documents for the DataTables HRM inbox with strict sort-column
-     * allowlisting and non-duplicating provider/demographic filters.
+     * allowlisting and non-duplicating provider/demographic filters. The provider and sign-off filters
+     * match when any version of the report satisfies them.
      *
      * @param providerNo           String optional provider number filter (ignored when {@code providerUnmatched} is true)
      * @param providerUnmatched    boolean when {@code true}, restricts to unclaimed ({@code "-1"}) provider routing
@@ -468,10 +479,10 @@ public class HRMDocumentDao extends AbstractDaoImpl<HRMDocument> {
         }
 
         if (providerUnmatched) {
-            jpql.append(" AND EXISTS (SELECT dp.id FROM HRMDocumentToProvider dp "
-                    + "WHERE dp.hrmDocumentId = d.id AND dp.providerNo = :unclaimedProviderNo)");
+            jpql.append(" AND ").append(ORIGINAL_OF_A_ROUTED_VERSION)
+                    .append(" AND dp.providerNo = :unclaimedProviderNo)");
         } else if (providerNo != null || noSignOff) {
-            jpql.append(" AND EXISTS (SELECT dp.id FROM HRMDocumentToProvider dp WHERE dp.hrmDocumentId = d.id");
+            jpql.append(" AND ").append(ORIGINAL_OF_A_ROUTED_VERSION);
             if (providerNo != null) {
                 jpql.append(" AND dp.providerNo = :providerNo");
             }

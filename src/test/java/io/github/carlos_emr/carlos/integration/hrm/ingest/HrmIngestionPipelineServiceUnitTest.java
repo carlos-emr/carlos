@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.integration.hrm.ingest;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -34,13 +35,19 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.IncomingLabRulesDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReport;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMCategoryDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HrmFacilitySubClassRuleRepository;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HrmReportSubClassAssignmentRepository;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMCategory;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
@@ -59,7 +66,9 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Date;
 import java.util.HexFormat;
 import java.util.List;
 import javax.crypto.Cipher;
@@ -122,7 +131,12 @@ class HrmIngestionPipelineServiceUnitTest {
 
         Clock fixedClock = Clock.fixed(Instant.parse("2026-12-20T12:00:00Z"), ZoneOffset.UTC);
         HrmDocumentStorageHelper storageHelper = new HrmDocumentStorageHelper(() -> tempDocDir.toFile(), fixedClock);
-        pipeline = new HrmIngestionPipelineService(
+        pipeline = pipelineWith(routingService, storageHelper, fixedClock);
+    }
+
+    private HrmIngestionPipelineService pipelineWith(
+            HrmRoutingService routing, HrmDocumentStorageHelper storageHelper, Clock clock) {
+        return new HrmIngestionPipelineService(
                 new HrmPayloadDecryptor(),
                 new HrmSchemaValidator(),
                 documentDao,
@@ -130,10 +144,10 @@ class HrmIngestionPipelineServiceUnitTest {
                 providerDao,
                 ruleRepo,
                 categoryDao,
-                routingService,
+                routing,
                 storageHelper,
                 txManager,
-                fixedClock);
+                clock);
     }
 
     @Test
@@ -361,6 +375,136 @@ class HrmIngestionPipelineServiceUnitTest {
         String corrected = buildHrmXml("FAKE-Right", "8888888888", "D12345", "FAKE-RPT-10")
                 .replace("FAKE-MSG-FAKE-RPT-10", "FAKE-MSG-CORRECTED");
         assertThat(ingestNewDocument(corrected, 81).getParentReport()).isEqualTo(original.getId());
+    }
+
+    @Test
+    void shouldKeepTheSignOffOfTheOriginal_whenANewVersionArrives() throws Exception {
+        useRealRouting();
+        Date firstReview = Date.from(Instant.parse("2026-12-05T15:00:00Z"));
+        Date secondReview = Date.from(Instant.parse("2026-12-06T15:00:00Z"));
+        HRMDocumentToProvider signedByFirst = route(90, "FAKE-P1", 1, firstReview);
+        HRMDocumentToProvider signedBySecond = route(90, "FAKE-P2", 1, secondReview);
+        HRMDocumentToProvider onlyViewed = route(90, "FAKE-P3", 0, null);
+        onlyViewed.setMrpDemographicNo(777);
+
+        HRMDocument filed = ingestCorrectionOf(90, 91);
+
+        assertThat(filed.getParentReport()).isEqualTo(90);
+        assertThat(signedByFirst.getSignedOff()).isEqualTo(1);
+        assertThat(signedByFirst.getSignedOffTimestamp()).isEqualTo(firstReview);
+        assertThat(signedByFirst.getViewed()).isEqualTo(1);
+        assertThat(signedBySecond.getSignedOff()).isEqualTo(1);
+        assertThat(signedBySecond.getSignedOffTimestamp()).isEqualTo(secondReview);
+        assertThat(onlyViewed.getViewed()).isEqualTo(1);
+        assertThat(routesOf(90)).hasSize(3);
+        assertThat(routesOf(91))
+                .extracting(HRMDocumentToProvider::getProviderNo, HRMDocumentToProvider::getSignedOff,
+                        HRMDocumentToProvider::getViewed, HRMDocumentToProvider::getMrpDemographicNo)
+                .containsExactlyInAnyOrder(
+                        tuple("FAKE-P1", 0, 0, null), tuple("FAKE-P2", 0, 0, null), tuple("FAKE-P3", 0, 0, 777));
+        assertThat(filed.getRecipientProviderNo()).isEqualTo("FAKE-P1");
+    }
+
+    @Test
+    void shouldGiveANewVersionToHoldersOfAnyEarlierVersion_whenItsRecipientIsUnknown() throws Exception {
+        useRealRouting();
+        route(90, "-1", 0, null);
+        HRMDocument laterVersion = new HRMDocument();
+        laterVersion.setId(91);
+        laterVersion.setParentReport(90);
+        route(91, "FAKE-P2", 1, new Date(0));
+        when(documentDao.findChildrenOfParent(90)).thenReturn(List.of(laterVersion));
+        when(practitioners.getProviderByPractitionerNo("12345")).thenReturn(null);
+
+        ingestCorrectionOf(90, 92);
+
+        assertThat(routesOf(92)).singleElement().satisfies(route -> {
+            assertThat(route.getProviderNo()).isEqualTo("FAKE-P2");
+            assertThat(route.getSignedOff()).isZero();
+        });
+    }
+
+    @Test
+    void shouldLeaveANewVersionUnclaimed_whenOnlyAFormerProviderHeldTheOriginal() throws Exception {
+        useRealRouting();
+        route(90, "FAKE-P2", 1, new Date(0));
+        practitioners.getProvider("FAKE-P2").setStatus("0");
+        when(practitioners.getProviderByPractitionerNo("12345")).thenReturn(null);
+
+        ingestCorrectionOf(90, 91);
+
+        assertThat(routesOf(91)).extracting(HRMDocumentToProvider::getProviderNo).contains("-1");
+    }
+
+    @Test
+    void shouldLeaveTheOriginalAlone_whenANewVersionIsAlsoSentToAnotherRecipient() throws Exception {
+        useRealRouting();
+        Provider second = practitioners.getProvider("FAKE-P2");
+        when(practitioners.getProviderByPractitionerNo("54321")).thenReturn(second);
+        HRMDocumentToProvider signed = route(90, "FAKE-P1", 1, new Date(0));
+        HRMDocument correction = ingestCorrectionOf(90, 91);
+        when(documentDao.findByTransactionFreeHash(correction.getReportLessTransactionInfoHash()))
+                .thenReturn(List.of(correction));
+
+        HrmIngestionResult copy = ingest(buildHrmXml("FAKE-Right", "8888888888", "D54321", "FAKE-RPT-11"));
+
+        assertThat(copy.outcome()).isEqualTo(Outcome.ROUTED_EXISTING);
+        assertThat(copy.hrmDocumentId()).isEqualTo(91);
+        assertThat(routesOf(91))
+                .extracting(HRMDocumentToProvider::getProviderNo, HRMDocumentToProvider::getSignedOff)
+                .containsExactlyInAnyOrder(tuple("FAKE-P1", 0), tuple("FAKE-P2", 0));
+        assertThat(routesOf(90)).as("the second recipient was never sent the original, here for another patient")
+                .containsExactly(signed);
+    }
+
+    private final List<HRMDocumentToProvider> storedRoutes = new ArrayList<>();
+    private ProviderDao practitioners;
+
+    /** Runs the pipeline with the real routing service over routing rows kept in {@link #storedRoutes}. */
+    private void useRealRouting() {
+        practitioners = mock(ProviderDao.class);
+        for (String number : List.of("FAKE-P1", "FAKE-P2", "FAKE-P3")) {
+            Provider provider = new Provider();
+            provider.setProviderNo(number);
+            provider.setStatus("1");
+            when(practitioners.getProvider(number)).thenReturn(provider);
+        }
+        Provider addressed = practitioners.getProvider("FAKE-P1");
+        when(practitioners.getProviderByPractitionerNo("12345")).thenReturn(addressed);
+        when(providerDao.findByHrmDocumentId(any())).thenAnswer(inv -> routesOf(inv.getArgument(0)));
+        when(providerDao.findByHrmDocumentIdAndProviderNoList(any(), any())).thenAnswer(inv ->
+                routesOf(inv.getArgument(0)).stream()
+                        .filter(route -> route.getProviderNo().equals(inv.getArgument(1))).toList());
+        doAnswer(inv -> storedRoutes.add(inv.getArgument(0)))
+                .when(providerDao).persist(any(HRMDocumentToProvider.class));
+        Clock clock = Clock.fixed(Instant.parse("2026-12-20T12:00:00Z"), ZoneOffset.UTC);
+        pipeline = pipelineWith(
+                new HrmRoutingService(documentDao, providerDao, mock(HrmReportSubClassAssignmentRepository.class),
+                        practitioners, mock(DemographicDao.class), mock(DemographicCustDao.class),
+                        mock(IncomingLabRulesDao.class), txManager),
+                new HrmDocumentStorageHelper(() -> tempDocDir.toFile(), clock), clock);
+    }
+
+    private HRMDocument ingestCorrectionOf(int originalId, int newId) throws Exception {
+        storedDocument(originalId, HrmDigestCalculator.compute(
+                buildHrmXml("FAKE-Wrong", "9999999999", "D12345", "FAKE-RPT-11").getBytes(StandardCharsets.UTF_8)));
+        when(documentDao.findForUpdate(newId)).thenReturn(new HRMDocument());
+        return ingestNewDocument(buildHrmXml("FAKE-Right", "8888888888", "D12345", "FAKE-RPT-11"), newId);
+    }
+
+    private HRMDocumentToProvider route(int documentId, String providerNo, int signedOff, Date signedOffAt) {
+        HRMDocumentToProvider route = new HRMDocumentToProvider();
+        route.setHrmDocumentId(documentId);
+        route.setProviderNo(providerNo);
+        route.setSignedOff(signedOff);
+        route.setSignedOffTimestamp(signedOffAt);
+        route.setViewed(1);
+        storedRoutes.add(route);
+        return route;
+    }
+
+    private List<HRMDocumentToProvider> routesOf(Integer documentId) {
+        return storedRoutes.stream().filter(route -> documentId.equals(route.getHrmDocumentId())).toList();
     }
 
     /** Makes the mocked repository answer digest lookups for one stored report, as the table would. */

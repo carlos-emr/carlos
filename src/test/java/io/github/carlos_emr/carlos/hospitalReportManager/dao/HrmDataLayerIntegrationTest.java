@@ -115,6 +115,22 @@ class HrmDataLayerIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldListAReportForReview_whenOnlyItsNewVersionIsUnsigned() {
+        HRMDocument original = persistDocument("FAKE-FAC-C", "fake-original.xml", new Date(10_000L), null);
+        HRMDocument amended = persistDocument("FAKE-FAC-C", "fake-amended.xml", new Date(20_000L), original.getId());
+        HRMDocument reviewed = persistDocument("FAKE-FAC-D", "fake-reviewed.xml", new Date(30_000L), null);
+        persistProviderRoute(original.getId(), "999301", 1, null);
+        persistProviderRoute(amended.getId(), "999301", 0, null);
+        persistProviderRoute(reviewed.getId(), "999301", 1, null);
+        entityManager.flush();
+
+        assertThat(hrmDocumentDao.query("999301", false, true, false, 0, 50, "reportDate", "DESC"))
+                .extracting(HRMDocument::getId).containsExactly(original.getId());
+        assertThat(hrmDocumentDao.queryForCount("999301", false, true, false, 0, 50, "reportDate", "DESC"))
+                .isEqualTo(1L);
+    }
+
+    @Test
     void shouldExecuteBulkDeletesWithoutTransientPropertyError_whileHoldingPessimisticWriteLock() {
         HRMDocument doc = persistDocument("FAKE-FAC-LOCK", "fake-lock.xml", new Date(50_000L), null);
         persistDemographicLink(doc.getId(), 501);

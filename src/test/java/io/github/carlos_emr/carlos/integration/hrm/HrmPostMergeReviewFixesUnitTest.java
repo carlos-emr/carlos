@@ -108,7 +108,7 @@ class HrmPostMergeReviewFixesUnitTest {
     private static final String TEST_AES_KEY_HEX = "00112233445566778899aabbccddeeff";
 
     @Test
-    void shouldReopenSignedOffRootDocument_whenAmendedChildVersionIsIngested(@TempDir Path docDir) throws Exception {
+    void shouldKeepSignOffOfRootDocument_whenAmendedChildVersionIsIngested(@TempDir Path docDir) throws Exception {
         byte[] amendedXml = Files.readAllBytes(
                 Path.of("src/test/resources/hrm/conformance/fake-hrm-version-amended.xml"));
         byte[] ciphertext = aesEcbEncrypt(amendedXml, TEST_AES_KEY_HEX);
@@ -122,7 +122,8 @@ class HrmPostMergeReviewFixesUnitTest {
         signedRootRoute.setHrmDocumentId(42);
         signedRootRoute.setProviderNo("999998");
         signedRootRoute.setSignedOff(1);
-        signedRootRoute.setSignedOffTimestamp(new Date());
+        Date reviewedAt = new Date();
+        signedRootRoute.setSignedOffTimestamp(reviewedAt);
         signedRootRoute.setViewed(1);
 
         HRMDocumentDao documentDao = mock(HRMDocumentDao.class);
@@ -170,11 +171,12 @@ class HrmPostMergeReviewFixesUnitTest {
                 TEST_AES_KEY_HEX, HrmPayloadDecryptor.DEFAULT_MAX_PAYLOAD_BYTES, true, 1L);
 
         assertThat(result.outcome()).isEqualTo(Outcome.INGESTED);
-        assertThat(signedRootRoute.getSignedOff()).isEqualTo(0);
-        assertThat(signedRootRoute.getSignedOffTimestamp()).isNull();
-        assertThat(signedRootRoute.getViewed()).isEqualTo(0);
-        verify(providerDao).merge(signedRootRoute);
-        verify(routingService).deliverToProviders(eq(42), any());
+        assertThat(signedRootRoute.getSignedOff()).isEqualTo(1);
+        assertThat(signedRootRoute.getSignedOffTimestamp()).isEqualTo(reviewedAt);
+        assertThat(signedRootRoute.getViewed()).isEqualTo(1);
+        verify(providerDao, never()).merge(any());
+        verify(routingService).deliverToProviders(eq(101), any());
+        verify(routingService).deliverToEarlierHolders(101, 42);
     }
 
     @Test

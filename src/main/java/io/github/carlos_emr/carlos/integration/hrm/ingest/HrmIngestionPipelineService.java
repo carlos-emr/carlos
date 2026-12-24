@@ -307,10 +307,6 @@ public class HrmIngestionPipelineService {
         linkMatchedDemographic(documentId, parentReportId, matchedDemo, now);
         deliverAndRecordRecipient(document, documentId, report);
 
-        if (parentReportId != null) {
-            reopenParentForUnsignedReview(parentReportId, report);
-        }
-
         return new CommittedPersistence(Outcome.INGESTED, documentId);
     }
 
@@ -342,15 +338,9 @@ public class HrmIngestionPipelineService {
         }
         HRMDocument existing = txFreeMatches.get(0);
         Integer existingId = existing.getId();
-        boolean routed = hrmRoutingService.deliverToProviders(existingId, report);
-        // When the matched report is an amended child version, also route the new recipient on
-        // the root document so the report appears in the second recipient's root-grouped inbox.
-        Integer rootId = rootIdOf(existing);
-        if (rootId != null && !rootId.equals(existingId)) {
-            boolean rootRouted = hrmRoutingService.deliverToProviders(rootId, report);
-            routed = routed || rootRouted;
-        }
-        if (!routed) {
+        // Only the version that was sent: the original may be filed to another patient, and this recipient
+        // would get it as a report still to be reviewed.
+        if (!hrmRoutingService.deliverToProviders(existingId, report)) {
             recordUnmatchedRecipient(existing, report);
         }
         return new CommittedPersistence(Outcome.ROUTED_EXISTING, existingId);
@@ -383,6 +373,11 @@ public class HrmIngestionPipelineService {
         }
     }
 
+    /**
+     * Puts the stored report, unsigned, in the inbox of the provider it is addressed to and, for a new
+     * version, of everyone who held an earlier one. The earlier versions' routing rows stay as they are:
+     * they are the only record of who reviewed which version and when.
+     */
     private void deliverAndRecordRecipient(HRMDocument document, Integer documentId, HRMReport report) {
         boolean routed = hrmRoutingService.deliverToProviders(documentId, report);
         if (routed) {
@@ -400,43 +395,18 @@ public class HrmIngestionPipelineService {
             }
         } else {
             recordUnmatchedRecipient(document, report);
-            List<HRMDocumentToProvider> existingRoutes = hrmDocumentToProviderDao.findByHrmDocumentId(documentId);
-            if (existingRoutes == null || existingRoutes.isEmpty()) {
-                HRMDocumentToProvider unclaimed = new HRMDocumentToProvider();
-                unclaimed.setHrmDocumentId(documentId);
-                unclaimed.setProviderNo(UNCLAIMED_PROVIDER_NO);
-                unclaimed.setSignedOff(Integer.valueOf(0));
-                unclaimed.setViewed(Integer.valueOf(0));
-                unclaimed.setMrpDemographicNo(null);
-                hrmDocumentToProviderDao.persist(unclaimed);
-            }
         }
-    }
-
-    /**
-     * Ensures that when an amended, cancelled, or updated-demographic child version is linked to
-     * an existing root report, the root report's inbox routing rows are reopened as unsigned so
-     * clinical changes always resurface in {@code HRMDocumentDao}'s unsigned inbox query (which
-     * groups on root rows where {@code parentReport IS NULL}).
-     */
-    private void reopenParentForUnsignedReview(Integer parentReportId, HRMReport report) {
-        List<HRMDocumentToProvider> parentRoutes = hrmDocumentToProviderDao.findByHrmDocumentId(parentReportId);
-        if (parentRoutes != null) {
-            for (HRMDocumentToProvider parentRoute : parentRoutes) {
-                if (parentRoute == null) {
-                    continue;
-                }
-                if (Integer.valueOf(1).equals(parentRoute.getSignedOff())
-                        || Integer.valueOf(1).equals(parentRoute.getViewed())) {
-                    parentRoute.setSignedOff(Integer.valueOf(0));
-                    parentRoute.setSignedOffTimestamp(null);
-                    parentRoute.setViewed(Integer.valueOf(0));
-                    hrmDocumentToProviderDao.merge(parentRoute);
-                }
-            }
+        boolean reachesEarlierHolder = document.getParentReport() != null
+                && hrmRoutingService.deliverToEarlierHolders(documentId, document.getParentReport());
+        if (!routed && !reachesEarlierHolder) {
+            HRMDocumentToProvider unclaimed = new HRMDocumentToProvider();
+            unclaimed.setHrmDocumentId(documentId);
+            unclaimed.setProviderNo(UNCLAIMED_PROVIDER_NO);
+            unclaimed.setSignedOff(Integer.valueOf(0));
+            unclaimed.setViewed(Integer.valueOf(0));
+            unclaimed.setMrpDemographicNo(null);
+            hrmDocumentToProviderDao.persist(unclaimed);
         }
-        // Also deliver to the child report's addressed provider on the root if not already routed.
-        hrmRoutingService.deliverToProviders(parentReportId, report);
     }
 
     private Integer resolveParentReportId(
