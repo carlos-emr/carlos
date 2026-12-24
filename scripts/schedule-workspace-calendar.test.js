@@ -2885,6 +2885,38 @@ test('a chart whose visit could not be stored does not open, says why, and opens
   }
 });
 
+test('a chart opened by hand gets its visit too: a middle click waits, the browser\'s menu stores it first', async () => {
+  const page = startCalendar();
+  await page.answer(rangeAnswer({appointments: [appointment({appointmentNo: 41, links: chartLinks()})]}));
+  const byHand = (kind, type, button) => {
+    let prevented = false;
+    all(page.visit('aa-1'), (node) => node.classList.contains('sw-link-' + kind))[0]
+      .fire(type, {type, button, preventDefault: () => { prevented = true; }});
+    return prevented;
+  };
+  assert.equal(byHand('rx', 'auxclick', 1), true, 'the page opens it, not the browser');
+  assert.deepEqual(page.popups, []);
+  await page.settle();
+  assert.deepEqual(page.popups, [{kind: 'tab', url: '/carlos/rx'}]);
+  assert.deepEqual(page.visitsStored, [41]);
+
+  assert.equal(byHand('master', 'auxclick', 2), false, 'the right button also opens the menu');
+  assert.equal(byHand('master', 'contextmenu', 2), false, 'which stays the browser\'s');
+  await page.settle();
+  assert.deepEqual(page.visitsStored, [41, 41]);
+  assert.equal(byHand('billing', 'auxclick', 1), false);
+  assert.equal(byHand('billing', 'contextmenu', 2), false);
+  await page.settle();
+  assert.equal(page.visitsStored.length, 2);
+  assert.equal(page.popups.length, 1);
+
+  const lost = startCalendar({visitStore: () => Promise.reject({kind: 'network', status: 0})});
+  await lost.answer(rangeAnswer({appointments: [appointment({links: chartLinks()})]}));
+  all(lost.visit('aa-1'), (node) => node.classList.contains('sw-link-rx'))[0].fire('contextmenu', {type: 'contextmenu', button: 2});
+  await lost.settle();
+  assert.deepEqual(noticesShown(lost), ['networkError']);
+});
+
 test('a chart the browser blocks after the wait is offered under a button', async () => {
   for (const navigationMode of ['popup', 'tab']) {
     const page = startCalendar({navigationMode});

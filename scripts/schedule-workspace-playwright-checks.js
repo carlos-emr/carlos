@@ -982,7 +982,16 @@ async function workflow(s) {
       // A tab opened by hand asks for the chart with the reason; only the request is looked at.
       const asked = awaitedLater(context.waitForEvent('request', { predicate: r => r.isNavigationRequest() && /reason=/.test(r.url()) }));
       const opened = awaitedLater(context.waitForEvent('page'));
+      // The chart finds in the session which visit it was opened for, so that is stored before it is asked for.
+      const order = [];
+      const answered = r => { if (isApi(r, '/provider/ViewStoreApptInSession', 'POST')) order.push(`stored ${r.status()}`); };
+      page.on('response', answered);
+      asked.then(() => order.push('chart'), () => {});
       await link.click({ button: 'middle' });
+      await opened;
+      await asked;
+      page.off('response', answered);
+      h.assert(order.join() === 'stored 204,chart', `The visit and its chart went in the order "${order.join()}"`);
       h.assert((new URL((await asked).url()).searchParams.get('reason') || '').includes('first'),
         'The chart opened in a new tab by hand was not given the reason');
       const tab = await opened;

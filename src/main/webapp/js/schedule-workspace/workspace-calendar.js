@@ -510,6 +510,11 @@
 
     // The links whose pages ask the session which visit their patient was opened for.
     var VISIT_LINKS = ['encounter', 'master', 'rx'];
+
+    function storeVisit(appointment) {
+      return api.postForm(ctx + '/provider/ViewStoreApptInSession', {appointment_no: appointment.appointmentNo});
+    }
+
     // Those waiting for the server, so that a double click opens one window.
     var openingVisit = {};
 
@@ -533,7 +538,7 @@
           notice('windowBlocked', {actions: [{label: label('retry', 'Retry'), run: show}]});
         }
       }
-      api.postForm(ctx + '/provider/ViewStoreApptInSession', {appointment_no: appointment.appointmentNo}).then(function () {
+      storeVisit(appointment).then(function () {
         delete openingVisit[key];
         show();
       }).catch(function (failure) {
@@ -588,6 +593,29 @@
         }
         report(failure, 'link');
       });
+    }
+
+    /**
+     * The same for a link opened by hand: the tab of a middle click waits as the click's window does. The
+     * browser's menu opens its choice without asking the page, so the visit is stored when the menu comes up.
+     *
+     * @returns {boolean} whether the page opens the link itself
+     */
+    function openedByHand(link, appointment, event) {
+      var middle = event.type === 'auxclick' && event.button === 1;
+      if (VISIT_LINKS.indexOf(link.kind) < 0 || !middle && event.type !== 'contextmenu') {
+        return false;
+      }
+      if (middle) {
+        openForVisit(link, appointment, function () {
+          return sync.openTab(link.url);
+        });
+      } else {
+        storeVisit(appointment).catch(function (failure) {
+          report(failure, 'link');
+        });
+      }
+      return middle;
     }
 
     /** Whether a visit's link names a time or a provider that a move not yet read back may have changed. */
@@ -2583,6 +2611,9 @@
         },
         held: function (link) {
           return heldLink(link, dto);
+        },
+        byHand: function (link, event) {
+          return openedByHand(link, dto, event);
         },
         changeStatus: changeStatus
       });

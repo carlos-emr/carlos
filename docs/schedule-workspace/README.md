@@ -214,6 +214,10 @@ free, and it is not shown at all.
   close it, and the appointment cannot be dragged or changed until the schedule has been read. After a
   move without an answer, those links stay away until the schedule shows the appointment's new version
   or you close the message: CARLOS may still be about to store the move. Check the appointment first.
+- **E**, **M** and **Rx** open once CARLOS has noted which appointment they are for, because Health
+  Tracker and the prescription page work on that appointment. When CARLOS does not confirm it, nothing
+  opens and the page says so; click again. When your browser blocks the window because the answer took a while, the page
+  says so and **Retry** opens it.
 - When the page has to be opened again (another site, or preferences you have just saved), it waits for
   a move or a status change that has not been answered. If that change is refused, the page stays until
   you have closed the message, or pressed **Reload page** on it.
@@ -241,7 +245,8 @@ free, and it is not shown at all.
   - The month prints with the two small months, without their **Last Month** and **Next Month** buttons.
   - A schedule that is still loading, did not load, or lacks some details says so under the heading. So
     does one printed before CARLOS has answered a move or a status change: that appointment may be at its
-    old time on the paper.
+    old time on the paper. One printed after the answer, and before the schedule has been read again,
+    says so too: that appointment may still have the colour of its old status.
 - The legacy keyboard shortcuts work. Each is Alt with the letter your language's bundle assigns
   (in English: Alt+C calendar, Alt+N month, Alt+T today, Alt+V view all, Alt+S search, Alt+I
   ticklers, Alt+L inbox, Alt+M messages, Alt+O consultations, Alt+R reports, Alt+P preferences,

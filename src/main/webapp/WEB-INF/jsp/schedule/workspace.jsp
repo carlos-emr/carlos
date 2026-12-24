@@ -295,11 +295,11 @@
     </c:when>
 </c:choose>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-api.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-XynEJdk56NaAK4Cs2DSCBXAMIBXogGS4oNANoXJwTHmD0XCYIpGufO5o0hqcH/2v"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-renderers.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-j5TxE/aCnUYKU19YQQSfUE8irPahTGjpGicClQGUcVTg7odJ+bEWFien8bUNl8Zj"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-renderers.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-/JzF3LeIFBO6M4zrwVqK/rR4dGUa3e9Ro/kpXphBQDWup38Dll7F1b6H5Yf5iiun"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-sync.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-i9YxZBMVNPh+AxgKk32/3TPJeetHZyCVSnKq/izVEXgb8LTAlBw7oJq42GFovJPV"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-toolbar.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-/+sCyoqVne2YIgBPe106jtmDAqVbA97hrOeI31/DfV0nE8B6fDtmQ1jdEYCSUzoE"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-quicksearch.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-Zs0AnnGzscW6Iu8/L7rKwCSrkMQjZR0/VWQjlpzTOYw0sYHnPIRzMdIXkz4jtXHB"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-shortcuts.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-k7E7SHCYdI403tI/jdLfJ+XOynMHUwsF1j6I3X/8qT1O17G8968w8RzGoxVwtqgO"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-calendar.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-JQgtXzQ1o7yHhAEOrD+vFymiD4xEoJ03Q3i4oAu+NNDEGMZJaZcmi/VKpa6IsLcp"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-calendar.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-hNyNaa4N1nu7KkmK9LHBx3rgOd3h0F5OZ74f1HzHU24JYp6JIkjCc45MEejvvHBK"></script>
 </body>
 </html>

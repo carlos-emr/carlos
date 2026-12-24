@@ -174,7 +174,8 @@
 
   /**
    * The link element for a server link: a real address (so it can be opened in a new tab by hand)
-   * whose click the page turns into the legacy popup.
+   * whose click the page turns into the legacy popup. opts.byHand(link, event), if given, is told when
+   * the middle button or the right one's menu is used on it, and answers whether the page opens it itself.
    */
   function linkElement(doc, link, opts) {
     var anchor = el(doc, 'a', 'sw-link sw-link-' + link.kind, link.label || '');
@@ -186,7 +187,7 @@
       }
     });
     var whole = shownAddress(link, false) === link.url;
-    if (!whole || opts.held) {
+    if (!whole || opts.held || opts.byHand) {
       // Opened by hand, with the middle button or from the right one's menu, it is the whole address: the
       // browser reads it right after these events. A link the page holds back opens neither way: it answers
       // as its click does.
@@ -198,6 +199,10 @@
           if (opts.held && opts.held(link)) {
             event.preventDefault();
             opts.open(link);
+            return;
+          }
+          if (opts.byHand && opts.byHand(link, event)) {
+            event.preventDefault();
             return;
           }
           if (whole) {
