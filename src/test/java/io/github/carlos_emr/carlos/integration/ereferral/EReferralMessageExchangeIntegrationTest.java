@@ -67,6 +67,7 @@ import org.hibernate.cfg.Configuration;
 import org.hl7.fhir.r4.model.Appointment;
 import org.hl7.fhir.r4.model.Bundle;
 import org.hl7.fhir.r4.model.CodeableConcept;
+import org.hl7.fhir.r4.model.Coding;
 import org.hl7.fhir.r4.model.Communication;
 import org.hl7.fhir.r4.model.DateTimeType;
 import org.hl7.fhir.r4.model.DateType;
@@ -1027,7 +1028,9 @@ class EReferralMessageExchangeIntegrationTest {
     private static Patient withoutHcn(String reasonOrSystem) {
         Patient patient = jane(null);
         if (reasonOrSystem.contains("StructureDefinition")) {
-            patient.addExtension(reasonOrSystem, new CodeableConcept().setText("FAKE not registered"));
+            // The guide has it on the identifier that gives no number.
+            patient.addIdentifier().setType(new CodeableConcept().setText("FAKE no health card"))
+                    .addExtension(reasonOrSystem, new CodeableConcept(new Coding().setCode("no-HC")));
         } else {
             patient.addIdentifier().setSystem(reasonOrSystem).setValue("FAKE12345678");
         }

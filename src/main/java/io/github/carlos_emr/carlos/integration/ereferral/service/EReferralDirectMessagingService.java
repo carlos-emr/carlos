@@ -1634,11 +1634,10 @@ public class EReferralDirectMessagingService {
 
     /** The Ontario guide lets the number out when the patient is insured elsewhere or the message says why. */
     private static boolean explainsMissingOntarioHcn(Patient patient) {
-        return patient.getExtension().stream()
+        // Every version of the guide has the reason on an identifier, not on the Patient itself.
+        return patient.getIdentifier().stream().anyMatch(id -> id.getExtension().stream()
                         .anyMatch(ext -> REASON_FOR_NO_HCN_URLS.contains(ext.getUrl()) && ext.hasValue())
-                || patient.getIdentifier().stream()
-                        .anyMatch(id -> id.hasValue() && id.hasSystem()
-                                && OTHER_JURISDICTION_HCN_SYSTEM.matcher(id.getSystem()).matches());
+                || id.hasValue() && id.hasSystem() && OTHER_JURISDICTION_HCN_SYSTEM.matcher(id.getSystem()).matches());
     }
 
     private static String findOntarioHcn(Patient patient) {
