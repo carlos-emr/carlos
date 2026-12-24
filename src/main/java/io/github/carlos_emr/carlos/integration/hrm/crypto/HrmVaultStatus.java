@@ -52,6 +52,7 @@ import java.time.Instant;
  * @param sshPassphraseConfigured   boolean whether an encrypted SSH key passphrase is stored
  * @param aesDecryptionKeyConfigured boolean whether an encrypted AES-128 decryption key is stored
  * @param aesKeyChecksumPrefix      String non-secret SHA-256 prefix identifying the stored AES key (nullable)
+ * @param skippedFileCount          int remote files later polls pass over because processing them failed
  *
  * @since 2026-12-20
  */
@@ -76,5 +77,6 @@ public record HrmVaultStatus(
         String sshPrivateKeyFingerprint,
         boolean sshPassphraseConfigured,
         boolean aesDecryptionKeyConfigured,
-        String aesKeyChecksumPrefix) {
+        String aesKeyChecksumPrefix,
+        int skippedFileCount) {
 }

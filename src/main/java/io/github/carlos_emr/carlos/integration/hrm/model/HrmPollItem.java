@@ -54,7 +54,9 @@ public class HrmPollItem extends AbstractModel<Long> {
         DECRYPT_FAILED,
         SCHEMA_INVALID,
         STORAGE_FAILED,
-        PERSIST_FAILED
+        PERSIST_FAILED,
+        /** Not a result: from here on, earlier failures of the file no longer keep it from being fetched. */
+        RETRY_REQUESTED
     }
 
     @Id

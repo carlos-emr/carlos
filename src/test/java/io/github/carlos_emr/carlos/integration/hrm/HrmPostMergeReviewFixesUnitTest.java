@@ -185,7 +185,7 @@ class HrmPostMergeReviewFixesUnitTest {
         when(sec.hasPrivilege(any(), eq("_hrm.administrator"), eq("w"), any())).thenReturn(true);
 
         HrmCredentialVaultService vault = new HrmCredentialVaultService(
-                mock(HrmSftpConfigDao.class), sec, Clock.systemUTC());
+                mock(HrmSftpConfigDao.class), mock(HrmPollItemDao.class), sec, Clock.systemUTC());
 
         HrmConfigUpdateRequest req = new HrmConfigUpdateRequest();
         req.setSftpPort(22);

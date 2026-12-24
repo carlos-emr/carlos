@@ -34,6 +34,7 @@ import static org.mockito.Mockito.when;
 import com.jcraft.jsch.JSch;
 import com.jcraft.jsch.KeyPair;
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.integration.hrm.dao.HrmPollItemDao;
 import io.github.carlos_emr.carlos.integration.hrm.dao.HrmSftpConfigDao;
 import io.github.carlos_emr.carlos.integration.hrm.model.HrmSftpConfig;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -114,7 +115,8 @@ class HrmCredentialVaultServiceUnitTest {
 
         securityInfoManager = mock(SecurityInfoManager.class);
         Clock fixedClock = Clock.fixed(Instant.parse("2026-12-20T12:00:00Z"), ZoneOffset.UTC);
-        service = new HrmCredentialVaultService(configDao, securityInfoManager, fixedClock);
+        service = new HrmCredentialVaultService(
+                configDao, mock(HrmPollItemDao.class), securityInfoManager, fixedClock);
     }
 
     @Test

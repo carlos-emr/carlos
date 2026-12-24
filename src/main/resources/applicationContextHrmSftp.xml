@@ -85,6 +85,7 @@
           class="io.github.carlos_emr.carlos.integration.hrm.crypto.HrmCredentialVaultService"
           lazy-init="true">
         <constructor-arg ref="hrmSftpConfigDao"/>
+        <constructor-arg ref="hrmPollItemDao"/>
         <constructor-arg ref="securityInfoManagerImpl"/>
         <constructor-arg ref="hrmClock"/>
     </bean>

@@ -224,7 +224,8 @@ public class ViewHrmConfig2Action extends ActionSupport {
                 null,
                 false,
                 false,
-                null);
+                null,
+                0);
     }
 
     private static String allowlisted(String raw, Set<String> allowed) {

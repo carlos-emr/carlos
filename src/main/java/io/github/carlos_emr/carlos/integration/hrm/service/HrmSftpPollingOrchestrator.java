@@ -225,6 +225,29 @@ public class HrmSftpPollingOrchestrator {
     }
 
     /**
+     * Polls at once and fetches again the files that polling skips because processing them failed before.
+     * Files left over because of the per-poll limit, or because no poll could run now, follow in later polls.
+     *
+     * @param loggedInInfo LoggedInInfo authenticated administrator session
+     * @return HrmPollRun execution summary
+     * @throws SecurityException if the caller lacks required HRM administrator write privilege
+     */
+    public HrmPollRun retrySkippedFiles(LoggedInInfo loggedInInfo) {
+        requireHrmAdminWritePrivilege(loggedInInfo);
+        String providerNo = loggedInInfo.getLoggedInProviderNo();
+        if (featureAvailability.isOntarioDeployment()) {
+            int released = releaseSkippedFiles(providerNo);
+            LogAction.addLogSynchronous(loggedInInfo, "hrm.poll.retry", "skippedFiles=" + released);
+        }
+        return executePoll(TriggerType.MANUAL, providerNo);
+    }
+
+    private int releaseSkippedFiles(String auditUser) {
+        return inNewTransaction(() -> Integer.valueOf(
+                pollItemDao.releaseQuarantinedFiles(auditUser, clock.instant()))).intValue();
+    }
+
+    /**
      * Acknowledges an active HRM operational alert after enforcing HRM administrator write privilege.
      *
      * @param loggedInInfo LoggedInInfo authenticated administrator session
@@ -450,6 +473,10 @@ public class HrmSftpPollingOrchestrator {
                 }
             }
 
+            if (failed > 0 && decryptionKeyWasReplaced(creds)) {
+                // Saving the new key released only the failures known by then, not those of this run.
+                releaseSkippedFiles(auditUser);
+            }
             if (leaseLost) {
                 return finalizeCompletedRun(
                         run, discovered, ingested, duplicate, failed + 1, transientFailed + 1,
@@ -468,6 +495,14 @@ public class HrmSftpPollingOrchestrator {
             return recordPollConnectionFailure(
                     run, "UNEXPECTED_ERROR", "HRM poll cycle encountered an unexpected internal error",
                     false, auditUser);
+        }
+    }
+
+    private boolean decryptionKeyWasReplaced(HrmDecryptedCredentials used) {
+        try (HrmDecryptedCredentials current = credentialVaultService.loadDecryptedCredentials()) {
+            return !used.getAesDecryptionKeyHex().equals(current.getAesDecryptionKeyHex());
+        } catch (HrmCredentialVaultException e) {
+            return false;
         }
     }
 
@@ -581,7 +616,9 @@ public class HrmSftpPollingOrchestrator {
 
             HrmSftpConfig cfg = configDao.findSingletonForUpdate().orElse(null);
             if (cfg != null) {
-                if (transientFailed == 0 && !leaseLost) {
+                // A run in which every file failed is no success, even when each failure is blamed on its
+                // file: that is also what a wrong decryption key looks like.
+                if (transientFailed == 0 && !leaseLost && finalStatus != RunStatus.FAILED) {
                     cfg.setConsecutiveFailureCount(0);
                     cfg.setLastSuccessAt(completedAt);
                     cfg.setLastFailureCategory(null);

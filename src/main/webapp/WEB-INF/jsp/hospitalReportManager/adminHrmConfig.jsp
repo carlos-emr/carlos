@@ -157,6 +157,23 @@
                             <carlos:encode value="${vault.lastFailureCategory()}"/>
                         </c:if>
                     </div>
+                    <c:if test="${vault.skippedFileCount() gt 0}">
+                        <div id="hrmSkippedFiles" class="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2 mb-0">
+                            <span>
+                                <fmt:message key="hrm.admin.config.skippedFiles">
+                                    <fmt:param value="${vault.skippedFileCount()}"/>
+                                </fmt:message>
+                            </span>
+                            <c:if test="${model.canWrite()}">
+                                <form id="hrmRetrySkippedForm" method="post" action="${carlos:forHtmlAttribute(ctx)}/admin/TriggerHrmPoll" class="mb-0">
+                                    <input type="hidden" name="retrySkipped" value="true"/>
+                                    <button type="submit" class="btn btn-sm btn-warning">
+                                        <fmt:message key="hrm.admin.config.retrySkipped"/>
+                                    </button>
+                                </form>
+                            </c:if>
+                        </div>
+                    </c:if>
                 </div>
             </section>
 

@@ -284,6 +284,24 @@ class HrmAdminWebActionsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRetrySkippedFiles_whenThePollRequestAsksForIt() throws Exception {
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.hrm", "w", null)).thenReturn(true);
+        request.setMethod("POST");
+        request.setParameter("retrySkipped", "true");
+        HrmPollRun pollRun = new HrmPollRun();
+        pollRun.setStatus("PARTIAL");
+        when(orchestrator.retrySkippedFiles(loggedInInfo)).thenReturn(pollRun);
+
+        assertThat(new TriggerHrmPoll2Action(securityInfoManager, ontarioAvailable, orchestrator).execute())
+                .isEqualTo(ActionSupport.NONE);
+
+        assertThat(response.getStatus()).isEqualTo(303);
+        assertThat(response.getHeader("Location"))
+                .isEqualTo("/carlos/admin/ViewHrmConfig?outcome=POLL_COMPLETED&pollStatus=PARTIAL");
+        verify(orchestrator, never()).triggerManualPoll(any());
+    }
+
+    @Test
     void shouldManageCategoriesAndFacilitySubClassMappings_withValidationAndAudit() throws Exception {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_hrm.administrator", "r", null)).thenReturn(true);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_hrm.administrator", "w", null)).thenReturn(true);
@@ -355,6 +373,6 @@ class HrmAdminWebActionsUnitTest extends CarlosUnitTestBase {
         return new HrmVaultStatus(
                 true, "sftp.fake-hrm.example", 22, "FAKE-USER", "Test",
                 30, 26214400, true, 3, 0, null, null, null, "FOUR_WAY",
-                "SHA256:FAKE", true, true, "abcd1234", false, true, "ef567890");
+                "SHA256:FAKE", true, true, "abcd1234", false, true, "ef567890", 0);
     }
 }

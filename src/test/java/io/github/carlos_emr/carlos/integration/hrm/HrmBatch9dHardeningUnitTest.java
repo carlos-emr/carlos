@@ -371,7 +371,7 @@ class HrmBatch9dHardeningUnitTest extends CarlosUnitTestBase {
 
         SecurityInfoManager sec = mock(SecurityInfoManager.class);
         HrmCredentialVaultService vault = new HrmCredentialVaultService(
-                configDao, sec, Clock.fixed(Instant.parse("2026-12-20T12:00:00Z"), ZoneOffset.UTC));
+                configDao, mock(HrmPollItemDao.class), sec, Clock.fixed(Instant.parse("2026-12-20T12:00:00Z"), ZoneOffset.UTC));
 
         // Initial save with known_hosts + passphrase-encrypted SSH key
         HrmConfigUpdateRequest initial = baseUpdateRequest();

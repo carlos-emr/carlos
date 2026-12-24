@@ -294,6 +294,51 @@ class HrmSftpPollingOrchestratorUnitTest {
         }
     }
 
+    @Test
+    void shouldCountRunAsFailed_whenEveryFileFailed() throws Exception {
+        config.setOutageAlertThreshold(2);
+        HrmRemoteFile file = new HrmRemoteFile("FAKE-1.enc", 128, 1700000001L);
+        when(sftpClient.listFiles("Test", 500)).thenReturn(List.of(file));
+        when(pipelineService.ingestRemoteFile(any(), anyString(), any(), anyString(), anyInt(), anyBoolean(), any()))
+                .thenReturn(new HrmIngestionResult(Outcome.DECRYPT_FAILED, null, null,
+                        HrmRemoteFilenameValidator.sha256Hex(file.filename()), null, false, "DECRYPTION_FAILED"));
+        HrmSftpPollingOrchestrator orchestrator = newOrchestrator("ON");
+
+        HrmPollRun run = orchestrator.runScheduledPoll();
+
+        assertThat(run.getStatus()).isEqualTo(RunStatus.FAILED.name());
+        assertThat(config.getConsecutiveFailureCount()).isEqualTo(1);
+        assertThat(config.getLastFailureCategory()).isEqualTo("INGESTION_FAILED");
+        assertThat(config.getLastSuccessAt()).isNull();
+
+        orchestrator.runScheduledPoll();
+        assertThat(savedAlerts).extracting(HrmAlertEvent::getAlertType).contains(AlertType.SFTP_OUTAGE.name());
+    }
+
+    @Test
+    void shouldReleaseSkippedFilesAndPoll_onlyForAnHrmAdministrator() throws Exception {
+        when(sftpClient.listFiles("Test", 500)).thenReturn(List.of());
+        when(itemDao.releaseQuarantinedFiles("999998", fixedClock.instant())).thenReturn(3);
+        HrmSftpPollingOrchestrator orchestrator = newOrchestrator("ON");
+
+        LoggedInInfo denied = mock(LoggedInInfo.class);
+        assertThatThrownBy(() -> orchestrator.retrySkippedFiles(denied))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_hrm.administrator)");
+        verify(itemDao, never()).releaseQuarantinedFiles(any(), any());
+
+        LoggedInInfo admin = mock(LoggedInInfo.class);
+        when(admin.getLoggedInProviderNo()).thenReturn("999998");
+        when(securityInfoManager.hasPrivilege(eq(admin), eq("_admin.hrm"), eq("w"), isNull())).thenReturn(true);
+        try (MockedStatic<LogAction> logAction = mockStatic(LogAction.class)) {
+            HrmPollRun run = orchestrator.retrySkippedFiles(admin);
+            assertThat(run.getTriggerType()).isEqualTo(HrmPollRun.TriggerType.MANUAL.name());
+            assertThat(run.getStatus()).isEqualTo(RunStatus.SUCCESS.name());
+            logAction.verify(() -> LogAction.addLogSynchronous(eq(admin), eq("hrm.poll.retry"), eq("skippedFiles=3")));
+        }
+        verify(itemDao).releaseQuarantinedFiles("999998", fixedClock.instant());
+    }
+
     private HrmSftpPollingOrchestrator newOrchestrator(String billRegion) {
         return new HrmSftpPollingOrchestrator(
                 new HrmFeatureAvailability(() -> billRegion),

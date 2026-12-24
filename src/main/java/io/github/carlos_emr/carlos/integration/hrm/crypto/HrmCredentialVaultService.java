@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.integration.hrm.crypto;
 import com.jcraft.jsch.JSch;
 import com.jcraft.jsch.JSchException;
 import com.jcraft.jsch.KeyPair;
+import io.github.carlos_emr.carlos.integration.hrm.dao.HrmPollItemDao;
 import io.github.carlos_emr.carlos.integration.hrm.dao.HrmSftpConfigDao;
 import io.github.carlos_emr.carlos.integration.hrm.model.HrmSftpConfig;
 import io.github.carlos_emr.carlos.integration.hrm.sftp.HrmRemoteFilenameValidator;
@@ -65,6 +66,7 @@ public class HrmCredentialVaultService {
     private static final int MAX_OUTAGE_THRESHOLD = 100;
 
     private final HrmSftpConfigDao configDao;
+    private final HrmPollItemDao pollItemDao;
     private final SecurityInfoManager securityInfoManager;
     private final Clock clock;
 
@@ -72,14 +74,17 @@ public class HrmCredentialVaultService {
      * Constructs the credential vault service with its persistence, authorization, and clock collaborators.
      *
      * @param configDao           HrmSftpConfigDao singleton config DAO
+     * @param pollItemDao         HrmPollItemDao poll item audit DAO, which knows the skipped files
      * @param securityInfoManager SecurityInfoManager RBAC privilege evaluator
      * @param clock               Clock UTC clock
      */
     public HrmCredentialVaultService(
             HrmSftpConfigDao configDao,
+            HrmPollItemDao pollItemDao,
             SecurityInfoManager securityInfoManager,
             Clock clock) {
         this.configDao = Objects.requireNonNull(configDao, "configDao must not be null");
+        this.pollItemDao = Objects.requireNonNull(pollItemDao, "pollItemDao must not be null");
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager must not be null");
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
     }
@@ -218,6 +223,11 @@ public class HrmCredentialVaultService {
         config.setLastUpdateDate(now);
 
         HrmSftpConfig persisted = configDao.saveOrUpdate(config);
+        if (hasText(request.getAesDecryptionKeyHex())) {
+            // The skipped files may have failed only because of the key. All are released, not just those that
+            // failed to decrypt: a wrong key now and then yields garbage that fails validation instead.
+            pollItemDao.releaseQuarantinedFiles(trimToNull(actor), now);
+        }
         return toVaultStatus(persisted);
     }
 
@@ -428,7 +438,8 @@ public class HrmCredentialVaultService {
                 sshKeyConfigured ? computeNonSecretSshKeyFingerprint(config) : null,
                 sshPassConfigured,
                 aesKeyConfigured,
-                aesKeyConfigured ? computeNonSecretAesKeyPrefix(config.getEncryptedAesDecryptionKey()) : null);
+                aesKeyConfigured ? computeNonSecretAesKeyPrefix(config.getEncryptedAesDecryptionKey()) : null,
+                pollItemDao.findQuarantinedPoisonFilenameHashes(0).size());
     }
 
     private static String computeNonSecretSshKeyFingerprint(HrmSftpConfig config) {
