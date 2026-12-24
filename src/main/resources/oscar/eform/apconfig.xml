@@ -3017,14 +3017,20 @@
 		<ap-output>${list}</ap-output>
 	</databaseap>
 
-	<!-- Extended eform tags, cannot be directly called -->
+	<!-- Extended eform tags, cannot be directly called.
+	     A patient-independent eForm asks with '%' in place of a patient number. It reads every copy saved as
+	     patient-independent, also one filled in from another patient's chart: such a copy keeps that patient's
+	     number, but its values belong to the clinic. It never reads a copy of an ordinary patient form.
+	     NULLIF keeps '%' from being compared with demographic_no, where it would count as 0. -->
 	<databaseap>
 		<ap-name>_eform_values_first</ap-name>
 		<ap-sql>SELECT var_value FROM eform_values
 			WHERE var_name='${var_name}'
 			AND fdid=
 			(SELECT MIN(fdid) FROM eform_data
-			WHERE demographic_no = '${eform_demographic}' AND fid=${fid} AND status=1)
+			WHERE (demographic_no = NULLIF('${eform_demographic}', '%')
+				OR ('${eform_demographic}' = '%' AND patient_independent = 1))
+			AND fid=${fid} AND status=1)
 		</ap-sql>
 		<ap-output>${var_value}</ap-output>
 	</databaseap>
@@ -3034,7 +3040,9 @@
 			WHERE var_name='${var_name}'
 			AND fdid=
 			(SELECT MAX(fdid) FROM eform_data
-			WHERE demographic_no = '${eform_demographic}' AND fid=${fid} AND status=1)
+			WHERE (demographic_no = NULLIF('${eform_demographic}', '%')
+				OR ('${eform_demographic}' = '%' AND patient_independent = 1))
+			AND fid=${fid} AND status=1)
 		</ap-sql>
 		<ap-output>${var_value}</ap-output>
 	</databaseap>
@@ -3043,7 +3051,9 @@
 		<ap-sql>SELECT var_name AS fieldname, var_value AS fieldvalue FROM eform_values
 			WHERE fdid=
 			(SELECT MIN(fdid) FROM eform_data
-			WHERE demographic_no = '${eform_demographic}' AND fid=${fid} AND status=1)
+			WHERE (demographic_no = NULLIF('${eform_demographic}', '%')
+				OR ('${eform_demographic}' = '%' AND patient_independent = 1))
+			AND fid=${fid} AND status=1)
 		</ap-sql>
 		<ap-output>${fieldname}, ${fieldvalue}</ap-output>
 		<ap-json-output>true</ap-json-output>
@@ -3053,7 +3063,9 @@
 		<ap-sql>SELECT var_name AS fieldname, var_value AS fieldvalue FROM eform_values
 			WHERE fdid=
 			(SELECT MAX(fdid) FROM eform_data
-			WHERE demographic_no = '${eform_demographic}' AND fid=${fid} AND status=1)
+			WHERE (demographic_no = NULLIF('${eform_demographic}', '%')
+				OR ('${eform_demographic}' = '%' AND patient_independent = 1))
+			AND fid=${fid} AND status=1)
 		</ap-sql>
 		<ap-output>${fieldname}, ${fieldvalue}</ap-output>
 		<ap-json-output>true</ap-json-output>
@@ -3064,7 +3076,9 @@
 			WHERE var_name='${var_name}' AND var_value='${var_value}'
 			AND fdid IN
 			(SELECT fdid FROM eform_data
-			WHERE demographic_no = '${eform_demographic}' AND fid=${fid} AND status=1)
+			WHERE (demographic_no = NULLIF('${eform_demographic}', '%')
+				OR ('${eform_demographic}' = '%' AND patient_independent = 1))
+			AND fid=${fid} AND status=1)
 		</ap-sql>
 		<ap-output>${count(0)}</ap-output>
 	</databaseap>
@@ -3074,7 +3088,9 @@
 			WHERE var_name='${var_name}' AND NOT (var_value='' OR var_value IS NULL)
 			AND fdid IN
 			(SELECT fdid FROM eform_data
-			WHERE demographic_no = '${eform_demographic}' AND fid=${fid} AND status=1)
+			WHERE (demographic_no = NULLIF('${eform_demographic}', '%')
+				OR ('${eform_demographic}' = '%' AND patient_independent = 1))
+			AND fid=${fid} AND status=1)
 		</ap-sql>
 		<ap-output>${count(0)}</ap-output>
 	</databaseap>
@@ -3087,7 +3103,9 @@
 			WHERE var_name='${ref_var_name}' AND var_value='${ref_var_value}'
 			AND fdid IN
 			(SELECT fdid FROM eform_data
-			WHERE demographic_no = '${eform_demographic}' AND fid=${fid} AND status=1))
+			WHERE (demographic_no = NULLIF('${eform_demographic}', '%')
+				OR ('${eform_demographic}' = '%' AND patient_independent = 1))
+			AND fid=${fid} AND status=1))
 		</ap-sql>
 		<ap-output>${count(0)}</ap-output>
 	</databaseap>
@@ -3100,7 +3118,9 @@
 			WHERE var_name='${ref_var_name}' AND var_value='${ref_var_value}'
 			AND fdid IN
 			(SELECT fdid FROM eform_data
-			WHERE demographic_no = '${eform_demographic}' AND fid=${fid} AND status=1))
+			WHERE (demographic_no = NULLIF('${eform_demographic}', '%')
+				OR ('${eform_demographic}' = '%' AND patient_independent = 1))
+			AND fid=${fid} AND status=1))
 		</ap-sql>
 		<ap-output>${count(0)}</ap-output>
 	</databaseap>
@@ -3113,7 +3133,9 @@
 			WHERE var_name='${ref_var_name}' AND NOT (var_value='' OR var_value IS NULL)
 			AND fdid IN
 			(SELECT fdid FROM eform_data
-			WHERE demographic_no = '${eform_demographic}' AND fid=${fid} AND status=1))
+			WHERE (demographic_no = NULLIF('${eform_demographic}', '%')
+				OR ('${eform_demographic}' = '%' AND patient_independent = 1))
+			AND fid=${fid} AND status=1))
 		</ap-sql>
 		<ap-output>${count(0)}</ap-output>
 	</databaseap>
@@ -3126,7 +3148,9 @@
 			WHERE var_name='${ref_var_name}' AND NOT (var_value='' OR var_value IS NULL)
 			AND fdid IN
 			(SELECT fdid FROM eform_data
-			WHERE demographic_no = '${eform_demographic}' AND fid=${fid} AND status=1))
+			WHERE (demographic_no = NULLIF('${eform_demographic}', '%')
+				OR ('${eform_demographic}' = '%' AND patient_independent = 1))
+			AND fid=${fid} AND status=1))
 		</ap-sql>
 		<ap-output>${count(0)}</ap-output>
 	</databaseap>
