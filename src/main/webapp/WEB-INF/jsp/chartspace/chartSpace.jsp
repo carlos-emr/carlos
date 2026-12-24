@@ -566,7 +566,7 @@
      data-jquery-src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/jquery/jquery-3.7.1.min.js"
      data-jquery-integrity="sha384-rrYZg18h8Kng0xHt9B6RkvjX4SYWmG8jlKHtH2q2PvoEk9S6Y4afq1Y5t9ouXU6b"
      data-loader-src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/custom/ocean/cme.js"
-     data-loader-integrity="sha384-H6meQM+31UV5J0xqpdtbHGZ6E1oz4Q8oDEf8NoAh3BHjxFRcAKwkFWk7mw23TYg5"
+     data-loader-integrity="sha384-ik3ovevJxAFqu0hz++EQv8DDya021Mhqghc+r0eTGhoFI5gVl0NX3HjGy+XJDdqb"
      data-can-write="${csPage.chart.canAddPhoto ? 'true' : 'false'}"
      data-header-values="${carlos:forHtmlAttribute(csPage.headerValuesJson)}">
     <span data-label="header.clickToCopy"><carlos:encode value="${csHeader_clickToCopy}"/></span>
@@ -830,7 +830,7 @@
 <%-- Name the section in chartspace-init before the optional Ocean loader runs. --%>
 <c:if test="${csPage.ocean.script}">
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/jquery/jquery-3.7.1.min.js" integrity="sha384-rrYZg18h8Kng0xHt9B6RkvjX4SYWmG8jlKHtH2q2PvoEk9S6Y4afq1Y5t9ouXU6b"></script>
-<script id="mainScript" src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/custom/ocean/cme.js" integrity="sha384-H6meQM+31UV5J0xqpdtbHGZ6E1oz4Q8oDEf8NoAh3BHjxFRcAKwkFWk7mw23TYg5"
+<script id="mainScript" src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/custom/ocean/cme.js" integrity="sha384-ik3ovevJxAFqu0hz++EQv8DDya021Mhqghc+r0eTGhoFI5gVl0NX3HjGy+XJDdqb"
         ocean-host="${carlos:forUriComponent(csPage.ocean.host)}"></script>
 </c:if>
 </body>

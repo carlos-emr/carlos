@@ -24,6 +24,8 @@
   'use strict';
 
   const PLACEHOLDER_ID = 'ocean_placeholder';
+  // The element Ocean's toolbar draws itself into.
+  const TOOLBAR_ID = 'ocean_div';
   const TOOLBAR_SCRIPT_ID = 'carlosOceanToolbarScript';
   const POLL_INTERVAL_MS = 250;
   const MAX_POLL_ATTEMPTS = 40; // 10 seconds total matching chartspace-ocean.js contract
@@ -84,7 +86,7 @@
     script.setAttribute('id', TOOLBAR_SCRIPT_ID);
     script.setAttribute('type', 'text/javascript');
     script.async = true;
-    script.src = origin + '/ocean/js/oscar/OscarToolbar.js';
+    script.src = origin + '/oscar_resources/OscarToolbar.js';
     const parent = doc.head || doc.body;
     if (parent) {
       parent.appendChild(script);
@@ -108,8 +110,17 @@
     let attempts = 0;
     function waitForPlaceholder() {
       const placeholder = targetDoc.getElementById(PLACEHOLDER_ID);
-      if (placeholder) {
+      // The toolbar uses the page's jQuery as soon as it runs.
+      if (placeholder && typeof root.jQuery === 'function') {
         placeholder.setAttribute('data-ocean-origin', origin);
+        // The toolbar also reads its host from here, and does not create its own container.
+        root.oceanHost = origin;
+        if (!targetDoc.getElementById(TOOLBAR_ID)) {
+          const toolbar = targetDoc.createElement('div');
+          toolbar.setAttribute('id', TOOLBAR_ID);
+          placeholder.appendChild(toolbar);
+        }
+        placeholder.style.display = '';
         injectToolbarScript(targetDoc, origin);
         return true;
       }

@@ -24,6 +24,11 @@
   'use strict';
 
   const CONREQ_TOOLBAR_SCRIPT_ID = 'carlosOceanConreqScript';
+  // The element Ocean's toolbar draws itself into.
+  const TOOLBAR_ID = 'ocean_div';
+  const CONSULTATION_FORM_ID = 'EctConsultationFormRequest2Form';
+  // The letter /encounter/eRefer expects before the number of each kind of attachment on the form.
+  const ATTACHMENT_LETTERS = { docNo: 'D', labNo: 'L', eFormNo: 'E', hrmNo: 'H', formNo: 'F' };
 
   const HOST_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/i;
   const IPV4_PATTERN = /^\d{1,3}(?:\.\d{1,3}){3}$/;
@@ -83,6 +88,83 @@
     return idx > 0 && src.startsWith('/') ? src.slice(0, idx) : '';
   }
 
+  function attachmentInputs() {
+    return root.document.getElementById(CONSULTATION_FORM_ID).querySelectorAll('.delegateAttachment');
+  }
+
+  /**
+   * Posts the attachments now on the form to /encounter/eRefer.
+   *
+   * @param {string} methodName "attachOceanEReferralConsult" | "editOceanEReferralConsult"
+   * @param {string} [requestId] the stored consultation; none for a new referral
+   * @returns {Promise<void>} rejected when the attachments were not taken over
+   */
+  async function sendAttachments(methodName, requestId) {
+    const doc = root.document;
+    let documents = '';
+    attachmentInputs().forEach(function (input) {
+      // A lab goes out as a bare number, which Ocean's queue reads as an HL7 lab: sending another
+      // kind that way could attach a different lab.
+      const number = /^(?:HL7:)?(\d+)$/.exec(input.value);
+      // The server passes over a form without an error: a new referral would leave without it, while a
+      // form stored on an existing referral simply stays there.
+      if (!number || (input.name === 'formNo' && !requestId)) {
+        throw new Error('Ocean cannot take this attachment');
+      }
+      documents += ATTACHMENT_LETTERS[input.name] + number[1] + '|';
+    });
+    const token = doc.getElementById(CONSULTATION_FORM_ID).querySelector('input[name="CSRF-TOKEN"]');
+    // A lone separator is an empty list; an empty value would leave the stored attachments as they are.
+    const response = await root.CarlosOceanBridge.postEReferAttachments(resolveContextPath(doc), methodName,
+      doc.getElementById('demographicNo').value, documents || '|', 'CSRF-TOKEN', token && token.value, requestId);
+    // A lost session answers with a redirect to the login page.
+    if (!response.ok || response.redirected) {
+      throw new Error('The attachments were refused');
+    }
+  }
+
+  function reportAttachmentFailure() {
+    root.alert(root.document.getElementById('ocean').getAttribute('data-attachments-failed'));
+  }
+
+  let queueingAttachments = false;
+  let attachmentsQueued = false;
+
+  /**
+   * The toolbar binds this page function to its Refer link, ahead of its own handler, which opens Ocean
+   * and closes this window. Ocean then fetches the queued attachments, so the click is held until they
+   * are queued and then repeated.
+   *
+   * @param {Event} event the click on the Refer link
+   */
+  function eRefer(event) {
+    if (attachmentsQueued || attachmentInputs().length === 0) {
+      return;
+    }
+    event.stopImmediatePropagation();
+    if (queueingAttachments) {
+      return;
+    }
+    const referLink = event.currentTarget;
+    queueingAttachments = true;
+    sendAttachments('attachOceanEReferralConsult').then(function () {
+      attachmentsQueued = true;
+      referLink.click();
+      attachmentsQueued = false;
+    }, reportAttachmentFailure).finally(function () {
+      queueingAttachments = false;
+    });
+  }
+
+  /**
+   * Saves the attachments of an existing Ocean eReferral. ConsultationFormRequest.jsp calls this when the
+   * attachment picker closes, because Ocean manages the referral and the form has no save button.
+   */
+  function attachOceanAttachments() {
+    sendAttachments('editOceanEReferralConsult', root.document.getElementById('requestId').value)
+      .catch(reportAttachmentFailure);
+  }
+
   /**
    * Wires the ConsultationFormRequest.jsp Ocean launch containers (#oceanReferButton and
    * #editOnOcean with #ereferral_ref) and safely injects the external HTTPS Ocean toolbar script.
@@ -122,12 +204,23 @@
       editContainer.setAttribute('data-ereferral-ref', refInput.value);
     }
 
-    if (!targetDoc.getElementById(CONREQ_TOOLBAR_SCRIPT_ID)) {
+    // The toolbar uses the page's jQuery as soon as it runs.
+    if (oceanAnchor && typeof root.jQuery === 'function' && !targetDoc.getElementById(CONREQ_TOOLBAR_SCRIPT_ID)) {
+      // What the toolbar reads from the page. Without the section it waits for the notes of a chart.
+      root.oceanHost = origin;
+      root.section = 'consultation';
+      if (!targetDoc.getElementById(TOOLBAR_ID)) {
+        // #ocean stays hidden: the toolbar moves its Refer and Edit controls into the visible
+        // #oceanReferButton and #editOnOcean.
+        const toolbar = targetDoc.createElement('div');
+        toolbar.setAttribute('id', TOOLBAR_ID);
+        oceanAnchor.appendChild(toolbar);
+      }
       const script = targetDoc.createElement('script');
       script.setAttribute('id', CONREQ_TOOLBAR_SCRIPT_ID);
       script.setAttribute('type', 'text/javascript');
       script.async = true;
-      script.src = origin + '/ocean/js/oscar/OscarToolbar.js';
+      script.src = origin + '/oscar_resources/OscarToolbar.js';
       const parent = targetDoc.head || targetDoc.body;
       if (parent) {
         parent.appendChild(script);
@@ -143,6 +236,8 @@
       bootstrapConsultationOcean: bootstrapConsultationOcean
     };
   } else if (root.document) {
+    root.eRefer = eRefer;
+    root.attachOceanAttachments = attachOceanAttachments;
     if (root.document.readyState === 'loading') {
       root.document.addEventListener('DOMContentLoaded', function () {
         bootstrapConsultationOcean(root.document);

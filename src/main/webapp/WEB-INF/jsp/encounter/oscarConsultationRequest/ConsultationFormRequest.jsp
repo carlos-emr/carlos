@@ -570,6 +570,7 @@
         <!-- Instead of importing conreq.js using the CME tag (as done in Oscar19/OscarPro), we are opting to directly import conreq.js without utilizing the CME tag. -->
         <% if ("ocean".equals(props.get("cme_js"))) {
             int randomNo = new Random().nextInt();%>
+        <script src="${ pageContext.request.contextPath }/js/custom/ocean/global.js"></script>
         <script id="mainScript"
                 src="${ pageContext.request.contextPath }/js/custom/ocean/conreq.js?no-cache=<%=randomNo%>&autoRefresh=true"
                 ocean-host="<carlos:encode value='<%= props.getProperty("ocean_host") %>' context="htmlAttribute"/>"></script>
@@ -1014,7 +1015,12 @@
             });
         }
 
+        // Ocean's toolbar puts a jQuery of its own in place of the page's once it has loaded. That copy
+        // knows nothing about the two lists below, so their code keeps the copy the page came with.
+        const pageJQuery = jQuery;
+
         function initServiceAutocomplete() {
+            const jQuery = pageJQuery;
             jQuery('#serviceInput').autocomplete({
                 minLength: 0,
                 source: function(request, response) {
@@ -1068,6 +1074,7 @@
         }
 
         function initSpecialistAutocomplete() {
+            const jQuery = pageJQuery;
             var acWidget = jQuery('#specialistInput').autocomplete({
                 minLength: 0,
                 source: function(request, response) {
@@ -2624,7 +2631,8 @@ if (userAgent != null) {
                     <carlos:encode value='<%= thisForm.getPatientName() %>' context="html"/> &mdash; <carlos:encode value='<%= thisForm.getPatientSex() %>' context="html"/> <carlos:encode value='<%= thisForm.getPatientAge() %>' context="html"/>
                 </span>
                 <% if ("ocean".equals(props.get("cme_js"))) { %>
-                    <span id="ocean" style="display:none"></span>
+                    <fmt:message var="oceanAttachmentsFailed" key="encounter.oscarConsultationRequest.ConsultationFormRequest.msgOceanAttachmentsFailed"/>
+                    <span id="ocean" style="display:none" data-attachments-failed="${carlos:forHtmlAttribute(oceanAttachmentsFailed)}"></span>
                     <% if (requestId == null) { %>
                     <span id="oceanReferButton" class="oceanRefer"></span>
                     <% } %>
@@ -3691,7 +3699,7 @@ if (userAgent != null) {
                                         // Existing consultations are restored from their saved IDs immediately below.
                                         var restoredService = '<carlos:encode value='<%= thisForm.getService() %>' context="javaScriptBlock"/>';
                                         if (!restoredService || restoredService === 'null' || restoredService === '-1') {
-                                            jQuery('#serviceInput').trigger('input');
+                                            pageJQuery('#serviceInput').trigger('input');
                                         }
                                         var restoredServiceName = '<carlos:encode value='<%= consultUtil.getServiceName(thisForm.getService()) %>' context="javaScriptBlock"/>';
                                         <% if (request.getAttribute("consultationEditConflict") != null) { %>

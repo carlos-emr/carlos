@@ -123,7 +123,9 @@ class ConsultationFormServiceSelectionJspRegressionTest {
 
         String wiring = jsp.substring(wiringStart, jsp.indexOf("//-->", wiringStart));
         int autocompleteInitialization = wiring.indexOf("initServiceAutocomplete();");
-        int initialResolution = wiring.indexOf("jQuery('#serviceInput').trigger('input');");
+        // A handler answers trigger() only through the copy of jQuery it was bound with, and Ocean's
+        // toolbar may have replaced the global one by the time the lookups are answered.
+        int initialResolution = wiring.indexOf("pageJQuery('#serviceInput').trigger('input');");
         int savedStateInitialization = wiring.indexOf("initializeConsultation(");
 
         assertThat(autocompleteInitialization).isGreaterThan(-1);
