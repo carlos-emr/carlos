@@ -152,7 +152,7 @@ public class UploadOlisNomenclature2Action extends ActionSupport implements Uplo
                     request, response, "/admin/olis/settings?outcome=NOMENCLATURE_UPLOADED");
         } catch (OlisValidationException invalid) {
             LOGGER.warn("OLIS nomenclature upload rejected: {}", invalid.getClass().getSimpleName());
-            OlisWebReplies.sendValidatedPrgRedirect(request, response, "/admin/olis/settings?outcome=INVALID");
+            OlisWebReplies.sendValidatedPrgRedirect(request, response, "/admin/olis/settings?outcome=NOMENCLATURE_ERROR");
         } catch (RuntimeException failure) {
             LOGGER.warn("OLIS nomenclature loader failed: {}", failure.getClass().getSimpleName());
             OlisWebReplies.sendValidatedPrgRedirect(request, response, "/admin/olis/settings?outcome=NOMENCLATURE_ERROR");

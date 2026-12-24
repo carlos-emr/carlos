@@ -83,6 +83,15 @@ class OlisClosedHl7JspIntegrationTest {
                 .doesNotContain("???");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"en-CA", "fr-CA", "es", "pl", "pt-BR"})
+    void shouldSayThatTheCodeListWasNotImported_whenItWasRefused(String tag) throws Exception {
+        ResourceBundle labels = ResourceBundle.getBundle("oscarResources", Locale.forLanguageTag(tag));
+
+        assertThat(settings(tag, false, "NOMENCLATURE_ERROR").select("main > .alert-danger").eachText())
+                .containsExactly(labels.getString("olis.settings.outcome.nomenclatureError"));
+    }
+
     @Test
     void shouldStillShowTheHl7AndPollingFields_whenATransportIsOfferedAgain() throws Exception {
         Document page = settings("en-CA", true, null);

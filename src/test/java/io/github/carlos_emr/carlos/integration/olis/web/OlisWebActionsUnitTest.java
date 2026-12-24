@@ -56,6 +56,7 @@ import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrConsentCodes;
 import io.github.carlos_emr.carlos.integration.dhdr.dto.PcoiViewletLaunch;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisTransportException;
+import io.github.carlos_emr.carlos.integration.olis.config.OlisValidationException;
 import io.github.carlos_emr.carlos.integration.olis.consent.OlisConsentOverrideCoordinator;
 import io.github.carlos_emr.carlos.integration.olis.crypto.OlisCredentialVaultService;
 import io.github.carlos_emr.carlos.integration.olis.crypto.OlisVaultStatus;
@@ -1082,6 +1083,35 @@ class OlisWebActionsUnitTest {
         } finally {
             Files.deleteIfExists(tempUpload);
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(classes = {OlisValidationException.class, IllegalStateException.class})
+    void shouldSayThatTheCodeListWasNotImported_whenTheLoaderRefusesOrFails(
+            Class<? extends RuntimeException> failure) throws Exception {
+        when(securityInfoManager.hasPrivilege(any(), eq("_admin.olis"), any(), isNull())).thenReturn(true);
+        OlisNomenclatureLoaderService nomenclatureService = mock(OlisNomenclatureLoaderService.class);
+        when(nomenclatureService.importRequestNomenclature(any(), any(), any()))
+                .thenThrow(failure.getConstructor(String.class).newInstance("FAKE unusable file"));
+        request.setMethod("POST");
+        request.setParameter("tableType", "REQUEST");
+        request.setParameter("nomenclatureVersion", "FAKE-v2026");
+        request.setParameter("nomenclatureContent", "FAKE prose");
+
+        new UploadOlisNomenclature2Action(securityInfoManager, featureAvailability, nomenclatureService).execute();
+
+        MockHttpServletRequest settings = new MockHttpServletRequest("GET", "/carlos/admin/olis/settings");
+        settings.setSession(request.getSession());
+        settings.setParameter("outcome", response.getHeader("Location").split("outcome=")[1]);
+        ServletActionContext.setRequest(settings);
+        ServletActionContext.setResponse(new MockHttpServletResponse());
+        new ViewOlisSettings2Action(securityInfoManager, featureAvailability,
+                mock(OlisCredentialVaultService.class), mock(OlisProviderPollStateDao.class),
+                mock(OlisPollRunDao.class), mock(OlisAlertEventDao.class),
+                mock(OlisRequestNomenclatureDao.class), mock(OlisResultNomenclatureDao.class)).execute();
+
+        // INVALID is the outcome of the settings form: the page would say that the settings were not saved.
+        assertThat(settings.getAttribute("olisOutcome")).isEqualTo("NOMENCLATURE_ERROR");
     }
 
     @Test
