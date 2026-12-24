@@ -42,6 +42,7 @@ import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdSecurityAuditDao;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdSecurityEpochDao;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdTokenCleanupQueueDao;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdAccountLink;
+import io.github.carlos_emr.carlos.integration.oneid.model.OneIdAccountLinkHistory;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdAuthAttempt;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdExactBytes;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdProfileConfig;
@@ -67,6 +68,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.mock.web.MockHttpSession;
 
@@ -314,6 +317,47 @@ class OneIdSupervisedLinkIntegrationTest extends CarlosTestBase {
         }
     }
 
+    @ParameterizedTest(name = "reason {0}")
+    @ValueSource(strings = {"CREDENTIAL_LOST", "ACCOUNT_COMPROMISE", "STAFF_DEPARTURE", "ADMIN_RECOVERY"})
+    @DisplayName("should cut the link of a colleague's account for every reason the recovery page offers")
+    void shouldCutTheLink_forEveryReasonThePageOffers(String reason) throws Exception {
+        OneIdAccountLink link = new OneIdAccountLink();
+        link.setDeploymentId(OneIdExactBytes.toUtf8Bytes(DEPLOYMENT));
+        link.setIssuerExact(OneIdExactBytes.toUtf8Bytes("https://issuer.example.invalid"));
+        link.setSubjectExact(OneIdExactBytes.toUtf8Bytes("synthetic-subject"));
+        link.setSubjectFingerprint(FINGERPRINT);
+        link.setSecurityNo(clinician.getSecurityNo());
+        link.setExpectedProviderNo(clinician.getProviderNo());
+        link.setEnrollmentVerificationMode(OneIdAccountLinkService.VERIFICATION_SUPERVISED_RECOVERY);
+        link.setLinkedAt(NOW);
+        entityManager.persist(link);
+
+        try (OneIdActionScenario page = unlinkAs(operator, reason)) {
+            assertThat(page.request.getAttribute("oneIdRecoverySuccess")).isEqualTo(Boolean.TRUE);
+            assertThat((String) page.request.getAttribute("oneIdSupportRef")).startsWith("ONEID-");
+            assertThat(page.request.getAttribute("oneIdRecoveryErrorKey")).isNull();
+        }
+
+        assertNotLinked();
+        assertThat(entityManager.createQuery("SELECT h FROM OneIdAccountLinkHistory h", OneIdAccountLinkHistory.class)
+                .getResultList()).singleElement().satisfies(entry -> {
+                    assertThat(entry.getEventType()).isEqualTo("EMERGENCY_UNLINKED");
+                    assertThat(entry.getReasonCode()).isEqualTo(reason);
+                    assertThat(entry.getActorSecurityNo()).isEqualTo(operator.getSecurityNo());
+                });
+    }
+
+    @Test
+    @DisplayName("should say on the page that the account has no link when there is none to cut")
+    void shouldSayThatThereIsNoLink_whenTheAccountHasNone() throws Exception {
+        try (OneIdActionScenario page = unlinkAs(operator, "CREDENTIAL_LOST")) {
+            assertThat(page.request.getAttribute("oneIdRecoveryErrorKey"))
+                    .isEqualTo("oneid.admin.recovery.unlink.noLink");
+            assertThat(page.request.getAttribute("oneIdRecoverySuccess")).isNull();
+            assertThat(waitingLinks(page)).hasSize(1);
+        }
+    }
+
     /** The support reference the refused user was sent to the status page with. */
     private static String refusedWith(String reason, String location) {
         assertThat(location).startsWith("/carlos/oneId/status?reason=" + reason + "&ref=ONEID-");
@@ -377,6 +421,14 @@ class OneIdSupervisedLinkIntegrationTest extends CarlosTestBase {
         if (address != null) {
             page.request.setParameter("notificationEmail", address);
         }
+        return run(page, user);
+    }
+
+    private OneIdActionScenario unlinkAs(Security user, String reason) throws Exception {
+        OneIdActionScenario page = new OneIdActionScenario("POST");
+        page.request.setParameter("operation", "emergencyUnlink");
+        page.request.setParameter("reason", reason);
+        page.request.setParameter("targetSecurityNo", String.valueOf(clinician.getSecurityNo()));
         return run(page, user);
     }
 

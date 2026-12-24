@@ -339,7 +339,7 @@ class OneIdAdminRecovery2ActionUnitTest {
 
             assertThat(result).isEqualTo(ActionSupport.SUCCESS);
             verify(linkService).unlinkAccount(new UnlinkRequest(DEPLOYMENT, 17, OneIdActionScenario.SECURITY_NO,
-                    OneIdActionScenario.PROVIDER_NO, true, null, "ADMIN_EMERGENCY_UNLINK:STAFF_DEPARTURE", null,
+                    OneIdActionScenario.PROVIDER_NO, true, null, "STAFF_DEPARTURE", null,
                     OneIdActionScenario.REMOTE_ADDR));
             assertThat(scenario.request.getAttribute("oneIdRecoverySuccess")).isEqualTo(Boolean.TRUE);
             assertThat(scenario.request.getAttribute("oneIdSupportRef")).isEqualTo("REF-7");
@@ -470,7 +470,7 @@ class OneIdAdminRecovery2ActionUnitTest {
             action(scenario).execute();
 
             verify(linkService).unlinkAccount(new UnlinkRequest(DEPLOYMENT, 17, OneIdActionScenario.SECURITY_NO,
-                    OneIdActionScenario.PROVIDER_NO, true, null, "ADMIN_EMERGENCY_UNLINK:STAFF_DEPARTURE", null,
+                    OneIdActionScenario.PROVIDER_NO, true, null, "STAFF_DEPARTURE", null,
                     OneIdActionScenario.REMOTE_ADDR));
         }
     }

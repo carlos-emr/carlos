@@ -147,19 +147,7 @@ public class OneIdAdminRecovery2Action extends OneIdActionSupport {
                 if (targetSecNo == null) {
                     req.setAttribute("oneIdRecoveryError", "Valid target security_no is required.");
                 } else {
-                    OneIdAccountLinkService linkSvc = resolveBean(accountLinkService, OneIdAccountLinkService.class);
-                    String ref = linkSvc.unlinkAccount(new OneIdAccountLinkService.UnlinkRequest(
-                            deploymentId,
-                            targetSecNo,
-                            actorSecNo,
-                            info.getLoggedInProviderNo(),
-                            true,
-                            null,
-                            "ADMIN_EMERGENCY_UNLINK:" + normalizedReason,
-                            null,
-                            req.getRemoteAddr()));
-                    req.setAttribute("oneIdRecoverySuccess", Boolean.TRUE);
-                    req.setAttribute("oneIdSupportRef", ref);
+                    emergencyUnlink(req, info, deploymentId, targetSecNo, normalizedReason);
                 }
             }
         }
@@ -169,6 +157,32 @@ public class OneIdAdminRecovery2Action extends OneIdActionSupport {
                 linkDao.findAllByDeploymentId(OneIdExactBytes.toUtf8Bytes(deploymentId)));
         showWaitingLinks(req, loader, actorSecNo);
         return SUCCESS;
+    }
+
+    /** Cuts the ONE ID link of an account; the page says why when that is refused. */
+    private void emergencyUnlink(
+            HttpServletRequest req, LoggedInInfo info, String deploymentId, Integer targetSecNo, String reasonCode) {
+        try {
+            // The history already names the event an emergency unlink; the reason is the selected code alone.
+            String ref = resolveBean(accountLinkService, OneIdAccountLinkService.class).unlinkAccount(
+                    new OneIdAccountLinkService.UnlinkRequest(
+                            deploymentId,
+                            targetSecNo,
+                            info.getLoggedInSecurity() != null ? info.getLoggedInSecurity().getSecurityNo() : null,
+                            info.getLoggedInProviderNo(),
+                            true,
+                            null,
+                            reasonCode,
+                            null,
+                            req.getRemoteAddr()));
+            req.setAttribute("oneIdRecoverySuccess", Boolean.TRUE);
+            req.setAttribute("oneIdSupportRef", ref);
+        } catch (OneIdAccountLinkException refused) {
+            req.setAttribute("oneIdRecoveryErrorKey",
+                    refused.getReason() == OneIdAccountLinkException.Reason.LINK_NOT_FOUND
+                            ? "oneid.admin.recovery.unlink.noLink"
+                            : "oneid.admin.recovery.unlink.refused");
+        }
     }
 
     private void showWaitingLinks(HttpServletRequest req, OneIdProfileRuntimeLoader loader, Integer actorSecNo) {
