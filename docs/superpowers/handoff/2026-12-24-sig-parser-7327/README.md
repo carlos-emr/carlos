@@ -75,9 +75,8 @@ answer-key branch into #7327 has no conflict, and the licence commit applies to 
 - Text is copied only from sources whose licence allows it. Other sources are cited, never copied.
 - **The plan in `review.md` replaces the five-checkpoint plan** of 23 December on #7327, which is still headed as
   authorized scope there (decision 6, 24 December).
-- **The older full-page editor (`WriteScript.jsp`) is removed**, and the prescribing card takes its place: the 11 links on
-  six pages open the card (decision 2, 24 December). Lost with it: directions built from fields, the PRN checkbox, the
-  suggested range, the phrase list and the box for own instructions.
+- **The older full-page editor (`WriteScript.jsp`) stays** (decision 2, 24 December; an earlier yes to its removal was taken
+  back the same day). Do not remove the page, its routes or its links.
 
 ## Next steps
 
@@ -89,14 +88,15 @@ answer-key branch into #7327 has no conflict, and the licence commit applies to 
    says, readers of the saved columns, housekeeping. The conditions for the merge stand there.
 4. Step 2: one object on the server for the entered values. Step 3: one page script.
 
-Beside these steps: remove the older full-page editor in a pull request of its own. It can start now, and should be merged
-before #7327. What it needs before its merge stands in `review.md` under "The order".
+The older full-page editor stays and has its own calculator, so these steps serve two pages. **How it is moved to the new
+parts is not worked out yet**, because the review had planned its removal: do that before step 2. Its button RD still turns
+`20 mg` into `2 mg` for a 10 mg drug, on the release too (S14).
 
 ## Open decisions (all of them in `review.md`, with costs; 2 and 6 are decided)
 
 1. **Who checks?** Two people who have not seen the parser write about 620 new directions; a prescriber and a pharmacist
    sign the answers that differ from the release. Only the owner can name them; step 1 cannot be merged without them.
-2. Decided: the older full-page editor is removed.
+2. Decided: the older full-page editor stays.
 3. Count an as-needed drug up to its written daily maximum? Recommended, shown as "at most".
 4. Save the default quantity when nobody wrote one? Recommended: none without directions; 30, marked as default, when
    only the length is missing.
