@@ -1232,7 +1232,7 @@ class DemographicUpdate2ActionStaleFormUnitTest extends CarlosUnitTestBase {
     }
 
     /** The patient as stored, with values in the two sections a clinic can take off the form, and the care team. */
-    private void storedWithSectionValues() {
+    private void storeSectionValuesAndCareTeam() {
         databaseAfterAnotherSave();
         when(demographics.findForUpdate(PATIENT)).thenAnswer(inv -> {
             Demographic patient = storedWithLockableValues();
@@ -1267,7 +1267,7 @@ class DemographicUpdate2ActionStaleFormUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldKeepTheStoredValues_whenTheClinicTookTheirSectionOffTheForm() throws Exception {
-        storedWithSectionValues();
+        storeSectionValuesAndCareTeam();
 
         new DemographicUpdate2Action().execute();
 
@@ -1278,7 +1278,7 @@ class DemographicUpdate2ActionStaleFormUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldClearTheStoredValues_whenTheirSectionIsPostedEmpty() throws Exception {
-        storedWithSectionValues();
+        storeSectionValuesAndCareTeam();
         for (String control : List.of("roster_status", "roster_enrolled_to", "roster_termination_reason",
                 "roster_date_month", "roster_date_day", "roster_termination_date_year", "roster_termination_date_month",
                 "roster_termination_date_day", "provider_no", "r_doctor", "r_doctor_ohip", "nurse", "resident", "midwife")) {

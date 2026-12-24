@@ -978,7 +978,7 @@ class OlisFhirAndHl7ParserUnitTest {
         return out.toByteArray();
     }
 
-    private static String pdfText(byte[] pdf) throws Exception {
+    private static String readablePdfText(byte[] pdf) throws Exception {
         StringBuilder text = new StringBuilder();
         try (PdfReader reader = new PdfReader(pdf)) {
             PdfTextExtractor extractor = new PdfTextExtractor(reader);
@@ -1014,7 +1014,7 @@ class OlisFhirAndHl7ParserUnitTest {
         Instant printedAt = Instant.parse("2026-12-20T15:30:00Z");
         for (byte[] printed : List.of(new OlisLabPdfComposer().compose(report, printedAt),
                 new OlisLabPdfComposer().composeFromHandler(chart, printedAt))) {
-            assertThat(pdfText(printed)).contains("FAKE Pathology", "FAKE FINDINGS INSIDE", "appended");
+            assertThat(readablePdfText(printed)).contains("FAKE Pathology", "FAKE FINDINGS INSIDE", "appended");
         }
     }
 
@@ -1035,7 +1035,7 @@ class OlisFhirAndHl7ParserUnitTest {
                 .contains("FAKE specimen partly spilled<br />FAKE repeat advised", "FAKE second report note");
         assertThat(chart.getCCDocs()).contains("FAKE-ONE FAKE-COPIED", "FAKE-TWO FAKE-COPIED");
         assertThat(chart.getOBRComment(0, 0)).isEqualTo("Reason for test: Z99.9 FAKE reason");
-        assertThat(pdfText(new OlisLabPdfComposer().compose(report, Instant.parse("2026-12-20T15:30:00Z"))))
+        assertThat(readablePdfText(new OlisLabPdfComposer().compose(report, Instant.parse("2026-12-20T15:30:00Z"))))
                 .contains("FAKE repeat advised", "FAKE second report note", "FAKE-ONE FAKE-COPIED", "Z99.9 FAKE reason");
     }
 
@@ -1057,7 +1057,7 @@ class OlisFhirAndHl7ParserUnitTest {
 
         OlisHl7DisplayHandler chart = new OlisHl7DisplayHandler();
         chart.init(new OlisFhirToHl7Converter().toHl7v251OruR01(report));
-        String printed = pdfText(new OlisLabPdfComposer().compose(report, Instant.parse("2026-12-20T15:30:00Z")));
+        String printed = readablePdfText(new OlisLabPdfComposer().compose(report, Instant.parse("2026-12-20T15:30:00Z")));
         assertThat(printed.split("CONTENT NOT DISPLAYED", -1)).hasSize(5);
         for (int i = 0; i < results.size(); i++) {
             if (i < 4) {

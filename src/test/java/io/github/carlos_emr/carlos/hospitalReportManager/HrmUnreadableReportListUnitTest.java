@@ -84,7 +84,7 @@ class HrmUnreadableReportListUnitTest {
         when(security.hasPrivilegeReadOnly(any(), any(), any(), any())).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(user, PATIENT)).thenReturn(true);
         when(patients.findByDemographicNo(String.valueOf(PATIENT))).thenReturn(patientLinks);
-        when(providers.findForInbox(any(), any(), any(), any(), any(), any(), any(), anyBoolean(), any(), any(), any()))
+        when(providers.findForInbox(any(), any(), any(), any(), any(), any(), any(), anyBoolean(), any(), any(), any(), any()))
                 .thenReturn(inbox);
     }
 
