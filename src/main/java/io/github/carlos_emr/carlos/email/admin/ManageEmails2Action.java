@@ -90,9 +90,8 @@ public class ManageEmails2Action extends ActionSupport {
             "missing required sec object (" + EMAIL_SECURITY_OBJECT + ")";
     private static final String ERROR_MESSAGE_KEY = "errorMessage";
     private static final String INVALID_EMAIL_LOG_ID_MESSAGE = "Invalid email log id";
+    private static final String STILL_SENDING_KEY = "admin.manageEmails.stillSending";
     private static final String EMAIL_LOG_NOT_FOUND_MESSAGE = "Email log not found";
-    private static final String DELIVERY_UNCONFIRMED_MESSAGE =
-            "Delivery is unconfirmed. Check the sending provider before creating another email.";
 
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
@@ -220,7 +219,8 @@ public class ManageEmails2Action extends ActionSupport {
     /**
      * Marks a specific email log entry as resolved.
      *
-     * Only FAILED rows transition to RESOLVED, clearing the error and preserving the stored send time.
+     * Only FAILED rows, and UNCONFIRMED rows whose send cannot be running any more, transition to
+     * RESOLVED, clearing the error and preserving the stored send time.
      * Missing logs return HTTP 404; any refreshed status other than RESOLVED returns HTTP 409.
      * Repeated resolution of a RESOLVED log succeeds without another update.
      * Successful resolution returns a JSON acknowledgement naming the requested log ID.
@@ -256,9 +256,8 @@ public class ManageEmails2Action extends ActionSupport {
             JSONUtil.jsonResponse(response, ERROR_MESSAGE_KEY, EMAIL_LOG_NOT_FOUND_MESSAGE);
         } else if (emailLog.getStatus() != EmailStatus.RESOLVED) {
             response.setStatus(HttpServletResponse.SC_CONFLICT);
-            String message = emailLog.getStatus() == EmailStatus.UNCONFIRMED
-                    ? DELIVERY_UNCONFIRMED_MESSAGE : "Only failed emails can be resolved";
-            JSONUtil.jsonResponse(response, ERROR_MESSAGE_KEY, message);
+            JSONUtil.jsonResponse(response, ERROR_MESSAGE_KEY, LocaleUtils.getMessage(request, emailLog.isStillSending()
+                    ? STILL_SENDING_KEY : "admin.manageEmails.notResolvable"));
         } else {
             JSONUtil.jsonResponse(response, "resolvedLogId", emailLogId);
         }
@@ -285,7 +284,8 @@ public class ManageEmails2Action extends ActionSupport {
      *
      * If PDF regeneration fails for any attachment, an error message is set and the user
      * is advised to create a new email instead of resending. The method returns null in
-     * case of an invalid log ID (HTTP 400) or a missing email log (HTTP 404).
+     * case of an invalid log ID (HTTP 400) or a missing email log (HTTP 404). An email whose
+     * send may still be running is refused with HTTP 409.
      *
      * All email data including encryption settings, password protection, chart display options,
      * and additional parameters are preserved from the original email for potential modification
@@ -316,9 +316,9 @@ public class ManageEmails2Action extends ActionSupport {
             JSONUtil.jsonResponse(response, ERROR_MESSAGE_KEY, EMAIL_LOG_NOT_FOUND_MESSAGE);
             return null;
         }
-        if (emailLog.getStatus() == EmailStatus.UNCONFIRMED) {
+        if (emailLog.isStillSending()) {
             response.setStatus(HttpServletResponse.SC_CONFLICT);
-            JSONUtil.jsonResponse(response, ERROR_MESSAGE_KEY, DELIVERY_UNCONFIRMED_MESSAGE);
+            JSONUtil.jsonResponse(response, ERROR_MESSAGE_KEY, LocaleUtils.getMessage(request, STILL_SENDING_KEY));
             return NONE;
         }
         List<EmailAttachment> emailAttachmentList = new ArrayList<>();
@@ -347,6 +347,8 @@ public class ManageEmails2Action extends ActionSupport {
 
         request.setAttribute("demographicId", demographicNo);
         request.setAttribute("transactionType", TransactionType.DIRECT);
+        // The patient may have the first one: the compose page says so and asks before it sends the copy.
+        request.setAttribute("isUnconfirmedEmailCopy", emailLog.getStatus() == EmailStatus.UNCONFIRMED);
         request.setAttribute("emailConsentName", emailConsent[0]);
         request.setAttribute("emailConsentStatus", emailConsent[1]);
         request.setAttribute("receiverName", receiverName);

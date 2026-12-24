@@ -24,6 +24,8 @@ import io.github.carlos_emr.carlos.commn.model.converter.EmailLogTransactionType
 import jakarta.persistence.*;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
 
 import org.apache.commons.codec.binary.Base64;
 
@@ -119,6 +121,9 @@ public class EmailLog extends AbstractModel<Integer> implements Comparable<Email
         /** Direct email communication not tied to a specific transaction type */
         DIRECT
     }
+
+    /** How long an unconfirmed email may still be on its way to the mail service. */
+    public static final Duration SENDING_TIME = Duration.ofMinutes(15);
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -373,6 +378,15 @@ public class EmailLog extends AbstractModel<Integer> implements Comparable<Email
      */
     public Date getTimestamp() {
         return timestamp;
+    }
+
+    /**
+     * @return whether the send of this unconfirmed email may still be running, so that nobody can say
+     *         yet that it needs to be resolved or sent again
+     */
+    public boolean isStillSending() {
+        return status == EmailStatus.UNCONFIRMED
+                && timestamp.toInstant().isAfter(Instant.now().minus(SENDING_TIME));
     }
 
     /**

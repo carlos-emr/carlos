@@ -65,6 +65,7 @@ public class EmailStatusResult implements Comparable<EmailStatusResult> {
     private EmailStatus status;
     private String errorMessage;
     private Date created;
+    private boolean stillSending;
 
     /**
      * Default constructor for creating an empty EmailStatusResult instance.
@@ -108,6 +109,16 @@ public class EmailStatusResult implements Comparable<EmailStatusResult> {
         this.status = status;
         this.errorMessage = errorMessage;
         this.created = created;
+    }
+
+    /** @return whether the send may still be running, see {@link io.github.carlos_emr.carlos.commn.model.EmailLog#isStillSending()} */
+    public boolean isStillSending() {
+        return stillSending;
+    }
+
+    /** @param stillSending whether the send may still be running */
+    public void setStillSending(boolean stillSending) {
+        this.stillSending = stillSending;
     }
 
     /**

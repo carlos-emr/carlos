@@ -174,11 +174,11 @@ class ManageEmails2ActionUnitTest extends CarlosUnitTestBase {
         MockHttpServletResponse response = resolve("7003", loggedInInfo);
 
         assertThat(response.getStatus()).isEqualTo(409);
-        assertThat(response.getContentAsString()).contains("Only failed emails can be resolved");
+        assertThat(response.getContentAsString()).contains("can no longer be marked as resolved");
     }
 
     @Test
-    @DisplayName("should refuse Resolve without an acknowledgement while delivery is unconfirmed")
+    @DisplayName("should refuse Resolve without an acknowledgement while the email may still be sending")
     void shouldRefuseResolve_whenDeliveryIsUnconfirmed() throws Exception {
         LoggedInInfo loggedInInfo = new LoggedInInfo();
         EmailLog unconfirmed = new EmailLog();
@@ -189,11 +189,11 @@ class ManageEmails2ActionUnitTest extends CarlosUnitTestBase {
         MockHttpServletResponse response = resolve("7003", loggedInInfo);
 
         assertThat(response.getStatus()).isEqualTo(409);
-        assertThat(response.getContentAsString()).contains("Delivery is unconfirmed").doesNotContain("resolvedLogId");
+        assertThat(response.getContentAsString()).contains("may still be sending", "15 minutes").doesNotContain("resolvedLogId");
     }
 
     @Test
-    @DisplayName("should refuse a direct copy of an unconfirmed attempt before preparing attachments")
+    @DisplayName("should refuse a copy before preparing attachments while the email may still be sending")
     void shouldRefuseCopy_whenDeliveryIsUnconfirmed() throws Exception {
         EmailLog unconfirmed = loggedEmail(10001, 501);
         unconfirmed.setStatus(EmailLog.EmailStatus.UNCONFIRMED);
@@ -210,9 +210,38 @@ class ManageEmails2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(new ManageEmails2Action().execute()).isEqualTo(org.apache.struts2.ActionSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(409);
-        assertThat(response.getContentAsString()).contains("Delivery is unconfirmed");
+        assertThat(response.getContentAsString()).contains("may still be sending", "15 minutes");
         assertThat(request.getAttribute(EmailAttachmentStaging.KEY_ATTRIBUTE)).isNull();
         verifyNoInteractions(documentAttachmentManager);
+    }
+
+    @Test
+    @DisplayName("should open a copy with a warning once an unconfirmed email has waited 15 minutes")
+    void shouldOpenCopyWithWarning_whenUnconfirmedEmailHasWaited() throws Exception {
+        EmailLog unconfirmed = loggedEmail(10001, 501);
+        unconfirmed.setStatus(EmailLog.EmailStatus.UNCONFIRMED);
+        unconfirmed.setTimestamp(new java.util.Date(System.currentTimeMillis() - 16 * 60_000L));
+        when(emailComposeManager.prepareEmailForResend(any(), eq(7001))).thenReturn(unconfirmed);
+        when(documentAttachmentManager.renderDocument(any(), eq(DocumentType.EFORM), eq(501)))
+                .thenReturn(Path.of("/tmp/FAKE-refreshed.pdf"));
+
+        MockHttpServletRequest request = resend(7001);
+
+        assertThat(request.getAttribute("isUnconfirmedEmailCopy")).isEqualTo(true);
+        assertThat(request.getAttribute("isEmailAutoSend")).as("only a person sends the copy").isNotEqualTo(true);
+        assertThat(EmailAttachmentStaging.isKey((String) request.getAttribute(EmailAttachmentStaging.KEY_ATTRIBUTE))).isTrue();
+    }
+
+    @Test
+    @DisplayName("should not warn about a second delivery when the copied email had failed")
+    void shouldOpenCopyWithoutWarning_whenEmailHadFailed() throws Exception {
+        EmailLog failed = loggedEmail(10001, 501);
+        failed.setStatus(EmailLog.EmailStatus.FAILED);
+        when(emailComposeManager.prepareEmailForResend(any(), eq(7001))).thenReturn(failed);
+        when(documentAttachmentManager.renderDocument(any(), eq(DocumentType.EFORM), eq(501)))
+                .thenReturn(Path.of("/tmp/FAKE-refreshed.pdf"));
+
+        assertThat(resend(7001).getAttribute("isUnconfirmedEmailCopy")).isNotEqualTo(true);
     }
 
     @Test

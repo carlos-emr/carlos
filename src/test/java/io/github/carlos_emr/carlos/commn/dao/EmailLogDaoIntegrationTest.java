@@ -14,6 +14,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
@@ -108,8 +109,10 @@ class EmailLogDaoIntegrationTest extends CarlosTestBase {
 
     @ParameterizedTest
     @EnumSource(EmailLog.EmailStatus.class)
-    @DisplayName("should resolve only failed rows, preserving their original send time")
-    void shouldResolveOnlyFailedRows_preservingSendTime(EmailLog.EmailStatus initialStatus) {
+    @DisplayName("should resolve only failed rows and unconfirmed rows that have waited, preserving their send time")
+    void shouldResolveOnlyReviewableRows_preservingSendTime(EmailLog.EmailStatus initialStatus) {
+        boolean reviewable = initialStatus == EmailLog.EmailStatus.FAILED
+                || initialStatus == EmailLog.EmailStatus.UNCONFIRMED;
         EmailLog log = new EmailLog();
         log.setStatus(initialStatus);
         log.setErrorMessage("FAKE original message");
@@ -123,12 +126,27 @@ class EmailLogDaoIntegrationTest extends CarlosTestBase {
         entityManager.clear();
 
         EmailLog stored = entityManager.find(EmailLog.class, log.getId());
-        assertThat(updated).isEqualTo(initialStatus == EmailLog.EmailStatus.FAILED ? 1 : 0);
-        assertThat(stored.getStatus()).isEqualTo(initialStatus == EmailLog.EmailStatus.FAILED
-                ? EmailLog.EmailStatus.RESOLVED : initialStatus);
-        assertThat(stored.getErrorMessage()).isEqualTo(initialStatus == EmailLog.EmailStatus.FAILED
-                ? null : "FAKE original message");
+        assertThat(updated).isEqualTo(reviewable ? 1 : 0);
+        assertThat(stored.getStatus()).isEqualTo(reviewable ? EmailLog.EmailStatus.RESOLVED : initialStatus);
+        assertThat(stored.getErrorMessage()).isEqualTo(reviewable ? null : "FAKE original message");
         assertThat(stored.getTimestamp().getTime()).isEqualTo(timestamp.getTime());
+    }
+
+    @ParameterizedTest(name = "{0} minutes old")
+    @CsvSource({"14, 0", "16, 1"})
+    @DisplayName("should not resolve an unconfirmed row that may still be on its way to the mail server")
+    void shouldResolveUnconfirmedRow_onlyAfterFifteenMinutes(int minutes, int expected) {
+        EmailLog log = new EmailLog();
+        log.setStatus(EmailLog.EmailStatus.UNCONFIRMED);
+        log.setTimestamp(new Date(System.currentTimeMillis() - minutes * 60_000L));
+        entityManager.persist(log);
+        entityManager.flush();
+
+        assertThat(emailLogDao.updateEmailStatus(log.getId(), EmailLog.EmailStatus.RESOLVED, null, null))
+                .isEqualTo(expected);
+        entityManager.clear();
+        assertThat(entityManager.find(EmailLog.class, log.getId()).getStatus()).isEqualTo(
+                expected == 1 ? EmailLog.EmailStatus.RESOLVED : EmailLog.EmailStatus.UNCONFIRMED);
     }
 
     @ParameterizedTest

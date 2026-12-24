@@ -284,6 +284,21 @@ class EmailSend2ActionComposeWindowUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(eformDataManager);
     }
 
+    @Test
+    @DisplayName("should keep the warning of an unconfirmed email's copy when the form is shown again")
+    void shouldKeepTheUnconfirmedWarning_whenTheFormIsShownAgain() {
+        var failed = new EmailLog();
+        failed.setStatus(EmailStatus.FAILED);
+        when(compose.getEmailConsentStatus(any(), eq(10001))).thenReturn(new String[]{"", ""});
+        when(emailManager.sendEmail(any(), any())).thenReturn(failed);
+        var action = sendFrom(EmailAttachmentStaging.stage(session, 10001, List.of()).key(), "10001");
+        ((MockHttpServletRequest) action.request).setParameter("unconfirmedEmailCopy", "true");
+
+        action.sendDirectEmail();
+
+        assertThat(action.request.getAttribute("isUnconfirmedEmailCopy")).isEqualTo(true);
+    }
+
     @ParameterizedTest(name = "direct: {0}")
     @ValueSource(booleans = {false, true})
     @DisplayName("should not offer the form again while the patient may already have the email")

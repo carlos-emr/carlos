@@ -258,9 +258,10 @@
                         alert(manageEmailsServerError);
                         return;
                     }
-                    $('#emailStatus' + emailLogId).removeClass('status-tag-failed').addClass('status-tag-resolved');
-                    $('#cardBody' + emailLogId).removeClass('vertical-status-divider-failed').addClass('vertical-status-divider-resolved');
+                    $('#emailStatus' + emailLogId).removeClass('status-tag-failed status-tag-unconfirmed').addClass('status-tag-resolved');
+                    $('#cardBody' + emailLogId).removeClass('vertical-status-divider-failed vertical-status-divider-unconfirmed').addClass('vertical-status-divider-resolved');
                     $("#btnResolve" + emailLogId).remove();
+                    $("#deliveryNote" + emailLogId).remove();
                     $('#emailStatus' + emailLogId).text(manageEmailsResolved);
                     HideSpin();
                 },

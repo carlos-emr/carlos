@@ -76,6 +76,7 @@
     <fmt:message key="email.compose.btn.cancel" var="emailComposeCancel"/>
     <fmt:message key="email.compose.msg.windowClosing" var="emailComposeWindowClosing"/>
     <fmt:message key="email.compose.btn.close" var="emailComposeClose"/>
+    <fmt:message key="email.compose.msg.unconfirmedCopyConfirm" var="emailComposeUnconfirmedCopyConfirm"/>
     <fmt:message key="email.compose.msg.subjectRequired" var="emailComposeSubjectRequired"/>
     <fmt:message key="email.compose.msg.bodyRequired" var="emailComposeBodyRequired"/>
     <fmt:message key="email.compose.msg.passwordRequired" var="emailComposePasswordRequired"/>
@@ -286,6 +287,11 @@
                     ${carlos:forHtml(failedEmailLog.errorMessage)}
                 </div>
             </c:if>
+            <c:if test="${ isUnconfirmedEmailCopy }">
+                <div class="alert alert-warning" role="alert" id="unconfirmedCopyMessage">
+                    <fmt:message key="email.compose.msg.unconfirmedCopy"/>
+                </div>
+            </c:if>
             <c:if test="${ not empty emailLengthViolations }">
                 <%-- EmailSend2Action rejected the submission before persisting or sending it
                      because a field would not fit the emailLog table (issue #3905). It re-renders
@@ -322,6 +328,7 @@
                 <input type="hidden" name="openEFormAfterEmail" value="${openEFormAfterEmail}"/>
                 <input type="hidden" name="deleteEFormAfterEmail" value="${deleteEFormAfterEmail}"/>
                 <input type="hidden" name="transactionType" id="transactionType" value="${transactionType}"/>
+                <input type="hidden" name="unconfirmedEmailCopy" id="unconfirmedEmailCopy" value="${ isUnconfirmedEmailCopy eq true }"/>
                 <%-- This window's own attachments: the send takes exactly the entry staged under this key,
                      bound to this patient, so another window's compose cannot change them (#4425). --%>
                 <input type="hidden" name="emailAttachmentKey" id="emailAttachmentKey"
@@ -686,7 +693,7 @@
                                 <span class="btn-label"><i class="fa-solid fa-location-arrow"></i></span>
                                 ${emailComposeSend}
                             </button>
-                            <button formnovalidate="formnovalidate" id="btnCancel"
+                            <button type="button" id="btnCancel"
                                     class="btn btn-danger btn-md float-end" value="${emailComposeCancel}" name="close"
                                     onclick="cancelEmail()">
                                 <span class="btn-label"><i class="fa-solid fa-xmark"></i></span>
@@ -798,6 +805,7 @@
         }
     });
 
+    const emailComposeUnconfirmedCopyConfirmMsg = "<carlos:encode value='${emailComposeUnconfirmedCopyConfirm}' context="javaScript"/>";
     const emailComposeSubjectRequiredMsg = "<carlos:encode value='${emailComposeSubjectRequired}' context="javaScript"/>";
     const emailComposeBodyRequiredMsg = "<carlos:encode value='${emailComposeBodyRequired}' context="javaScript"/>";
     const emailComposePasswordRequiredMsg = "<carlos:encode value='${emailComposePasswordRequired}' context="javaScript"/>";
@@ -823,6 +831,9 @@
 
     function validateEmailForm() {
         if (!validateForm()) {
+            return false;
+        }
+        if (document.getElementById('unconfirmedEmailCopy').value === 'true' && !confirm(emailComposeUnconfirmedCopyConfirmMsg)) {
             return false;
         }
         ShowSpin(true);

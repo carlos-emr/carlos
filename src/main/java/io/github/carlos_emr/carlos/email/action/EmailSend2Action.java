@@ -338,6 +338,7 @@ public class EmailSend2Action extends ActionSupport {
         // Never auto-send the retry: the provider has to see and fix the reported fields. The
         // explicit false also stops the page picking up a session-scoped value by EL scope lookup.
         request.setAttribute("isEmailAutoSend", false);
+        request.setAttribute("isUnconfirmedEmailCopy", "true".equals(request.getParameter("unconfirmedEmailCopy")));
 
         // Sender and recipients. Only the hidden recipient inputs are submitted (the visible ones
         // are disabled), and they are exactly what this send would have used, so they are echoed

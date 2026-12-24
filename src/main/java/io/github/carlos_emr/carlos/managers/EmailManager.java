@@ -679,6 +679,7 @@ public class EmailManager {
                     emailConfig.getSenderLastName(), result.getFromEmail(), demographic.getFirstName(),
                     demographic.getLastName(), String.join(", ", result.getToEmail()), provider.getFirstName(), provider.getLastName(),
                     result.getIsEncrypted(), result.getStatus(), result.getErrorMessage(), result.getTimestamp());
+            emailStatusResult.setStillSending(result.isStillSending());
             emailStatusResults.add(emailStatusResult);
         }
         Collections.sort(emailStatusResults);

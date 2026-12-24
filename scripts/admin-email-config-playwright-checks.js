@@ -284,7 +284,7 @@ async function workflow(s) {
       });
       await h.assertRefused(s, {response, table: 'emailLog', where, before: '1', alsoRefusedBy: [409], label: method});
       const body = await response.json();
-      h.assert(response.status() === 409 && /delivery is unconfirmed/i.test(body.errorMessage)
+      h.assert(response.status() === 409 && /may still be sending/i.test(body.errorMessage)
         && !body.resolvedLogId, `${method} accepted an unconfirmed row or returned a stale acknowledgement`);
     }
     h.assert(sql.value('SELECT status FROM emailLog WHERE id=?', [id]) === 'UNCONFIRMED',
@@ -461,6 +461,18 @@ async function workflow(s) {
     await fetchEmails('-1');
     h.assert(await cards().filter({hasText: interruptedSubject}).count() === 1,
       'The all-status view hid the interrupted attempt');
+
+    sql.execute(`UPDATE emailLog SET timestamp=timestamp - INTERVAL 16 MINUTE WHERE id=${id} AND demographicNo=${patient}`);
+    await fetchEmails('UNCONFIRMED');
+    h.assert(await manager.locator(`#btnResend${id}`).count() === 1,
+      'An unconfirmed email that waited long enough cannot be copied');
+    const dialogs = await h.withExpectedDialogs(manager.page(), async () => {
+      await manager.locator(`#btnResolve${id}`).click();
+      await manager.waitForFunction(() => window.jQuery && window.jQuery.active === 0);
+    });
+    h.assert(dialogs.length === 1 && dialogs[0].type === 'confirm', 'Resolve did not ask exactly once');
+    await expectValue(sql, `SELECT status FROM emailLog WHERE id=${id}`, 'RESOLVED',
+      'An unconfirmed email that waited long enough was not resolved');
   });
 }
 

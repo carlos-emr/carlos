@@ -21,6 +21,7 @@ import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Date;
 import java.util.List;
 import org.jsoup.nodes.Document;
 import org.junit.jupiter.api.AfterAll;
@@ -103,5 +104,41 @@ class EmailStatusResultsJspIntegrationTest {
 
         assertThat(page.html()).doesNotContain("FAKE-pdf-password");
         assertThat(page.select(".email-info-table .fa-lock").parents().first().text()).isEqualTo("Encrypted");
+    }
+
+    @Test
+    @DisplayName("should offer Resolve and a copy once an unconfirmed email has waited 15 minutes")
+    void shouldOfferResolveAndCopy_whenUnconfirmedEmailHasWaited() throws Exception {
+        EmailLog log = storedEmail(EmailLog.EmailStatus.UNCONFIRMED);
+        log.setTimestamp(new Date(System.currentTimeMillis() - 16 * 60_000L));
+
+        Document page = cards(log);
+
+        assertThat(page.select("#btnResolve7003")).hasSize(1);
+        assertThat(page.select("#btnResend7003")).hasSize(1);
+        assertThat(page.select("#deliveryNote7003").text()).contains("Delivery is unconfirmed").doesNotContain("15 minutes");
+    }
+
+    @Test
+    @DisplayName("should ask to wait while an unconfirmed email may still be sending")
+    void shouldAskToWait_whenUnconfirmedEmailIsRecent() throws Exception {
+        EmailLog log = storedEmail(EmailLog.EmailStatus.UNCONFIRMED);
+        log.setTimestamp(new Date(System.currentTimeMillis() - 14 * 60_000L));
+
+        Document page = cards(log);
+
+        assertThat(page.select("#btnResolve7003, #btnResend7003")).isEmpty();
+        assertThat(page.select("#deliveryNote7003").text()).contains("Delivery is unconfirmed", "15 minutes");
+    }
+
+    @Test
+    @DisplayName("should keep offering Resolve for a failed email and only a copy for a sent one")
+    void shouldKeepTheOtherButtons_forFailedAndSentEmails() throws Exception {
+        Document failed = cards(storedEmail(EmailLog.EmailStatus.FAILED));
+        assertThat(failed.select("#btnResolve7003, #btnResend7003")).hasSize(2);
+        Document sent = cards(storedEmail(EmailLog.EmailStatus.SUCCESS));
+        assertThat(sent.select("#btnResolve7003")).isEmpty();
+        assertThat(sent.select("#btnResend7003")).hasSize(1);
+        assertThat(sent.select("#deliveryNote7003")).isEmpty();
     }
 }
