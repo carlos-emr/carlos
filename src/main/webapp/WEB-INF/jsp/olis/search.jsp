@@ -68,6 +68,11 @@
       data-codes-none="<fmt:message key="olis.search.codes.none"/>"
       data-codes-failed="<fmt:message key="olis.search.codes.failed"/>"
       data-already-stored="<fmt:message key="olis.search.import.alreadyStored"/>"
+      data-consent-cancelled="<fmt:message key="olis.search.consent.result.cancelled"/>"
+      data-consent-failed="<fmt:message key="olis.search.consent.result.failed"/>"
+      data-consent-partly="<fmt:message key="olis.search.consent.result.partly"/>"
+      data-consent-none="<fmt:message key="olis.search.consent.result.none"/>"
+      data-consent-not-recorded="<fmt:message key="olis.search.consent.result.notRecorded"/>"
       data-demographic-no="${carlos:forHtmlAttribute(olisDemographicNo)}">
 
     <header class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">

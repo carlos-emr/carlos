@@ -280,38 +280,59 @@
         });
     }
 
-    function toStringList(value) {
-        if (!value) {
-            return [];
-        }
-        if (Array.isArray(value)) {
-            return value.filter(function (v) {
-                return v !== null && v !== undefined && String(v).trim() !== '';
-            }).map(function (v) {
-                return String(v).trim();
-            });
-        }
-        var s = String(value).trim();
-        return s ? [s] : [];
-    }
-
-    function extractViewletCodes(rawData) {
-        var obj = rawData;
-        if (typeof rawData === 'string') {
+    /**
+     * Reads the answer of the consent viewlet as Ontario Health publishes it: codes in successes[].code,
+     * errors[].code and utility.code. The reasons are for the user only; the server gets codes.
+     *
+     * @return the codes, or null for a message that is not an answer
+     */
+    function readViewletAnswer(data) {
+        if (typeof data === 'string') {
             try {
-                obj = JSON.parse(rawData);
+                data = JSON.parse(data);
             } catch (e) {
-                return { success: [], error: [], utility: [], dropped: 1 };
+                return null;
             }
         }
-        if (!obj || typeof obj !== 'object') {
-            return { success: [], error: [], utility: [], dropped: 0 };
+        if (!data || typeof data !== 'object') {
+            return null;
         }
-        var success = toStringList(obj.success || obj.successCode || obj.successCodes);
-        var error = toStringList(obj.error || obj.errorCode || obj.errorCodes);
-        var utility = toStringList(obj.utility || obj.utilityCode || obj.utilityCodes);
-        var dropped = typeof obj.dropped === 'number' && obj.dropped > 0 ? Math.floor(obj.dropped) : 0;
-        return { success: success, error: error, utility: utility, dropped: dropped };
+        var hasUtility = !!data.utility && typeof data.utility === 'object';
+        if (!Array.isArray(data.successes) && !Array.isArray(data.errors) && !hasUtility) {
+            return null;
+        }
+        var answer = { success: [], error: [], utility: [], dropped: 0, reasons: [] };
+
+        function take(list, codes) {
+            return (Array.isArray(codes) ? codes : [codes]).map(function (code) {
+                return code === null || code === undefined ? '' : String(code).trim();
+            }).filter(function (code) {
+                if (!code || list.indexOf(code) >= 0) {
+                    return !!code;
+                }
+                if (!/^[A-Z0-9_]{1,64}$/.test(code) || list.length >= 20) {
+                    answer.dropped += 1;
+                    return false;
+                }
+                list.push(code);
+                return true;
+            });
+        }
+
+        (Array.isArray(data.successes) ? data.successes : []).forEach(function (entry) {
+            take(answer.success, entry && entry.code);
+        });
+        (Array.isArray(data.errors) ? data.errors : []).forEach(function (entry) {
+            var parts = take(answer.error, entry && entry.code);
+            if (entry && typeof entry.reason === 'string') {
+                parts.push(entry.reason.trim().substring(0, 200));
+            }
+            answer.reasons.push(parts.join(' '));
+        });
+        if (hasUtility) {
+            take(answer.utility, data.utility.code);
+        }
+        return answer;
     }
 
     function validateViewletUrl(urlStr, expectedOrigin, allowedOrigins) {
@@ -361,12 +382,7 @@
             });
         }
 
-        /** Ends the consent step when the user leaves it without an answer from the viewlet. */
-        function endViewlet(ending, keepalive) {
-            state.contextAttempt += 1;
-            if (!state.pcoiOrigin) {
-                return;
-            }
+        function closeViewlet() {
             state.pcoiOrigin = '';
             if (pcoiFrame) {
                 pcoiFrame.src = 'about:blank';
@@ -374,7 +390,32 @@
             if (pcoiContainer) {
                 pcoiContainer.classList.add('d-none');
             }
+        }
+
+        /** Ends the consent step when the user leaves it without an answer from the viewlet. */
+        function endViewlet(ending, keepalive) {
+            state.contextAttempt += 1;
+            if (!state.pcoiOrigin) {
+                return;
+            }
+            closeViewlet();
             reportEnding(state.viewletPatient, ending, keepalive);
+        }
+
+        /** What the user has to know about the consent step, or null when it simply succeeded. */
+        function consentStepNotice(outcome, answer) {
+            var reasons = answer.reasons.filter(Boolean).join('; ');
+            function notice(level, name) {
+                var text = root.getAttribute('data-consent-' + name) || '';
+                return { level: level, text: reasons ? text + ' (' + reasons + ')' : text };
+            }
+            if (outcome === 'OVERRIDE_REPORTED') {
+                return answer.reasons.length ? notice('warning', 'partly') : null;
+            }
+            if (answer.reasons.length) {
+                return notice('danger', 'failed');
+            }
+            return notice('warning', outcome === 'VIEWLET_CANCELLED' ? 'cancelled' : 'none');
         }
 
         window.addEventListener('pagehide', function () {
@@ -411,8 +452,22 @@
         }
         syncTransportControls();
 
-        function executeQuery(overrideApplied) {
-            hideStatus();
+        /** Tells how the consent step ended. The consent window sits below the banner, so scroll back to it. */
+        function showConsentStepEnd(level, text) {
+            showStatus(level, text);
+            var banner = el('olisStatusBanner');
+            if (banner && banner.scrollIntoView) {
+                banner.scrollIntoView({ block: 'nearest' });
+            }
+        }
+
+        /** A notice about the consent step stays on the page while the search is repeated. */
+        function executeQuery(overrideApplied, notice) {
+            if (notice) {
+                showConsentStepEnd(notice.level, notice.text);
+            } else {
+                hideStatus();
+            }
             if (reauthBanner) {
                 reauthBanner.classList.add('d-none');
             }
@@ -445,7 +500,8 @@
                     return;
                 }
                 if (!data.ok) {
-                    showStatus('danger', data.message || data.errorCode || 'OLIS query failed.');
+                    showStatus('danger', (notice ? notice.text + ' ' : '')
+                            + (data.message || data.errorCode || 'OLIS query failed.'));
                     return;
                 }
 
@@ -609,29 +665,41 @@
         }
 
         window.addEventListener('message', function (evt) {
-            if (!state.pcoiOrigin || evt.origin !== state.pcoiOrigin) {
+            if (!state.pcoiOrigin || evt.origin !== state.pcoiOrigin
+                    || !pcoiFrame || evt.source !== pcoiFrame.contentWindow) {
                 return;
             }
-            var parsedCodes = extractViewletCodes(evt.data);
+            var answer = readViewletAnswer(evt.data);
+            if (!answer) {
+                return;
+            }
+            closeViewlet();
+            if (continueBtn) {
+                continueBtn.disabled = true;
+            }
             postForm(root.getAttribute('data-viewlet-outcome-url'), {
                 demographicNo: state.viewletPatient,
                 ending: 'MESSAGE',
-                success: parsedCodes.success,
-                error: parsedCodes.error,
-                utility: parsedCodes.utility,
-                dropped: parsedCodes.dropped > 0 ? String(parsedCodes.dropped) : ''
-            }).then(function (resp) {
-                if (pcoiFrame) {
-                    pcoiFrame.src = 'about:blank';
+                success: answer.success,
+                error: answer.error,
+                utility: answer.utility,
+                dropped: answer.dropped || ''
+            }, true).then(function (resp) {
+                if (!resp.ok) {
+                    showConsentStepEnd('danger', resp.message || resp.errorCode || 'Unable to record PCOI viewlet outcome.');
+                    return;
                 }
-                if (pcoiContainer) {
-                    pcoiContainer.classList.add('d-none');
+                var notice = consentStepNotice(resp.finalOutcome, answer);
+                if (resp.retrySearch) {
+                    executeQuery(!!resp.overrideGranted, notice);
+                } else if (notice) {
+                    showConsentStepEnd(notice.level, notice.text);
                 }
-                state.pcoiOrigin = '';
-                if (resp.ok && resp.retrySearch) {
-                    executeQuery(!!resp.overrideGranted);
-                } else if (!resp.ok) {
-                    showStatus('danger', resp.message || resp.errorCode || 'Unable to record PCOI viewlet outcome.');
+            }, function () {
+                showConsentStepEnd('danger', root.getAttribute('data-consent-not-recorded') || '');
+            }).finally(function () {
+                if (continueBtn) {
+                    continueBtn.disabled = false;
                 }
             });
         });

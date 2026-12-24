@@ -60,6 +60,7 @@ function searchPage(answers = {}) {
         'olisPcoiFrame', 'olisResultsContainer']) {
         elements[id] = new FakeElement();
     }
+    elements.olisPcoiFrame.contentWindow = {};
     const document = {readyState: 'complete', getElementById: (id) => elements[id] || null,
         querySelector: () => null, createElement: () => new FakeElement()};
     const sent = [];
@@ -168,7 +169,8 @@ test('the report names the patient the viewlet was opened for, whatever the fiel
     const page = await pageWithViewletOpen();
     page.elements.olisDemographicNo.value = '1002';
 
-    page.window.fire('message', {origin: VIEWLET, data: {success: ['201']}});
+    page.window.fire('message', {origin: VIEWLET, source: page.elements.olisPcoiFrame.contentWindow,
+        data: {appVersion: '1.0', successes: [{code: ['201']}]}});
     await page.settled();
 
     assert.equal(page.sentTo('viewletOutcome')[0].params.demographicNo, '1001');
