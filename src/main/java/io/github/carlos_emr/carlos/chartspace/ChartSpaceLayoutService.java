@@ -28,6 +28,7 @@ import org.apache.commons.codec.digest.DigestUtils;
 import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import io.github.carlos_emr.carlos.commn.dao.ChartSpaceStoredLayoutDao;
@@ -255,7 +256,9 @@ public class ChartSpaceLayoutService {
      * @return {@code true} when something was stored; {@code false} for {@code null} or an unknown
      *         id, which is ignored rather than stored
      */
-    @Transactional
+    // READ_COMMITTED avoids InnoDB gap locks on missed SELECT ... FOR UPDATE lookups against
+    // uq_chartspace_layout_owner, which otherwise deadlock (MySQL 1213) concurrent first saves.
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public boolean saveProviderChoice(String providerNo, String submitted) {
         if (submitted == null || providerNo == null || providerNo.isBlank()) {
             return false;
@@ -291,7 +294,7 @@ public class ChartSpaceLayoutService {
      * @param basedOn    the provider version the page showed
      * @return the outcome and what the provider now sees
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Written applyProviderPreset(String providerNo, ChartSpacePreset preset, String basedOn) {
         Objects.requireNonNull(providerNo, "A provider is required");
         Objects.requireNonNull(preset, "A preset is required");
@@ -322,7 +325,7 @@ public class ChartSpaceLayoutService {
      * @param clinicBasedOn the clinic version the page showed
      * @return the outcome and what the provider now sees
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Written saveProviderLayout(String providerNo, String json, String basedOn, String clinicBasedOn) {
         Objects.requireNonNull(providerNo, "A provider is required");
         Stored before = lockedProvider(providerNo);
@@ -385,7 +388,7 @@ public class ChartSpaceLayoutService {
      * @param basedOn   the clinic version the page showed
      * @return the outcome and what the administrator now sees
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Written saveClinicLayout(String json, String updatedBy, String basedOn) {
         Objects.requireNonNull(updatedBy, "An administrator is required");
         String locked = storedLayouts.lockClinic();
@@ -415,7 +418,7 @@ public class ChartSpaceLayoutService {
      * @param basedOn    the provider version the page showed
      * @return the outcome and what the provider now sees
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Written resetProviderLayout(String providerNo, String basedOn) {
         Objects.requireNonNull(providerNo, "A provider is required");
         Stored before = lockedProvider(providerNo);
@@ -434,7 +437,7 @@ public class ChartSpaceLayoutService {
      * @param basedOn the clinic version the page showed
      * @return the outcome and what the administrator now sees
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Written resetClinicLayout(String viewer, String basedOn) {
         String locked = storedLayouts.lockClinic();
         if (!Objects.equals(basedOn, version(locked, clinicPresetId()))) {

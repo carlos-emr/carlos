@@ -634,5 +634,27 @@ class ChartSpaceLayoutServiceUnitTest {
             service.resetClinicLayout("999998", "");
             verify(storedLayouts).deleteClinic();
         }
+
+        @Test
+        @DisplayName("should run every layout write at READ_COMMITTED to avoid InnoDB gap-lock deadlocks")
+        void shouldUseReadCommittedIsolation_forAllLayoutWrites() throws Exception {
+            var writeMethods = List.of(
+                    ChartSpaceLayoutService.class.getMethod("saveProviderChoice", String.class, String.class),
+                    ChartSpaceLayoutService.class.getMethod("applyProviderPreset", String.class, ChartSpacePreset.class, String.class),
+                    ChartSpaceLayoutService.class.getMethod("saveProviderLayout", String.class, String.class, String.class, String.class),
+                    ChartSpaceLayoutService.class.getMethod("saveClinicLayout", String.class, String.class, String.class),
+                    ChartSpaceLayoutService.class.getMethod("resetProviderLayout", String.class, String.class),
+                    ChartSpaceLayoutService.class.getMethod("resetClinicLayout", String.class, String.class));
+            for (var method : writeMethods) {
+                var tx = method.getAnnotation(org.springframework.transaction.annotation.Transactional.class);
+                assertThat(tx).as(method.getName()).isNotNull();
+                assertThat(tx.isolation()).as(method.getName())
+                        .isEqualTo(org.springframework.transaction.annotation.Isolation.READ_COMMITTED);
+            }
+            var resolveTx = ChartSpaceLayoutService.class.getMethod("resolve", String.class)
+                    .getAnnotation(org.springframework.transaction.annotation.Transactional.class);
+            assertThat(resolveTx).isNotNull();
+            assertThat(resolveTx.readOnly()).isTrue();
+        }
     }
 }

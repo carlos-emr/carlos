@@ -156,11 +156,12 @@
     var versions = options.layoutVersions && typeof options.layoutVersions === 'object'
       ? { provider: options.layoutVersions.provider, clinic: options.layoutVersions.clinic } : {};
     // After a clinic save or reset is refused because another administrator changed the clinic
-    // default first: the clinic version that refusal brought, which the next clinic write, confirmed
-    // again, is based on so that it replaces that layout knowingly. It is kept apart from
-    // versions.clinic, which stays the basis of the layout this page shows: a provider save of a
-    // draft made from the inherited clinic layout must still be refused once that layout has been
-    // replaced, not pass because an administrative write was refused in between. Null when none.
+    // default first: { version, reset } for that refusal, so only a retry of the same clinic action,
+    // confirmed again, uses that version knowingly (a refused clinic save never arms a blind clinic
+    // reset, or vice versa). Kept apart from versions.clinic, which stays the basis of the layout
+    // this page shows: a provider save of a draft made from the inherited clinic layout must still
+    // be refused once that layout has been replaced, not pass because an administrative write was
+    // refused in between. Null when none.
     var clinicConfirmed = null;
     var post = layoutClient(doc, options.contextPath);
 
@@ -191,7 +192,9 @@
 
     /** A write's parameters, with the version(s) it is based on when the page has them. */
     function versioned(params) {
-      var basis = params.scope === 'clinic' && clinicConfirmed !== null ? clinicConfirmed : versions[params.scope];
+      var confirmed = params.scope === 'clinic' && clinicConfirmed !== null
+        && clinicConfirmed.reset === (params.method === 'reset');
+      var basis = confirmed ? clinicConfirmed.version : versions[params.scope];
       if (typeof basis === 'string') {
         params.basedOn = basis;
       }
@@ -615,7 +618,7 @@
      * the provider can try again rather than lose the change.
      */
     function flush() {
-      if (dirty || saveFailed) {
+      if ((dirty || saveFailed) && !(forChart && (writeFailed.clinic || clinicConflicted))) {
         // A failed save is sent again: leaving is when it is wanted.
         root.clearTimeout(saveTimer);
         save();
@@ -757,6 +760,8 @@
           if (mine === revision) {
             writeFailed.provider = false;
             writeFailed.clinic = false;
+            clinicConflicted = false;
+            clinicConflictedReset = false;
             if (savedAnswer) {
               // Back on the saved layout: its versions are the basis of the next writes again.
               adopt(savedAnswer, null, true);
@@ -960,10 +965,26 @@
     function clinicChangedElsewhere(error, reset) {
       writeFailed.clinic = false;
       if (!error.cancelled) {
-        // Only the next clinic write takes this version; the layout shown is still the one it was
-        // made from (see clinicConfirmed).
-        if (error.conflict && typeof error.conflict.clinicVersion === 'string') {
-          clinicConfirmed = error.conflict.clinicVersion;
+        var answer = error.conflict;
+        // Only a retry of the same clinic action takes this version; the layout shown is still
+        // the one it was made from (see clinicConfirmed).
+        if (answer && typeof answer.clinicVersion === 'string') {
+          clinicConfirmed = { version: answer.clinicVersion, reset: !!reset };
+        }
+        if (reset && answer && answer.source === 'CLINIC') {
+          if (forChart) {
+            setSaved(answer);
+          }
+          // Safe to display the clinic layout now in place only when no personal override or
+          // unsaved draft is on screen (a personal override's answer holds the provider's layout).
+          if (!dirty && !saving && !saveFailed && (!forChart || chartShowsSaved())) {
+            adopt(answer, null, true);
+            showSource(answer.source, answer.customised);
+            if (forChart) {
+              tellChart(answer.layout, true);
+            }
+            showHere(answer.layout, 'clinicResetChangedElsewhere');
+          }
         }
         clinicConflicted = true;
         clinicConflictedReset = !!reset;
@@ -1014,6 +1035,11 @@
           }
           say(t.clinicSaved);
         }).catch(function (error) {
+          // The clinic save did not replace the chart's preview: keep the deferred preview dirty
+          // so leaving after acknowledging the failure still sends it to the chart.
+          if (deferredPreview && mine === revision) {
+            dirty = true;
+          }
           if (error && error.conflict) {
             clinicChangedElsewhere(error);
             return;

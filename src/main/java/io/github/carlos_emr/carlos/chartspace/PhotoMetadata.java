@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -52,10 +52,11 @@ import java.util.Set;
  */
 final class PhotoMetadata {
 
-    // JPEG segments kept: JFIF (APP0, cut down to its fixed fields), an ICC colour profile (APP2)
-    // and the Adobe colour transform (APP14, cut down to its fixed fields). Every other application
-    // segment (EXIF and XMP in APP1, IPTC in APP13, a JFXX or other non-JFIF APP0, vendor and
-    // multi-picture blocks) and every comment is left out, wherever it appears in the file.
+    // JPEG segments kept: ITU-T T.81 image and coding markers, JFIF (APP0, cut down to its fixed
+    // fields), an ICC colour profile (APP2) and the Adobe colour transform (APP14, cut down to its
+    // fixed fields). Every other application segment (EXIF and XMP in APP1, IPTC in APP13, a JFXX
+    // or other non-JFIF APP0, vendor and multi-picture blocks) and every comment is left out,
+    // wherever it appears in the file; unknown reserved markers are refused.
     private static final int APP0 = 0xE0;
     private static final int APP1 = 0xE1;
     private static final int APP2 = 0xE2;
@@ -89,12 +90,15 @@ final class PhotoMetadata {
     private static final byte[] PNG_MAGIC = {(byte) 0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a};
     // WebP chunks kept: the image (VP8X, VP8, VP8L, ALPH), its ICC profile and an animation's
     // header and frames. Every other chunk (EXIF, XMP and any chunk not known here) is left out,
-    // and the EXIF and XMP flags in the VP8X header are cleared. An animation frame (ANMF) keeps its
-    // fixed header and its image chunks only.
+    // and the EXIF and XMP flags in the VP8X header are cleared. VP8X (10 bytes) and ANIM (6 bytes)
+    // must match their fixed RFC 9649 lengths; an animation frame (ANMF) keeps its fixed header and
+    // its image chunks only, and must hold at least one image chunk.
     private static final Set<String> WEBP_KEPT = Set.of("VP8X", "VP8 ", "VP8L", "ALPH", "ICCP", "ANIM", "ANMF");
     private static final Set<String> WEBP_FRAME_KEPT = Set.of("ALPH", "VP8 ", "VP8L");
-    // An ANMF frame's fixed header: X and Y offset, width and height less one, duration (3 bytes
-    // each) and a flags byte.
+    // Fixed RFC 9649 chunk payload lengths: VP8X (flags, reserved, canvas width/height less one),
+    // ANIM (background colour, loop count) and an ANMF frame header (offsets, dimensions, duration, flags).
+    private static final int WEBP_VP8X_LENGTH = 10;
+    private static final int WEBP_ANIM_LENGTH = 6;
     private static final int WEBP_FRAME_HEADER_LENGTH = 16;
     private static final int WEBP_EXIF_FLAG = 0x08;
     private static final int WEBP_XMP_FLAG = 0x04;
@@ -184,6 +188,8 @@ final class PhotoMetadata {
                 if (marker == APP1 && orientation == 0) {
                     orientation = exifOrientation(in, at + 2, length - 2);
                 }
+            } else if (!isKeptMarker(marker)) {
+                throw new Unreadable("unknown marker");
             } else {
                 if (orientation > 1 && !orientationWritten && (isFrameStart(marker) || marker == START_OF_SCAN)) {
                     writeOrientation(out, orientation);
@@ -260,6 +266,18 @@ final class PhotoMetadata {
             case APP14 -> !startsWith(in, payload, length, ADOBE);
             default -> true;
         };
+    }
+
+    /**
+     * Whether a non-dropped segment marker is a known ITU-T T.81 image/coding marker or one of the
+     * three kept colour/header application segments (APP0, APP2, APP14). Reserved markers
+     * ({@code 0x02..0xBF}, {@code 0xC8}, {@code 0xF0..0xFD}) are refused rather than copied through.
+     */
+    private static boolean isKeptMarker(int marker) {
+        return isFrameStart(marker)
+                || marker == 0xC4 || marker == 0xCC // DHT, DAC
+                || (marker >= START_OF_SCAN && marker <= 0xDF) // SOS, DQT, DNL, DRI, DHP, EXP
+                || marker == APP0 || marker == APP2 || marker == APP14;
     }
 
     /**
@@ -449,8 +467,14 @@ final class PhotoMetadata {
                 if ("ANMF".equals(type)) {
                     writeWebpFrame(in, at, (int) length, out);
                 } else {
+                    if ("VP8X".equals(type) && length != WEBP_VP8X_LENGTH) {
+                        throw new Unreadable("VP8X length out of spec");
+                    }
+                    if ("ANIM".equals(type) && length != WEBP_ANIM_LENGTH) {
+                        throw new Unreadable("ANIM length out of spec");
+                    }
                     byte[] chunk = Arrays.copyOfRange(in, at, chunkEnd);
-                    if ("VP8X".equals(type) && length >= 1) {
+                    if ("VP8X".equals(type)) {
                         chunk[8] = (byte) (chunk[8] & ~(WEBP_EXIF_FLAG | WEBP_XMP_FLAG));
                     }
                     out.write(chunk, 0, chunk.length);
@@ -465,7 +489,8 @@ final class PhotoMetadata {
     /**
      * An animation frame (ANMF) holding its fixed header and only its image chunks, its length
      * rewritten to match. Its chunks must fill its stated length exactly (its padding byte is not
-     * part of the frame), so a frame of odd length, or shorter than its header, is refused.
+     * part of the frame) and hold at least one image chunk, so an empty, odd-length, or truncated
+     * frame is refused.
      */
     private static void writeWebpFrame(byte[] in, int at, int length, ByteArrayOutputStream out) throws Unreadable {
         if (length < WEBP_FRAME_HEADER_LENGTH) {
@@ -475,6 +500,9 @@ final class PhotoMetadata {
         ByteArrayOutputStream frame = new ByteArrayOutputStream(length);
         frame.write(in, header, WEBP_FRAME_HEADER_LENGTH);
         webpChunks(in, header + WEBP_FRAME_HEADER_LENGTH, header + length, WEBP_FRAME_KEPT, frame);
+        if (frame.size() == WEBP_FRAME_HEADER_LENGTH) {
+            throw new Unreadable("animation frame has no image chunks");
+        }
         byte[] content = frame.toByteArray(); // even: a 16-byte header and padded chunks
         out.write(in, at, 4); // "ANMF"
         writeIntLittle(out, content.length);

@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -511,9 +512,6 @@ class PhotoMetadataUnitTest {
         segment(jpeg, 0xdb, bytes(0, 1, 2)); // quantisation table
         segment(jpeg, 0xc4, bytes(0x10, 3)); // Huffman table: 0xC4 is not a frame
         segment(jpeg, 0xcc, bytes(0, 1)); // arithmetic conditioning: 0xCC is not a frame
-        segment(jpeg, 0xc8, bytes(0, 2)); // reserved JPG marker: 0xC8 is not a frame
-        segment(jpeg, 0xf0, ascii("FAKE-extension")); // JPEG extension, above the application range
-        segment(jpeg, 0x02, bytes(0, 3)); // reserved marker, below the frame range: not a frame
         segment(jpeg, 0xc0, FRAME);
         segment(jpeg, 0xe1, exif(8)); // after the rotation was written: dropped, rotation unchanged
         segment(jpeg, 0xda, SCAN_HEADER);
@@ -525,9 +523,6 @@ class PhotoMetadataUnitTest {
         segment(expected, 0xdb, bytes(0, 1, 2));
         segment(expected, 0xc4, bytes(0x10, 3));
         segment(expected, 0xcc, bytes(0, 1));
-        segment(expected, 0xc8, bytes(0, 2));
-        segment(expected, 0xf0, ascii("FAKE-extension"));
-        segment(expected, 0x02, bytes(0, 3));
         orientationSegment(expected, 6);
         segment(expected, 0xc0, FRAME);
         segment(expected, 0xda, SCAN_HEADER);
@@ -675,11 +670,57 @@ class PhotoMetadataUnitTest {
     }
 
     @Test
-    @DisplayName("should keep an empty VP8X chunk as it is, having no flags to clear")
-    void shouldKeepEmptyVp8x_withoutClearingFlags() throws Exception {
-        byte[] in = webp(new Object[][] {{"VP8X", bytes()}, {"VP8 ", ascii("FAKE-frame")}}, 0);
+    @DisplayName("should refuse a WebP whose VP8X or ANIM chunk does not match its fixed RFC 9649 length")
+    void shouldRefuseWebp_whenVp8xOrAnimLengthIsOutOfSpec() {
+        byte[] emptyVp8x = webp(new Object[][] {{"VP8X", bytes()}, {"VP8 ", ascii("FAKE-frame")}}, 0);
+        byte[] oversizedVp8x = webp(new Object[][] {{"VP8X", concat(bytes(0x0c, 0, 0, 0, 0, 0, 0, 0, 0, 0),
+            ascii("FAKE"))}, {"VP8 ", ascii("FAKE-frame")}}, 0);
+        byte[] shortAnim = webp(new Object[][] {{"VP8X", bytes(0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0)},
+            {"ANIM", bytes(0, 0, 0, 0)}, {"VP8 ", ascii("FAKE-frame")}}, 0);
+        byte[] oversizedAnim = webp(new Object[][] {{"VP8X", bytes(0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0)},
+            {"ANIM", concat(bytes(0, 0, 0, 0, 0, 0), ascii("FAKE"))}, {"VP8 ", ascii("FAKE-frame")}}, 0);
 
-        assertThat(strip(ImageKind.WEBP, in)).isEqualTo(in);
+        for (byte[] bad : new byte[][] {emptyVp8x, oversizedVp8x, shortAnim, oversizedAnim}) {
+            assertThatThrownBy(() -> strip(ImageKind.WEBP, bad)).isInstanceOf(MetadataNotRemovedException.class);
+        }
+    }
+
+    @Test
+    @DisplayName("should refuse a WebP animation frame that holds no image chunks")
+    void shouldRefuseWebpFrame_whenItHoldsNoImageChunks() {
+        byte[] headerOnly = webp(new Object[][] {{"VP8X", bytes(0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0)},
+            {"ANMF", FRAME_HEADER}}, 0);
+        byte[] metadataOnly = webp(new Object[][] {{"VP8X", bytes(0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0)},
+            {"ANMF", concat(FRAME_HEADER, riffChunks(new Object[][] {{"XMP ", ascii("FAKE-xmp")}}))}}, 0);
+
+        for (byte[] bad : new byte[][] {headerOnly, metadataOnly}) {
+            assertThatThrownBy(() -> strip(ImageKind.WEBP, bad)).isInstanceOf(MetadataNotRemovedException.class);
+        }
+    }
+
+    @Test
+    @DisplayName("should keep known JPEG coding markers (DHT, DAC, DQT, DRI) and refuse unknown reserved markers")
+    void shouldRefuseJpeg_whenReservedMarkerAppears() throws Exception {
+        ByteArrayOutputStream valid = startOfImage();
+        segment(valid, 0xdb, bytes(0, 1, 2)); // DQT
+        segment(valid, 0xc4, bytes(0, 1)); // DHT
+        segment(valid, 0xcc, bytes(0, 1)); // DAC
+        segment(valid, 0xdd, bytes(0, 4)); // DRI
+        segment(valid, 0xc0, FRAME);
+        segment(valid, 0xda, SCAN_HEADER);
+        raw(valid, 0x12, 0xff, 0xd9);
+        assertThat(strip(ImageKind.JPEG, valid.toByteArray())).isEqualTo(valid.toByteArray());
+
+        for (int reserved : new int[] {0x02, 0xc8, 0xf0, 0xfd}) {
+            ByteArrayOutputStream bad = startOfImage();
+            segment(bad, reserved, ascii("FAKE-hidden"));
+            segment(bad, 0xc0, FRAME);
+            segment(bad, 0xda, SCAN_HEADER);
+            raw(bad, 0x12, 0xff, 0xd9);
+            assertThatThrownBy(() -> strip(ImageKind.JPEG, bad.toByteArray()))
+                    .as("reserved marker 0x%02x", reserved)
+                    .isInstanceOf(MetadataNotRemovedException.class);
+        }
     }
 
     @Test

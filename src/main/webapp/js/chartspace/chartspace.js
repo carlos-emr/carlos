@@ -1113,9 +1113,7 @@
     function updateToggle(parts) {
       var count = parts.hidden.length;
       var hasData = parts.hiddenHasData;
-      var unavailable = parts.hidden.some(function (id) {
-        return statuses[id] === 'ERROR' || statuses[id] === 'NO_ACCESS';
-      });
+      var unavailable = parts.hiddenHasError;
       toggle.setAttribute('data-has-data', hasData ? 'true' : 'false');
       toggle.textContent = (i18n.btnHidden || '') + ' (' + count + ')';
       if (hasData) {

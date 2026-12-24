@@ -1464,3 +1464,106 @@ test('a failed clinic default save does not trap Done after Discard', async () =
   await settle();
   assert.deepEqual(page.closed, [true], 'Discard clears the failed clinic save so Done can close');
 });
+
+test('a clinic write does not update a replacement chart in the same opener', async () => {
+  const opener = { closed: false, ChartSpace: {} };
+  const page = attach({ template: { sample: 'some', from: 'echart' }, opener,
+    versions: { provider: '', clinic: 'c0' }, buttons: ['cs-layout-save-clinic'] });
+  const adopted = [];
+  opener.ChartSpace = { adoptClinicVersion: (v) => adopted.push(v), applyLayout() {} };
+  page.$('cs-layout-save-clinic').dispatch('click');
+  await settle();
+  page.requests[0].resolve(ANSWER({ layout: START, version: '', clinicVersion: 'c1', source: 'CLINIC' }));
+  await settle();
+  assert.deepEqual(adopted, [], 'replacement chart in the opener does not inherit this editor\'s clinic version');
+});
+
+test('a refused clinic save does not arm a clinic reset, and a refused clinic reset does not arm a clinic save', async () => {
+  const page = chartEditor({ versions: { provider: 'v1', clinic: 'c0' } });
+  page.$('cs-layout-save-clinic').dispatch('click');
+  await settle();
+  page.requests[0].resolve(ANSWER({ layout: START, version: 'v1', clinicVersion: 'c9', status: 409 }));
+  await settle();
+  page.$('cs-layout-reset-clinic').dispatch('click');
+  await settle();
+  assert.equal(page.sent(1).method, 'reset');
+  assert.equal(page.sent(1).basedOn, 'c0', 'refused clinic save does not confirm c9 for a reset');
+  page.requests[1].resolve(ANSWER({ layout: START, version: 'v1', clinicVersion: 'c9', status: 409 }));
+  await settle();
+  page.$('cs-layout-save-clinic').dispatch('click');
+  await settle();
+  assert.equal(page.sent(2).method, 'save');
+  assert.equal(page.sent(2).basedOn, 'c0', 'refused clinic reset does not confirm c9 for a save');
+});
+
+test('a refused clinic reset shows the stored clinic layout when no personal override or draft is on screen', async () => {
+  const page = chartEditor({ versions: { provider: '', clinic: 'c0' }, recordVersions: true });
+  const newerClinic = { version: 2, left: ['allergies'], sizes: { topRows: 6 } };
+  page.$('cs-layout-reset-clinic').dispatch('click');
+  await settle();
+  page.requests[0].resolve(ANSWER({ layout: newerClinic, version: '', clinicVersion: 'c9', source: 'CLINIC', status: 409 }));
+  await settle();
+  assert.deepEqual(page.layout(), newerClinic, 'shows the clinic layout now in place so it can be reviewed');
+  assert.deepEqual(page.told.at(-1), { layout: newerClinic, saved: true, versions: { provider: '', clinic: 'c9' } });
+  assert.equal(page.$('cs-layout-status').textContent, 'Clinic reset refused');
+  page.$('cs-layout-reset-clinic').dispatch('click');
+  await settle();
+  assert.equal(page.sent(1).basedOn, 'c9');
+});
+
+test('a refused clinic reset keeps an unsaved chart draft untouched instead of overwriting it', async () => {
+  const page = chartEditor({ temporary: true, versions: { provider: '', clinic: 'c0' } });
+  const draft = page.layout();
+  const newerClinic = { version: 2, left: ['allergies'], sizes: { topRows: 6 } };
+  page.$('cs-layout-reset-clinic').dispatch('click');
+  await settle();
+  page.requests[0].resolve(ANSWER({ layout: newerClinic, version: '', clinicVersion: 'c9', source: 'CLINIC', status: 409 }));
+  await settle();
+  assert.deepEqual(page.layout(), draft, 'unsaved draft stays on screen');
+  assert.deepEqual(page.told, [], 'chart keeps its unsaved preview');
+  page.$('cs-layout-discard').dispatch('click');
+  await settle();
+  assert.deepEqual(page.layout(), newerClinic, 'Discard goes back to the clinic layout now stored');
+});
+
+test('from a chart, a refused clinic save preserves a deferred preview so Done still sends it on the second click', async () => {
+  const page = chartEditor({ versions: { provider: '', clinic: 'c0' } });
+  page.change();
+  const edited = page.layout();
+  // Save as clinic default before the preview debounce timer fires.
+  page.$('cs-layout-save-clinic').dispatch('click');
+  await settle();
+  assert.equal(page.sent(0).scope, 'clinic');
+  page.requests[0].resolve(ANSWER({ layout: START, version: '', clinicVersion: 'c9', source: 'CLINIC', status: 409 }));
+  await settle();
+  assert.equal(page.$('cs-layout-status').textContent, 'Clinic changed elsewhere', 'conflict message stays visible');
+  assert.equal(page.requests.length, 1, 'no immediate preview check overwrites the conflict status');
+  page.$('cs-layout-done').dispatch('click');
+  await settle();
+  assert.deepEqual(page.closed, [], 'first Done stops once for the clinic conflict');
+  assert.equal(page.requests.length, 1, 'first blocked Done does not fire a premature preview check');
+  // Second Done acknowledges the conflict and sends the deferred chart preview before closing.
+  page.$('cs-layout-done').dispatch('click');
+  await settle();
+  assert.equal(page.requests.length, 2);
+  assert.equal(page.sent(1).method, 'check');
+  assert.deepEqual(JSON.parse(page.sent(1).layout), edited);
+  page.requests[1].resolve(OK(edited));
+  await settle();
+  assert.deepEqual(page.told.at(-1), { layout: edited, saved: false });
+  assert.deepEqual(page.closed, [true]);
+});
+
+test('from a chart, Discard after a refused clinic save clears the conflict so Done can leave', async () => {
+  const page = chartEditor({ versions: { provider: '', clinic: 'c0' } });
+  page.change();
+  page.$('cs-layout-save-clinic').dispatch('click');
+  await settle();
+  page.requests[0].resolve(ANSWER({ layout: START, version: '', clinicVersion: 'c9', source: 'CLINIC', status: 409 }));
+  await settle();
+  page.$('cs-layout-discard').dispatch('click');
+  await settle();
+  page.$('cs-layout-done').dispatch('click');
+  await settle();
+  assert.deepEqual(page.closed, [true], 'Discard clears clinicConflicted so Done closes');
+});
