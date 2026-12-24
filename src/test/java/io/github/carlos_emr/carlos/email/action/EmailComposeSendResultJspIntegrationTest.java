@@ -97,6 +97,25 @@ class EmailComposeSendResultJspIntegrationTest {
     }
 
     @Test
+    @DisplayName("should ask to check first, and not call the email unsent, when the delivery is unconfirmed")
+    void shouldAskToCheckFirst_whenDeliveryIsUnconfirmed() throws Exception {
+        EmailLog log = new EmailLog();
+        log.setStatus(EmailLog.EmailStatus.UNCONFIRMED);
+        log.setToEmail(new String[]{"recipient@example.invalid"});
+        log.setErrorMessage("FAKE advice to check first");
+
+        var page = server.render(PAGE, request -> {
+            request.setAttribute("isEmailSuccessful", false);
+            request.setAttribute("emailLog", log);
+        }).assertOk().document();
+
+        assertThat(page.select("#deliveryUnconfirmedMessage[role=alert]").text())
+                .contains("recipient@example.invalid", "FAKE advice to check first");
+        assertThat(page.body().text()).doesNotContain("NOT sent", "try again");
+        assertThat(page.select("#windowCloseMessage")).isEmpty();
+    }
+
+    @Test
     @DisplayName("should confirm the send and close the window when the note was written")
     void shouldConfirmAndClose_whenTheNoteWasWritten() throws Exception {
         var page = result(false);

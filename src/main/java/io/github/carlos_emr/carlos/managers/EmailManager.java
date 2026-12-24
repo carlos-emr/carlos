@@ -59,6 +59,7 @@ import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 import io.github.carlos_emr.carlos.documentManager.ConvertToEdoc;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
 import io.github.carlos_emr.carlos.email.core.EmailData;
+import io.github.carlos_emr.carlos.email.core.EmailFailureMessage;
 import io.github.carlos_emr.carlos.email.core.EmailAttachmentSettings;
 import io.github.carlos_emr.carlos.email.core.EmailFieldLengthException;
 import io.github.carlos_emr.carlos.email.core.EmailFieldLengthValidator;
@@ -143,7 +144,8 @@ public class EmailManager {
      * 3. Creates an email log entry in UNCONFIRMED status
      * 4. Encrypts message and/or attachments if requested
      * 5. Sends email via configured email server
-     * 6. Updates log status to SUCCESS or FAILED
+     * 6. Updates log status to SUCCESS or FAILED, or leaves it UNCONFIRMED when the mail service got
+     *    the email and did not say whether it accepted it
      * 7. Creates chart note if configured for WITH_FULL_NOTE display. The email has been delivered by
      *    then, so a note that cannot be written is reported by {@link EmailLog#isChartNoteMissing()}
      *    and not by an exception, which would read as a failed send and invite a second one.
@@ -181,8 +183,12 @@ public class EmailManager {
                 addNoteOfDeliveredEmail(loggedInInfo, emailLog);
             }
         } catch (EmailSendingException e) {
-            updateEmailStatus(loggedInInfo, emailLog, EmailStatus.FAILED, e.getMessage());
-            logger.error("Failed to send email", e);
+            EmailStatus status = e.getReason() == EmailSendingException.Reason.UNCONFIRMED
+                    ? EmailStatus.UNCONFIRMED : EmailStatus.FAILED;
+            updateEmailStatus(loggedInInfo, emailLog, status, EmailFailureMessage.ofSend(loggedInInfo.getLocale(), e));
+            // The trace leaves the messages out: a mail server's reply can name the patient's address.
+            logger.error("Email {} ended {} ({}, code {}): {}",
+                    emailLog.getId(), status, e.getReason(), e.getReplyCode(), LogSafe.exceptionTrace(e));
         } finally {
             // One of them is the message in the clear. A resend makes its own.
             deleteFiles(madeFiles);

@@ -23,16 +23,23 @@
 package io.github.carlos_emr.carlos.email.helpers;
 
 import java.io.File;
+import java.io.IOException;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.List;
 import java.util.Properties;
 
 import jakarta.mail.MessagingException;
+import jakarta.mail.Session;
 import jakarta.mail.internet.MimeMessage;
 import jakarta.mail.internet.MimeUtility;
 
+import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.apache.logging.log4j.Logger;
+import org.eclipse.angus.mail.smtp.SMTPAddressFailedException;
+import org.eclipse.angus.mail.smtp.SMTPSendFailedException;
+import org.eclipse.angus.mail.smtp.SMTPSenderFailedException;
 import io.github.carlos_emr.carlos.commn.model.EmailAttachment;
 import io.github.carlos_emr.carlos.commn.model.EmailConfig;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -42,6 +49,8 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import org.springframework.mail.MailAuthenticationException;
+import org.springframework.mail.MailSendException;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.mail.javamail.MimeMessageHelper;
@@ -128,7 +137,8 @@ public class SMTPEmailSender {
      * if the user lacks required permissions.</p>
      *
      * @throws EmailSendingException if email transmission fails due to network errors,
-     *         invalid configuration, authentication failure, or attachment processing errors
+     *         invalid configuration, authentication failure, or attachment processing errors; its reason is
+     *         {@code UNCONFIRMED} when the server got the message and may have accepted it
      * @throws RuntimeException if the user lacks required _email write privilege
      */
     public void send() throws EmailSendingException {
@@ -137,7 +147,7 @@ public class SMTPEmailSender {
         }
 
         javaMailSender = createTLSMailSender(emailConfig);
-        MimeMessage message = javaMailSender.createMimeMessage();
+        OutgoingMessage message = new OutgoingMessage(javaMailSender.createMimeMessage().getSession());
         try {
             MimeMessageHelper helper = new MimeMessageHelper(message, true);
             helper.setFrom(emailConfig.getSenderEmail(), emailConfig.getSenderFullName());
@@ -147,8 +157,67 @@ public class SMTPEmailSender {
             addAttachments(helper, attachments);
             javaMailSender.send(message);
         } catch (Exception e) {
-            throw new EmailSendingException(e.getMessage(), e);
+            int refusal = refusalCode(e);
+            EmailSendingException.Reason reason = reasonOf(e, refusal, message);
+            throw new EmailSendingException(reason, refusal, "Mail server exchange failed: " + reason, e);
         }
+    }
+
+    /** Knows how much of itself the mail server got, which decides what a later failure means. */
+    private static final class OutgoingMessage extends MimeMessage {
+        private boolean begun;
+        private boolean handedOver;
+
+        OutgoingMessage(Session session) {
+            super(session);
+        }
+
+        @Override
+        public void writeTo(OutputStream server, String[] ignoredHeaders) throws IOException, MessagingException {
+            begun = true;
+            super.writeTo(server, ignoredHeaders);
+            handedOver = true;
+        }
+    }
+
+    private static EmailSendingException.Reason reasonOf(Exception failure, int refusal, OutgoingMessage message) {
+        if (refusal > 0) {
+            return EmailSendingException.Reason.REFUSED;
+        }
+        if (message.handedOver) {
+            // RFC 5321 section 4.2.5: only a reply tells whether the server took responsibility for the message.
+            return EmailSendingException.Reason.UNCONFIRMED;
+        }
+        if (failure instanceof MailAuthenticationException) {
+            return EmailSendingException.Reason.SIGN_IN_REFUSED;
+        }
+        return !message.begun && ExceptionUtils.indexOfType(failure, IOException.class) >= 0
+                ? EmailSendingException.Reason.UNREACHABLE : EmailSendingException.Reason.OTHER;
+    }
+
+    /** @return the 4xx or 5xx code with which the server refused the sender, a recipient or the message, or 0 */
+    private static int refusalCode(Throwable failure) {
+        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            int code = switch (cause) {
+                case SMTPSendFailedException refused -> refused.getReturnCode();
+                case SMTPSenderFailedException refused -> refused.getReturnCode();
+                case SMTPAddressFailedException refused -> refused.getReturnCode();
+                default -> 0;
+            };
+            if (code >= 400 && code <= 599) {
+                return code;
+            }
+        }
+        if (failure instanceof MailSendException send) {
+            // Spring keeps the failure of each message here and not as the cause.
+            for (Exception each : send.getMessageExceptions()) {
+                int code = refusalCode(each);
+                if (code > 0) {
+                    return code;
+                }
+            }
+        }
+        return 0;
     }
 
     /**

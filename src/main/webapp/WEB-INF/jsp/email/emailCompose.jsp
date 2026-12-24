@@ -707,6 +707,12 @@
                         </c:otherwise>
                     </c:choose>
                 </c:when>
+                <c:when test="${ emailLog.status eq 'UNCONFIRMED' }">
+                    <div class="alert alert-warning" role="alert" id="deliveryUnconfirmedMessage">
+                        <p><fmt:message key="email.compose.msg.yourEmailTo"/> <b>${carlos:forHtml(fn:join(emailLog.toEmail, ', '))}</b> <fmt:message key="email.compose.msg.wasNotConfirmed"/></p>
+                        ${carlos:forHtml(emailLog.errorMessage)}
+                    </div>
+                </c:when>
                 <c:otherwise>
                     <div class="alert alert-danger" role="alert">
                         <p><fmt:message key="email.compose.msg.yourEmailTo"/> <b>${carlos:forHtml(fn:join(emailLog.toEmail, ', '))}</b> <fmt:message key="email.compose.msg.wasNotSent"/>
