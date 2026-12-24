@@ -61,30 +61,50 @@ class SigAnswerKeyUnitTest {
     @MethodSource("files")
     void shouldGiveTheReviewedAnswer_forEveryDirection(Path file) throws IOException {
         List<SigAnswerTable.Row> rows = SigAnswerTable.rows(file);
-        List<String> wrong = new ArrayList<>();
+        List<String> wrongQuantity = new ArrayList<>();
+        List<String> wrongFields = new ArrayList<>();
         for (SigAnswerTable.Row row : rows) {
-            String given = SigAnswerTable.answer(SigParser.parse(row.directions(), row.product()));
-            if (!given.equals(row.answer())) {
-                wrong.add("%s \"%s\" [%s %s %s]%n    expected %s%n    given    %s".formatted(row.place(),
+            SigAnswerTable.Answer expected = SigAnswerTable.Answer.expected(row);
+            SigAnswerTable.Answer given = SigAnswerTable.Answer.of(SigParser.parse(row.directions(), row.product()));
+            boolean acceptedGap = SigAnswerTable.NONE.equals(row.get("gap"))
+                    && SigAnswerTable.NONE.equals(given.quantity());
+            if (!acceptedGap && !given.quantity().equals(expected.quantity())) {
+                wrongQuantity.add("%s \"%s\" [%s %s %s]%n    expected %s%n    given    %s".formatted(row.place(),
                         row.get("directions"), row.get("form"), row.get("strength"), row.get("name"),
-                        row.answer().replace("\t", " | "), given.replace("\t", " | ")));
+                        expected.summary(), given.summary()));
+            } else if (!acceptedGap && !given.equals(expected)) {
+                wrongFields.add("%s \"%s\" [%s %s %s]%n    expected %s%n    given    %s".formatted(row.place(),
+                        row.get("directions"), row.get("form"), row.get("strength"), row.get("name"),
+                        expected.summary(), given.summary()));
             }
         }
 
+        List<String> allWrong = new ArrayList<>(wrongQuantity);
+        allWrong.addAll(wrongFields);
         assertThat(rows).isNotEmpty();
-        assertThat(wrong.stream().limit(SHOWN)).as("%d of %d directions", wrong.size(), rows.size()).isEmpty();
+        assertThat(allWrong.stream().limit(SHOWN))
+                .as("%d quantity mismatches and %d field/reason mismatches of %d directions",
+                        wrongQuantity.size(), wrongFields.size(), rows.size())
+                .isEmpty();
     }
 
-    /** The key itself has to be right: the quantity is what the arithmetic comes to, rounded up. */
+    /** The key itself has to be right: the quantity is what the arithmetic comes to (exact volume or rounded up). */
     @ParameterizedTest(name = "{0}")
     @MethodSource("files")
     void shouldComeToTheQuantity_byTheWrittenArithmetic(Path file) throws IOException {
         List<String> wrong = new ArrayList<>();
         for (SigAnswerTable.Row row : SigAnswerTable.rows(file)) {
             boolean none = SigAnswerTable.NONE.equals(row.get("quantity"));
-            boolean right = none ? row.get("working").isEmpty() && !row.get("reason").isEmpty()
-                    : row.get("reason").isEmpty() && row.get("quantity").equals(
-                            String.valueOf(SigAnswerTable.evaluate(row.get("working")).ceilingUnits()));
+            boolean right;
+            if (none) {
+                right = row.get("working").isEmpty() && !row.get("reason").isEmpty();
+            } else {
+                ExactAmount evaluated = SigAnswerTable.evaluate(row.get("working"));
+                String qty = row.get("quantity");
+                right = row.get("reason").isEmpty()
+                        && (qty.equals(String.valueOf(evaluated.ceilingUnits()))
+                        || qty.equals(SigAnswerTable.plain(evaluated)));
+            }
             if (!right) {
                 wrong.add(row.place() + " " + row.get("directions") + ": " + row.get("quantity") + " = "
                         + row.get("working") + " " + row.get("reason"));

@@ -6,7 +6,8 @@ a licence that lets us pass them on. Nobody may add text from the records of a c
 | Folder or file | What it holds | What a difference means |
 | --- | --- | --- |
 | `answer-key/` | Directions with the answer they should get. The column `reader` holds a second, independent reading; it is empty in 403 of 8,657 rows. **No clinician has checked these answers yet** | The build fails. Nobody edits an answer to make a test pass |
-| `recorded/` | Directions from other people, with the answer the reader gives today. **Nobody has checked these answers** | Look at every changed number before the file is written again |
+| `gate-directions.tsv` | Regression gate sets (known errors, dropped release tests, day-by-day schedules, everyday and fresh directions, count-changing sentences, and harmless remarks). **No clinician has checked these answers yet** | Any wrong quantity fails the build |
+| `recorded/` | Directions from other people, marked `recorded, not checked`: they show changes and never count as right | Look at every changed number before the file is written again |
 | `decisions.tsv` | The reading rules and their reasons. The column `change` in the key names the rule that a row follows. **No clinician has approved them yet** | A new rule needs the approval of a clinician |
 
 ## Text from other people

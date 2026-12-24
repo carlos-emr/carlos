@@ -106,11 +106,55 @@ final class SigAnswerTable {
         return Arrays.asList(line.split("\t", -1));
     }
 
+    /**
+     * Structured answer values for semantic comparison independent of verbatim unread-text spans (D10).
+     *
+     * @param quantity   String suggested quantity text or {@link #NONE}
+     * @param reasonCode String {@link NoQuantityReason} name without trailing unread-text excerpt, or empty
+     * @param dose       String formatted dose or dose range, or empty
+     * @param frequency  String frequency code, or empty
+     * @param length     String formatted duration and unit, or empty
+     * @param question   String clarification summary, or empty
+     */
+    record Answer(String quantity, String reasonCode, String dose, String frequency, String length, String question) {
+
+        static Answer of(ParsedSig sig) {
+            String quantity = SigAnswerTable.quantityText(sig);
+            String reasonCode = sig.noQuantityReason() == null ? "" : sig.noQuantityReason().name();
+            String length = "0".equals(sig.duration()) ? "" : sig.duration() + " " + sig.durationUnit();
+            return new Answer(quantity, reasonCode, SigAnswerTable.dose(sig), sig.frequencyCode(), length,
+                    SigAnswerTable.question(sig));
+        }
+
+        static Answer expected(Row row) {
+            return new Answer(row.get("quantity"), SigAnswerTable.reasonCode(row.get("reason")), row.get("dose"),
+                    row.get("frequency"), row.get("length"), row.get("question"));
+        }
+
+        String summary() {
+            return String.join(" | ", quantity, reasonCode, dose, frequency, length, question);
+        }
+    }
+
     /** The answer in the columns of {@link #ANSWER}, separated by tabs. */
     static String answer(ParsedSig sig) {
-        String quantity = sig.suggestedQuantity() > 0 ? String.valueOf(sig.suggestedQuantity()) : NONE;
+        String quantity = quantityText(sig);
         String length = "0".equals(sig.duration()) ? "" : sig.duration() + " " + sig.durationUnit();
         return String.join("\t", quantity, reason(sig), dose(sig), sig.frequencyCode(), length, question(sig));
+    }
+
+    /** The quantity text the parser produced, or {@link #NONE}. */
+    static String quantityText(ParsedSig sig) {
+        return sig.suggestedQuantity() > 0 ? String.valueOf(sig.suggestedQuantity()) : NONE;
+    }
+
+    /** The {@link NoQuantityReason} code without any trailing unread-text excerpt. */
+    static String reasonCode(String text) {
+        if (text == null || text.isEmpty()) {
+            return "";
+        }
+        int colon = text.indexOf(':');
+        return (colon < 0 ? text : text.substring(0, colon)).strip();
     }
 
     private static String reason(ParsedSig sig) {
@@ -130,7 +174,7 @@ final class SigAnswerTable {
     }
 
     /** {@code 1.5} for 750 mg of a 500 mg tablet; a fraction such as {@code 1/3} only when it has no end as a decimal. */
-    private static String plain(ExactAmount amount) {
+    static String plain(ExactAmount amount) {
         try {
             BigDecimal value = amount.numerator().divide(amount.denominator()).stripTrailingZeros();
             return value.toPlainString();

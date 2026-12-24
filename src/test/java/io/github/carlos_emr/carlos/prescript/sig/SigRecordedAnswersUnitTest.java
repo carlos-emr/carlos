@@ -39,16 +39,16 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Shows what a change of the parser does to directions that other people wrote, in
  * {@code src/test/resources/prescript/sig/recorded}.
  *
- * <p>Nobody has checked these answers one by one. The files record what the parser said, so that a change of the
- * grammar shows up as a readable difference on tens of thousands of real wordings. If the test fails after an intended
- * change, run it with {@code -Dcarlos.sig.record=true}, which rewrites the files, and read the difference before
- * committing it.
+ * <p><strong>Recorded, not checked:</strong> these files record what the parser said so that any grammar change shows
+ * up as a readable difference on tens of thousands of real wordings; they never count as clinically approved right
+ * answers. If the test fails after an intended change, run it with {@code -Dcarlos.sig.record=true}, which rewrites the
+ * files, and review every changed number before committing it.
  *
  * @since 2026-12-22
  */
 @Tag("unit")
 @Tag("prescription")
-@DisplayName("Recorded answers for directions that other people wrote")
+@DisplayName("Recorded answers (recorded, not checked) for published directions")
 class SigRecordedAnswersUnitTest {
 
     private static final String RECORD = "carlos.sig.record";
