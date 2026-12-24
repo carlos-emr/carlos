@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -308,25 +308,23 @@
             if (nItems == 1) { //if there is only one search result, it should go to the appoint page directly.
         %>
         <script language="JavaScript">
-            <!--
-            <%if(caisi) {%>
-            var nodes = document.getElementsByName("<carlos:encode value='<%= sp %>' context="javaScriptBlock"/>_name");
-            var name = '';
-            if (nodes.length == 1) {
-                name = nodes[0].value;
-            }
-            selectProviderCaisi('<carlos:encode value='<%= sp %>' context="javaScriptBlock"/>', name);
-            <%} else if(custom != null && custom.equals("true")){%>
-            // NOTE: `name` is not declared on this branch, so it resolves to the global
-            // window.name. Pre-existing; fixing it needs a decision on what name to send.
-            selectProviderCustom('<carlos:encode value='<%= sp %>' context="javaScriptBlock"/>', name);
-            <%} else {%>
-            // Finish loading the page's shared scripts before the automatic POST navigates away.
+            // Let the appended logout listener load before submission or closing the popup.
             document.addEventListener('DOMContentLoaded', function () {
+                <%if(caisi) {%>
+                var nodes = document.getElementsByName("<carlos:encode value='<%= sp %>' context="javaScriptBlock"/>_name");
+                var name = '';
+                if (nodes.length == 1) {
+                    name = nodes[0].value;
+                }
+                selectProviderCaisi('<carlos:encode value='<%= sp %>' context="javaScriptBlock"/>', name);
+                <%} else if(custom != null && custom.equals("true")){%>
+                // NOTE: `name` is not declared on this branch, so it resolves to the global
+                // window.name. Pre-existing; fixing it needs a decision on what name to send.
+                selectProviderCustom('<carlos:encode value='<%= sp %>' context="javaScriptBlock"/>', name);
+                <%} else {%>
                 selectProvider('<carlos:encode value='<%= sp %>' context="javaScriptBlock"/>');
+                <%}%>
             }, { once: true });
-            <%}%>
-            //-->
         </SCRIPT>
         <%
             }

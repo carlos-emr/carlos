@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/provider/web/DocumentDescriptionTemplate2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 134,
+    "lines": 95.52,
+    "instructions": 97.23,
+    "branches": 90.0,
+    "sourceBlob": "10963e931214b828c6f801bf2a449b683e0c6e31"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

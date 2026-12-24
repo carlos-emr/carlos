@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportRetainedProfessionalContactReconciler.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 45,
+    "lines": 95.56,
+    "instructions": 93.6,
+    "branches": 79.69,
+    "sourceBlob": "00f6115c39ad7609aef84d53678dc0c9cf4ac5fe"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

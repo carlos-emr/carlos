@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -36,7 +36,7 @@ for (const [label, change] of Object.entries({
 });
 function nativeRequest(change = {}) {
   const body = new URLSearchParams({ demographicNo: expected.patient, programId: expected.program, noteId: expected.note,
-    chartContext: expected.token, num_anonymous: '0', group_client_id: expected.recipient, 'CSRF-TOKEN': 'real-token' });
+    chartContext: expected.token, group_client_id: expected.recipient, 'CSRF-TOKEN': 'real-token' });
   if (change.edit) change.edit(body);
   return { method: () => change.method || 'POST', url: () => change.url || 'https://example.test/carlos/casemgmt/SaveGroupNoteSelection',
     postData: () => body.toString() };
@@ -70,13 +70,13 @@ for (const status of [200, 409]) test(`popup response arriving before its page e
 });
 for (const method of ['GET','HEAD','PUT','POST']) test(`the ${method} method probe reaches CSRFGuard with its genuine AJAX token carrier`,()=>{
   const base={demographicNo:'101',programId:'7',noteId:'51',chartContext:'issued.context','CSRF-TOKEN':'captured-native-token'};
-  const {address,options}=groupSelectionProbeOptions(expected.baseUrl,base,{method,extra:{num_anonymous:'0'}});
+  const {address,options}=groupSelectionProbeOptions(expected.baseUrl,base,{method,extra:{group_client_id:'202'}});
   assert.equal(address.pathname,'/carlos/casemgmt/SaveGroupNoteSelection');
   assert.equal(options.method,method);assert.equal(options.maxRedirects,0);assert.equal(options.failOnStatusCode,false);
   assert.deepEqual(options.headers,{'CSRF-TOKEN':'captured-native-token','X-Requested-With':'XMLHttpRequest'});
   if(['GET','HEAD'].includes(method)) {
     assert.equal(address.searchParams.get('CSRF-TOKEN'),'captured-native-token');assert.equal(options.form,undefined);
-  } else assert.deepEqual(options.form,{...base,num_anonymous:'0'});
+  } else assert.deepEqual(options.form,{...base,group_client_id:'202'});
 });
 test('method probes cannot omit or replace the captured token with a wrong body token',()=>{
   const base={demographicNo:'101','CSRF-TOKEN':'captured-native-token'};
@@ -132,13 +132,14 @@ test('the genuine mapped selection POST and empty native clear retain exact iden
   assert.doesNotThrow(() => assertSelectionRequest(nativeRequest(), expected));
   assert.doesNotThrow(() => assertSelectionRequest(nativeRequest({ edit: body => body.delete('group_client_id') }), { ...expected, recipient: undefined }));
 });
-for (const name of ['demographicNo','programId','noteId','chartContext','num_anonymous']) {
+for (const name of ['demographicNo','programId','noteId','chartContext']) {
   test(`selection request rejects changed ${name}`, () => assert.throws(() => assertSelectionRequest(nativeRequest({ edit: body => body.set(name,'999') }),expected)));
   test(`selection request rejects repeated ${name}`, () => assert.throws(() => assertSelectionRequest(nativeRequest({ edit: body => body.append(name,body.get(name)) }),expected)));
 }
 for (const [name,change] of Object.entries({
   wrongMethod:{method:'GET'}, externalOrigin:{url:'https://foreign.test/carlos/casemgmt/SaveGroupNoteSelection'},
   obsoleteJsp:{url:'https://example.test/carlos/casemgmt/groupNoteSelectAction.jsp'},
+  obsoleteCount:{edit:body=>body.set('num_anonymous','0')},
   wrongRecipient:{edit:body=>body.set('group_client_id','303')}, duplicateRecipient:{edit:body=>body.append('group_client_id','202')},
   missingCsrf:{edit:body=>body.delete('CSRF-TOKEN')}, conflictingCsrf:{edit:body=>body.append('CSRF-TOKEN','other')},
 })) test(`selection request refuses ${name}`,()=>assert.throws(()=>assertSelectionRequest(nativeRequest(change),expected)));
@@ -216,3 +217,37 @@ for(const [label,alter]of Object.entries({
 }))test(`native clear snapshot refuses ${label}`,()=>{
   const rows=clearedLinks();alter(rows);assert.throws(()=>assertClearedSelectionDelta(parallelLinks(),rows,{columns:linkColumns,note:'51'}));
 });
+
+let DatabaseSync;
+try {
+  ({ DatabaseSync } = require('node:sqlite'));
+} catch (error) {
+  if (error.code !== 'ERR_UNKNOWN_BUILTIN_MODULE') throw error;
+}
+for (const existing of [[], ['false', 'true', 'false']]) {
+  test(`group note override restores ${existing.length} original clinic rows exactly`, { skip: !DatabaseSync }, t => {
+    const { enableGroupNotes } = require('./lib/group-note-settings');
+    const db = new DatabaseSync(':memory:');
+    t.after(() => db.close());
+    db.function('NOW', () => '2026-12-01 12:00:00');
+    db.exec('CREATE TABLE SystemPreferences (id INTEGER PRIMARY KEY, name TEXT, value TEXT, updateDate TEXT)');
+    const insert = db.prepare('INSERT INTO SystemPreferences (name,value,updateDate) VALUES (?,?,NOW())');
+    insert.run('unrelated', 'preserve');
+    for (const value of existing) insert.run('enable_group_notes', value);
+    const sql = {
+      rows: query => db.prepare(query).all().map(row => Object.values(row).map(String)),
+      value: query => String(db.prepare(query.split(';')[0]).run().lastInsertRowid),
+      execute: query => db.exec(query),
+    };
+    const original = sql.rows('SELECT * FROM SystemPreferences ORDER BY id');
+    let restore;
+    const settings = enableGroupNotes({ sql, cleanup(fn) { restore = fn; } });
+    for (const enabled of [true, false, true]) {
+      settings.setEnabled(enabled);
+      assert.equal(settings.snapshot()[0][1], String(enabled));
+      assert.deepEqual(sql.rows('SELECT * FROM SystemPreferences ORDER BY id').slice(0, -1), original);
+    }
+    restore();
+    assert.deepEqual(sql.rows('SELECT * FROM SystemPreferences ORDER BY id'), original);
+  });
+}

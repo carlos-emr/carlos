@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/converter/LegacyAppointmentNumberConverter.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 3,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "d78986b8464c6da6e4b39acf27b5002f19f79c0b"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -115,6 +116,35 @@ class AddEditServiceCodeViewModelAssemblerUnitTest {
         assertThat(vm.getAction()).isEqualTo("addA007A");
         assertThat(vm.getAlert()).isEqualTo("success");
         assertThat(vm.getMessage()).contains("NEW");
+    }
+
+    @Test
+    void shouldEditTheExistingRow_whenAnImportedPublicOntarioPremiumHasNoRegion() {
+        BillingService legacy = row(42, "E400B", "2005-08-28");
+        legacy.setRegion(null);
+        legacy.setValue(".00");
+        legacy.setPercentage("0.50");
+        when(billingServiceDao.findByServiceCode("E400B")).thenReturn(List.of(legacy));
+        when(billingServiceDao.find(42)).thenReturn(legacy);
+
+        MockHttpServletRequest search = new MockHttpServletRequest();
+        search.setParameter("submitFrm", "Search");
+        search.setParameter("service_code", "E400B");
+        var page = assembler.assemble(search, null);
+        assertThat(page.getAction()).isEqualTo("editE400B");
+        String id = page.getProp().getProperty("billingservice_no");
+        assertThat(id).isEqualTo("42");
+
+        var persister = new ServiceCodePersister(billingServiceDao, billingPercLimitDao);
+        var result = persister.saveOrAdd(new ServiceCodePersister.AddEditServiceCodeRequest(
+                "Save", page.getAction(), "E400B", id, legacy.getDescription(), ".00",
+                "0.60", "2005-08-28", "9999-12-31", false, "-1", "", ""));
+
+        assertThat(result.alert()).isEqualTo("success");
+        assertThat(legacy.getPercentage()).isEqualTo("0.60");
+        assertThat(legacy.getRegion()).isNull();
+        verify(billingServiceDao).merge(same(legacy));
+        verify(billingServiceDao, never()).persist(any(BillingService.class));
     }
 
     @Test

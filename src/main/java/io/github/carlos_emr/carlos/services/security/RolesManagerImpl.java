@@ -5,7 +5,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -32,14 +32,12 @@
 
 package io.github.carlos_emr.carlos.services.security;
 
-import java.util.ArrayList;
 import java.util.List;
 
 import org.springframework.transaction.annotation.Transactional;
 
 import io.github.carlos_emr.carlos.daos.security.SecobjprivilegeDao;
 import io.github.carlos_emr.carlos.daos.security.SecroleDao;
-import io.github.carlos_emr.carlos.model.security.Secobjprivilege;
 import io.github.carlos_emr.carlos.model.security.Secrole;
 
 @Transactional
@@ -70,43 +68,6 @@ public class RolesManagerImpl implements RolesManager {
 
     public void save(Secrole secrole) {
         secroleDao.save(secrole);
-    }
-
-    public void saveFunction(Secobjprivilege secobjprivilege) {
-        secobjprivilegeDao.save(secobjprivilege);
-    }
-
-    public void saveFunctions(Secrole secrole, List newLst, String roleName) {
-        if (secrole != null) secroleDao.save(secrole);
-        List existLst = secobjprivilegeDao.getFunctions(roleName);
-
-        ArrayList lstForDelete = new ArrayList();
-        for (int i = 0; i < existLst.size(); i++) {
-            boolean keepIt = false;
-            Secobjprivilege sur1 = (Secobjprivilege) existLst.get(i);
-            for (int j = 0; j < newLst.size(); j++) {
-                Secobjprivilege sur2 = (Secobjprivilege) newLst.get(j);
-                if (compare(sur1, sur2)) {
-                    keepIt = true;
-                    break;
-                }
-            }
-            if (!keepIt) lstForDelete.add(sur1);
-        }
-        for (int i = 0; i < lstForDelete.size(); i++) {
-            secobjprivilegeDao.delete((Secobjprivilege) lstForDelete.get(i));
-        }
-
-        secobjprivilegeDao.saveAll(newLst);
-    }
-
-    public boolean compare(Secobjprivilege sur1, Secobjprivilege sur2) {
-        boolean isSame = false;
-        if (sur1.getObjectname_code().equals(sur2.getObjectname_code()) &&
-                sur1.getPrivilege_code().equals(sur2.getPrivilege_code()) &&
-                sur1.getRoleusergroup().equals(sur2.getRoleusergroup()))
-            isSame = true;
-        return isSame;
     }
 
     public List getFunctions(String roleName) {

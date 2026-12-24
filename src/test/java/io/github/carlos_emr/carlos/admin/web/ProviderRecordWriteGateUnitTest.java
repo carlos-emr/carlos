@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.admin.web;
 
 import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
@@ -88,6 +88,16 @@ class ProviderRecordWriteGateUnitTest extends CarlosUnitTestBase {
     void shouldRequireWriteAccess_inTheProviderWriteJsp(String filename) throws Exception {
         String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/admin", filename));
         assertThat(jsp).contains("objectName=\"_admin,_admin.userAdmin\" rights=\"w\"");
+    }
+
+    @Test
+    void shouldFileBillCentreUnderSavedProviderNumber_whenAddingProvider() throws Exception {
+        String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/admin/provideraddarecord.jsp"));
+        // With AUTO_GENERATE_PROVIDER_NO the form posts the placeholder "-new-" and the page assigns
+        // the number, so the posted value is not the saved one: a row keyed to it was an orphan, and
+        // the next auto-numbered add failed on its primary key after the provider had been saved.
+        assertThat(jsp).contains("billCenter.updateBillCenter(p.getProviderNo(), request.getParameter(\"billcenter\"));");
+        assertThat(jsp).doesNotContainPattern("BillCenter\\([^;]*request\\.getParameter\\(\"provider_no\"\\)");
     }
 
     private static MockHttpServletRequest request(String method) {

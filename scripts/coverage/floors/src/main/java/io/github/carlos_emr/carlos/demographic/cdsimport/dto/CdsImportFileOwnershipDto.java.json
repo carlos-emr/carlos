@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/dto/CdsImportFileOwnershipDto.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 2,
+    "lines": 50.0,
+    "instructions": 81.82,
+    "branches": 100.0,
+    "sourceBlob": "84f9880509fbde2c1ac0a6028f6a655b0c6ecf76"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

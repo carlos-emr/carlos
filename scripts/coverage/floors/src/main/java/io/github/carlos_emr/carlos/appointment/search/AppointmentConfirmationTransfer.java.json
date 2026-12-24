@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/appointment/search/AppointmentConfirmationTransfer.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 42,
+    "lines": 45.24,
+    "instructions": 44.23,
+    "branches": 100.0,
+    "sourceBlob": "4dc2461151dc4ccbc1c92455510311b6e81a77ca"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

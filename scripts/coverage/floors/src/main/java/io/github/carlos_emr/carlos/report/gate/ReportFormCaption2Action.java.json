@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/report/gate/ReportFormCaption2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 43,
     "lines": 93.02,
-    "sourceBlob": "827e30afc649ec7e5b65dfd32a040316336cfdd3",
     "instructions": 91.62,
-    "branches": 73.68
+    "branches": 73.68,
+    "sourceBlob": "c7a6df264971e1bf8a923fc827444b091774506b"
   },
-  "evidenceSha256": "e66339d52ddfe4e4126bc13e328ab7dead83c383118ca1693b6a3c7644d232b5"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsSourceFieldService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 65,
+    "lines": 82.97872340425532,
+    "instructions": 77.61904761904762,
+    "branches": 66.66666666666667,
+    "sourceBlob": "e44c98d6df7450efd1257c535b7de06954b5f19c"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

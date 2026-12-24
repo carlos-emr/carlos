@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "64d984b2d93926ef02c901692bb8f0b981ced784",
+  "comparisonSha256": "33348e85daacf5fbdb3c2483cc430786d6c4ef12c431b2e7dad3d7d1653775dd",
+  "baselineCommit": "004e28d83e0e23627d9267c4f0cdd32a99314c8e",
+  "baselineSourceTree": "64d984b2d93926ef02c901692bb8f0b981ced784",
+  "baselineReportSha256": "8eb83bf322d21c5fb4e9bae1dc704e567de33605f296e30d1b323659859cda36",
+  "baselineLane": "Focused OpenJDK 25 and JaCoCo 0.8.16 run for the OSCAR 19 vaccine catalogue choices, CDS immunization writes, template validation and reporting grants. Maven Surefire ran with one fork and an isolated execution file. The CVC catalogue integration tests used a disposable MariaDB 11.8.9 schema.",
+  "baselineTestCounts": {
+    "tests": 369,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.commn.dao.CVCMappingDaoUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportCvcCatalogueMariaDbIntegrationTest",
+    "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsClinicalPersisterUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImmunizationProjectionIntegrationTest",
+    "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportRetiredLimitsUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsSourceContextRestorationUnitTest",
+    "io.github.carlos_emr.carlos.prevention.PreventionDataRetiredCodeLookupUnitTest",
+    "io.github.carlos_emr.carlos.prevention.PreventionPageDataUnitTest",
+    "io.github.carlos_emr.carlos.prevention.PreventionTypeAliasesUnitTest",
+    "io.github.carlos_emr.carlos.report.data.QueryByExampleReportingClassificationUnitTest",
+    "io.github.carlos_emr.carlos.report.data.QueryByExampleSqlValidatorUnitTest",
+    "io.github.carlos_emr.carlos.report.data.ReportingConnectionServiceUnitTest",
+    "io.github.carlos_emr.carlos.report.data.ReportingGrantListUnitTest"
+  ],
+  "baselineSurefireReportSha256": {
+    "TEST-io.github.carlos_emr.carlos.commn.dao.CVCMappingDaoUnitTest.xml": "d9aa84c00492cd73627c3b17b694de009a079fecf2535a19656283d66c7ce9d1",
+    "TEST-io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportCvcCatalogueMariaDbIntegrationTest.xml": "ff3c12b1c3fc401d283c679ce2bad6446039462639ca0307a1903853b9b143a4",
+    "TEST-io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsClinicalPersisterUnitTest.xml": "2df05dbd0850568f8b86cd08faced9b8f35fb3c994de7c879fb95012f80a703a",
+    "TEST-io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImmunizationProjectionIntegrationTest.xml": "5162efdb653339839460a1187d653bfb4a48418d6796b627bb08a4e608208cef",
+    "TEST-io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportRetiredLimitsUnitTest.xml": "a629937efe7932d7dd9d5b5c9ebd6320ffd69e57e24d5683f4e621db31a73733",
+    "TEST-io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsSourceContextRestorationUnitTest.xml": "52ce5848da44b780878c0887683e3171ed1e754f700f3390e8014eeb75610cac",
+    "TEST-io.github.carlos_emr.carlos.prevention.PreventionDataRetiredCodeLookupUnitTest.xml": "a4e2d9d6bfec2c7c4e143ccad297ef47415b261b2b327f7100dbaf259e0b87f4",
+    "TEST-io.github.carlos_emr.carlos.prevention.PreventionPageDataUnitTest.xml": "bb64bfa10f6a467f296fa8772aece83da43fe70e9dec9891410a1774d17d3dd7",
+    "TEST-io.github.carlos_emr.carlos.prevention.PreventionTypeAliasesUnitTest.xml": "adfa3bedd66ce0b18ab94003eebbb53ac8bc2cfaef6cccb27c75b98cd33740dd",
+    "TEST-io.github.carlos_emr.carlos.report.data.QueryByExampleReportingClassificationUnitTest.xml": "3d06e325c932d2aff274ba794169d8ff258c86887bdf7fdf4d9e4b1027c554db",
+    "TEST-io.github.carlos_emr.carlos.report.data.QueryByExampleSqlValidatorUnitTest.xml": "806d7a84bdfc7548f0e2354b8ef122e76309e2b60a3f3db25c228ddc006332d1",
+    "TEST-io.github.carlos_emr.carlos.report.data.ReportingConnectionServiceUnitTest.xml": "15e790823a210ef13689153e44473fe7b72199ff216c53a67210635485a96759",
+    "TEST-io.github.carlos_emr.carlos.report.data.ReportingGrantListUnitTest.xml": "b3138fe855f5560ab25ae154afdd1d32899ca3fa19096e9d4595877f186fb03f"
+  },
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImmunizationPersister.java": {
+      "lines": 90.2439024390244,
+      "instructions": 88.671875,
+      "branches": 83.33333333333333,
+      "missedLines": [
+        108,
+        109,
+        110,
+        111
+      ],
+      "missedBranchLines": [
+        129,
+        246
+      ],
+      "executableLines": 41,
+      "sourceBlob": "70f65e763caed813c6b04b3090fab8207cda6fd5"
+    }
+  }
+}

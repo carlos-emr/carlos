@@ -1,0 +1,599 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GNU Affero General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program; if not, see <https://www.gnu.org/licenses/>.
+ *
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+
+/**
+ * Client-side controller for the OntarioMD OLIS v4.4 clinician search, consent override
+ * (PCOI/CMS + HL7 inline), chart/inbox import, and PDF print workflows.
+ *
+ * Renders all result fields strictly through DOM textContent nodes (zero innerHTML) so
+ * lab data, patient names, and comments are never interpreted as HTML.
+ *
+ * @since 2026-12-20
+ */
+(function (window, document) {
+    'use strict';
+
+    var state = {
+        lastFormat: '',
+        lastResultHandle: '',
+        overrideApplied: false,
+        lastBlockType: '',
+        lastTransport: 'FHIR_R4',
+        lastTransactionLogId: '',
+        pcoiOrigin: ''
+    };
+
+    function el(id) {
+        return document.getElementById(id);
+    }
+
+    function createTextNodeElement(tag, className, text) {
+        var node = document.createElement(tag);
+        if (className) {
+            node.className = className;
+        }
+        if (text !== null && text !== undefined) {
+            node.textContent = String(text);
+        }
+        return node;
+    }
+
+    function readCsrfHeader() {
+        var meta = document.querySelector('meta[name="csrf-token"]');
+        if (meta && meta.getAttribute('content')) {
+            return meta.getAttribute('content');
+        }
+        var input = document.querySelector('input[name="CSRF-TOKEN"]');
+        return input ? input.value : '';
+    }
+
+    function isSafeRelativePath(url) {
+        return typeof url === 'string' && url.length > 0
+                && url.charAt(0) === '/' && url.indexOf('//') !== 0;
+    }
+
+    function postForm(url, params) {
+        var body = new URLSearchParams();
+        Object.keys(params).forEach(function (k) {
+            var val = params[k];
+            if (Array.isArray(val)) {
+                val.forEach(function (item) {
+                    if (item !== null && item !== undefined && item !== '') {
+                        body.append(k, String(item));
+                    }
+                });
+            } else if (val !== null && val !== undefined && val !== '') {
+                body.append(k, String(val));
+            }
+        });
+        var headers = {
+            'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+            'X-Requested-With': 'XMLHttpRequest'
+        };
+        var token = readCsrfHeader();
+        if (token) {
+            headers['CSRF-TOKEN'] = token;
+        }
+        return window.fetch(url, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: headers,
+            body: body.toString()
+        }).then(function (resp) {
+            return resp.json().catch(function () {
+                return { ok: false, errorCode: 'HTTP_' + resp.status, message: 'HTTP ' + resp.status };
+            });
+        });
+    }
+
+    function showStatus(level, message) {
+        var banner = el('olisStatusBanner');
+        if (!banner) {
+            return;
+        }
+        banner.className = 'alert alert-' + level;
+        banner.textContent = message;
+    }
+
+    function hideStatus() {
+        var banner = el('olisStatusBanner');
+        if (banner) {
+            banner.className = 'alert d-none';
+            banner.textContent = '';
+        }
+    }
+
+    function selectedCsv(selectId) {
+        var select = el(selectId);
+        if (!select) {
+            return '';
+        }
+        var values = [];
+        Array.prototype.forEach.call(select.options, function (opt) {
+            if (opt.selected && opt.value) {
+                values.push(opt.value);
+            }
+        });
+        return values.join(',');
+    }
+
+    function clearChildren(node) {
+        while (node.firstChild) {
+            node.removeChild(node.firstChild);
+        }
+    }
+
+    function severityClass(severity) {
+        if (severity === 'CRITICAL') {
+            return 'olis-obs-critical';
+        }
+        if (severity === 'ABNORMAL') {
+            return 'olis-obs-abnormal';
+        }
+        return '';
+    }
+
+    function renderObservationRows(tbody, obs, depth) {
+        var redacted = !!obs.blocked && !obs.sensitiveOverride;
+        var tr = createTextNodeElement('tr', redacted ? '' : severityClass(obs.severity), null);
+        var indent = depth > 0 ? new Array(depth + 1).join('  ') + '\u2514 ' : '';
+        var obsLabel = obs.observationName || obs.observationCode || '';
+        var isEd = !redacted && obs.valueType && String(obs.valueType).toUpperCase() === 'ED';
+        var displayVal = redacted
+                ? '[BLOCKED - Patient Consent Required]'
+                : (isEd ? '[Embedded Document — import or print PDF to view]' : (obs.value || ''));
+        tr.appendChild(createTextNodeElement('td', '', indent + obsLabel));
+        tr.appendChild(createTextNodeElement('td', 'fw-semibold', displayVal));
+        tr.appendChild(createTextNodeElement('td', '', redacted ? '' : (obs.units || '')));
+        tr.appendChild(createTextNodeElement('td', '', redacted ? '' : (obs.referenceRange || '')));
+        tr.appendChild(createTextNodeElement('td', '', redacted ? '' : (obs.abnormalFlag || '')));
+        tr.appendChild(createTextNodeElement('td', '', obs.resultStatus || ''));
+        tbody.appendChild(tr);
+
+        if (!redacted && Array.isArray(obs.observationNotes) && obs.observationNotes.length > 0) {
+            obs.observationNotes.forEach(function (note) {
+                if (note) {
+                    var noteTr = createTextNodeElement('tr', 'table-light small text-body-secondary', null);
+                    var noteTd = createTextNodeElement('td', 'ps-4 fst-italic', 'Note: ' + String(note));
+                    noteTd.colSpan = 6;
+                    noteTr.appendChild(noteTd);
+                    tbody.appendChild(noteTr);
+                }
+            });
+        }
+
+        (obs.childObservations || []).forEach(function (child) {
+            renderObservationRows(tbody, child, depth + 1);
+        });
+    }
+
+    function renderReports(reports) {
+        var container = el('olisResultsContainer');
+        if (!container) {
+            return;
+        }
+        clearChildren(container);
+
+        if (!reports || reports.length === 0) {
+            container.appendChild(createTextNodeElement('p', 'mb-0 text-body-secondary', 'No OLIS laboratory reports matched your query.'));
+            return;
+        }
+
+        reports.forEach(function (report) {
+            var card = createTextNodeElement('article', 'card mb-3 olis-report-card', null);
+            var header = createTextNodeElement('div', 'card-header d-flex justify-content-between align-items-center', null);
+            var title = createTextNodeElement('strong', '',
+                    (report.placerGroupNumber || 'OLIS Report') + ' (' + (report.reportStatus || 'FINAL') + ')');
+            header.appendChild(title);
+            if (report.overrideApplied) {
+                header.appendChild(createTextNodeElement('span', 'badge text-bg-warning', 'Consent Override Applied'));
+            }
+            card.appendChild(header);
+
+            var body = createTextNodeElement('div', 'card-body p-2', null);
+            var labName = report.reportingLab && report.reportingLab.name ? report.reportingLab.name : '';
+            if (labName) {
+                body.appendChild(createTextNodeElement('div', 'small text-body-secondary mb-2', 'Reporting Lab: ' + labName));
+            }
+
+            (report.testRequests || []).forEach(function (req) {
+                var reqLabel = ((req.requestCode || '') + ' ' + (req.requestName || '')).trim();
+                var reqHeader = createTextNodeElement('h3', 'h6 mt-2 mb-1', reqLabel || 'Test Request');
+                body.appendChild(reqHeader);
+
+                if (Array.isArray(req.requestNotes) && req.requestNotes.length > 0) {
+                    req.requestNotes.forEach(function (rNote) {
+                        if (rNote) {
+                            body.appendChild(createTextNodeElement('div', 'small text-body-secondary fst-italic mb-1', 'Order Note: ' + String(rNote)));
+                        }
+                    });
+                }
+
+                var table = createTextNodeElement('table', 'table table-sm table-bordered mb-2 small', null);
+                var thead = document.createElement('thead');
+                thead.className = 'table-light';
+                var headRow = document.createElement('tr');
+                ['Test', 'Value', 'Units', 'Reference Range', 'Flag', 'Status'].forEach(function (col) {
+                    headRow.appendChild(createTextNodeElement('th', '', col));
+                });
+                thead.appendChild(headRow);
+                table.appendChild(thead);
+
+                var tbody = document.createElement('tbody');
+                (req.observations || []).forEach(function (obs) {
+                    renderObservationRows(tbody, obs, 0);
+                });
+                table.appendChild(tbody);
+                body.appendChild(table);
+            });
+
+            card.appendChild(body);
+            container.appendChild(card);
+        });
+    }
+
+    function toStringList(value) {
+        if (!value) {
+            return [];
+        }
+        if (Array.isArray(value)) {
+            return value.filter(function (v) {
+                return v !== null && v !== undefined && String(v).trim() !== '';
+            }).map(function (v) {
+                return String(v).trim();
+            });
+        }
+        var s = String(value).trim();
+        return s ? [s] : [];
+    }
+
+    function extractViewletCodes(rawData) {
+        var obj = rawData;
+        if (typeof rawData === 'string') {
+            try {
+                obj = JSON.parse(rawData);
+            } catch (e) {
+                return { success: [], error: [], utility: [], dropped: 1 };
+            }
+        }
+        if (!obj || typeof obj !== 'object') {
+            return { success: [], error: [], utility: [], dropped: 0 };
+        }
+        var success = toStringList(obj.success || obj.successCode || obj.successCodes);
+        var error = toStringList(obj.error || obj.errorCode || obj.errorCodes);
+        var utility = toStringList(obj.utility || obj.utilityCode || obj.utilityCodes);
+        var dropped = typeof obj.dropped === 'number' && obj.dropped > 0 ? Math.floor(obj.dropped) : 0;
+        return { success: success, error: error, utility: utility, dropped: dropped };
+    }
+
+    function validateViewletUrl(urlStr, expectedOrigin, allowedOrigins) {
+        if (typeof urlStr !== 'string' || !urlStr || typeof expectedOrigin !== 'string' || !expectedOrigin) {
+            return null;
+        }
+        try {
+            var parsed = new window.URL(urlStr);
+            if (parsed.protocol !== 'https:') {
+                return null;
+            }
+            if (parsed.origin !== expectedOrigin) {
+                return null;
+            }
+            if (Array.isArray(allowedOrigins) && allowedOrigins.length > 0
+                    && allowedOrigins.indexOf(parsed.origin) === -1) {
+                return null;
+            }
+            return parsed;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    function init() {
+        var root = el('olisSearchApp');
+        if (!root) {
+            return;
+        }
+        var form = el('olisQueryForm');
+        var consentPanel = el('olisConsentPanel');
+        var consentNotice = el('olisConsentNotice');
+        var reauthBanner = el('olisReauthBanner');
+        var importBtn = el('olisImportBtn');
+        var pdfBtn = el('olisPrintPdfBtn');
+        var pcoiContainer = el('olisPcoiFrameContainer');
+        var pcoiFrame = el('olisPcoiFrame');
+        var transportSelect = el('olisTransport');
+
+        function syncTransportControls() {
+            var isHl7 = transportSelect && transportSelect.value === 'HL7_SOAP';
+            ['olisDateAxis', 'olisStatus', 'olisAbnormalFlag', 'olisBirthDate'].forEach(function (id) {
+                var field = el(id);
+                if (field) {
+                    field.disabled = !!isHl7;
+                }
+            });
+        }
+        if (transportSelect) {
+            transportSelect.addEventListener('change', syncTransportControls);
+        }
+
+        if (window.CarlosOlisResume && window.location && window.location.search
+                && window.location.search.indexOf('resume=1') !== -1) {
+            var waiting = window.CarlosOlisResume.consumeWaitingSearch(15);
+            if (waiting) {
+                if (waiting.transport && transportSelect) {
+                    transportSelect.value = waiting.transport;
+                }
+                if (waiting.startDate && el('olisStartDate')) {
+                    el('olisStartDate').value = waiting.startDate;
+                }
+                if (waiting.endDate && el('olisEndDate')) {
+                    el('olisEndDate').value = waiting.endDate;
+                }
+            }
+        }
+        syncTransportControls();
+
+        function executeQuery(overrideApplied) {
+            hideStatus();
+            if (reauthBanner) {
+                reauthBanner.classList.add('d-none');
+            }
+            var transportEl = el('olisTransport');
+            state.lastTransport = transportEl ? transportEl.value : 'FHIR_R4';
+            state.overrideApplied = !!overrideApplied;
+
+            var params = {
+                demographicNo: el('olisDemographicNo') ? el('olisDemographicNo').value : '',
+                hin: el('olisHin') ? el('olisHin').value : '',
+                birthDate: el('olisBirthDate') ? el('olisBirthDate').value : '',
+                transport: state.lastTransport,
+                dateAxis: el('olisDateAxis') ? el('olisDateAxis').value : 'specimen.collected',
+                startDate: el('olisStartDate') ? el('olisStartDate').value : '',
+                endDate: el('olisEndDate') ? el('olisEndDate').value : '',
+                status: el('olisStatus') ? el('olisStatus').value : '',
+                abnormalFlag: el('olisAbnormalFlag') ? el('olisAbnormalFlag').value : '',
+                requestCodes: selectedCsv('olisRequestCodes'),
+                resultCodes: selectedCsv('olisResultCodes'),
+                consentOverride: overrideApplied ? 'true' : 'false',
+                consentBasis: el('olisConsentBasis') ? el('olisConsentBasis').value : '',
+                consentReason: el('olisConsentReason') ? el('olisConsentReason').value : ''
+            };
+
+            postForm(root.getAttribute('data-query-url'), params).then(function (data) {
+                if (data.reauthRequired) {
+                    if (reauthBanner) {
+                        reauthBanner.classList.remove('d-none');
+                    }
+                    return;
+                }
+                if (!data.ok) {
+                    showStatus('danger', data.message || data.errorCode || 'OLIS query failed.');
+                    return;
+                }
+
+                state.lastFormat = data.format || (data.transport === 'HL7_SOAP' ? 'HL7' : 'FHIR');
+                state.lastResultHandle = data.resultHandle || '';
+                state.lastTransactionLogId = data.transactionLogId ? String(data.transactionLogId) : '';
+                renderReports(data.reports || []);
+
+                if (importBtn) {
+                    importBtn.disabled = !state.lastResultHandle;
+                }
+                if (pdfBtn) {
+                    pdfBtn.disabled = !state.lastResultHandle;
+                }
+
+                if (data.blocked320 || data.blocked920) {
+                    if (consentPanel && consentNotice) {
+                        if (data.blocked920) {
+                            state.lastBlockType = 'PATIENT_920';
+                        } else {
+                            state.lastBlockType = state.lastTransport === 'HL7_SOAP'
+                                    ? 'HL7_BLOCKED'
+                                    : 'TEST_REQUEST_320';
+                        }
+                        consentNotice.textContent = (data.consentNotices && data.consentNotices.length > 0)
+                                ? data.consentNotices.join(' ')
+                                : 'Consent block detected.';
+                        consentPanel.classList.remove('d-none');
+                    }
+                } else if (consentPanel) {
+                    consentPanel.classList.add('d-none');
+                }
+            });
+        }
+
+        if (form) {
+            form.addEventListener('submit', function (evt) {
+                evt.preventDefault();
+                executeQuery(false);
+            });
+        }
+
+        var connectBtn = el('olisConnectOneIdBtn');
+        if (connectBtn) {
+            connectBtn.addEventListener('click', function () {
+                if (window.CarlosOlisResume) {
+                    window.CarlosOlisResume.saveWaitingSearch({
+                        demographicNo: el('olisDemographicNo') ? el('olisDemographicNo').value : '',
+                        transport: state.lastTransport,
+                        startDate: el('olisStartDate') ? el('olisStartDate').value : '',
+                        endDate: el('olisEndDate') ? el('olisEndDate').value : ''
+                    });
+                }
+                var connectForm = el('olisConnectOneIdForm');
+                if (connectForm && isSafeRelativePath(connectForm.getAttribute('action'))) {
+                    connectForm.submit();
+                }
+            });
+        }
+
+        function recordDecision(decision) {
+            return postForm(root.getAttribute('data-consent-decision-url'), {
+                demographicNo: el('olisDemographicNo') ? el('olisDemographicNo').value : '',
+                decision: decision,
+                consentBasis: el('olisConsentBasis') ? el('olisConsentBasis').value : 'PATIENT_EXPRESS',
+                blockType: state.lastBlockType || (state.lastTransport === 'HL7_SOAP' ? 'HL7_BLOCKED' : 'TEST_REQUEST_320'),
+                transport: state.lastTransport,
+                reason: el('olisConsentReason') ? el('olisConsentReason').value : '',
+                transactionLogId: state.lastTransactionLogId
+            });
+        }
+
+        var continueBtn = el('olisConsentContinueBtn');
+        if (continueBtn) {
+            continueBtn.addEventListener('click', function () {
+                if (state.lastTransport === 'HL7_SOAP') {
+                    executeQuery(true);
+                    return;
+                }
+                postForm(root.getAttribute('data-consent-context-url'), {
+                    demographicNo: el('olisDemographicNo') ? el('olisDemographicNo').value : '',
+                    blockType: state.lastBlockType || 'TEST_REQUEST_320',
+                    consentBasis: el('olisConsentBasis') ? el('olisConsentBasis').value : 'PATIENT_EXPRESS',
+                    reason: el('olisConsentReason') ? el('olisConsentReason').value : '',
+                    transactionLogId: state.lastTransactionLogId
+                }).then(function (ctxResp) {
+                    if (ctxResp.reauthRequired) {
+                        if (reauthBanner) {
+                            reauthBanner.classList.remove('d-none');
+                        }
+                        return;
+                    }
+                    var validatedUrl = ctxResp.ok
+                            ? validateViewletUrl(ctxResp.viewletUrl, ctxResp.viewletOrigin, ctxResp.frameOrigins)
+                            : null;
+                    if (validatedUrl && pcoiContainer && pcoiFrame) {
+                        state.pcoiOrigin = validatedUrl.origin;
+                        pcoiContainer.classList.remove('d-none');
+                        pcoiFrame.src = validatedUrl.href;
+                        postForm(root.getAttribute('data-viewlet-attempt-url'), {
+                            demographicNo: el('olisDemographicNo') ? el('olisDemographicNo').value : '',
+                            status: 'LOADED'
+                        });
+                    } else {
+                        showStatus('danger', ctxResp.message || ctxResp.errorCode
+                                || 'Unable to launch the Ontario Health PCOI consent viewlet.');
+                    }
+                });
+            });
+        }
+
+        var refuseBtn = el('olisConsentRefuseBtn');
+        if (refuseBtn) {
+            refuseBtn.addEventListener('click', function () {
+                recordDecision('REFUSE').then(function (resp) {
+                    if (!resp || !resp.ok) {
+                        showStatus('danger', (resp && (resp.message || resp.errorCode))
+                                || 'Unable to record consent refusal.');
+                        return;
+                    }
+                    if (consentPanel) {
+                        consentPanel.classList.add('d-none');
+                    }
+                    showStatus('info', 'Consent override refused and recorded.');
+                });
+            });
+        }
+
+        var cancelBtn = el('olisConsentCancelBtn');
+        if (cancelBtn) {
+            cancelBtn.addEventListener('click', function () {
+                recordDecision('CANCEL').then(function (resp) {
+                    if (!resp || !resp.ok) {
+                        showStatus('danger', (resp && (resp.message || resp.errorCode))
+                                || 'Unable to record consent cancellation.');
+                        return;
+                    }
+                    if (consentPanel) {
+                        consentPanel.classList.add('d-none');
+                    }
+                });
+            });
+        }
+
+        window.addEventListener('message', function (evt) {
+            if (!state.pcoiOrigin || evt.origin !== state.pcoiOrigin) {
+                return;
+            }
+            var parsedCodes = extractViewletCodes(evt.data);
+            postForm(root.getAttribute('data-viewlet-outcome-url'), {
+                demographicNo: el('olisDemographicNo') ? el('olisDemographicNo').value : '',
+                ending: 'MESSAGE',
+                success: parsedCodes.success,
+                error: parsedCodes.error,
+                utility: parsedCodes.utility,
+                dropped: parsedCodes.dropped > 0 ? String(parsedCodes.dropped) : ''
+            }).then(function (resp) {
+                if (pcoiFrame) {
+                    pcoiFrame.src = 'about:blank';
+                }
+                if (pcoiContainer) {
+                    pcoiContainer.classList.add('d-none');
+                }
+                state.pcoiOrigin = '';
+                if (resp.ok && resp.retrySearch) {
+                    executeQuery(!!resp.overrideGranted);
+                } else if (!resp.ok) {
+                    showStatus('danger', resp.message || resp.errorCode || 'Unable to record PCOI viewlet outcome.');
+                }
+            });
+        });
+
+        if (importBtn) {
+            importBtn.addEventListener('click', function () {
+                postForm(root.getAttribute('data-import-url'), {
+                    demographicNo: el('olisDemographicNo') ? el('olisDemographicNo').value : '',
+                    resultHandle: state.lastResultHandle
+                }).then(function (resp) {
+                    if (resp.ok) {
+                        var labNum = (resp.imported && resp.imported.length > 0 && resp.imported[0].labNumber)
+                                ? resp.imported[0].labNumber : '';
+                        showStatus('success', 'Imported OLIS result into chart and inbox (Lab #' + labNum + ').');
+                    } else {
+                        showStatus('danger', resp.message || resp.errorCode || 'Import failed.');
+                    }
+                });
+            });
+        }
+
+        if (pdfBtn) {
+            pdfBtn.addEventListener('click', function () {
+                var pdfForm = el('olisPdfPostForm');
+                if (!pdfForm || !state.lastResultHandle) {
+                    return;
+                }
+                el('olisPdfDemographicNo').value = el('olisDemographicNo') ? el('olisDemographicNo').value : '';
+                el('olisPdfResultHandle').value = state.lastResultHandle;
+                el('olisPdfFormat').value = state.lastFormat;
+                pdfForm.submit();
+            });
+        }
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', init);
+    } else {
+        init();
+    }
+}(window, document));

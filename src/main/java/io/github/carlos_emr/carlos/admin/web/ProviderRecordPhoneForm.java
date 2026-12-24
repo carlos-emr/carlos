@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -154,6 +154,16 @@ public final class ProviderRecordPhoneForm {
 
     /** The caller binds the ordinary fields and chooses a provider identifier before calling this method. */
     public void save() {
+        save(null);
+    }
+
+    /**
+     * Persists the provider record, archive history, phone originals, and an optional post-save
+     * action (such as access revocation on deactivation) within one Spring transaction.
+     *
+     * @param postSave Runnable optional action to execute inside the same transaction, or {@code null}
+     */
+    public void save(Runnable postSave) {
         if (result.refused() || provider == null) {
             throw new IllegalStateException("A checked provider is required");
         }
@@ -176,6 +186,9 @@ public final class ProviderRecordPhoneForm {
                 providers.updateProvider(provider);
             }
             saveOriginals();
+            if (postSave != null) {
+                postSave.run();
+            }
         });
     }
 

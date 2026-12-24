@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -115,8 +116,37 @@ class OAuthInterceptorScopeEnforcementUnitTest {
         var interceptor = interceptorWith(authenticatedTokenGranting(grants));
         var request = servletRequest("PUT", "/services/eform/instance/5");
         interceptor.handleMessage(messageWith(request));
-        assertThat(request.getAttribute(io.github.carlos_emr.carlos.webserv.oauth.OAuthScopes.CONSULTATION_WRITE_GRANTED))
+        assertThat(request.getAttribute(OAuthScopes.CONSULTATION_WRITE_GRANTED))
                 .isEqualTo(permitted);
+    }
+
+    @Test
+    @DisplayName("should record granted chart-write OAuth scopes on eform.write requests")
+    void shouldRecordGrantedChartWriteScopes_whenHandlingEformWrite() {
+        enableEnforcement();
+
+        var eformOnlyRequest = servletRequest("POST", "/services/eform/instance");
+        interceptorWith(authenticatedTokenGranting("eform.write document.read note.read"))
+                .handleMessage(messageWith(eformOnlyRequest));
+        assertThat(eformOnlyRequest.getAttribute(OAuthScopes.GRANTED_CHART_WRITE_SCOPES))
+                .isEqualTo(java.util.Set.of());
+        assertThat(eformOnlyRequest.getAttribute(OAuthScopes.CONSULTATION_WRITE_GRANTED))
+                .isEqualTo(Boolean.FALSE);
+
+        var partialRequest = servletRequest("POST", "/services/eform/instance");
+        interceptorWith(authenticatedTokenGranting("eform.write document.write tickler.write note.write"))
+                .handleMessage(messageWith(partialRequest));
+        assertThat(partialRequest.getAttribute(OAuthScopes.GRANTED_CHART_WRITE_SCOPES))
+                .isEqualTo(java.util.Set.of("document.write", "tickler.write", "note.write"));
+
+        var allRequest = servletRequest("PUT", "/services/eform/instance/5");
+        interceptorWith(authenticatedTokenGranting(
+                "eform.write consultation.write document.write tickler.write prevention.write messaging.write note.write"))
+                .handleMessage(messageWith(allRequest));
+        assertThat(allRequest.getAttribute(OAuthScopes.GRANTED_CHART_WRITE_SCOPES))
+                .isEqualTo(OAuthScopes.EFORM_CHART_WRITE_SCOPES);
+        assertThat(allRequest.getAttribute(OAuthScopes.CONSULTATION_WRITE_GRANTED))
+                .isEqualTo(Boolean.TRUE);
     }
 
     @Test

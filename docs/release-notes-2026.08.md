@@ -49,12 +49,16 @@ one row of a custom prevention selection, so check compatibility before rollback
   a gateway error), the immunization stays pending. It cannot be sent again from
   CARLOS until that pending entry is reconciled with the registry. This release
   has no screen for that step.
-- **Signed eForms imported from OSCAR 19.** A form signed with the signature pad
-  in OSCAR 19 keeps its stored signature reference, which names OSCAR's web
-  address. CARLOS now saves such a form again without asking for a new
-  signature. CARLOS cannot yet show or print a signature stored that way. Making
-  a PDF of the form, or faxing it, stops with an error rather than sending it
-  unsigned.
+- **Signed eForms imported from OSCAR 19.** Beta 11 could save an old signature
+  reference but leave the signature area blank when a form or Rich Text Letter
+  was reopened.
+  With this fix, CARLOS uses the signature ID in a local path such as
+  `/oscar/imageRenderingServlet` to display and print the original imported
+  image. You do not need to re-sign the form or connect to the old server.
+  PDF generation stops if a mapped pad signature or an embedded letter
+  signature fails to load or is hidden in the print layout. This also applies
+  to letter signatures saved in CARLOS. A screen-only duplicate is allowed
+  when the same signature is visible in print. Review the original before sending.
 - **Translations.** French, Spanish, Polish and Portuguese messages that showed
   codes such as "xe9" in place of accented letters now display correctly.
 
@@ -708,6 +712,20 @@ provenance against the tagged build, and publishes the verified assets. An
 existing frozen draft can also use the full release qualification matrix. The
 [publication procedure](testing/release-publication.md) describes both paths.
 
+## eForm signatures
+
+A saved eForm signature is shown only when its stored address is this server's own:
+`/imageRenderingServlet?source=signature_stored` and a numeric signature id, under the deployed
+context path (read from the server, so a context such as `/clinic+east` works) or written without
+one. The form then holds that address. Any other saved value, such as one written under a different
+context path, now shows a note that the saved signature cannot be shown, instead of an empty space
+that looks unsigned, and is kept unchanged. A new signature the form cannot accept is reported the
+same way.
+
+A signature `width` or `height` passed to `signatureControl.initialize` is now applied only when it
+is a whole number of pixels (`200`) or a percentage (`50%`). Other values, such as `200px` or
+`199.5`, are ignored.
+
 ## Measurement charts, CML revisions and CDM forms
 
 Single-point and constant-value measurement charts now draw useful markers and axes.
@@ -1203,6 +1221,20 @@ again; see [dependency convergence](dependency-convergence.md). The jsr310 jar i
 the CDS ruleset fingerprint, so finish or cancel CDS imports before upgrading, as for any
 upgrade.
 
+JDOM is no longer in the WAR (#5482, #7426). CARLOS reads and writes XML through its own
+ordered tree, built on the JDK's SAX parser; see [the XML tree](xml-tree.md). Every XML text
+CARLOS stores, displays, downloads or sends is unchanged byte for byte: flowsheets, report
+templates, archived rows, exports and the OntarioMD request. A site-local JSP, eForm
+scriptlet or plugin that imports `org.jdom2` no longer compiles or loads, so change it before
+upgrading; the removed APIs are listed in the [Java API migration](upgrade-2026.08-java-api.md).
+`db.ResultSetBuilder` is gone. The JDOM jar was part of the CDS ruleset fingerprint, so finish
+or cancel CDS imports before upgrading, as for any upgrade. Server log lines about unreadable
+XML now name `SAXParseException` or `IllegalArgumentException` instead of JDOM's exception
+classes; log searches for `JDOMParseException` should look for `SAXParseException`. The
+`org.jdom2.output.LineSeparator` system property no longer has an effect, and TrAX
+`javax.xml.transform.disable-output-escaping` / `enable-output-escaping` processing
+instructions are written verbatim and never disable XML escaping.
+
 ### Fixed in the promotion to `main`
 
 These were found while promoting the release candidate to `main`.
@@ -1377,6 +1409,33 @@ Non-interactive installs leave competing services running unless explicitly
 preseeded true, so a port conflict leaves the installation **NOT ready**.
 Interactive configuration asks again whenever it finds a conflict. Free the
 ports and run `sudo carlos-ctl finish-install`; see [installation](install-deb.md).
+
+A `/etc/carlos-emr/carlos.properties` that is a link to a managed file (configuration
+management, a shared volume) stays a link through the configure and the boot-time
+provisioner. `carlos-ctl` (through 1.5.1) writes each setting by replacing the file with a
+new one that keeps only its owner, group and mode, which turned the link into a regular file
+that later edits of the managed file never reached. The package now runs the `carlos-ctl`
+commands it calls that write settings through `carlos-emr-properties-keeper`: `init-config`
+and `db-users` in the configure (the `db-users` of the `carlos-emr-drugref` package's configure
+too), and `finish-install --boot` in `carlos-emr-provision.service`.
+The keeper records what `carlos.properties` was, writes the new settings into that original
+file in place, and puts it back, so a link stays a link and a regular file keeps its inode,
+other hard links, ACLs and extended attributes. The file takes the mode and owner `carlos-ctl`
+set, so `init-config` still repairs a `carlos.properties` whose permissions drifted, including a
+managed link's target (`0640 root:carlos`). Where that mode or owner is refused (a mount that
+rejects `chmod`), nothing is copied: `carlos.properties` stays the file `carlos-ctl` wrote and
+a warning says so (for a link, how to restore it). If the command or the keeper is stopped
+part-way, the next configure or boot finishes the job. If the managed file (or another hard
+link) is changed while `carlos-ctl` runs, nothing is overwritten: `carlos.properties` stays a
+regular file with the settings `carlos-ctl` wrote, a warning names both files and the command
+that restores the link, and for a regular file the original is kept as
+`carlos.properties.keeper-conflict` (`carlos.properties.keeper-conflict-2`, and so on, while an
+earlier one is still there, so an unmerged one is never replaced). The one-time chart access
+defaults are appended in place to `carlos.properties`, or to the file its link names, so that file
+keeps its inode too. A `carlos-ctl init-config` or `carlos-ctl db-users` you
+run yourself, or another `carlos-ctl` command that runs them, still replaces the file: run it
+as `sudo /usr/lib/carlos-emr/carlos-emr-properties-keeper -- carlos-ctl <command>` to keep the
+link.
 
 ### XML, SOAP and PDF consumers
 

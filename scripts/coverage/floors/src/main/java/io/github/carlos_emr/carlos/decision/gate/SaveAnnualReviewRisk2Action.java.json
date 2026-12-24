@@ -3,13 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/decision/gate/SaveAnnualReviewRisk2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 3,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [],
-    "executableLines": 3,
-    "sourceBlob": "3fec32dc31f2c7b12fdcec19b99e8ea42ebde2ef"
+    "sourceBlob": "5b2dbb29071e413059edf0c08be938e49548b580"
   },
-  "evidenceSha256": "9214864187a3d65f697f1d2fec2242d5cf0a229e5b94598d3abc8d0bac2c56d0"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

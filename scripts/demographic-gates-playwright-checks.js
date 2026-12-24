@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Deliberate unauthenticated route probes complement the UI-driven positive workflows.
 const h = require('./lib/playwright-harness');
 const { REFUSED_STATUSES, contextPathOf, isLoginSurface } = require('./anonymous-access-refused-playwright-checks');

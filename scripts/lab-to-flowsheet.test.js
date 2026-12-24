@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -27,7 +27,7 @@ test('shouldReadTheTargetAsANumber_whateverTheOperatorAndEscaping', () => {
 test('shouldReadTheTarget_whenTheTooltipIsEncodedTwiceAndOpensWithAWarning', () => {
   // The raw page since #4418: the payload is HTML-encoded, then attribute-encoded; a patient with no A1C gets a warning.
   assert.equal(check.targetOf("fade=[on] header=[A1C] body=[<span style='color:red'>A1C  has never been reviewed </span> </br>Target &amp;lt;= 7.0%]"), 7);
-  // The same title read from the DOM attribute, one level unfolded by the browser.
+  // The same tooltip read from the DOM attribute, one level unfolded by the browser.
   assert.equal(check.targetOf('fade=[on] header=[A1C] body=[&lt;span style=&#39;color:red&#39;&gt;A1C has never been reviewed&lt;/span&gt; Target &lt;= 6.5%]'), 6.5);
 });
 
@@ -38,14 +38,18 @@ test('shouldReadNoTarget_whenTheGuidelineStatesNone', () => {
   assert.equal(check.targetOf('Target > 7'), null);
 });
 
-test('shouldFindTheA1cTitle_whetherOrNotTheHeadingCarriesAColour', () => {
-  const page = (attributes) => `<div class="preventionSection" id="BP"  style="overflow: auto;"><p class="noborder"  title="fade=[on] header=[BP] body=[Target &lt; 130/80]"></p></div>
+test('shouldFindTheA1cGuideline_whetherOrNotTheHeadingCarriesAColour', () => {
+  const page = (attributes) => `<div class="preventionSection" id="BP"  style="overflow: auto;"><p class="noborder"  data-boxover="fade=[on] header=[BP] body=[Target &lt; 130/80]"></p></div>
 <div class="preventionSection" id="A1C"  style="overflow: auto;">
-  <div class="headPrevention"><p class="noborder" ${attributes} title="fade=[on] header=[A1C] body=[Target &lt;= 7.0%]"  >`;
-  assert.equal(check.a1cItemTitle(page('')), 'fade=[on] header=[A1C] body=[Target &lt;= 7.0%]');
-  assert.equal(check.a1cItemTitle(page('style="background-color: yellow"')), 'fade=[on] header=[A1C] body=[Target &lt;= 7.0%]');
-  assert.equal(check.a1cItemTitle('<div id="BP"></div>'), null);
-  assert.equal(check.a1cItemTitle(undefined), null);
+  <div class="headPrevention"><p class="noborder" ${attributes} data-boxover="fade=[on] header=[A1C] body=[Target &lt;= 7.0%]"  >`;
+  assert.equal(check.a1cGuideline(page('')), 'fade=[on] header=[A1C] body=[Target &lt;= 7.0%]');
+  assert.equal(check.a1cGuideline(page('style="background-color: yellow"')), 'fade=[on] header=[A1C] body=[Target &lt;= 7.0%]');
+  const missing = page('').replace('data-boxover="fade=[on] header=[A1C]', 'title="fade=[on] header=[A1C]');
+  const other = '</p></div><div class="preventionProcedure" data-boxover="body=[Target &lt; 9%]"></div></div>';
+  assert.equal(check.a1cGuideline(missing + other), null, 'ignore a tooltip on a reading within A1C');
+  assert.equal(check.a1cGuideline(missing + page('').replace('id="A1C"', 'id="LDL"')), null);
+  assert.equal(check.a1cGuideline('<div id="BP"></div>'), null);
+  assert.equal(check.a1cGuideline(undefined), null);
 });
 
 test('shouldRecogniseALinkToTheLab_inAnOnclickAnHrefAndATitle', () => {

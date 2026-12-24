@@ -7,7 +7,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -196,7 +196,7 @@
 
         </script>
         <title><fmt:message key="ManagePharmacy.title"/></title>
-        <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>">
+        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
 
 <%-- Rx state is per patient (#3875): expose this request's bean where the page's EL expects it. --%>
 <%-- No bean for the request's patient (none named and none open, a patient whose Rx is not open,

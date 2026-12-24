@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportImmunizationCaptureValidator.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 187,
+    "lines": 92.51336898395722,
+    "instructions": 92.83387622149837,
+    "branches": 70.39473684210526,
+    "sourceBlob": "641e6c7dee4d9301eb2f2c0e6568243faeb2f195"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

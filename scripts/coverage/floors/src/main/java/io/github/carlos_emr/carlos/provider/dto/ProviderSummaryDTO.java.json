@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/provider/dto/ProviderSummaryDTO.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 37,
+    "lines": 21.62,
+    "instructions": 22.58,
+    "branches": 100.0,
+    "sourceBlob": "3738b919791f99b7f6235f576bc82ae5de83fc6a"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

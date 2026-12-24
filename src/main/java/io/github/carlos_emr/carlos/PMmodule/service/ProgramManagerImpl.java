@@ -5,7 +5,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -213,8 +213,21 @@ public class ProgramManagerImpl implements ProgramManager {
         programTeamDAO.saveProgramTeam(team);
     }
 
+    /** {@inheritDoc} */
+    @Override
     public void deleteProgramTeam(String id) {
-        programTeamDAO.deleteProgramTeam(Integer.valueOf(id));
+        final Integer teamId;
+        try {
+            teamId = Integer.valueOf(id);
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("Program team ID must be an integer", e);
+        }
+        ProgramTeam team = programTeamDAO.getProgramTeam(teamId);
+        if (team != null && (hasAnyAdmissionsInTeam(team.getProgramId(), teamId)
+                || !getAllProvidersInTeam(team.getProgramId(), teamId).isEmpty())) {
+            throw new org.springframework.dao.DataIntegrityViolationException("Program team is still referenced");
+        }
+        programTeamDAO.deleteProgramTeam(teamId);
     }
 
     public boolean teamNameExists(Integer programId, String teamName) {
@@ -251,6 +264,12 @@ public class ProgramManagerImpl implements ProgramManager {
 
     public List<Admission> getAllClientsInTeam(Integer programId, Integer teamId) {
         return admissionDao.getAdmissionsInTeam(programId, teamId);
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public boolean hasAnyAdmissionsInTeam(Integer programId, Integer teamId) {
+        return admissionDao.hasAnyAdmissionsInTeam(programId, teamId);
     }
 
     public List<Program> search(Program criteria) {
@@ -325,10 +344,6 @@ public class ProgramManagerImpl implements ProgramManager {
 
     public void deleteDefaultRoleAccess(String id) {
         defaultRoleAccessDAO.deleteDefaultRoleAccess(Long.valueOf(id));
-    }
-
-    public DefaultRoleAccess findDefaultRoleAccess(long roleId, long accessTypeId) {
-        return defaultRoleAccessDAO.find(Long.valueOf(roleId), Long.valueOf(accessTypeId));
     }
 
     public List<Program> getAllProgramsByRole(String providerNo, int roleId) {

@@ -1,10 +1,12 @@
 /**
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
  * Copyright (c) 2024. Magenta Health. All Rights Reserved.
  * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -49,14 +51,16 @@ public interface DemographicCustDao extends AbstractDao<DemographicCust>, CdsExp
 
     public List<DemographicCust> findMultipleNurse(Collection<Integer> demographicNos, String oldNurse);
 
-    public List<DemographicCust> findByResident(String resident);
-
-    public Integer select_demoname(String resident, String lastNameRegExp);
-
-    public Integer select_demoname1(String nurse, String lastNameRegExp);
-
-    public Integer select_demoname2(String midwife, String lastNameRegExp);
-
     public List<DemographicCust> findAllByDemographicNumber(int demographic_no);
+
+    /**
+     * Batch lookup of patients' custom fields (alert, notes) for the schedule workspace, replacing one
+     * {@code find} per appointment on the day sheet (issue #7452).
+     *
+     * @param demographicNos patient numbers; {@code null} and non-positive entries are ignored, and
+     *                       an empty collection returns an empty map without a query
+     * @return the rows found, keyed by patient number; a patient without a row is absent
+     */
+    public java.util.Map<Integer, DemographicCust> findByDemographicNos(Collection<Integer> demographicNos);
 
 }

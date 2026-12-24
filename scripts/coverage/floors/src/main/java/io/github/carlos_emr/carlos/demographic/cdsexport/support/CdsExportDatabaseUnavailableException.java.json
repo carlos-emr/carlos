@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/support/CdsExportDatabaseUnavailableException.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 14,
+    "lines": 100.0,
+    "instructions": 97.36842105263158,
+    "branches": 82.14285714285714,
+    "sourceBlob": "89c3a352b5b043d782c166ad30ec2b366b5a5aa3"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,6 +1,7 @@
 /*
  * Copyright (c) 2026 CARLOS Contributors.
- * Licensed under the GNU General Public License, version 2 or later.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Licensed under the GNU Affero General Public License, version 3 or later.
  */
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
@@ -77,6 +78,7 @@ class EctDisplayDocs2ActionUnitTest {
             assertThat(dao.getItem(0).getTitle()).isEqualTo("Newest");
             assertThat(dao.getItem(1).getTitle()).isEqualTo("Older");
             assertThat(dao.getItem(2).getTitle()).isEqualTo("Undated");
+            assertThat(dao.getItem(2).getLinkTitle()).isEqualTo("Undated");
             assertThat(dao.getItem(0).getFolder()).isEqualTo(grouped ? "lab" : "");
             assertThat(dao.getItem(1).getFolder()).isEqualTo(grouped ? "consult" : "");
             assertThat(dao.getItem(2).getFolder()).isEqualTo(grouped ? "encounter.LeftNavBar.docs.otherFolder" : "");
@@ -137,6 +139,9 @@ class EctDisplayDocs2ActionUnitTest {
             var rendered = org.jsoup.Jsoup.parseBodyFragment(dao.getItem(0).getTitle());
             assertThat(rendered.select("img")).isEmpty();
             assertThat(rendered.body().text()).isEqualTo("!" + description);
+            // The navbar attribute-encodes the link title when it prints it, so it stays raw here;
+            // the encoded title would show its entities in the tooltip.
+            assertThat(dao.getItem(0).getLinkTitle()).startsWith("!" + description);
         }
     }
 

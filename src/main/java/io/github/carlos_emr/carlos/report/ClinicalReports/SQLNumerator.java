@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -30,11 +30,8 @@
 
 package io.github.carlos_emr.carlos.report.ClinicalReports;
 
-import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Hashtable;
-import java.util.List;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -104,10 +101,9 @@ public class SQLNumerator implements Numerator {
 
         try {
 
-            Object[] params = buildParams(sql, processString, demographicNo);
-            String paramSql = parameterizedSqlForProcessString();
+            ClinicalReportSqlTemplate.Bound query = boundFor(demographicNo);
             MiscUtils.getLogger().debug("SQL Statement: " + sql);
-            for (var row : ConfiguredReportQuery.read(paramSql, params).rows()) {
+            for (var row : ConfiguredReportQuery.read(query.sql(), query.parameterArray()).rows()) {
                 if (row.integer(identifier) > 0) evalTrue = true;
             }
             MiscUtils.getLogger().debug("demo " + demographicNo + " eval: " + evalTrue);
@@ -134,10 +130,9 @@ public class SQLNumerator implements Numerator {
         outputValues = null;
         try {
 
-            Object[] params = buildParams(sql, processString, demographicNo);
-            String paramSql = parameterizedSqlForProcessString();
+            ClinicalReportSqlTemplate.Bound query = boundFor(demographicNo);
             MiscUtils.getLogger().debug("SQL Statement: " + sql);
-            var rows = ConfiguredReportQuery.readFirst(paramSql, params).rows();
+            var rows = ConfiguredReportQuery.readFirst(query.sql(), query.parameterArray()).rows();
             if (!rows.isEmpty()) {
                 evalTrue = true;
                 if (outputfields != null) {
@@ -222,30 +217,20 @@ public class SQLNumerator implements Numerator {
     }
 
     /**
-     * Builds an array of parameter values matching the number of ${key} placeholder
-     * occurrences in the SQL template, for use with parameterized queries.
+     * The query with the patient's number bound to every {@code ${demographic_no}}. The shipped queries
+     * quote the placeholder ({@code '${demographic_no}'}), as OSCAR pasted the number into the SQL; the
+     * quoted literal is bound whole, so it is a bind marker and not the text {@code '?'} (#6942).
      *
-     * @param sqlTemplate the SQL template containing ${key} placeholders
-     * @param key the placeholder key name (without ${} wrapper)
-     * @param value the value to bind for each occurrence
-     * @return Object[] parameter values array with one entry per placeholder occurrence
+     * @param demographicNo the patient's number
+     * @return the statement and its values, in bind-marker order
      */
-    private Object[] buildParams(String sqlTemplate, String key, String value) {
-        Pattern p = Pattern.compile(placeholderPattern(key));
-        Matcher m = p.matcher(sqlTemplate);
-        List<Object> params = new ArrayList<>();
-        while (m.find()) {
-            params.add(value);
-        }
-        return params.toArray();
+    private ClinicalReportSqlTemplate.Bound boundFor(String demographicNo) {
+        return ClinicalReportSqlTemplate.bind(sql, Collections.singletonMap(processString, demographicNo));
     }
 
+    /** The statement {@link #evaluate} runs, whichever patient it is for. */
     String parameterizedSqlForProcessString() {
-        return sql.replaceAll(placeholderPattern(processString), "?");
-    }
-
-    private String placeholderPattern(String key) {
-        return "\\$\\{" + Pattern.quote(key) + "\\}";
+        return boundFor("").sql();
     }
 
 }

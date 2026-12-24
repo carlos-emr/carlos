@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Preferences > HL7 result preferences > offer filing; Inbox > synthetic HL7 lab > File for...
  * Exercises real CSRF, disabled opt-outs, atomic rejection, filing attribution and audit, and

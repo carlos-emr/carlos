@@ -1,4 +1,4 @@
-<%-- Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later --%>
+<%-- Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later --%>
 <%@ tag body-content="empty" pageEncoding="UTF-8" %>
 <%@ attribute name="days" type="java.util.Map" required="true" %>
 <%@ attribute name="providerRole" type="java.lang.String" required="true" %>

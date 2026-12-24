@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -92,6 +92,7 @@ public class EctMeasurements2Action extends ActionSupport {
     private final SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
     private static final ObjectMapper objectMapper = new ObjectMapper();
     private static final Logger logger = MiscUtils.getLogger();
+    static final int MAX_MEASUREMENTS = 500;
 
     private static final DateTimeFormatter OBSERVATION_TIME = new DateTimeFormatterBuilder()
             .appendPattern("uuuu-M-d[ H:mm[:ss]]")
@@ -121,7 +122,8 @@ public class EctMeasurements2Action extends ActionSupport {
             return NONE;
         }
 
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_measurement", "w",
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_measurement", "w",
                 null)) {
             logger.warn("Denied measurement submission request with method {} from {}",
                     LogSafe.sanitize(String.valueOf(request.getMethod())),
@@ -136,7 +138,7 @@ public class EctMeasurements2Action extends ActionSupport {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, invalidPatient.getMessage());
             return NONE;
         }
-        PatientRecordAccess.require(securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request),
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo,
                 demographicNo, "_measurement", "w");
 
         boolean ajax = Boolean.parseBoolean(request.getParameter("ajax"));
@@ -149,6 +151,10 @@ public class EctMeasurements2Action extends ActionSupport {
         try {
             count = Integer.parseInt(request.getParameter("numType"));
         } catch (NumberFormatException invalidCount) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
+        }
+        if (count < 0 || count > MAX_MEASUREMENTS) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
@@ -177,6 +183,14 @@ public class EctMeasurements2Action extends ActionSupport {
         // active encounter draft or a standalone chart note with the group.
         boolean draft = priorText != null;
         boolean standalone = !draft && (StringUtils.isNotBlank(token) || !Boolean.parseBoolean(request.getParameter("skipCreateNote")));
+        String standaloneProgram = null;
+        if (standalone) {
+            standaloneProgram = new EctProgram(session).getProgram(providerNo);
+            if (!hasStandaloneNoteWriteAccess(loggedInInfo, providerNo, demographicNo, standaloneProgram)) {
+                response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                return NONE;
+            }
+        }
         var submission = new ArrayList<>(java.util.Arrays.asList(providerNo,
                 draft, standalone, request.getParameter("chartContext"), request.getParameter("note_id"),
                 priorText, readings, encounterText));
@@ -209,7 +223,14 @@ public class EctMeasurements2Action extends ActionSupport {
         try (var claim = attempt.claim()) {
             Predicate<String> draftWriter = draft ? CaseManagementEntry2Action.measurementDraftWriter() : null;
             if (draft && draftWriter == null) return NONE;
-            CaseManagementNote note = standalone ? chartNote(session, demographicNo, providerNo, encounterText) : null;
+            CaseManagementNote note = standalone
+                    ? chartNote(demographicNo, providerNo, standaloneProgram, encounterText) : null;
+            if (standalone && note == null) {
+                // Leave the submission retryable. Neither write can proceed without the reporter role.
+                logger.error("Cannot save a standalone measurement note without a configured doctor role ID");
+                response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+                return NONE;
+            }
             try {
                 var transaction = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class));
                 // Only confirm the form once this clinical write has actually committed.
@@ -248,6 +269,9 @@ public class EctMeasurements2Action extends ActionSupport {
     }
 
     private void validateReading(EctValidation checker, Reading row, String label) {
+        if (row.comment().length() > Measurement.COMMENTS_MAX_LENGTH) {
+            addActionError(getText("errors.maxlength", new String[]{label, String.valueOf(Measurement.COMMENTS_MAX_LENGTH)}));
+        }
         List<Validations> rules = checker.getValidationType(row.type(), row.instruction());
         Validations rule = rules.isEmpty() ? new Validations() : rules.getFirst();
         double min = rule.getMinValue() == null ? 0 : rule.getMinValue();
@@ -291,7 +315,24 @@ public class EctMeasurements2Action extends ActionSupport {
         return text.toString();
     }
 
-    private CaseManagementNote chartNote(HttpSession session, String patient, String provider, String text) {
+    private boolean hasStandaloneNoteWriteAccess(LoggedInInfo login, String providerNo, String demographicNo,
+                                                 String programId) {
+        if (login == null
+                || !securityInfoManager.hasPrivilege(login, "_eChart", "w", demographicNo)
+                || !securityInfoManager.hasPrivilege(login, "_casemgmt.notes", "w", demographicNo)
+                || !securityInfoManager.isAllowedAccessToPatientRecord(login, Integer.valueOf(demographicNo))) {
+            return false;
+        }
+        String actorProvider = StringUtils.defaultIfBlank(login.getLoggedInProviderNo(), providerNo);
+        return !SpringUtils.getBean(CaseManagementManager.class).hasAccessRight(
+                "note-read-only", "access", actorProvider, demographicNo, programId);
+    }
+
+    private CaseManagementNote chartNote(String patient, String provider, String programId, String text) {
+        var doctor = SpringUtils.getBean(SecRoleDao.class).findByName("doctor");
+        Integer roleId = doctor == null ? null : doctor.getId();
+        if (roleId == null) return null;
+
         Date now = new Date();
         String content = "[" + new SimpleDateFormat("dd-MMM-yyyy", Locale.ENGLISH).format(now) + " .: ]\n" + text;
         CaseManagementNote note = new CaseManagementNote();
@@ -302,8 +343,8 @@ public class EctMeasurements2Action extends ActionSupport {
         note.setNote(content);
         note.setSigned(true);
         note.setSigning_provider_no(provider);
-        note.setProgram_no(new EctProgram(session).getProgram(provider));
-        note.setReporter_caisi_role(SpringUtils.getBean(SecRoleDao.class).findByName("doctor").getId().toString());
+        note.setProgram_no(programId);
+        note.setReporter_caisi_role(roleId.toString());
         note.setReporter_program_team("0");
         note.setLocked(false);
         note.setHistory(content + "-----hi story----");

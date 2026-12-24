@@ -3,52 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequest2Action.java",
   "kind": "floor",
   "floor": {
-    "lines": 89.81481481481481,
-    "instructions": 90.65343258891646,
-    "branches": 82.75862068965517,
-    "missedLines": [
-      433,
-      446,
-      447,
-      465,
-      472,
-      491,
-      492,
-      494,
-      495,
-      496,
-      497,
-      498,
-      499,
-      518,
-      853,
-      862,
-      863,
-      958,
-      960,
-      1173,
-      1348,
-      1349
-    ],
-    "missedBranchLines": [
-      197,
-      432,
-      438,
-      449,
-      471,
-      490,
-      517,
-      566,
-      575,
-      577,
-      584,
-      834,
-      852,
-      1172,
-      1347
-    ],
-    "executableLines": 216,
-    "sourceBlob": "807b8463e3a8b828d6aef2d5147a595e2bcce22f"
+    "executableLines": 898,
+    "lines": 90.87,
+    "instructions": 91.82,
+    "branches": 83.05,
+    "sourceBlob": "0bf2c48d471a39f24176e731c74a75df0fa289be"
   },
-  "evidenceSha256": "0bdf077f9127e6cb897aefac9c552dc15cad084bdd7d40a59baa154911cf5915"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

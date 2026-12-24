@@ -1,0 +1,544 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package io.github.carlos_emr.carlos.hospitalReportManager.view;
+
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.hospitalReportManager.HRMReport;
+import io.github.carlos_emr.carlos.hospitalReportManager.HRMReport.AccompanyingObservation;
+import io.github.carlos_emr.carlos.hospitalReportManager.HRMReport.ParsedAddress;
+import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess;
+import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportPatientLink;
+import io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMCategoryDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentCommentDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HrmFacilitySubClassRuleRepository;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HrmReportSubClassAssignmentRepository;
+import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMCategory;
+import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
+import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentComment;
+import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentSubClass;
+import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
+import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
+import io.github.carlos_emr.carlos.hospitalReportManager.model.HrmFacilitySubClassRule;
+import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmProviderRoutingService;
+import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayViewModel.AccompanyingObservationRow;
+import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayViewModel.AssignedProviderRow;
+import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayViewModel.BinaryPreviewKind;
+import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayViewModel.CategoryChoiceRow;
+import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayViewModel.CommentRow;
+import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayViewModel.RelatedReportRow;
+import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayViewModel.SubClassRow;
+import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayViewModel.VersionHistoryRow;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import java.text.SimpleDateFormat;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.Collection;
+import java.util.Date;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.ResourceBundle;
+import java.util.function.Predicate;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+/**
+ * Assembles immutable {@link HrmReportDisplayViewModel} instances for
+ * {@code /WEB-INF/jsp/hospitalReportManager/displayHRMReport.jsp}.
+ *
+ * <p>Uses Batch 3a's fresh {@link HrmReportSubClassAssignmentRepository} and
+ * {@link HrmFacilitySubClassRuleRepository}, enforces {@link HRMReportAccess#listFilter}
+ * on related/child reports, delegates version history strictly to {@link HrmVersionService},
+ * classifies versioned binary extensions with {@link Locale#ROOT}, and handles null dates,
+ * subclasses, and observations without throwing.</p>
+ *
+ * @since 2026-12-19
+ */
+@Service
+public class HrmReportDisplayViewModelAssembler {
+
+    private static final String DATE_TIME_PATTERN = "yyyy-MM-dd HH:mm:ss";
+
+    private final HRMDocumentDao hrmDocumentDao;
+    private final HRMDocumentToDemographicDao hrmDocumentToDemographicDao;
+    private final HRMDocumentToProviderDao hrmDocumentToProviderDao;
+    private final HRMDocumentCommentDao hrmDocumentCommentDao;
+    private final HRMCategoryDao hrmCategoryDao;
+    private final HrmReportSubClassAssignmentRepository subClassAssignmentRepository;
+    private final HrmFacilitySubClassRuleRepository facilitySubClassRuleRepository;
+    private final DemographicDao demographicDao;
+    private final ProviderDao providerDao;
+    private final HrmVersionService hrmVersionService;
+    private final SecurityInfoManager securityInfoManager;
+
+    /**
+     * Constructs the assembler with injected repositories and services.
+     */
+    @Autowired
+    public HrmReportDisplayViewModelAssembler(
+            HRMDocumentDao hrmDocumentDao,
+            HRMDocumentToDemographicDao hrmDocumentToDemographicDao,
+            HRMDocumentToProviderDao hrmDocumentToProviderDao,
+            HRMDocumentCommentDao hrmDocumentCommentDao,
+            HRMCategoryDao hrmCategoryDao,
+            HrmReportSubClassAssignmentRepository subClassAssignmentRepository,
+            HrmFacilitySubClassRuleRepository facilitySubClassRuleRepository,
+            DemographicDao demographicDao,
+            ProviderDao providerDao,
+            HrmVersionService hrmVersionService,
+            SecurityInfoManager securityInfoManager) {
+        this.hrmDocumentDao = hrmDocumentDao;
+        this.hrmDocumentToDemographicDao = hrmDocumentToDemographicDao;
+        this.hrmDocumentToProviderDao = hrmDocumentToProviderDao;
+        this.hrmDocumentCommentDao = hrmDocumentCommentDao;
+        this.hrmCategoryDao = hrmCategoryDao;
+        this.subClassAssignmentRepository = subClassAssignmentRepository;
+        this.facilitySubClassRuleRepository = facilitySubClassRuleRepository;
+        this.demographicDao = demographicDao;
+        this.providerDao = providerDao;
+        this.hrmVersionService = hrmVersionService;
+        this.securityInfoManager = securityInfoManager;
+    }
+
+    /**
+     * Assembles the full display ViewModel for an authorized, successfully parsed HRM report.
+     *
+     * @param loggedInInfo LoggedInInfo authenticated session context
+     * @param displayReq   HrmReportDisplayRequest active request parameters
+     * @param document     HRMDocument persisted document metadata row
+     * @param hrmReport    HRMReport parsed XML payload
+     * @param demoLinks    List of demographic links for {@code document}
+     * @param locale       Locale active request locale
+     * @return HrmReportDisplayViewModel immutable ViewModel
+     */
+    public HrmReportDisplayViewModel assemble(
+            LoggedInInfo loggedInInfo,
+            HrmReportDisplayRequest displayReq,
+            HRMDocument document,
+            HRMReport hrmReport,
+            List<HRMDocumentToDemographic> demoLinks,
+            Locale locale) {
+        Locale effectiveLocale = locale != null ? locale : Locale.ENGLISH;
+        ResourceBundle bundle = ResourceBundle.getBundle("oscarResources", effectiveLocale);
+        String tooLongMessage = bundle.getString("dms.error.descriptionTooLong");
+
+        int reportId = document.getId() != null ? document.getId().intValue() : 0;
+        String curProviderNo = loggedInInfo != null ? nonNull(loggedInInfo.getLoggedInProviderNo()) : "";
+
+        HRMDocumentToDemographic chosenLink =
+                HRMReportPatientLink.choose(demoLinks, displayReq.requestedDemographicNo());
+        boolean patientLinked = chosenLink != null && chosenLink.getDemographicNo() != null
+                && chosenLink.getDemographicNo().intValue() > 0;
+        String linkedDemographicNo = patientLinked ? String.valueOf(chosenLink.getDemographicNo()) : "";
+        String linkedDemographicName = patientLinked
+                ? resolveDemographicName(chosenLink.getDemographicNo())
+                : "";
+
+        List<HRMDocumentToProvider> providerLinks = safeList(hrmDocumentToProviderDao.findByHrmDocumentId(reportId));
+        boolean currentProviderSignedOff = false;
+        List<AssignedProviderRow> assignedProviders = new ArrayList<>();
+        for (HRMDocumentToProvider link : providerLinks) {
+            if (link == null || HrmProviderRoutingService.UNCLAIMED_PROVIDER_NO.equals(link.getProviderNo())) {
+                continue;
+            }
+            boolean signed = Integer.valueOf(1).equals(link.getSignedOff());
+            if (signed && curProviderNo.equals(link.getProviderNo())) {
+                currentProviderSignedOff = true;
+            }
+            assignedProviders.add(new AssignedProviderRow(
+                    link.getId() != null ? link.getId().intValue() : 0,
+                    nonNull(link.getProviderNo()),
+                    resolveProviderName(link.getProviderNo()),
+                    signed,
+                    formatDate(link.getSignedOffTimestamp())));
+        }
+
+        List<HRMDocumentSubClass> rawSubClasses = subClassAssignmentRepository != null
+                ? safeList(subClassAssignmentRepository.findByDocumentId(reportId))
+                : List.of();
+        List<SubClassRow> subClasses = new ArrayList<>();
+        for (HRMDocumentSubClass sc : rawSubClasses) {
+            if (sc == null) {
+                continue;
+            }
+            subClasses.add(new SubClassRow(
+                    sc.getId() != null ? sc.getId().intValue() : 0,
+                    nonNull(sc.getSubClass()),
+                    nonNull(sc.getSubClassMnemonic()),
+                    nonNull(sc.getSubClassDescription()),
+                    formatDate(sc.getSubClassDateTime()),
+                    sc.isActive()));
+        }
+
+        List<AccompanyingObservationRow> observations = new ArrayList<>();
+        for (AccompanyingObservation obs : safeList(hrmReport.getAccompanyingObservations())) {
+            if (obs == null) {
+                continue;
+            }
+            observations.add(new AccompanyingObservationRow(
+                    nonNull(obs.subClass()),
+                    nonNull(obs.mnemonic()),
+                    nonNull(obs.description()),
+                    formatCalendar(obs.observationTime())));
+        }
+
+        String reportClass = firstNonBlank(hrmReport.getFirstReportClass(), document.getClassName(), document.getReportType());
+        String reportSubClass = firstNonBlank(hrmReport.getFirstReportSubClass(), document.getSubClassName());
+        String sourceFacility = firstNonBlank(document.getSourceFacility(), hrmReport.getSendingFacilityId());
+        String sourceFacilityReportNo = firstNonBlank(
+                document.getSourceFacilityReportNo(), hrmReport.getSendingFacilityReportNo());
+
+        HRMCategory resolvedCategory = resolveCategory(document, rawSubClasses, reportClass, sourceFacility);
+        Integer assignedCategoryId = resolvedCategory != null ? resolvedCategory.getId() : document.getHrmCategoryId();
+        String assignedCategoryName = resolvedCategory != null ? nonNull(resolvedCategory.getCategoryName()) : "";
+
+        List<CategoryChoiceRow> categoryChoices = new ArrayList<>();
+        if (hrmCategoryDao != null) {
+            for (HRMCategory cat : safeList(hrmCategoryDao.listAllOrdered())) {
+                if (cat != null && cat.getId() != null) {
+                    categoryChoices.add(new CategoryChoiceRow(cat.getId().intValue(), nonNull(cat.getCategoryName())));
+                }
+            }
+        }
+
+        RelatedSummary relatedSummary = resolveRelatedReports(loggedInInfo, document, reportId);
+
+        List<CommentRow> comments = new ArrayList<>();
+        if (hrmDocumentCommentDao != null) {
+            for (HRMDocumentComment comment : safeList(hrmDocumentCommentDao.getCommentsForDocument(reportId))) {
+                if (comment == null || Boolean.TRUE.equals(comment.getDeleted())) {
+                    continue;
+                }
+                comments.add(new CommentRow(
+                        comment.getId() != null ? comment.getId().intValue() : 0,
+                        nonNull(comment.getProviderNo()),
+                        resolveProviderName(comment.getProviderNo()),
+                        nonNull(comment.getComment()),
+                        formatDate(comment.getCommentTime())));
+            }
+        }
+
+        HrmVersionService versionSvc = hrmVersionService != null
+                ? hrmVersionService
+                : new HrmVersionService(hrmDocumentDao, hrmDocumentToDemographicDao, securityInfoManager);
+        HrmVersionService.History history = versionSvc.history(
+                loggedInInfo, document, hrmReport, displayReq.duplicateLabIds(), effectiveLocale);
+        List<VersionHistoryRow> historyRows = new ArrayList<>();
+        for (HrmVersionService.Version v : history.versions()) {
+            historyRows.add(new VersionHistoryRow(v.id(), nonNull(v.reportDate()), nonNull(v.received()), nonNull(v.label())));
+        }
+
+        BinaryPreviewKind previewKind = classifyBinaryPreview(hrmReport.isBinary(), hrmReport.getFileExtension());
+        String reportTextContent = hrmReport.isBinary() ? "" : nonNull(hrmReport.getFirstReportTextContent());
+
+        return new HrmReportDisplayViewModel(
+                false,
+                false,
+                displayReq.inboxInline(),
+                displayReq.inWindow(),
+                reportId,
+                resolveReportDateDisplay(document, hrmReport),
+                formatDate(document.getTimeReceived()),
+                reportClass,
+                reportSubClass,
+                firstNonBlank(hrmReport.getResultStatus(), document.getReportStatus()),
+                sourceFacility,
+                sourceFacilityReportNo,
+                nonNull(hrmReport.getSendingAuthor()),
+                nonNull(hrmReport.getMessageUniqueId()),
+                firstNonBlank(hrmReport.getLegalName(), document.getFormattedName()),
+                firstNonBlank(hrmReport.getDateOfBirthAsString(), document.getDob()),
+                firstNonBlank(hrmReport.getGender(), document.getGender()),
+                firstNonBlank(hrmReport.getHCN(), document.getHcn()),
+                nonNull(hrmReport.getHCNVersion()),
+                formatAddress(hrmReport.getPrimaryAddress()),
+                nonNull(hrmReport.getPrimaryPhoneNumber()),
+                patientLinked,
+                linkedDemographicNo,
+                linkedDemographicName,
+                currentProviderSignedOff,
+                relatedSummary.notLatestVersion(),
+                previewKind,
+                nonNull(hrmReport.getFileExtension()),
+                nonNull(document.getReportHash()),
+                reportTextContent,
+                nonNull(document.getDescription()),
+                HRMDocument.MAX_DESCRIPTION_CODE_POINTS,
+                tooLongMessage,
+                assignedCategoryId,
+                assignedCategoryName,
+                nonNull(document.getUnmatchedProviders()),
+                nonNull(displayReq.inboxProviderNo()),
+                nonNull(displayReq.inboxStatus()),
+                LocalDate.now().toString(),
+                history.incomplete(),
+                assignedProviders,
+                subClasses,
+                observations,
+                relatedSummary.rows(),
+                comments,
+                categoryChoices,
+                historyRows);
+    }
+
+    /**
+     * Classifies a report's binary extension token cleanly using {@link Locale#ROOT}.
+     *
+     * @param binary       boolean whether the report carries binary media
+     * @param rawExtension String {@code <FileExtensionAndVersion>} token (e.g. {@code ".pdf"}, {@code "PDF 1.4"}, {@code "PDF/A"}, {@code ".jpg"})
+     * @return BinaryPreviewKind preview rendering mode
+     */
+    public static BinaryPreviewKind classifyBinaryPreview(boolean binary, String rawExtension) {
+        if (!binary) {
+            return BinaryPreviewKind.NONE;
+        }
+        String normalized = rawExtension == null ? "" : rawExtension.trim().toLowerCase(Locale.ROOT);
+        while (normalized.startsWith(".")) {
+            normalized = normalized.substring(1).trim();
+        }
+        if (normalized.equals("pdf")
+                || normalized.startsWith("pdf ")
+                || normalized.startsWith("pdf/")
+                || normalized.startsWith("pdf-")) {
+            return BinaryPreviewKind.PDF;
+        }
+        if (normalized.equals("gif") || normalized.startsWith("gif ")
+                || normalized.equals("jpg") || normalized.startsWith("jpg ")
+                || normalized.equals("jpeg") || normalized.startsWith("jpeg ")
+                || normalized.equals("png") || normalized.startsWith("png ")) {
+            return BinaryPreviewKind.IMAGE;
+        }
+        return BinaryPreviewKind.DOWNLOAD_ONLY;
+    }
+
+    private HRMCategory resolveCategory(
+            HRMDocument document,
+            List<HRMDocumentSubClass> subClasses,
+            String reportClass,
+            String sourceFacility) {
+        if (hrmCategoryDao != null && document.getHrmCategoryId() != null) {
+            HRMCategory explicit = hrmCategoryDao.find(document.getHrmCategoryId().intValue());
+            if (explicit != null) {
+                return explicit;
+            }
+        }
+        HRMDocumentSubClass activeSubClass = null;
+        for (HRMDocumentSubClass candidate : subClasses) {
+            if (candidate != null && candidate.isActive()) {
+                activeSubClass = candidate;
+                break;
+            }
+        }
+        if (activeSubClass == null && !subClasses.isEmpty()) {
+            activeSubClass = subClasses.get(0);
+        }
+        if (activeSubClass != null) {
+            String facility = firstNonBlank(activeSubClass.getSendingFacilityId(), sourceFacility);
+            if (facilitySubClassRuleRepository != null) {
+                HrmFacilitySubClassRule rule = facilitySubClassRuleRepository.findApplicable(
+                        reportClass, activeSubClass.getSubClass(), facility, activeSubClass.getSubClassMnemonic());
+                if (rule != null && rule.getHrmCategory() != null) {
+                    return rule.getHrmCategory();
+                }
+            }
+            if (hrmCategoryDao != null && activeSubClass.getSubClassMnemonic() != null
+                    && !activeSubClass.getSubClassMnemonic().isBlank()) {
+                return hrmCategoryDao.findByFacilityAndMnemonic(facility, activeSubClass.getSubClassMnemonic());
+            }
+        }
+        return null;
+    }
+
+    private record RelatedSummary(List<RelatedReportRow> rows, boolean notLatestVersion) {
+    }
+
+    private RelatedSummary resolveRelatedReports(LoggedInInfo loggedInInfo, HRMDocument current, int currentId) {
+        Predicate<Collection<HRMDocumentToDemographic>> accessFilter =
+                HRMReportAccess.listFilter(securityInfoManager, loggedInInfo, true);
+
+        Map<Integer, HRMDocument> candidates = new LinkedHashMap<>();
+        Integer rootId = (current.getParentReport() != null && current.getParentReport().intValue() > 0)
+                ? current.getParentReport()
+                : Integer.valueOf(currentId);
+        HRMDocument root = rootId.intValue() == currentId ? current : hrmDocumentDao.find(rootId.intValue());
+        if (root != null && root.getId() != null) {
+            candidates.put(root.getId(), root);
+        }
+        for (HRMDocument child : safeList(hrmDocumentDao.findChildrenOfParent(rootId))) {
+            if (child != null && child.getId() != null) {
+                candidates.putIfAbsent(child.getId(), child);
+            }
+        }
+
+        List<HRMDocument> visible = new ArrayList<>();
+        for (HRMDocument candidate : candidates.values()) {
+            Integer candId = candidate.getId();
+            if (candId == null) {
+                continue;
+            }
+            if (candId.intValue() == currentId) {
+                visible.add(candidate);
+                continue;
+            }
+            List<HRMDocumentToDemographic> links = safeList(hrmDocumentToDemographicDao.findByHrmDocumentId(candId));
+            if (accessFilter.test(links)) {
+                visible.add(candidate);
+            }
+        }
+
+        boolean notLatest = false;
+        Date currentDate = current.getReportDate();
+        for (HRMDocument doc : visible) {
+            if (doc.getId() == null || doc.getId().intValue() == currentId) {
+                continue;
+            }
+            Date otherDate = doc.getReportDate();
+            if (otherDate != null && (currentDate == null || otherDate.after(currentDate))) {
+                notLatest = true;
+                break;
+            }
+            if (otherDate != null && otherDate.equals(currentDate) && doc.getId().intValue() > currentId) {
+                notLatest = true;
+                break;
+            }
+            if (otherDate == null && currentDate == null && doc.getId().intValue() > currentId) {
+                notLatest = true;
+                break;
+            }
+        }
+
+        List<RelatedReportRow> rows = new ArrayList<>();
+        if (visible.size() > 1) {
+            for (HRMDocument doc : visible) {
+                int id = doc.getId().intValue();
+                rows.add(new RelatedReportRow(
+                        id,
+                        id == currentId,
+                        formatDate(doc.getReportDate()),
+                        nonNull(doc.getDescription())));
+            }
+        }
+        return new RelatedSummary(rows, notLatest);
+    }
+
+    private String resolveDemographicName(Integer demographicNo) {
+        if (demographicDao == null || demographicNo == null) {
+            return "";
+        }
+        Demographic demo = demographicDao.getDemographicById(demographicNo);
+        if (demo == null) {
+            return "";
+        }
+        String last = nonNull(demo.getLastName()).trim();
+        String first = nonNull(demo.getFirstName()).trim();
+        if (last.isEmpty()) {
+            return first;
+        }
+        if (first.isEmpty()) {
+            return last;
+        }
+        return last + ", " + first;
+    }
+
+    private String resolveProviderName(String providerNo) {
+        if (providerNo == null || providerNo.isBlank()) {
+            return "";
+        }
+        if (providerDao != null) {
+            Provider provider = providerDao.getProvider(providerNo);
+            if (provider != null) {
+                String fullName = provider.getFullName();
+                if (fullName != null && !fullName.isBlank()) {
+                    return fullName.trim();
+                }
+            }
+        }
+        return providerNo;
+    }
+
+    private static String resolveReportDateDisplay(HRMDocument document, HRMReport hrmReport) {
+        if (document.getReportDate() != null) {
+            return formatDate(document.getReportDate());
+        }
+        return formatCalendar(hrmReport.getFirstReportEventTime());
+    }
+
+    private static String formatDate(Date date) {
+        if (date == null) {
+            return "";
+        }
+        return new SimpleDateFormat(DATE_TIME_PATTERN, Locale.ROOT).format(date);
+    }
+
+    private static String formatCalendar(Calendar cal) {
+        if (cal == null) {
+            return "";
+        }
+        return formatDate(cal.getTime());
+    }
+
+    private static String formatAddress(ParsedAddress address) {
+        if (address == null) {
+            return "";
+        }
+        List<String> parts = new ArrayList<>(safeList(address.addressLines()));
+        if (!nonNull(address.city()).isEmpty()) {
+            parts.add(address.city());
+        }
+        if (!nonNull(address.province()).isEmpty()) {
+            parts.add(address.province());
+        }
+        if (!nonNull(address.postalCode()).isEmpty()) {
+            parts.add(address.postalCode());
+        }
+        return String.join(", ", parts);
+    }
+
+    private static String firstNonBlank(String... candidates) {
+        for (String candidate : candidates) {
+            if (candidate != null && !candidate.isBlank()) {
+                return candidate.trim();
+            }
+        }
+        return "";
+    }
+
+    private static String nonNull(String value) {
+        return value == null ? "" : value;
+    }
+
+    private static <T> List<T> safeList(List<T> items) {
+        return items == null ? List.of() : items;
+    }
+}

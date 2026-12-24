@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -166,6 +166,19 @@ public record CdsRulesetFingerprint(String sha256) {
         "lab/ca/all/parsers/Factory",
         "utility/PathValidationUtils",
         "utility/XmlUtils",
+        "utility/xml/tree/XmlAttribute",
+        "utility/xml/tree/XmlCdata",
+        "utility/xml/tree/XmlCharacters",
+        "utility/xml/tree/XmlComment",
+        "utility/xml/tree/XmlContent",
+        "utility/xml/tree/XmlDocument",
+        "utility/xml/tree/XmlElement",
+        "utility/xml/tree/XmlFormat",
+        "utility/xml/tree/XmlNamespace",
+        "utility/xml/tree/XmlProcessingInstruction",
+        "utility/xml/tree/XmlText",
+        "utility/xml/tree/XmlTreeParser",
+        "utility/xml/tree/XmlTreeWriter",
         "commn/dao/AbstractDaoImpl",
         "commn/dao/EntityIdentifierPaths",
         "dao/AbstractJpaDao",
@@ -177,6 +190,8 @@ public record CdsRulesetFingerprint(String sha256) {
         "commn/dao/PreventionMergedDemographicDaoImpl",
         "commn/dao/PartialDateDaoImpl",
         "commn/dao/PreventionExtDaoImpl",
+        "prevention/PreventionCatalogue",
+        "prevention/PreventionTypeAliases",
         "commn/dao/CVCMappingDao",
         "commn/dao/CVCMappingDaoImpl",
         "commn/dao/CVCImmunizationDao",

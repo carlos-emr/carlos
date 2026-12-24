@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -18,6 +18,8 @@
  *
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
  */
 package io.github.carlos_emr.carlos.library.eforms.gate;
 
@@ -27,7 +29,9 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -65,6 +69,9 @@ public final class ViewSignatureControl2Action extends ActionSupport {
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
         }
+        request.setAttribute("eformSignatureEnabled",
+                CarlosProperties.getInstance().isEFormSignatureEnabled());
+        request.setAttribute("bundleLocale", LocaleUtils.resolveBundleLocale(request));
         return SUCCESS;
     }
 }

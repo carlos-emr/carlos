@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Linking an unmatched lab to a patient from the lab display (gap-records, labs).
  * provider-linking-rules posts the match from an address; this check enters the way a clinician does:

@@ -3,13 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/EChartPrint2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 105,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [],
-    "executableLines": 0,
-    "sourceBlob": "f7500fde3b785e41593d69a59744aa2771c79db6"
+    "sourceBlob": "04eb56d844448db7c7ae07d5ceaf2f2f895722be"
   },
-  "evidenceSha256": "270f7262acedf209090f843d19daef9ec922b3dcf44e072a591b7701e3e4ee15"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/managers/NioFileManagerImpl.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 359,
+    "lines": 62.57,
+    "instructions": 68.29,
+    "branches": 100.0,
+    "sourceBlob": "16349d1288e0464ff18e35e28f7966cb7ea50a07"
+  },
+  "evidenceSha256": "7ab2295f0933eae426272258060315faba1cc92780398032b4d6a3ed5ecf415d"
+}

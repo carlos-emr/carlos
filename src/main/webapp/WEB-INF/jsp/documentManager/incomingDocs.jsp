@@ -5,7 +5,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version. 
 
     This program is distributed in the hope that it will be useful,
@@ -345,11 +345,12 @@
 
 
     .multiPage {
-        background-color: RED;
-        color: WHITE;
-        font-weight: bold;
-        padding: 0px 5px;
-        font-size: medium;
+        background-color: #dc3545;
+        color: #ffffff;
+        font-weight: 600;
+        padding: 0.15rem 0.45rem;
+        border-radius: 0.25rem;
+        font-size: 0.85em;
     }
 
     .topalign {

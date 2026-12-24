@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -55,7 +56,6 @@ import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -103,7 +103,6 @@ class BillingOnThirdPartyInvoiceViewModelAssemblerUnitTest {
         DemographicDao demographicDao = mock(DemographicDao.class);
         ProviderDao providerDao = mock(ProviderDao.class);
         SiteDao siteDao = mock(SiteDao.class);
-        BillingOnInvoiceTotalsService totalsService = mock(BillingOnInvoiceTotalsService.class);
         BillingThirdPartyRecordService thirdPartyRecordService = mock(BillingThirdPartyRecordService.class);
 
         BillingONCHeader1 header = mock(BillingONCHeader1.class);
@@ -150,7 +149,7 @@ class BillingOnThirdPartyInvoiceViewModelAssemblerUnitTest {
         BillingOnThirdPartyInvoiceViewModelAssembler assembler =
                 new BillingOnThirdPartyInvoiceViewModelAssembler(
                         headerDao, extDao, paymentDao, billingServiceDao, clinicDao, demographicDao,
-                        providerDao, siteDao, totalsService, thirdPartyRecordService);
+                        providerDao, siteDao, thirdPartyRecordService);
 
         BillingOnThirdPartyInvoiceViewModel model = assembler.assemble(invoiceRequest(), null);
 
@@ -158,7 +157,10 @@ class BillingOnThirdPartyInvoiceViewModelAssemblerUnitTest {
         assertThat(model.getBalanceAmount()).isEqualTo("87.00");
         assertThat(model.getInvoiceItems()).hasSize(1);
         verify(paymentDao, never()).find3rdPartyPayRecordsByBill(any(BillingONCHeader1.class));
-        verify(totalsService, never()).calculateBalanceOwing(anyInt());
+        // Keep invoice rendering independent of the service that recalculates balances.
+        assertThat(BillingOnThirdPartyInvoiceViewModelAssembler.class.getDeclaredConstructors())
+                .allSatisfy(constructor -> assertThat(constructor.getParameterTypes())
+                        .doesNotContain(BillingOnInvoiceTotalsService.class));
     }
 
     private BillingOnThirdPartyInvoiceViewModel assembleWithPayMethodDescription(String description) {
@@ -170,7 +172,6 @@ class BillingOnThirdPartyInvoiceViewModelAssemblerUnitTest {
         DemographicDao demographicDao = mock(DemographicDao.class);
         ProviderDao providerDao = mock(ProviderDao.class);
         SiteDao siteDao = mock(SiteDao.class);
-        BillingOnInvoiceTotalsService totalsService = mock(BillingOnInvoiceTotalsService.class);
         BillingThirdPartyRecordService thirdPartyRecordService = mock(BillingThirdPartyRecordService.class);
 
         BillingONCHeader1 header = mock(BillingONCHeader1.class);
@@ -196,7 +197,7 @@ class BillingOnThirdPartyInvoiceViewModelAssemblerUnitTest {
 
         return new BillingOnThirdPartyInvoiceViewModelAssembler(
                 headerDao, extDao, paymentDao, billingServiceDao, clinicDao, demographicDao,
-                providerDao, siteDao, totalsService, thirdPartyRecordService)
+                providerDao, siteDao, thirdPartyRecordService)
                 .assemble(invoiceRequest(), null);
     }
 
@@ -227,7 +228,6 @@ class BillingOnThirdPartyInvoiceViewModelAssemblerUnitTest {
         DemographicDao demographicDao = mock(DemographicDao.class);
         ProviderDao providerDao = mock(ProviderDao.class);
         SiteDao siteDao = mock(SiteDao.class);
-        BillingOnInvoiceTotalsService totalsService = mock(BillingOnInvoiceTotalsService.class);
         BillingThirdPartyRecordService thirdPartyRecordService = mock(BillingThirdPartyRecordService.class);
         when(thirdPartyRecordService.getLocalClinicAddr()).thenReturn(new Properties());
         when(thirdPartyRecordService.get3rdPartBillProp("")).thenReturn(new Properties());
@@ -240,7 +240,7 @@ class BillingOnThirdPartyInvoiceViewModelAssemblerUnitTest {
         BillingOnThirdPartyInvoiceViewModelAssembler assembler =
                 new BillingOnThirdPartyInvoiceViewModelAssembler(
                         headerDao, extDao, paymentDao, billingServiceDao, clinicDao, demographicDao,
-                        providerDao, siteDao, totalsService, thirdPartyRecordService);
+                        providerDao, siteDao, thirdPartyRecordService);
 
         BillingOnThirdPartyInvoiceViewModel model = assembler.assemble(request, null);
 

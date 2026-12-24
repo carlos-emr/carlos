@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -63,9 +63,10 @@ public interface FaxJobDao extends AbstractDao<FaxJob> {
      * Claims a queued fax in a separate transaction before contacting the provider.
      * @param id local fax identifier from the queue scan
      * @param faxLine sending account number
+     * @param accountUser access ID of the account about to transmit
      * @return the current outbound job for transmission, or null if no longer available
      */
-    FaxJob claimForSending(int id, String faxLine);
+    FaxJob claimForSending(int id, String faxLine, String accountUser);
 
     /**
      * Cancels an outbound job only while it is still waiting for a sender.

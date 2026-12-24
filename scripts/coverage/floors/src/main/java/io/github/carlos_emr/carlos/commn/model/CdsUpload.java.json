@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/CdsUpload.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 35,
+    "lines": 94.29,
+    "instructions": 95.83,
+    "branches": 100.0,
+    "sourceBlob": "b260e27c18b8c9bbf7ac03963eafb06f52a56ffe"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

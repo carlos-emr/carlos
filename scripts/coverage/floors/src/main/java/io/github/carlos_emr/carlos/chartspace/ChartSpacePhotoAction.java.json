@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpacePhotoAction.java",
   "kind": "floor",
   "floor": {
-    "lines": 78.37837837837837,
+    "executableLines": 74,
+    "lines": 78.38,
     "instructions": 84.0,
-    "branches": 70.58823529411765,
-    "sourceBlob": "d3bb8f8f8c8154fe6e16af974ce035fa6571893d"
+    "branches": 70.59,
+    "sourceBlob": "d9eb8c8629c26341c73e58d3380a10d5c5db6b86"
   },
-  "evidenceSha256": "ca8f9f3ff95a1429bb917f356ae1f4a4c1a77f3ae5adac80db38d0bde1034c5b"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

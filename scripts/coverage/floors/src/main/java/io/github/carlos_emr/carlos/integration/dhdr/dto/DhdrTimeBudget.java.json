@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/dhdr/dto/DhdrTimeBudget.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 7,
+    "lines": 100.0,
+    "instructions": 95.56,
+    "branches": 75.0,
+    "sourceBlob": "656f25055084bfc8505ed6ea3a861a40c94d7e9b"
+  },
+  "evidenceSha256": "a5c69e4bd4cf13abea60f129413052ab85d1db9f3b2f473b0da03d986bf3941a"
+}

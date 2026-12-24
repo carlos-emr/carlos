@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/fhir/model/SubmittingPractitioner.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 22,
+    "lines": 63.64,
+    "instructions": 65.22,
+    "branches": 30.0,
+    "sourceBlob": "4cfc08e9b2cad45a772e59757e7157342e37617f"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * CARLOS EMR Project
@@ -86,6 +87,9 @@ const specialist = {
   address: '123 Registry Way, Toronto, ON, M5H 2N2',
   phone: '416-555-0100',
   fax: '416-555-0199',
+  // Since #7174 professionalSpecialists stores contacts in E.164; the form keeps the readable form.
+  storedPhone: '+14165550100',
+  storedFax: '+14165550199',
   cpsoNumber: `9${stampDigits.slice(0, 5)}`,
   referralNo: `${stampDigits.slice(0, 6)}`,
   proLetters: 'MD FRCPC',
@@ -294,7 +298,7 @@ legacyHarness.runLegacyCheck('specialist-add-cpso',async({cancellation})=>{
     assert(row, 'professionalSpecialists row was not created');
     assert(row.fName === specialist.firstName && row.lName === specialist.lastName, `saved names were ${row.fName} ${row.lName}`);
     assert(row.address === specialist.address, `saved address was "${row.address}"`);
-    assert(row.phone === specialist.phone && row.fax === specialist.fax, `saved phone/fax were ${row.phone}/${row.fax}`);
+    assert(row.phone === specialist.storedPhone && row.fax === specialist.storedFax, `saved phone/fax were ${row.phone}/${row.fax}`);
     assert(row.proLetters === specialist.proLetters, `saved letters were "${row.proLetters}"`);
     assert(row.specType === specTypeValue, `saved specType ${row.specType}, expected ${specTypeValue}`);
     assert(row.referralNo === specialist.referralNo, `saved referral number was ${row.referralNo}`);

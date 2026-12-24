@@ -1,4 +1,4 @@
-<%-- Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. --%>
+<%-- Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. --%>
 <%--
     Purpose: authenticated CDS export submission and saved-job monitoring.
     Features: asynchronous processing, revision-checked cancellation/resume, encrypted

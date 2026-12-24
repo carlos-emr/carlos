@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportNativeFieldAssessmentValidator.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 56,
+    "lines": 100.0,
+    "instructions": 99.03,
+    "branches": 76.79,
+    "sourceBlob": "8f6754ecff4bdde45eff73591d4bb8aec761f70c"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

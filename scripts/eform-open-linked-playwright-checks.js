@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // eform-open-linked: an eForm button that opens another eForm and remembers the copy it opened
 // (oscarOPEN="<eForm name>"; the saved opener keeps the linked copy's id in the button as link$eform).
 // User path: E-Chart ▸ eForms "+" (efmformslistadd) ▸ the opener eForm ▸

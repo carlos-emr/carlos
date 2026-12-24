@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -72,9 +73,25 @@ class PreventionIndexJspPrintFormUnitTest {
         int count = 0;
         while (boxes.find()) {
             count++;
-            assertThat(boxes.group(1)).isEqualTo("<carlos:encode value='<%= prevName %>' context=\"htmlAttribute\"/>");
+            String variable = count == 3 ? "prevType" : "prevName";
+            assertThat(boxes.group(1)).isEqualTo("<carlos:encode value='<%= " + variable + " %>' context=\"htmlAttribute\"/>");
         }
-        assertThat(count).isEqualTo(2);
+        assertThat(count).isEqualTo(3);
+        assertThat(jsp).contains("onchange=\"syncPrintSelection(this)\"", "box.value === source.value",
+                "box.checked = source.checked");
+    }
+
+    @Test
+    @DisplayName("should flag uncertain history in the visible, hidden and classic lists and skip empty review sets")
+    void shouldFlagUncertainHistoryInAllLists() {
+        assertThat(jsp).contains("prevention.cvc.reviewHeading", "pageData.getPreventionData(key).isEmpty()");
+        String[] sections = jsp.split("class=\"preventionSection\"");
+        assertThat(sections).hasSize(4);
+        for (int i = 1; i < sections.length; i++) {
+            String section = sections[i];
+            assertThat(section.substring(0, section.indexOf("class=\"headPrevention\"")))
+                    .contains("h.get(\"catalogueUncertain\")", "<fmt:message key=\"prevention.cvc.catalogueUncertain\"/>");
+        }
     }
 
     @Test

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Runs the First Nations module's own page script (manageFirstNationsModule.jsp) against a
  * minimal DOM to pin the status-number auto-fill of the community: it fills a community that was

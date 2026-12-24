@@ -1,10 +1,11 @@
 /*
  * Copyright (c) 2026 CARLOS Contributors.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * CARLOS EMR
@@ -20,7 +21,12 @@ import io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
@@ -32,11 +38,14 @@ import io.github.carlos_emr.carlos.chartspace.ChartSpaceLayoutValidator;
 import io.github.carlos_emr.carlos.commn.dao.ChartSpaceStoredLayoutDao;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferencePersister;
+import io.github.carlos_emr.carlos.schedule.workspace.ScheduleViewRoute;
+import jakarta.persistence.PersistenceException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -45,6 +54,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
@@ -224,6 +234,179 @@ class ProviderPropertyActionFullFormUnitTest {
 
         verify(dao).saveProp("999998", ChartSpaceLayoutService.PROVIDER_PROPERTY, "eyeCare");
         verify(storedLayouts).deleteProvider("999998");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {UserProperty.SCHEDULE_WEEK_VIEW_WEEKENDS, UserProperty.SCHEDULE_WORKSPACE_ENABLED,
+            UserProperty.SCHEDULE_CONFIRM_RISKY_DRAG, UserProperty.SCHEDULE_NAVIGATION_MODE, UserProperty.DEFAULT_SEX,
+            UserProperty.STALE_NOTEDATE, UserProperty.LAB_ACK_COMMENT, UserProperty.PREVENTION_SSO_WARNING})
+    @DisplayName("a preference that cannot be saved fails the save instead of looking saved")
+    void shouldPassOnFailure_whenPreferenceCannotBeSaved(String property) {
+        request.setParameter(ProviderPropertyAction.FULL_FORM_PARAMETER, "1");
+        request.setParameter(UserProperty.SCHEDULE_WORKSPACE_ENABLED, "true");
+        request.setParameter(UserProperty.SCHEDULE_CONFIRM_RISKY_DRAG, "true");
+        request.setParameter(UserProperty.SCHEDULE_NAVIGATION_MODE, UserProperty.SCHEDULE_NAVIGATION_MODE_TAB);
+        request.setParameter("default_sex", "F");
+        request.setParameter("cme_note_date", "6");
+        request.setParameter("prevention_sso_warning", "on");
+        PersistenceException refused = new PersistenceException("FAKE database refusal");
+        doThrow(refused).when(dao).saveProp(eq("999998"), eq(property), anyString());
+
+        assertThatThrownBy(this::save).isSameAs(refused);
+    }
+
+    @Test
+    @DisplayName("nothing is saved for a session without a login")
+    void shouldRefuse_whenSessionHasNoLogin() {
+        assertThatThrownBy(() -> ProviderPropertyAction.updateOrCreateProviderProperties(
+                new MockHttpServletRequest("POST", "/carlos/provider/ViewProviderUpdatePreference")))
+                .isInstanceOf(SecurityException.class);
+        verifyNoInteractions(dao);
+    }
+
+    @Test
+    @DisplayName("Save stores the Schedule Workspace choice the provider changed on this page (#7452)")
+    void shouldSaveScheduleWorkspaceChoice_whenProviderChangedIt() {
+        request.setParameter(ProviderPropertyAction.FULL_FORM_PARAMETER, "1");
+        request.setParameter(UserProperty.SCHEDULE_WORKSPACE_ENABLED, "true");
+        request.setParameter(ProviderPropertyAction.SCHEDULE_WORKSPACE_SHOWN_PARAMETER, "false");
+        request.setParameter(UserProperty.SCHEDULE_CONFIRM_RISKY_DRAG, "false");
+        request.setParameter(ProviderPropertyAction.SCHEDULE_CONFIRM_RISKY_DRAG_SHOWN_PARAMETER, "true");
+        request.getSession().setAttribute(ScheduleViewRoute.LEGACY_CHOICE, Boolean.TRUE);
+
+        save();
+
+        assertThat(request.getSession().getAttribute(ScheduleViewRoute.LEGACY_CHOICE))
+                .as("a new choice ends an Open legacy schedule made earlier").isNull();
+        verify(dao).saveProp("999998", UserProperty.SCHEDULE_WORKSPACE_ENABLED, "true");
+        verify(dao).saveProp("999998", UserProperty.SCHEDULE_CONFIRM_RISKY_DRAG, "false");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {ProviderPropertyAction.CLINIC_DEFAULT_CHOICE, "true", "false"})
+    @DisplayName("Save leaves the workspace choice as stored when it was not changed on this page (#7452)")
+    void shouldNotSaveScheduleWorkspace_whenChoiceUnchanged(String shown) {
+        request.setParameter(ProviderPropertyAction.FULL_FORM_PARAMETER, "1");
+        request.setParameter(UserProperty.SCHEDULE_WORKSPACE_ENABLED, shown);
+        request.setParameter(ProviderPropertyAction.SCHEDULE_WORKSPACE_SHOWN_PARAMETER, shown);
+        request.getSession().setAttribute(ScheduleViewRoute.LEGACY_CHOICE, Boolean.TRUE);
+
+        save();
+
+        verify(dao, never()).saveProp(eq("999998"), eq(UserProperty.SCHEDULE_WORKSPACE_ENABLED), anyString());
+        assertThat(request.getSession().getAttribute(ScheduleViewRoute.LEGACY_CHOICE)).isEqualTo(Boolean.TRUE);
+    }
+
+    @Test
+    @DisplayName("No is saved for a provider on the clinic default, also when that default is No (#7452)")
+    void shouldSaveOwnNo_whenProviderLeavesTheClinicDefault() {
+        request.setParameter(ProviderPropertyAction.FULL_FORM_PARAMETER, "1");
+        request.setParameter(UserProperty.SCHEDULE_WORKSPACE_ENABLED, "false");
+        request.setParameter(ProviderPropertyAction.SCHEDULE_WORKSPACE_SHOWN_PARAMETER,
+                ProviderPropertyAction.CLINIC_DEFAULT_CHOICE);
+
+        save();
+
+        verify(dao).saveProp("999998", UserProperty.SCHEDULE_WORKSPACE_ENABLED, "false");
+    }
+
+    @Test
+    @DisplayName("Clinic default clears the provider's own choice (#7452)")
+    void shouldClearOwnChoice_whenProviderChoosesTheClinicDefault() {
+        request.setParameter(ProviderPropertyAction.FULL_FORM_PARAMETER, "1");
+        request.setParameter(UserProperty.SCHEDULE_WORKSPACE_ENABLED, ProviderPropertyAction.CLINIC_DEFAULT_CHOICE);
+        request.setParameter(ProviderPropertyAction.SCHEDULE_WORKSPACE_SHOWN_PARAMETER, "true");
+        request.getSession().setAttribute(ScheduleViewRoute.LEGACY_CHOICE, Boolean.TRUE);
+
+        save();
+
+        // Blank is no choice to ScheduleWorkspacePreferenceResolver.
+        verify(dao).saveProp("999998", UserProperty.SCHEDULE_WORKSPACE_ENABLED, "");
+        assertThat(request.getSession().getAttribute(ScheduleViewRoute.LEGACY_CHOICE)).isNull();
+    }
+
+    @Test
+    @DisplayName("a Preferences page drawn before confirmation was turned on elsewhere does not turn it off (#7452)")
+    void shouldKeepRiskyDragChosenElsewhere_whenUnchanged() {
+        request.setParameter(ProviderPropertyAction.FULL_FORM_PARAMETER, "1");
+        request.setParameter(UserProperty.SCHEDULE_CONFIRM_RISKY_DRAG, "false");
+        request.setParameter(ProviderPropertyAction.SCHEDULE_CONFIRM_RISKY_DRAG_SHOWN_PARAMETER, "false");
+
+        save();
+
+        verify(dao, never()).saveProp(eq("999998"), eq(UserProperty.SCHEDULE_CONFIRM_RISKY_DRAG), anyString());
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "yes", "on", "TRUE"})
+    @DisplayName("Save ignores a malformed or missing Schedule Workspace value instead of turning it off (#7452)")
+    void shouldLeaveScheduleWorkspaceSettings_whenValueMalformed(String value) {
+        request.setParameter(ProviderPropertyAction.FULL_FORM_PARAMETER, "1");
+        if (value != null) {
+            request.setParameter(UserProperty.SCHEDULE_WORKSPACE_ENABLED, value);
+            request.setParameter(UserProperty.SCHEDULE_CONFIRM_RISKY_DRAG, value);
+        }
+
+        save();
+
+        verify(dao, never()).saveProp(eq("999998"), eq(UserProperty.SCHEDULE_WORKSPACE_ENABLED), anyString());
+        verify(dao, never()).saveProp(eq("999998"), eq(UserProperty.SCHEDULE_CONFIRM_RISKY_DRAG), anyString());
+    }
+
+    @Test
+    @DisplayName("a schedule group switch never touches the Schedule Workspace choices (#6911, #7452)")
+    void shouldNotSaveScheduleWorkspace_whenPartialPost() {
+        request.setParameter("mygroup_no", "Group A");
+        request.setParameter(UserProperty.SCHEDULE_WORKSPACE_ENABLED, "true");
+        request.setParameter(UserProperty.SCHEDULE_CONFIRM_RISKY_DRAG, "false");
+
+        save();
+
+        verifyNoInteractions(dao);
+    }
+
+    @Test
+    @DisplayName("the Preferences page posts both Schedule Workspace choices and their shown values inside the form")
+    void shouldPostScheduleWorkspaceFields_fromFullPreferencesForm() throws Exception {
+        String page = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/provider/providerpreference.jsp"),
+                StandardCharsets.UTF_8);
+        int form = page.indexOf("<form name=\"UPDATEPRE\"");
+        List<Map<String, String>> inputs = inputs(page.substring(form, page.indexOf("</form>", form)));
+
+        assertThat(posted(inputs, UserProperty.SCHEDULE_WORKSPACE_ENABLED)).containsExactlyInAnyOrder(
+                "radio=" + ProviderPropertyAction.CLINIC_DEFAULT_CHOICE, "radio=true", "radio=false");
+        assertThat(posted(inputs, UserProperty.SCHEDULE_CONFIRM_RISKY_DRAG))
+                .containsExactlyInAnyOrder("radio=true", "radio=false");
+        // The shown values carry the choices the radios were drawn from, so an unchanged form stores
+        // neither an older choice over a newer one nor the clinic default as the provider's own.
+        assertThat(posted(inputs, ProviderPropertyAction.SCHEDULE_WORKSPACE_SHOWN_PARAMETER))
+                .containsExactly("hidden=${carlos:forHtmlAttribute(scheduleWorkspaceChoice)}");
+        assertThat(posted(inputs, ProviderPropertyAction.SCHEDULE_CONFIRM_RISKY_DRAG_SHOWN_PARAMETER))
+                .containsExactly("hidden=${carlos:forHtmlAttribute(scheduleConfirmRiskyDrag)}");
+        assertThat(page).contains("? \"" + ProviderPropertyAction.CLINIC_DEFAULT_CHOICE + "\"");
+    }
+
+    /** What the inputs of one name post, as {@code type=value}. */
+    private static List<String> posted(List<Map<String, String>> inputs, String name) {
+        return inputs.stream().filter(input -> name.equals(input.get("name")))
+                .map(input -> input.get("type") + "=" + input.get("value")).toList();
+    }
+
+    /** The attributes of every {@code <input>} tag of a JSP fragment, whatever their order. */
+    private static List<Map<String, String>> inputs(String markup) {
+        Pattern attribute = Pattern.compile("([\\w-]++)\\s*+=\\s*+\"([^\"]*+)\"");
+        List<Map<String, String>> found = new ArrayList<>();
+        Matcher tag = Pattern.compile("<input\\b([^>]*)>").matcher(markup);
+        while (tag.find()) {
+            Map<String, String> attributes = new LinkedHashMap<>();
+            Matcher pair = attribute.matcher(tag.group(1));
+            while (pair.find()) {
+                attributes.put(pair.group(1), pair.group(2));
+            }
+            found.add(attributes);
+        }
+        return found;
     }
 
     private void save() {

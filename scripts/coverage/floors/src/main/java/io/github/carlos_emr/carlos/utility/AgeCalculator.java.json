@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/utility/AgeCalculator.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 8,
+    "lines": 87.5,
+    "instructions": 91.18,
+    "branches": 100.0,
+    "sourceBlob": "d4ff66b261dde0e71e1717f50f049fba695deb96"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

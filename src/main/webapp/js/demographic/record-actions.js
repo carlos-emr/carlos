@@ -1,4 +1,4 @@
-// Copyright (c) 2026 CARLOS Contributors. Licensed under GPL-2.0-or-later.
+// Copyright (c) 2026 CARLOS Contributors. Licensed under GPL-3.0-or-later.
 // Install listeners on the controls present in this rendering, including JSP fragments.
 // A body load event is delivered to window.
 (function () {
@@ -64,6 +64,9 @@
     bind('change', 'update-paper-archive', function () {
         updatePaperArchive();
     });
+    if (document.getElementById('paper_chart_archived')?.dataset?.phonePostback !== undefined) {
+        updatePaperArchive();
+    }
     bind('change', 'update-patient-status-date', function () {
         updatePatientStatusDate();
     });
@@ -91,8 +94,10 @@
     bind('click', 'new-status1', function () {
         newStatus1();
     });
-    bind('click', 'on-save', function (event) {
-        if (onSave() === false) event.preventDefault();
+    // The personal editor submits natively. The professional editor uses a button
+    // and submits from onSave only after validation.
+    bind('click', 'on-save', function () {
+        onSave();
     });
     bind('click', 'open', function () {
         window.open(this.dataset.url);

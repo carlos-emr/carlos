@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -67,6 +67,7 @@ import io.github.carlos_emr.carlos.managers.ConsultationManager;
 import io.github.carlos_emr.carlos.managers.PreferenceManager;
 import io.github.carlos_emr.carlos.managers.PreferenceManagerImpl;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -652,6 +653,11 @@ public class RecordUxService extends AbstractServiceImpl {
         }
         if (!securityInfoManager.isAllowedAccessToPatientRecord(login, demographicNo)) {
             throw new ForbiddenException("Patient record access denied");
+        }
+        CaseManagementManager manager = SpringUtils.getBean(CaseManagementManager.class);
+        String provider = login.getLoggedInProviderNo();
+        if (!manager.isClientInProgramDomain(provider, demographicNo.toString())) {
+            throw new ForbiddenException("Patient program domain access denied");
         }
     }
 

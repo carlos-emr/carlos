@@ -3,17 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/utility/ResponseDefaultsFilter.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 123,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [
-      278,
-      286,
-      292
-    ],
-    "executableLines": 52,
-    "sourceBlob": "d053d759f4ea3bacd90ef1f4c314e37273823497"
+    "sourceBlob": "9d88e02627e9f5852e7c35f146299d432de3cd7b"
   },
-  "evidenceSha256": "76ba0f471d02d7eddf8f38e8fa7c1ef50d612c2df20f320fc5fb3bcafcae1a73"
+  "evidenceSha256": "e8479fd3acd1811cddd00d9bc903c4fb91e1595c239406651bfc7a19e6b5ab7d"
 }

@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -330,13 +330,19 @@ public final class LoginCheckLoginBean {
      *
      * @param trackUpgrade whether to flag a matching legacy or lower-cost hash for deferred
      *                     migration by the caller; {@code false} for expired accounts
-     * @return {@code true} when the password matches
+     * @return {@code true} when the password matches; never when the stored password is missing
+     *         or blank, or the submitted one is empty
      */
     private boolean passwordMatches(boolean trackUpgrade) {
         passwordHashUpgradeNeeded = false;
         verifiedStoredPassword = null;
         userpassword = security.getPassword();
-        if (userpassword == null) {
+        // An account with no stored password (the column defaults to '') and an attempt with no
+        // password are never a match. A blank stored value is shorter than 20 characters, so it went
+        // to the plaintext comparison, where an empty submission equalled it: anyone could sign in
+        // to such an account by its user name alone (#7055). The decoy keeps this refusal as slow as
+        // any other.
+        if (userpassword == null || userpassword.isBlank() || password == null || password.isEmpty()) {
             validateDummyPassword();
             return false;
         }

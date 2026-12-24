@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -38,6 +38,7 @@ import jakarta.servlet.http.HttpSession;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 
 import static io.github.carlos_emr.carlos.integration.mcedt.McedtConstants.*;
 
@@ -45,6 +46,9 @@ import static io.github.carlos_emr.carlos.integration.mcedt.McedtConstants.*;
  * Defines utility methods for action classes.
  */
 public class ActionUtils {
+
+    /** An EDT resource id as the selection forms post it: ASCII digits and nothing else. */
+    private static final Pattern RESOURCE_ID = Pattern.compile("\\d+");
 
     static Detail getDetails(HttpServletRequest request) {
         Detail result = (Detail) request.getSession().getAttribute(McedtConstants.SESSION_KEY_RESOURCE_LIST);
@@ -71,14 +75,6 @@ public class ActionUtils {
         return getSessionList(session, SESSION_KEY_MCEDT_UPDATES);
     }
 
-    static List<UploadData> getUploadList(HttpServletRequest request) {
-        return getUploadList(request.getSession());
-    }
-
-    static void clearUploadList(HttpServletRequest request) {
-        clear(request.getSession(), SESSION_KEY_MCEDT_UPLOADS);
-    }
-
     static List<UploadData> getUploadList(HttpSession session) {
         return getSessionList(session, SESSION_KEY_MCEDT_UPLOADS);
     }
@@ -97,6 +93,18 @@ public class ActionUtils {
         return result;
     }
 
+    /**
+     * Reads the posted EDT resource ids, in request order.
+     *
+     * <p>Ids are kept as {@link BigInteger} so one larger than an {@code int} reaches the EDT
+     * service intact. A value that is blank, signed, padded or not plain ASCII digits is refused
+     * with {@link McedtResourceIdException}, which the {@code integration} Struts package answers
+     * with HTTP 400; every caller reads the ids before it calls the service or writes a byte.</p>
+     *
+     * @param request HttpServletRequest the MCEDT request carrying {@code resourceId} values
+     * @return List&lt;BigInteger&gt; the ids; empty when none was posted
+     * @throws McedtResourceIdException when a posted id is not a whole number
+     */
     public static List<BigInteger> getResourceIds(HttpServletRequest request) {
         String[] resourceIds = request.getParameterValues(REQUEST_ATTR_KEY_RESOURCE_ID);
 
@@ -106,6 +114,11 @@ public class ActionUtils {
         }
 
         for (String i : resourceIds) {
+            // new BigInteger alone would also take "+1", "-1" and non-ASCII digits, and throws
+            // NumberFormatException (an HTTP 500) for anything else.
+            if (i == null || !RESOURCE_ID.matcher(i).matches()) {
+                throw new McedtResourceIdException();
+            }
             ids.add(new BigInteger(i));
         }
         return ids;
@@ -117,9 +130,5 @@ public class ActionUtils {
 
     static void setTypeList(HttpServletRequest request, TypeListResult result) {
         request.getSession().setAttribute(McedtConstants.SESSION_KEY_TYPE_LIST, result); // nosemgrep: tainted-session-from-http-request -- MCEDT type list from EDT service response
-    }
-
-    static void removeTypeList(HttpServletRequest request) {
-        request.getSession().removeAttribute(McedtConstants.SESSION_KEY_TYPE_LIST);
     }
 }

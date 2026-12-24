@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Native-query value typing (Hibernate 7): the Inbox lab list under both date modes.
  * User path: Schedule > Inbox (#inboxLink) > list mode > "Any provider", status "New", "All patients",

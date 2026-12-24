@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/providers/gate/ProviderAddStatusValidator.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 12,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 95.83,
+    "sourceBlob": "ec0ab211dd88575139e8cf349f2075309d9ba1ca"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

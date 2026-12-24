@@ -5,7 +5,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -31,7 +31,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 
-import org.jdom2.Element;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
 
 /**
  * Represents a colour-coded target range for a clinical measurement in the CARLOS EMR
@@ -119,14 +119,14 @@ public class TargetColour {
      * <p>Reads the {@code indicationColor} attribute and iterates over all
      * {@code <condition>} child elements, creating a {@link TargetCondition} for each.</p>
      *
-     * @param recowarn Element the JDOM2 {@code <rule>} element containing the colour
+     * @param recowarn XmlElement the CARLOS XML {@code <rule>} element containing the colour
      *                 attribute and condition child elements
      */
-    public TargetColour(Element recowarn) {
+    public TargetColour(XmlElement recowarn) {
         indicationColor = recowarn.getAttributeValue("indicationColor");
         @SuppressWarnings("unchecked")
-        List<Element> cond = recowarn.getChildren("condition", recowarn.getNamespace());
-        for (Element ele : cond) {
+        List<XmlElement> cond = recowarn.getChildren("condition", recowarn.getNamespace());
+        for (XmlElement ele : cond) {
             targetConditions.add(new TargetCondition(ele));
         }
     }
@@ -185,7 +185,7 @@ public class TargetColour {
     }
 
     /**
-     * Serializes this {@code TargetColour} back into a JDOM2 {@code <rule>} XML element
+     * Serializes this {@code TargetColour} back into a CARLOS XML {@code <rule>} element
      * suitable for writing to a flowsheet configuration file.
      *
      * <p>Creates a {@code <rule>} element with the {@code indicationColor} attribute
@@ -200,11 +200,11 @@ public class TargetColour {
      * </rule>
      * }</pre>
      *
-     * @return Element a JDOM2 {@code <rule>} element representing this target colour
+     * @return XmlElement a CARLOS XML {@code <rule>} element representing this target colour
      *         and all its conditions
      */
-    public Element getFlowsheetXML() {
-        Element e = new Element("rule");
+    public XmlElement getFlowsheetXML() {
+        XmlElement e = new XmlElement("rule");
         if (getIndicationColor() != null) {
             e.setAttribute("indicationColor", getIndicationColor());
         }

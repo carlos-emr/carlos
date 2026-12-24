@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/htmlpdf/engine/BoundedOutputDevice.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 58,
+    "lines": 96.55,
+    "instructions": 98.95,
+    "branches": 100.0,
+    "sourceBlob": "a5134edbafb0b371b1fd73afac347218bb4a7cde"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

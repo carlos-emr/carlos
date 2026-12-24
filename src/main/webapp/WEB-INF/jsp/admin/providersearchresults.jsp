@@ -5,7 +5,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -45,14 +45,21 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
+    // Deny by default: read on either object admits on its own, as ViewProviderSearchResults2Action
+    // does before forwarding here. The former single check asked for the legacy "*" right,
+    // which only full access holds, so the delegated user administrators that the gate and
+    // the Administration menu admit were sent to the security error page.
+    boolean authed = false;
 %>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.userAdmin" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin&type=_admin.userAdmin");%>
+<security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="r">
+    <%authed = true; %>
+</security:oscarSec>
+<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.userAdmin" rights="r">
+    <%authed = true; %>
 </security:oscarSec>
 <%
     if (!authed) {
+        response.sendRedirect(request.getContextPath() + "/securityError?type=_admin&type=_admin.userAdmin");
         return;
     }
 %>
@@ -216,8 +223,8 @@
             if (searchMode.equals("search_name") || searchMode.equals("search_providerno")) {
                 if (!filterTargets) {
                     providerList = searchMode.equals("search_name")
-                            ? providerDao.findByProviderName(keyword, searchStatus, limit, offset)
-                            : providerDao.findByProviderNo(keyword, searchStatus, limit, offset);
+                            ? providerDao.findByProviderName(keyword, searchStatus, limit, offset, orderBy)
+                            : providerDao.findByProviderNo(keyword, searchStatus, limit, offset, orderBy);
                     hasMorePages = providerList != null && providerList.size() == limit;
                     scanOffset = offset + limit;
                 } else {
@@ -225,8 +232,8 @@
                     int maxBatches = 10;
                     for (int batch = 0; batch < maxBatches && filtered.size() < limit; batch++) {
                         List<ProviderData> pageRows = searchMode.equals("search_name")
-                                ? providerDao.findByProviderName(keyword, searchStatus, limit, scanOffset)
-                                : providerDao.findByProviderNo(keyword, searchStatus, limit, scanOffset);
+                                ? providerDao.findByProviderName(keyword, searchStatus, limit, scanOffset, orderBy)
+                                : providerDao.findByProviderNo(keyword, searchStatus, limit, scanOffset, orderBy);
                         if (pageRows == null || pageRows.isEmpty()) {
                             hasMorePages = false;
                             break;
@@ -253,16 +260,6 @@
                         }
                     }
                     providerList = filtered;
-                }
-            }
-
-            if (providerList != null) {
-                if (orderBy.equals("last_name")) {
-                    Collections.sort(providerList, ProviderData.LastNameComparator);
-                } else if (orderBy.equals("first_name")) {
-                    Collections.sort(providerList, ProviderData.FirstNameComparator);
-                } else if (orderBy.equals("provider_no")) {
-                    Collections.sort(providerList, ProviderData.ProviderNoComparator);
                 }
             }
 

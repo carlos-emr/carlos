@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -72,6 +73,9 @@ class CppNoteBlockLoaderUnitTest {
         when(info.getLoggedInProviderNo()).thenReturn("999998");
         security = mock(SecurityInfoManager.class);
         notes = mock(CaseManagementManager.class);
+        when(notes.filterNotes(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.anyCollection(), org.mockito.ArgumentMatchers.any()))
+                .thenAnswer(call -> new java.util.ArrayList<>(call.<java.util.Collection<CaseManagementNote>>getArgument(2)));
         roles = mock(ChartSpaceRoleChecks.class);
         when(roles.canReadIssueNotes(info, "RiskFactors", 2)).thenReturn(true);
         Issue issue = new Issue();
@@ -139,12 +143,14 @@ class CppNoteBlockLoaderUnitTest {
     @ParameterizedTest
     @NullAndEmptySource
     @ValueSource(strings = {"0", " "})
-    @DisplayName("should not filter by program without one, as the legacy box")
-    void shouldNotFilter_withoutProgram(String program) {
-        when(notes.getActiveNotes(info, "2", new String[]{"7"})).thenReturn(List.of(note("a")));
+    @DisplayName("should apply role and facility filtering without an active program")
+    void shouldFilter_withoutProgram(String program) {
+        List<CaseManagementNote> all = List.of(note("visible"), note("denied"));
+        when(notes.getActiveNotes(info, "2", new String[]{"7"})).thenReturn(all);
+        when(notes.filterNotes(info, "999998", all, program)).thenReturn(List.of(all.get(0)));
 
-        assertThat(load(program).items()).hasSize(1);
-        verify(notes, never()).filterNotes(any(), anyString(), any(), anyString());
+        assertThat(load(program).items()).extracting(RowBlockDto.Row::title).containsExactly("visible");
+        verify(notes).filterNotes(eq(info), eq("999998"), any(), eq(program));
     }
 
     @Test

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportPlanningService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 969,
+    "lines": 79.48051948051948,
+    "instructions": 78.70786516853933,
+    "branches": 58.9080459770115,
+    "sourceBlob": "dee84939b1ce4febeb84d8c8b70e3b6db52c5268"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

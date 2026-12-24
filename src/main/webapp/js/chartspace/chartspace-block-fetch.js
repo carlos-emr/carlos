@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -59,14 +59,17 @@
   // so the server reads under this window's program, not whichever chart window chose one last.
   // chartspace.js sets it once from the page; empty (the template editor's sample page) sends none.
   var chartContext = '';
+  var appointmentNo = '';
 
   /** @param {string} token the page's chart context, or anything else for none */
-  function setChartContext(token) {
+  function setChartContext(token, visit) {
+    appointmentNo = /^[1-9][0-9]{0,9}$/.test(visit) ? String(visit) : '';
     chartContext = typeof token === 'string' ? token : '';
   }
 
   function contextQuery() {
-    return chartContext ? '&chartContext=' + encodeURIComponent(chartContext) : '';
+    return (chartContext ? '&chartContext=' + encodeURIComponent(chartContext) : '')
+      + (appointmentNo ? '&appointmentNo=' + appointmentNo : '');
   }
 
   // Widget box id -> the key of the widget definition the box was built from (ChartSpaceWidgetKey),

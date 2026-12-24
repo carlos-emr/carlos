@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -93,6 +93,22 @@ class BillingOnReviewValidatorUnitTest {
 
         assertThat(result.codeValid()).isTrue();
         assertThat(result.messages()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("checks the last service-code row the bill entry page renders (#7168)")
+    void shouldEmitError_whenUnknownCodeIsInTheLastRow() {
+        request.setParameter("serviceCode11", "BOGUS");
+        when(billingServiceDao.findBillingCodesByCodeAndTerminationDate(anyString(), any(Date.class)))
+                .thenReturn(Collections.emptyList());
+
+        BillingOnReviewValidator.Result result =
+                newValidator().validate(request, "1", "2026-04-26");
+
+        assertThat(result.codeValid()).isFalse();
+        assertThat(result.messages())
+                .singleElement()
+                .satisfies(m -> assertThat(m.text()).contains("BOGUS"));
     }
 
     @Test

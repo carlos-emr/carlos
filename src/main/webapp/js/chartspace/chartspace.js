@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -220,6 +220,12 @@
     return 0;
   }
 
+  // A wrapping partial-result warning needs natural height. The drawer still counts its list.
+  function rowsForSizing(body) {
+    var first = (body.children || [])[0];
+    return first && first.tagName === 'P' ? 0 : itemCount(body);
+  }
+
   function shown(row) {
     return !row.hidden;
   }
@@ -324,7 +330,7 @@
     var blocks = cs.blocks || {};
     // Every box and the note search read under this window's chart program (ChartProgramContext).
     if (typeof cs.setChartContext === 'function') {
-      cs.setChartContext(options.chartContext);
+      cs.setChartContext(options.chartContext, options.appointmentNo);
     }
     // The provider's layout document as the server sent it (ChartSpaceLayout), kept so that edits
     // on the page (chartspace-editor.js) change it and save it; layout is it checked against the
@@ -552,7 +558,7 @@
       if (statuses[id] !== 'OK') {
         return 0;
       }
-      return resizable(id) ? Math.max(0, Math.ceil(blocks[id].wantRows(bodies[id], rowPx)) || 0) : itemCount(bodies[id]);
+      return resizable(id) ? Math.max(0, Math.ceil(blocks[id].wantRows(bodies[id], rowPx)) || 0) : rowsForSizing(bodies[id]);
     }
 
     /** One row of text in px (--cs-row-h), for turning a resizable box's rows into a height. */
@@ -641,7 +647,7 @@
         blocks[id].fitTo(bodies[id], limit === Infinity ? Infinity : limit * rowHeight());
         return;
       }
-      var total = statuses[id] === 'OK' ? itemCount(bodies[id]) : 0;
+      var total = statuses[id] === 'OK' ? rowsForSizing(bodies[id]) : 0;
       var pinned = card.className.indexOf('is-open') !== -1;
       // A box with no limit shows every row, whatever room the column has.
       var shown = ownRows(id) === Infinity ? total : fitRows[id] || ownRows(id) || visibleRows;
@@ -683,7 +689,7 @@
       if (!card.style || typeof root.innerHeight !== 'number' || !card.getBoundingClientRect) {
         return;
       }
-      var total = statuses[id] === 'OK' ? itemCount(bodies[id]) : 0;
+      var total = statuses[id] === 'OK' ? rowsForSizing(bodies[id]) : 0;
       if (!total) {
         return;
       }
@@ -708,6 +714,23 @@
       var fits = typeof root.innerHeight === 'number' && typeof root.matchMedia === 'function'
         && !root.matchMedia(PHONE_QUERY).matches;
       if (fits) {
+        // Release stale row clipping and expansion before measuring cards that now use natural
+        // height (for example, a block that reloaded into a partial result with incomplete=true).
+        ids.forEach(function (id) {
+          if (!resizable(id) && (statuses[id] !== 'OK' || rowsForSizing(bodies[id]) === 0)) {
+            var card = cards[id];
+            if (/\b(is-sized|is-open|has-more)\b/.test(card.className)) {
+              card.className = card.className.replace(/\s*\b(is-sized|is-open|has-more)\b/g, '').trim();
+            }
+            if (card.style && typeof card.style.removeProperty === 'function') {
+              card.style.removeProperty('--rows');
+              card.style.removeProperty('--cs-open-rows');
+              card.style.removeProperty('--cs-shift');
+            } else {
+              card.removeAttribute('style');
+            }
+          }
+        });
         // Above the notes first: its height decides where the side columns' room is measured from
         // only through the page's own flow, which the side columns do not share.
         fitTop(regions.top);
@@ -1017,7 +1040,7 @@
           room -= card.getBoundingClientRect().height + gap; // loading, empty or no-access message
         }
       });
-      if (host === regions.right && drawer && drawer.offsetParent) {
+      if (drawer && drawer.offsetParent && drawer.parentNode === host.parentNode) {
         room -= drawer.getBoundingClientRect().height + gapOf(drawer);
       }
       var rows = allocateRows(totals, Math.floor(room / rowPx));

@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -75,7 +75,8 @@ public class TeleplanService {
         return loggedIn(new TeleplanAPI(TeleplanAPI.SEND_EXCHANGE_DEADLINE), username, password);
     }
 
-    private static TeleplanAPI loggedIn(TeleplanAPI tAPI, String username, String password) throws Exception {
+    private static TeleplanAPI loggedIn(TeleplanAPI tAPI, String username, String password)
+            throws TeleplanLogOnException {
         TeleplanResponse tr = tAPI.login(username, password);
 
         if (tr != null && "SUCCESS".equals(tr.getResult())) {
@@ -85,7 +86,7 @@ public class TeleplanService {
 
         // No reply with a result (the request failed, was cancelled at its deadline or was redirected; TeleplanAPI
         // answers a reply without a result as none): not logged on.
-        throw new Exception(tr == null ? "Teleplan did not answer the log on" : tr.getMsgs());
+        throw new TeleplanLogOnException(tr == null ? "Teleplan did not answer the log on" : tr.getMsgs());
     }
 
 

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/parser/OlisFhirBundleParser.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 790,
+    "lines": 73.67,
+    "instructions": 73.9,
+    "branches": 52.86,
+    "sourceBlob": "c478e8356bce08970db845dac1bbd214e3c81876"
+  },
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+}

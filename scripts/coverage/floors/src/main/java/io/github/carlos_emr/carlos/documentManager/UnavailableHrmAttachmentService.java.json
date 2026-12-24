@@ -3,27 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/UnavailableHrmAttachmentService.java",
   "kind": "floor",
   "floor": {
-    "lines": 100.0,
-    "instructions": 90.49773755656109,
-    "branches": 71.875,
-    "missedLines": [],
-    "missedBranchLines": [
-      63,
-      65,
-      71,
-      78,
-      79,
-      105,
-      106,
-      109,
-      110,
-      118,
-      119,
-      140,
-      141
-    ],
     "executableLines": 65,
-    "sourceBlob": "e630bc287db4d83d1e3884109bf854d48d5895f3"
+    "lines": 100.0,
+    "instructions": 90.5,
+    "branches": 71.88,
+    "sourceBlob": "47f37d721096f9a1d81453b0452bf6dd022adaab"
   },
-  "evidenceSha256": "5f59e9149c4e7b1fcdda59e1213e4ae9d50cfe1f5083f3b939178dfb94d72705"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingSpecialistClaimService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 149,
+    "lines": 68.46,
+    "instructions": 68.17,
+    "branches": 53.85,
+    "sourceBlob": "02270cf2c4e8c9706279e9f50ec2358af42dc1fe"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

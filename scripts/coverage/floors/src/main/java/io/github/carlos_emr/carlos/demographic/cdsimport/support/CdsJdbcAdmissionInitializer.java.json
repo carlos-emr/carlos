@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/support/CdsJdbcAdmissionInitializer.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 36,
+    "lines": 75.0,
+    "instructions": 70.3125,
+    "branches": 50.0,
+    "sourceBlob": "12ed3163ccd7a8675794e7ab879b423f5b8cd403"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,10 +1,11 @@
 <%--
+    SPDX-License-Identifier: GPL-3.0-or-later
 
     Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -160,15 +161,12 @@
 
     <style type="text/css">
         .multiPage {
-            background-color: RED;
-            color: WHITE;
-            font-weight: bold;
-            padding: 0px 5px;
-            font-size: medium;
-        }
-
-        .singlePage {
-
+            background-color: #dc3545;
+            color: #ffffff;
+            font-weight: 600;
+            padding: 0.15rem 0.45rem;
+            border-radius: 0.25rem;
+            font-size: 0.85em;
         }
 
         table.docTable {
@@ -662,7 +660,9 @@
                                 <td colspan="2">
                                     Linked Providers:
                                     <%
-                                        Properties p = (Properties) session.getAttribute("providerBean");
+                                        // Filled by the schedule. Without it the list shows provider numbers.
+                                        Object providerNames = session.getAttribute("providerBean");
+                                        Properties p = providerNames instanceof Properties ? (Properties) providerNames : new Properties();
                                         List<ProviderInboxItem> routeList = providerInboxRoutingDao.getProvidersWithRoutingForDocument("DOC", Integer.parseInt(docId));
                                     %>
                                     <ul>

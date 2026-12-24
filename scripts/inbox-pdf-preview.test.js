@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 'use strict';
 // The document previews of the Inbox and of the incoming-document queue, for a provider whose
 // "Display Document As" preference is PDF. Every page's baseline Content-Security-Policy carries

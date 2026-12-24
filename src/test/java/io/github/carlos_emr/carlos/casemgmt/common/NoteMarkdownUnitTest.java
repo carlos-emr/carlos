@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -39,6 +40,14 @@ import org.junit.jupiter.params.provider.ValueSource;
 class NoteMarkdownUnitTest {
 
     @Test
+    void shouldRetainClinicalSigns_beforeHeadingsAndNestedLists() {
+        for (String item : java.util.List.of("# L femur", "1) dyspnea")) {
+            assertThat(NoteMarkdown.toHtml("- " + item)).contains("<li>- ");
+            assertThat(NoteMarkdown.toHtml("+ " + item)).contains("<li>+ ");
+        }
+    }
+
+    @Test
     @DisplayName("should format bold, italic, headings and lists, keeping every line break")
     void shouldFormatAllowedMarks_keepingLineBreaks() {
         String html = NoteMarkdown.toHtml("[10-Jun-2024 .: Tel-Progress Note]\nFAKE **called** re *meds*\n\n## Plan\n- one\n1. first");
@@ -54,8 +63,20 @@ class NoteMarkdownUnitTest {
         String html = NoteMarkdown.toHtml("<script>alert(1)</script>\n<b onclick=x>FAKE</b>\n> quoted\n    indented\n---");
 
         assertThat(html).doesNotContain("<script").doesNotContain("<b ").doesNotContain("<blockquote")
-                .doesNotContain("<pre").doesNotContain("<hr")
-                .contains("&lt;script&gt;alert(1)&lt;/script&gt;").contains("&gt; quoted");
+                .doesNotContain("<pre").doesNotContain("<hr").doesNotContain("<h2")
+                .contains("&lt;script&gt;alert(1)&lt;/script&gt;").contains("&gt; quoted").contains("---");
+    }
+
+    @Test
+    @DisplayName("should preserve clinical negative signs and dividers instead of turning prior lines into headings")
+    void shouldPreserveNegativeSignsAndDividers_insteadOfSetextHeadings() {
+        String negativeFinding = NoteMarkdown.toHtml("Urine ketones\n-\nProtein\n---");
+        assertThat(negativeFinding).doesNotContain("<h1").doesNotContain("<h2")
+                .contains("Urine ketones<br>\n-<br>\nProtein<br>\n---");
+
+        String equalsDivider = NoteMarkdown.toHtml("FAKE Assessment\n===\nFollow up");
+        assertThat(equalsDivider).doesNotContain("<h1").doesNotContain("<h2")
+                .contains("FAKE Assessment<br>\n===<br>\nFollow up");
     }
 
     @ParameterizedTest

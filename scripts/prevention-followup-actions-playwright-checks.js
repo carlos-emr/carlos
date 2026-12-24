@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Preventions > brand > Set Next Date > Save > reopen > Never Remind > Save;
 // independent branch resumes reminders and removes the suppression reason.
 const h=require('./lib/playwright-harness');

@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -57,7 +57,6 @@ import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import org.openpdf.text.*;
 import org.openpdf.text.pdf.*;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementIssueDAO;
 import io.github.carlos_emr.carlos.casemgmt.dao.IssueDAO;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
@@ -921,11 +920,7 @@ public class OscarChartPrinter implements java.io.Closeable {
      *
      * @throws DocumentException if PDF content cannot be added to the document
      */
-    public void printCurrentIssues() throws DocumentException {
-        CaseManagementIssueDAO cmIssueDao = (CaseManagementIssueDAO) SpringUtils.getBean(CaseManagementIssueDAO.class);
-
-        List<CaseManagementIssue> issues = cmIssueDao.getIssuesByDemographic(String.valueOf(demographic.getDemographicNo()));
-
+    public void printCurrentIssues(List<CaseManagementIssue> issues) throws DocumentException {
         Paragraph p = new Paragraph();
         Font obsfont = new Font(bf, FONTSIZE, Font.UNDERLINE);
         Phrase phrase = PdfFonts.phrase(LEADING, "", obsfont);

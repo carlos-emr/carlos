@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/PMmodule/utility/ProgramAccessCache.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 20,
+    "lines": 90.0,
+    "instructions": 93.24,
+    "branches": 83.33,
+    "sourceBlob": "c2c4289a18e335d931dad6b9f1c968ec845e081d"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

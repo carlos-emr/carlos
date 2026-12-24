@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Coverage plan §2.5: an episode survives create/edit/complete/reopen/delete.
 // All writes follow the chart's controls; SQL only seeds, asserts and cleans up.
 // The seeded roles deny the Episode module (doctor holds `o` on its two gate objects, _episode and

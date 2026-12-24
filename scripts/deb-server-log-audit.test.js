@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Unit tests for scripts/deb-server-log-audit.sh, driven through --input so no
 // journal is needed, and the contract of its shipped baseline.
 const assert = require('node:assert/strict');

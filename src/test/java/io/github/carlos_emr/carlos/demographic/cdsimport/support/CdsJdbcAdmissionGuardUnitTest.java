@@ -1,16 +1,17 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * <p>This software is published under the GPL GNU General Public License. This program is free
- * software; you can redistribute it and/or modify it under the terms of the GNU General Public
- * License as published by the Free Software Foundation; either version 2 of the License, or (at
+ * <p>This software is published under the GNU Affero General Public License. This program is free
+ * software; you can redistribute it and/or modify it under the terms of the GNU Affero General Public
+ * License as published by the Free Software Foundation; either version 3 of the License, or (at
  * your option) any later version.
  *
  * <p>This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
  * without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * <p>You should have received a copy of the GNU General Public License along with this program; if
+ * <p>You should have received a copy of the GNU Affero General Public License along with this program; if
  * not, write to the Free Software Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA
  * 02111-1307, USA.
  *
@@ -642,4 +643,30 @@ class CdsJdbcAdmissionGuardUnitTest {
                 .isTrue();
         assertThat(CdsJdbcAdmissionGuard.clinical("show full processlist")).isTrue();
     }
+    @Test
+    void shouldKeepClinicalJoinsBlocked_whenMobileAuthenticationRemainsAvailable() throws Exception {
+        assertThat(CdsJdbcAdmissionGuard.clinical(
+                "select a.flow_id from mobile_authorization a join mobile_device d on a.jkt=d.jkt")).isFalse();
+        assertThat(CdsJdbcAdmissionGuard.clinical(
+                "delete from mobile_authorization where flow_id=?")).isFalse();
+        assertThat(CdsJdbcAdmissionGuard.clinical(
+                "select a.flow_id from mobile_authorization a join appointment p on p.provider_no=?")).isTrue();
+        assertThat(CdsJdbcAdmissionGuard.clinical(
+                "insert into mobile_proof select * from demographic")).isTrue();
+        assertThat(CdsJdbcAdmissionGuard.clinical("select * from mobile_document")).isTrue();
+        // A schema-qualified name is classified by its table, as the ledger and login tables are.
+        assertThat(CdsJdbcAdmissionGuard.clinical(
+                "delete from carlos.mobile_device where security_no=?")).isFalse();
+        assertThat(CdsJdbcAdmissionGuard.clinical(
+                "select * from carlos.mobile_device d join carlos.demographic p on p.provider_no=d.provider_no"))
+                .isTrue();
+        // Withdrawal and enrolment hold the account row; that is a read of a login table.
+        assertThat(CdsJdbcAdmissionGuard.clinical(
+                "SELECT security_no FROM security WHERE security_no=? FOR UPDATE")).isFalse();
+        assertThat(CdsJdbcAdmissionGuard.clinical(
+                "SELECT provider_no FROM provider WHERE provider_no=? FOR UPDATE")).isFalse();
+        assertThat(CdsJdbcAdmissionGuard.clinical(
+                "SELECT * FROM mobile_client WHERE client_id=? FOR UPDATE")).isFalse();
+    }
+
 }

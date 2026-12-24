@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/EFormReportToolConverter.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 30,
+    "lines": 83.33,
+    "instructions": 83.2,
+    "branches": 41.67,
+    "sourceBlob": "5ad8e1bf1eda332dfc4566c62908ee55f3ce2a36"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

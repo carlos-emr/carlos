@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportNativeCarePlanner.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 54,
+    "lines": 98.15,
+    "instructions": 98.10126582278481,
+    "branches": 89.47368421052632,
+    "sourceBlob": "79cda2ff6748a3f883d6d4969ad03a421e220f62"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

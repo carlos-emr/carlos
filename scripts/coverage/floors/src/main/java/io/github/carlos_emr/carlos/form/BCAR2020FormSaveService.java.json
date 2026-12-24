@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/BCAR2020FormSaveService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 90,
+    "lines": 91.11111111111111,
+    "instructions": 95.30332681017613,
+    "branches": 64.44444444444444,
+    "sourceBlob": "6a85542eab4af430cebf9f8b9e56d7a41f0ecc61"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

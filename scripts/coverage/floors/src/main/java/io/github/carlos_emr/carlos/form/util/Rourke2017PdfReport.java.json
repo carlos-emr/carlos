@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/util/Rourke2017PdfReport.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 41,
+    "lines": 87.8048780487805,
+    "instructions": 84.40860215053763,
+    "branches": 64.28571428571429,
+    "sourceBlob": "794ba04ba299e01ba3dc4acb66178a9ad689af79"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

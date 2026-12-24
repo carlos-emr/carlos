@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "fab7bebec939d210fb44fd54c3085656661bfbf3",
+  "comparisonSha256": "cc96b449dfaa8d47b5a36a3f8baafd0f942bf7d79f0e8dccc3e6f29430159430",
+  "baselineCommit": "f5dcf47dab7b3cde95c68e536dcb64b8f8170cc7",
+  "baselineSourceTree": "fab7bebec939d210fb44fd54c3085656661bfbf3",
+  "baselineReportSha256": "a47602e1fea555f93ae9a3013d95dc266830f83c40847d3426e07c722f25732f",
+  "baselineLane": "focused JaCoCo measurement",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/privateBilling/BcPrivateBillingStatementRepository.java": {
+      "executableLines": 80,
+      "lines": 1.25,
+      "instructions": 1.64,
+      "branches": 0.0,
+      "sourceBlob": "49a829a8882f5ff52964a39c8382be1096fcd2c5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/OnMohFilesViewModelAssembler.java": {
+      "executableLines": 96,
+      "lines": 69.79,
+      "instructions": 77.6,
+      "branches": 58.62,
+      "sourceBlob": "983c8939e709f8cab162d7418c7da09de98108f5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/OnMohFileTransferService.java": {
+      "executableLines": 138,
+      "lines": 71.01,
+      "instructions": 70.21,
+      "branches": 75.0,
+      "sourceBlob": "cd7d30075b1613e175823949f3282ea126d69898"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/OnMohFiles2Action.java": {
+      "executableLines": 88,
+      "lines": 84.09,
+      "instructions": 87.16,
+      "branches": 77.94,
+      "sourceBlob": "274d095047b007ffbb10482db7a7ba2c449b79b9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/model/HRMDocumentSubClass.java": {
+      "executableLines": 26,
+      "lines": 76.92,
+      "instructions": 80.65,
+      "branches": 100.0,
+      "sourceBlob": "7c3c13c45c93520ddab3f72058d7c7f87b534b9c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/cms/service/CmsUserContextLoader.java": {
+      "executableLines": 60,
+      "lines": 95.0,
+      "instructions": 95.7,
+      "branches": 78.26,
+      "sourceBlob": "999dd551c4a88893d1530d72b4c8dac7f7b1e8e2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/dhdr/service/DhdrConsentReportLoader.java": {
+      "executableLines": 80,
+      "lines": 97.5,
+      "instructions": 96.84,
+      "branches": 95.59,
+      "sourceBlob": "2d91702f8aea007317491e467446f041aaf3e0fa"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/dhdr/service/DhdrEmrMedicationLoader.java": {
+      "executableLines": 84,
+      "lines": 94.05,
+      "instructions": 91.21,
+      "branches": 76.56,
+      "sourceBlob": "715e97fe7ae22a0076b58892df6d39f6d3b7a1c9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/dhdr/service/DhdrSessionLimitResolver.java": {
+      "executableLines": 56,
+      "lines": 94.64,
+      "instructions": 95.67,
+      "branches": 100.0,
+      "sourceBlob": "fc94c2de82e5404f7f0211ff8c1adcdd9c126cb9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/dhdr/service/DhdrSettingsPersister.java": {
+      "executableLines": 63,
+      "lines": 96.83,
+      "instructions": 98.71,
+      "branches": 100.0,
+      "sourceBlob": "bfd233f48a9f524a21b53306aae3a70bbc75b0fe"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/dhdr/service/DhdrTransactionLogLoader.java": {
+      "executableLines": 38,
+      "lines": 94.74,
+      "instructions": 97.1,
+      "branches": 100.0,
+      "sourceBlob": "3bc4551d4857d00d82ddf5bf3bbc516717a06fd3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/util/zip.java": {
+      "executableLines": 100,
+      "lines": 49.0,
+      "instructions": 56.58,
+      "branches": 41.67,
+      "sourceBlob": "457e6a0c42b1b48ecb3f5162a899a692614bd990"
+    }
+  }
+}

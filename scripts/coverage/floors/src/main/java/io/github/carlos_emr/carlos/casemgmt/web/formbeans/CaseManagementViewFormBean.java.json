@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/formbeans/CaseManagementViewFormBean.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 88,
+    "lines": 1.14,
+    "instructions": 13.01,
+    "branches": 100.0,
+    "sourceBlob": "6367670ff0ead28d00c36f1789bcf27358031422"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

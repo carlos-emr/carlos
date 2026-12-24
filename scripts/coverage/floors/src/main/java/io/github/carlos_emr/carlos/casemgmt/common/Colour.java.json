@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/casemgmt/common/Colour.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 49,
+    "lines": 81.63,
+    "instructions": 82.24,
+    "branches": 50.0,
+    "sourceBlob": "d554f8407789135f4752eface90cb75a2fce0f25"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2026 CARLOS Contributors
  */
 'use strict';
@@ -18,8 +18,11 @@ function professionalControls(contactType) {
     assert.equal(controls.length, 2);
     const save = jsp.match(/name="submitbtn"[\s\S]*?(data-record-pointerdown="check-phone")/);
     assert.ok(save);
+    // The page joins the extension to the number only for a type 3 specialist; stand in for that EL.
+    const joinedBase = "${phoneContactType eq '3' ? 'pcontact.workPhone' : ''}";
+    assert.ok(controls.join('').includes(joinedBase), 'the extension control no longer names its joined base this way');
     return controls.join('').replace(/\bvalue="[^"]*"/g, 'value=""')
-        .replace("${phoneContactType eq 3 ? 'pcontact.workPhone' : ''}", contactType === 3 ? 'pcontact.workPhone' : '')
+        .replace(joinedBase, contactType === 3 ? 'pcontact.workPhone' : '')
         + '<div><button ' + save[1] + '>Save</button></div>';
 }
 

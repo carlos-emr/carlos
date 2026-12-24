@@ -5,7 +5,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -1360,7 +1360,8 @@ public class OhipClaimFileService {
             currentClaimHeader = currentClaimHeader.withDob(demoFields.get(2));
             currentClaimHeader = currentClaimHeader.withHin(demoFields.get(3));
             currentClaimHeader = currentClaimHeader.withVer(demoFields.get(4));
-            currentClaimHeader = currentClaimHeader.withProvince(demoFields.get(5));
+            String province = demoFields.get(5);
+            currentClaimHeader = currentClaimHeader.withProvince(province == null ? null : upperAscii(province.trim()));
             currentClaimHeader = currentClaimHeader.withSex(demoFields.get(6));
         }
 
@@ -1551,7 +1552,7 @@ public class OhipClaimFileService {
         String home_dir;
         home_dir = CarlosProperties.getInstance().getProperty("HOME_DIR");
         // PathValidationUtils for consistency with the rest of the billing
-        // module (MoveMohFiles2Action, BillingDocumentErrorReportUpload2Action).
+        // module (OnMohFiles2Action, BillingDocumentErrorReportUpload2Action).
         // The filenames here are server-derived (not user input) so the
         // immediate risk is low; the validation closes any path-traversal
         // hole that would surface if a future caller wired filename through

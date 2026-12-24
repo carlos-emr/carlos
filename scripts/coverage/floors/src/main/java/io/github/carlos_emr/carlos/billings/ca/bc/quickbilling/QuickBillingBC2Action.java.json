@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/quickbilling/QuickBillingBC2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 67,
+    "lines": 52.24,
+    "instructions": 68.95,
+    "branches": 90.91,
+    "sourceBlob": "44447466d5083d50e40559a2232f04c43fc4aeeb"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -416,7 +416,9 @@ public class BillingCreateBilling2Action extends ActionSupport {
         String[] dxcodes = {bean.getDx1(), bean.getDx2(), bean.getDx3()};
 
         // this code only applies to the special MSP Dx code table when billing MSP.
-        String billType = bean.getBillType();
+        // The bill type the clinician chose is stored with setBillingType above. getBillType() holds only
+        // the form's "Pri" default (billingBC.jsp), so reading it skipped this check for every bill.
+        String billType = bean.getBillingType();
         for (int i = 0; i < dxcodes.length; i++) {
             String code = dxcodes[i];
             if (("MSP".equalsIgnoreCase(billType) || "ICBC".equalsIgnoreCase(billType) || "WCB".equalsIgnoreCase(billType))

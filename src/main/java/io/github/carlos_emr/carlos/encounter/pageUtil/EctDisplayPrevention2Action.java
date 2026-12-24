@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -188,7 +188,8 @@ public class EctDisplayPrevention2Action extends EctDisplayAction {
                             colour = COLOUR_NOT_DOCUMENTED;
                         }
 
-                        boolean isWarning = timingReview || warningTable.containsKey(prevName);
+                        boolean isWarning = timingReview || Boolean.parseBoolean(h.get("catalogueUncertain"))
+                                || warningTable.containsKey(prevName);
                         if (isWarning) {
                             prefix = PREFIX_WARNING;
                             colour = COLOUR_HIGHLIGHT;
@@ -285,7 +286,7 @@ public class EctDisplayPrevention2Action extends EctDisplayAction {
      */
     private String buildItemHandler(String contextPath, String demographicNo, Map<String, String> prevention,
                                     String newestRecordId) {
-        String prevName = prevention.get("name");
+        String prevName = prevention.getOrDefault("addType", prevention.get("name"));
         boolean needsDisambiguation = false;
         if (newestRecordId == null) {
             List<CVCMapping> mappings = cvcMappingDao.findMultipleByOscarName(prevName);
@@ -293,6 +294,9 @@ public class EctDisplayPrevention2Action extends EctDisplayAction {
         }
         String formUrl = buildPreventionItemUrl(contextPath, demographicNo, prevName, prevention.get("resultDesc"),
                 prevention.get("snomedConceptCode"), newestRecordId, needsDisambiguation);
+        if (newestRecordId == null && !Objects.equals(prevName, prevention.get("name"))) {
+            formUrl += "&vaccineLabel=" + SafeEncode.forUriComponent(prevention.get("name"));
+        }
         return buildPopupHandler(FORM_WINDOW_PREFIX + demographicNo, formUrl);
     }
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 CARLOS Contributors
 """Real nginx/ModSecurity/CRS regression checks for issues #4571--4575, the
 add-prevention free text of PR #4742, and the eForm signature data-URI
@@ -79,6 +79,25 @@ ENTRY = "/carlos/CaseManagementEntry"
 PREVENTION = "/carlos/prevention/AddPrevention"
 PREGNANCY = "/carlos/Pregnancy"
 ERROR_LOG = "/carlos/eform/logEformError"
+DHDR_DECISION = "/carlos/dhdr/consentDecision"
+# Reasons a clinician gives for continuing past (or declining) a patient's consent directive in
+# DHDR (#3983). Six of these fourteen were refused before rule 1187.
+DHDR_REASONS = (
+    "Patient unconscious in emergency; unable to obtain consent. Family contacted; select medications reviewed.",
+    "Consent given verbally; find details in the encounter note from today.",
+    "Patient consented verbally at today's visit.",
+    "Express consent from patient to view all medications for med reconciliation.",
+    "Substitute decision-maker (daughter) gave consent by phone at 14:30.",
+    "Emergency: suspected overdose, patient unable to communicate.",
+    "Patient asked me to review their pharmacy fills; consent documented in chart.",
+    "Reconciling meds before surgery -- consent on file, see form 2026-12-08.",
+    "Patient declined; will ask again at next appointment.",
+    "Refused: patient wishes to keep the directive in place.",
+    "Consent obtained; drop-in visit, prior records unavailable (select all & review).",
+    "Pt consented. Need full list of opioids dispensed in the last 12 months.",
+    "Consent given for this visit only; update the record afterwards.",
+    "Consent per patient: \"yes, look at everything\" -- witnessed by RN.",
+)
 # What a browser hands window.onerror for a broken eForm script, plus the two fixed reports CARLOS
 # itself sends. The first was answered 403 on a packaged install (932130 reads jQuery's "$(...)"
 # callee abbreviation as shell command substitution); the rest are the message shapes Chromium,
@@ -123,6 +142,11 @@ SMUGGLING_SHAPES = (
     ("head-line", "Fall last week. Order head CT\nReturn if worse"),
     ("copy-line", "Letter dictated, copy sent\nto family doctor"),
 )
+# Routes of exclusion 1099 that carry an eForm's own author-named fields and no exempt prose
+# argument: the Rourke Baby Record 2014 growth-graph buttons post the whole form there, the same
+# fields the save (eform/addEForm) posts. Every argument stays fully inspected, 921110 included;
+# only a match that spans two fields of the raw body is skipped, as on the save.
+SAME_FORM_ROUTES = ("eform/efmPrintPDF", "eform/efmPrintPDF.do")
 # Ordinary text that the 2026.08.0 second-pass sweep found refused on fields with no
 # exclusion: a line, or a clause after ";" or "&", beginning with an everyday word CRS also
 # knows as a command (932110/932115), and a value beginning with a lower-case "head" or
@@ -153,6 +177,7 @@ OUTBOUND_SENTINELS = {
     "clinical": (b"<?",),
     "sql": (b"You have an error in your SQL syntax", b"MySQL server version"),
     "java": (b"javax.servlet", b"java.lang.NullPointerException"),
+    "webserver": (b"Server Error in '/' Application", b"An Error Has Occurred"),
 }
 
 
@@ -214,6 +239,136 @@ def signature_png(size=96 * 1024):
     return "data:image/png;base64," + base64.b64encode(image).decode("ascii")
 
 
+def dhdr_reply_cases():
+    """The DHDR reply exclusions' cases, kept apart from build_cases (#3983)."""
+    cases = []
+    # Exclusions 1300-1303 and 1081-1083 (#3983): DHDR replies repeat DHDR, Context Management
+    # and gateway messages, which may read like a Java, SQL or web-server error. On its own route,
+    # method, status 200 and MIME type each such reply passes; the wrong route, method, status or
+    # MIME type is still cut off, and the PHP detector still applies on the route itself.
+    for name, route, method, mime, wrong_mime in (
+        ("search", "/carlos/dhdr/search", "POST", "application/json", "text/html"),
+        ("decision", DHDR_DECISION, "POST", "application/json", "text/html"),
+        ("context", "/carlos/dhdr/consentContext", "POST", "application/json", "text/html"),
+        ("outcome", "/carlos/dhdr/viewletOutcome", "POST", "application/json", "text/html"),
+        ("transaction-log", "/carlos/admin/dhdr/transactionLog", "GET", "text/html", "application/json"),
+        ("report-get", "/carlos/admin/dhdr/consentReport", "GET", "text/html", "application/json"),
+        ("report-post", "/carlos/admin/dhdr/consentReport", "POST", "text/html", "application/json"),
+    ):
+        for leak in ("sql", "java", "webserver"):
+            cases.append(Case(f"dhdr-{name}-{leak}-message", 3983, method, route, response=leak, mime=mime))
+            cases.append(Case(f"dhdr-{name}-{leak}-message-charset", 3983, method, route, response=leak,
+                              mime=mime + ";charset=UTF-8"))
+        blocked = {"expect": "outbound", "signatures": ("952100", "952110"), "response": "java"}
+        for suffix in ("Evil", "/child"):
+            cases.append(Case(f"dhdr-{name}-wrong-route-{suffix.replace('/', '-')}", 3983, method, route + suffix,
+                              mime=mime, **blocked))
+        for wrong_method in ("GET", "POST", "PUT"):
+            if wrong_method != method and not (name == "report-get" and wrong_method == "POST") \
+                    and not (name == "report-post" and wrong_method == "GET"):
+                cases.append(Case(f"dhdr-{name}-wrong-method-{wrong_method}", 3983, wrong_method, route,
+                                  mime=mime, **blocked))
+        cases.append(Case(f"dhdr-{name}-wrong-mime", 3983, method, route, mime=wrong_mime, **blocked))
+        for status in (201, 500):
+            cases.append(Case(f"dhdr-{name}-wrong-status-{status}", 3983, method, route, mime=mime,
+                              response_status=status, **blocked))
+        cases.append(Case(f"dhdr-{name}-sql-wrong-route", 3983, method, route + "Evil", mime=mime,
+                          expect="outbound", signatures=("951230",), response="sql"))
+        cases.append(Case(f"dhdr-{name}-webserver-wrong-route", 3983, method, route + "Evil", mime=mime,
+                          expect="outbound", signatures=("954120", "954130"), response="webserver"))
+        cases.append(Case(f"dhdr-{name}-php-still-inspected", 3983, method, route, mime=mime, expect="outbound",
+                          signatures=("953120",), response="clinical", text="Wound <?> follow up."))
+    return cases
+
+
+def dhdr_reason_cases(variants, inbound):
+    """The DHDR consent override reason exclusion's cases, kept apart from build_cases (#3983)."""
+    cases = []
+    # Exclusion 1187 (#3983): the DHDR consent override reason. Only ARGS:reason, only on POST to
+    # dhdr/consentDecision, only the six prose families; the other arguments, route, methods and
+    # the XSS family stay inspected.
+    decision = (("demographicNo", "123"), ("overrideRef", "7"), ("searchRef", "search-1"), ("decision", "CONTINUE"))
+    for i, reason in enumerate(DHDR_REASONS):
+        cases.append(request_case(f"dhdr-reason-{i + 1}", 3983, DHDR_DECISION, "reason", reason, extra=decision))
+    for variant, value in variants:
+        cases.append(request_case(f"dhdr-reason-{variant}", 3983, DHDR_DECISION, "reason", value, extra=decision))
+    cases.append(request_case("dhdr-reason-route-Evil", 3983, DHDR_DECISION + "Evil", "reason", RFI,
+                              extra=decision, **inbound))
+    cases.append(request_case("dhdr-reason-route-child", 3983, DHDR_DECISION + "/child", "reason", RFI,
+                              extra=decision, **inbound))
+    for wrong_method in ("GET", "PUT"):
+        cases.append(request_case(f"dhdr-reason-wrong-{wrong_method}", 3983, DHDR_DECISION, "reason", RFI,
+                                  wrong_method, decision, **inbound))
+    cases.append(request_case("dhdr-reason-nonprose-searchRef", 3983, DHDR_DECISION, "searchRef", RFI,
+                              extra=(("reason", "Routine"),), **inbound))
+    cases.append(request_case("dhdr-reason-xss-still-inspected", 3983, DHDR_DECISION, "reason", XSS,
+                              extra=decision, expect="inbound", signatures=("941100", "941110")))
+    return cases
+
+
+OLIS_DECISION = "/carlos/olis/consentDecision"
+
+
+def olis_reply_cases():
+    """OntarioMD OLIS v4.4 reply exclusions (1304-1310) mirroring DHDR."""
+    cases = []
+    for name, route, method, mime, wrong_mime in (
+        ("query", "/carlos/olis/query", "POST", "application/json", "text/html"),
+        ("decision", OLIS_DECISION, "POST", "application/json", "text/html"),
+        ("context", "/carlos/olis/consentContext", "POST", "application/json", "text/html"),
+        ("outcome", "/carlos/olis/viewletOutcome", "POST", "application/json", "text/html"),
+        ("transaction-log", "/carlos/admin/olis/transactionLog", "GET", "text/html", "application/json"),
+        ("report-get", "/carlos/admin/olis/consentReport", "GET", "text/html", "application/json"),
+        ("report-post", "/carlos/admin/olis/consentReport", "POST", "text/html", "application/json"),
+    ):
+        for leak in ("sql", "java", "webserver"):
+            cases.append(Case(f"olis-{name}-{leak}-message", 7439, method, route, response=leak, mime=mime))
+            cases.append(Case(f"olis-{name}-{leak}-message-charset", 7439, method, route, response=leak,
+                              mime=mime + ";charset=UTF-8"))
+        blocked = {"expect": "outbound", "signatures": ("952100", "952110"), "response": "java"}
+        for suffix in ("Evil", "/child"):
+            cases.append(Case(f"olis-{name}-wrong-route-{suffix.replace('/', '-')}", 7439, method, route + suffix,
+                              mime=mime, **blocked))
+        for wrong_method in ("GET", "POST", "PUT"):
+            if wrong_method != method and not (name == "report-get" and wrong_method == "POST") \
+                    and not (name == "report-post" and wrong_method == "GET"):
+                cases.append(Case(f"olis-{name}-wrong-method-{wrong_method}", 7439, wrong_method, route,
+                                  mime=mime, **blocked))
+        cases.append(Case(f"olis-{name}-wrong-mime", 7439, method, route, mime=wrong_mime, **blocked))
+        for status in (201, 500):
+            cases.append(Case(f"olis-{name}-wrong-status-{status}", 7439, method, route, mime=mime,
+                              response_status=status, **blocked))
+        cases.append(Case(f"olis-{name}-sql-wrong-route", 7439, method, route + "Evil", mime=mime,
+                          expect="outbound", signatures=("951230",), response="sql"))
+        cases.append(Case(f"olis-{name}-webserver-wrong-route", 7439, method, route + "Evil", mime=mime,
+                          expect="outbound", signatures=("954120", "954130"), response="webserver"))
+        cases.append(Case(f"olis-{name}-php-still-inspected", 7439, method, route, mime=mime, expect="outbound",
+                          signatures=("953120",), response="clinical", text="Wound <?> follow up."))
+    return cases
+
+
+def olis_reason_cases(variants, inbound):
+    """OntarioMD OLIS v4.4 consent override reason exclusion (1188) mirroring DHDR."""
+    cases = []
+    decision = (("demographicNo", "123"), ("decision", "CONTINUE"), ("consentBasis", "EXPRESS_PATIENT_CONSENT"))
+    for i, reason in enumerate(DHDR_REASONS):
+        cases.append(request_case(f"olis-reason-{i + 1}", 7439, OLIS_DECISION, "reason", reason, extra=decision))
+    for variant, value in variants:
+        cases.append(request_case(f"olis-reason-{variant}", 7439, OLIS_DECISION, "reason", value, extra=decision))
+    cases.append(request_case("olis-reason-route-Evil", 7439, OLIS_DECISION + "Evil", "reason", RFI,
+                              extra=decision, **inbound))
+    cases.append(request_case("olis-reason-route-child", 7439, OLIS_DECISION + "/child", "reason", RFI,
+                              extra=decision, **inbound))
+    for wrong_method in ("GET", "PUT"):
+        cases.append(request_case(f"olis-reason-wrong-{wrong_method}", 7439, OLIS_DECISION, "reason", RFI,
+                                  wrong_method, decision, **inbound))
+    cases.append(request_case("olis-reason-nonprose-decision", 7439, OLIS_DECISION, "decision", RFI,
+                              extra=(("reason", "Routine"),), **inbound))
+    cases.append(request_case("olis-reason-xss-still-inspected", 7439, OLIS_DECISION, "reason", XSS,
+                              extra=decision, expect="inbound", signatures=("941100", "941110")))
+    return cases
+
+
 def lab_upload_blob(sample, size=256):
     """Base64 of deterministic noise the size of one 2048-bit RSA block.
 
@@ -244,13 +399,20 @@ def body_smuggling_targets(repo):
 
     The route list is read from the rule itself, so a route added there without a
     prose argument here (or the reverse) stops the run instead of passing untested.
+    SAME_FORM_ROUTES have no excluded argument; they must be listed and are tested
+    on their own.
     """
     before = (repo / "debian/assets/modsecurity/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf").read_text()
     rule = re.search(r'SecRule REQUEST_URI "@rx \^/carlos/\(\?:([^()"]+)\)\(\?:\[;\?\]\|\$\)" \\\n'
                      r'\s+"id:1099,phase:1,pass,nolog,chain"', before)
     if not rule:
         raise ValueError("exclusion 1099 is missing or changed shape")
-    routes = rule[1].split("|")
+    # The rule escapes the dot of an OSCAR 19 ".do" alias.
+    routes = [route.replace("\\.", ".") for route in rule[1].split("|")]
+    missing = [route for route in SAME_FORM_ROUTES if route not in routes]
+    if missing:
+        raise ValueError(f"exclusion 1099 no longer lists {', '.join(missing)}")
+    routes = [route for route in routes if route not in SAME_FORM_ROUTES]
     # The routes whose prose argument is selected by another argument, or whose prose
     # names carry a row number, so no route rule names them literally.
     special = {
@@ -499,6 +661,11 @@ def build_cases(phrases, corpus, repo=ROOT):
         cases.append(Case(f"{name}-sql-leak", 4574, method, route, expect="outbound", signatures=("951230",), response="sql"))
         # Each Java signature scores 3; together they cross the unchanged 4.
         cases.append(Case(f"{name}-java-leak", 4574, method, route, expect="outbound", signatures=("952100", "952110"), response="java"))
+    cases.extend(dhdr_reply_cases())
+    cases.extend(dhdr_reason_cases(variants, inbound))
+    cases.extend(olis_reply_cases())
+    cases.extend(olis_reason_cases(variants, inbound))
+
     # Exclusion 1117: every free-text box the add-prevention and Rh-injection pages post. The
     # vaccine's lot and the XSS family stay inspected, as does the same text on another route
     # or method.
@@ -539,6 +706,35 @@ def build_cases(phrases, corpus, repo=ROOT):
                                       SMUGGLING_SHAPES[1][1], "GET", extra=extra, **smuggling))
         cases.append(request_case(f"body-smuggling-{slug}-argument-name", 6910, target, "post /admin\nx", "1",
                                   extra=extra, **smuggling))
+
+    # The growth-graph print posts the eForm's own fields, none of them exempt. A field whose last
+    # line is a method word and a token, followed by a field that starts a new line, is a request
+    # line only in the raw body: the save accepts it and so must the print. The whole line inside
+    # one field, the same fields on a look-alike route or on PUT, and a request line as an argument
+    # name are still refused by 921110.
+    smuggling = {"expect": "inbound", "signatures": ("921110",)}
+    post_line, next_line = SMUGGLING_SHAPES[1][1].split("\n", 1)
+    cases.append(request_case("body-smuggling-eform-addEForm-across-fields", 6910, "/carlos/eform/addEForm",
+                              "notes2", "\n" + next_line, extra=(("notes", post_line),)))
+    for route in SAME_FORM_ROUTES:
+        slug = route.replace("/", "-").replace(".", "-")
+        target = f"/carlos/{route}?submit=graph"
+        for shape, value in SMUGGLING_SHAPES:
+            last_line, next_line = value.split("\n", 1)
+            across = (("notes", last_line),)
+            cases.append(request_case(f"body-smuggling-{slug}-{shape}-across-fields", 6910, target, "notes2",
+                                      "\n" + next_line, extra=across))
+        across = (("notes", post_line),)
+        next_value = "\n" + next_line
+        cases.append(request_case(f"body-smuggling-{slug}-one-field", 6910, target, "notes",
+                                  SMUGGLING_SHAPES[1][1], **smuggling))
+        cases.append(request_case(f"body-smuggling-{slug}-route-Evil", 6910,
+                                  f"/carlos/{route}Evil?submit=graph", "notes2", next_value,
+                                  extra=across, **smuggling))
+        cases.append(request_case(f"body-smuggling-{slug}-wrong-PUT", 6910, target, "notes2", next_value,
+                                  "PUT", extra=across, **smuggling))
+        cases.append(request_case(f"body-smuggling-{slug}-argument-name", 6910, target, "post /admin\nx", "1",
+                                  **smuggling))
 
     # Messenger: Reply, Reply All, Forward and Delete post the message page's form to
     # HandleMessages, which reads the message from the database and has no exclusion. The page
@@ -1306,6 +1502,8 @@ def response_body(case, token):
         body["error"] = "You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version"
     elif case.response == "java":
         body["error"] = "javax.servlet.ServletException: java.lang.NullPointerException"
+    elif case.response == "webserver":
+        body["error"] = "Server Error in '/' Application. An Error Has Occurred."
     return json.dumps(body, ensure_ascii=False).encode("utf-8")
 
 

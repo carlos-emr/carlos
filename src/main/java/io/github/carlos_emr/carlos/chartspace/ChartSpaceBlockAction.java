@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -193,9 +193,10 @@ public class ChartSpaceBlockAction extends ActionSupport {
             // The answer names the type and settings this read used, and the page checks them against
             // the box before it shows anything: a second guard behind the key.
             ChartSpaceWidget read = widget.get().widget();
+            int visit = org.apache.commons.lang3.math.NumberUtils.toInt(request.getParameter("appointmentNo"));
             return Optional.of(new BlockDto(new ReadWidgetDto(read.type(), read.settings()),
                     widget.get().type().load(new ChartSpaceBlockContext(validated.loggedInInfo(),
-                            validated.demographicNo(), program), widget.get().widget().settings())));
+                            validated.demographicNo(), program, visit > 0 ? visit : null), read.settings())));
         }
 
         // The legacy page's gate on every navbar box (LegacyNavbarCommands): a role denied the box's
@@ -204,6 +205,10 @@ public class ChartSpaceBlockAction extends ActionSupport {
         if (gate.isPresent() && !roles.canReadNavbarModule(validated.loggedInInfo(), gate.get(),
                 validated.demographicNo())) {
             return Optional.of(new BlockDto(null, new RowBlockDto(BlockStatus.NO_ACCESS, List.of())));
+        }
+
+        if (loader.get() instanceof CppNoteBlockLoader) {
+            validator.requireNotesInProgramDomain(validated);
         }
 
         // The chart's program, as the legacy chart window would use it: the program captured for this

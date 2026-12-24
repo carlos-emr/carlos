@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Owned patient fixture whose text columns carry the inert xss-poison markup. Shared by the Master
 // Record, E-Chart, schedule, document, eForm and messenger sweeps. The patient is found through its chart
 // number, never its name, so no markup has to be typed into a search box (the WAF would refuse it, and

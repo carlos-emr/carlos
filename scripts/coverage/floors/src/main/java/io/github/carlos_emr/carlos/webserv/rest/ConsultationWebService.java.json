@@ -3,47 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/ConsultationWebService.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 577,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [
-      211,
-      442,
-      443,
-      444,
-      446,
-      447,
-      448,
-      449,
-      629,
-      630,
-      632,
-      633,
-      634,
-      635,
-      636,
-      637,
-      638,
-      639,
-      641,
-      645,
-      646,
-      647,
-      648,
-      649,
-      767,
-      772
-    ],
-    "missedBranchLines": [
-      210,
-      340,
-      443,
-      629,
-      637,
-      639
-    ],
-    "executableLines": 49,
-    "sourceBlob": "dcec7f54a132e281784cf1b8ab169ec2142ce3df"
+    "sourceBlob": "41b9be3c87688ecb5922ea34eff18f390f6e96f4"
   },
-  "evidenceSha256": "fe65f4f4993afd56721ad195e049088f82803eb3dd4dce03a3305c19873afd2c"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

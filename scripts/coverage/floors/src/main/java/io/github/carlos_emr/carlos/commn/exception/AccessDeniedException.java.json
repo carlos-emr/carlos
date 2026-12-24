@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/exception/AccessDeniedException.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 28,
+    "lines": 100.0,
+    "instructions": 82.56,
+    "branches": 50.0,
+    "sourceBlob": "61b3b4fc096c2f792e5e874bc79bcd7de1eb413e"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

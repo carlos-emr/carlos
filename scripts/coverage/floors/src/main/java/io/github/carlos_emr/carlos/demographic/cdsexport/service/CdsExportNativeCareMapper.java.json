@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportNativeCareMapper.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 285,
+    "lines": 95.09,
+    "instructions": 95.05208333333333,
+    "branches": 78.6,
+    "sourceBlob": "0454248d8fa6d95dc90849a133c5914db1f447a1"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

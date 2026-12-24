@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.casemgmt.web;
 
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
@@ -242,6 +242,7 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         assertThat(fixture.action.issueDelete()).isEqualTo("windowCloseError");
 
         assertThat(fixture.action.response.getStatus()).isEqualTo(409);
+        verify(fixture.manager).isClientInProgramDomain("999998", "101");
         verify(fixture.manager).hasAccessRight("note-read-only", "access", "999998", "101", "0");
         verifyNoMoreInteractions(fixture.manager);
         assertThat(fixture.form.getIssueCheckList()).isSameAs(existingIssues).hasSize(1);
@@ -279,6 +280,7 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         assertThat(fixture.action.issueDelete()).isEqualTo("none");
 
         assertThat(fixture.action.response.getStatus()).isEqualTo(400);
+        verify(fixture.manager).isClientInProgramDomain("999998", "101");
         verify(fixture.manager).hasAccessRight("note-read-only", "access", "999998", "101", "0");
         verifyNoMoreInteractions(fixture.manager);
         assertThat(fixture.form.getIssueCheckList()).isSameAs(existingIssues).hasSize(1);
@@ -500,6 +502,7 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         when(permissions.isAllowedAccessToPatientRecord(user,101)).thenReturn(accessible);
         injectDependency(action,"securityInfoManager",permissions);
         var manager=mock(CaseManagementManager.class);action.caseManagementMgr=manager;
+        when(manager.isClientInProgramDomain("999998", "101")).thenReturn(true);
         var form=new CaseManagementEntryFormBean();var box=new CheckBoxBean();
         var issue = spy(box.getIssue());
         issue.setId(91L);

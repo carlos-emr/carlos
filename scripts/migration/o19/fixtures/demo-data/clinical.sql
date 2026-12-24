@@ -1,4 +1,4 @@
--- SPDX-License-Identifier: AGPL-3.0-only
+-- SPDX-License-Identifier: AGPL-3.0-or-later
 -- Copyright (C) 2026 CARLOS Contributors
 --
 -- Clinical rows the vendored demo.sql does not carry, plus the text

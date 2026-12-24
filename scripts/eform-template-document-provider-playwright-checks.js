@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // eform-template-document-provider: the provider documents an eForm's action template files when the eForm is
 // submitted (a <document> with no belong="patient" in the <!-- <template> ... </template> --> block that
 // AddEForm2Action ▸ EFormUtil.writeEformTemplate runs). eform-template-outputs covers a patient's document.
@@ -145,9 +145,28 @@ async function workflow(s) {
   await s.step('the template document opens with the template\'s content', async () => {
     // The title link opens ManageDocument?method=display for the row's document in a popup.
     const title = report.locator(`a[onclick*="doc_no=${mineId}"][title]`).filter({ hasText: mine }).first();
-    const shown = await s.popup(report, title, 'provider-document');
-    await shown.getByText(body, { exact: false }).first().waitFor({ timeout: 20000 });
-    await shown.close();
+    // Since #6970 the viewer renders stored HTML only in a sandboxed iframe#storedDocument (srcdoc), so
+    // the viewer page has no body text of its own and the blank-page rule applies to the frame instead
+    // (as in edoc-legacy-charset). An error page has no #storedDocument: report it as one.
+    const { page: shown, isPopup } = await ui.clickOpensPopupOrNavigates(report, title,
+      { context: s.context, recorder: s.recorder, label: 'provider-document', timeout: 20000, checkErrorPage: false });
+    try {
+      h.assert(isPopup, 'The template document did not open in its own viewer window');
+      h.assert(new URL(shown.url()).pathname.endsWith('/documentManager/ManageDocument'),
+        'The template document opened outside the document viewer');
+      const viewer = shown.locator('iframe#storedDocument');
+      if (await viewer.count() !== 1) {
+        await h.assertNotErrorPage(shown, 'provider-document viewer');
+        throw new Error('provider-document viewer has no stored-document frame');
+      }
+      const frame = await (await viewer.elementHandle()).contentFrame();
+      h.assert(frame, 'provider-document viewer frame has no document');
+      await frame.waitForLoadState('domcontentloaded');
+      await h.assertNotErrorPage(frame, 'provider-document');
+      await frame.getByText(body, { exact: false }).first().waitFor({ timeout: 20000 });
+    } finally {
+      if (isPopup) await shown.close();
+    }
   });
 }
 

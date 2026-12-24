@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -21,9 +22,8 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
-import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
-import io.github.carlos_emr.carlos.commn.dao.BillingDao;
-import io.github.carlos_emr.carlos.commn.model.Billing;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.BcClaimUnbillService;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.BcClaimUnbillService.Outcome;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -42,21 +42,20 @@ import org.mockito.MockitoAnnotations;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-import java.util.List;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mockStatic;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * Pins {@code _billing/w} privilege on the BC bill-delete-by-billing-no
- * action and verifies the soft-delete is not invoked when the gate denies.
+ * Pins {@code _billing/w} privilege and POST on the BC bill-delete-by-billing-no action, and
+ * how it answers each outcome of the locked unbill ({@link BcClaimUnbillService}), which decides
+ * from the stored statuses alone (#6880).
  *
  * @since 2026-04-30
  */
@@ -70,13 +69,12 @@ class BillingDeleteNoAppt2ActionUnitTest extends CarlosUnitTestBase {
     private AutoCloseable mockitoCloseable;
 
     @Mock private SecurityInfoManager mockSecurityInfoManager;
-    @Mock private BillingDao mockBillingDao;
-    @Mock private BillingmasterDAO mockBillingmasterDao;
+    @Mock private BcClaimUnbillService mockUnbillService;
     @Mock private LoggedInInfo mockLoggedInInfo;
-    @Mock private Billing mockBilling;
 
     private MockHttpServletRequest mockRequest;
     private MockHttpServletResponse mockResponse;
+    private BillingDeleteNoAppt2Action action;
 
     @BeforeEach
     void setUp() {
@@ -89,15 +87,11 @@ class BillingDeleteNoAppt2ActionUnitTest extends CarlosUnitTestBase {
         servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(mockRequest);
         servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(mockResponse);
 
-        registerMock(SecurityInfoManager.class, mockSecurityInfoManager);
-        registerMock(BillingDao.class, mockBillingDao);
-        registerMock(BillingmasterDAO.class, mockBillingmasterDao);
-
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(mockLoggedInInfo);
 
-        when(mockBillingmasterDao.getBillingMasterByBillingNo(any())).thenReturn(List.of());
+        action = new BillingDeleteNoAppt2Action(mockSecurityInfoManager, mockUnbillService);
     }
 
     @AfterEach
@@ -114,55 +108,81 @@ class BillingDeleteNoAppt2ActionUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("billCode", "A001");
         mockRequest.setParameter("billing_no", "42");
 
-        BillingDeleteNoAppt2Action action = new BillingDeleteNoAppt2Action();
-
         assertThatThrownBy(action::execute)
                 .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("_billing");
-        verify(mockBillingDao, never()).merge(any());
+                .hasMessage("missing required sec object (_billing)");
+        verifyNoInteractions(mockUnbillService);
     }
 
     @Test
-    void shouldSoftDelete_whenPrivilegeGrantedAndValidParams() {
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
-                .thenReturn(true);
-        when(mockBillingDao.find(42)).thenReturn(mockBilling);
-        mockRequest.setParameter("billCode", "A001");
+    void shouldRefuseGet_withoutTouchingTheClaim() {
+        grantBillingWrite();
+        mockRequest.setMethod("GET");
         mockRequest.setParameter("billing_no", "42");
 
-        BillingDeleteNoAppt2Action action = new BillingDeleteNoAppt2Action();
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(mockResponse.getStatus()).isEqualTo(405);
+        verifyNoInteractions(mockUnbillService);
+    }
+
+    @Test
+    void shouldReturnSuccess_whenTheClaimIsDeleted() {
+        grantBillingWrite();
+        when(mockUnbillService.unbillInvoice(42)).thenReturn(Outcome.DELETED);
+        mockRequest.setParameter("billCode", "B");
+        mockRequest.setParameter("billing_no", "42");
 
         assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
-        verify(mockBilling).setStatus("D");
-        verify(mockBillingDao).merge(mockBilling);
+        verify(mockUnbillService).unbillInvoice(42);
+        assertThat(mockRequest.getAttribute("cannotDelete")).isNull();
     }
 
     @Test
-    void shouldReturnCannotDelete_whenBillCodeStartsWithB() {
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
-                .thenReturn(true);
-        // A "B" prefix indicates the bill has already been billed (B for billed)
-        // and is therefore not deletable. The legacy contract was a string-prefix
-        // check; this pins it so a future refactor that drops the guard
-        // surfaces here.
-        mockRequest.setParameter("billCode", "B001");
+    void shouldReturnCannotDelete_whenTheStoredClaimWasSentOrPaid() {
+        grantBillingWrite();
+        when(mockUnbillService.unbillInvoice(42)).thenReturn(Outcome.REFUSED_SUBMITTED_OR_SETTLED);
+        // A stale page or a hand-built POST says "O"; the stored statuses decide.
+        mockRequest.setParameter("billCode", "O");
         mockRequest.setParameter("billing_no", "42");
-
-        BillingDeleteNoAppt2Action action = new BillingDeleteNoAppt2Action();
 
         assertThat(action.execute()).isEqualTo("cannotDelete");
         assertThat(mockRequest.getAttribute("cannotDelete")).isEqualTo(Boolean.TRUE);
-        verify(mockBillingDao, never()).merge(any());
+        assertThat(mockRequest.getAttribute("paymentRecorded")).isNull();
     }
 
     @Test
-    void shouldReturnError_whenBillCodeMissing() {
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
-                .thenReturn(true);
+    void shouldReturnCannotDeleteAndSayWhy_whenALineStillCarriesAPayment() {
+        grantBillingWrite();
+        when(mockUnbillService.unbillInvoice(42)).thenReturn(Outcome.REFUSED_PAYMENT_RECORDED);
+        mockRequest.setParameter("billing_no", "42");
 
-        BillingDeleteNoAppt2Action action = new BillingDeleteNoAppt2Action();
+        assertThat(action.execute()).isEqualTo("cannotDelete");
+        assertThat(mockRequest.getAttribute("cannotDelete")).isEqualTo(Boolean.TRUE);
+        assertThat(mockRequest.getAttribute("paymentRecorded")).isEqualTo(Boolean.TRUE);
+    }
+
+    @Test
+    void shouldReturnError_whenClaimDoesNotExist() {
+        grantBillingWrite();
+        when(mockUnbillService.unbillInvoice(42)).thenReturn(Outcome.NOT_FOUND);
+        mockRequest.setParameter("billing_no", "42");
 
         assertThat(action.execute()).isEqualTo(ActionSupport.ERROR);
-        verify(mockBillingDao, never()).merge(any());
+        assertThat(mockRequest.getAttribute("cannotDelete")).isNull();
+    }
+
+    @Test
+    void shouldReturnError_whenBillingNumberIsNotANumber() {
+        grantBillingWrite();
+        mockRequest.setParameter("billCode", "O");
+        mockRequest.setParameter("billing_no", "FAKE");
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.ERROR);
+        verifyNoInteractions(mockUnbillService);
+    }
+
+    private void grantBillingWrite() {
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
+                .thenReturn(true);
     }
 }

@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -130,6 +130,12 @@
     // stores it as the provider's own layout.
     var template = options.template && typeof options.template === 'object' ? options.template : null;
     var forChart = !!(template && template.from === 'echart');
+    var originalChart;
+    try {
+      originalChart = forChart && root.opener && root.opener.ChartSpace;
+    } catch (ignored) {
+      // The originating window has navigated away.
+    }
 
     function el(tag, className, content) {
       var node = doc.createElement(tag);
@@ -227,7 +233,7 @@
     function tellChart(layout, saved, widgetKeys) {
       try {
         var chart = root.opener && !root.opener.closed && root.opener.ChartSpace;
-        if (forChart && chart && typeof chart.applyLayout === 'function') {
+        if (forChart && chart && chart === originalChart && typeof chart.applyLayout === 'function') {
           chart.applyLayout(JSON.stringify(layout), saved, widgetKeys ? JSON.stringify(widgetKeys) : undefined);
           return;
         }
@@ -248,7 +254,7 @@
     function chartShowsSaved() {
       try {
         var chart = root.opener && !root.opener.closed && root.opener.ChartSpace;
-        return !!(chart && typeof chart.chartShowsSaved === 'function' && chart.chartShowsSaved());
+        return !!(chart && chart === originalChart && typeof chart.chartShowsSaved === 'function' && chart.chartShowsSaved());
       } catch (e) {
         return false;
       }
@@ -283,6 +289,7 @@
       dirty = false;
       pending = false;
       saveFailed = false;
+      writeFailed.clinic = false;
       revision++;
     }
 
@@ -348,6 +355,7 @@
       }
       revision++;
       dirty = true;
+      writeFailed.clinic = false;
       page.relayout(next);
       root.clearTimeout(saveTimer);
       saveTimer = root.setTimeout(save, SAVE_DELAY_MS);
@@ -437,6 +445,7 @@
         function restore() {
           if (mine === revision) {
             writeFailed.provider = false;
+            writeFailed.clinic = false;
             tellChart(savedLayout, true);
             say(t.discarded);
             showHere(savedLayout);
@@ -493,15 +502,18 @@
         }
         var mine = revision;
         say(t.saving);
+        keeping++;
         queue(function () {
-          return post({ method: 'reset', scope: 'clinic' });
+          return post({ method: 'reset', scope: 'clinic' }).then(function (answer) {
+            if (forChart) {
+              // The provider's saved layout, which Discard goes back to: the clinic's new one when
+              // they have none of their own. Checks never change it, so this answer is the latest.
+              savedLayout = answer.layout;
+              showSource(answer.source, answer.customised);
+            }
+            return answer;
+          });
         }, 'clinic').then(function (answer) {
-          if (forChart) {
-            // The provider's saved layout, which Discard goes back to: the clinic's new one when
-            // they have none of their own. Checks never change it, so this answer is the latest.
-            savedLayout = answer.layout;
-            showSource(answer.source, answer.customised);
-          }
           if (mine !== revision) {
             return;
           }
@@ -527,6 +539,8 @@
           if (mine === revision) {
             say(t.saveFailed);
           }
+        }).finally(function () {
+          keeping--;
         });
       });
     }
@@ -594,14 +608,41 @@
         if (!root.confirm(t.confirmClinic || '')) {
           return;
         }
+        // Only a queued chart preview can be replaced by the clinic answer. Preferences
+        // still owes a provider save, and an in-flight check finishes before this queued write.
+        var deferredPreview = forChart && dirty;
+        if (deferredPreview) {
+          root.clearTimeout(saveTimer);
+          dirty = false;
+          pending = false;
+        }
+        var mine = revision;
         say(t.saving);
         var snapshot = JSON.stringify(page.layout());
+        keeping++;
         queue(function () {
-          return post({ method: 'save', scope: 'clinic', layout: snapshot });
-        }, 'clinic').then(function () {
+          return post({ method: 'save', scope: 'clinic', layout: snapshot }).then(function (answer) {
+            savedLayout = answer.layout;
+            showSource(answer.source, answer.customised);
+            return answer;
+          });
+        }, 'clinic').then(function (answer) {
+          if (mine !== revision) {
+            return;
+          }
+          if (forChart && answer.source === 'CLINIC') {
+            saveFailed = false; // Done must not retry an older preview over the saved layout.
+            tellChart(answer.layout, true);
+          } else if (deferredPreview) {
+            save();
+          }
           say(t.clinicSaved);
         }).catch(function () {
-          say(t.saveFailed);
+          if (mine === revision) {
+            say(t.saveFailed);
+          }
+        }).finally(function () {
+          keeping--;
         });
       });
     }

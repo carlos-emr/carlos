@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -46,6 +46,10 @@
 
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
+<%-- Messages written into JavaScript strings. Each is captured here (var= writes nothing) and
+     encoded where it is used: a translation may contain a quote (French "si c'est absolument"),
+     which ended the string, so the script failed to parse in that language. --%>
+<fmt:message key="ChooseDrug.msgCustomWarning" var="customDrugWarning"/>
 
 
 <%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
@@ -80,7 +84,7 @@
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title><fmt:message key="ChooseDrug.title.DrugSearchResults"/></title>
-        <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>">
+        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
         <script type="text/javascript" src="<%=request.getContextPath()%>/share/javascript/Oscar.js"></script>
 
         <%
@@ -357,7 +361,7 @@
                             <br/>
                             <script language="javascript">
                                 function customWarning() {
-                                    if (confirm("<fmt:message key="ChooseDrug.msgCustomWarning"/>") == true) {
+                                    if (confirm("${carlos:forJavaScript(customDrugWarning)}") == true) {
                                         chooseDrug('', '');
                                     }
                                 }

@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -29,6 +29,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -61,6 +63,9 @@ public class AppointmentArchiveDaoIntegrationTest extends CarlosTestBase {
     @Autowired
     private OscarAppointmentDao appointmentDao;
 
+    @PersistenceContext(unitName = "entityManagerFactory")
+    private EntityManager entityManager;
+
     @Nested
     @DisplayName("CRUD operations")
     class CrudOperations {
@@ -74,6 +79,26 @@ public class AppointmentArchiveDaoIntegrationTest extends CarlosTestBase {
             dao.persist(entity);
 
             assertThat(entity.getId()).isNotNull();
+        }
+
+        @Test
+        @Tag("read")
+        @DisplayName("should load archive row with NULL program_id and return zero")
+        void shouldLoadArchiveWithZeroProgramId_whenProgramIdColumnIsNull() throws Exception {
+            AppointmentArchive entity = new AppointmentArchive();
+            EntityDataGenerator.generateTestDataForModelClass(entity);
+            dao.persist(entity);
+            entityManager.flush();
+
+            entityManager.createNativeQuery("UPDATE appointmentArchive SET program_id = NULL WHERE id = :id")
+                    .setParameter("id", entity.getId())
+                    .executeUpdate();
+            entityManager.clear();
+
+            AppointmentArchive reloaded = dao.find(entity.getId());
+
+            assertThat(reloaded).isNotNull();
+            assertThat(reloaded.getProgramId()).isZero();
         }
     }
 

@@ -3,30 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/dhir/DhirSubmissionService.java",
   "kind": "floor",
   "floor": {
-    "lines": 93.93939393939394,
-    "instructions": 92.67015706806282,
+    "executableLines": 69,
+    "lines": 94.2,
+    "instructions": 92.75,
     "branches": 80.0,
-    "missedLines": [
-      96,
-      97,
-      98,
-      99
-    ],
-    "missedBranchLines": [
-      55,
-      56,
-      62,
-      64,
-      77,
-      111,
-      113,
-      114,
-      118,
-      121,
-      141
-    ],
-    "executableLines": 66,
-    "sourceBlob": "f7a38add9296dfd76e02abc1336b22144d74e18c"
+    "sourceBlob": "461f772a72c3c14e5c811266cb35790107885b06"
   },
-  "evidenceSha256": "fe65f4f4993afd56721ad195e049088f82803eb3dd4dce03a3305c19873afd2c"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

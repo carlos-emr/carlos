@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -409,6 +410,27 @@ class EFormPDFServletUnitTest extends CarlosUnitTestBase {
 
         assertThat(response.getHeader("Content-disposition")).isEqualTo("inline; filename=\"filename_.pdf\"");
         assertThat(response.getContentType()).isEqualTo("application/pdf");
+        assertThat(response.getContentAsByteArray()).containsExactly(1, 2, 3, 4);
+    }
+
+    @Test
+    @DisplayName("should forbid the browser and any cache to store the patient's PDF")
+    void shouldForbidStoringPdf_whenStreamingPdf() throws Exception {
+        // max-age=0, which the servlet used to send in place of the response filter's default,
+        // lets a browser keep the PDF in its disk cache after the provider has signed out.
+        EFormPDFServlet servlet = new HeaderOnlyEFormPDFServlet();
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/eform/createpdf");
+        // PatientRecordAccess refuses a request with no signed-in provider, so the PDF is only
+        // reached, and its headers only set, from a session like the other streaming tests use.
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), new LoggedInInfo());
+        request.setParameter("demographic_no", "123");
+        allowRead("123");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        servlet.doPost(request, response);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getHeaders("Cache-Control")).containsExactly("no-store, no-cache, must-revalidate");
         assertThat(response.getContentAsByteArray()).containsExactly(1, 2, 3, 4);
     }
 

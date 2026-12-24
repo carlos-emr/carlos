@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * A lab result created in CARLOS flows into the patient's measurements, the Diabetes Flowsheet and the Health
  * Tracker (coverage plan: lab-to-flowsheet).
@@ -151,13 +151,9 @@ function targetOf(guideline) {
   return match ? Number(match[1]) : null;
 }
 
-/**
- * The tooltip title of the A1C item's heading in the flowsheet page's HTML ("fade=[on] header=[A1C] body=[Target
- * &lt;= 7.0%]"), or null. The attributes are matched loosely: the page prints `<p class="noborder" <%=colour%> title=`,
- * so a blank colour leaves two spaces between them.
- */
-function a1cItemTitle(html) {
-  const match = /<div class="preventionSection" id="A1C"[\s\S]*?<p class="noborder"[^>]*?\btitle="([^"]*)"/.exec(String(html || ''));
+// Read only the A1C heading. A missing guideline must never borrow the next section's tooltip.
+function a1cGuideline(html) {
+  const match = /<div class="preventionSection" id="A1C"[^>]*>\s*<div class="headPrevention">\s*<p class="noborder"[^>]*?\sdata-boxover="([^"]*)"/.exec(String(html || ''));
   return match ? match[1] : null;
 }
 
@@ -285,16 +281,16 @@ async function workflow(s) {
   await s.step('the Diabetes Flowsheet states an A1C target the lab results can be judged against', async () => {
     // The flowsheet page renders for any chart whatever its diagnoses; read it the way the Measurements module's own
     // link would (a GET of the same route) and take the A1C item's guideline, which the page writes as the item's
-    // tooltip title: header=[A1C] body=[Target &lt;= 7.0%].
+    // data-boxover attribute: header=[A1C] body=[Target &lt;= 7.0%].
     const response = await context.request.get(h.appUrl(s.config.baseUrl,
       `/encounter/oscarMeasurements/ViewTemplateFlowSheet?demographic_no=${encodeURIComponent(patient)}&template=${DIAB_TEMPLATE}`));
     h.assert(response.status() === 200, `The Diabetes Flowsheet answered HTTP ${response.status()}`);
     const html = await response.text();
-    const title = a1cItemTitle(html);
-    h.assert(title !== null, 'The Diabetes Flowsheet has no A1C item');
-    target = targetOf(title);
+    const guideline = a1cGuideline(html);
+    h.assert(guideline !== null, 'Missing A1C heading or data-boxover guideline in the Diabetes Flowsheet');
+    target = targetOf(guideline);
     h.assert(target !== null && target > 3 && target < 15,
-      `The flowsheet's A1C item states no numeric target in per cent: ${JSON.stringify(title.slice(0, 120))}`);
+      `The flowsheet's A1C item states no numeric target in per cent: ${JSON.stringify(guideline.slice(0, 120))}`);
     // Derived from the target, so the control and the defect keep their meaning if the clinic changes it.
     values = {
       within: (target - 0.7).toFixed(1),
@@ -424,7 +420,7 @@ async function workflow(s) {
     flowsheet = await s.popup(chart, chart.locator(`#measurementslist a[onclick*="ViewTemplateFlowSheet"][onclick*="template=${DIAB_TEMPLATE}'"]`).first(), 'lab-flowsheet-diab');
     await flowsheet.waitForLoadState('networkidle').catch(() => {});
     h.assert(await flowsheet.locator('#A1C').count() === 1, 'The Diabetes Flowsheet has no A1C item');
-    h.assert(targetOf(await flowsheet.locator('#A1C .headPrevention p').first().getAttribute('title')) === target,
+    h.assert(targetOf(await flowsheet.locator('#A1C .headPrevention p').first().getAttribute('data-boxover')) === target,
       'The rendered A1C target is not the one the labs were derived from');
     for (const lab of Object.values(labs)) {
       const row = a1cRow(lab);
@@ -613,4 +609,4 @@ async function workflow(s) {
 }
 
 if (require.main === module) runWorkflow('lab-to-flowsheet', workflow, { contextOptions: { locale: 'en-US' } });
-module.exports = { workflow, validatePin, STEP, LONG, LONG_MORE, targetOf, a1cItemTitle, linksToLab, cmlUploadHl7 };
+module.exports = { workflow, validatePin, STEP, LONG, LONG_MORE, targetOf, a1cGuideline, linksToLab, cmlUploadHl7 };

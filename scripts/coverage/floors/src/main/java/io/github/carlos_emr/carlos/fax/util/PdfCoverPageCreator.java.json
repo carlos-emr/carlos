@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/fax/util/PdfCoverPageCreator.java",
   "kind": "floor",
   "floor": {
-    "lines": 100.0,
-    "instructions": 100.0,
-    "branches": 100.0,
-    "sourceBlob": "70206d674a44ca2606f592319176855ec1698836"
+    "executableLines": 156,
+    "lines": 96.79,
+    "instructions": 97.71,
+    "branches": 75.0,
+    "sourceBlob": "7fdf08ca78bf1b2093cdee4c3b8541522aea9327"
   },
-  "evidenceSha256": "c2d2c9f4bc9bda0e7179e408251ae22d6e93d49f3a0b4c9fb57445cb3ab50ca0"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/report/bean/RptByExampleQueryBeanHandler.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 37,
+    "lines": 40.54,
+    "instructions": 39.11,
+    "branches": 16.67,
+    "sourceBlob": "b55202d085c6be25df93ce175fb830aa86fde515"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

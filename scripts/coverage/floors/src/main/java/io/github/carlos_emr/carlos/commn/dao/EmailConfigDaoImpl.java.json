@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/EmailConfigDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 18,
+    "lines": 94.44,
+    "instructions": 97.4,
+    "branches": 50.0,
+    "sourceBlob": "6c30d4fce71df656f6ab24a5e1ccf240cc2a6ebc"
+  },
+  "evidenceSha256": "41181b479bd0e6a367233c0f58a81c9e247dff75fe67000f13265c2d5f511b7c"
+}

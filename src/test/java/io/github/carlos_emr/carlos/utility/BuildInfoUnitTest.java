@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -85,6 +86,31 @@ class BuildInfoUnitTest {
     }
 
     @Test
+    @DisplayName("should own only the exact address it gives its static files")
+    void shouldOwnAssetQuery_forItsOwnTokenOnly() {
+        BuildInfo info = of("2026.08.0", "2026-09-01 10:15:07 AM", "", "");
+        BuildInfo next = of("2026.08.0", "2026-09-01 10:15:08 AM", "", "");
+        String own = "v=" + info.getAssetVersion();
+
+        assertThat(info.isAssetQuery(own)).isTrue();
+        assertThat(info.isAssetQuery("v=" + next.getAssetVersion())).as("another build's address").isFalse();
+        assertThat(info.isAssetQuery(own + "&x=1")).isFalse();
+        assertThat(info.isAssetQuery("x=1&" + own)).isFalse();
+        assertThat(info.isAssetQuery("")).isFalse();
+        assertThat(info.isAssetQuery(null)).isFalse();
+    }
+
+    @Test
+    @DisplayName("should own no address without a build date, which every build of the version would share")
+    void shouldOwnNoAssetQuery_whenDateMissing() {
+        for (String date : new String[]{null, "", "${build.dateTime}"}) {
+            BuildInfo info = of("2026.08.0", date, "", "");
+
+            assertThat(info.isAssetQuery("v=" + info.getAssetVersion())).isFalse();
+        }
+    }
+
+    @Test
     @DisplayName("should report unknown when nothing is stamped")
     void shouldReportUnknown_whenNothingStamped() {
         BuildInfo info = new BuildInfo(new Properties());
@@ -106,7 +132,8 @@ class BuildInfoUnitTest {
         BuildInfo info = BuildInfo.fromClasspath();
 
         assertThat(info.getVersion()).isNotEmpty().doesNotContain("${");
-        assertThat(info.getBuildDate()).doesNotContain("${");
+        // To the second: the asset token is made of it, and two builds of one version must not share that.
+        assertThat(info.getBuildDate()).matches("\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d .+");
         assertThat(info.getBuildTag()).isNotEqualTo("unknown").doesNotContain("${").startsWith(info.getVersion());
     }
 
@@ -126,5 +153,36 @@ class BuildInfoUnitTest {
                 CarlosProperties.getInstance().setProperty("buildVersion", previous);
             }
         }
+    }
+
+    @Test
+    @DisplayName("should derive a stable ten-character lowercase hex asset version from build tag and date")
+    void shouldDeriveAssetVersion_fromBuildIdentity() {
+        BuildInfo first = of("2026.08.0", "2026-09-01 10:15 AM", "carlos-emr-deb", "42");
+        BuildInfo same = of("2026.08.0", "2026-09-01 10:15 AM", "carlos-emr-deb", "42");
+        BuildInfo differentDate = of("2026.08.0", "2026-09-02 10:15 AM", "carlos-emr-deb", "42");
+        BuildInfo oneSecond = of("2026.08.0", "2026-09-01 10:15:42 AM", "", "");
+        BuildInfo nextSecond = of("2026.08.0", "2026-09-01 10:15:43 AM", "", "");
+        BuildInfo differentNumber = of("2026.08.0", "2026-09-01 10:15 AM", "carlos-emr-deb", "43");
+        BuildInfo differentVersion = of("2026.08.1", "2026-09-01 10:15 AM", "carlos-emr-deb", "42");
+
+        assertThat(first.getAssetVersion()).matches("[0-9a-f]{10}");
+        assertThat(first.getAssetVersion()).isEqualTo(same.getAssetVersion());
+        assertThat(first.getAssetVersion()).isNotEqualTo(differentDate.getAssetVersion());
+        assertThat(first.getAssetVersion()).isNotEqualTo(differentNumber.getAssetVersion());
+        assertThat(first.getAssetVersion()).isNotEqualTo(differentVersion.getAssetVersion());
+        assertThat(oneSecond.getAssetVersion()).isNotEqualTo(nextSecond.getAssetVersion());
+        assertThat(BuildInfo.assetVersion())
+                .matches("[0-9a-f]{10}")
+                .isEqualTo(BuildInfo.getInstance().getAssetVersion());
+    }
+
+    @Test
+    @DisplayName("should fall back to CI stamp when version is absent")
+    void shouldReturnStamp_whenVersionAbsent() {
+        BuildInfo info = of("", "2026-09-01 10:15 AM", "carlos-emr-deb", "42");
+
+        assertThat(info.getBuildTag()).isEqualTo("carlos-emr-deb 42");
+        assertThat(info.getAssetVersion()).matches("[0-9a-f]{10}");
     }
 }

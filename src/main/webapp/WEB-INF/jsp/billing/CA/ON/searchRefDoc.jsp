@@ -5,7 +5,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -34,7 +34,7 @@
 <html>
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <base href="<carlos:encode value='${pageContext.request.scheme}' context='htmlAttribute'/>://<carlos:encode value='${pageContext.request.serverName}' context='htmlAttribute'/>:<carlos:encode value='${pageContext.request.serverPort}' context='htmlAttribute'/><carlos:encode value='${pageContext.request.contextPath}' context='htmlAttribute'/>/">
+        <base href="<carlos:encode value='${pageContext.request.contextPath}' context='htmlAttribute'/>/">
         <title><fmt:message key="encounter.oscarConsultationRequest.ConsultationFormRequest.optChooseSpec"/></title>
         <link href="<carlos:encode value='${pageContext.request.contextPath}' context='htmlAttribute'/>/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet"> <!-- Bootstrap 2.3.1 -->
         <link href="<carlos:encode value='${pageContext.request.contextPath}' context='htmlAttribute'/>/library/DataTables/DataTables-1.13.11/css/dataTables.bootstrap5.min.css" rel="stylesheet">

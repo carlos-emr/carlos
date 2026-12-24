@@ -1,4 +1,5 @@
 <%--
+    SPDX-License-Identifier: GPL-3.0-or-later
 
     Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
     Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
@@ -6,7 +7,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -127,21 +128,6 @@
                 }
             }
 
-            String selected_site = (String) request.getParameter("site");
-            if (selected_site != null) {
-                // Only a clinic this login's clinic selector offers may be remembered: every active site, or under
-                // site or team access privacy the login's own. Anything else, "none" included, is All Clinics.
-                String offeredSite = null;
-                if (io.github.carlos_emr.carlos.commn.IsPropertiesOn.isMultisitesEnable()) {
-                    offeredSite = io.github.carlos_emr.carlos.commn.SiteChoice.offeredOrNull(selected_site,
-                            io.github.carlos_emr.carlos.commn.SiteChoice.offeredSites(
-                                    SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.SiteDao.class),
-                                    loggedInInfo.getLoggedInProviderNo(),
-                                    io.github.carlos_emr.carlos.commn.SiteChoice.hasAccessPrivacy(securityInfoManager, loggedInInfo)));
-                }
-                session.setAttribute("site_selected", offeredSite);
-            }
-
             boolean saveSuccess = false;
             String errorDetails = null;
             ProviderPreference providerPreference = null;
@@ -150,6 +136,22 @@
             String curUser_providerno = loggedInInfo.getLoggedInProviderNo();
 
             try {
+                // In here, so a site policy that cannot be read is said on this page, and nothing is saved.
+                String selected_site = (String) request.getParameter("site");
+                if (selected_site != null) {
+                    // Only a clinic this login's clinic selector offers may be remembered: every active site, or under
+                    // site or team access privacy the login's own. Anything else, "none" included, is All Clinics.
+                    String offeredSite = null;
+                    if (io.github.carlos_emr.carlos.commn.IsPropertiesOn.isMultisitesEnable()) {
+                        offeredSite = io.github.carlos_emr.carlos.commn.SiteChoice.offeredOrNull(selected_site,
+                                io.github.carlos_emr.carlos.commn.SiteChoice.offeredSites(
+                                        SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.SiteDao.class),
+                                        loggedInInfo.getLoggedInProviderNo(),
+                                        io.github.carlos_emr.carlos.commn.SiteChoice.hasAccessPrivacy(securityInfoManager, loggedInInfo)));
+                    }
+                    session.setAttribute("site_selected", offeredSite);
+                }
+
                 // Validate tickler provider number if provided (but don't save yet)
                 String ticklerforproviderno = request.getParameter("ticklerforproviderno");
                 if (ticklerforproviderno != null && !ticklerforproviderno.trim().isEmpty()

@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -109,9 +109,9 @@
     </table>
     <table width="100%">
         <tr bgcolor="E6E6E6">
-            <td class="Text">Provider No</td>
-            <td class="Text">Start Date</td>
-            <td class="Text">End Date</td>
+            <td class="Text"><label for="provider_no">Provider No</label></td>
+            <td class="Text"><label for="start">Start Date</label></td>
+            <td class="Text"><label for="end">End Date</label></td>
             <td>&nbsp;</td>
         </tr>
         <tr>
@@ -132,17 +132,17 @@
 
                 <%
 
-                    for (Object[] o : dao.findReports(start, end, provider_no, orderby, command)) {
-                        String providerNo = String.valueOf(o[0]);
-                        String lastName = String.valueOf(o[1]);
-                        String firstName = String.valueOf(o[2]);
+                    for (Object[] o : dao.findProvidersWithReports()) {
+                        String providerNo = o[0] == null ? "" : String.valueOf(o[0]);
+                        String lastName = o[1] == null ? "" : String.valueOf(o[1]);
+                        String firstName = o[2] == null ? "" : String.valueOf(o[2]);
 
                         out.println("<option value='" + SafeEncode.forHtmlAttribute(providerNo) + "'" + (providerNo.equals(provider_no) ? "selected" : "") + ">" + SafeEncode.forHtml(lastName) + ", " + SafeEncode.forHtml(firstName) + "</option>");
                     }
                 %>
             </select></td>
-            <td class="Text"><input name="start" value="<carlos:encode value='<%= String.valueOf(start) %>' context="htmlAttribute"/>"/></td>
-            <td class="Text"><input name="end" value="<carlos:encode value='<%= String.valueOf(end) %>' context="htmlAttribute"/>"/></td>
+            <td class="Text"><input id="start" name="start" value="<carlos:encode value='<%= startParam %>' context="htmlAttribute"/>"/></td>
+            <td class="Text"><input id="end" name="end" value="<carlos:encode value='<%= endParam %>' context="htmlAttribute"/>"/></td>
             <td class="Text"><input type="submit" name="cmd_search"
                                     value="Search"/></td>
         </tr>
@@ -171,14 +171,14 @@
 
             boolean other = true;
             for (Object[] o : reports) {
-                String pid_id = String.valueOf(o[0]);
-                String patient_name = String.valueOf(o[1]);
-                String ordering_provider = String.valueOf(o[2]);
-                String result_copies_to = String.valueOf(o[3]);
-                String status = String.valueOf(o[4]);
-                String signed_on = String.valueOf(o[5]);
-                String last_name = String.valueOf(o[6]);
-                String first_name = String.valueOf(o[7]);
+                String pid_id = o[0] == null ? "" : String.valueOf(o[0]);
+                String patient_name = o[1] == null ? "" : String.valueOf(o[1]);
+                String ordering_provider = o[2] == null ? "" : String.valueOf(o[2]);
+                String result_copies_to = o[3] == null ? "" : String.valueOf(o[3]);
+                String status = o[4] == null ? null : String.valueOf(o[4]);
+                String signed_on = o[5] == null ? "" : String.valueOf(o[5]);
+                String last_name = o[6] == null ? "" : String.valueOf(o[6]);
+                String first_name = o[7] == null ? "" : String.valueOf(o[7]);
                 String date_time = o[8] == null ? "" : o[8].toString();
     %>
     <tr class="<%=(other? "LightBG" : "WhiteBG")%>">
@@ -193,8 +193,8 @@
         </td>
         <td class="Text" nowrap>
             <%
-                if (status != null) {
-                    switch (status.toCharArray()[0]) {
+                if (status != null && !status.isEmpty()) {
+                    switch (status.charAt(0)) {
                         case 'S':
                             out.print("Signed");
                             break;

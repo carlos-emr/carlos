@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/hrm/model/HrmSftpConfig.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 78,
+    "lines": 92.31,
+    "instructions": 85.57,
+    "branches": 100.0,
+    "sourceBlob": "1980f63c21ff49c8b25d48a9dc2930ba7216ee96"
+  },
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+}

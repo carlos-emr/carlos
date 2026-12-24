@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/utility/OAuthConfigXml.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 35,
+    "lines": 97.14285714285714,
+    "instructions": 94.19354838709677,
+    "branches": 76.92307692307692,
+    "sourceBlob": "228953de7ff523f590bb83334dbc53e041806ee1"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

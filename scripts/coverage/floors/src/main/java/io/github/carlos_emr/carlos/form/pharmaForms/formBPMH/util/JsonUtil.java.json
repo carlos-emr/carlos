@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/util/JsonUtil.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 35,
+    "lines": 62.86,
+    "instructions": 67.13,
+    "branches": 90.0,
+    "sourceBlob": "cab9f17d5d8921311810b91f916fd877b6aa2ee0"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

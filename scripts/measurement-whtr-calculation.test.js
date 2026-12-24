@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Issue #5152 / PR #5153: the measurement-entry popup (Measurements.jsp) converts a waist typed in
 // inches to cm on double click and fills the waist-to-height ratio (WHtR) from WAIS and HT. The
 // first version read an undeclared `w` and threw a ReferenceError on every blur, wrote "NaN" for a

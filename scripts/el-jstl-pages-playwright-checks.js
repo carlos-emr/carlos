@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Expression Language and JSTL on deployed pages (issue #5416).
  *
@@ -34,7 +34,6 @@
  *   node scripts/el-jstl-pages-playwright-checks.js
  * The common environment contract (BASE_URL, TEST_USER, ...) is in lib/playwright-harness.js.
  */
-const vm = require('node:vm');
 const {
   appUrl, assert, assertNotErrorPage, assertStrictPage, createRecorder, launchBrowser, login,
   newContext, readConfig, runCheck, wireStrictPage,
@@ -100,11 +99,6 @@ async function openPage(context, recorder, config, label, appPath) {
   wireStrictPage(page, label, recorder);
   const response = await page.goto(appUrl(config.baseUrl, appPath), { waitUntil: 'load', timeout: TIMEOUT });
   return { page, response };
-}
-
-/** Decode a single-quoted JavaScript string literal the way the browser does, without a browser. */
-function jsLiteral(literal) {
-  return vm.runInNewContext(`'${literal}'`, Object.create(null), { timeout: 1000 });
 }
 
 async function checkAdministration(schedule, context, recorder, contextPath) {
@@ -219,15 +213,17 @@ async function checkElFunctions(context, recorder, config) {
   const body = await response.text();
   await assertRendered(page, response, label);
 
-  // forJavaScript: the literal in the page decodes to the exact keyword, and cannot end its string early.
-  const literal = /var keyword = '((?:[^'\\]|\\.)*)';/.exec(body);
-  assert(literal, 'The page has no var keyword = \'...\' literal from ${carlos:forJavaScript(param.keyword)}');
-  // OWASP forJavaScript escapes quotes, '&', '\\' and '/' (so no </script> can form) and leaves '<' '>'.
-  assert(!/['"&]|(^|[^\\])\//.test(literal[1]),
-    `carlos:forJavaScript left a quote, '&' or an unescaped '/' in the script string: ${literal[1]}`);
-  assert(jsLiteral(literal[1]) === `${KEYWORD}, Given`,
-    `carlos:forJavaScript does not round-trip the keyword: ${JSON.stringify(jsLiteral(literal[1]))}`);
-  // The page's onload splits that string into the name fields, so the browser saw the same value.
+  // forHtmlAttribute on the keyword: #7212 moved it from an inline script string
+  // (${carlos:forJavaScript(param.keyword)}) to the editor script's data-keyword attribute. The raw
+  // attribute escapes quotes, '&' and '<', and the DOM reads back the exact keyword.
+  const raw = /data-keyword="([^"]*)"/.exec(body);
+  assert(raw, 'The page has no data-keyword attribute from ${carlos:forHtmlAttribute(param.keyword)}');
+  assert(!/['<]|&(?!(?:#\d+|#x[0-9a-fA-F]+|[a-zA-Z]+);)/.test(raw[1]),
+    `carlos:forHtmlAttribute left a quote, '<' or a bare '&' in data-keyword: ${raw[1]}`);
+  const keyword = await page.locator('script[data-keyword]').getAttribute('data-keyword');
+  assert(keyword === `${KEYWORD}, Given`,
+    `carlos:forHtmlAttribute does not round-trip the keyword: ${JSON.stringify(keyword)}`);
+  // The editor script splits that value into the name fields, so the browser saw the same value.
   const lastName = await page.locator('[id="pcontact.lastName"]').inputValue();
   const firstName = await page.locator('[id="pcontact.firstName"]').inputValue();
   assert(lastName === KEYWORD && firstName === 'Given',
@@ -238,8 +234,20 @@ async function checkElFunctions(context, recorder, config) {
   assert(contactType === CONTACT_TYPE,
     `carlos:forHtmlAttribute does not round-trip contactType: ${JSON.stringify(contactType)}`);
   assert(await page.locator('Ltd, y').count() === 0, 'A parameter value was rendered as markup');
-  console.log(`  ${label}: carlos:forJavaScript and carlos:forHtmlAttribute round-trip ${JSON.stringify(KEYWORD)}`);
+  console.log(`  ${label}: carlos:forHtmlAttribute round-trips ${JSON.stringify(KEYWORD)} and contactType`);
   await page.close();
+
+  // The work-phone base follows the contact type: a specialist (3) joins its phone fields to
+  // pcontact.workPhone, a professional contact (2) does not. A non-numeric type above must not
+  // break that comparison (it made EL throw and the page answer 500, #7425).
+  for (const [type, base] of [['3', 'pcontact.workPhone'], ['2', '']]) {
+    const typed = new URLSearchParams({ method: 'addProContact', keyword: KEYWORD, contactType: type });
+    const opened = await openPage(context, recorder, config, `${label} (type ${type})`, `/demographic/Contact?${typed}`);
+    await assertRendered(opened.page, opened.response, `${label} (type ${type})`);
+    const joined = await opened.page.locator('[data-carlos-phone-joined-base]').first().getAttribute('data-carlos-phone-joined-base');
+    assert(joined === base, `contactType ${type} gave the phone fields the base ${JSON.stringify(joined)}, not ${JSON.stringify(base)}`);
+    await opened.page.close();
+  }
 }
 
 async function main() {
@@ -263,4 +271,4 @@ async function main() {
 }
 
 if (require.main === module) runCheck({ name: 'el-jstl-pages', run: main });
-module.exports = { main, unevaluatedSource, unevaluatedMarkup, jsLiteral, KEYWORD, CONTACT_TYPE };
+module.exports = { main, unevaluatedSource, unevaluatedMarkup, KEYWORD, CONTACT_TYPE };

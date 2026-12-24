@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -31,9 +31,6 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
-import java.util.List;
-import jakarta.persistence.Query;
-
 import io.github.carlos_emr.carlos.commn.model.OscarJobType;
 import org.springframework.stereotype.Repository;
 
@@ -42,15 +39,6 @@ public class OscarJobTypeDaoImpl extends AbstractDaoImpl<OscarJobType> implement
 
     public OscarJobTypeDaoImpl() {
         super(OscarJobType.class);
-    }
-
-    @SuppressWarnings("unchecked")
-    @Override
-    public List<OscarJobType> findByClassName(String className) {
-        Query query = entityManager.createQuery("FROM OscarJobType d WHERE d.className = ?1");
-        query.setParameter(1, className);
-
-        return query.getResultList();
     }
 
 }

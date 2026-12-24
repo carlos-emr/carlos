@@ -1,5 +1,5 @@
 #!/bin/bash
-# Copyright (C) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 # Shared input/query handling for the packaged upgrade snapshot and verifier.
 DB_NAME="${DB_NAME-carlos}"
 ADMIN_USER="${ADMIN_USER-carlosdoc}"

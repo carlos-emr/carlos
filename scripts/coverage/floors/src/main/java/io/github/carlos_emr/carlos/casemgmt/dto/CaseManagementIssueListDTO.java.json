@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/casemgmt/dto/CaseManagementIssueListDTO.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 48,
+    "lines": 37.5,
+    "instructions": 28.24,
+    "branches": 0.0,
+    "sourceBlob": "ea1a6f8b94066afe0df9b663bacc3e374a4505b6"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

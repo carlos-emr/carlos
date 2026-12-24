@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -81,7 +81,12 @@ public class DepressionContinuityReporter implements Reporter {
         String strDxCodes = request.getParameter("dxCodes:list");
         List<String> dxCodes = null;
         if (strDxCodes != null) {
-            dxCodes = Arrays.asList(strDxCodes.split(","));
+            // Read as the generic report reads a typed list (#6942): "311, 296" looked for " 296" and
+            // silently left those patients out, and a field of commas ran the report for no code.
+            String[] typed = ReportObjectGeneric.listValues(strDxCodes);
+            if (typed.length > 0) {
+                dxCodes = Arrays.asList(typed);
+            }
         }
 
 

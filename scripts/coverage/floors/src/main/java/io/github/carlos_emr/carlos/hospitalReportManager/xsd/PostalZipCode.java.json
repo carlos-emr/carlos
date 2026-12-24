@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/PostalZipCode.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 7,
+    "lines": 42.86,
+    "instructions": 52.94,
+    "branches": 100.0,
+    "sourceBlob": "94387e663cf7b1a068dd017cae5076a3c9b26f8d"
+  },
+  "evidenceSha256": "2385d1a5c7d548ae7a189bf5cf24b0b4d816c9123c518beee3bbd4dea44843a8"
+}

@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/report/data/PatientLetterBatchService.java",
   "kind": "floor",
   "floor": {
-    "lines": 93.75,
-    "instructions": 91.19496855345912,
-    "branches": 72.72727272727273,
-    "sourceBlob": "b6a3cbd3b6b46a4f95b737c2a5c177c2bcf8bbae"
+    "executableLines": 116,
+    "lines": 94.83,
+    "instructions": 95.23,
+    "branches": 76.47,
+    "sourceBlob": "fa103e9841b7f29b0416d738e0cbc38e7e03f13b"
   },
-  "evidenceSha256": "2cdcad95995fd6e6c9b188d4c3b6b63f7fafd960fe180d6dcf0a31f3fa246d07"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

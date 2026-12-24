@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportHospitalReportMapper.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 561,
+    "lines": 88.77005347593582,
+    "instructions": 85.98,
+    "branches": 63.12217194570136,
+    "sourceBlob": "710e3fd0c192d917966e47584ee7fce453ba940b"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

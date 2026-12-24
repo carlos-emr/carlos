@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/casemgmt/service/CaseManagementNoteProgramResolver.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 102,
+    "lines": 72.55,
+    "instructions": 82.46,
+    "branches": 55.43,
+    "sourceBlob": "7fb6fb00f0822827940934d32739ed042cf2d001"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

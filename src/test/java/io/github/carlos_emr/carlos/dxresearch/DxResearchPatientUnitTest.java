@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.dxresearch;
 
 import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO;
@@ -44,6 +44,18 @@ class DxResearchPatientUnitTest extends CarlosUnitTestBase {
         ActionContext.clear();
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"0", "042", "2147483648"})
+    void shouldRejectInvalidPatientBeforeRecordLookup(String patient) throws Exception {
+        createAndRegisterMock(PartialDateDao.class);
+        var dao = createAndRegisterMock(DxresearchDAO.class);
+        when(security.hasPrivilege(actor, "_dxresearch", "u", null)).thenReturn(true);
+        request.setParameter("demographicNo", patient);
+        assertEquals("none", new dxResearchUpdate2Action().execute());
+        assertEquals(400, response.getStatus());
+        verifyNoInteractions(dao);
+    }
+
     @Test
     void shouldCheckCodeListPatientBeforeRendering() throws Exception {
         when(security.hasPrivilege(actor, "_dxresearch", "r", null)).thenReturn(true);
@@ -63,14 +75,16 @@ class DxResearchPatientUnitTest extends CarlosUnitTestBase {
         var dates = createAndRegisterMock(PartialDateDao.class);
         var dao = createAndRegisterMock(DxresearchDAO.class);
         var row = mock(Dxresearch.class);
-        when(row.getDemographicNo()).thenReturn(43, 42);
+        when(row.getDemographicNo()).thenReturn(43);
         when(dao.find(Integer.valueOf(11))).thenReturn(row);
         when(security.hasPrivilege(actor, "_dxresearch", "u", null)).thenReturn(true);
         var action = new dxResearchUpdate2Action();
-        assertEquals("none", action.execute());
-        assertEquals(404, response.getStatus());
         when(security.hasPrivilege(actor, "_dxresearch", "u", "42")).thenReturn(true);
         assertThrows(SecurityException.class, action::execute);
+        verifyNoInteractions(dao);
+        when(security.isAllowedAccessToPatientRecord(actor, 42)).thenReturn(true);
+        assertEquals("none", action.execute());
+        assertEquals(404, response.getStatus());
         verifyNoInteractions(dates);
         verify(dao, never()).merge(any());
     }

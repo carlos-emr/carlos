@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -381,9 +381,9 @@
                 if (sites !== 1 && sites !== 2) return undefined;
                 // Weekly/monthly counts are stored as floating-point reciprocals in freqMax/Min.
                 var intervals = {Q1WEEK: 7n, Q2WEEK: 14n, Q1MONTH: 30n, Q3MONTH: 90n, 'TWICE WEEKLY': 7n};
-                var durationScale = {D: 1n, W: 7n, M: 30n}[String(durationUnit).toUpperCase()];
+                var durationScale = {D: 1n, W: 7n, M: 30n}[String(durationUnit || '').trim().toUpperCase()];
                 if (!durationScale) return undefined;
-                var code = String(frequency).toUpperCase();
+                var code = String(frequency || '').trim().toUpperCase();
                 var interval = intervals[code];
                 // A restored twice-weekly direction may be absent from the clinic's frequency list.
                 if (!interval && !Number.isFinite(daily)) {
@@ -410,7 +410,7 @@
                 // Keep fractional doses exact, even when the course ends between administrations.
                 let administrations = durationScale * visits[0] * course[0];
                 let scale = (interval || 1n) * visits[1] * course[1];
-                if (interval) {
+                if (interval || /^Q(?:1|2|1-2|3-4|4|4-6|6|8|12)H$/i.test(code)) {
                     administrations = (administrations + scale - 1n) / scale;
                     scale = 1n;
                 }

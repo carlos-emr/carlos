@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const test = require('node:test');
@@ -113,21 +113,42 @@ test('an Ocean box on a page that has jQuery adds only the loader', () => {
   });
 });
 
-test('the shared loader reveals its fallback if the second request fails', () => {
+test('the shared loader validates ocean-host over HTTPS and injects the toolbar script once the placeholder exists', () => {
   const source = require('node:fs').readFileSync(path.join(path.dirname(SOURCE_PATH), '../custom/ocean/cme.js'), 'utf8');
-  const requests = [];
-  const shown = [];
-  const jQuery = selector => ({
-    length: 1, ready(fn) { fn(); }, append() {}, show() { shown.push(selector); return this; }, css() { return this; }
-  });
-  jQuery.ajax = opts => requests.push(opts);
-  let poll;
-  require('node:vm').runInNewContext(source, {
-    window: {}, document: { currentScript: { attributes: {} } }, jQuery,
-    setInterval(fn) { poll = fn; }, clearInterval() {}
-  });
-  poll();
-  requests[0].success();
-  requests[1].error();
-  assert.equal(shown.at(-1), '#ocean_div');
+  const appended = [];
+  const attrs = {};
+  const placeholder = {
+    setAttribute(k, v) { attrs[k] = v; }
+  };
+  let hostAttr = 'https://ocean.example.test';
+  const doc = {
+    readyState: 'complete',
+    head: { appendChild(el) { appended.push(el); } },
+    getElementById(id) {
+      if (id === 'mainScript') {
+        return { getAttribute(name) { return name === 'ocean-host' ? hostAttr : null; } };
+      }
+      if (id === 'ocean_placeholder') {
+        return placeholder;
+      }
+      if (id === 'carlosOceanToolbarScript') {
+        return appended.find(el => el.attrs.id === 'carlosOceanToolbarScript') || null;
+      }
+      return null;
+    },
+    createElement(tag) {
+      return { tag, attrs: {}, setAttribute(k, v) { this.attrs[k] = v; } };
+    }
+  };
+  const win = { document: doc, URL };
+  require('node:vm').runInNewContext(source, { window: win, document: doc, URL });
+  assert.equal(attrs['data-ocean-origin'], 'https://ocean.example.test');
+  assert.equal(appended.length, 1);
+  assert.equal(appended[0].src, 'https://ocean.example.test/ocean/js/oscar/OscarToolbar.js');
+
+  // Invalid / non-HTTPS / IPv4 hosts must be rejected without injecting any script
+  appended.length = 0;
+  hostAttr = 'http://127.0.0.1';
+  require('node:vm').runInNewContext(source, { window: win, document: doc, URL });
+  assert.equal(appended.length, 0);
 });

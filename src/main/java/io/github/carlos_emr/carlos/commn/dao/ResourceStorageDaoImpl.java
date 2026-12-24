@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -52,14 +52,6 @@ public class ResourceStorageDaoImpl extends AbstractDaoImpl<ResourceStorage> imp
         Query query = entityManager.createQuery(sqlCommand);
         query.setParameter(1, resourceType);
         return getSingleResultOrNull(query);
-    }
-
-    @Override
-    public List<ResourceStorage> findActiveAll(String resourceType) {
-        String sqlCommand = "FROM " + modelClass.getSimpleName() + " r WHERE r.resourceType = ?1 AND r.active = true";
-        Query query = entityManager.createQuery(sqlCommand);
-        query.setParameter(1, resourceType);
-        return query.getResultList();
     }
 
     @Override

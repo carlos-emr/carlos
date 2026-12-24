@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Mental Health Act Forms 14 and 42 validate their own date boxes on Save (#4597). They carried the lab
 // requisition's checkAllDates(), over b_dateSigned and o_specimenCollectionDate, which these forms do not have:
 // every Save threw a TypeError, the browser posted anyway, and none of the forms' own dates was checked. The

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/htmlpdf/support/HiddenContent.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 27,
+    "lines": 96.3,
+    "instructions": 98.54,
+    "branches": 90.62,
+    "sourceBlob": "a7465cdd57a6d8eb63eb9c31d10fde43082124e4"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

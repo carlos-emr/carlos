@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -38,6 +39,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.MockitoAnnotations;
@@ -110,6 +114,7 @@ class BcCorrectionGatesUnitTest extends CarlosUnitTestBase {
 
         assertThat(new ViewBillingCorrection2Action(securityInfoManager, submitService).execute()).isEqualTo(ActionSupport.SUCCESS);
         assertThat(request.getAttribute(ViewBillingCorrectionValid2Action.ROW_STATE_ATTRIBUTE)).isEqualTo(STATE);
+        assertThat(request.getAttribute(ViewBillingCorrection2Action.INVOICE_NUMBER_ATTRIBUTE)).isEqualTo(4242);
     }
 
     @Test
@@ -120,6 +125,9 @@ class BcCorrectionGatesUnitTest extends CarlosUnitTestBase {
         assertThat(new ViewBillingCorrection2Action(securityInfoManager, submitService).execute())
                 .isEqualTo(ActionSupport.SUCCESS);
         assertThat(request.getAttribute(ViewBillingCorrectionValid2Action.ROW_STATE_ATTRIBUTE)).isEqualTo(STATE);
+        // The page uses this number, not the posted text, which it could not parse with the spaces.
+        assertThat(request.getAttribute(ViewBillingCorrection2Action.INVOICE_NUMBER_ATTRIBUTE))
+                .isEqualTo(Integer.MAX_VALUE);
     }
 
     @Test
@@ -129,6 +137,7 @@ class BcCorrectionGatesUnitTest extends CarlosUnitTestBase {
         assertThat(new ViewBillingCorrection2Action(securityInfoManager, submitService).execute())
                 .isEqualTo(ActionSupport.SUCCESS);
         verify(submitService, never()).rowState(anyInt());
+        assertThat(request.getAttribute(ViewBillingCorrection2Action.INVOICE_NUMBER_ATTRIBUTE)).isNull();
     }
 
     @Test
@@ -137,6 +146,24 @@ class BcCorrectionGatesUnitTest extends CarlosUnitTestBase {
 
         assertThat(new ViewBillingCorrection2Action(securityInfoManager, submitService).execute()).isEqualTo(ActionSupport.SUCCESS);
         verify(submitService, never()).rowState(anyInt());
+        assertThat(request.getAttribute(ViewBillingCorrection2Action.INVOICE_NUMBER_ATTRIBUTE)).isNull();
+    }
+
+    @ParameterizedTest(name = "billing_no=[{0}]")
+    @NullSource
+    @ValueSource(strings = {" ", "abc", "12a", "-5", "1.5", "+7"})
+    void shouldReadNoInvoice_whenTheNumberIsAbsentOrNotDigits(String billingNo) throws Exception {
+        if (billingNo != null) {
+            request.setParameter("billing_no", billingNo);
+        }
+
+        // The page then only asks for an invoice. When it parsed the text itself, most of these failed
+        // with HTTP 500; "-5" showed the empty page and "+7" opened invoice 7.
+        assertThat(new ViewBillingCorrection2Action(securityInfoManager, submitService).execute())
+                .isEqualTo(ActionSupport.SUCCESS);
+        verify(submitService, never()).rowState(anyInt());
+        assertThat(request.getAttribute(ViewBillingCorrection2Action.INVOICE_NUMBER_ATTRIBUTE)).isNull();
+        assertThat(request.getAttribute(ViewBillingCorrectionValid2Action.ROW_STATE_ATTRIBUTE)).isNull();
     }
 
     @Test

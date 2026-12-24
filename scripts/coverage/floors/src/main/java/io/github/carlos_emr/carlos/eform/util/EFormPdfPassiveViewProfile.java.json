@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormPdfPassiveViewProfile.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 190,
+    "lines": 80.53,
+    "instructions": 84.24,
+    "branches": 66.95,
+    "sourceBlob": "bf469522f686ef2d68af6081a7992338c56bd44a"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

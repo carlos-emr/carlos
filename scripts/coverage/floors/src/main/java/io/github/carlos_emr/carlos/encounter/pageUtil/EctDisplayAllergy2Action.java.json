@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayAllergy2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 42,
+    "lines": 90.48,
+    "instructions": 93.03,
+    "branches": 100.0,
+    "sourceBlob": "fb7541a1e63756aee1ade7909f8e22e8ba3ac6e8"
+  },
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+}

@@ -115,8 +115,11 @@ migration/
            V1.0.59.78__clinic_messages_and_issue_editor_rbac.sql
            V1.0.59.79__migrate_facility_flags_to_system_preferences.sql
            V1.0.59.80__add_clinical_programs.sql
+           V1.0.59.81__fix_hibernate_schema_drift.sql
            V1.0.59.82__account_mfa_attempts.sql
            V1.0.59.83__appointment_search.sql
+           V1.0.59.85__mobile_authorizations.sql
+           V1.0.59.92__widen_patient_alert.sql
   on/      V1.0.1__on_schema.sql            # Ontario-only tables (structure)
            V1.0.2__on_data.sql              # Ontario reference data (rows)
            V1.0.4__on_performance_indexes.sql
@@ -127,7 +130,14 @@ migration/
            V1.0.34__add_oma_uninsured_service_fees.sql
            V1.0.56__preserve_claim_item_explanations.sql
            V1.0.59.28__preserve_oscar19_text_capacity.sql
+           V1.0.59.50.3__index_ohip_billing_file_owners.sql
            V1.0.59.64__widen_oscar_billing_fields.sql
+           V1.0.59.86__oneid_identity_and_gateway_foundation.sql
+           V1.0.59.87__cms_and_dhdr_pcoi_foundation.sql
+           V1.0.59.88__hrm_sftp_transport_and_audit.sql
+           V1.0.59.89__olis_integration_and_audit.sql
+           V1.0.59.90__smart_ereferral_econsult_foundation.sql
+           V1.0.59.91__track2_hrm_olis_smart_ereferral_hardening.sql
   bc/      V1.0.1__bc_schema.sql            # British Columbia-only tables (structure)
            V1.0.2__bc_data.sql              # British Columbia reference data (rows)
            V1.0.6__restore_live_legacy_bc_tables_and_reference_data.sql
@@ -138,12 +148,13 @@ migration/
            V1.0.59.31__restore_bcar2007_urine_culture_text.sql
            V1.0.59.36__preserve_bc_history_amount.sql
            V1.0.59.70__seed_bc_billing_reference_data.sql
+           V1.0.59.84__align_wcb_provider_no.sql
 ```
 
 The **genesis baseline** is `V1` + the province `V1.0.1`/`V1.0.2` files (frozen). Everything from
-`V1.0.3` onward is a forward delta. The highest migration in this branch is `common/V1.0.59.83`.
-Allocate new migration versions in merge order. PR #6291 (MCEDT credentials) and #6264
-(patient alerts) must renumber any unpublished versions below the release tip before merging.
+`V1.0.3` onward is a forward delta. The highest migration in this branch is `common/V1.0.59.92`.
+Allocate new migration versions in merge order. PR #6291 (MCEDT credentials) must renumber any
+unpublished versions below the release tip before merging.
 Flyway applies pending migrations in version order. With outOfOrder disabled, a lower version merged after an applied higher version is skipped. `develop` already uses
 `V1.0.60` and above, so this release line stays below its floor (`scripts/flyway-released-migrations.txt`):
 `common/V1.0.59.2` is #5089's, the two BC migrations of #5062 and #5051 are `V1.0.59.3` and `V1.0.59.4`,
@@ -153,7 +164,7 @@ The Messenger's PDF attachment column widening (#5444) is `common/V1.0.59.8`.
 The CDS import migrations occupy `V1.0.59.8.1` and `V1.0.59.9`–`V1.0.59.26`.
 OSCAR 19 text capacities are preserved by common `V1.0.59.27`, Ontario `V1.0.59.28`, and BC `V1.0.59.29` plus `V1.0.59.31` for the BCAR 2007 urine-culture field; common `V1.0.59.30` enforces the audited Consent history rule, and common `V1.0.59.32` keeps native archive text capacities and update timestamps aligned with the live fields (issue #5503).
 The CDS export migrations occupy `common/V1.0.59.40`–`V1.0.59.50`.
-Historical roster queries use the provider and roster-date index in `common/V1.0.59.50.1` (#5877).
+Historical roster queries use the provider and roster-date index in `common/V1.0.59.50.1` (#5877), which `common/V1.0.59.50.2` makes sure serves the lookup; Ontario `V1.0.59.50.3` indexes the OHIP billing file owners.
 The medication archive, BPMH history, medication components, favourites, BPMH note and prescription method changes in PR #6424 use `V1.0.59.56` through `V1.0.59.61`.
 Recovery of lab measurement filing uses `V1.0.59.62`. Beta 11 widens OSCAR lab and Ontario billing fields in
 `V1.0.59.63` through `V1.0.59.65`, and indexes scratch-pad provider history in `V1.0.59.67` (#6959).
@@ -180,11 +191,26 @@ room for the complete localized age on the four forms that store it. It leaves e
 values and wider fields unchanged. ChartSpace (#4349) follows at `common/V1.0.59.77`
 (originally `V1.0.83` on `develop`). Site-aware Clinic Messages and Issue Editor RBAC follow at
 `common/V1.0.59.78`, migrated Clinic Settings in `SystemPreferences` at `common/V1.0.59.79`,
-and Clinical Programs & Waitlist tables and RBAC at `common/V1.0.59.80`. `V1.0.59.82` adds account-level MFA attempt state.
-The mobile authorization change in #7219 uses `V1.0.59.81`. Integrate it first or renumber that
-unreleased migration above the merged head before deploying it.
-`V1.0.59.83` creates the provider booking configuration table on fresh installs and preserves
-existing appointment search configurations. The next available version is `V1.0.59.84`.
+and Clinical Programs & Waitlist tables and RBAC at `common/V1.0.59.80`. Issue #6912 adds `AppointmentSearch`
+and aligns the provider IDs in `billing_preferences` and `program_functional_user` at
+`common/V1.0.59.81` and in `wcb` at `bc/V1.0.59.84`. Both shipped in 2026.08.0-beta11, so neither may be
+renumbered or edited, comments included. Account-level MFA attempt tracking uses `common/V1.0.59.82`.
+`common/V1.0.59.83` creates the provider booking configuration table on fresh installs and preserves
+existing `AppointmentSearch` configurations. The patient alert (`demographiccust.cust3` and its
+archive copy) becomes TEXT in `common/V1.0.59.92` (#6264, earlier numbered `V1.0.59.54`,
+`V1.0.59.81` and `V1.0.59.84`; never published under those numbers). Its isolated-database regression is
+`python3 scripts/test-patient-alert-migration.py`, run like the provider signature regression below.
+`common/V1.0.59.85` adds the opt-in mobile registration, authorization, replay and revocation tables
+(renumbered from unpublished `V1.0.59.84` after #6264; #7219 shares this migration).
+Ontario Track 2 integrations occupy `on/V1.0.59.86` (ONE ID), `on/V1.0.59.87` (CMS/DHDR),
+`on/V1.0.59.88` (HRM), `on/V1.0.59.89` (OLIS), `on/V1.0.59.90` (SMART/eReferral), and
+`on/V1.0.59.91` (Track 2 hardening). The next available version is `V1.0.59.93`.
+
+For these provider ID conversions, review any values longer than six characters before upgrading.
+The migration stops and reports an example if a value will not fit. It restores leading zeros
+only for a unique, nonzero numeric match. Review zero and ambiguous references manually.
+For example, MariaDB stores both `4E2` and `00400` as the integer `400`. If both providers
+exist, the migration leaves the reference as `400` for manual reconciliation.
 
 Verify a backup before upgrading. Keep the service stopped if the conversion fails.
 Check `sudo carlos-ctl db-info`, fix the cause and confirm that only the failed

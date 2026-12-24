@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -134,7 +135,7 @@ class CaseManagementPrintConcurrencyUnitTest {
         when(login.getLoggedInProviderNo()).thenReturn("991001");
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setParameter("demographicNo", Integer.toString(patient));
-        request.setParameter("extPrintConcurrency", "true");
+        request.setParameter("extPrintMeasurements", "true");
         ChartProgramContext.remember(request, "0");
         boolean[] exclusive = {false};
         ExtPrint extension = (printer, scoped) -> {
@@ -166,7 +167,10 @@ class CaseManagementPrintConcurrencyUnitTest {
                 return actual;
             });
             spring.when(() -> SpringUtils.getBean(CaseManagementManager.class)).thenReturn(manager);
-            spring.when(() -> SpringUtils.getBean("extPrintConcurrency")).thenReturn(extension);
+            var security = mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
+            when(security.hasPrivilege(login, "_measurement", "r", Integer.toString(patient))).thenReturn(true);
+            spring.when(() -> SpringUtils.getBean(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class)).thenReturn(security);
+            spring.when(() -> SpringUtils.getBean("extPrintMeasurements")).thenReturn(extension);
             ByteArrayOutputStream bytes = new ByteArrayOutputStream();
             new CaseManagementPrint().doPrint(login, patient, false, new String[]{Integer.toString(patient)},
                     false, false, false, false, false, false, null, null, request, bytes);

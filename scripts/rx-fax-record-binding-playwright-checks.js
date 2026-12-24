@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2026 CARLOS Contributors
  *
  * Rx stamp-signed fax: the document is the RECORD, not the request.

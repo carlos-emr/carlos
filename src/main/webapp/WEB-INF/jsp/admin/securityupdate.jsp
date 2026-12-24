@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -35,7 +35,7 @@
     page only reports what happened. It writes nothing.
 
     Request attributes (set by SecurityUpdate2Action):
-        securityUpdateOutcome       saved | userNameInvalid | passwordInvalid | failed | editConflict
+        securityUpdateOutcome       saved | userNameInvalid | passwordInvalid | pinInvalid | failed | editConflict
         securityUpdatePasswordError message key of a refused password (passwordInvalid only)
         securityUpdateConflictNo    security_no to reopen (editConflict only)
 
@@ -119,6 +119,10 @@
         } else if (SecurityUpdate2Action.OUTCOME_USER_NAME_INVALID.equals(outcome)) {
         %>
         <h1><fmt:message key="admin.securityupdate.msgUserNameInvalid"/></h1>
+        <%
+        } else if (SecurityUpdate2Action.OUTCOME_PIN_INVALID.equals(outcome)) {
+        %>
+        <h1><fmt:message key="admin.securityrecord.msgPinInvalid"/></h1>
         <%
         } else if (SecurityUpdate2Action.OUTCOME_PASSWORD_INVALID.equals(outcome) && passwordError != null) {
         %>

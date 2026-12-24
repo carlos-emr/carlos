@@ -1,16 +1,17 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
@@ -233,7 +234,7 @@ class AddEForm2ActionDataUriCarrierUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("signatureValue", "https://example.invalid/imageRenderingServlet?digitalSignatureId=7");
         refusingAction().execute();
         assertThat(mockResponse.getStatus()).isEqualTo(400);
-        org.mockito.Mockito.verify(mockEformDataManager, org.mockito.Mockito.never()).saveEformData(any(), any());
+        verify(mockEformDataManager, never()).saveEformData(any(), any());
     }
 
     @Test
@@ -264,6 +265,7 @@ class AddEForm2ActionDataUriCarrierUnitTest extends CarlosUnitTestBase {
     }
 
     @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.NullAndEmptySource
     @org.junit.jupiter.params.provider.ValueSource(strings = {
             "https://example.invalid/oscar/imageRenderingServlet?digitalSignatureId=7",
             "//example.invalid/imageRenderingServlet?digitalSignatureId=7",

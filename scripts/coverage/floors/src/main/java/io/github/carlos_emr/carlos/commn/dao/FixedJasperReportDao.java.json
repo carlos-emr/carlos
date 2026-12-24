@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/FixedJasperReportDao.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 77,
+    "lines": 100.0,
+    "instructions": 98.17518248175182,
+    "branches": 71.43,
+    "sourceBlob": "41f55600be7ddc8e0016fdb11c4f33ad0821beae"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -411,17 +411,14 @@
                         <td colspan="3">
                             <select name="xml_p_nbr">
                                 <%
-                                    ClinicNbrDao clinicNbrDAO = (ClinicNbrDao) SpringUtils.getBean(ClinicNbrDao.class);
-                                    List<ClinicNbr> nbrList = clinicNbrDAO.findAll();
-                                    Iterator<ClinicNbr> nbrIter = nbrList.iterator();
-                                    while (nbrIter.hasNext()) {
-                                        ClinicNbr tempNbr = nbrIter.next();
-                                        String valueString = tempNbr.getNbrValue() + " | " + tempNbr.getNbrString();
+                                    ClinicNbrDao clinicNbrDao = SpringUtils.getBean(ClinicNbrDao.class);
+                                    ArrayList<ClinicNbr> clinicNbrs = clinicNbrDao.findAll();
+                                    for (ClinicNbr nbr : clinicNbrs) {
+                                        String nbrValue = nbr.getNbrValue() != null ? nbr.getNbrValue() : "";
+                                        String nbrLabel = nbrValue + " | " + (nbr.getNbrString() != null ? nbr.getNbrString() : "");
                                 %>
-                                <option value="<%=tempNbr.getNbrValue()%>"><%=valueString%>
-                                </option>
-                                <%}%>
-
+                                <option value="<carlos:encode value='<%= nbrValue %>' context="htmlAttribute"/>"><carlos:encode value='<%= nbrLabel %>' context="html"/></option>
+                                <% } %>
                             </select>
                         </td>
                     </tr>

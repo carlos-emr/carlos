@@ -3,13 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/managers/AppointmentSearchManager.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 10,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [],
-    "executableLines": 0,
-    "sourceBlob": "dfe47ba3a3907c08bc9604977add3546eb11caf3"
+    "sourceBlob": "fa6497e6df4773a10e837c8549cbacfd7ad14eed"
   },
-  "evidenceSha256": "98d4170310f5f6a4000b3f84be63dd4fa342291d87c8393c3cdb397b347bfc7e"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

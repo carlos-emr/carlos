@@ -1,0 +1,176 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GNU Affero General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program; if not, see <https://www.gnu.org/licenses/>.
+ *
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.integration.smart.service;
+
+import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
+import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
+import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
+import io.github.carlos_emr.carlos.integration.smart.crypto.SmartSecretHasher;
+import io.github.carlos_emr.carlos.integration.smart.dao.SmartLaunchContextDao;
+import io.github.carlos_emr.carlos.integration.smart.model.SmartLaunchContext;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Objects;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Issues short-lived opaque EHR {@code launch} tokens bound to an authenticated clinician,
+ * authorized patient chart (#3903), optional encounter/ServiceRequest context, and authentication
+ * provenance ({@code NATIVE_MFA} or {@code ONEID_DIRECT}).
+ *
+ * @since 2026-12-21
+ */
+public class SmartEhrLaunchService {
+
+    /** Maximum EHR launch handle lifetime (3 minutes). */
+    public static final Duration DEFAULT_LAUNCH_TTL = Duration.ofMinutes(3);
+
+    private final SmartFeatureAvailability availability;
+    private final SmartLaunchContextDao launchContextDao;
+    private final SecurityInfoManager securityInfoManager;
+    private final SmartAuditService auditService;
+    private final Clock clock;
+
+    /**
+     * Issued launch token and expiry metadata returned to EHR launch callers.
+     *
+     * @param launchToken String opaque high-entropy handle (never persisted in plaintext)
+     * @param expiresAt   Instant launch handle expiry
+     */
+    public record IssuedLaunch(String launchToken, Instant expiresAt) {
+        @Override
+        public String toString() {
+            return "IssuedLaunch[expiresAt=" + expiresAt + "]";
+        }
+    }
+
+    /**
+     * Constructs the EHR launch handle service.
+     *
+     * @param availability        SmartFeatureAvailability Ontario billing guard
+     * @param launchContextDao    SmartLaunchContextDao persistence DAO
+     * @param securityInfoManager SecurityInfoManager chart privilege evaluator
+     * @param auditService        SmartAuditService PHIPA audit service
+     * @param clock               Clock UTC clock
+     */
+    public SmartEhrLaunchService(
+            SmartFeatureAvailability availability,
+            SmartLaunchContextDao launchContextDao,
+            SecurityInfoManager securityInfoManager,
+            SmartAuditService auditService,
+            Clock clock) {
+        this.availability = Objects.requireNonNull(availability, "availability");
+        this.launchContextDao = Objects.requireNonNull(launchContextDao, "launchContextDao");
+        this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
+        this.auditService = auditService;
+        this.clock = clock != null ? clock : Clock.systemUTC();
+    }
+
+    /**
+     * Verifies Ontario activation, clinician authentication, and #3903 patient-chart privilege,
+     * then persists a hashed single-use EHR {@code launch} handle.
+     *
+     * @param loggedInInfo        LoggedInInfo authenticated clinician session
+     * @param demographicNo       int target patient demographic_no
+     * @param encounterId         String optional encounter identifier
+     * @param serviceRequestId    String optional ServiceRequest identifier
+     * @param oneIdBrowserGrantId Long optional Direct ONE ID browser grant id
+     * @param correlationId       String request correlation id
+     * @return IssuedLaunch opaque token and expiration timestamp
+     */
+    @Transactional
+    public IssuedLaunch createEhrLaunch(
+            LoggedInInfo loggedInInfo,
+            int demographicNo,
+            String encounterId,
+            String serviceRequestId,
+            Long oneIdBrowserGrantId,
+            String correlationId) {
+        if (!availability.isOntarioBillingRegion()) {
+            throw new SmartProtocolException(404, "not_found", "SMART EHR launch is unavailable outside Ontario");
+        }
+        if (loggedInInfo == null || loggedInInfo.getLoggedInSecurity() == null
+                || loggedInInfo.getLoggedInProviderNo() == null
+                || loggedInInfo.getLoggedInProviderNo().isBlank()) {
+            throw new SmartProtocolException(401, "login_required", "Authenticated clinician session is required");
+        }
+        if (demographicNo <= 0) {
+            throw new SmartProtocolException(400, "invalid_request", "Valid patient context is required");
+        }
+        if (!SmartPrivileges.hasPatientChartAccess(securityInfoManager, loggedInInfo, demographicNo)) {
+            recordAudit(loggedInInfo.getLoggedInProviderNo(), demographicNo, "SMART_LAUNCH_CREATE",
+                    "DENIED", correlationId, "CHART_ACCESS_DENIED");
+            throw new SmartProtocolException(403, "access_denied", "Clinician lacks chart authorization for patient");
+        }
+
+        Instant now = clock.instant();
+        Instant expiresAt = now.plus(DEFAULT_LAUNCH_TTL);
+        String rawToken = SmartSecretHasher.generateOpaqueToken();
+        String tokenHash = SmartSecretHasher.sha256Hex(rawToken);
+        String authMethod = oneIdBrowserGrantId != null
+                ? SmartLaunchContext.AUTH_METHOD_ONEID_DIRECT
+                : SmartLaunchContext.AUTH_METHOD_NATIVE_MFA;
+
+        SmartLaunchContext ctx = new SmartLaunchContext();
+        ctx.setLaunchTokenHash(tokenHash);
+        ctx.setProviderNo(loggedInInfo.getLoggedInProviderNo());
+        ctx.setSecurityNo(loggedInInfo.getLoggedInSecurity().getSecurityNo());
+        ctx.setDemographicNo(demographicNo);
+        ctx.setEncounterId(trimToNull(encounterId, 64));
+        ctx.setServiceRequestId(trimToNull(serviceRequestId, 128));
+        ctx.setOneIdBrowserGrantId(oneIdBrowserGrantId);
+        ctx.setAuthMethod(authMethod);
+        ctx.setExpiresAt(expiresAt);
+        ctx.setCreatedAt(now);
+        ctx.setLastUpdateUser(loggedInInfo.getLoggedInProviderNo());
+        ctx.setLastUpdateDate(now);
+        launchContextDao.persist(ctx);
+
+        recordAudit(loggedInInfo.getLoggedInProviderNo(), demographicNo, "SMART_LAUNCH_CREATE",
+                "SUCCESS", correlationId, null);
+        return new IssuedLaunch(rawToken, expiresAt);
+    }
+
+    private void recordAudit(
+            String providerNo,
+            Integer demographicNo,
+            String op,
+            String outcome,
+            String corrId,
+            String errorCat) {
+        if (auditService != null) {
+            auditService.record(providerNo, demographicNo, op, "CLINICIAN", null, outcome, corrId, errorCat);
+        }
+    }
+
+    private static String trimToNull(String value, int maxLen) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.length() > maxLen ? trimmed.substring(0, maxLen) : trimmed;
+    }
+}

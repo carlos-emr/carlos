@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -49,15 +49,6 @@ public class DateUtils {
     public final static String intakeADelimiter = "/";
 
 //##########################################################################
-
-    public static String getDate()//e.g. Sept 23, 2005
-    {
-
-        Date date = new Date();
-
-        return DateFormat.getDateInstance().format(date);
-
-    }
 //##########################################################################
 
     public static String getDate(Date date) {

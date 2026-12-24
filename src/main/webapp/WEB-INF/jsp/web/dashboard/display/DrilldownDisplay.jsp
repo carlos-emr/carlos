@@ -5,7 +5,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -35,7 +35,7 @@
      so it refused exactly the people the action had admitted. --%>
 
 <!DOCTYPE html >
-<html lang="">
+<html lang="${carlos:forHtmlAttribute(pageContext.response.locale.language)}">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <title>Dashboard Drilldown</title>

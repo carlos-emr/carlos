@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -49,20 +49,15 @@
     if (session.getAttribute("user") == null)
         response.sendRedirect(request.getContextPath() + "/logoutPage");
 %>
-<%@page import="java.util.*, io.github.carlos_emr.carlos.demographic.data.*" %>
-<%@page import="io.github.carlos_emr.*" %>
+<%@page import="java.util.*" %>
 <%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.PropertyDao" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.SystemPreferences" %>
-
-<%@ page import="io.github.carlos_emr.carlos.commn.model.Property" %>
 <%@ page import="io.github.carlos_emr.carlos.entities.BillHistory" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingBillingManager" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingViewBean" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.BillingHistoryDAO" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.BillingFormData" %>
+<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.privateBilling.BcPayeeAndClinicDisplayResolver" %>
 <%@ page import="io.github.carlos_emr.carlos.demographic.data.DemographicData" %>
 <%@ page import="io.github.carlos_emr.carlos.clinic.ClinicData" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Demographic" %>
@@ -87,8 +82,10 @@
     BillingFormData billform = new BillingFormData();
     CarlosProperties props = CarlosProperties.getInstance();
     ClinicData clinic = new ClinicData();
-    PropertyDao propertyDao = SpringUtils.getBean(PropertyDao.class);
-    SystemPreferencesDao systemPreferencesDao = SpringUtils.getBean(SystemPreferencesDao.class);
+    BcPayeeAndClinicDisplayResolver payeeAndClinicResolver = SpringUtils.getBean(BcPayeeAndClinicDisplayResolver.class);
+    boolean showReceiptClinicInfo = payeeAndClinicResolver.shouldDisplayClinicInfo(bean.getBillingProvider());
+    BcPayeeAndClinicDisplayResolver.ClinicDisplayBlock receiptClinicBlock =
+            showReceiptClinicInfo ? payeeAndClinicResolver.resolveClinicDisplay(clinic) : null;
 
     String strPhones = clinic.getClinicDelimPhone();
     if (strPhones == null) {
@@ -146,9 +143,8 @@
                 border-left: thin none #000000;
             }
 
-            .payeeInfo {
+            .payeePreline {
                 white-space: pre-line;
-
             }
         </style>
         <script language="JavaScript">
@@ -578,43 +574,28 @@
                                                                     To:
                                                                 </td>
                                                             </tr>
-                                                            <c:if test="${ not empty billingViewBean.defaultPayeeInfo }">
-                                                                <tr>
-                                                                    <td class="title4 payeeInfo">
-                                                                        ${carlos:forHtml(billingViewBean.defaultPayeeInfo)}
-                                                                    </td>
-                                                                </tr>
-                                                            </c:if>
-                                                            <%
-                                                                //Default to true when not found
-                                                                if (propertyDao.findByNameAndProvider(Property.PROPERTY_KEY.invoice_payee_display_clinic, bean.getBillingProvider()).isEmpty() ||
-                                                                        propertyDao.isActiveBooleanProperty(Property.PROPERTY_KEY.invoice_payee_display_clinic, bean.getBillingProvider())) {
-
-                                                            %>
-
+                                                            <% if (bean.getDefaultPayeeInfo() != null && !bean.getDefaultPayeeInfo().isEmpty()) { %>
                                                             <tr>
-                                                                <% SystemPreferences invoiceClinicInfo = systemPreferencesDao.findPreferenceByName(SystemPreferences.GENERAL_SETTINGS_KEYS.invoice_use_custom_clinic_info);
-                                                                    if (invoiceClinicInfo == null || StringUtils.isNullOrEmpty(invoiceClinicInfo.getValue())) { %>
-                                                                <td class="title4">
-                                                                    <carlos:encode value='<%= clinic.getClinicName() %>' context="html"/>
-                                                                </td>
+                                                                <td colspan="2" class="payeePreline"><carlos:encode value='<%= bean.getDefaultPayeeInfo() %>' context="html"/></td>
+                                                            </tr>
+                                                            <% } %>
+                                                            <% if (showReceiptClinicInfo && receiptClinicBlock != null) { %>
+                                                                <% if (receiptClinicBlock.custom()) { %>
+                                                            <tr>
+                                                                <td colspan="2" class="payeePreline"><carlos:encode value='<%= receiptClinicBlock.customText() %>' context="html"/></td>
+                                                            </tr>
+                                                                <% } else { %>
+                                                            <tr>
+                                                                <td colspan="2"><carlos:encode value='<%= receiptClinicBlock.clinicName() %>' context="html"/></td>
                                                             </tr>
                                                             <tr>
-                                                                <td class="address"><carlos:encode value='<%= clinic.getClinicAddress()+", "+clinic.getClinicCity()+", "+clinic.getClinicProvince()+" "+clinic.getClinicPostal() %>' context="html"/></td>
+                                                                <td colspan="2"><carlos:encode value='<%= receiptClinicBlock.addressLine() %>' context="html"/></td>
                                                             </tr>
                                                             <tr>
-                                                                <td class="address" id="Phone"> Telephone: <carlos:encode value='<%= java.util.Objects.toString(vecPhones.size() >= 1 ? vecPhones.elementAt(0) : clinic.getClinicPhone(), "") %>' context="html"/></td>
+                                                                <td id="Phone">Telephone: <carlos:encode value='<%= receiptClinicBlock.phone() %>' context="html"/></td>
+                                                                <td id="Fax">Fax: <carlos:encode value='<%= receiptClinicBlock.fax() %>' context="html"/></td>
                                                             </tr>
-                                                            <tr>
-                                                                <td class="address" id="Fax"> Fax: <carlos:encode value='<%= java.util.Objects.toString(vecFaxes.size() >= 1 ? vecFaxes.elementAt(0) : clinic.getClinicFax(), "") %>' context="html"/></td>
-                                                                <% } else {
-                                                                    SystemPreferences customInvoiceClinicInfo = systemPreferencesDao.findPreferenceByName(SystemPreferences.GENERAL_SETTINGS_KEYS.invoice_custom_clinic_info);
-                                                                %>
-
-                                                                <td class="payeeInfo"><carlos:encode value='<%= customInvoiceClinicInfo.getValue() %>' context="html"/></td>
-
                                                                 <% } %>
-                                                            </tr>
                                                             <% } %>
                                                         </table>
                                                     </td>

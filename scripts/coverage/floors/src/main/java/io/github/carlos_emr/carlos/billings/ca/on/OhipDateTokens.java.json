@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/OhipDateTokens.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 16,
+    "lines": 100.0,
+    "instructions": 97.22,
+    "branches": 87.5,
+    "sourceBlob": "8db79372af19ee387bd9fa7c034042490c798614"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

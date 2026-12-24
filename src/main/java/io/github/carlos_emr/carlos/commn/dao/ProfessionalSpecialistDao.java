@@ -6,7 +6,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -73,6 +73,15 @@ public interface ProfessionalSpecialistDao extends AbstractDao<ProfessionalSpeci
     List<ProfessionalSpecialist> findBySpecialty(String specialty);
 
     List<ProfessionalSpecialist> findByReferralNo(String referralNo);
+
+    /**
+     * Finds non-deleted specialists whose referral number starts with the supplied literal prefix
+     * (with LIKE metacharacters escaped).
+     *
+     * @param referralNoPrefix String literal referral number prefix
+     * @return List&lt;ProfessionalSpecialist&gt; matching specialists ordered by last name and first name
+     */
+    List<ProfessionalSpecialist> findByReferralNoPrefix(String referralNoPrefix);
 
     ProfessionalSpecialist getByReferralNo(String referralNo);
 

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/privateBilling/BcPayeeAndClinicDisplayResolver.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 78,
+    "lines": 47.44,
+    "instructions": 50.43,
+    "branches": 22.22,
+    "sourceBlob": "3529a2fa9db768e36492303546c9f14a87596834"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

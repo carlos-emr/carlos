@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -92,6 +92,35 @@ public class EncounterTemplateDaoIntegrationTest extends CarlosTestBase {
             encounterTemplateDao.persist(entity);
             long count = encounterTemplateDao.getCountAll();
             assertThat(count).isEqualTo(1);
+        }
+
+        @Test
+        @Tag("query")
+        @DisplayName("should order templates alphabetically and handle null paging bounds (#6912 W3B-D02-06)")
+        void shouldOrderTemplatesAlphabeticallyAndHandleNullBounds_whenSearchingByName() throws Exception {
+            EncounterTemplate z = new EncounterTemplate();
+            EntityDataGenerator.generateTestDataForModelClass(z);
+            z.setEncounterTemplateName("OrdTpl_Z");
+            encounterTemplateDao.persist(z);
+
+            EncounterTemplate a = new EncounterTemplate();
+            EntityDataGenerator.generateTestDataForModelClass(a);
+            a.setEncounterTemplateName("OrdTpl_A");
+            encounterTemplateDao.persist(a);
+
+            EncounterTemplate m = new EncounterTemplate();
+            EntityDataGenerator.generateTestDataForModelClass(m);
+            m.setEncounterTemplateName("OrdTpl_M");
+            encounterTemplateDao.persist(m);
+            hibernateTemplate.flush();
+
+            List<EncounterTemplate> all = encounterTemplateDao.findByName("OrdTpl_%", null, null);
+            assertThat(all).extracting(EncounterTemplate::getEncounterTemplateName)
+                    .containsExactly("OrdTpl_A", "OrdTpl_M", "OrdTpl_Z");
+
+            List<EncounterTemplate> page2 = encounterTemplateDao.findByName("OrdTpl_%", 1, 1);
+            assertThat(page2).extracting(EncounterTemplate::getEncounterTemplateName)
+                    .containsExactly("OrdTpl_M");
         }
     }
 }

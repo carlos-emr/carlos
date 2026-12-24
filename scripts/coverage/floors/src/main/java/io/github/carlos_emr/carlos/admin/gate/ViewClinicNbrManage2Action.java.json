@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/admin/gate/ViewClinicNbrManage2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 34,
+    "lines": 91.18,
+    "instructions": 88.81,
+    "branches": 60.0,
+    "sourceBlob": "c6ecf1ea89cc24427e129f7f091a9f825e5e897f"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

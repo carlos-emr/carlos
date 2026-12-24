@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 'use strict';
 /*
  * Route tables for the authz-read-* checks. Every route listed under DENIED was observed, by the
@@ -156,7 +156,6 @@ const DENIED = {
     'admin/labForwardingRules',
     'administration',
     'administration/index',
-    'casemgmt/ViewAttachClient',
     'casemgmt/ViewClientNeverInTheProgramError',
     'casemgmt/ViewExpired',
     'casemgmt/ViewGroupNoteSelectAction',

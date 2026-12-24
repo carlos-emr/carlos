@@ -3,27 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/util/TargetCondition.java",
   "kind": "floor",
   "floor": {
-    "lines": 81.81818181818181,
-    "instructions": 81.52866242038216,
-    "branches": 65.51724137931035,
-    "missedLines": [
-      84,
-      90,
-      97,
-      101,
-      107,
-      111
-    ],
-    "missedBranchLines": [
-      83,
-      86,
-      89,
-      96,
-      106,
-      110
-    ],
-    "executableLines": 22,
-    "sourceBlob": "5cafeb643a188d1735dc3ee55970e33e5f78da76"
+    "executableLines": 51,
+    "lines": 90.2,
+    "instructions": 90.8,
+    "branches": 78.79,
+    "sourceBlob": "c2782f88f9edce4ef32b76679ae3944b5505e296"
   },
-  "evidenceSha256": "5f59e9149c4e7b1fcdda59e1213e4ae9d50cfe1f5083f3b939178dfb94d72705"
+  "evidenceSha256": "97a9503788d655a5243c02a6b26a6e64d3ef6e01b32e47fc083c4eb79c1ea9b9"
 }

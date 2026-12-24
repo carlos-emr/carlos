@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/SxmlMisc.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 95,
     "lines": 91.07142857142857,
     "instructions": 92.87833827893175,
     "branches": 82.3529411764706,
-    "sourceBlob": "69d82268f64f52a87aeb5db7463c08b906a9c0dd"
+    "sourceBlob": "02c19f80ac57b4652c76629974ef5636ab5f6ff1"
   },
-  "evidenceSha256": "ec80cf2e59795c8d2f61aea752fa9ff599278d5b4cd1e17bf7ca1700896d1e9f"
+  "evidenceSha256": "97a9503788d655a5243c02a6b26a6e64d3ef6e01b32e47fc083c4eb79c1ea9b9"
 }

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/MenuItemTo1.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 44,
+    "lines": 86.36,
+    "instructions": 81.97,
+    "branches": 100.0,
+    "sourceBlob": "e946af3cc4edff26ba56d78c5bcccfcfb06ad47f"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

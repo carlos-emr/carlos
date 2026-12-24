@@ -3,10 +3,11 @@
   "path": "src/main/java/ca/ontario/health/edt/CommonResult.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 7,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "f7cee82f1e41fb511605a26d8135c0591cc0dcbe"
+    "sourceBlob": "cba7778bce9509a0ea67f44d39f9bd6f3a6cc807"
   },
-  "evidenceSha256": "fc225a0e5f98f46cf7199eb98d028bb61e1e93823e7212c7cb62401ad7b16e38"
+  "evidenceSha256": "54e72db46835facd6e89a869635f5bfe859f455d1dd43eb516972e8e1af69249"
 }

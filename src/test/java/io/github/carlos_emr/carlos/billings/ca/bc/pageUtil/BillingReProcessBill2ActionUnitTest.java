@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -33,12 +33,25 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.billings.ca.bc.MSP.MSPReconcile;
+import io.github.carlos_emr.carlos.billings.ca.bc.MSP.MSPBillingNote;
+import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingHistoryDAO;
+import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingNote;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
+import io.github.carlos_emr.carlos.billings.ca.service.GstSettingsService;
 import io.github.carlos_emr.carlos.commn.model.Billing;
+import io.github.carlos_emr.carlos.commn.model.BillingService;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.entities.Billingmaster;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillRecipientsDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingHistoryDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
+import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
+import io.github.carlos_emr.carlos.commn.dao.DiagnosticCodeDao;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -58,17 +71,23 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
+import org.mockito.Mockito;
 import org.mockito.MockitoAnnotations;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.SimpleTransactionStatus;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -101,6 +120,10 @@ class BillingReProcessBill2ActionUnitTest extends CarlosUnitTestBase {
     @Mock private BillRecipientsDao mockBillRecipientsDao;
     @Mock private BillingHistoryDao mockBillingHistoryDao;
     @Mock private LoggedInInfo mockLoggedInInfo;
+    @Mock private PlatformTransactionManager transactions;
+    private final Billingmaster claim = new Billingmaster();
+    private final Billing invoice = new Billing();
+    private final Demographic patient = new Demographic();
 
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
@@ -119,6 +142,8 @@ class BillingReProcessBill2ActionUnitTest extends CarlosUnitTestBase {
         registerMock(SecurityInfoManager.class, mockSecurityInfoManager);
         registerMock(BillingDao.class, mockBillingDao);
         registerMock(BillingmasterDAO.class, mockBillingmasterDao);
+        registerMock(PlatformTransactionManager.class, transactions);
+        when(transactions.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         // The action's MSPReconcile field builds these at construction.
         registerMock(BillRecipientsDao.class, mockBillRecipientsDao);
         registerMock(BillingHistoryDao.class, mockBillingHistoryDao);
@@ -131,6 +156,8 @@ class BillingReProcessBill2ActionUnitTest extends CarlosUnitTestBase {
 
         CarlosProperties properties = org.mockito.Mockito.mock(CarlosProperties.class);
         when(properties.getProperty("billregion", "")).thenReturn("BC");
+        when(properties.getProperty("billregion")).thenReturn("BC");
+        when(properties.getProperty("dataCenterId")).thenReturn("12345");
         propertiesMock = mockStatic(CarlosProperties.class);
         propertiesMock.when(CarlosProperties::getInstance).thenReturn(properties);
     }
@@ -146,10 +173,10 @@ class BillingReProcessBill2ActionUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldKeepTheEightDigitDate_whenReadingAnOriginalClaim() {
         BillingReProcessBill2Action action = new BillingReProcessBill2Action();
-        String claim = action.constructOriginalMSPNumber("12345", "0000123", "20261105");
-        assertThat(action.getDebitRequestSeqNum(claim)).isEqualTo("0000123");
-        assertThat(action.getDebitRequestDate(claim)).isEqualTo("20261105");
-        assertThat(action.getDebitRequestDate(claim.substring(0, 12))).isEmpty();
+        String originalNumber = action.constructOriginalMSPNumber("12345", "0000123", "20261105");
+        assertThat(action.getDebitRequestSeqNum(originalNumber)).isEqualTo("0000123");
+        assertThat(action.getDebitRequestDate(originalNumber)).isEqualTo("20261105");
+        assertThat(action.getDebitRequestDate(originalNumber.substring(0, 12))).isEmpty();
         assertThat(action.getDebitRequestDate(null)).isEmpty();
     }
 
@@ -248,11 +275,13 @@ class BillingReProcessBill2ActionUnitTest extends CarlosUnitTestBase {
     @DisplayName("should save under the stored bill's own patient and invoice, whatever the page's hidden fields say")
     void shouldUseStoredPatientAndInvoice_whenHiddenFieldsDiffer() {
         Billingmaster stored = new Billingmaster();
+        stored.setBillingmasterNo(41);
         stored.setBillingNo(7);
         Billing bill = new Billing();
         bill.setDemographicNo(1);
         when(mockBillingmasterDao.getBillingMasterByBillingMasterNo("41")).thenReturn(stored);
-        when(mockBillingmasterDao.getBilling(7)).thenReturn(bill);
+        when(mockBillingDao.findForUpdate(7)).thenReturn(bill);
+        when(mockBillingmasterDao.lockForRemittance(41)).thenReturn(stored);
         BillingReProcessBill2Action action = new BillingReProcessBill2Action();
         action.setBillingmasterNo("41");
         action.setDemoNo("2");
@@ -263,6 +292,275 @@ class BillingReProcessBill2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(target.billingmaster()).isSameAs(stored);
         assertThat(target.demographicNo()).isEqualTo("1");
         assertThat(target.billNumber()).isEqualTo("7");
+        var order = Mockito.inOrder(mockBillingDao, mockBillingmasterDao);
+        order.verify(mockBillingDao).findForUpdate(7);
+        order.verify(mockBillingmasterDao).lockForRemittance(41);
+    }
+
+    @Test
+    void shouldRefuseStaleEdit_whenInvoiceOrClaimDisappearsOrMovesBeforeLock() {
+        var target = new Billingmaster();
+        target.setBillingmasterNo(41);
+        target.setBillingNo(7);
+        when(mockBillingmasterDao.getBillingMasterByBillingMasterNo("41")).thenReturn(target);
+        var action = new BillingReProcessBill2Action();
+        assertThat(action.storedBill("41")).isNull();
+        when(mockBillingDao.findForUpdate(7)).thenReturn(invoice);
+        assertThat(action.storedBill("41")).isNull();
+        claim.setBillingNo(8);
+        when(mockBillingmasterDao.lockForRemittance(41)).thenReturn(claim);
+        assertThat(action.storedBill("41")).isNull();
+    }
+
+    private BillingReProcessBill2Action edit(String status) {
+        request.setMethod("POST");
+        request.addParameter("billingmasterNo", "41");
+        claim.setBillingmasterNo(41);
+        claim.setBillingNo(7);
+        claim.setBillingstatus("R");
+        claim.setPayeeNo("81234");
+        claim.setPractitionerNo("91234");
+        invoice.setDemographicNo(1);
+        invoice.setProviderNo("BC54");
+        invoice.setBillingtype("MSP");
+        when(mockBillingmasterDao.getBillingMasterByBillingMasterNo("41")).thenReturn(claim);
+        when(mockBillingDao.findForUpdate(7)).thenReturn(invoice);
+        when(mockBillingmasterDao.lockForRemittance(41)).thenReturn(claim);
+        createAndRegisterMock(DemographicCustDao.class);
+        createAndRegisterMock(DiagnosticCodeDao.class);
+        patient.setFirstName("FAKE");
+        patient.setLastName("TEST");
+        patient.setHcType("BC");
+        patient.setYearOfBirth("2000");
+        patient.setMonthOfBirth("01");
+        patient.setDateOfBirth("01");
+        when(createAndRegisterMock(DemographicManager.class).getDemographic(mockLoggedInInfo, "1")).thenReturn(patient);
+        var action = new BillingReProcessBill2Action();
+        action.setBillingmasterNo("41");
+        action.setLocationVisit("00");
+        action.setStatus(status);
+        action.setServiceDate("2026-10-15");
+        action.setSubmissionCode("C");
+        action.setCorrespondenceCode("0");
+        action.setService_code("12345");
+        action.setBillingAmount("12.50");
+        return action;
+    }
+
+    @ParameterizedTest
+    @CsvSource({"O,BC54,MSP,6", "W,'',WCB,6", "A,,Pri,9", "S,BC55,MSP,6", "I,BC55,MSP,6"})
+    void shouldApplyEditsToLockedRows_whenSavingAClaim(String status, String physician, String type, int payment)
+            throws Exception {
+        var action = edit(status);
+        action.setProviderNo(physician);
+        var provider = new Provider();
+        provider.setBillingNo("84444");
+        provider.setOhipNo("94444");
+        when(createAndRegisterMock(ProviderDao.class).getProvider("BC55")).thenReturn(provider);
+        if ("I".equals(status)) action.setSubmit(BillingReProcessBill2Action.SUBMIT_REPROCESS_AND_RESUBMIT);
+        try (var histories = Mockito.mockConstruction(BillingHistoryDAO.class)) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            verify(histories.constructed().getFirst()).createBillingHistoryArchive("41");
+        }
+        assertThat(claim.getBillingstatus()).isEqualTo(status);
+        assertThat(claim.getPaymentMethod()).isEqualTo(payment);
+        assertThat(claim.getPayeeNo()).isEqualTo("BC55".equals(physician) ? "84444" : "81234");
+        assertThat(invoice.getBillingtype()).isEqualTo(type);
+        if ("I".equals(status)) {
+            assertThat(invoice.getStatus()).isEqualTo("O");
+            assertThat(request.getAttribute("close")).isEqualTo("true");
+        }
+        verify(transactions).commit(any());
+        verify(mockBillingmasterDao, never()).update(any(Billingmaster.class));
+        verify(mockBillingmasterDao, never()).update(any(Billing.class));
+    }
+
+    @ParameterizedTest
+    @CsvSource({",12345", "' ',12345", "12345,", "12345,' '"})
+    void shouldRejectIncompletePhysician_beforeEditingTheLockedBill(String payee, String practitioner) throws Exception {
+        var action = edit("O");
+        action.setProviderNo("BC55");
+        var provider = new Provider();
+        provider.setBillingNo(payee);
+        provider.setOhipNo(practitioner);
+        when(createAndRegisterMock(ProviderDao.class).getProvider("BC55")).thenReturn(provider);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(claim.getBillingstatus()).isEqualTo("R");
+        assertThat(invoice.getProviderNo()).isEqualTo("BC54");
+        verifyNoInteractions(mockBillingHistoryDao);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"10.00,2026-10-15,true,10.50", "10.00,2026-10-15,false,10.00", "10.00,,false,10.00",
+            ",2026-10-15,false,12.50"})
+    void shouldKeepThePrivateFeeAndTaxRules_whenSwitchingTheLockedInvoiceToPrivate(
+            String fee, String date, boolean taxable, String amount) throws Exception {
+        var action = edit("P");
+        action.setServiceDate(date);
+        var fees = createAndRegisterMock(BillingServiceDao.class);
+        when(fees.findFirstPrice("A12345")).thenReturn(fee);
+        var service = new BillingService();
+        service.setGstFlag(taxable);
+        when(fees.findGst(eq("A12345"), any())).thenReturn(List.of(service));
+        when(createAndRegisterMock(GstSettingsService.class).getCurrentPercent()).thenReturn(new BigDecimal("5"));
+        try (var histories = Mockito.mockConstruction(BillingHistoryDAO.class)) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            verify(histories.constructed().getFirst()).createBillingHistoryArchive("41");
+        }
+        assertThat(invoice.getBillingtype()).isEqualTo("Pri");
+        assertThat(claim.getBillAmount()).isEqualTo(amount);
+        assertThat(claim.getPaymentMethod()).isEqualTo(9);
+    }
+
+    @Test
+    void shouldCommitTheEditedLine_whenSavingFromBillStatus() throws Exception {
+        var action = spy(edit("O"));
+        request.removeParameter("billingmasterNo");
+        request.setParameter("billCheck", "7_41");
+        doReturn(action.submittedForm()).when(action)
+                .createBillingReProcessBill2Form("41", mockBillingmasterDao, request);
+        try (var histories = Mockito.mockConstruction(BillingHistoryDAO.class)) {
+            assertThat(action.execute()).isEqualTo("save");
+            verify(histories.constructed().getFirst()).createBillingHistoryArchive("41");
+        }
+        verify(transactions).commit(any());
+        assertThat(invoice.getStatus()).isEqualTo("O");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0,12.5", "1,-12.5"})
+    void shouldSettleTheLockedClaim_whenAnAdjustmentBalancesTheBill(String direction, double expected) throws Exception {
+        var action = edit("");
+        action.setAdjAmount("12.50");
+        action.setAdjType(direction);
+        action.msp = spy(action.msp);
+        doReturn(0.0).when(action.msp).getAmountOwing("41", "12.50", "MSP");
+        when(mockBillingDao.findByBillingMasterNo(41)).thenReturn(List.<Object[]>of(new Object[]{claim, invoice}));
+        try (var histories = Mockito.mockConstruction(BillingHistoryDAO.class)) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            verify(histories.constructed().getFirst()).createBillingHistoryArchive("41", expected, MSPReconcile.PAYTYPE_IA);
+        }
+        assertThat(claim.getBillingstatus()).isEqualTo(MSPReconcile.SETTLED);
+        verify(mockBillingmasterDao, never()).update(any(Billingmaster.class));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"R,MSP,Settle Bill,S", "R,MSP,Revert to PWE,E", "R,MSP,Resubmit Bill,O",
+            "W,WCB,Resubmit Bill,W", "'',ICBC,Resubmit Bill,I", "O,MSP,Resubmit Bill,O"})
+    void shouldApplyTheSelectedOperation_whenReprocessingDifferentClaimTypes(
+            String status, String type, String submit, String expected) throws Exception {
+        var action = edit(status);
+        invoice.setBillingtype(type);
+        action.setSubmit(submit);
+        action.setAdjAmount("");
+        try (var histories = Mockito.mockConstruction(BillingHistoryDAO.class)) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            verify(histories.constructed().getFirst()).createBillingHistoryArchive("41");
+        }
+        assertThat(claim.getBillingstatus()).isEqualTo(expected);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"P", "A"})
+    void shouldKeepSubmittedFees_whenTheLineWasAlreadyPrivate(String previous) throws Exception {
+        var action = edit("P");
+        claim.setBillingstatus(previous);
+        var service = createAndRegisterMock(BillingServiceDao.class);
+        try (var histories = Mockito.mockConstruction(BillingHistoryDAO.class)) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            verify(histories.constructed().getFirst()).createBillingHistoryArchive("41");
+        }
+        verifyNoInteractions(service);
+        assertThat(claim.getBillAmount()).isEqualTo("12.50");
+        assertThat(claim.getBillingCode()).isEqualTo("12345");
+    }
+
+    @Test
+    void shouldArchiveTheOriginalReferenceAndBothNotes_whenEditingAnOutOfProvinceDebit() throws Exception {
+        var action = edit("R");
+        patient.setHcType("AB");
+        patient.setHin("12345");
+        patient.setVer("XY");
+        action.setSubmissionCode("E");
+        action.setDebitRequestSeqNum("0000123");
+        action.setDebitRequestDate(" 20261105 ");
+        action.setCorrespondenceCode("B");
+        action.setNotes("Test correspondence");
+        action.setMessageNotes("Test message");
+        request.setParameter("WCBid", "72");
+        when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("BC54");
+        try (var histories = Mockito.mockConstruction(BillingHistoryDAO.class);
+             var letters = Mockito.mockConstruction(MSPBillingNote.class);
+             var messages = Mockito.mockConstruction(BillingNote.class)) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            verify(histories.constructed().getFirst()).createBillingHistoryArchive("41");
+            verify(letters.constructed().getFirst()).addNote("41", "BC54", "Test correspondence");
+            verify(messages.constructed().getFirst()).addNote("41", "BC54", "Test message");
+        }
+        assertThat(claim.getPhn()).isEqualTo("000000000");
+        assertThat(claim.getNameVerify()).isEqualTo("0000");
+        assertThat(claim.getOinInsurerCode()).isEqualTo("AB");
+        assertThat(claim.getOinRegistrationNo()).isEqualTo("12345XY");
+        assertThat(claim.getOinBirthdate()).isEqualTo("20000101");
+        assertThat(claim.getOriginalClaim()).isEqualTo("12345000012320261105");
+        assertThat(claim.getWcbId()).isEqualTo(72);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true,''", "false,invalid"})
+    void shouldOnlyClearAnExistingNote_whenABlankMessageIsSubmitted(boolean existing, String wcbId) throws Exception {
+        var action = edit("O");
+        action.setMessageNotes(" ");
+        patient.setHin(" 1234567890 ");
+        patient.setVer(" Z ");
+        request.setParameter("WCBid", wcbId);
+        claim.setWcbId(71);
+        try (var _ = Mockito.mockConstruction(BillingHistoryDAO.class);
+             var messages = Mockito.mockConstruction(BillingNote.class,
+                     (note, context) -> when(note.hasNote("41")).thenReturn(existing))) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            verify(messages.constructed().getFirst(), times(existing ? 1 : 0))
+                    .addNote(eq("41"), any(), eq(" "));
+        }
+        assertThat(claim.getPhn()).isEqualTo("1234567890Z");
+        assertThat(claim.getNameVerify()).isEqualTo("F TE");
+        assertThat(claim.getWcbId()).isEqualTo(71);
+    }
+
+    @Test
+    void shouldReopenAnExistingClaim_whenTheStoredStatusIsBlank() throws Exception {
+        var action = edit("O");
+        claim.setBillingstatus(null);
+        try (var histories = Mockito.mockConstruction(BillingHistoryDAO.class)) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+            verify(histories.constructed().getFirst()).createBillingHistoryArchive("41");
+        }
+        assertThat(claim.getBillingstatus()).isEqualTo("O");
+        verify(transactions).commit(any());
+    }
+
+    @Test
+    void shouldRollBackBeforeArchiving_whenTheDebitDateIsMalformed() {
+        var action = edit("R");
+        action.setSubmissionCode("E");
+        action.setDebitRequestDate("bad");
+        assertThatThrownBy(action::execute).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("debit request date");
+        verify(transactions).rollback(any());
+        verifyNoInteractions(mockBillingHistoryDao);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"no amount", "NaN", "Infinity"})
+    void shouldRollBackBeforeArchiving_whenTheAdjustmentIsInvalid(String amount) {
+        var action = edit("O");
+        action.setAdjAmount(amount);
+        assertThatThrownBy(action::execute).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Invalid BC billing adjustment");
+        verify(transactions).rollback(any());
+        verifyNoInteractions(mockBillingHistoryDao);
     }
 
     @ParameterizedTest(name = "{0}=[{1}]")
@@ -349,6 +647,8 @@ class BillingReProcessBill2ActionUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRefuseExponentNotation_whenValidatingSubmittedFees() {
+        assertThatThrownBy(() -> BillingReProcessBill2Action.feeAmount("P", null, "1", null, "1E9", null))
+                .isInstanceOf(NumberFormatException.class);
         assertThatThrownBy(() -> BillingReProcessBill2Action.feeAmount("P", null, "1", null, "1e9", null))
                 .isInstanceOf(NumberFormatException.class);
         assertThatThrownBy(() -> BillingReProcessBill2Action.feeAmount("P", "10.00", "1e3", null, null, null))

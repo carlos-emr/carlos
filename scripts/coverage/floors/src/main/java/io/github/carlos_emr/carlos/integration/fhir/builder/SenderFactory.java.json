@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/fhir/builder/SenderFactory.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 16,
+    "lines": 81.25,
+    "instructions": 77.05,
+    "branches": 50.0,
+    "sourceBlob": "94c996471e4a8e3fb1b254d1d57b1048cf82f92a"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

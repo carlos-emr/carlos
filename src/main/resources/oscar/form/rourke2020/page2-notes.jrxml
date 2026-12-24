@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. -->
+<!-- Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. -->
 <jasperReport name="Rourke2020PageIINotes" pageWidth="612" pageHeight="792" columnWidth="540" leftMargin="36" rightMargin="36" topMargin="36" bottomMargin="36">
     <style name="defaultStyle" default="true" fontName="DejaVu Sans" fontSize="11"/>
     <parameter name="c_pName"/>

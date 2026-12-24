@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * End-to-end medication data preservation checks (PR #6424 / issues #6398, #6417):
  *   1. Staged card on SearchDrug3.jsp refuses count-based duration calculation for unit-qualified

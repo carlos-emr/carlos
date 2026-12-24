@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -33,7 +33,7 @@ package io.github.carlos_emr.carlos.eform.actions;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
+import io.github.carlos_emr.carlos.eform.EFormInstanceService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -58,7 +58,8 @@ public class RemEForm2Action extends ActionSupport {
             return NONE;
         }
 
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_eform", "w", null)) {
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_eform", "w", null)) {
             throw new SecurityException("missing required sec object (_eform)");
         }
 
@@ -67,7 +68,9 @@ public class RemEForm2Action extends ActionSupport {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
-        if (!SpringUtils.getBean(EFormDataDao.class).retireCurrent(fdid)) {
+        try {
+            SpringUtils.getBean(EFormInstanceService.class).delete(loggedInInfo, fdid);
+        } catch (EFormInstanceService.EFormInstanceException e) {
             response.setStatus(HttpServletResponse.SC_CONFLICT);
             return NONE;
         }

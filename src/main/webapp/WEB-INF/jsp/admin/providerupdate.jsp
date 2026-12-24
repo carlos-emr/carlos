@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -63,6 +63,7 @@
 <%@page import="io.github.carlos_emr.carlos.commn.model.Site" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.Provider" %>
 <%@page import="io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao" %>
+<%@page import="io.github.carlos_emr.carlos.admin.web.OneIdProviderChangeInterceptor" %>
 <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.ProviderSite" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.ProviderSitePK" %>
@@ -235,54 +236,65 @@
                         p.setSupervisor(supervisor);
                     }
 
-                    phoneForm.save();
+                    boolean providerUpdated = true;
                     try {
-                        SpringUtils.getBean(AccountAccessRevocationService.class).revokeIfDeactivated(
-                                LoggedInInfo.getLoggedInInfoFromSession(request),
-                                p.getProviderNo(),
-                                statusBefore,
-                                p.getStatus(),
-                                session);
-                    } catch (RuntimeException revocationFailure) {
-                        MiscUtils.getLogger().error("Provider updated, but active access revocation failed", revocationFailure);
+                        final String priorStatus = statusBefore;
+                        final String updatedProviderNo = p.getProviderNo();
+                        final String updatedStatus = p.getStatus();
+                        final LoggedInInfo actingAdmin = LoggedInInfo.getLoggedInInfoFromSession(request);
+                        final jakarta.servlet.http.HttpSession currentSession = session;
+                        phoneForm.save(() -> SpringUtils.getBean(AccountAccessRevocationService.class).revokeIfDeactivated(
+                                actingAdmin,
+                                updatedProviderNo,
+                                priorStatus,
+                                updatedStatus,
+                                currentSession));
+                    } catch (RuntimeException updateFailure) {
+                        providerUpdated = false;
+                        MiscUtils.getLogger().error("Provider update rolled back: the save or its access revocation failed", updateFailure);
                     }
 
-
-                    UserPropertyDAO userPropertyDAO = (UserPropertyDAO) SpringUtils.getBean(UserPropertyDAO.class);
-
-                    String officialFirstName = request.getParameter("officialFirstName");
-                    String officialSecondName = request.getParameter("officialSecondName");
-                    String officialLastName = request.getParameter("officialLastName");
-
-                    userPropertyDAO.saveProp(p.getProviderNo(), UserProperty.OFFICIAL_FIRST_NAME, officialFirstName);
-                    userPropertyDAO.saveProp(p.getProviderNo(), UserProperty.OFFICIAL_SECOND_NAME, officialSecondName);
-                    userPropertyDAO.saveProp(p.getProviderNo(), UserProperty.OFFICIAL_LAST_NAME, officialLastName);
-
-
-                    if (IsPropertiesOn.isMultisitesEnable()) {
-                        String[] sites = request.getParameterValues("sites");
-                        String provider_no = request.getParameter("provider_no");
-                        List<ProviderSite> pss = providerSiteDao.findByProviderNo(provider_no);
-                        for (ProviderSite ps : pss) {
-                            if (!siteScopedActor || allowedActorSiteIds.contains(ps.getId().getSiteId())) {
-                                providerSiteDao.remove(ps.getId());
-                            }
+                    if (providerUpdated) {
+                        if ("0".equals(statusBefore) != "0".equals(p.getStatus())) {
+                            // Status toggle already triggered AccountAccessRevocationService inside phoneForm.save;
+                            // withdraw the interceptor notice so ONE ID is not invalidated twice.
+                            OneIdProviderChangeInterceptor.withdraw(request);
                         }
-                        if (sites != null) {
-                            Set<Integer> persistedSites = new LinkedHashSet<>();
-                            for (int i = 0; i < sites.length; i++) {
-                                Integer siteId = Integer.valueOf(sites[i].trim());
-                                if (siteScopedActor && !allowedActorSiteIds.contains(siteId)) {
-                                    throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
-                                }
-                                if (persistedSites.add(siteId)) {
-                                    ProviderSite ps = new ProviderSite();
-                                    ps.setId(new ProviderSitePK(provider_no, siteId));
-                                    providerSiteDao.persist(ps);
+                        UserPropertyDAO userPropertyDAO = (UserPropertyDAO) SpringUtils.getBean(UserPropertyDAO.class);
+
+                        String officialFirstName = request.getParameter("officialFirstName");
+                        String officialSecondName = request.getParameter("officialSecondName");
+                        String officialLastName = request.getParameter("officialLastName");
+
+                        userPropertyDAO.saveProp(p.getProviderNo(), UserProperty.OFFICIAL_FIRST_NAME, officialFirstName);
+                        userPropertyDAO.saveProp(p.getProviderNo(), UserProperty.OFFICIAL_SECOND_NAME, officialSecondName);
+                        userPropertyDAO.saveProp(p.getProviderNo(), UserProperty.OFFICIAL_LAST_NAME, officialLastName);
+
+
+                        if (IsPropertiesOn.isMultisitesEnable()) {
+                            String[] sites = request.getParameterValues("sites");
+                            String provider_no = request.getParameter("provider_no");
+                            List<ProviderSite> pss = providerSiteDao.findByProviderNo(provider_no);
+                            for (ProviderSite ps : pss) {
+                                if (!siteScopedActor || allowedActorSiteIds.contains(ps.getId().getSiteId())) {
+                                    providerSiteDao.remove(ps.getId());
                                 }
                             }
+                            if (sites != null) {
+                                Set<Integer> persistedSites = new LinkedHashSet<>();
+                                for (int i = 0; i < sites.length; i++) {
+                                    Integer siteId = Integer.valueOf(sites[i].trim());
+                                    if (siteScopedActor && !allowedActorSiteIds.contains(siteId)) {
+                                        throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
+                                    }
+                                    if (persistedSites.add(siteId)) {
+                                        ProviderSite ps = new ProviderSite();
+                                        ps.setId(new ProviderSitePK(provider_no, siteId));
+                                        providerSiteDao.persist(ps);
+                                    }
+                                }
+                            }
                         }
-                    }
         %>
         <p>
         <h2><fmt:message key="admin.providerupdate.msgUpdateSuccess"/>
@@ -290,12 +302,20 @@
             </a>
         </h2>
         <%
+                    } else {
+                        OneIdProviderChangeInterceptor.withdraw(request);
+        %>
+        <h1><fmt:message key="admin.providerupdate.msgUpdateFailure"/><carlos:encode value='<%= StringUtils.noNull(request.getParameter("provider_no")) %>' context="html"/>.</h1>
+        <%
+                    }
         } else {
+            OneIdProviderChangeInterceptor.withdraw(request);
         %>
         <h1><fmt:message key="admin.providerupdate.msgUpdateFailure"/><carlos:encode value='<%= StringUtils.noNull(request.getParameter("provider_no")) %>' context="html"/>.</h1>
         <%
             }
         } else {
+            OneIdProviderChangeInterceptor.withdraw(request);
             if (!isProviderFormalize) {
                 //output ProviderFormalize error message
         %>

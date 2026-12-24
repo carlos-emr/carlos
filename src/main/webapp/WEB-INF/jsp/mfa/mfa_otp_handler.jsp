@@ -4,7 +4,7 @@
    This software is published under the GPL GNU General Public License.
    This program is free software; you can redistribute it and/or
    modify it under the terms of the GNU General Public License
-   as published by the Free Software Foundation; either version 2
+   as published by the Free Software Foundation; either version 3
    of the License, or (at your option) any later version.
    <p>
    This program is distributed in the hope that it will be useful,
@@ -89,6 +89,7 @@ This JSP is a fragment that is pulled in via <jsp:include> from mfa_handler.jsp 
 <div class="card-body d-flex align-items-center justify-content-center">
 
     <form action="<%= request.getContextPath() %>/mfa/loginMfa" method="post">
+        <input type="hidden" name="mobileRequest" value="${carlos:forHtmlAttribute(param.mobileRequest)}">
         <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>">
         <input type="hidden" name="mfaRegistrationFlow" value="${requestScope.mfaRegistrationRequired}">
         <div class="">

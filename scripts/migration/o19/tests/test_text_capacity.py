@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 CARLOS Contributors
 """The migrated schema must hold the pinned OSCAR source capacities."""
 
@@ -145,6 +145,16 @@ class TestPhysicalColumnInventory(TestCase):
                     new = columns[tuple(old[:2])]
                     if old[0] == "Consent" and old[1] in ("explicit", "optout", "deleted"):
                         continue  # audited, intentional flag normalization
+                    if (old[0], old[1]) in (
+                        ("billing_preferences", "providerNo"),
+                        ("program_functional_user", "provider_no"),
+                        ("wcb", "provider_no"),
+                    ):
+                        # Audited #6912 (W2B-D02-02): integer provider IDs converted to varchar(6)
+                        # to preserve alphanumeric and zero-padded provider.provider_no values.
+                        self.assertEqual(new[2], "varchar(6)")
+                        self.assertEqual(new[6], "utf8mb4")
+                        continue
                     # Adding a column before an existing one changes its absolute ordinal.
                     # Retain every other attribute; relative order is checked below.
                     self.assertEqual(old[:2] + old[3:-1], new[:2] + new[3:-1])

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 CARLOS Contributors
 """The carlos-emr preinst's unfinished-CDS-import upgrade guard (carlos-emr/carlos#6199).
 

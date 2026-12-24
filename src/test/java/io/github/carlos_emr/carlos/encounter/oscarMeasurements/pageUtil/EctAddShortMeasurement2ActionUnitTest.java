@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2026 CARLOS EMR Contributors.
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 

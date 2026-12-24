@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 package io.github.carlos_emr.carlos.integration.fhir.utils;
 
 import ca.uhn.fhir.context.FhirContext;
@@ -17,10 +17,11 @@ import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.hl7.fhir.dstu3.model.BaseResource;
+import org.hl7.fhir.instance.model.api.IBaseResource;
 
 import java.util.ArrayList;
 
-/** Preserves CARLOS's pre-8.8 HAPI JSON contract for whitespace-only primitives. */
+/** Preserves CARLOS's pre-8.8 HAPI JSON contract for whitespace-only primitives across DSTU3 and R4. */
 public final class FhirJsonCompatibility {
     // A blank field elsewhere in a bundle must never round a clinical quantity or
     // discard its declared decimal precision when the encoded tree is rewritten.
@@ -52,11 +53,14 @@ public final class FhirJsonCompatibility {
      * and the null placeholders HAPI used when an array value carried metadata.
      * Remove this adapter only with a deliberate review of the outbound JSON contract.
      *
+     * @param context  FhirContext matching the resource's FHIR version (DSTU3 or R4)
+     * @param resource IBaseResource the FHIR resource to serialize
+     * @return String pretty-printed JSON with blank primitive values omitted
      * @throws IllegalStateException if the encoded JSON cannot be read or rewritten,
      *         including when its nesting depth or number length exceeds Jackson's limits;
      *         callers must refuse the export rather than send an incomplete message
      */
-    public static String encode(FhirContext context, BaseResource resource) {
+    public static String encode(FhirContext context, IBaseResource resource) {
         String encoded = context.newJsonParser().setPrettyPrint(true).encodeResourceToString(resource);
         try {
             JsonNode tree = JSON.readTree(encoded);
@@ -65,6 +69,18 @@ public final class FhirJsonCompatibility {
             // Refuse the export; never return an empty or partially rewritten clinical message.
             throw new IllegalStateException("Unable to encode the FHIR JSON compatibility contract", exception);
         }
+    }
+
+    /**
+     * Binary-compatible DSTU3 overload delegating to {@link #encode(FhirContext, IBaseResource)}.
+     *
+     * @param context  FhirContext DSTU3 FHIR context
+     * @param resource BaseResource DSTU3 FHIR resource to serialize
+     * @return String pretty-printed JSON with blank primitive values omitted
+     * @throws IllegalStateException if the encoded JSON cannot be read or rewritten
+     */
+    public static String encode(FhirContext context, BaseResource resource) {
+        return encode(context, (IBaseResource) resource);
     }
 
     private static boolean omitBlankPrimitives(JsonNode node) {

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/managers/CanadianVaccineCatalogueManager.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 174,
+    "lines": 4.6,
+    "instructions": 2.61,
+    "branches": 0.0,
+    "sourceBlob": "d225786b46b7e8d2cc216b10d12e0815f7b1abeb"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

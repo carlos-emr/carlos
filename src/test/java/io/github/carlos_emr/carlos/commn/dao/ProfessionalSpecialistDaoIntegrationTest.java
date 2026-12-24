@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -240,5 +240,41 @@ public class ProfessionalSpecialistDaoIntegrationTest extends CarlosTestBase {
                     assertThat(row.phoneNumber()).isEqualTo("416-555-0100");
                     assertThat(row.faxNumber()).isEqualTo("416-555-0101");
                 });
+    }
+
+    @Test
+    void shouldRejectNonPhoneTextWithDigits_whenSearchingSpecialistPhones() throws Exception {
+        var specialist = createSpecialist("Synthetic", "RoomPhone");
+        specialist.setPhoneNumber("416-555-0123");
+        dao.merge(specialist);
+        dao.flush();
+
+        assertThat(dao.findByContactNumber("workPhone", "416-555-0123")).contains(specialist);
+        assertThat(dao.findByPhoneContains("555-0123", 10)).contains(specialist);
+        assertThat(dao.findByContactNumber("workPhone", "Room 555-0123")).isEmpty();
+        assertThat(dao.findByPhoneContains("Room 555-0123", 10)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should preserve NULL firstName rows, escape LIKE wildcards, and separate exact vs prefix referral search (#6912 MED1-D02-03)")
+    void shouldHandleNullNamesWildcardsAndReferralModes_inSpecialistSearches() throws Exception {
+        ProfessionalSpecialist nullFirst = createSpecialist(null, "NullFirstSpec");
+        nullFirst.setReferralNo("00123");
+        dao.merge(nullFirst);
+
+        ProfessionalSpecialist longerRef = createSpecialist("Jane", "OtherSpec");
+        longerRef.setReferralNo("0012345");
+        dao.merge(longerRef);
+        dao.flush();
+
+        // Empty firstName filter must not drop rows with NULL first_name
+        assertThat(dao.findByFullName("NullFirstSpec", "")).contains(nullFirst);
+
+        // Literal wildcard should not match unrelated specialists
+        assertThat(dao.findByFullName("%", "")).isNullOrEmpty();
+
+        // findByReferralNo is exact equality while findByReferralNoPrefix matches by prefix
+        assertThat(dao.findByReferralNo("00123")).containsExactly(nullFirst);
+        assertThat(dao.findByReferralNoPrefix("00123")).containsExactlyInAnyOrder(nullFirst, longerRef);
     }
 }

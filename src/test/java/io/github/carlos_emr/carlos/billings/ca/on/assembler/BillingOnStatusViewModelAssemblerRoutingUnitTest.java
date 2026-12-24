@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -194,14 +195,16 @@ class BillingOnStatusViewModelAssemblerRoutingUnitTest extends CarlosUnitTestBas
                 .withBillingDate("2026-04-01").withTotal("50.00").withStatus("O");
         when(statusPrep.getItemReportWithSorting(
                 any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
-                .thenReturn(List.of(new ItemReportRow(header.withBillingOnItemId("401"), new BigDecimal("60.00")),
-                        new ItemReportRow(header.withBillingOnItemId("402"), new BigDecimal("-10.00"))));
+                .thenReturn(List.of(new ItemReportRow(header.withBillingOnItemId("401").withNumItems(new BigDecimal("1.5")), new BigDecimal("60.00")),
+                        new ItemReportRow(header.withBillingOnItemId("402").withNumItems(BigDecimal.ONE), new BigDecimal("-10.00"))));
 
         BillingOnStatusViewModel report = assembler.assemble(req, loggedInInfo);
 
         assertThat(report.getBillRows()).extracting(BillingOnStatusViewModel.BillRow::amountPaid)
                 .containsExactly("60.00", "-10.00");
         assertThat(report.getTotalPaid()).isEqualTo("50.00");
+        assertThat(report.getBillRows()).extracting(BillingOnStatusViewModel.BillRow::qty)
+                .containsExactly("1.5", "1");
     }
 
     @ParameterizedTest

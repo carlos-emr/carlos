@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 package io.github.carlos_emr.carlos.casemgmt.web;
 
 import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
@@ -97,6 +97,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         when(security.isAllowedAccessToPatientRecord(user, 101)).thenReturn(true);
         injectDependency(action, "securityInfoManager", security);
         manager = mock(CaseManagementManager.class);
+        when(manager.isClientInProgramDomain("999998", "101")).thenReturn(true);
         when(manager.filterNotes(any(), any(), anyCollection(), any())).thenAnswer(call ->
                 new ArrayList<>(call.<java.util.Collection<CaseManagementNote>>getArgument(2)));
         action.caseManagementMgr = manager;
@@ -175,6 +176,46 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
             assertThat(action.ajaxsave()).isEqualTo("issueList_ajax");
         }
         assertThat(form.getCaseNote().getId()).isEqualTo(600L);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRefuseToStageTheSave_whenTheEditorNoteIsMissingOrForAnotherPatient(boolean missing) throws Exception {
+        note.setDemographic_no("202");
+        if (missing) form.setCaseNote(null);
+
+        action.save();
+
+        assertThat(response.getStatus()).isEqualTo(403);
+        assertThat(note.getNote()).isEqualTo("Original");
+        verify(manager, never()).saveWithOwnedNoteLock(any(), any(), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldIsolateTheFullSave_whenAnRxPasteAdvancesTheEditorDuringPersistence(boolean conflict) throws Exception {
+        var pasted = note.copyForRevision();
+        pasted.setId(601L);
+        pasted.setNote("Prescription pasted");
+        when(manager.saveCaseManagementNote(any(), any(), any(), any(), any(), anyBoolean(),
+                any(), any(), any(), any(), any(), any(), any())).thenAnswer(call -> {
+            CaseManagementNote submitted = call.getArgument(1);
+            assertThat(Thread.holdsLock(form)).isFalse();
+            assertThat(submitted).isNotSameAs(note);
+            assertThat(submitted.getId()).isEqualTo(501L);
+            assertThat(submitted.getNote()).contains("Unsaved draft");
+            assertThat(form.getCaseNote_note()).isEqualTo("Original");
+            form.advanceIfSelected(note, null, pasted);
+            if (conflict) throw snapshotConflict();
+            submitted.setId(600L);
+            return submitted;
+        });
+
+        assertThat(action.save()).isEqualTo(conflict ? "windowCloseError" : "view");
+
+        assertThat(note.getNote()).isEqualTo("Original");
+        assertThat(form.getCaseNote()).isSameAs(pasted);
+        assertThat(form.getCaseNote_note()).isEqualTo("Prescription pasted");
     }
 
     @Test
@@ -635,6 +676,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         assertThat(request.getAttribute("noteRevisionConflict")).isEqualTo(Boolean.TRUE);
         assertThat(request.getAttribute("unsavedNoteText")).isEqualTo("Unsaved draft");
         verify(manager, times(2)).hasAccessRight("note-read-only", "access", "999998", "101", "7");
+        verify(manager, atLeastOnce()).isClientInProgramDomain("999998", "101");
         verifyNoMoreInteractions(manager);
     }
 
@@ -885,6 +927,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         assertThat(form.getCaseNote()).isSameAs(note);
         assertThat(note.getNote()).isEqualTo("Original");
         if (readOnly) {
+            verify(manager, atLeastOnce()).isClientInProgramDomain("999998", "101");
             verifyNoMoreInteractions(manager);
             verifyNoInteractions(locks);
             assertThat(form.getIssueCheckList()).isEmpty();

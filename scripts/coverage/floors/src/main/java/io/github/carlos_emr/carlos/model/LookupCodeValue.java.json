@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/model/LookupCodeValue.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 72,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "952ac1e0625ac7fbd2d408bd45cbdc3ccfdf9f01"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

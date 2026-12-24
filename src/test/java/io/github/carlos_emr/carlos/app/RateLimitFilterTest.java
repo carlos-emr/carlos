@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -310,6 +310,65 @@ class RateLimitFilterTest extends CarlosUnitTestBase {
 
             verify(chain).doFilter(request, response);
             verify(response, never()).sendError(anyInt(), anyString());
+        }
+
+        @Test
+        void shouldThrottleLoopbackOnTokenRoute_whenExemptionsAreEmptyAndForwardedAddressMatches() throws Exception {
+            when(mockProperties.isPropertyActive("WAF_RATE_LIMIT_ENABLED")).thenReturn(true);
+            when(mockProperties.getProperty("WAF_RATE_LIMIT_MODE")).thenReturn("enforce");
+            when(mockProperties.getProperty("WAF_RATE_LIMIT_DEFAULT_REQUESTS")).thenReturn("1");
+            when(mockProperties.getProperty("WAF_RATE_LIMIT_EXEMPT_IPS")).thenReturn("");
+            filter.init(mock(FilterConfig.class));
+            when(request.getRemoteAddr()).thenReturn("127.0.0.1");
+            when(request.getHeader("X-Forwarded-For")).thenReturn("127.0.0.1");
+            when(request.getRequestURI()).thenReturn("/carlos/oauth2/token");
+            when(request.getServletPath()).thenReturn("/oauth2/token");
+            when(response.getWriter()).thenReturn(new java.io.PrintWriter(new java.io.StringWriter()));
+
+            filter.doFilter(request, response, chain);
+            filter.doFilter(request, response, chain);
+
+            verify(chain).doFilter(request, response);
+            verify(response).setStatus(429);
+        }
+
+        @Test
+        void shouldPreventCaching_whenMobileAuthorizationIsThrottled() throws Exception {
+            initFilter(true, 1, 60);
+            when(request.getRequestURI()).thenReturn("/carlos/oauth2/authorize");
+            when(request.getServletPath()).thenReturn("/oauth2/authorize");
+            when(response.getWriter()).thenReturn(new java.io.PrintWriter(new java.io.StringWriter()));
+            filter.doFilter(request, response, chain);
+            filter.doFilter(request, response, chain);
+            verify(response).setHeader("Cache-Control", "no-store");
+            verify(response).setStatus(429);
+        }
+
+        @Test
+        void shouldReturnJson429_whenOAuthDiscoveryIsThrottled() throws Exception {
+            for (String path : new String[]{
+                    "/.well-known/oauth-authorization-server",
+                    "/oauth2/token",
+                    "/mobile/v1/schedule"}) {
+                // Each initialised filter owns a cleanup executor; release it before the next one.
+                filter.destroy();
+                filter = new RateLimitFilter();
+                initFilter(true, 1, 60);
+                HttpServletRequest req = mock(HttpServletRequest.class);
+                HttpServletResponse res = mock(HttpServletResponse.class);
+                when(req.getContextPath()).thenReturn("/carlos");
+                when(req.getRemoteAddr()).thenReturn("10.0.0.1");
+                when(req.getRequestURI()).thenReturn("/carlos" + path);
+                when(req.getServletPath()).thenReturn(path);
+                var body = new java.io.StringWriter();
+                when(res.getWriter()).thenReturn(new java.io.PrintWriter(body));
+                filter.doFilter(req, res, chain);
+                filter.doFilter(req, res, chain);
+                verify(res).setHeader("Cache-Control", "no-store");
+                verify(res).setContentType("application/json");
+                verify(res).setStatus(429);
+                assertThat(body.toString()).contains("\"error\":\"rate_limited\"");
+            }
         }
 
         @Test

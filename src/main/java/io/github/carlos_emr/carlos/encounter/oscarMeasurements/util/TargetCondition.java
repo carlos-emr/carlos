@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -34,7 +34,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
-import org.jdom2.Element;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
@@ -70,7 +70,7 @@ public class TargetCondition {
 
     }
 
-    public TargetCondition(Element recowarn) {
+    public TargetCondition(XmlElement recowarn) {
         type = recowarn.getAttributeValue("type");
         value = recowarn.getAttributeValue("value");
         param = recowarn.getAttributeValue("param");
@@ -117,8 +117,8 @@ public class TargetCondition {
         }
     }
 
-    public Element getFlowsheetXML() {
-        Element e = new Element("condition");
+    public XmlElement getFlowsheetXML() {
+        XmlElement e = new XmlElement("condition");
         e.setAttribute("type", type);
         if (param != null) {
             e.setAttribute("param", param);

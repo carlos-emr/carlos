@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -55,6 +55,8 @@ import io.github.carlos_emr.carlos.commn.model.OscarCommLocations;
 
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
+import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -72,6 +74,8 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 @Service
 public class MessagingManagerImpl implements MessagingManager {
+
+    private static final Logger logger = MiscUtils.getLogger();
 
     @Autowired
     private MessageListDao messageListDao;
@@ -373,6 +377,11 @@ public class MessagingManagerImpl implements MessagingManager {
         String delegateName = "";
         ProviderDataDao dao = SpringUtils.getBean(ProviderDataDao.class);
         ProviderData pd = dao.findByProviderNo(delegate);
+        // The lab recall delegate is a saved preference and can name a provider record that has
+        // since been removed; opening Lab Recall then failed with HTTP 500 (#6934, BUG-D14-07).
+        if (pd == null) {
+            return delegateName;
+        }
 
         delegateName = pd.getLastName() + ", " + pd.getFirstName();
 
@@ -380,9 +389,24 @@ public class MessagingManagerImpl implements MessagingManager {
     }
 
     /**
-     * Use this method for sending messages from the Oscar system to Oscar users.
+     * {@inheritDoc}
+     *
+     * <p>The id is returned whether or not the message links patients: the Bulk Patient Dashboard
+     * reports from it whether its notice reached a provider.</p>
      */
+    @Override
     public Integer sendSystemMessage(LoggedInInfo loggedInInfo, MessengerSystemMessage systemMessage) {
+        return sendSystemMessage(loggedInInfo, systemMessage, false);
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public Integer sendSystemMessageToEveryRecipient(LoggedInInfo loggedInInfo, MessengerSystemMessage systemMessage) {
+        return sendSystemMessage(loggedInInfo, systemMessage, true);
+    }
+
+    private Integer sendSystemMessage(LoggedInInfo loggedInInfo, MessengerSystemMessage systemMessage,
+                                      boolean everyRecipient) {
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_msg", SecurityInfoManager.WRITE, null)) {
             throw new SecurityException("missing required sec object (_msg)");
         }
@@ -397,8 +421,26 @@ public class MessagingManagerImpl implements MessagingManager {
         String[] recipients = removeDuplicates(systemMessage.getRecipients());
 
         ArrayList<MsgProviderData> providerListing = messageData.getProviderStructure(loggedInInfo, recipients);
+        // A deactivated or unknown provider cannot receive a message. The ordinary send leaves them
+        // out and still writes the message for the others; its callers (eForm notices, the bulk
+        // patient dashboard) learn nothing of the omission, so the log says so. A caller that needs
+        // every recipient gets null instead, and nothing is written. The log names neither the
+        // recipients nor the subject, which can identify a patient.
+        int unavailable = recipients.length - providerListing.size();
+        if (providerListing.isEmpty()) {
+            logger.warn("System message not sent: none of its {} recipient(s) is an active provider", unavailable);
+            return null;
+        }
+        if (unavailable > 0 && everyRecipient) {
+            logger.warn("System message not sent: {} of its {} recipients are not active providers,"
+                    + " and it must reach all of them", unavailable, recipients.length);
+            return null;
+        }
+        if (unavailable > 0) {
+            logger.warn("System message not delivered to {} of its {} recipients, who are not active providers",
+                    unavailable, recipients.length);
+        }
         String sentToWho = messageData.createSentToString(providerListing);
-        Integer messageIdInteger = null;
         String messageId = messageData.sendMessageReview(
                 systemMessage.getMessage(),
                 systemMessage.getSubject(),
@@ -411,8 +453,9 @@ public class MessagingManagerImpl implements MessagingManager {
                 systemMessage.getType(),
                 systemMessage.getType_link());
 
-        if (messageId != null && systemMessage.getAttachedDemographicNo() != null) {
-            messageIdInteger = Integer.parseInt(messageId);
+        // sendMessageReview has already read this id as a number for every recipient row it wrote.
+        Integer messageIdInteger = Integer.valueOf(messageId);
+        if (systemMessage.getAttachedDemographicNo() != null) {
             messengerDemographicManager.attachDemographicToMessage(loggedInInfo, messageIdInteger, systemMessage.getAttachedDemographicNo());
         }
 
@@ -636,7 +679,9 @@ public class MessagingManagerImpl implements MessagingManager {
         List<OscarCommLocations> oscarCommLocations = oscarCommLocationsDao.findByCurrent1(1);
         Integer oscarCommLocationsID = null;
 
-        if (oscarCommLocations != null) {
+        // A query returns an empty list, never null. With no location marked current this failed
+        // with an IndexOutOfBoundsException instead of returning 0.
+        if (oscarCommLocations != null && !oscarCommLocations.isEmpty()) {
             oscarCommLocationsID = oscarCommLocations.get(0).getId();
         }
 

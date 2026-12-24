@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -93,18 +93,6 @@ public final class DemographicEditHelper {
             }
         }
         return "";
-    }
-
-    /**
-     * Converts a time string in {@code HH:mm:ss} format to elapsed minutes
-     * from midnight.
-     *
-     * @param timeStr String the time in {@code HH:mm:ss} format
-     * @return int the elapsed minutes from 00:00:00
-     */
-    public static int timeStrToMins(String timeStr) {
-        String[] temp = timeStr.split(":");
-        return Integer.parseInt(temp[0]) * 60 + Integer.parseInt(temp[1]);
     }
 
     /**

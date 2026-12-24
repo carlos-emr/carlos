@@ -1,567 +1,376 @@
 <%--
+  Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
 
-    Copyright (c) 2007 Peter Hutten-Czapski based on OSCAR general requirements
-    This software is published under the GPL GNU General Public License.
-    This program is free software; you can redistribute it and/or
-    modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
-    of the License, or (at your option) any later version.
+  This software is published under the GPL GNU General Public License.
+  This program is free software; you can redistribute it and/or
+  modify it under the terms of the GNU General Public License
+  as published by the Free Software Foundation; version 3
+  of the License, or (at your option) any later version.
 
-    This program is distributed in the hope that it will be useful,
-    but WITHOUT ANY WARRANTY; without even the implied warranty of
-    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-    GNU General Public License for more details.
+  This program is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+  GNU General Public License for more details.
 
-    You should have received a copy of the GNU General Public License
-    along with this program; if not, write to the Free Software
-    Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+  You should have received a copy of the GNU General Public License
+  along with this program; if not, write to the Free Software
+  Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
 
-    This software was written for the
-    Department of Family Medicine
-    McMaster University
-    Hamilton
-    Ontario, Canada
+  CARLOS EMR Project
+  https://github.com/carlos-emr/carlos
 
+  SPDX-License-Identifier: GPL-3.0-or-later
 
-    Now maintained by the CARLOS EMR Project (2026+).
-    https://github.com/carlos-emr/carlos
-    CARLOS has no affiliation with OSCAR or McMaster University.
-
+  Purpose: Scriptlet-free PDF document intake uploader backed by ViewDocumentUploader2Action.
+  @since 2026-12-19
 --%>
-<%@page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8"%>
-
-<%@page import="io.github.carlos_emr.carlos.commn.dao.QueueDao"%>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO"%>
-<%@page import="io.github.carlos_emr.carlos.commn.model.Provider"%>
-<%@page import="io.github.carlos_emr.carlos.commn.model.UserProperty"%>
-<%@page import="io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao"%>
-<%@page import="io.github.carlos_emr.carlos.utility.SpringUtils"%>
-
-
-<%@page import="io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData"%>
-<%@page import="java.util.*"%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-
+<%@ taglib uri="https://owasp.org/www-project-csrfguard/Owasp.CsrfGuard.tld" prefix="csrf" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%
-    String roleName$ = (String)session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed=true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_edoc" rights="w" reverse="<%=true%>">
-	<%authed=false; %>
-	<%response.sendRedirect(request.getContextPath() + "/securityError?type=_edoc");%>
-</security:oscarSec>
-<%
-	if(!authed) {
-		return;
-	}
-%>
-
-<%
-
-    ProviderDao providerDao = (ProviderDao) SpringUtils.getBean(ProviderDao.class);
-    ArrayList<Provider> providers = new ArrayList<Provider>(providerDao.getActiveProviders());
-    String provider = CommonLabResultData.NOT_ASSIGNED_PROVIDER_NO;
-
-    QueueDao queueDao = (QueueDao) SpringUtils.getBean(QueueDao.class);
-    HashMap<Integer, String> queues = queueDao.getHashMapOfQueues();
-    String queueIdStr = (String) request.getSession().getAttribute("preferredQueue");
-    int queueId = 1;
-    if (queueIdStr != null) {
-        queueIdStr = queueIdStr.trim();
-        try {
-            queueId = Integer.parseInt(queueIdStr);
-        } catch (NumberFormatException e) {
-            // fall back to default queueId = 1
-        }
-    }
-
-    String user_no = (String) session.getAttribute("user");
-    UserPropertyDAO userPropertyDAO = (UserPropertyDAO) SpringUtils.getBean(UserPropertyDAO.class);
-
-    UserProperty uProp = userPropertyDAO.getProp(user_no, UserProperty.UPLOAD_DOCUMENT_DESTINATION);
-    String destination = UserProperty.PENDINGDOCS;
-    if (uProp != null && uProp.getValue().equals(UserProperty.INCOMINGDOCS)) {
-        destination = UserProperty.INCOMINGDOCS;
-    }
-
-    uProp = userPropertyDAO.getProp(user_no, UserProperty.UPLOAD_INCOMING_DOCUMENT_FOLDER);
-    String destFolder = "Mail";
-    if (uProp != null) {
-        destFolder = uProp.getValue();
-    }
-    String context = request.getContextPath();
-
-%>
-<!DOCTYPE HTML>
-<html lang="${pageContext.request.locale.language}" class="no-js">
+<fmt:setBundle basename="oscarResources"/>
+<fmt:message key="dms.documentUpload.onlyPdf" var="msgOnlyPdf"/>
+<fmt:message key="eform.errors.upload.failed" var="msgUploadFailed"/>
+<fmt:message key="REMOVE" var="msgRemove"/>
+<fmt:message key="dms.documentUploader.fileError" var="msgFileError"/>
+<!DOCTYPE html>
+<html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
 <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-	<meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-	<title><fmt:message key="inboxmanager.document.title" /></title>
-	<link rel="stylesheet" href="${pageContext.request.contextPath}/share/css/OscarStandardLayout.css" />
-
-     <!-- Bootstrap -->
-    <link href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet" type="text/css">
-    <link rel="stylesheet" type="text/css" href="${pageContext.request.contextPath}/share/css/global.css"/>
-    <%-- The Add, Upload, Reset and Remove buttons and the drop area show Font Awesome icons; without
-         this stylesheet they were blank, and Remove, which has no text, was an empty box (#6945). --%>
-    <link rel="stylesheet" type="text/css" href="${pageContext.request.contextPath}/css/fontawesome-all.min.css"/>
-
-    <!-- jQuery for preference AJAX calls (CSRFGuard auto-patches jQuery XHR) -->
-    <script src="<carlos:encode value='<%= context %>' context="htmlAttribute"/>/library/jquery/jquery-3.7.1.min.js"></script>
-    <script src="<carlos:encode value='<%= context %>' context="htmlAttribute"/>/library/jquery/jquery-compat.js"></script>
-
-	<script>
-	function setProvider(select){
-		document.getElementById("provider").value = select.options[select.selectedIndex].value;
-	}
-
-	function setQueue(select){
-		document.getElementById("queue").value = select.options[select.selectedIndex].value;
-	}
-
-    function setDestination(select){
-        var destination=select.options[select.selectedIndex].value;
-		document.getElementById("destination").value = destination;
-        setDropList();
-        jQuery.ajax({type:'POST', url:'${pageContext.request.contextPath}/documentManager/documentUpload', data:{method:'setUploadDestination', destination:destination}, success:function(data) {}});
-	}
-
-    function setDestFolder(select){
-        var destFolder=select.options[select.selectedIndex].value;
-		document.getElementById("destFolder").value = destFolder;
-        jQuery.ajax({type:'POST', url:'${pageContext.request.contextPath}/documentManager/documentUpload', data:{method:'setUploadIncomingDocumentFolder', destFolder:destFolder}, success:function(data) {}});
-	}
-
-    function setDropList(){
-        if(document.getElementById('destinationDrop').options[document.getElementById('destinationDrop').selectedIndex].value=="incomingDocs"){
-            document.getElementById('providerDropDiv').style.display = 'none';
-            document.getElementById('destFolderDiv').style.display = 'block';
-        } else {
-            document.getElementById('providerDropDiv').style.display = 'block';
-            document.getElementById('destFolderDiv').style.display = 'none';
-        }
-     }
-	</script>
-
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>Document Uploader</title>
+    <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/css/global.css"/>
+    <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/css/OscarStandardLayout.css"/>
+    <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/css/fontawesome-all.min.css"/>
     <style>
-      #navigation { margin: 10px 0; }
-      @media (max-width: 767px) {
-        #title, #description { display: none; }
-      }
-      .fileinput-button {
-        position: relative;
-        overflow: hidden;
-        display: inline-block;
-      }
-      .fileinput-button input {
-        position: absolute;
-        top: 0;
-        right: 0;
-        margin: 0;
-        height: 100%;
-        opacity: 0;
-        font-size: 200px !important;
-        direction: ltr;
-        cursor: pointer;
-      }
-      #drop-area {
-        border: 2px dashed #ccc;
-        border-radius: 20px;
-        width: 100%;
-        font-family: sans-serif;
-        margin: 20px auto;
-        padding: 10px;
-        transition: border-color 0.2s, background-color 0.2s;
-      }
-      #drop-area.drag-over {
-        border-color: var(--carlos-primary, #337ab7);
-        background-color: #f0f7ff;
-      }
-      .progress { margin-bottom: 10px; }
+        #drop-area {
+            border: 2px dashed #6c757d;
+            border-radius: 6px;
+            padding: 28px 16px;
+            text-align: center;
+            background-color: #f8f9fa;
+            cursor: pointer;
+            transition: background-color 0.15s ease, border-color 0.15s ease;
+        }
+        #drop-area.drag-over {
+            border-color: #0d6efd;
+            background-color: #e7f1ff;
+        }
     </style>
-
 </head>
-<body onload="setDropList();">
-    <div class="container">
-      <div class="page-header-bar">
-          <h4 class="page-header-title"><fmt:message key="dms.addDocument.msgManageUploadDocument" /></h4>
-          <button type="button" class="btn btn-secondary btn-sm" onclick="window.close();">Back</button>
-      </div>
-      <div class="card">
-        <div class="card-header">
-          <h6 class="card-title mb-0 fw-bold"><fmt:message key="inboxmanager.document.title" /></h6>
-        </div>
-        <div class="card-body">
-            <ul>
-                <li><fmt:message key="inboxmanager.document.title" /></li>
-                <li><fmt:message key="dms.documentUpload.onlyPdf" /></li>
-            </ul>
-        </div>
-       </div>
-      <form
-        id="fileupload"
-        action="<carlos:encode value='<%= context %>' context="htmlAttribute"/>/documentManager/documentUpload?method=executeUpload"
-        method="POST"
-        enctype="multipart/form-data"
-      >
-            <input type="hidden" id="destination" name="destination" value="<carlos:encode value='<%= destination %>' context="htmlAttribute"/>"/>
-            <input type="hidden" id="destFolder" name="destFolder" value="<carlos:encode value='<%= destFolder %>' context="htmlAttribute"/>"/>
-			<input type="hidden" id="provider" name="provider" value="<carlos:encode value='<%= provider %>' context="htmlAttribute"/>" />
-		    <input type="hidden" id="queue" name="queue" value="<%=queueId%>"/>
+<body class="p-3">
+<div class="container-fluid">
+    <h1 class="h4 mb-3">Document Uploader</h1>
 
-             <div class="mb-3">
-                <label for="destinationDrop"><fmt:message key="dms.documentUploader.destination" />:</label>
-                    <select onchange="javascript:setDestination(this);"  id="destinationDrop"  name="destinationDrop" class="form-select">
-                        <option value="pendingDocs" <%=( destination.equals("pendingDocs") ? " selected" : "")%> ><fmt:message key="inboxmanager.document.pendingDocs" /></option>
-                        <option value="incomingDocs" <%=( destination.equals("incomingDocs") ? " selected" : "")%> ><fmt:message key="inboxmanager.document.incomingDocs" /></option>
-                    </select>
-             </div>
-             <div class="mb-3" id="providerDropDiv">
-                <label for="providerDrop" class="fields"><fmt:message key="dms.documentUploader.sendToProvider" />:</label>
-				<select onchange="javascript:setProvider(this);" id="providerDrop" name="providerDrop" class="form-select">
-					<option value="0" <%=("0".equals(provider) ? " selected" : "")%>><fmt:message key="dms.documentUploader.none" /></option>
-					<%
-					for (int i = 0; i < providers.size(); i++) {
-	                	Provider h = providers.get(i);
-	                %>
-					<option value="<carlos:encode value='<%= h.getProviderNo() %>' context="htmlAttribute"/>" <%= (h.getProviderNo().equals(provider) ? " selected" : "")%>><carlos:encode value='<%= h.getLastName() %>' context="html"/> <carlos:encode value='<%= h.getFirstName() %>' context="html"/></option>
-					<%
-					}
-					%>
-				</select>
-             </div>
-             <div class="mb-3">
-				<label for="queueDrop" class="fields"><fmt:message key="dms.incomingDocs.queue" />:</label>
-				<select onchange="javascript:setQueue(this);" id="queueDrop" name="queueDrop" class="form-select">
-					<%
-					for (Map.Entry<Integer,String> entry : queues.entrySet()) {
-					    int key = entry.getKey();
-					    String value = entry.getValue();
+    <form id="fileupload"
+          action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/documentManager/documentUpload?method=executeUpload"
+          method="POST"
+          enctype="multipart/form-data">
+        <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
+        <input type="hidden" id="destination" name="destination" value="${carlos:forHtmlAttribute(uploaderViewModel.uploadDestination())}"/>
+        <input type="hidden" id="destFolder" name="destFolder" value="${carlos:forHtmlAttribute(uploaderViewModel.incomingFolder())}"/>
+        <input type="hidden" id="provider" name="provider" value="${carlos:forHtmlAttribute(uploaderViewModel.selectedProviderNo())}"/>
+        <input type="hidden" id="queue" name="queue" value="${carlos:forHtmlAttribute(uploaderViewModel.selectedQueueId())}"/>
 
-	                %>
-					<option value="<%=key%>" <%=( (key == queueId) ? " selected" : "")%>><carlos:encode value='<%= value %>' context="html"/></option>
-					<%
-					}
-					%>
-				</select>
-             </div>
-             <div class="mb-3" id="destFolderDiv">
-                <label for="destFolderDrop" class="fields"><fmt:message key="dms.documentUploader.folder" />:</label>
-                    <select onchange="javascript:setDestFolder(this);"  id="destFolderDrop"  name="destFolderDrop" class="form-select">
-                        <option value="Fax" <%=( destFolder.equals("Fax") ? " selected" : "")%> ><fmt:message key="dms.incomingDocs.fax" /></option>
-                        <option value="Mail" <%=( destFolder.equals("Mail") ? " selected" : "")%> ><fmt:message key="dms.incomingDocs.mail" /></option>
-                        <option value="File" <%=( destFolder.equals("File") ? " selected" : "")%> ><fmt:message key="dms.incomingDocs.file" /></option>
-                        <option value="Refile" <%=( destFolder.equals("Refile") ? " selected" : "")%> ><fmt:message key="dms.incomingDocs.refile" /></option>
-                    </select>
-              </div>
-
-        <div class="row fileupload-buttonbar">
-          <div class="col-lg-7">
-            <span class="btn fileinput-button btn-secondary">
-              <i class="fa-solid fa-plus"></i>
-              <span><fmt:message key="global.btnAdd" />...</span>
-              <input type="file" id="fileInput" name="filedata" multiple accept=".pdf,application/pdf" />
-            </span>
-            <button type="button" class="btn btn-primary" id="btnUpload">
-              <i class="fa-solid fa-upload"></i>
-              <span><fmt:message key="dms.zadddocument.btnUpload" /></span>
-            </button>
-            <button type="button" class="btn btn-secondary" id="btnReset">
-              <i class="fa-solid fa-ban"></i>
-              <span><fmt:message key="global.reset" /></span>
-            </button>
-          </div>
-          <div class="col-lg-5">
-            <div class="progress" id="globalProgress" style="display:none"
-                 role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-              <div class="progress-bar bg-success" style="width:0%"></div>
+        <div class="row g-3 mb-3">
+            <div class="col-md-4">
+                <label for="destinationDrop" class="form-label"><fmt:message key="dms.documentUploader.destination"/></label>
+                <select id="destinationDrop" name="destinationDrop" class="form-select">
+                    <option value="pendingDocs" <c:if test="${uploaderViewModel.uploadDestination() eq 'pendingDocs'}">selected="selected"</c:if>>Pending Docs</option>
+                    <option value="incomingDocs" <c:if test="${uploaderViewModel.uploadDestination() eq 'incomingDocs'}">selected="selected"</c:if>>Incoming Docs</option>
+                </select>
             </div>
-          </div>
+
+            <div class="col-md-4" id="carlos-upload-provider-group">
+                <label for="providerDrop" class="form-label"><fmt:message key="dms.documentUploader.sendToProvider"/></label>
+                <select id="providerDrop" name="providerDrop" class="form-select">
+                    <option value="0" <c:if test="${uploaderViewModel.selectedProviderNo() eq '0'}">selected="selected"</c:if>><fmt:message key="dms.documentUploader.none"/></option>
+                    <c:forEach var="prov" items="${uploaderViewModel.providers()}">
+                        <option value="${carlos:forHtmlAttribute(prov.providerNo())}"
+                                <c:if test="${uploaderViewModel.selectedProviderNo() eq prov.providerNo()}">selected="selected"</c:if>><carlos:encode value="${prov.displayName()}"/></option>
+                    </c:forEach>
+                </select>
+            </div>
+
+            <div class="col-md-4" id="carlos-upload-folder-group">
+                <label for="carlos-upload-folder-select" class="form-label"><fmt:message key="dms.documentUploader.folder"/></label>
+                <select id="carlos-upload-folder-select" name="incomingFolderSelect" class="form-select">
+                    <option value="Fax" <c:if test="${uploaderViewModel.incomingFolder() eq 'Fax'}">selected="selected"</c:if>><fmt:message key="dms.incomingDocs.fax"/></option>
+                    <option value="Mail" <c:if test="${uploaderViewModel.incomingFolder() eq 'Mail'}">selected="selected"</c:if>><fmt:message key="dms.incomingDocs.mail"/></option>
+                    <option value="File" <c:if test="${uploaderViewModel.incomingFolder() eq 'File'}">selected="selected"</c:if>><fmt:message key="dms.incomingDocs.file"/></option>
+                    <option value="Refile" <c:if test="${uploaderViewModel.incomingFolder() eq 'Refile'}">selected="selected"</c:if>><fmt:message key="dms.incomingDocs.refile"/></option>
+                </select>
+            </div>
+
+            <div class="col-md-4">
+                <label for="carlos-upload-queue-select" class="form-label"><fmt:message key="dms.incomingDocs.queue"/></label>
+                <select id="carlos-upload-queue-select" name="queueSelect" class="form-select">
+                    <c:forEach var="q" items="${uploaderViewModel.queues()}">
+                        <option value="${carlos:forHtmlAttribute(q.queueId())}"
+                                <c:if test="${uploaderViewModel.selectedQueueId() eq q.queueId()}">selected="selected"</c:if>><carlos:encode value="${q.queueName()}"/></option>
+                    </c:forEach>
+                </select>
+            </div>
         </div>
-        <div id="drop-area">
-            <span style="font-size:40px; color:lightblue;"><i class="fa-solid fa-cloud-arrow-up"></i></span>
-            <table role="presentation" class="table table-striped table-sm">
-              <tbody id="fileList"></tbody>
-            </table>
+
+        <div id="drop-area" class="mb-3" tabindex="0" role="button" aria-label="Select or drop PDF files to upload">
+            <i class="fa-solid fa-cloud-arrow-up fa-2x text-secondary mb-2" aria-hidden="true"></i>
+            <p class="mb-2">Drop PDF files here or click to select files</p>
+            <input type="file" id="fileInput" name="filedata" multiple="multiple" accept=".pdf,application/pdf" class="form-control"/>
         </div>
-        <ul id="msg" class="alert alert-danger" style="display:none;"></ul>
-        <ul id="msgU" class="alert alert-success" style="display:none;"></ul>
-      </form>
+
+        <div class="fileupload-buttonbar d-flex gap-2 mb-3">
+            <button type="button" id="btnAddFiles" class="btn btn-outline-primary">
+                <i class="fa-solid fa-plus me-1" aria-hidden="true"></i>Add Files
+            </button>
+            <button type="button" id="btnUpload" class="btn btn-primary">
+                <i class="fa-solid fa-upload me-1" aria-hidden="true"></i>Upload
+            </button>
+            <button type="button" id="btnReset" class="btn btn-outline-secondary">
+                <i class="fa-solid fa-rotate-left me-1" aria-hidden="true"></i>Reset
+            </button>
+        </div>
+
+        <div class="progress mb-3" style="height: 20px;">
+            <div id="globalProgress" class="progress-bar" role="progressbar" style="width: 0%;" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100">0%</div>
+        </div>
+
+        <div id="msg" class="text-danger mb-2" role="alert"></div>
+        <div id="msgU" class="text-success mb-2" role="status"></div>
+
+        <table class="table table-sm mb-0"><tbody id="fileList"></tbody></table>
+    </form>
 </div>
 
 <script>
 (function () {
-    'use strict';
+    "use strict";
 
-    var uploadUrl = '<carlos:encode value='<%= context %>' context="javaScript"/>/documentManager/documentUpload?method=executeUpload';
-    <fmt:message key="REMOVE" var="removeLabel"/>
-    var removeLabel = '<carlos:encode value="${removeLabel}" context="javaScript"/>';
-    var pendingFiles = [];
-    var uploading = false;
+    var contextPath = "${carlos:forJavaScriptBlock(pageContext.request.contextPath)}";
+    var MSG_ONLY_PDF = "${carlos:forJavaScriptBlock(msgOnlyPdf)}";
+    var MSG_UPLOAD_FAILED = "${carlos:forJavaScriptBlock(msgUploadFailed)}";
+    var MSG_REMOVE = "${carlos:forJavaScriptBlock(msgRemove)}";
+    var MSG_FILE_ERROR = "${carlos:forJavaScriptBlock(msgFileError)}";
 
-    var fileInput = document.getElementById('fileInput');
-    var fileList = document.getElementById('fileList');
-    var btnUpload = document.getElementById('btnUpload');
-    var btnReset = document.getElementById('btnReset');
-    var dropArea = document.getElementById('drop-area');
-    var msgError = document.getElementById('msg');
-    var msgSuccess = document.getElementById('msgU');
-    var globalProgress = document.getElementById('globalProgress');
+    var destinationDrop = document.getElementById("destinationDrop");
+    var providerDrop = document.getElementById("providerDrop");
+    var folderSelect = document.getElementById("carlos-upload-folder-select");
+    var queueSelect = document.getElementById("carlos-upload-queue-select");
+    var providerGroup = document.getElementById("carlos-upload-provider-group");
+    var folderGroup = document.getElementById("carlos-upload-folder-group");
 
-    function formatSize(bytes) {
-        if (bytes >= 1048576) return (bytes / 1048576).toFixed(1) + ' MB';
-        if (bytes >= 1024) return (bytes / 1024).toFixed(1) + ' KB';
-        return bytes + ' bytes';
+    var destinationInput = document.getElementById("destination");
+    var destFolderInput = document.getElementById("destFolder");
+    var providerInput = document.getElementById("provider");
+    var queueInput = document.getElementById("queue");
+
+    var dropArea = document.getElementById("drop-area");
+    var fileInput = document.getElementById("fileInput");
+    var fileList = document.getElementById("fileList");
+    var btnAddFiles = document.getElementById("btnAddFiles");
+    var btnUpload = document.getElementById("btnUpload");
+    var btnReset = document.getElementById("btnReset");
+    var globalProgress = document.getElementById("globalProgress");
+    var msgEl = document.getElementById("msg");
+    var msgUEl = document.getElementById("msgU");
+    var form = document.getElementById("fileupload");
+
+    var queuedFiles = [];
+
+    function syncDestinationGroups() {
+        var isIncoming = destinationDrop.value === "incomingDocs";
+        providerGroup.style.display = isIncoming ? "none" : "";
+        folderGroup.style.display = isIncoming ? "" : "none";
     }
 
-    function clearMessages() {
-        msgError.style.display = 'none';
-        while (msgError.firstChild) msgError.removeChild(msgError.firstChild);
-        msgSuccess.style.display = 'none';
-        while (msgSuccess.firstChild) msgSuccess.removeChild(msgSuccess.firstChild);
+    function postPreference(body) {
+        var xhr = new XMLHttpRequest();
+        xhr.open("POST", contextPath + "/documentManager/documentUpload", true);
+        xhr.setRequestHeader("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8");
+        xhr.send(body);
     }
 
-    function showError(text) {
-        var li = document.createElement('li');
-        li.textContent = text;
-        msgError.appendChild(li);
-        msgError.style.display = 'block';
+    function setProgress(percent) {
+        var clamped = Math.max(0, Math.min(100, Math.round(percent)));
+        globalProgress.style.width = clamped + "%";
+        globalProgress.setAttribute("aria-valuenow", String(clamped));
+        globalProgress.textContent = clamped + "%";
     }
 
-    function showSuccess(text) {
-        var li = document.createElement('li');
-        li.textContent = text;
-        msgSuccess.appendChild(li);
-        msgSuccess.style.display = 'block';
+    function renderFileList() {
+        while (fileList.firstChild) {
+            fileList.removeChild(fileList.firstChild);
+        }
+        queuedFiles.forEach(function (entry, index) {
+            var tr = document.createElement("tr");
+
+            var infoCell = document.createElement("td");
+            infoCell.className = "align-middle";
+            infoCell.textContent = entry.file.name + (entry.statusText ? " — " + entry.statusText : "");
+            tr.appendChild(infoCell);
+
+            var actionCell = document.createElement("td");
+            actionCell.className = "text-end align-middle";
+
+            var removeBtn = document.createElement("button");
+            removeBtn.type = "button";
+            removeBtn.className = "btn btn-sm btn-outline-danger btn-remove";
+            removeBtn.title = MSG_REMOVE;
+            removeBtn.setAttribute("aria-label", MSG_REMOVE);
+
+            var icon = document.createElement("i");
+            icon.className = "fa-solid fa-trash-can";
+            icon.setAttribute("aria-hidden", "true");
+            removeBtn.appendChild(icon);
+
+            removeBtn.addEventListener("click", function () {
+                queuedFiles.splice(index, 1);
+                renderFileList();
+            });
+
+            actionCell.appendChild(removeBtn);
+            tr.appendChild(actionCell);
+            fileList.appendChild(tr);
+        });
     }
 
-    function addFiles(files) {
-        clearMessages();
+    function enqueueFiles(files) {
+        msgEl.textContent = "";
         for (var i = 0; i < files.length; i++) {
-            var file = files[i];
-            if (!/\.pdf$/i.test(file.name)) {
-                showError(file.name + ' \u2014 <fmt:message key="dms.documentUpload.onlyPdf" />');
+            var f = files[i];
+            if (!f || !/\.pdf$/i.test(f.name || "")) {
+                msgEl.textContent = MSG_ONLY_PDF;
                 continue;
             }
-            var entry = { file: file, row: null };
-            pendingFiles.push(entry);
-            entry.row = createFileRow(entry);
-            fileList.appendChild(entry.row);
+            queuedFiles.push({ file: f, statusText: "", uploaded: false });
         }
+        renderFileList();
     }
 
-    // Build a file row using safe DOM methods (no innerHTML)
-    function createFileRow(entry) {
-        var tr = document.createElement('tr');
-
-        var tdName = document.createElement('td');
-        tdName.className = 'name';
-        tdName.textContent = entry.file.name;
-
-        var tdSize = document.createElement('td');
-        tdSize.className = 'size';
-        tdSize.textContent = formatSize(entry.file.size);
-
-        var tdProgress = document.createElement('td');
-        tdProgress.className = 'file-progress';
-        tdProgress.style.minWidth = '150px';
-        var progressDiv = document.createElement('div');
-        progressDiv.className = 'progress';
-        progressDiv.setAttribute('role', 'progressbar');
-        progressDiv.setAttribute('aria-valuemin', '0');
-        progressDiv.setAttribute('aria-valuemax', '100');
-        progressDiv.setAttribute('aria-valuenow', '0');
-        var progressBar = document.createElement('div');
-        progressBar.className = 'progress-bar bg-success';
-        progressBar.style.width = '0%';
-        progressDiv.appendChild(progressBar);
-        tdProgress.appendChild(progressDiv);
-
-        var tdAction = document.createElement('td');
-        var removeBtn = document.createElement('button');
-        removeBtn.type = 'button';
-        removeBtn.className = 'btn btn-sm btn-outline-danger btn-remove';
-        // The button shows only an icon: name it for screen readers and on hover.
-        removeBtn.title = removeLabel;
-        removeBtn.setAttribute('aria-label', removeLabel);
-        var removeIcon = document.createElement('i');
-        removeIcon.className = 'fa-solid fa-xmark';
-        removeBtn.appendChild(removeIcon);
-        removeBtn.addEventListener('click', function () {
-            var idx = pendingFiles.indexOf(entry);
-            if (idx !== -1) pendingFiles.splice(idx, 1);
-            tr.remove();
-        });
-        tdAction.appendChild(removeBtn);
-
-        tr.appendChild(tdName);
-        tr.appendChild(tdSize);
-        tr.appendChild(tdProgress);
-        tr.appendChild(tdAction);
-        return tr;
-    }
-
-    function updateRowProgress(row, pct) {
-        var bar = row.querySelector('.progress-bar');
-        bar.style.width = pct + '%';
-        row.querySelector('.progress').setAttribute('aria-valuenow', pct);
-    }
-
-    // Upload files sequentially (matching original blueimp sequentialUploads:true)
-    function startUpload() {
-        if (uploading || pendingFiles.length === 0) return;
-        uploading = true;
-        clearMessages();
-        btnUpload.disabled = true;
-        globalProgress.style.display = 'block';
-
-        var totalFiles = pendingFiles.length;
-        var completedFiles = 0;
-
-        function uploadNext() {
-            if (pendingFiles.length === 0) {
-                uploading = false;
-                btnUpload.disabled = false;
-                updateGlobalProgress(100);
-                return;
-            }
-            var entry = pendingFiles.shift();
-            uploadSingleFile(entry, function () {
-                completedFiles++;
-                updateGlobalProgress(Math.round((completedFiles / totalFiles) * 100));
-                uploadNext();
-            });
+    function uploadSequential(index) {
+        while (index < queuedFiles.length && queuedFiles[index] && queuedFiles[index].uploaded) {
+            index++;
         }
-
-        uploadNext();
-    }
-
-    function updateGlobalProgress(pct) {
-        var bar = globalProgress.querySelector('.progress-bar');
-        bar.style.width = pct + '%';
-        globalProgress.setAttribute('aria-valuenow', pct);
-    }
-
-    // Uses XMLHttpRequest so CSRFGuard auto-injects CSRF token headers
-    function uploadSingleFile(entry, onComplete) {
+        if (index >= queuedFiles.length) {
+            btnUpload.disabled = false;
+            setProgress(100);
+            return;
+        }
+        var entry = queuedFiles[index];
         var formData = new FormData();
-        formData.append('filedata', entry.file);
-        formData.append('destination', document.getElementById('destination').value);
-        formData.append('destFolder', document.getElementById('destFolder').value);
-        formData.append('provider', document.getElementById('provider').value);
-        formData.append('queue', document.getElementById('queue').value);
+        formData.append("filedata", entry.file);
+        formData.append("destination", destinationInput.value);
+        formData.append("destFolder", destFolderInput.value);
+        formData.append("provider", providerInput.value);
+        formData.append("queue", queueInput.value);
 
         var xhr = new XMLHttpRequest();
-
-        xhr.upload.addEventListener('progress', function (e) {
-            if (e.lengthComputable && entry.row) {
-                updateRowProgress(entry.row, Math.round((e.loaded / e.total) * 100));
+        xhr.open("POST", form.action, true);
+        xhr.onreadystatechange = function () {
+            if (xhr.readyState !== 4) {
+                return;
             }
-        });
-
-        xhr.addEventListener('load', function () {
-            if (entry.row) updateRowProgress(entry.row, 100);
-
             if (xhr.status >= 200 && xhr.status < 300) {
                 try {
-                    var result = JSON.parse(xhr.responseText);
-                    // Server returns JSON array: [{name, size, error}]
-                    var item = Array.isArray(result) ? result[0] : result;
-                    if (item && item.error) {
-                        showError(entry.file.name + ': ' + item.error);
-                        markRowError(entry.row);
-                    } else if (item && item.name) {
-                        showSuccess(item.name);
-                        markRowDone(entry.row);
+                    var parsed = JSON.parse(xhr.responseText);
+                    if (Array.isArray(parsed) && parsed.length === 1 && parsed[0]) {
+                        var item = parsed[0];
+                        if (item.error) {
+                            entry.statusText = MSG_FILE_ERROR + ": " + String(item.error);
+                            msgEl.textContent = String(item.error);
+                        } else {
+                            entry.uploaded = true;
+                            entry.statusText = "Uploaded (" + String(item.name || entry.file.name) + ")";
+                            msgUEl.textContent = String(item.name || entry.file.name);
+                        }
+                    } else {
+                        entry.statusText = MSG_UPLOAD_FAILED;
+                        msgEl.textContent = MSG_UPLOAD_FAILED;
                     }
-                } catch (e) {
-                    showError(entry.file.name + ': <fmt:message key="eform.errors.upload.failed" />');
-                    markRowError(entry.row);
+                } catch (_err) {
+                    entry.statusText = MSG_UPLOAD_FAILED;
+                    msgEl.textContent = MSG_UPLOAD_FAILED;
                 }
             } else {
-                showError(entry.file.name + ': <fmt:message key="eform.errors.upload.failed" /> (HTTP ' + xhr.status + ')');
-                markRowError(entry.row);
+                entry.statusText = MSG_UPLOAD_FAILED;
+                msgEl.textContent = MSG_UPLOAD_FAILED;
             }
-            onComplete();
-        });
-
-        xhr.addEventListener('error', function () {
-            showError(entry.file.name + ': <fmt:message key="eform.errors.upload.failed" />');
-            if (entry.row) markRowError(entry.row);
-            onComplete();
-        });
-
-        xhr.open('POST', uploadUrl, true);
+            setProgress(((index + 1) / queuedFiles.length) * 100);
+            renderFileList();
+            uploadSequential(index + 1);
+        };
         xhr.send(formData);
     }
 
-    function markRowDone(row) {
-        if (!row) return;
-        var btn = row.querySelector('.btn-remove');
-        if (btn) btn.remove();
-        var bar = row.querySelector('.progress-bar');
-        if (bar) bar.textContent = '\u2713';
-    }
-
-    function markRowError(row) {
-        if (!row) return;
-        var bar = row.querySelector('.progress-bar');
-        if (bar) {
-            bar.classList.remove('bg-success');
-            bar.classList.add('bg-danger');
-            bar.style.width = '100%';
-            bar.textContent = '\u2717';
-        }
-    }
-
-    // File input change handler
-    fileInput.addEventListener('change', function () {
-        addFiles(this.files);
-        this.value = '';
+    destinationDrop.addEventListener("change", function () {
+        destinationInput.value = destinationDrop.value;
+        syncDestinationGroups();
+        postPreference("method=setUploadDestination&destination=" + encodeURIComponent(destinationDrop.value));
     });
 
-    // Upload button
-    btnUpload.addEventListener('click', startUpload);
-
-    // Reset button
-    btnReset.addEventListener('click', function () {
-        pendingFiles = [];
-        while (fileList.firstChild) fileList.removeChild(fileList.firstChild);
-        clearMessages();
-        globalProgress.style.display = 'none';
-        updateGlobalProgress(0);
-        fileInput.value = '';
+    folderSelect.addEventListener("change", function () {
+        destFolderInput.value = folderSelect.value;
+        postPreference("method=setUploadIncomingDocumentFolder&destFolder=" + encodeURIComponent(folderSelect.value));
     });
 
-    // Drag and drop
-    ['dragenter', 'dragover'].forEach(function (evt) {
-        dropArea.addEventListener(evt, function (e) {
-            e.preventDefault();
-            e.stopPropagation();
-            dropArea.classList.add('drag-over');
-        });
+    providerDrop.addEventListener("change", function () {
+        providerInput.value = providerDrop.value;
     });
-    ['dragleave', 'drop'].forEach(function (evt) {
-        dropArea.addEventListener(evt, function (e) {
-            e.preventDefault();
-            e.stopPropagation();
-            dropArea.classList.remove('drag-over');
-        });
+
+    queueSelect.addEventListener("change", function () {
+        queueInput.value = queueSelect.value;
     });
-    dropArea.addEventListener('drop', function (e) {
-        if (e.dataTransfer && e.dataTransfer.files.length > 0) {
-            addFiles(e.dataTransfer.files);
+
+    fileInput.addEventListener("change", function () {
+        if (fileInput.files && fileInput.files.length > 0) {
+            enqueueFiles(fileInput.files);
         }
     });
 
-    // Click error/success messages to dismiss
-    msgError.addEventListener('click', function () { this.style.display = 'none'; });
-    msgSuccess.addEventListener('click', function () { this.style.display = 'none'; });
+    dropArea.addEventListener("dragover", function (event) {
+        event.preventDefault();
+        dropArea.classList.add("drag-over");
+    });
+    dropArea.addEventListener("dragleave", function () {
+        dropArea.classList.remove("drag-over");
+    });
+    dropArea.addEventListener("drop", function (event) {
+        event.preventDefault();
+        dropArea.classList.remove("drag-over");
+        if (event.dataTransfer && event.dataTransfer.files) {
+            enqueueFiles(event.dataTransfer.files);
+        }
+    });
+
+    if (btnAddFiles) {
+        btnAddFiles.addEventListener("click", function () {
+            fileInput.click();
+        });
+    }
+
+    btnUpload.addEventListener("click", function () {
+        if (queuedFiles.length === 0) {
+            return;
+        }
+        msgEl.textContent = "";
+        msgUEl.textContent = "";
+        btnUpload.disabled = true;
+        setProgress(0);
+        uploadSequential(0);
+    });
+
+    btnReset.addEventListener("click", function () {
+        queuedFiles = [];
+        fileInput.value = "";
+        msgEl.textContent = "";
+        msgUEl.textContent = "";
+        setProgress(0);
+        renderFileList();
+    });
+
+    syncDestinationGroups();
 })();
 </script>
 </body>

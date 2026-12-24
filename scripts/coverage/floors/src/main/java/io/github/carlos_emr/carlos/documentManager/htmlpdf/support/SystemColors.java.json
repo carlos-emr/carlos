@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/htmlpdf/support/SystemColors.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 154,
+    "lines": 99.35,
+    "instructions": 98.49,
+    "branches": 93.33,
+    "sourceBlob": "4aa6f5fbd2ddfca500b4b11bb1216812361d7fb9"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

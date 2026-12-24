@@ -5,7 +5,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -79,9 +79,10 @@ public record BillingClaimHeaderDto(
         BigDecimal cashTotal,
         BigDecimal debitTotal,
         String providerName,
-        int numItems) {
+        BigDecimal numItems) {
 
     public BillingClaimHeaderDto {
+        numItems = numItems == null ? BigDecimal.ZERO : numItems;
         total = normalizeMoney("total", total);
         paid = normalizeMoney("paid", paid);
         cashTotal = cashTotal == null ? BillingMoney.zeroAmount() : cashTotal;
@@ -93,7 +94,7 @@ public record BillingClaimHeaderDto(
                 null, null, null, null, null, null, null, null, null, null,
                 null, null, null, null, null, null, null, null, null, null,
                 null, null, null, null, null, null, null, null, null, null,
-                null, null, BillingMoney.zeroAmount(), BillingMoney.zeroAmount(), null, 0);
+                null, null, BillingMoney.zeroAmount(), BillingMoney.zeroAmount(), null, BigDecimal.ZERO);
     }
 
     public BillingClaimHeaderDto(BillingClaimHeaderDto copy) {
@@ -293,7 +294,7 @@ public record BillingClaimHeaderDto(
         return new BillingClaimHeaderDto(id, batchHeaderId, transactionId, recordId, hin, ver, dob, accountNumber, payProgram, payee, referralNumber, facilityNumber, admissionDate, referringLabNumber, manualReview, location, clinic, billto, demographicNo, providerNo, appointmentNo, demographicName, lastName, firstName, sex, province, billingDate, billingTime, settleDate, total, paid, status, comment, visitType, providerOhipNo, providerRmaNo, appointmentProviderNo, assistantProviderNo, creator, updateDateTime, billingOnItemId, serviceNumber, cashTotal, debitTotal, providerName, numItems);
     }
 
-    public BillingClaimHeaderDto withNumItems(int numItems) {
+    public BillingClaimHeaderDto withNumItems(BigDecimal numItems) {
         return new BillingClaimHeaderDto(id, batchHeaderId, transactionId, recordId, hin, ver, dob, accountNumber, payProgram, payee, referralNumber, facilityNumber, admissionDate, referringLabNumber, manualReview, location, clinic, billto, demographicNo, providerNo, appointmentNo, demographicName, lastName, firstName, sex, province, billingDate, billingTime, settleDate, total, paid, status, comment, visitType, providerOhipNo, providerRmaNo, appointmentProviderNo, assistantProviderNo, creator, updateDateTime, billingOnItemId, serviceNumber, cashTotal, debitTotal, providerName, numItems);
     }
 
@@ -317,7 +318,7 @@ public record BillingClaimHeaderDto(
     public BigDecimal getCashTotal() { return cashTotal; }
     public BigDecimal getDebitTotal() { return debitTotal; }
     public String getProviderName() { return providerName; }
-    public int getNumItems() { return numItems; }
+    public BigDecimal getNumItems() { return numItems; }
 
     private static String normalizeMoney(String field, String value) {
         if (value == null) {

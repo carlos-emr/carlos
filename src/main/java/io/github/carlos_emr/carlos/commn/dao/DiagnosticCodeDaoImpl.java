@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -68,7 +68,7 @@ public class DiagnosticCodeDaoImpl extends AbstractDaoImpl<DiagnosticCode> imple
     }
 
     public List<DiagnosticCode> search(String searchString) {
-        String sql = "select x from DiagnosticCode x where x.status like 'A' and x.diagnosticCode like ?1 or x.description like ?2 order by x.diagnosticCode";
+        String sql = "select x from DiagnosticCode x where x.status = 'A' and (x.diagnosticCode like ?1 or x.description like ?2) order by x.diagnosticCode";
         Query query = entityManager.createQuery(sql);
         query.setParameter(1, "%" + searchString + "%");
         query.setParameter(2, "%" + searchString + "%");

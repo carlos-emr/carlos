@@ -1,10 +1,11 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 'use strict';
 const { authenticatedProbe } = require('./lib/authenticated-probe');
 const { randomUUID, createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const h = require('./lib/playwright-harness');
+const { enableGroupNotes, programFacilityId } = require('./lib/group-note-settings');
 const { runWorkflow } = require('./lib/workflow-session');
 const { authzReadFixture } = require('./lib/authz-read-fixture');
 const { waitForNavbars } = require('./echart-navbar-modules-playwright-checks');
@@ -12,6 +13,13 @@ const { readPatientState } = require('./echart-two-patient-isolation-playwright-
 const q = h.sqlString;
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const positive = value => /^[1-9]\d*$/.test(String(value));
+// Programs are forced off since #7199: every chart window is captured in program 0, whatever program
+// the chart was opened with, and windows of one patient differ only by their signed nonce (#7276).
+const CHART_PROGRAM = '0';
+/** The fields a chart context token signs: patient, program and the per-window nonce. */
+const contextFields = token => Buffer.from(String(token).split('.')[0], 'base64url').toString('ascii').split(':');
+// #7238 retired anonymous group clients and reworded the popup's replace/clear confirmation.
+const CLEAR_CONFIRMATION = 'This will replace all previously associated clients';
 const LEGACY_PROGRAM_FIELDS = Object.freeze(['holdingTank','allowBatchAdmission','allowBatchDischarge','hic',
   'userDefined','defaultServiceRestrictionDays']);
 
@@ -118,8 +126,9 @@ function assertSelectionRequest(request, { baseUrl, patient, program, note, toke
   h.assert(request.method() === 'POST' && address.origin === expected.origin && address.pathname === expected.pathname,
     'Native group selection did not submit its mapped POST action');
   for (const [name, value] of Object.entries({ demographicNo: patient, programId: program, noteId: note,
-    chartContext: token, num_anonymous: '0' })) h.assert(same(body.getAll(name), [String(value)]),
+    chartContext: token })) h.assert(same(body.getAll(name), [String(value)]),
   `Native group selection changed or repeated its ${name}`);
+  h.assert(!body.has('num_anonymous'), 'Native group selection submitted an obsolete anonymous count');
   h.assert(same(body.getAll('group_client_id'), recipient ? [recipient] : [])
     && body.getAll('CSRF-TOKEN').length > 0 && body.getAll('CSRF-TOKEN').every(value => value && value === body.get('CSRF-TOKEN')),
   'Native group selection changed its recipients or omitted the genuine CSRF authority');
@@ -193,12 +202,13 @@ async function workflow(s) {
   const { sql, provider, marker, config, recorder } = s;
   const fixture = authzReadFixture({ sql, provider, marker, testUser: config.testUser });
   let childrenRemoved=false;
-  s.cleanup(() => {h.assert(childrenRemoved,'Retaining group authentication/facility because child cleanup failed');fixture.cleanup();});
+  s.cleanup(() => {h.assert(childrenRemoved,'Retaining group authentication because child cleanup failed');fixture.cleanup();});
   const patients = ['Owner', 'Recipient <b>患者</b>', 'OtherProgram', 'SecondRecipient'].map((first, index) => ({ first, name: `${marker}-GS${index}` }));
   const programs = ['A', 'B'].map(label => ({ name: `${marker}-group-select-${label}` }));
   const notes = [];
   const pages = [];
-  let login, facility, context, defaultRows, stagedPolicy, defaultIntended=false;
+  const facilityId = programFacilityId(sql);
+  let login, context, defaultRows, stagedPolicy, defaultIntended=false;
   const doctor = sql.rows("SELECT role_no FROM secRole WHERE role_name='doctor'");
   h.assert(doctor.length === 1 && positive(doctor[0][0]), 'Group selection needs the existing cached doctor role');
   const shared = () => ({ role: sql.rows(`SELECT * FROM secRole WHERE role_no=${doctor[0][0]}`),
@@ -217,13 +227,15 @@ async function workflow(s) {
   s.cleanup(() => {
     h.assert(!context||!context.browser()?.isConnected(),'Group fixture retained because browser shutdown is unconfirmed');
     for (const patient of patients) {
+      if (!patient.providerNo) continue;
       const rows = sql.rows(`SELECT demographic_no FROM demographic WHERE last_name=${q(patient.name)}
-        AND first_name=${q(patient.first)} AND provider_no=${q(provider)}`);
+        AND first_name=${q(patient.first)} AND provider_no=${q(patient.providerNo)}`);
       h.assert(rows.length <= 1 && (!patient.id || rows.length === 1 && rows[0][0] === patient.id), 'Group selection patient ownership changed');
       patient.id ||= rows[0]?.[0];
     }
-    for (const program of programs) if (facility) {
-      const rows = sql.rows(`SELECT id FROM program WHERE name=${q(program.name)} AND facilityId=${facility.id}`);
+    for (const program of programs) {
+      if (!program.claimed) continue;
+      const rows = sql.rows(`SELECT id FROM program WHERE name=${q(program.name)} AND facilityId=${facilityId}`);
       h.assert(rows.length <= 1 && (!program.id || rows.length === 1 && rows[0][0] === program.id), 'Group selection program ownership changed');
       program.id ||= rows[0]?.[0];
     }
@@ -311,24 +323,26 @@ async function workflow(s) {
       ${login ? `+(SELECT COUNT(*) FROM provider_default_program WHERE provider_no=${q(login.providerNo)})` : ''}`) === '0', 'Group selection fixture residue remains');
     childrenRemoved=true;
   });
-  facility = fixture.addFacility('GS');
-  sql.execute(`UPDATE Facility SET enableGroupNotes=1 WHERE id=${facility.id} AND name=${q(facility.name)} AND description=${q(marker)}`);
-  login = fixture.addLogin('doctor'); fixture.joinFacility(login, facility);
+  enableGroupNotes(s);
+  login = fixture.addLogin('doctor');
   for (const patient of patients) {
     h.assert(patient.name.length <= 30 && sql.value(`SELECT COUNT(*) FROM demographic WHERE last_name=${q(patient.name)}`) === '0', 'Group patient marker collision');
+    // Selection lists the writer's active patients, regardless of program membership.
+    patient.providerNo = patient === patients[1] || patient === patients[3] ? login.providerNo : provider;
     patient.id = h.insertId(sql, `INSERT INTO demographic(last_name,first_name,year_of_birth,month_of_birth,date_of_birth,
       sex,patient_status,provider_no,hc_type,province,roster_status,lastUpdateDate) VALUES (${q(patient.name)},${q(patient.first)},
-      '1980','01','02','F','AC',${q(provider)},'ON','ON','NR',NOW())`, 'group selection patient');
+      '1980','01','02','F','AC',${q(patient.providerNo)},'ON','ON','NR',NOW())`, 'group selection patient');
     const initialized = await authenticatedProbe(s, h.appUrl(config.baseUrl, `/demographic/DemographicEdit?demographic_no=${patient.id}`));
     try { h.assert(initialized.status() === 200 && Object.hasOwn(initialized.headers(), h.APPLICATION_HEADER), 'Group patient initialization failed'); }
     finally { await initialized.dispose(); }
   }
   for (const program of programs) {
     h.assert(sql.value(`SELECT COUNT(*) FROM program WHERE name=${q(program.name)}`) === '0', 'Group program marker collision');
+    program.claimed = true;
     // Valid nullable legacy values must survive the native reads and sharing writes.
     program.id = h.insertId(sql, `INSERT INTO program(facilityId,name,type,maxAllowed,programStatus,${LEGACY_PROGRAM_FIELDS.join(',')},transgender,firstNation,
       alcohol,physicalHealth,mentalHealth,housing,exclusiveView,ageMin,ageMax,enableEncounterTime,enableEncounterTransportationTime,
-      enableOCAN) VALUES (${facility.id},${q(program.name)},'service',10,'active',${groupProgramLegacyValues().map(value => value === null ? 'NULL' : q(value)).join(',')},0,0,0,0,0,0,'none',0,150,0,0,0)`, 'group selection program');
+      enableOCAN) VALUES (${facilityId},${q(program.name)},'service',10,'active',${groupProgramLegacyValues().map(value => value === null ? 'NULL' : q(value)).join(',')},0,0,0,0,0,0,'none',0,150,0,0,0)`, 'group selection program');
     sql.execute(`INSERT INTO program_provider(program_id,provider_no,role_id,team_id) VALUES (${program.id},${q(login.providerNo)},${doctor[0][0]},0)`);
   }
   const rawProgramSeed = sql.rows(`SELECT id,JSON_ARRAY(${LEGACY_PROGRAM_FIELDS.join(',')}) FROM program
@@ -361,14 +375,16 @@ async function workflow(s) {
     programs: sql.rows('SHOW COLUMNS FROM program').map(row => row[0]),
     memberships: sql.rows('SHOW COLUMNS FROM program_provider').map(row => row[0]),
     admissions: sql.rows('SHOW COLUMNS FROM admission').map(row => row[0]),
-  }, { marker, provider: login.providerNo, facility: facility.id, programs: programIds(), patients: ids() });
+  }, { marker, provider: login.providerNo, facility: facilityId, programs: programIds(), patients: ids() });
   saveEvidence();
   context = await h.newContext(s.context.browser(), config);
   s.cleanup(() => context.close());
   context.on('page', page => h.wireStrictPage(page, 'group-note-selection', recorder, { baseline: [] }));
   await h.login(context, { ...config, testUser: login.username }, recorder, { baseline: [] });
   const clinical = () => ({ patients: patients.map(patient => readPatientState(sql, patient.id)),
-    locks: sql.rows('SELECT id,session_id,ip_address,provider_no,note_id,demographic_no,lock_acquired FROM casemgmt_note_lock ORDER BY id'),
+    // Lock identity and ownership, not lock_acquired: the open editors renew their lease every 45 seconds (#7014),
+    // so the timestamp moves during a long step without any change to who holds which note.
+    locks: sql.rows('SELECT id,session_id,ip_address,provider_no,note_id,demographic_no FROM casemgmt_note_lock ORDER BY id'),
     programs: sql.rows(`SELECT * FROM program WHERE id IN (${set(programIds())}) ORDER BY id`),
     members: sql.rows(`SELECT * FROM program_provider WHERE program_id IN (${set(programIds())}) ORDER BY id`),
     admissions: sql.rows(`SELECT * FROM admission WHERE client_id IN (${set(ids())}) ORDER BY am_id`),
@@ -422,21 +438,26 @@ async function workflow(s) {
       await primary.waitForFunction(()=>!window.autoSaveXhr);await primary.evaluate(()=>clearAutoSaveTimer());
       evidence.nativeFlow.push({unsavedGuidance:true,applicationStatus:200});saveEvidence();
     });
-    await s.step('native group selection retains A while the same patient program B was opened last', async () => {
-      await open(notes[1]);
+    await s.step('native group selection keeps its own window and program 0 while another window of the same patient was opened last', async () => {
+      const later = await open(notes[1]);
       token = await primary.locator('#caseManagementEntryForm input[name="chartContext"]').inputValue();
+      const laterToken = await later.locator('#caseManagementEntryForm input[name="chartContext"]').inputValue();
+      const [own, other] = [token, laterToken].map(contextFields);
+      h.assert(own.length === 3 && other.length === 3 && same(own.slice(0, 2), [patients[0].id, CHART_PROGRAM])
+        && same(other.slice(0, 2), [patients[0].id, CHART_PROGRAM]) && own[2] !== other[2],
+      'The two chart windows are not both program 0 with their own signed nonce');
       csrf = await primary.evaluate(() => CarlosAjax.getCsrfToken());
       const before = clinical();const beforeLinks = linkRows();
       const selected = await popup(primary);
       fs.writeFileSync(`${evidenceDirectory}/selection.html`,await selected.content(),{mode:0o600});
       const form = selected.locator('form[action$="/casemgmt/SaveGroupNoteSelection"]');
       h.assert(await form.locator('input[name="chartContext"]').inputValue() === token
-        && await form.locator('input[name="programId"]').inputValue() === programs[0].id
+        && await form.locator('input[name="programId"]').inputValue() === CHART_PROGRAM
         && await form.locator('input[name="noteId"]').inputValue() === notes[0].id,
       'Native selection rendered another program, note or signed context');
       h.assert(same((await selected.locator('input[name="group_client_id"]').evaluateAll(nodes => nodes.map(node=>node.value))).sort(),[patients[1].id,patients[3].id].sort())
         && (await selected.locator('body').innerText()).includes(patients[1].first) && await selected.locator('b').count() === 0,
-      'Selection exposed another program recipient or failed to encode a literal patient name');
+      'Selection exposed a patient outside the writer roster or failed to encode a literal patient name');
       await selected.locator(`input[name="group_client_id"][value="${patients[1].id}"]`).check();
       const save = selected.waitForResponse(response => response.request().method() === 'POST'
         && new URL(response.url()).pathname.endsWith('/casemgmt/SaveGroupNoteSelection'));
@@ -445,22 +466,22 @@ async function workflow(s) {
       const closed = selected.waitForEvent('close');
       await selected.locator('input[type="submit"]').click();
       const result = await save;assertSelectionRequest(result.request(), {baseUrl:config.baseUrl,patient:patients[0].id,
-        program:programs[0].id,note:notes[0].id,token,recipient:patients[1].id});
-      assertSelectionRedirect(result,{baseUrl:config.baseUrl,patient:patients[0].id,program:programs[0].id,token});
+        program:CHART_PROGRAM,note:notes[0].id,token,recipient:patients[1].id});
+      assertSelectionRedirect(result,{baseUrl:config.baseUrl,patient:patients[0].id,program:CHART_PROGRAM,token});
       const target = await redirected;h.assert(target.status()===200&&Object.hasOwn(target.headers(),h.APPLICATION_HEADER), 'Redirected group close GET failed');
       await closed;
       h.assert(same(clinical(),before) && beforeLinks.length===0, 'Group selection changed clinical, draft, lock or policy state');
       h.assert(sql.value(`SELECT COUNT(*) FROM GroupNoteLink WHERE noteId=${notes[0].id} AND demographicNo=${patients[1].id} AND active=1 AND anonymous=0`)==='1'
         && sql.value(`SELECT COUNT(*) FROM GroupNoteLink WHERE noteId=${notes[1].id}`)==='0','Native group selection linked another note or patient');
-      evidence.nativeFlow.push({saved:true,post:303,redirectGet:200,patient:patients[0].id,note:notes[0].id,program:programs[0].id});saveEvidence();
+      evidence.nativeFlow.push({saved:true,post:303,redirectGet:200,patient:patients[0].id,note:notes[0].id,program:CHART_PROGRAM});saveEvidence();
       h.assertStrictPage(recorder);
     });
     await s.step('invalid recipients, contexts and non-POST saves preserve all clinical and group state', async () => {
-      const base={demographicNo:patients[0].id,programId:programs[0].id,noteId:notes[0].id,chartContext:token,num_anonymous:'0','CSRF-TOKEN':csrf};
+      const base={demographicNo:patients[0].id,programId:CHART_PROGRAM,noteId:notes[0].id,chartContext:token,'CSRF-TOKEN':csrf};
       for(const probe of [{method:'GET',status:405},{method:'HEAD',status:405},{method:'PUT',status:405},
         {method:'POST',status:403,extra:{group_client_id:patients[2].id}},
         {method:'POST',status:403,extra:{demographicNo:patients[1].id}},
-        {method:'POST',status:400,extra:{num_anonymous:'-1'}}]) {
+        {method:'POST',status:400,extra:{group_client_id:'-1'}}]) {
         const before=clinical(), links=linkRows();
         const { address, options } = groupSelectionProbeOptions(config.baseUrl, base, probe);
         const response=await context.request.fetch(address.href,options);
@@ -488,13 +509,15 @@ async function workflow(s) {
       const target=selected.waitForResponse(response=>response.request().method()==='GET'&&new URL(response.url()).pathname.endsWith('/casemgmt/ViewGroupNoteSelectAction'));
       const close=selected.waitForEvent('close');
       await selected.locator('input[type="submit"]').click();const result=await save;
-      assertSelectionRequest(result.request(),{baseUrl:config.baseUrl,patient:patients[0].id,program:programs[0].id,note:notes[0].id,token});
-      assertSelectionRedirect(result,{baseUrl:config.baseUrl,patient:patients[0].id,program:programs[0].id,token});
+      assertSelectionRequest(result.request(),{baseUrl:config.baseUrl,patient:patients[0].id,program:CHART_PROGRAM,note:notes[0].id,token});
+      assertSelectionRedirect(result,{baseUrl:config.baseUrl,patient:patients[0].id,program:CHART_PROGRAM,token});
       h.assert((await target).status()===200,'The group clear close GET failed');await close;
       });
-      h.assert(messages.length===1&&messages[0].type==='confirm'&&messages[0].text.startsWith('This will cause all previously associated clients'),'Group clearing lost its native confirmation');
-      h.assert(same(clinical(),before)&&sql.value(`SELECT COUNT(*) FROM GroupNoteLink WHERE noteId=${notes[0].id} AND active=1`)==='0'
-        &&sql.value(`SELECT COUNT(*) FROM GroupNoteLink WHERE noteId=${notes[1].id}`)==='0','Clearing group selection changed another note or clinical state');
+      h.assert(messages.length===1&&messages[0].type==='confirm'&&messages[0].text.startsWith(CLEAR_CONFIRMATION),'Group clearing lost its native confirmation');
+      const afterClear=clinical();
+      h.assert(same(afterClear,before)&&sql.value(`SELECT COUNT(*) FROM GroupNoteLink WHERE noteId=${notes[0].id} AND active=1`)==='0'
+        &&sql.value(`SELECT COUNT(*) FROM GroupNoteLink WHERE noteId=${notes[1].id}`)==='0',`Clearing group selection changed another note or clinical state (${
+        Object.keys(before).filter(key=>!same(before[key],afterClear[key])).join(', ')||'sharing links'})`);
       assertClearedSelectionDelta(beforeLinks,linkRows(),{columns:linkColumns,note:notes[0].id});
       evidence.nativeFlow.push({cleared:true,post:303,redirectGet:200});saveEvidence();
     });
@@ -532,8 +555,8 @@ async function workflow(s) {
           await page.locator('input[type="submit"]').click();
           const response = await save;
           assertSelectionRequest(response.request(), { baseUrl: config.baseUrl, patient: patients[0].id,
-            program: programs[0].id, note: notes[0].id, token, recipient });
-          assertSelectionRedirect(response, { baseUrl: config.baseUrl, patient: patients[0].id, program: programs[0].id, token });
+            program: CHART_PROGRAM, note: notes[0].id, token, recipient });
+          assertSelectionRedirect(response, { baseUrl: config.baseUrl, patient: patients[0].id, program: CHART_PROGRAM, token });
           const get = await target;
           h.assert(get.status() === 200 && Object.hasOwn(get.headers(), h.APPLICATION_HEADER), 'A parallel group close GET failed');
           await closed; proof = { recipient, actualPost: response.status(), closeGet: get.status() };
@@ -545,7 +568,9 @@ async function workflow(s) {
       const posts = await Promise.all([submit(first, choices[0]), submit(second, choices[1])]);
       const afterLinks = linkRows();
       const active = assertParallelSelectionDelta(beforeLinks, afterLinks, { columns: linkColumns, note: notes[0].id, recipients: choices });
-      h.assert(same(clinical(), before), 'Parallel group posts changed source/bystander clinical, draft, lock or policy rows');
+      const afterParallel = clinical();
+      h.assert(same(afterParallel, before), `Parallel group posts changed source/bystander clinical, draft, lock or policy rows (${
+        Object.keys(before).filter(key => !same(before[key], afterParallel[key])).join(', ')})`);
       evidence.nativeFlow.push({ parallelNativePosts: posts, fixtureWindowNameOnly: topology, serverOverlapClaimed: false,
         beforeLinks, afterLinks, activeRecipients: active }); saveEvidence();
       const clear = await popup(primary);
@@ -557,13 +582,13 @@ async function workflow(s) {
           && new URL(response.url()).pathname.endsWith('/casemgmt/ViewGroupNoteSelectAction'));
         const closed = clear.waitForEvent('close');
         await clear.locator('input[type="submit"]').click(); const response = await save;
-        assertSelectionRequest(response.request(), { baseUrl: config.baseUrl, patient: patients[0].id, program: programs[0].id, note: notes[0].id, token });
-        assertSelectionRedirect(response, { baseUrl: config.baseUrl, patient: patients[0].id, program: programs[0].id, token });
+        assertSelectionRequest(response.request(), { baseUrl: config.baseUrl, patient: patients[0].id, program: CHART_PROGRAM, note: notes[0].id, token });
+        assertSelectionRedirect(response, { baseUrl: config.baseUrl, patient: patients[0].id, program: CHART_PROGRAM, token });
         const get = await target; h.assert(get.status() === 200 && Object.hasOwn(get.headers(), h.APPLICATION_HEADER), 'Parallel group cleanup close GET failed');
         await closed;
       });
       h.assert(dialogs.length === 1 && dialogs[0].type === 'confirm'
-        && dialogs[0].text.startsWith('This will cause all previously associated clients'), 'Parallel group clearing lost its native confirmation');
+        && dialogs[0].text.startsWith(CLEAR_CONFIRMATION), 'Parallel group clearing lost its native confirmation');
       assertClearedSelectionDelta(linksBeforeClear, linkRows(), { columns: linkColumns, note: notes[0].id });
       h.assert(same(clinical(), beforeClear), 'Clearing the parallel result changed clinical/draft/lock/policy state');
       evidence.nativeFlow.push({ parallelResultClearedNatively: true }); saveEvidence(); h.assertStrictPage(recorder);

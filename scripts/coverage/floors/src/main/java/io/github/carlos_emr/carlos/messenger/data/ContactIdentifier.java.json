@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/messenger/data/ContactIdentifier.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 41,
+    "lines": 92.68,
+    "instructions": 86.62,
+    "branches": 62.5,
+    "sourceBlob": "57ded5ad5de97d470ea22acb653709c7fe9e95d6"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

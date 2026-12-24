@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/oneid/service/OneIdCleanupScheduler.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 186,
+    "lines": 43.45,
+    "instructions": 46.09,
+    "branches": 31.43,
+    "sourceBlob": "330804425e99ca89246f853e12c595206a7fa7b6"
+  },
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+}

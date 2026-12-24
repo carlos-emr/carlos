@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -163,7 +164,7 @@ class JspJavaScriptEncodingRegressionTest {
                 .contains("SafeEncode.forJavaScriptAttribute(billlist2[i].getServiceCode())")
                 // Group 3 writes its handler inline with the null-safe tag (issue #6996).
                 .contains("onclick=\"addSvcCode('<carlos:encode value='<%= billlist3[i].getServiceCode() %>'"
-                        + " context=\"javaScriptAttribute\"/>')\"");
+                        + " context=\"javaScriptAttribute\"/>', this)\"");
     }
 
     @Test
@@ -283,7 +284,10 @@ class JspJavaScriptEncodingRegressionTest {
         String jsp = readJsp("billing/CA/ON/viewMOHFiles.jsp");
 
         assertThat(jsp)
-                .contains("WebUtils.popErrorAndInfoMessagesAsHtml(session)")
+                .contains("${mohFilesViewModel.errorMessages}")
+                .contains("${mohFilesViewModel.infoMessages}")
+                .contains("<carlos:encode value=\"${errMsg}\" context=\"html\"/>")
+                .contains("<carlos:encode value=\"${infoMsg}\" context=\"html\"/>")
                 .doesNotContain("WebUtils.popErrorMessagesAsAlert(session)");
     }
 

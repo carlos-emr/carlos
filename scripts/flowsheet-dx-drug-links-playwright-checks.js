@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * The Diabetes Flowsheet's left panel links a current diagnosis or a current drug to the flowsheet (#4974).
  * User path: the patient's chart ▸ Measurements ▸ Diabetes Flowsheet (a popup, template diab2). The panel lists the

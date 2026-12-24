@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsNativeRowState.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 33,
+    "lines": 90.91,
+    "instructions": 96.49122807017544,
+    "branches": 70.0,
+    "sourceBlob": "0738005a5b120bfadea8e9a4f2ae571a75c1a521"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

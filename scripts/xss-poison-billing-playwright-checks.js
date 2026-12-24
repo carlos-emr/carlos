@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Stored-markup walk of the Ontario billing screens.
 // User path: Master Record > Billing History; Master Record > Create Invoice (billing form); Administration >
 // Invoice Reports (Create Report) > an invoice > Billing Correction > Payer (third-party payer search) and the
@@ -120,7 +120,10 @@ async function workflow(s) {
       const correction = target.page;
       await inspect(f, 'billing correction', correction, fields, since, { expect: [provider, invoiceName, invoiceComment, location] });
       // The diagnostic-code search, searched by description with the payload's clean prefix (markup in a keyword
-      // would be refused by the WAF, and is not the point).
+      // would be refused by the WAF, and is not the point). Since #7019 the popup opens searching what the diagnosis
+      // box holds (the claim's code here) and, on a single match, picks it and closes itself; the box is given the
+      // prefix first so the popup opens on both seeded codes and stays open. The correction is never submitted.
+      await correction.locator('input[name="xml_diagnostic_detail"]').fill('FAKE-XP');
       since = f.mark();
       const dx = await ui.clickOpensPopup(correction, correction.locator('a[href="javascript:ScriptAttach()"]').first(), { context: s.context, label: 'dx-search', recorder: s.recorder, timeout: 20000 });
       await dx.locator('input[name="codedesc"]').fill('FAKE-XP');

@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2026 CARLOS Contributors
  */
 package io.github.carlos_emr.carlos.mds;
@@ -90,8 +90,8 @@ class PendingDocsFragmentScriptsRegressionTest {
         assertThat(macroCheck)
                 .as("no document id may be written into the function by the server")
                 .doesNotContain("docId %>")
-                .doesNotContain("docId%>");
-        assertThat(macroCheck)
+                .doesNotContain("docId%>")
+                .as("the macro reads the clicked document's id from its form")
                 .contains("String(formid).replace(/^acknowledgeForm_/, '')")
                 .contains("docId: macroDocId");
         assertThat(fragment)

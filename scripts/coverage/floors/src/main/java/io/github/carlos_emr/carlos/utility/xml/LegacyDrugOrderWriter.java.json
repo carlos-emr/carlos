@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/utility/xml/LegacyDrugOrderWriter.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 96,
+    "lines": 75.0,
+    "instructions": 69.93464052287581,
+    "branches": 76.0,
+    "sourceBlob": "960e62cfa5490f997e298fd3eab768bff291ac76"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/utility/HelpHtmlSanitizer.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 15,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "ab442b46b7e45f00e48673cafbee9c2933c3b656"
+    "sourceBlob": "c0240e5eb95b73a48708fb50ad72ca9b512dd265"
   },
-  "evidenceSha256": "67bd495da9e917f08edd4a87898102ac12d6ea763b4f03254fc3d12577e8a42c"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

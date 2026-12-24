@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -141,7 +142,7 @@ public class BillingOnRaImportTransactionIntegrationTest extends CarlosTestBase 
     }
 
     @Test
-    void shouldRollBackTheReplay_whenTheDescriptionRefreshesAnotherDateFromTheSameFile() throws Exception {
+    void shouldKeepEachPaymentDatesCountsAndHash_whenRefreshingOneDescription() throws Exception {
         Path original = documentDir.resolve(STORED_FILE);
         List<String> lastGroup = List.of(h1("20261115", "000012345"), h4("00000002"), h5());
         List<String> groups = new java.util.ArrayList<>(List.of(h1("20261101", "000099999"), h4("00000001"), h5()));
@@ -159,9 +160,16 @@ public class BillingOnRaImportTransactionIntegrationTest extends CarlosTestBase 
         RaHeaderTotalsPersister persister = new RaHeaderTotalsPersister(raHeaderDao, null, new RaDescriptionFileParser());
         new TransactionTemplate(transactions).executeWithoutResult(status ->
                 persister.refreshDescriptionHeaderAndPremiums(null, firstHeaderId, java.util.Locale.CANADA));
-        assertThat(headersOf(STORED_FILE)).filteredOn(header -> lastHeader.getId().equals(header.getId()))
-                .singleElement().satisfies(header ->
-                        assertThat(BillingOnRaService.sourceHashFragment(header.getContent())).isEqualTo(lastGroupHash));
+        assertThat(headersOf(STORED_FILE)).allSatisfy(header -> {
+            assertThat(header.getRecords()).isEqualTo("1");
+            assertThat(header.getClaims()).isEqualTo("1");
+            if (lastHeader.getId().equals(header.getId())) {
+                assertThat(header.getTotalAmount()).isEqualTo("123.45");
+                assertThat(BillingOnRaService.sourceHashFragment(header.getContent())).isEqualTo(lastGroupHash);
+            } else {
+                assertThat(header.getTotalAmount()).isEqualTo("999.99");
+            }
+        });
 
         Path replay = documentDir.resolve(RENAMED_COPY);
         Files.write(replay, lastGroup);

@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/chartspace/RowBlockDto.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 26,
     "lines": 100.0,
-    "instructions": 90.10989010989012,
-    "branches": 64.70588235294117,
-    "sourceBlob": "ef54467a9c781fe532ec94fa4a2dd431ae137058"
+    "instructions": 90.11,
+    "branches": 64.71,
+    "sourceBlob": "5f207ab90e79650d075d9464ba6dfcac831239f6"
   },
-  "evidenceSha256": "abf3cee3d16712884b668edbaf63365dc065efaa690c9789e8914a4975d4f065"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

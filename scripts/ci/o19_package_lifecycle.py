@@ -1,4 +1,4 @@
-# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 """Exercise a real, pre-copy OSCAR 19 import across the beta10 package upgrade."""
 import hashlib
 import json
@@ -119,7 +119,7 @@ def require_drugref_deferral(returncode, log_path):
 
 
 def require_candidate_packages(version, drugref_state):
-    expected = {'carlos-ctl': ('1.5.1', 'installed'), 'carlos-emr': (version, 'installed'),
+    expected = {'carlos-ctl': ('1.5.2', 'installed'), 'carlos-emr': (version, 'installed'),
                 'carlos-emr-drugref': (version, drugref_state)}
     rows = subprocess.check_output(['dpkg-query', '-W', '-f=${Package}\t${Version}\t${Status}\n',
                                     *expected], text=True, timeout=20).splitlines()

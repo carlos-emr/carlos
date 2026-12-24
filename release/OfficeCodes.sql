@@ -1,7 +1,7 @@
 --
 --  Office procedures for FHN FHO and similar Ontario Primary Care Models
 --  Bolds service codes that count towards performance bonus
---  Copyright Peter Hutten-Czapski 2012 released under the GPL v2
+--  Copyright Peter Hutten-Czapski 2012 released under the GNU General Public License version 3 or (at your option) any later version (SPDX-License-Identifier: GPL-3.0-or-later)
 --
 
 INSERT INTO `cssStyles` (`id`, `name`, `style`, `status`) VALUES (1, 'Office Procedures', 'font-weight:bold;', 'A')

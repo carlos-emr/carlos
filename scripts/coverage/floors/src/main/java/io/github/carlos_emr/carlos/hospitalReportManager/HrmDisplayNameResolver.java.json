@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HrmDisplayNameResolver.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 112,
+    "lines": 63.39,
+    "instructions": 66.22,
+    "branches": 48.39,
+    "sourceBlob": "ef2e9b10fb566a7da2780ac6526186f55f7e84b3"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

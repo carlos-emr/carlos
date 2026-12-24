@@ -1,4 +1,4 @@
-# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 """Keep the build container's Maven runs behind the Maven Central rate-limit wrapper.
 
 Maven Central answers GitHub-hosted runners with HTTP 429. Plain Maven then backs off for
@@ -9,7 +9,8 @@ Google Cloud mirror of Central, but only when a Central 429 failed the build bef
 test started: any other failure, or a run whose tests had started, is never repeated.
 
 The package smoke build runs Maven through the same wrapper. The release builds do not:
-their jobs hold tokens, and what they build is published.
+what they build is published, so they use scripts/release-maven/mvn, which reaches the
+mirror only with the pinned SHA-512 list enforced (test_release_maven_wrapper.py).
 """
 import ast
 import json
@@ -105,6 +106,22 @@ WAR_DESCRIPTOR_RATE_LIMIT = (
     '(https://repo.maven.apache.org/maven2): transfer failed for https://repo.maven.apache.org/maven2/'
     'org/apache/maven/plugins/maven-war-plugin/3.5.1/maven-war-plugin-3.5.1.pom, status: 429')
 MISSING_WAR_PREFIX = "[\x1b[1;31mERROR\x1b[m] No plugin found for prefix 'war' in the current project and in the plugin groups"
+# Verbatim from Maven 3.9.12 run with -q against a Central that answered 429, the plugin
+# named by its coordinates (what the CDS harnesses now do). Quiet Maven prints the 429 itself.
+DEPENDENCY_PLUGIN_RATE_LIMIT = (
+    '[ERROR] Plugin org.apache.maven.plugins:maven-dependency-plugin:3.11.0 or one of its dependencies '
+    'could not be resolved:\n'
+    '[ERROR] \tThe following artifacts could not be resolved: '
+    'org.apache.maven.plugins:maven-dependency-plugin:pom:3.11.0 (absent): Could not transfer artifact '
+    'org.apache.maven.plugins:maven-dependency-plugin:pom:3.11.0 from/to central '
+    '(https://repo.maven.apache.org/maven2): transfer failed for https://repo.maven.apache.org/maven2/'
+    'org/apache/maven/plugins/maven-dependency-plugin/3.11.0/maven-dependency-plugin-3.11.0.pom, status: 429')
+# The same run with the "dependency:" prefix: -q drops the descriptor warning that carries the
+# 429 (WAR_DESCRIPTOR_RATE_LIMIT's kind), leaving only this, which the wrapper cannot retry.
+QUIET_DEPENDENCY_PREFIX = (
+    "[ERROR] No plugin found for prefix 'dependency' in the current project and in the plugin groups "
+    '[org.apache.maven.plugins, org.codehaus.mojo] available from the repositories '
+    '[local (/root/.m2/repository), central (https://repo.maven.apache.org/maven2)] -> [Help 1]')
 
 
 def workflow(name):
@@ -356,12 +373,16 @@ class CiMavenRateLimitTest(unittest.TestCase):
             with self.subTest(checkout=checkout.splitlines()[0]):
                 self.assertRegex(checkout, r'(?m)^\s+persist-credentials: false[ \t]*$')
 
-    def test_release_builds_keep_plain_maven(self):
+    def test_release_builds_never_use_the_ci_wrapper(self):
+        # The CI wrapper retries through the mirror without the pinned list. The release
+        # builds reach the mirror only through scripts/release-maven/mvn, with the list.
         for name in RELEASE_WORKFLOWS:
             text = workflow(name)
             for marker in ('.github/actions/dev-container/bin', SETTINGS.name, GOOGLE_CENTRAL):
                 with self.subTest(workflow=name, marker=marker):
                     self.assertNotIn(marker, text, name + ' lets a release build fetch through the mirror')
+            with self.subTest(workflow=name, marker='scripts/release-maven'):
+                self.assertIn('scripts/release-maven', text)
 
     def test_cds_harnesses_run_their_maven_commands_through_the_wrapper(self):
         for harness, expected_workflows in HARNESS_WORKFLOWS.items():
@@ -401,6 +422,25 @@ class CiMavenRateLimitTest(unittest.TestCase):
                 self.assertEqual([ast.literal_eval(default) for default in defaults], ['mvn'])
                 self.assertEqual(hardcoded, [],
                                  harness + ' runs a hardcoded Maven instead of its --maven option')
+
+    def test_cds_harnesses_name_the_dependency_plugin_by_its_coordinates(self):
+        # No lifecycle phase binds maven-dependency-plugin, so a restored Maven cache can lack it
+        # and a harness's classpath call fetches it. The harnesses run that call with -q, which
+        # leaves a throttled prefix lookup as QUIET_DEPENDENCY_PREFIX: a 429 there failed the CDS
+        # export job at FRESH_OWNED_DATABASE with no retry. By its coordinates the plugin fails
+        # with the 429 itself (DEPENDENCY_PLUGIN_RATE_LIMIT), which the wrapper retries.
+        for harness in HARNESS_WORKFLOWS:
+            tree = ast.parse((ROOT / harness).read_text(), harness)
+            prefixed = [node.value for node in ast.walk(tree)
+                        if isinstance(node, ast.Constant) and isinstance(node.value, str)
+                        and node.value.startswith('dependency:')]
+            with self.subTest(harness=harness):
+                self.assertEqual(prefixed, [], harness + ' runs the dependency plugin by its prefix')
+
+    def test_wrapper_cannot_retry_a_quiet_prefix_lookup_central_throttled(self):
+        # Why the harnesses name the plugin: this is all quiet Maven prints for that 429.
+        completed, calls = self.run_wrapper(QUIET_DEPENDENCY_PREFIX, 1)
+        self.assertEqual((completed.returncode, len(calls)), (1, 1))
 
     def test_performance_harness_finishes_maven_and_javac_before_creating_database_credentials(self):
         tree = ast.parse((ROOT / 'scripts/ci/run-cds-performance-ci.py').read_text())
@@ -482,7 +522,8 @@ sys.exit(int(os.environ['MVN_TEST_TEE_STATUS']))
             return completed, json.loads(calls.read_text())
 
     def test_wrapper_retries_a_quiet_central_rate_limit_once_through_the_mirror(self):
-        for message in (CENTRAL_RATE_LIMIT, SUREFIRE_PROVIDER_RATE_LIMIT, BUILD_JOB_RATE_LIMIT, LOCK_PLUGIN_RATE_LIMIT):
+        for message in (CENTRAL_RATE_LIMIT, SUREFIRE_PROVIDER_RATE_LIMIT, BUILD_JOB_RATE_LIMIT, LOCK_PLUGIN_RATE_LIMIT,
+                        DEPENDENCY_PLUGIN_RATE_LIMIT):
             with self.subTest(message=message):
                 completed, calls = self.run_wrapper(message, 1)
                 self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)

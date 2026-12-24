@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -22,6 +23,7 @@
 package io.github.carlos_emr.carlos.login;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -32,6 +34,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -343,8 +346,7 @@ class LoginJspMigrationRegressionTest {
                 .doesNotContain("../administration/index");
         assertThat(mainMenu)
                 .contains("String administrationUrl = request.getContextPath() + \"/administration\"")
-                .contains("openScheduleMenuSection")
-                .contains("SafeEncode.forJavaScriptAttribute(administrationUrl)")
+                .contains("data-menu-url=\"<%=SafeEncode.forHtmlAttribute(administrationUrl)%>\" data-menu-section")
                 .doesNotContain("/administration/")
                 .doesNotContain("/administration/index");
         assertThat(appointmentProviderAdminDay)
@@ -424,6 +426,41 @@ class LoginJspMigrationRegressionTest {
                 .doesNotContain("request.getServerName()")
                 .doesNotContain("<%= errormsg %>")
                 .doesNotContain("owasp.encoder.jakarta.advanced");
+    }
+
+    @Test
+    @DisplayName("every page drawn in the sign-in frame should name the language its text is shown in")
+    void shouldDeclareBundleLanguage_onEverySignInFramePage() throws IOException {
+        // Each page that includes the frame's head writes its own <html> element, so each must carry
+        // the lang its fmt:message text resolves to (LocaleUtils.resolveBundleLocale), or screen
+        // readers read French text with English pronunciation. Found by search, so a page added to
+        // the frame later is checked too.
+        List<Path> framePages;
+        try (Stream<Path> files = Files.walk(Path.of("src/main/webapp/WEB-INF/jsp"))) {
+            framePages = files.filter(file -> file.toString().endsWith(".jsp"))
+                    .filter(file -> {
+                        try {
+                            return Files.readString(file, StandardCharsets.UTF_8).contains("login-shell-head.jspf");
+                        } catch (IOException e) {
+                            throw new UncheckedIOException(e);
+                        }
+                    })
+                    .sorted()
+                    .toList();
+        }
+
+        assertThat(framePages).extracting(Path::toString).contains(
+                "src/main/webapp/WEB-INF/jsp/login/index.jsp",
+                "src/main/webapp/WEB-INF/jsp/login/forcepasswordreset.jsp",
+                "src/main/webapp/WEB-INF/jsp/login/loginfailed.jsp",
+                "src/main/webapp/WEB-INF/jsp/login/logout.jsp",
+                "src/main/webapp/WEB-INF/jsp/mfa/mfa_handler.jsp");
+        for (Path page : framePages) {
+            String jsp = Files.readString(page, StandardCharsets.UTF_8);
+            assertThat(countOccurrences(jsp, "<html")).as(page + " writes one <html> element").isEqualTo(1);
+            assertThat(jsp).as(page + " declares the language of its text").contains(
+                    "<html lang=\"<%= SafeEncode.forHtmlAttribute(LocaleUtils.resolveBundleLocale(request).toLanguageTag()) %>\"");
+        }
     }
 
     @Test

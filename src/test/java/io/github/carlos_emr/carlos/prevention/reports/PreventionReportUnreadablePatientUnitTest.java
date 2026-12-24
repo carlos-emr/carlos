@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -59,6 +59,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
+import io.github.carlos_emr.carlos.commn.dao.CVCImmunizationDao;
+import io.github.carlos_emr.carlos.commn.dao.CVCMappingDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormsDao;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
@@ -68,12 +70,14 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Prevention;
 import io.github.carlos_emr.carlos.demographic.data.DemographicData;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBeanHandler;
+import io.github.carlos_emr.carlos.managers.CanadianVaccineCatalogueManager;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prev.reports.ReportBuilder;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.PreventionSearchConfigTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.PreventionSearchTo1;
 import io.github.carlos_emr.carlos.prevention.PreventionData;
+import io.github.carlos_emr.carlos.prevention.PreventionDisplayConfig;
 import io.github.carlos_emr.carlos.prevention.dto.PreventionDatePrecisionException;
 import io.github.carlos_emr.carlos.prevention.dto.PreventionSourceUnavailableException;
 import io.github.carlos_emr.carlos.prevention.pageUtil.PreventionReportDisplay;
@@ -99,6 +103,7 @@ class PreventionReportUnreadablePatientUnitTest extends CarlosUnitTestBase {
     private final DemographicManager demographicManager = mock(DemographicManager.class);
     private final Demographic senior = senior();
 
+    private MockedStatic<PreventionDisplayConfig> display;
     private Object savedPreventionDao;
     private Object savedPartialDateDao;
     private MockedConstruction<DemographicData> demographicData;
@@ -111,6 +116,13 @@ class PreventionReportUnreadablePatientUnitTest extends CarlosUnitTestBase {
         registerMock(PreventionExtDao.class, mock(PreventionExtDao.class));
         registerMock(PartialDateDao.class, partialDateDao);
         registerMock(DemographicManager.class, demographicManager);
+        // This fixture exercises direct type reads, independent of the clinic catalogue.
+        registerMock(CVCImmunizationDao.class, mock(CVCImmunizationDao.class));
+        registerMock(CVCMappingDao.class, mock(CVCMappingDao.class));
+        registerMock(CanadianVaccineCatalogueManager.class, mock(CanadianVaccineCatalogueManager.class));
+        display = mockStatic(PreventionDisplayConfig.class);
+        var config = mock(PreventionDisplayConfig.class);
+        display.when(PreventionDisplayConfig::getInstance).thenReturn(config);
         savedPreventionDao = swapPreventionDataField("preventionDao", preventionDao);
         savedPartialDateDao = swapPreventionDataField("partialDateDao", partialDateDao);
         when(demographicManager.getDemographic(eq(user), any(Integer.class))).thenReturn(senior);
@@ -126,6 +138,7 @@ class PreventionReportUnreadablePatientUnitTest extends CarlosUnitTestBase {
 
     @AfterEach
     void restore() throws Exception {
+        display.close();
         followUps.close();
         demographicData.close();
         swapPreventionDataField("preventionDao", savedPreventionDao);

@@ -1,0 +1,151 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "00f173b0f1d1f9e8421b3769e57fdaf4d094e97f",
+  "comparisonSha256": "79dda16fbbab301fd2c080e5ad86d81d2fcc75f4b01e6d4b411888af2166fd06",
+  "baselineCommit": "5d62bb333fa7db5cf98d03eed89ecf4480150578",
+  "baselineSourceTree": "00f173b0f1d1f9e8421b3769e57fdaf4d094e97f",
+  "baselineTestSourceTree": "e9478b0b7c2ab06568b3619bd345817b63a018cc",
+  "baselineReportSha256": "ad977014e611b97103a26cfeb4c54e59f8500f3df5ab75360e7fc97993001fef",
+  "baselineLane": "Focused Java 25 Maven Surefire run with three forks and JaCoCo 0.8.16 for the release/2026.08 promotion. Exercises fax job ownership and patient phone-error archive changes from review of PR #7228. Full release qualification remains separate.",
+  "baselineTestJvmArgs": "-XX:TieredStopAtLevel=1",
+  "baselineTestCounts": {
+    "tests": 856,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestCountMethod": "Count individual Surefire testcase elements in TEST-*.xml.",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.commn.dao.FaxConfigDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.commn.dao.FaxJobDaoIntegrationTest",
+    "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicPhonePostbackUnitTest",
+    "io.github.carlos_emr.carlos.fax.EFormMissingContentJspIntegrationTest",
+    "io.github.carlos_emr.carlos.fax.FaxCoverPageJspIntegrationTest",
+    "io.github.carlos_emr.carlos.fax.action.Fax2ActionAuthorizationUnitTest",
+    "io.github.carlos_emr.carlos.fax.action.Fax2ActionCancelUnitTest",
+    "io.github.carlos_emr.carlos.fax.action.Fax2ActionDocumentClaimUnitTest",
+    "io.github.carlos_emr.carlos.fax.action.Fax2ActionIncompleteRenderUnitTest",
+    "io.github.carlos_emr.carlos.fax.action.Fax2ActionMethodGateUnitTest",
+    "io.github.carlos_emr.carlos.fax.action.Fax2ActionPreviewOwnershipUnitTest",
+    "io.github.carlos_emr.carlos.fax.action.Fax2ActionQueueUnitTest",
+    "io.github.carlos_emr.carlos.fax.action.FaxRecipientSearch2ActionUnitTest",
+    "io.github.carlos_emr.carlos.fax.admin.ConfigureFax2ActionUnitTest",
+    "io.github.carlos_emr.carlos.fax.admin.ManageFaxes2ActionUnitTest",
+    "io.github.carlos_emr.carlos.fax.core.FaxImporterCriticalGapsTest",
+    "io.github.carlos_emr.carlos.fax.core.FaxImporterDedupUnitTest",
+    "io.github.carlos_emr.carlos.fax.core.FaxImporterPollTest",
+    "io.github.carlos_emr.carlos.fax.core.FaxImporterQueueLinkFailureUnitTest",
+    "io.github.carlos_emr.carlos.fax.core.FaxPollBackoffUnitTest",
+    "io.github.carlos_emr.carlos.fax.core.FaxRecipientUnitTest",
+    "io.github.carlos_emr.carlos.fax.core.FaxSchedulerJobUnitTest",
+    "io.github.carlos_emr.carlos.fax.core.FaxSchedulerStartupUnitTest",
+    "io.github.carlos_emr.carlos.fax.core.FaxSenderTest",
+    "io.github.carlos_emr.carlos.fax.core.FaxStatusUpdaterTest",
+    "io.github.carlos_emr.carlos.fax.provider.BoundedResponseReaderUnitTest",
+    "io.github.carlos_emr.carlos.fax.provider.FaxDestinationUnitTest",
+    "io.github.carlos_emr.carlos.fax.provider.FaxDocumentStreamingUnitTest",
+    "io.github.carlos_emr.carlos.fax.provider.FaxProviderClientFactoryTest",
+    "io.github.carlos_emr.carlos.fax.provider.FaxResponseAbortIntegrationTest",
+    "io.github.carlos_emr.carlos.fax.provider.FaxSendOutcomeIntegrationTest",
+    "io.github.carlos_emr.carlos.fax.provider.FaxStreamingMemoryIntegrationTest",
+    "io.github.carlos_emr.carlos.fax.provider.SRFaxProviderClientEnsureSuccessTest",
+    "io.github.carlos_emr.carlos.fax.provider.SRFaxProviderClientHttpTransportUnitTest",
+    "io.github.carlos_emr.carlos.fax.provider.SRFaxProviderClientRequestConstructionUnitTest",
+    "io.github.carlos_emr.carlos.fax.provider.SRFaxProviderClientSsrfTest",
+    "io.github.carlos_emr.carlos.fax.provider.SRFaxProviderClientTest",
+    "io.github.carlos_emr.carlos.fax.provider.SRFaxProviderClientValidationTest",
+    "io.github.carlos_emr.carlos.fax.util.PdfCoverPageCreatorUnitTest",
+    "io.github.carlos_emr.carlos.managers.FaxManagerImplSchedulerStatusUnitTest",
+    "io.github.carlos_emr.carlos.managers.FaxManagerImplTransactionIntegrationTest",
+    "io.github.carlos_emr.carlos.managers.FaxManagerImplUnitTest"
+  ],
+  "baselineTestReportsSha256": "733eb3563eeb344de811f35cb23e7fb73b2f6fecff9e6b686506bbbb8a94f0b9",
+  "baselineTestReportsHashFormat": "SHA-256 of name-to-SHA-256 JSON for TEST-*.xml, sorted keys, compact separators and final LF",
+  "baselineMavenLogSha256": "9a6c7f325226e1b0f0059bef59f83c67bb30483d0a9b37031e8b982923469a28",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/FaxJobDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 92.10526315789474,
+      "missedLines": [],
+      "missedBranchLines": [
+        197,
+        198
+      ],
+      "executableLines": 52,
+      "sourceBlob": "51ff57f4a83f6f58e910dba9e8d9ebb12994abcc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/DemographicPhonePostback.java": {
+      "lines": 97.16981132075472,
+      "instructions": 95.85253456221199,
+      "branches": 83.19327731092437,
+      "missedLines": [
+        73,
+        74,
+        98
+      ],
+      "missedBranchLines": [
+        90,
+        97,
+        105,
+        109,
+        112,
+        113,
+        121,
+        123,
+        138,
+        140,
+        143,
+        147,
+        150,
+        154,
+        163,
+        197
+      ],
+      "executableLines": 106,
+      "sourceBlob": "49a62faca08acdbf8c7f6ca4a9b2cdc0863a170c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/admin/ManageFaxes2Action.java": {
+      "lines": 86.66666666666667,
+      "instructions": 93.16239316239316,
+      "branches": 91.66666666666667,
+      "missedLines": [
+        246,
+        247,
+        248,
+        393,
+        394,
+        395
+      ],
+      "missedBranchLines": [
+        185,
+        393
+      ],
+      "executableLines": 45,
+      "sourceBlob": "f999b1f06f75e50d45d3fbe9c685b6559380ea75"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/core/FaxStatusUpdater.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 5,
+      "sourceBlob": "e0a99deb89819ab42d39d486416cedf20fd654bd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/fax/provider/FaxRouting.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 87.5,
+      "missedLines": [],
+      "missedBranchLines": [
+        23,
+        55,
+        56
+      ],
+      "executableLines": 27,
+      "sourceBlob": "92ff357b52d274397862d1a672fef581cf6f1f28"
+    }
+  }
+}

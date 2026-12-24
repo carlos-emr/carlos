@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/OtnEconsult.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 28,
+    "lines": 96.55,
+    "instructions": 97.18,
+    "branches": 75.0,
+    "sourceBlob": "45881baca57cff7ea84a05ef063a7dcf5f6334da"
+  },
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+}

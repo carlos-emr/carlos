@@ -5,7 +5,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -56,6 +56,9 @@ import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRecor
  * @since 2026-04-08
  */
 public class BillingDeleteWithBillNo2Action extends ActionSupport {
+
+    /** Struts result for a claim that was billed or settled and so cannot be replaced. */
+    private static final String CANNOT_DELETE = "cannotDelete";
 
     private final SecurityInfoManager securityInfoManager;
     private final BillingDao billingDao;
@@ -158,11 +161,10 @@ public class BillingDeleteWithBillNo2Action extends ActionSupport {
             // second time; a claim already deleted (unbilled since the form was opened) leaves
             // nothing to replace.
             switch (correctionPrep.unbillClaim(headerId, curUserNo)) {
-                case DELETED:
-                case ALREADY_DELETED:
+                case DELETED, ALREADY_DELETED:
                     return SUCCESS;
                 case REFUSED_BILLED_OR_SETTLED:
-                    return "cannotDelete";
+                    return CANNOT_DELETE;
                 default:
                     return ERROR;
             }
@@ -171,7 +173,7 @@ public class BillingDeleteWithBillNo2Action extends ActionSupport {
         // Legacy mode keeps OSCAR's check of the posted (or appointment-found) status, then
         // checks the stored one before writing.
         if (billCode == null || billCode.isEmpty() || billCode.startsWith("B")) {
-            return "cannotDelete";
+            return CANNOT_DELETE;
         }
         try {
             Billing b = billingDao.find(Integer.parseInt(billNo));
@@ -179,7 +181,7 @@ public class BillingDeleteWithBillNo2Action extends ActionSupport {
                 return ERROR;
             }
             if (BillingStatus.isSubmittedOrSettled(b.getStatus())) {
-                return "cannotDelete";
+                return CANNOT_DELETE;
             }
             b.setStatus("D");
             billingDao.merge(b);

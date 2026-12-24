@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/LabUploadWs.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 170,
     "lines": 66.66666666666667,
     "instructions": 71.01449275362319,
     "branches": 100.0,
-    "sourceBlob": "c583b30cf819b28d21bf0523218f6a7183bd57d4"
+    "sourceBlob": "9391da27516a5ad09207bdec8e655a902d8d83f9"
   },
-  "evidenceSha256": "f197956e3371f7b8fd02cf3cd3225743137f8885773e13a4531d7e36840cc711"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const fs = require('node:fs');
@@ -259,6 +259,66 @@ test('an unselected provider and a missing admission date are still refused with
   context.document.forms[0].xml_visittype.options[2].selected = true;
   assert.equal(context.checkAllDates(), false);
   assert.deepEqual(alerts, ['Need an admission date.']);
+});
+
+// ---- Hospital billing page 1 (billingShortcutPg1.jsp): the checks Next runs before it posts ----
+const hospitalPage1 = fs.readFileSync(path.join(base, 'billingShortcutPg1.jsp'), 'utf8').replace(/<\/?c:if[^>]*>/g, '');
+function hospitalChecks(fields, alerts) {
+  const f = {
+    billDate: { value: '2026-01-15\n' }, xml_vdate: { value: '2026-01-10' },
+    serviceDate0: { value: 'A007A' }, serviceDate1: { value: '' }, serviceDate2: { value: '' },
+    serviceDate3: { value: '' }, serviceDate4: { value: '' },
+    dxCode: { value: '250' }, referralCode: { value: '' }, xml_provider: { value: '999998' },
+    // The page opens on a hospital visit (option 2), which needs the admission date above.
+    xml_visittype: { options: [{ selected: false }, { selected: false }, { selected: true }] },
+    elements: [],
+  };
+  for (const [name, value] of Object.entries(fields)) f[name].value = value;
+  const context = load(hospitalPage1, ['checkAllDates', 'checkServiceDate', 'isInteger', 'isServiceCode', 'isChecked'], {
+    document: { forms: [f] }, alert: message => alerts.push(message),
+  });
+  return { context, form: f };
+}
+const FUTURE_DATE = 'Warning - Service/Admission Date is future dated!';
+
+test('hospital billing page 1 checks every service date, beside an admission date or not', () => {
+  for (const [admission, days, expected] of [
+    ['2026-01-10', '2026-01-15\n2999-01-01\n', false],
+    ['', '2026-01-15\n2999-01-01\n', false],
+    ['2026-01-10', '2999-01-01\n2026-01-15\n', false],
+    ['2999-01-01', '2026-01-15\n', false],
+    ['2026-01-10', '2026-01-15\n2026-01-16\n', true],
+  ]) {
+    const alerts = [];
+    const { context, form: f } = hospitalChecks({ xml_vdate: admission, billDate: days }, alerts);
+    if (!admission) f.xml_visittype.options[2].selected = false;
+    assert.equal(context.checkAllDates(), expected, `${admission} ${JSON.stringify(days)}`);
+    assert.deepEqual(alerts, expected ? [] : [FUTURE_DATE], `${admission} ${JSON.stringify(days)}`);
+  }
+});
+
+test('hospital billing page 1 checks the dx code and the referral number after the dates', () => {
+  let alerts = [];
+  assert.equal(hospitalChecks({ dxCode: '25A' }, alerts).context.checkAllDates(), false);
+  assert.deepEqual(alerts, ['Wrong dx code!']);
+  for (const [referral, expected] of [['12', false], ['12345', false], ['12345a', false], ['123456', true], ['', true]]) {
+    alerts = [];
+    assert.equal(hospitalChecks({ referralCode: referral }, alerts).context.checkAllDates(), expected, referral);
+    assert.deepEqual(alerts, expected ? [] : ['Wrong referral code!'], referral);
+  }
+});
+
+test('hospital billing page 1 reads every service code row in capitals', () => {
+  const alerts = [];
+  const { context, form: f } = hospitalChecks({ serviceDate0: 'a007a', serviceDate3: 'q123q', serviceDate4: 'e409a' }, alerts);
+  assert.equal(context.checkAllDates(), true);
+  assert.deepEqual(alerts, []);
+  assert.deepEqual([0, 3, 4].map(row => f[`serviceDate${row}`].value), ['A007A', 'Q123Q', 'E409A']);
+  for (const [row, message] of [[3, 'Wrong service code 4!'], [4, 'Wrong service code 5!']]) {
+    const refused = [];
+    assert.equal(hospitalChecks({ [`serviceDate${row}`]: 'a07a' }, refused).context.checkAllDates(), false, row);
+    assert.deepEqual(refused, [message], row);
+  }
 });
 
 test('service grid checkboxes keep their posted keys and use the guarded native click handler', () => {

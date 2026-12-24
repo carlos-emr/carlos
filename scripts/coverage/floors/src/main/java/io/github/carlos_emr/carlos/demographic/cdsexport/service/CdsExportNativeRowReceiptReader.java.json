@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportNativeRowReceiptReader.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 205,
+    "lines": 94.63414634146342,
+    "instructions": 96.7464114832536,
+    "branches": 79.16666666666667,
+    "sourceBlob": "1e7b4d7601d4c52e7a74783029f20884b66a24c6"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

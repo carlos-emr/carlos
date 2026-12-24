@@ -6,7 +6,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -52,8 +52,6 @@ public interface BillingONExtDao extends AbstractDao<BillingONExt> {
     public List<BillingONExt> find(String key, String value);
 
     public List<BillingONExt> findByBillingNoAndKey(Integer billingNo, String key);
-
-    public List<BillingONExt> findByBillingNoAndPaymentIdAndKey(Integer billingNo, Integer paymentId, String key);
 
     /**
      * @param bExt a {@code payMethod} row
@@ -103,8 +101,6 @@ public interface BillingONExtDao extends AbstractDao<BillingONExt> {
      * {@code end} exclusive. Pass the day after the last reported day.
      */
     public List<BillingONExt> find(Integer billingNo, String key, Date start, Date end);
-
-    public List<BillingONExt> findByBillingNoAndPaymentNo(int billingNo, int paymentId);
 
     public List<BillingONExt> getClaimExtItems(int billingNo);
 

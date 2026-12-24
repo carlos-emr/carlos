@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -29,7 +29,7 @@ import java.util.Properties;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
-import org.jdom2.Element;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.report.data.QueryByExampleSqlValidator;
@@ -55,11 +55,11 @@ public final class ReportTemplateSqlValidator {
      * @return {@code null} when every statement is an allowed SELECT, otherwise a user-facing
      *         message (starting with {@code "Error:"}) naming the statement that was refused
      */
-    public static String validateReport(Element report) {
+    public static String validateReport(XmlElement report) {
         return validateReport(report, CarlosProperties.getInstance());
     }
 
-    static String validateReport(Element report, Properties properties) {
+    static String validateReport(XmlElement report, Properties properties) {
         if (report == null) {
             return null;
         }
@@ -83,7 +83,7 @@ public final class ReportTemplateSqlValidator {
                 }
             }
         }
-        for (Element param : report.getChildren("param")) {
+        for (XmlElement param : report.getChildren("param")) {
             String paramQuery = param.getChildText("param-query");
             if (paramQuery == null) {
                 continue;
@@ -116,7 +116,7 @@ public final class ReportTemplateSqlValidator {
     /** A blank or {@code sql} type is run by SQLReporter (see ReportFactory). */
     // FindSecBugs IMPROPER_UNICODE: the same case-insensitive match of the report type keyword that ReportFactory.getReporter uses to pick SQLReporter, so the two cannot disagree; not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "mirrors ReportFactory.getReporter's case-insensitive report type match; not a security or authorization decision")
-    private static boolean runsAsSql(Element report) {
+    private static boolean runsAsSql(XmlElement report) {
         String type = report.getChildTextTrim("type");
         return type == null || type.isEmpty() || ReportFactory.SQL_TYPE.equalsIgnoreCase(type);
     }

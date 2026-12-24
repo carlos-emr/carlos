@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Ontario MOH return files other than the RA and the claims error report: the Batch Eligibility
  * (OBEC) output specification (R...) and the claims Batch Acknowledgement report (B...).
@@ -78,7 +78,7 @@ async function workflow(s) {
     h.assert(sql.value(`SELECT COUNT(*) FROM demographiccust WHERE demographic_no=${patient}`) === '0', 'The owned demographiccust row was not removed');
   });
   sql.execute(`INSERT INTO demographiccust (demographic_no, cust1, cust2, cust3, cust4, content) VALUES (${patient}, '', '', NULL, '', '')`);
-  const strangerHin = `8${String(Math.floor(Math.random() * 1e9)).padStart(9, '0')}`;
+  const strangerHin = `8${String(require('node:crypto').randomInt(1e9)).padStart(9, '0')}`;
   h.assert(sql.value(`SELECT COUNT(*) FROM demographic WHERE hin=${q(strangerHin)}`) === '0', 'The unmatched health number is in use');
   const patientState = () => sql.value(`SELECT CONCAT_WS('|', ver, IFNULL((SELECT cust3 FROM demographiccust WHERE demographic_no=${patient}), 'none'))
     FROM demographic WHERE demographic_no=${patient}`);

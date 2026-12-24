@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -435,6 +435,13 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
                 // Manual capture failed - fall back to the existing stored signature already on the
                 // consultation record; do not trust the submitted field value.
                 signatureId = preservedStoredSignatureId;
+                if (manualCaptured) {
+                    // A replacement was collected and not saved. The record keeps the older
+                    // signature, so without this warning the provider would take the letter as
+                    // newly signed.
+                    logger.error("Captured manual signature could not be persisted for provider {} on consultation update (requestId={}); the stored signature was kept", LogSafe.sanitize(signatureProviderNo), consultationRequestId);
+                    request.setAttribute(ATTR_SIGNATURE_NOT_APPLIED, Boolean.TRUE);
+                }
             } else if (manualCaptured) {
                 // A signature was collected but could not be persisted and there is nothing to fall
                 // back to; the update still saves. Log at error and warn the provider.

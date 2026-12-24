@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/sec/SessionEndedDuringRequest.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 26,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "906c4c2eb2abbc379a901aa44eacb5c9150893fb"
+    "sourceBlob": "5eebfdd431cb28049e673616a3cee08547c3057a"
   },
-  "evidenceSha256": "b2089505c8a5b9c5d8af1ecd7dd7c7c24e2c499cc5c0e0cb0ef8c79777b5b33e"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

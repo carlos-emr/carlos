@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -45,24 +45,17 @@ import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
 
-import io.github.carlos_emr.carlos.daos.security.SecroleDao;
-import io.github.carlos_emr.carlos.model.security.Secrole;
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.PMmodule.model.SecUserRole;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
-import io.github.carlos_emr.carlos.PMmodule.dao.ProgramAccessDAO;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
-import io.github.carlos_emr.carlos.PMmodule.model.DefaultRoleAccess;
-import io.github.carlos_emr.carlos.PMmodule.model.Program;
-import io.github.carlos_emr.carlos.PMmodule.model.ProgramAccess;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProviderManager;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteLinkDAO;
 import io.github.carlos_emr.carlos.casemgmt.dao.IssueDAO;
-import io.github.carlos_emr.carlos.casemgmt.dao.RoleProgramAccessDAO;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementCPP;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
@@ -70,19 +63,16 @@ import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteExt;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteLink;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementNoteProgramResolver;
 import io.github.carlos_emr.carlos.casemgmt.service.NoteSelectionCriteria;
 import io.github.carlos_emr.carlos.casemgmt.service.NoteSelectionResult;
 import io.github.carlos_emr.carlos.casemgmt.service.NoteService;
 import io.github.carlos_emr.carlos.casemgmt.service.StaleNoteRevisionException;
 import io.github.carlos_emr.carlos.casemgmt.web.NoteDisplay;
 import io.github.carlos_emr.carlos.casemgmt.web.NoteDisplayLocal;
-import io.github.carlos_emr.carlos.commn.dao.AdmissionDao;
 import io.github.carlos_emr.carlos.commn.dao.CaseManagementIssueNotesDao;
-import io.github.carlos_emr.carlos.commn.dao.ProviderDefaultProgramDao;
-import io.github.carlos_emr.carlos.commn.model.Admission;
 import io.github.carlos_emr.carlos.commn.model.CaseManagementTmpSave;
 import io.github.carlos_emr.carlos.commn.model.Provider;
-import io.github.carlos_emr.carlos.commn.model.ProviderDefaultProgram;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.EncounterUtil;
@@ -1794,89 +1784,29 @@ public class NotesService extends AbstractServiceImpl {
 
     private boolean determineNoteRole(CaseManagementNote note, String providerNo, String demographicNo) {
         // Determines what program & role to assign the note to
-        ProgramProviderDAO programProviderDao = (ProgramProviderDAO) SpringUtils.getBean(ProgramProviderDAO.class);
-        ProviderDefaultProgramDao defaultProgramDao = (ProviderDefaultProgramDao) SpringUtils.getBean(ProviderDefaultProgramDao.class);
+        ProgramProviderDAO programProviderDao = SpringUtils.getBean(ProgramProviderDAO.class);
         boolean programSet = false;
 
         if (note.getProgram_no() != null && note.getProgram_no().length() > 0 && !"null".equals(note.getProgram_no())) {
-            ProgramProvider pp = programProviderDao.getProgramProvider(note.getProviderNo(), Long.valueOf(note.getProgram_no()));
-            if (pp != null) {
-                note.setReporter_caisi_role(String.valueOf(pp.getRoleId()));
-                programSet = true;
+            try {
+                Long programId = Long.valueOf(note.getProgram_no());
+                if (programId > 0) {
+                    ProgramProvider pp = programProviderDao.getProgramProvider(note.getProviderNo(), programId);
+                    if (pp != null) {
+                        note.setReporter_caisi_role(String.valueOf(pp.getRoleId()));
+                        programSet = true;
+                    }
+                }
+            } catch (NumberFormatException ignored) {
+                // Invalid program number format, fall through to default-program resolution.
             }
         }
 
         if (!programSet) {
-            List<ProviderDefaultProgram> programs = defaultProgramDao.getProgramByProviderNo(providerNo);
-            Map<Program, List<Secrole>> rolesForDemo = getAllProviderAccessibleRolesForDemo(providerNo, demographicNo);
-            for (ProviderDefaultProgram pdp : programs) {
-                for (Program p : rolesForDemo.keySet()) {
-                    if (pdp.getProgramId() == p.getId().intValue()) {
-                        List<ProgramProvider> programProviderList = programProviderDao.getProgramProviderByProviderProgramId(providerNo, (long) pdp.getProgramId());
-
-                        note.setProgram_no("" + pdp.getProgramId());
-                        note.setReporter_caisi_role("" + programProviderList.get(0).getRoleId());
-
-                        programSet = true;
-                    }
-                }
-            }
+            programSet = CaseManagementNoteProgramResolver.resolve()
+                    .assignDefaultProgram(note, providerNo, demographicNo);
         }
         return programSet;
-    }
-
-    private Map<Program, List<Secrole>> getAllProviderAccessibleRolesForDemo(String providerNo, String demoNo) {
-        ProgramProviderDAO programProviderDao = SpringUtils.getBean(ProgramProviderDAO.class);
-        ProgramAccessDAO programAccessDAO = (ProgramAccessDAO) SpringUtils.getBean(ProgramAccessDAO.class);
-        SecroleDao secroleDao = (SecroleDao) SpringUtils.getBean(SecroleDao.class);
-        RoleProgramAccessDAO roleProgramAccessDao = (RoleProgramAccessDAO) SpringUtils.getBean(RoleProgramAccessDAO.class);
-        AdmissionDao admissionDao = (AdmissionDao) SpringUtils.getBean(AdmissionDao.class);
-
-        Map<Program, List<Secrole>> visibleRoles = new HashMap<Program, List<Secrole>>();
-
-        @SuppressWarnings("unchecked")
-        List<ProgramProvider> programProviderList = programProviderDao.getProgramProvidersByProvider(providerNo);
-
-        List<Integer> demoPrograms = new ArrayList<Integer>();
-        for (Admission a : admissionDao.getCurrentAdmissions(Integer.parseInt(demoNo))) {
-            demoPrograms.add(a.getProgramId());
-        }
-
-        for (ProgramProvider provider : programProviderList) {
-            if (!demoPrograms.contains(provider.getProgram().getId()))
-                continue;
-
-            if (!visibleRoles.containsKey(provider.getProgram())) {
-                visibleRoles.put(provider.getProgram(), new ArrayList<Secrole>());
-            }
-
-            List<Secrole> roleList = visibleRoles.get(provider.getProgram());
-            if (!roleList.contains(provider.getRole())) {
-                roleList.add(provider.getRole());
-
-                // This role definitely has access to these permissions -> get role names and add to list
-                List<DefaultRoleAccess> defaultAccess = roleProgramAccessDao.getDefaultSpecificAccessRightByRole(provider.getRoleId(), "read%notes");
-                for (DefaultRoleAccess access : defaultAccess) {
-                    String roleName = access.getAccess_type().getName().substring(5, access.getAccess_type().getName().length() - 6);
-                    Secrole role = secroleDao.getRoleByName(roleName);
-                    if (!roleList.contains(role))
-                        roleList.add(role);
-                }
-
-                // This role also has access to these permissions -> add them to the list as well
-                List<ProgramAccess> programAccess = programAccessDAO.getProgramAccessListByType(provider.getProgramId(), "read%notes");
-                for (ProgramAccess access : programAccess) {
-                    if (access.getRoles().contains(provider.getRole())) {
-                        String roleName = access.getAccessType().getName().substring(5, access.getAccessType().getName().length() - 6);
-                        Secrole role = secroleDao.getRoleByName(roleName);
-                        if (!roleList.contains(role))
-                            roleList.add(role);
-                    }
-                }
-            }
-        }
-
-        return visibleRoles;
     }
 
     @POST

@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 'use strict';
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -7,10 +7,11 @@ const test = require('node:test');
 const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/eform/eformFloatingToolbar/eform_floating_toolbar.js'), 'utf8');
 const start = source.indexOf('function eformAttachmentSubmissionValue(');
+const labelStart = source.indexOf('function eformUnavailableAttachmentLabel(');
 const end = source.indexOf('\n}\n', start) + 3;
-assert.ok(start >= 0 && end > start);
+assert.ok(labelStart >= 0 && start > labelStart && end > start);
 const context = vm.createContext({});
-vm.runInContext(source.slice(start, end), context);
+vm.runInContext(source.slice(labelStart, end), context);
 function value(name, id, labType, unlisted = false) {
   return context.eformAttachmentSubmissionValue({
     val: () => id,
@@ -50,7 +51,7 @@ function closePicker(selections, loaded = true) {
   };
   const jquery = (selector, attributes) => {
     if (typeof selector === 'object') return {
-      attr: key => selector[key], val: () => selector.value, hasClass: () => false,
+      attr: key => selector[key], val: () => selector.value, hasClass: key => selector.class === key,
     };
     if (selector === '<input />') return [attributes];
     if (selector === '#attachDocumentList') return list;
@@ -96,6 +97,28 @@ test('valid picker selection replaces delegates together and enables the toolbar
   assert.equal(state.badge, 2);
   assert.equal(state.disabled, false);
   assert.deepEqual(state.alerts, []);
+});
+test('toolbar distinguishes unresolved numbers and replaces only the confirmed result', () => {
+  const picker = {attr: key => key === 'data-unavailable-lab' ? 'Lab {0} unavailable' : 'Unavailable'};
+  const links = [77, 78, 79].map(id => ({
+    name: 'labNo', value: 'UNRESOLVED:' + id, id: 'labNoUNRESOLVED' + id, class: 'unlisted_attachment_check',
+  }));
+  const label = link => context.eformUnavailableAttachmentLabel(picker, link.name, link.value);
+  assert.deepEqual(links.map(label), ['Lab 77 unavailable', 'Lab 78 unavailable', 'Lab 79 unavailable']);
+  const checked = links.filter(link => label(link) !== 'Lab 77 unavailable');
+  checked.push({name: 'labNo', value: '77', id: 'labNoMDS77', 'data-lab-type': 'MDS'});
+  const state = closePicker(checked);
+  assert.deepEqual(state.inputs.map(input => input.value), ['UNRESOLVED:78', 'UNRESOLVED:79', 'MDS:77']);
+  assert.equal(state.badge, 3);
+  assert.deepEqual(state.alerts, []);
+});
+test('toolbar shows source for known unavailable labs and suppresses identifiers without a lab label', () => {
+  const picker = {attr: key => key === 'data-unavailable-lab' ? 'Lab {0} unavailable' : 'Unavailable'};
+  const restricted = {attr: key => key === 'data-unavailable-lab' ? '' : 'Unavailable'};
+  assert.equal(context.eformUnavailableAttachmentLabel(picker, 'labNo', 'MDS:77'), 'Lab MDS:77 unavailable');
+  assert.equal(context.eformUnavailableAttachmentLabel(restricted, 'labNo', 'UNRESOLVED:77'), 'Unavailable');
+  assert.equal(context.eformUnavailableAttachmentLabel(picker, 'docNo', '77'), 'Unavailable');
+  assert.equal(context.eformUnavailableAttachmentLabel(picker, 'labNo', 'UNRESOLVED:77<bad>'), 'Unavailable');
 });
 test('an unloaded picker leaves existing delegates unchanged', () => {
   const state = closePicker([], false);

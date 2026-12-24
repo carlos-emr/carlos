@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -320,9 +320,10 @@ public final class CdsExportNativeDemographicAssembler {
     /**
      * The legacy patient alert ({@code demographiccust.cust3}, the Alert box of the demographic
      * forms) is exported as AlertsAndSpecialNeeds/AlertDescription when that category is selected
-     * (CdsExportPatientAlertMapper). No alert requires review: the 255-character column always
-     * fits the element, and a character XML cannot carry is U+FFFD there with the stored text
-     * exact in the occurrence's residual.
+     * (CdsExportPatientAlertMapper). No alert requires review. The column holds up to 16,383
+     * characters and the element 1,000, so an alert over 1,000 characters leaves AlertDescription
+     * out and travels whole in the occurrence's residual; a character XML cannot carry is U+FFFD
+     * in the element, with the stored text exact in the residual.
      */
     static CdsExportFieldAssessmentDto alert(String value) {
         var presence = CdsExportDemographicSupportingMapper.presence(value);

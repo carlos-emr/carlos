@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -278,7 +278,11 @@ public class LogAction {
 
     private static OscarLog buildEntry(String providerNo, String action, String content, String contentId,
             String ip, String demographicNo, String data) {
-        OscarLog entry = new OscarLog();
+        return buildEntry(new OscarLog(), providerNo, action, content, contentId, ip, demographicNo, data);
+    }
+
+    private static OscarLog buildEntry(OscarLog entry, String providerNo, String action, String content, String contentId,
+            String ip, String demographicNo, String data) {
         entry.setProviderNo(providerNo);
         entry.setAction(action);
         entry.setContent(content);
@@ -300,6 +304,14 @@ public class LogAction {
     public static void addLogStrict(String providerNo, String action, String content, String contentId,
             String ip, String demographicNo, String data) {
         getOscarLogDao().persist(buildEntry(providerNo, action, content, contentId, ip, demographicNo, data));
+    }
+
+    /** Persists a queued event in the caller's transaction with the original occurrence time. */
+    public static void addLogStrict(String providerNo, String action, String content, String contentId,
+            String ip, String demographicNo, String data, java.time.Instant occurred, Integer securityId) {
+        var entry = buildEntry(new OscarLog(occurred), providerNo, action, content, contentId, ip, demographicNo, data);
+        entry.setSecurityId(securityId);
+        getOscarLogDao().persist(entry);
     }
 
     /**

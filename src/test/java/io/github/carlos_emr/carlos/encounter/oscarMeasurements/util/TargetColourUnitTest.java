@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -23,7 +23,7 @@ package io.github.carlos_emr.carlos.encounter.oscarMeasurements.util;
 
 import java.util.List;
 
-import org.jdom2.Element;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -57,7 +57,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>Tests are organized into three nested classes:</p>
  * <ul>
  *   <li>{@link GetRuleBaseElement} &mdash; DRL rule text generation</li>
- *   <li>{@link GetFlowsheetXML} &mdash; JDOM2 XML serialization</li>
+ *   <li>{@link GetFlowsheetXML} &mdash; XML tree serialization</li>
  *   <li>{@link XmlConstructor} &mdash; XML deserialization (round-trip)</li>
  * </ul>
  *
@@ -181,7 +181,7 @@ class TargetColourUnitTest {
 
     /**
      * Tests for {@link TargetColour#getFlowsheetXML()}, which serializes the
-     * color indicator to a JDOM2 XML element for flowsheet configuration persistence.
+     * color indicator to an XML tree element for flowsheet configuration persistence.
      *
      * <p>The XML format is:</p>
      * <pre>
@@ -203,7 +203,7 @@ class TargetColourUnitTest {
         void shouldSerializeToXml_withIndicationColorAttribute() {
             TargetColour tc = createTargetColourWithDoubleValueCondition("HIGH", ">=2.0");
 
-            Element xml = tc.getFlowsheetXML();
+            XmlElement xml = tc.getFlowsheetXML();
 
             assertThat(xml.getName()).isEqualTo("rule");
             assertThat(xml.getAttributeValue("indicationColor")).isEqualTo("HIGH");
@@ -228,16 +228,16 @@ class TargetColourUnitTest {
             tc.getTargetConditions().add(cond1);
             tc.getTargetConditions().add(cond2);
 
-            Element xml = tc.getFlowsheetXML();
+            XmlElement xml = tc.getFlowsheetXML();
 
             // Both conditions should be represented as child elements
-            List<Element> conditions = xml.getChildren("condition");
+            List<XmlElement> conditions = xml.getChildren("condition");
             assertThat(conditions).hasSize(2);
         }
     }
 
     /**
-     * Tests for the XML-based constructor {@link TargetColour#TargetColour(Element)},
+     * Tests for the XML-based constructor {@link TargetColour#TargetColour(XmlElement)},
      * which deserializes a {@code <rule>} XML element back into a {@code TargetColour}
      * object. This is the inverse of {@link TargetColour#getFlowsheetXML()}.
      *
@@ -256,7 +256,7 @@ class TargetColourUnitTest {
         @DisplayName("should parse indicationColor from XML element")
         void shouldParseIndicationColor_fromXmlElement() {
             // Manually build an XML element that mimics flowsheet configuration
-            Element ruleElement = new Element("rule");
+            XmlElement ruleElement = new XmlElement("rule");
             ruleElement.setAttribute("indicationColor", "LOW");
 
             TargetColour tc = new TargetColour(ruleElement);
@@ -272,12 +272,12 @@ class TargetColourUnitTest {
         @DisplayName("should parse conditions from child elements")
         void shouldParseConditions_fromChildElements() {
             // Build an XML element with two condition children
-            Element ruleElement = new Element("rule");
+            XmlElement ruleElement = new XmlElement("rule");
             ruleElement.setAttribute("indicationColor", "HIGH");
-            Element cond1 = new Element("condition");
+            XmlElement cond1 = new XmlElement("condition");
             cond1.setAttribute("type", "getDataAsDouble");
             cond1.setAttribute("value", ">=140.0");
-            Element cond2 = new Element("condition");
+            XmlElement cond2 = new XmlElement("condition");
             cond2.setAttribute("type", "isMale");
             ruleElement.addContent(cond1);
             ruleElement.addContent(cond2);

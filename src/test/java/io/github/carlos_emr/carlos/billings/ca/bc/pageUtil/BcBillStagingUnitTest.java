@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -113,6 +114,18 @@ class BcBillStagingUnitTest {
     }
 
     @Test
+    void shouldFindNoBill_whenTheRequestHasNoSession() {
+        String key = open(bill("101"));
+        // A well-formed key from a request whose session ended, or that never had one.
+        MockHttpServletRequest noSession = new MockHttpServletRequest();
+        noSession.setParameter(BcBillStaging.KEY_PARAMETER, key);
+
+        assertThat(BcBillStaging.resume(noSession)).isNull();
+        assertThat(noSession.getAttribute(BcBillStaging.BEAN_ATTRIBUTE)).isNull();
+        assertThat(noSession.getSession(false)).isNull();
+    }
+
+    @Test
     void shouldChangeNothing_whenFinishingARequestThatNamesNoBill() {
         String key = open(bill("101"));
         Object before = session.getAttribute(session.getAttributeNames().nextElement());
@@ -154,6 +167,147 @@ class BcBillStagingUnitTest {
     }
 
     @Test
+    void shouldChangeTheStagedBillOnlyWhenStored_whenAStepEditsItsCopy() {
+        BillingSessionBean opened = bill("101");
+        String key = open(opened);
+        MockHttpServletRequest step = request();
+        step.setParameter(BcBillStaging.KEY_PARAMETER, key);
+
+        BillingSessionBean edited = BcBillStaging.resume(step);
+        edited.setDx1("FAKE-dx");
+        opened.setDx2("FAKE-after-open");
+
+        // Neither the step's copy nor the object the bill was opened with is the staged bill.
+        assertThat(step.getAttribute(BcBillStaging.BEAN_ATTRIBUTE)).isSameAs(edited);
+        assertThat(resume(key).getDx1()).isNull();
+        assertThat(resume(key).getDx2()).isNull();
+        BcBillStaging.save(step, edited);
+        assertThat(resume(key).getDx1()).isEqualTo("FAKE-dx");
+    }
+
+    @Test
+    void shouldSaveTheReviewedBill_whenAnotherWindowContinuesTheSameBillDuringTheSave() {
+        String key = open(bill("101"));
+        String shown = revisionShownFor(key);
+        BcBillStaging.SaveAttempt saving = BcBillStaging.beginSave(saveRequest(key, shown), shown);
+        assertThat(saving.outcome()).isEqualTo(BcBillStaging.SaveStart.STARTED);
+
+        // A duplicated tab (or Back, edit and Continue) changes the same bill while the save runs.
+        MockHttpServletRequest cont = request();
+        cont.setParameter(BcBillStaging.KEY_PARAMETER, key);
+        BillingSessionBean continued = BcBillStaging.resume(cont);
+        continued.setPatientNo("FAKE-202");
+        continued.setDx1("FAKE-dx");
+        BcBillStaging.save(cont, continued);
+
+        // The save bills the bill as reviewed, never a mix of its own codes and the new header.
+        assertThat(saving.bill().getPatientNo()).isEqualTo("101");
+        assertThat(saving.bill().getDx1()).isNull();
+    }
+
+    @Test
+    void shouldSaveTheReviewedBill_whenAContinueEditsItsCopyAsTheSaveStarts() {
+        String key = open(bill("101"));
+        String shown = revisionShownFor(key);
+        // A Continue resumed the bill and is still changing it when the save starts.
+        MockHttpServletRequest cont = request();
+        cont.setParameter(BcBillStaging.KEY_PARAMETER, key);
+        BillingSessionBean continued = BcBillStaging.resume(cont);
+
+        BcBillStaging.SaveAttempt saving = BcBillStaging.beginSave(saveRequest(key, shown), shown);
+        continued.setDx1("FAKE-dx");
+
+        assertThat(saving.outcome()).isEqualTo(BcBillStaging.SaveStart.STARTED);
+        assertThat(saving.bill().getDx1()).isNull();
+    }
+
+    @Test
+    void shouldPostTheRevisionOfTheBillItShows_whenAnotherContinueStoresBeforeTheReviewRenders() {
+        String key = open(bill("101"));
+        // Window A continues the bill; before its review renders, a duplicated tab continues the
+        // same bill with other codes.
+        MockHttpServletRequest first = request();
+        first.setParameter(BcBillStaging.KEY_PARAMETER, key);
+        BillingSessionBean shownByFirst = BcBillStaging.resume(first);
+        shownByFirst.setDx1("FAKE-250");
+        BcBillStaging.save(first, shownByFirst);
+        MockHttpServletRequest second = request();
+        second.setParameter(BcBillStaging.KEY_PARAMETER, key);
+        BillingSessionBean shownBySecond = BcBillStaging.resume(second);
+        shownBySecond.setDx1("FAKE-401");
+        BcBillStaging.save(second, shownBySecond);
+
+        // Each review posts the revision of the bill it shows, not the bill's revision when it renders.
+        String firstRevision = BcBillStaging.revision(first);
+        String secondRevision = BcBillStaging.revision(second);
+        assertThat(((BillingSessionBean) first.getAttribute(BcBillStaging.BEAN_ATTRIBUTE)).getDx1()).isEqualTo("FAKE-250");
+        assertThat(firstRevision).isEqualTo("2");
+        assertThat(secondRevision).isEqualTo("3");
+
+        // So the first review cannot bill the second window's codes; the second bills its own.
+        assertThat(BcBillStaging.beginSave(saveRequest(key, firstRevision), firstRevision).outcome())
+                .isEqualTo(BcBillStaging.SaveStart.STALE);
+        BcBillStaging.SaveAttempt saving = BcBillStaging.beginSave(saveRequest(key, secondRevision), secondRevision);
+        assertThat(saving.outcome()).isEqualTo(BcBillStaging.SaveStart.STARTED);
+        assertThat(saving.bill().getDx1()).isEqualTo("FAKE-401");
+    }
+
+    @Test
+    void shouldShowTheRevisionTheSaveTook_whenTheSaveStarts() {
+        String key = open(bill("101"));
+        String shown = revisionShownFor(key);
+        MockHttpServletRequest save = saveRequest(key, shown);
+
+        assertThat(BcBillStaging.beginSave(save, shown).outcome()).isEqualTo(BcBillStaging.SaveStart.STARTED);
+        assertThat(BcBillStaging.revision(save)).isEqualTo(shown);
+    }
+
+    @Test
+    void shouldShowNoRevision_whenARenderHandsTheBillWithoutStagingIt() {
+        String key = open(bill("101"));
+        MockHttpServletRequest reload = request();
+        reload.setParameter(BcBillStaging.KEY_PARAMETER, key);
+        BcBillStaging.resume(reload);
+
+        BcBillStaging.render(reload, bill("101"));
+
+        assertThat(BcBillStaging.revision(reload)).isEmpty();
+    }
+
+    @Test
+    void shouldLeaveAClosedBillClosed_whenAStepStoresOrFinishesItAgain() {
+        String key = open(bill("101"));
+        MockHttpServletRequest step = request();
+        step.setParameter(BcBillStaging.KEY_PARAMETER, key);
+        BillingSessionBean continued = BcBillStaging.resume(step);
+        String shown = BcBillStaging.revision(step);
+        // Another request saved and closed the bill while this step still held its copy.
+        finish(key);
+
+        BcBillStaging.save(step, continued);
+        BcBillStaging.finish(step);
+
+        assertThat(resume(key)).isNull();
+        assertThat(BcBillStaging.revision(step)).isEqualTo(shown);
+        assertThat(BcBillStaging.beginSave(saveRequest(key, shown), shown).outcome())
+                .isEqualTo(BcBillStaging.SaveStart.EXPIRED);
+    }
+
+    @Test
+    void shouldStoreAndCloseQuietly_whenTheSessionEndedAfterTheBillWasCommitted() {
+        String key = open(bill("101"));
+        // A logout in another tab ended the session after the save committed the bill.
+        MockHttpSession ended = new MockHttpSession();
+        ended.invalidate();
+        HttpServletRequest save = mock(HttpServletRequest.class);
+        when(save.getAttribute(BcBillStaging.KEY_ATTRIBUTE)).thenReturn(key);
+        when(save.getSession(false)).thenReturn(ended);
+
+        assertThatCode(() -> BcBillStaging.save(save, bill("101"))).doesNotThrowAnyException();
+        assertThatCode(() -> BcBillStaging.finish(save)).doesNotThrowAnyException();
+    }
+
+    @Test
     void shouldGiveTheBillANewRevision_eachTimeItIsStored() {
         String key = open(bill("101"));
         String opened = revisionShownFor(key);
@@ -176,8 +330,10 @@ class BcBillStagingUnitTest {
         BcBillStaging.SaveAttempt started = BcBillStaging.beginSave(first, revisionShownFor(key));
 
         assertThat(started.outcome()).isEqualTo(BcBillStaging.SaveStart.STARTED);
-        assertThat(started.bill()).isSameAs(bill);
-        assertThat(first.getAttribute(BcBillStaging.BEAN_ATTRIBUTE)).isSameAs(bill);
+        // The save gets its own copy of the staged bill, and its page is handed the same copy.
+        assertThat(started.bill()).isNotSameAs(bill);
+        assertThat(started.bill().getPatientNo()).isEqualTo("101");
+        assertThat(first.getAttribute(BcBillStaging.BEAN_ATTRIBUTE)).isSameAs(started.bill());
         // Another review of the same bill holds another token; it waits for this save.
         MockHttpServletRequest second = saveRequest(key, revisionShownFor(key));
         assertThat(BcBillStaging.beginSave(second, revisionShownFor(key)).outcome())

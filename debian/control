@@ -128,7 +128,9 @@ Depends:
 # conversion after an OSCAR 19 copy or demo load, before verification.
 # 1.5.1 also reads the format-5 OSCAR 19 manifest and verifies the CARLOS
 # program index and access settings when importing.
- carlos-ctl (>= 1.5.1),
+# 1.5.2 reads the format-6 manifest and verifies clinic settings after
+# the OSCAR 19 import replaces the installed Facility rows.
+ carlos-ctl (>= 1.5.2),
  debconf (>= 0.5) | debconf-2.0,
 # --- eForm renderer (vendored Chromium under /usr/lib/carlos-emr/chromium) ---
 # Chromium's direct DT_NEEDED set, minus what the Essential/base system already

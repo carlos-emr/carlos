@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -85,6 +85,15 @@ public class EctDisplayLabAction22Action extends EctDisplayAction {
             Dao.addPopUpText(getText("encounter.LeftNavBar.LabMenuItem1"));
             Dao.addPopUpMenu(700, 1000, winName, request.getContextPath() + "/lab/ViewCumulativeLabValues?demographic_no=" + bean.demographicNo);
             Dao.addPopUpText(getText("encounter.LeftNavBar.LabMenuItem2"));
+
+            if (new io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability().isAvailable()
+                    && isOlisConfiguredAndEnabled()) {
+                String olisWinName = "OlisSearch" + SafeEncode.forUriComponent(bean.demographicNo);
+                Dao.addPopUpMenu(800, 1100, olisWinName,
+                        request.getContextPath() + "/olis/search?demographicNo="
+                                + SafeEncode.forUriComponent(bean.demographicNo));
+                Dao.addPopUpText(getText("olis.encounter.menuSearch"));
+            }
 
             // now we add individual module items
             LabResultData result;
@@ -263,4 +272,18 @@ public class EctDisplayLabAction22Action extends EctDisplayAction {
         }
     }
 
+    private static boolean isOlisConfiguredAndEnabled() {
+        try {
+            io.github.carlos_emr.carlos.integration.olis.dao.OlisConfigDao configDao =
+                    SpringUtils.getBean(io.github.carlos_emr.carlos.integration.olis.dao.OlisConfigDao.class);
+            if (configDao == null) {
+                return false;
+            }
+            return configDao.findSingleton()
+                    .map(io.github.carlos_emr.carlos.integration.olis.model.OlisConfig::isEnabled)
+                    .orElse(false);
+        } catch (RuntimeException ignored) {
+            return false;
+        }
+    }
 }

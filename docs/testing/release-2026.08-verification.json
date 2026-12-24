@@ -330,7 +330,7 @@
       "sources": [
         "src/test/java/io/github/carlos_emr/carlos/documentManager/DocumentAttachUnavailableConsultUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationAttachmentsNotIncludedUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequestPrintAction22ActionUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationPrintPacket2ActionUnitTest.java"
       ],
       "implementation": "Add persisted attachment/permission interleavings under the consultation lock and real preview/print/fax packet assertions, using capture-only fax fixtures.",
       "cases": "Unavailable FORM/HRM rows retained on unrelated saves; deliberate visible removal works; new hidden/foreign attachment refused; regional restrictions; permissions change between picker and submit; missing reports; localized omission notice in every output; no hidden ID/title/type/count disclosure.",
@@ -403,7 +403,7 @@
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/bean/EctMeasurementsDataBeanHandlerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/commn/dao/MeasurementsExtDaoIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/lab/ca/all/Hl7textResultsDataUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/lab/ca/on/HRMResultsDataUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/hospitalReportManager/HrmRoutingAndDisplayUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/lab/ca/on/CommonLabTestValuesUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/lab/ca/all/util/LabVersionComparatorUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/lab/ca/all/web/LabDisplayHelperUnitTest.java",
@@ -1763,7 +1763,7 @@
         "CalendarXmlStateUnitTest": 3,
         "AppointmentArchiveDateTimeContractUnitTest": 7,
         "PublishedXmlSchemaContractUnitTest": 28,
-        "JaxbGeneratedSchemaUnitTest": 313,
+        "JaxbGeneratedSchemaUnitTest": 303,
         "DemographicBirthDayTimezoneUnitTest": 27,
         "LabResultDataAcknowledgementCountUnitTest": 10,
         "IncomingDocumentQueuePreferenceIntegrationTest": 9,
@@ -1941,6 +1941,10 @@
               "container": ""
             },
             {
+              "name": "shouldWriteAllFourNotes_whenTheReportIsAnAdditionalFee",
+              "container": ""
+            },
+            {
               "name": "shouldApplyOneRejection_whenTheFirstWorkSafeReplyIsAContinuation",
               "container": ""
             },
@@ -1970,6 +1974,18 @@
             },
             {
               "name": "shouldRequestManualReview_whenLegacyRefusalHasNoArchivedRejection",
+              "container": ""
+            },
+            {
+              "name": "shouldRequireReconciliation_whenALocalEditMatchesAnUnconfirmedRefusal",
+              "container": ""
+            },
+            {
+              "name": "shouldRequireReconciliation_whenReassignedProviderSharesAPaymentSequence",
+              "container": ""
+            },
+            {
+              "name": "shouldRetainThePaymentSequence_whenOnlyAnEarlierRefusalIsUnconfirmed",
               "container": ""
             },
             {
@@ -2427,6 +2443,15 @@
             {
               "name": "shouldRejectStaleOwnership_whenAnotherTransactionAlreadyMovedTheMeasurement",
               "container": ""
+            }
+          ]
+        },
+        "io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDaoStatusFilterIntegrationTest": {
+          "check": "java-native-generated",
+          "cases": [
+            {
+              "name": "shouldReturnVisit_fromNativeReports",
+              "container": "OscarAppointmentDao status filters"
             }
           ]
         },
@@ -3651,6 +3676,10 @@
             {
               "name": "shouldStoreTheAlertWhole_whenItFillsTheLimitAsTheFormCountsIt(String)[2]",
               "container": "OBEC apply and the patient alert column, on the database"
+            },
+            {
+              "name": "shouldStoreAFullLengthAlertOfFourByteCharactersWhole_forEachSqlMode(String)[2]",
+              "container": "OBEC apply and the patient alert column, on the database"
             }
           ]
         },
@@ -4874,6 +4903,11 @@
           "check": "java-cds-transfer-export",
           "cases": [
             {
+              "name": "shouldCaptureOnlyNativeVaccineFields_afterAnOscarStableImport",
+              "container": "",
+              "check": "java-cds-transfer-export"
+            },
+            {
               "name": "shouldServeEachTableItsOwnStructure_fromOneCompleteReadPerTransaction",
               "container": "",
               "check": "java-cds-transfer-export"
@@ -5669,6 +5703,14 @@
             {
               "name": "shouldConvertOnlyLegacyEngines_whenAdoptedTablesAreMissingOrAlreadyInnoDb",
               "container": ""
+            },
+            {
+              "name": "shouldConvertLowercaseMyIsamContactTable_andSkipViewsWhenApplyingMigration",
+              "container": ""
+            },
+            {
+              "name": "shouldWidenAdoptedProgramFax_whenApplyingAdoptedColumnsMigration",
+              "container": ""
             }
           ]
         },
@@ -5817,7 +5859,7 @@
         "-ntp",
         "test",
         "jacoco:report",
-        "-Dtest=TimelineNoteDaoIntegrationTest,*Dao*IntegrationTest,*DAO*IntegrationTest,QueryReturnTypeIntegrationTest,MeasurementPatientMatchMariaDbIntegrationTest,ConsultationListProjectionIntegrationTest,BCAR2020FormSaveTransactionIntegrationTest,RxCorrectionSaveRollbackIntegrationTest,DemographicMergeMariaDbIntegrationTest,DemographicWebUnmergeIntegrationTest,SiteRenameClockMariaDbIntegrationTest,JdbcConnectorMariaDbIntegrationTest,Growth0To36FormPersistenceIntegrationTest,FixedJasperReportDaoIntegrationTest,PatientEndYearStatementIntegrationTest,PatientEndYearStatementTransactionIntegrationTest,RxStrictAuditIntegrationTest,RxSaveReceiptCommitIntegrationTest,RxConcurrencyIntegrationTest,RxFavoriteGroupIntegrationTest,RxFavoriteCopyIntegrationTest,RxRestPrescriptionRollbackIntegrationTest,DemographicIdentifierPreservationMariaDbIntegrationTest,ScheduleSyncMariaDbIntegrationTest,RxPrescribeMariaDbIntegrationTest,CdsImportedDispenseUnitResolverIntegrationTest,TicklerPatientAccessMariaDbIntegrationTest,ReportingPatientListAuditMariaDbIntegrationTest,ReportConnectionLeaseIntegrationTest,AppointmentFieldAuditTransactionIntegrationTest,AuditLogPurgeMariaDbIntegrationTest,SpecialistContactEditPersisterIntegrationTest,RptFormQueryIntegrationTest,ScheduleTemplateLoaderIntegrationTest",
+        "-Dtest=MobilePersistenceIntegrationTest,TimelineNoteDaoIntegrationTest,*Dao*IntegrationTest,*DAO*IntegrationTest,QueryReturnTypeIntegrationTest,MeasurementPatientMatchMariaDbIntegrationTest,ConsultationListProjectionIntegrationTest,BCAR2020FormSaveTransactionIntegrationTest,RxCorrectionSaveRollbackIntegrationTest,DemographicMergeMariaDbIntegrationTest,DemographicWebUnmergeIntegrationTest,SiteRenameClockMariaDbIntegrationTest,JdbcConnectorMariaDbIntegrationTest,Growth0To36FormPersistenceIntegrationTest,FixedJasperReportDaoIntegrationTest,PatientEndYearStatementIntegrationTest,PatientEndYearStatementTransactionIntegrationTest,RxStrictAuditIntegrationTest,RxSaveReceiptCommitIntegrationTest,RxConcurrencyIntegrationTest,RxFavoriteGroupIntegrationTest,RxFavoriteCopyIntegrationTest,RxRestPrescriptionRollbackIntegrationTest,DemographicIdentifierPreservationMariaDbIntegrationTest,ScheduleSyncMariaDbIntegrationTest,RxPrescribeMariaDbIntegrationTest,CdsImportedDispenseUnitResolverIntegrationTest,TicklerPatientAccessMariaDbIntegrationTest,ReportingPatientListAuditMariaDbIntegrationTest,ReportConnectionLeaseIntegrationTest,AppointmentFieldAuditTransactionIntegrationTest,AuditLogPurgeMariaDbIntegrationTest,SpecialistContactEditPersisterIntegrationTest,RptFormQueryIntegrationTest,ScheduleTemplateLoaderIntegrationTest",
         "-Dgroups=spring-context | mariadb-native",
         "-Dtest.forkCount=1",
         "-Dtest.reportsDirectory={run}/reports",
@@ -5827,8 +5869,9 @@
         "-DexcludedGroups=flyway-schema",
         "-Dcarlos.test.schema.expected=generated"
       ],
-      "minimumCases": 2688,
+      "minimumCases": 2695,
       "requiredFamilies": {
+        "MobilePersistenceIntegrationTest": 7,
         "UserPropertyDAOIntegrationTest": 2,
         "BCAR2020FormSaveTransactionIntegrationTest": 15,
         "RxCorrectionSaveRollbackIntegrationTest": 2,
@@ -5862,6 +5905,7 @@
         "DrugDaoIntegrationTest": 1,
         "TicklerPatientAccessMariaDbIntegrationTest": 12,
         "AppointmentUpdateDaoIntegrationTest": 19,
+        "OscarAppointmentDaoStatusFilterIntegrationTest": 9,
         "AppointmentFieldAuditTransactionIntegrationTest": 3,
         "ReportingPatientListAuditMariaDbIntegrationTest": 4,
         "ReportConnectionLeaseIntegrationTest": 4,
@@ -5911,7 +5955,7 @@
         "-ntp",
         "test",
         "jacoco:report",
-        "-Dtest=UserPropertyDAOIntegrationTest,TimelineNoteDaoIntegrationTest,MariaDbDaoHarnessIntegrationTest,MeasurementDaoIntegrationTest,MeasurementsExtDaoIntegrationTest,ProviderLabRoutingDaoIntegrationTest,BillingONCHeader1DaoIntegrationTest,CaseManagementIssueDAOIntegrationTest,RxCorrectionSaveRollbackIntegrationTest,ConsultationListProjectionIntegrationTest,DemographicMergeMariaDbIntegrationTest,DemographicWebUnmergeIntegrationTest,SiteRenameClockMariaDbIntegrationTest,CaseManagementNoteLockMariaDbIntegrationTest,ConsultationArchiveDaoIntegrationTest,BilledProviderReportDaoIntegrationTest,LegacyLabUploadDaoIntegrationTest,LabRoutingLookupDaoIntegrationTest,Hl7TextInfoChainLockMariaDbIntegrationTest,LegacyLabNativeMariaDbIntegrationTest,ArchiveAuditTimestampIntegrationTest,Growth0To36FormPersistenceIntegrationTest,RehabStudyFormDaoIntegrationTest,EncounterFormDaoGroupedHistoryIntegrationTest,FixedJasperReportDaoIntegrationTest,PatientEndYearStatementIntegrationTest,PatientEndYearStatementTransactionIntegrationTest,DemographicIdentifierPreservationMariaDbIntegrationTest,ScheduleSyncMariaDbIntegrationTest,RxPrescribeMariaDbIntegrationTest,CdsImportedDispenseUnitResolverIntegrationTest,DrugDaoIntegrationTest,TicklerPatientAccessMariaDbIntegrationTest,ReportingPatientListAuditMariaDbIntegrationTest,SoapTokenHousekeepingDaoIntegrationTest,CaseManagementNoteLegacyFlagsMariaDbIntegrationTest,DemographicUpdateDaoTransactionIntegrationTest,IncomingDocumentQueuePreferenceIntegrationTest,ScheduleDateOverrideServiceIntegrationTest,BillingOnSiteVisibilityIntegrationTest,BillingOnInvoiceBalanceMariaDbIntegrationTest,BillingOnFileAccessServiceIntegrationTest,BillingOnOutputFilenamesIntegrationTest,LabMeasurementFilingQueueDaoIntegrationTest,FormBPMHDaoPersistenceIntegrationTest,SpecialistContactEditPersisterIntegrationTest,RptFormQueryIntegrationTest,ScheduleTemplateLoaderIntegrationTest,StoredLabUploadIntegrationTest,Oscar19ImportedTextMariaDbIntegrationTest,Oscar19ImportedBillingMariaDbIntegrationTest,PhoneSchemaMariaDbIntegrationTest,PhoneStorageCheckMariaDbIntegrationTest,PhoneNumberConversionMariaDbIntegrationTest,PhoneReviewDaoMariaDbIntegrationTest,MeasurementServiceWriteReadIntegrationTest,EFormInstanceServiceIntegrationTest,ConsultDocsDaoIntegrationTest",
+        "-Dtest=MobilePersistenceIntegrationTest,UserPropertyDAOIntegrationTest,TimelineNoteDaoIntegrationTest,MariaDbDaoHarnessIntegrationTest,MeasurementDaoIntegrationTest,MeasurementsExtDaoIntegrationTest,ProviderLabRoutingDaoIntegrationTest,BillingONCHeader1DaoIntegrationTest,CaseManagementIssueDAOIntegrationTest,RxCorrectionSaveRollbackIntegrationTest,ConsultationListProjectionIntegrationTest,DemographicMergeMariaDbIntegrationTest,DemographicWebUnmergeIntegrationTest,SiteRenameClockMariaDbIntegrationTest,CaseManagementNoteLockMariaDbIntegrationTest,ConsultationArchiveDaoIntegrationTest,BilledProviderReportDaoIntegrationTest,LegacyLabUploadDaoIntegrationTest,LabRoutingLookupDaoIntegrationTest,Hl7TextInfoChainLockMariaDbIntegrationTest,LegacyLabNativeMariaDbIntegrationTest,ArchiveAuditTimestampIntegrationTest,Growth0To36FormPersistenceIntegrationTest,RehabStudyFormDaoIntegrationTest,EncounterFormDaoGroupedHistoryIntegrationTest,FixedJasperReportDaoIntegrationTest,PatientEndYearStatementIntegrationTest,PatientEndYearStatementTransactionIntegrationTest,DemographicIdentifierPreservationMariaDbIntegrationTest,ScheduleSyncMariaDbIntegrationTest,RxPrescribeMariaDbIntegrationTest,CdsImportedDispenseUnitResolverIntegrationTest,DrugDaoIntegrationTest,TicklerPatientAccessMariaDbIntegrationTest,ReportingPatientListAuditMariaDbIntegrationTest,SoapTokenHousekeepingDaoIntegrationTest,CaseManagementNoteLegacyFlagsMariaDbIntegrationTest,DemographicUpdateDaoTransactionIntegrationTest,IncomingDocumentQueuePreferenceIntegrationTest,ScheduleDateOverrideServiceIntegrationTest,BillingOnSiteVisibilityIntegrationTest,BillingOnInvoiceBalanceMariaDbIntegrationTest,BillingOnFileAccessServiceIntegrationTest,BillingOnOutputFilenamesIntegrationTest,LabMeasurementFilingQueueDaoIntegrationTest,FormBPMHDaoPersistenceIntegrationTest,SpecialistContactEditPersisterIntegrationTest,RptFormQueryIntegrationTest,ScheduleTemplateLoaderIntegrationTest,StoredLabUploadIntegrationTest,Oscar19ImportedTextMariaDbIntegrationTest,Oscar19ImportedBillingMariaDbIntegrationTest,PhoneSchemaMariaDbIntegrationTest,PhoneStorageCheckMariaDbIntegrationTest,PhoneNumberConversionMariaDbIntegrationTest,PhoneReviewDaoMariaDbIntegrationTest,MeasurementServiceWriteReadIntegrationTest,EFormInstanceServiceIntegrationTest,ConsultDocsDaoIntegrationTest",
         "-Dgroups=spring-context | mariadb-native",
         "-Dtest.forkCount=1",
         "-Dtest.reportsDirectory={run}/reports",
@@ -5920,8 +5964,9 @@
         "-Dtest.coverageDirectory={run}/coverage",
         "-Dcarlos.test.schema.expected=flyway"
       ],
-      "minimumCases": 311,
+      "minimumCases": 318,
       "requiredFamilies": {
+        "MobilePersistenceIntegrationTest": 7,
         "UserPropertyDAOIntegrationTest": 2,
         "RxCorrectionSaveRollbackIntegrationTest": 2,
         "ConsultationListProjectionIntegrationTest": 17,
@@ -5973,7 +6018,7 @@
         "StoredLabUploadIntegrationTest": 2,
         "Oscar19ImportedTextMariaDbIntegrationTest": 1,
         "Oscar19ImportedBillingMariaDbIntegrationTest": 1,
-        "PhoneSchemaMariaDbIntegrationTest": 9,
+        "PhoneSchemaMariaDbIntegrationTest": 11,
         "PhoneStorageCheckMariaDbIntegrationTest": 5,
         "PhoneNumberConversionMariaDbIntegrationTest": 8,
         "PhoneReviewDaoMariaDbIntegrationTest": 7,
@@ -6009,7 +6054,7 @@
         "-ntp",
         "test",
         "jacoco:report",
-        "-Dtest=UserPropertyDAOIntegrationTest,TimelineNoteDaoIntegrationTest,BcBillingNativeMariaDbIntegrationTest,BcBillingDaoTransactionIntegrationTest,BCAR2020FormSaveTransactionIntegrationTest,DemographicMergeMariaDbIntegrationTest,DemographicWebUnmergeIntegrationTest,SiteRenameClockMariaDbIntegrationTest,CaseManagementNoteLockMariaDbIntegrationTest,ConsultationArchiveDaoIntegrationTest,LabRoutingLookupDaoIntegrationTest,LegacyLabNativeMariaDbIntegrationTest,ArchiveAuditTimestampIntegrationTest,FormXmlImportServiceIntegrationTest,EFormApColumnLookupIntegrationTest,AppointmentDaySheetServiceIntegrationTest,AntenatalReportDaoIntegrationTest,EFormGroupDaoIntegrationTest,Growth0To36FormPersistenceIntegrationTest,RehabStudyFormDaoIntegrationTest,EncounterFormDaoGroupedHistoryIntegrationTest,FixedJasperReportDaoIntegrationTest,PatientEndYearStatementTransactionIntegrationTest,TeleplanExportMariaDbIntegrationTest,DemographicIdentifierPreservationMariaDbIntegrationTest,ScheduleSyncMariaDbIntegrationTest,RxPrescribeMariaDbIntegrationTest,CdsImportedDispenseUnitResolverIntegrationTest,DrugDaoIntegrationTest,TicklerPatientAccessMariaDbIntegrationTest,ReportingPatientListAuditMariaDbIntegrationTest,SoapTokenHousekeepingDaoIntegrationTest,CaseManagementNoteLegacyFlagsMariaDbIntegrationTest,DemographicUpdateDaoTransactionIntegrationTest,IncomingDocumentQueuePreferenceIntegrationTest,ScheduleDateOverrideServiceIntegrationTest,Hl7TextInfoChainLockMariaDbIntegrationTest,LabMeasurementFilingQueueDaoIntegrationTest,FormBPMHDaoPersistenceIntegrationTest,SpecialistContactEditPersisterIntegrationTest,RptFormQueryIntegrationTest,ScheduleTemplateLoaderIntegrationTest,StoredLabUploadIntegrationTest,Oscar19ImportedTextMariaDbIntegrationTest,PhoneSchemaMariaDbIntegrationTest,PhoneStorageCheckMariaDbIntegrationTest,PhoneNumberConversionMariaDbIntegrationTest,PhoneReviewDaoMariaDbIntegrationTest",
+        "-Dtest=MobilePersistenceIntegrationTest,UserPropertyDAOIntegrationTest,TimelineNoteDaoIntegrationTest,BcBillingNativeMariaDbIntegrationTest,BcBillingDaoTransactionIntegrationTest,BCAR2020FormSaveTransactionIntegrationTest,DemographicMergeMariaDbIntegrationTest,DemographicWebUnmergeIntegrationTest,SiteRenameClockMariaDbIntegrationTest,CaseManagementNoteLockMariaDbIntegrationTest,ConsultationArchiveDaoIntegrationTest,LabRoutingLookupDaoIntegrationTest,LegacyLabNativeMariaDbIntegrationTest,ArchiveAuditTimestampIntegrationTest,FormXmlImportServiceIntegrationTest,EFormApColumnLookupIntegrationTest,AppointmentDaySheetServiceIntegrationTest,AntenatalReportDaoIntegrationTest,EFormGroupDaoIntegrationTest,Growth0To36FormPersistenceIntegrationTest,RehabStudyFormDaoIntegrationTest,EncounterFormDaoGroupedHistoryIntegrationTest,FixedJasperReportDaoIntegrationTest,PatientEndYearStatementTransactionIntegrationTest,TeleplanExportMariaDbIntegrationTest,DemographicIdentifierPreservationMariaDbIntegrationTest,ScheduleSyncMariaDbIntegrationTest,RxPrescribeMariaDbIntegrationTest,CdsImportedDispenseUnitResolverIntegrationTest,DrugDaoIntegrationTest,TicklerPatientAccessMariaDbIntegrationTest,ReportingPatientListAuditMariaDbIntegrationTest,SoapTokenHousekeepingDaoIntegrationTest,CaseManagementNoteLegacyFlagsMariaDbIntegrationTest,DemographicUpdateDaoTransactionIntegrationTest,IncomingDocumentQueuePreferenceIntegrationTest,ScheduleDateOverrideServiceIntegrationTest,Hl7TextInfoChainLockMariaDbIntegrationTest,LabMeasurementFilingQueueDaoIntegrationTest,FormBPMHDaoPersistenceIntegrationTest,SpecialistContactEditPersisterIntegrationTest,RptFormQueryIntegrationTest,ScheduleTemplateLoaderIntegrationTest,StoredLabUploadIntegrationTest,Oscar19ImportedTextMariaDbIntegrationTest,PhoneSchemaMariaDbIntegrationTest,PhoneStorageCheckMariaDbIntegrationTest,PhoneNumberConversionMariaDbIntegrationTest,PhoneReviewDaoMariaDbIntegrationTest",
         "-Dgroups=spring-context | mariadb-native",
         "-Dtest.forkCount=1",
         "-Dtest.reportsDirectory={run}/reports",
@@ -6018,12 +6063,13 @@
         "-Dtest.coverageDirectory={run}/coverage",
         "-Dcarlos.test.schema.expected=flyway"
       ],
-      "minimumCases": 325,
+      "minimumCases": 332,
       "requiredFamilies": {
+        "MobilePersistenceIntegrationTest": 7,
         "UserPropertyDAOIntegrationTest": 2,
         "BCAR2020FormSaveTransactionIntegrationTest": 15,
-        "BcBillingNativeMariaDbIntegrationTest": 50,
-        "BcBillingDaoTransactionIntegrationTest": 4,
+        "BcBillingNativeMariaDbIntegrationTest": 54,
+        "BcBillingDaoTransactionIntegrationTest": 7,
         "DemographicMergeMariaDbIntegrationTest": 9,
         "CaseManagementNoteLockMariaDbIntegrationTest": 15,
         "ConsultationArchiveDaoIntegrationTest": 1,
@@ -6064,7 +6110,7 @@
         "ScheduleTemplateLoaderIntegrationTest": 1,
         "StoredLabUploadIntegrationTest": 2,
         "Oscar19ImportedTextMariaDbIntegrationTest": 1,
-        "PhoneSchemaMariaDbIntegrationTest": 9,
+        "PhoneSchemaMariaDbIntegrationTest": 11,
         "PhoneStorageCheckMariaDbIntegrationTest": 5,
         "PhoneNumberConversionMariaDbIntegrationTest": 8,
         "PhoneReviewDaoMariaDbIntegrationTest": 7
@@ -12937,10 +12983,8 @@
     "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMUtil.java": {
       "reason": "The HRM attachment list, history and inbox must retain the identity of each report, validate its linked patients and keep incomplete or unfiled reports individually selectable.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMUtilAttachmentHistoryUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMUtilPatientAccessUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/hospitalReportManager/HrmVersionServiceUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/lab/ca/on/HRMResultsDataUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/hospitalReportManager/HrmRoutingAndDisplayUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/hospitalReportManager/HrmVersionServiceUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -12953,10 +12997,8 @@
     "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HrmVersionService.java": {
       "reason": "The HRM attachment list, history and inbox must retain the identity of each report, validate its linked patients and keep incomplete or unfiled reports individually selectable.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMUtilAttachmentHistoryUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMUtilPatientAccessUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/hospitalReportManager/HrmVersionServiceUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/lab/ca/on/HRMResultsDataUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/hospitalReportManager/HrmRoutingAndDisplayUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/hospitalReportManager/HrmVersionServiceUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -12969,10 +13011,8 @@
     "src/main/java/io/github/carlos_emr/carlos/lab/ca/on/HRMResultsData.java": {
       "reason": "The HRM attachment list, history and inbox must retain the identity of each report, validate its linked patients and keep incomplete or unfiled reports individually selectable.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMUtilAttachmentHistoryUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMUtilPatientAccessUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/hospitalReportManager/HrmVersionServiceUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/lab/ca/on/HRMResultsDataUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/hospitalReportManager/HrmRoutingAndDisplayUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/hospitalReportManager/HrmVersionServiceUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -15150,7 +15190,7 @@
     "src/main/java/io/github/carlos_emr/carlos/commn/dao/InboxDocumentResults.java": {
       "reason": "Pins the inbox document page reporting skipped rows explicitly and refusing silent partial results for legacy callers (#6135).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/commn/dao/InboxDocumentCompletenessUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/InboxDocumentResultsDaoIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/managers/InboxManagerImplUnitTest.java"
       ],
       "checks": [
@@ -15164,7 +15204,7 @@
       "reason": "Pins the default readDocumentResults adapter used by inbox callers whose DAO lacks the explicit-omission read.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/inboxhub/inboxdata/LabDataControllerUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/commn/dao/InboxDocumentCompletenessUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/InboxDocumentResultsDaoIntegrationTest.java"
       ],
       "checks": [
         "java-all"
@@ -15176,7 +15216,7 @@
     "src/main/java/io/github/carlos_emr/carlos/commn/dao/InboxResultsDaoImpl.java": {
       "reason": "Pins inbox document reads keeping later valid rows, reporting malformed (non-numeric, overlong) and missing rows as omissions, and failing instead of returning an empty page on query errors (#6135).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/commn/dao/InboxDocumentCompletenessUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/InboxDocumentResultsDaoIntegrationTest.java"
       ],
       "checks": [
         "java-all"
@@ -15401,7 +15441,7 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/commn/model/DemographicCust.java": {
-      "reason": "Pins the 255-character limits of the patient alert and custom fields: the full column is accepted, one more character is reported by field and limit without echoing the value, and line breaks count as stored (#5869).",
+      "reason": "Pins the patient alert (16,383 characters on TEXT, #6264) and custom-field (255 characters) limits: the full column capacity is accepted, one more character is reported by field and limit without echoing the value, and line breaks count as stored (#5869, #6264).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/commn/model/DemographicCustFieldLengthUnitTest.java"
       ],
@@ -15798,7 +15838,7 @@
       "reason": "Pins the inbox failing visibly (HTTP 500, no partial category totals) when counts cannot be populated, and flagging a separate completeness notice when document rows were omitted (#6135).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/documentManager/actions/DmsInboxManage2ActionUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/commn/dao/InboxDocumentCompletenessUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/InboxDocumentResultsDaoIntegrationTest.java"
       ],
       "checks": [
         "java-all"
@@ -16128,7 +16168,7 @@
     "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationPDFCreator.java": {
       "reason": "Pins the consultation PDF printing a whole fax-header logo larger than the old 256 KiB buffer and a small logo at its exact size (#3027).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationPDFCreatorImageReadUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationPDFCreatorUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -18491,10 +18531,8 @@
     "src/main/webapp/WEB-INF/jsp/hospitalReportManager/displayHRMReport.jsp": {
       "reason": "The HRM report viewer answers 404 for a report id that names no report (decided by the page; the Display gate forwards such an id without reading it), reads nothing past the missing row, writes nothing for it when the inbox includes it inline, and still refuses a locked patient's report before reading it; it lists validated report versions newest first with an explicit Unknown date and an unavailable alert for skipped ids (HrmVersionService and the kept packaged hrm-version-history check).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/hospitalReportManager/HrmReportViewerJspIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMDisplayReport2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/hospitalReportManager/HrmBatch7DisplayAndNavbarCleanRoomUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/hospitalReportManager/HrmVersionServiceUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/hospitalReportManager/HrmReportViewerPatientAccessJspRegressionTest.java",
         "scripts/hrm-version-history-playwright-checks.js"
       ],
       "checks": [
@@ -18577,7 +18615,7 @@
     "src/main/webapp/WEB-INF/jsp/oscarMDS/Index.jsp": {
       "reason": "The classic inbox index renders the documents-incomplete warning once, as a role=alert banner above the inbox in the page's language (English, French), when inboxDocumentsIncomplete is TRUE, and none when it is FALSE or absent. Rendered with the attribute set by the test: prepareForIndexPage, the only route to this page, never sets it.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/documentManager/InboxIndexJspIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/documentManager/inbox/DmsInboxManageViewModelCleanRoomUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/documentManager/actions/DmsInboxManage2ActionUnitTest.java"
       ],
       "checks": [
@@ -18968,7 +19006,7 @@
       ]
     },
     "src/main/webapp/WEB-INF/jspf/demographic-field-length-limits.jspf": {
-      "reason": "The Master Record Add and Edit forms give the patient alert (cust3 / alert) and the waiting-list note their VARCHAR column limit in Unicode code points (maxlength twice the column, data-max-codepoints the column, both read from the schema) and count each alert line break as the CR LF the browser submits: an alert at the limit is valid, saved whole and redisplayed whole, while one more character (including one only CR LF counting exceeds) is refused with the limit named, never cut, and the form sends nothing (#5869).",
+      "reason": "The Master Record Add and Edit forms give the patient alert (cust3 / alert; TEXT -> 16,383 four-byte code points, #6264) and the waiting-list note (VARCHAR(255)) their column code-point limits (maxlength twice the limit, data-max-codepoints the limit) and count each alert line break as the CR LF the browser submits: an alert at the limit is valid, saved whole and redisplayed whole, while one more character (including one only CR LF counting exceeds) is refused with the limit named, never cut, and the form sends nothing (#5869, #6264).",
       "tests": [
         "scripts/demographic-name-codepoints.test.js",
         "src/test/java/io/github/carlos_emr/carlos/demographic/DemographicNameUsedLimitJspRegressionTest.java",
@@ -19608,9 +19646,10 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/appt/AppointmentMailer.java": {
-      "reason": "The appointment mailer test covers message assembly and header handling. Null clinic phone substitution still needs an explicit mail delivery fixture.",
+      "reason": "Remove the unregistered AppointmentMailer and its template header parser. Cover the surviving mail subject and outbox paths. No legacy parser or delivery behavior is claimed.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/appt/AppointmentMailerHeaderUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/email/helpers/SMTPEmailSenderSubjectUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/managers/EmailManagerOutboxUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -20742,7 +20781,7 @@
     "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFaxForm.java": {
       "reason": "Consultation request and fax tests exercise sender and recipient preparation before submission.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormFax2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationFaxSubmit2ActionUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequest2ActionUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequestUtilUnitTest.java"
       ],
@@ -20757,7 +20796,7 @@
     "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormFax2Action.java": {
       "reason": "Consultation request and fax tests exercise sender and recipient preparation before submission.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormFax2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationFaxSubmit2ActionUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequest2ActionUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequestUtilUnitTest.java"
       ],
@@ -20772,7 +20811,7 @@
     "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequest2Action.java": {
       "reason": "Consultation request and fax tests exercise sender and recipient preparation before submission.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormFax2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationFaxSubmit2ActionUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequest2ActionUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequestUtilUnitTest.java"
       ],
@@ -20787,7 +20826,7 @@
     "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequestUtil.java": {
       "reason": "Consultation request and fax tests exercise sender and recipient preparation before submission.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormFax2ActionUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationFaxSubmit2ActionUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequest2ActionUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequestUtilUnitTest.java"
       ],

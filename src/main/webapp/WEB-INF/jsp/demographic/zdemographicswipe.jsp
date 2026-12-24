@@ -6,7 +6,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -38,11 +38,11 @@
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <script type="text/javascript" src="<%= request.getContextPath()%>/js/global.js" integrity="sha384-h817gA2qqzZn0X4k+9mCnwEHyMZV1+vd4xYqH1xAfYTWsp7dFcg+RtSTf0wA/aYC"></script>
     <script type="text/javascript" src="<%= request.getContextPath()%>/library/jquery/jquery-3.7.1.min.js" integrity="sha384-rrYZg18h8Kng0xHt9B6RkvjX4SYWmG8jlKHtH2q2PvoEk9S6Y4afq1Y5t9ouXU6b"></script>
-    <script src="<%= request.getContextPath()%>/library/jquery/jquery-compat.js" integrity="sha384-XESGDCKHlEgayA3a6czC5+zOEpaLt6G95r1VewBPt7wqb3bgDOIR4nY62BTuwGRz"></script>
+    <script src="<%= request.getContextPath()%>/library/jquery/jquery-compat.js" integrity="sha384-0lcqfSe1p2yKvoIzJq83NR0oIxK1ocNwKIrJ5ae7BxQ3abmh0rHOLC04wjUwFyww"></script>
     <link href="<%=request.getContextPath()%>/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet">
     <title>PATIENT DETAIL INFO</title>
     <link rel="stylesheet" href="<%= request.getContextPath() %>/web.css"/>
-    <script src="${pageContext.request.contextPath}/js/demographic/card-validate.js" integrity="sha384-V8kq0pnbITXX84021xRFeLdU3472x8lYBAC3hDIwvW5DpR8fufknmU2KqV3moc46"></script>
+    <script src="${pageContext.request.contextPath}/js/demographic/card-validate.js" integrity="sha384-kKAJSQWGxX5rh4onhW3UkcQHKmtZDAxodVN6fG8g718uwMd6FTyV8NctQxyHqnVG"></script>
 </head>
 <body background="<%= request.getContextPath() %>/images/gray_bg.jpg" bgproperties="fixed" data-record-load="setfocus" topmargin="0" leftmargin="0"
       rightmargin="0">

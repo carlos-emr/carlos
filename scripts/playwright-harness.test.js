@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const fs = require('node:fs');
@@ -784,6 +784,31 @@ test('native PDF audit requires status, MIME and complete PDF bytes and disposes
   }
 });
 
+test('native PDF audit recognises a PDF viewer with no embed by its document type, and nothing else', async () => {
+  // Chromium 161, which the packages bundle, shows a PDF in a document with an empty body and neither
+  // marker the older viewer had; only the document's content type says it is a PDF.
+  const pdf = Buffer.from('%PDF-2.0\n' + 'x'.repeat(150) + '\n%%EOF\n');
+  for (const [contentType, valid] of [['application/pdf', true], ['text/html', false], [null, false]]) {
+    let fetched = false;
+    const page = {
+      locator: () => ({ innerText: async () => '', allTextContents: async () => [], count: async () => 0 }),
+      evaluate: async () => {
+        if (contentType === null) throw new Error('Execution context was destroyed');
+        return contentType;
+      },
+      url: () => 'https://127.0.0.1/carlos/demographic/printDemoLabelAction',
+      context: () => ({ request: { get: async () => {
+        fetched = true;
+        return { status: () => 200, headers: () => ({ 'content-type': 'application/pdf;charset=UTF-8' }), body: async () => pdf,
+          dispose: async () => {} };
+      } } }),
+    };
+    if (valid) assert.equal(await harness.assertNotErrorPage(page, 'document', {allowPdf: true}), 'Validated PDF document');
+    else await assert.rejects(harness.assertNotErrorPage(page, 'document', {allowPdf: true}), /blank page/);
+    assert.equal(fetched, valid, `${contentType} should ${valid ? '' : 'not '}be fetched as a PDF`);
+  }
+});
+
 test('a failed request knows whether the document that issued it went away', async () => {
   const recorder = createRecorder();
   const page = fakePage();
@@ -807,6 +832,47 @@ test('a failed request knows whether the document that issued it went away', asy
   await page.emit('requestfailed', { url: () => 'https://host/carlos/x.js', resourceType: () => 'script', failure: () => ({ errorText: 'net::ERR_ABORTED' }) });
   assert.equal(recorder.requestFailures[2].navigatedAway(), false);
   assert.deepEqual(Object.keys(recorder.requestFailures[0]), ['label', 'url', 'resourceType', 'errorText']);
+});
+
+test('only the script loads a closing window abandoned, since the mark and under its label, are excused', async () => {
+  const recorder = createRecorder();
+  const popup = fakePage();
+  let closed = false;
+  popup.isClosed = () => closed;
+  const opener = fakePage();
+  wireStrictPage(popup, 'popup', recorder, { baseline: [] });
+  wireStrictPage(opener, 'opener', recorder, { baseline: [] });
+  const popupFrame = { isDetached: () => false, url: () => 'https://host/carlos/popup' };
+  let openerAddress = 'https://host/carlos/opener';
+  const openerFrame = { isDetached: () => false, url: () => openerAddress };
+  const fail = async (page, frame, name, resourceType = 'script', errorText = 'net::ERR_ABORTED') => {
+    const request = { url: () => `https://host/carlos/${name}`, resourceType: () => resourceType, frame: () => frame,
+      failure: () => ({ errorText }) };
+    await page.emit('request', request);
+    await page.emit('requestfailed', request);
+  };
+  const names = () => recorder.requestFailures.map(entry => entry.url.replace('https://host/carlos/', ''));
+
+  await fail(popup, popupFrame, 'before-the-mark.js');
+  const since = recorder.requestFailures.length;
+  assert.equal(relabelStrictPage(popup, 'popup-closing'), true);
+  await fail(popup, popupFrame, 'logoutBroadcast.js');
+  await fail(popup, popupFrame, 'style.css', 'stylesheet');
+  await fail(popup, popupFrame, 'blocked.js', 'script', 'net::ERR_BLOCKED_BY_CLIENT');
+  await fail(opener, openerFrame, 'opener.js');
+  // Issued by no known document: never presumed abandoned.
+  await popup.emit('requestfailed', { url: () => 'https://host/carlos/unknown.js', resourceType: () => 'script',
+    failure: () => ({ errorText: 'net::ERR_ABORTED' }) });
+
+  // While the window is still open nothing is proven abandoned, so nothing is excused.
+  assert.equal(harness.excuseAbandonedScriptLoads(recorder, since, 'popup-closing'), 0);
+  closed = true;
+  openerAddress = 'https://host/carlos/opener-next';
+  assert.equal(harness.excuseAbandonedScriptLoads(recorder, since, 'popup-closing'), 1);
+  assert.deepEqual(names(), ['before-the-mark.js', 'style.css', 'blocked.js', 'opener.js', 'unknown.js']);
+  // Without a label, a proven-abandoned script load of any page since the mark is excused.
+  assert.equal(harness.excuseAbandonedScriptLoads(recorder, since), 1);
+  assert.deepEqual(names(), ['before-the-mark.js', 'style.css', 'blocked.js', 'unknown.js']);
 });
 
 function fakeSignalProcess() {

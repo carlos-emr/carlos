@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/eform/util/GraphicalCanvasToImage.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 87,
+    "lines": 1.15,
+    "instructions": 0.73,
+    "branches": 0.0,
+    "sourceBlob": "c2ceb6ce5ee589f7e1d5d716d25aa4a4d7643373"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

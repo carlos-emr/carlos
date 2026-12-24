@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * document-uploader-icons — issue #6945 (MED1-D20-06): the document uploader's buttons showed no
  * icons, and the Remove button beside each chosen file was an empty box.

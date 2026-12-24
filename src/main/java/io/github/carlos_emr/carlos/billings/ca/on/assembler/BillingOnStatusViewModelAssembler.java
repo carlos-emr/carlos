@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -477,16 +477,10 @@ public class BillingOnStatusViewModelAssembler {
 
         for (ItemReportRow item : bList) {
             BillingClaimHeaderDto ch1Obj = item.header();
-            // multi-site filtering rules (mirrors legacy scriptlet)
-            if (isFilteredBySite(ch1Obj, multisitesEnabled, selectedSite, siteAccessPrivacy)) {
+            // Apply the site rules before checking the RA error code (e.g. "33", "V07").
+            if (isFilteredBySite(ch1Obj, multisitesEnabled, selectedSite, siteAccessPrivacy)
+                    || (filterByRaCode && !billingNosWithRaCode.contains(ch1Obj.getId()))) {
                 continue;
-            }
-
-            // ra-code error filter (e.g. "33", "V07")
-            if (filterByRaCode) {
-                if (!billingNosWithRaCode.contains(ch1Obj.getId())) {
-                    continue;
-                }
             }
 
             // counted only after the filters, so the count matches the rows shown
@@ -566,7 +560,7 @@ public class BillingOnStatusViewModelAssembler {
             paidTotal = paidTotal.add(bTemp);
             adjTotal = adjTotal.add(adj);
 
-            int qty = ch1Obj.getNumItems();
+            String qty = ch1Obj.getNumItems().stripTrailingZeros().toPlainString();
 
             // Cache the equality once — the loop runs once per ch1 row and
             // we both branch on it AND advance invoiceNo when it flips.
@@ -686,16 +680,5 @@ public class BillingOnStatusViewModelAssembler {
             return s + "00".substring(0, suffix);
         }
         return s + ".00";
-    }
-
-    /** Mirrors {@code <%! String ch2StdCurrFromNoDot(...) %>} from the legacy JSP. */
-    private static String ch2StdCurrFromNoDot(String s) {
-        if (s == null) return null;
-        if (s.indexOf('.') > 0) return s;
-        if (s.length() > 2) {
-            return s.substring(0, s.length() - 2) + "." + s.substring(s.length() - 2);
-        }
-        if (s.length() == 1) return "0.0" + s;
-        return "0." + s;
     }
 }

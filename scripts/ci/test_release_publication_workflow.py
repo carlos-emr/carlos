@@ -1,4 +1,4 @@
-# Copyright (C) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 """Run the release workflow's final Bash and server digest check against a local draft."""
 import hashlib
 import json
@@ -127,6 +127,9 @@ class ReleaseWorkflowTest(unittest.TestCase):
         target.chmod(0o555)
         self.addCleanup(target.chmod, 0o755)
         (self.folder / "debian").symlink_to(ROOT / "debian", target_is_directory=True)
+        # The step reads the pinned Maven download list before the container build.
+        for tree in ("scripts", ".mvn"):
+            (self.folder / tree).symlink_to(ROOT / tree, target_is_directory=True)
         (self.folder / "pom.xml").write_text(
             f'<project xmlns="http://maven.apache.org/POM/4.0.0"><version>{tag}</version></project>')
 

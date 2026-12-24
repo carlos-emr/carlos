@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/ProgramProviderConverter.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 15,
+    "lines": 6.67,
+    "instructions": 3.8,
+    "branches": 0.0,
+    "sourceBlob": "dcab9c445248c0e947216c3a6e62c90d17a09127"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

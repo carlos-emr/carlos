@@ -1,22 +1,35 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.billings.ca.bc.data;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.LogTeleplanTxDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.LogTeleplanTx;
+import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanS00;
+import io.github.carlos_emr.carlos.billings.ca.bc.MSP.MSPBillingNote;
+import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingReProcessBill2Action;
 import io.github.carlos_emr.carlos.commn.model.Billing;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.demographic.data.DemographicData;
 import io.github.carlos_emr.carlos.entities.Billingmaster;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import javax.sql.DataSource;
+import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.ContextConfiguration;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -100,6 +113,103 @@ class BcBillingDaoTransactionIntegrationTest extends CarlosTestBase {
             assertThat(diagnosis.firstCode()).isEqualTo("250");
             assertThat(diagnosis.serviceDate()).isEqualTo("20261101");
         });
+    }
+
+    @Test
+    void shouldRollBackReprocessingAndHistory_whenTheLastWriteFails() {
+        var jdbc = new JdbcTemplate(dataSource);
+        String line = Integer.toString(masterId);
+        String history = "select billingstatus from billing_history where billingmaster_no=?";
+        jdbc.update("update billing set billingtype='MSP' where billing_no=?", billId);
+        var request = new MockHttpServletRequest("POST", "/billing/CA/BC/reprocessBill");
+        request.addParameter("billingmasterNo", line);
+        request.getSession().setAttribute("user", "BC54");
+        var user = Mockito.mock(LoggedInInfo.class);
+        var access = Mockito.mock(SecurityInfoManager.class);
+        Mockito.when(access.hasPrivilege(user, "_billing", "w", null)).thenReturn(true);
+        var demo = new Demographic();
+        demo.setFirstName("FAKE");
+        demo.setLastName("TEST");
+        demo.setHcType("BC");
+        demo.setYearOfBirth("2000");
+        demo.setMonthOfBirth("01");
+        demo.setDateOfBirth("01");
+        var properties = CarlosProperties.getInstance();
+        Object previous = properties.setProperty("billregion", "BC");
+        try (var context = Mockito.mockStatic(ServletActionContext.class);
+             var session = Mockito.mockStatic(LoggedInInfo.class);
+             var _ = Mockito.mockConstruction(DemographicData.class, (data, ignored) ->
+                     Mockito.when(data.getDemographic(Mockito.eq(user), Mockito.anyString())).thenReturn(demo));
+             var _ = Mockito.mockConstruction(MSPBillingNote.class, (note, ignored) ->
+                     Mockito.doAnswer(call -> {
+                         entityManager.flush();
+                         assertThat(otherConnectionCanLockClaim()).isFalse();
+                         assertThat(jdbc.queryForList(history, String.class, masterId)).containsExactly("W");
+                         assertThat(jdbc.queryForObject("select billingtype from billing where billing_no=?",
+                                 String.class, billId)).isEqualTo("WCB");
+                         throw new IllegalStateException("synthetic note failure");
+                     }).when(note).addNote(Mockito.eq(line), Mockito.any(), Mockito.any()))) {
+            context.when(ServletActionContext::getRequest).thenReturn(request);
+            context.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+            session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(user);
+            var action = new BillingReProcessBill2Action();
+            ReflectionTestUtils.setField(action, "securityInfoManager", access);
+            action.setBillingmasterNo(line);
+            action.setLocationVisit("00");
+            action.setServiceDate("2026-10-15");
+            action.setStatus("W");
+            action.setSubmissionCode("C");
+            action.setCorrespondenceCode("N");
+            action.setBillingAmount("12.50");
+            assertThatThrownBy(action::execute).isInstanceOf(IllegalStateException.class)
+                    .hasMessage("synthetic note failure");
+        } finally {
+            if (previous == null) properties.remove("billregion");
+            else properties.put("billregion", previous);
+        }
+        assertThat(committedMasterStatus()).isEqualTo("O");
+        assertThat(jdbc.queryForObject("select billingtype from billing where billing_no=?", String.class, billId))
+                .isEqualTo("MSP");
+        assertThat(jdbc.queryForList(history, String.class, masterId)).isEmpty();
+    }
+
+    @Test
+    void shouldHoldClaimUntilTransactionEnds_whenArchivingALocalPayment() {
+        JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+        String history = "select seqNum from billing_history where billingmaster_no=?";
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            TeleplanS00 payment = new TeleplanS00();
+            payment.setS21Id(95546);
+            payment.setOfficeNo(String.format(java.util.Locale.ROOT, "%07d", masterId));
+            payment.setS00Type("S01");
+            payment.setDataSeq("0000102");
+            entityManager.persist(payment);
+            entityManager.flush();
+
+            new BillingHistoryDAO().createBillingHistoryArchive(String.valueOf(masterId), 12.50, "3");
+            entityManager.flush();
+            assertThat(jdbc.queryForList(history, String.class, masterId)).containsExactly("0000102");
+            assertThat(otherConnectionCanLockClaim()).isFalse();
+            status.setRollbackOnly();
+        });
+        assertThat(otherConnectionCanLockClaim()).isTrue();
+        assertThat(jdbc.queryForList(history, String.class, masterId)).isEmpty();
+    }
+
+    private boolean otherConnectionCanLockClaim() {
+        try (var connection = dataSource.getConnection();
+             var statement = connection.prepareStatement(
+                     "select billingmaster_no from billingmaster where billingmaster_no=? for update skip locked")) {
+            connection.setAutoCommit(false);
+            statement.setInt(1, masterId);
+            try (var rows = statement.executeQuery()) {
+                return rows.next();
+            } finally {
+                connection.rollback();
+            }
+        } catch (java.sql.SQLException failure) {
+            throw new AssertionError(failure);
+        }
     }
 
     @Test

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/NoteBrowserDocumentRefile2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 20,
+    "lines": 90.0,
+    "instructions": 92.11,
+    "branches": 100.0,
+    "sourceBlob": "84ba8057aa72b4f7a22704dd1fd1e78aeab9deda"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

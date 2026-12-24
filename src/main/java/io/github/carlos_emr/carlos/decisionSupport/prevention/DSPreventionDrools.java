@@ -5,7 +5,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -36,9 +36,9 @@ import java.util.ResourceBundle;
 
 import org.apache.logging.log4j.Logger;
 import org.kie.api.KieBase;
-import org.jdom2.Document;
-import org.jdom2.Element;
-import org.jdom2.input.SAXBuilder;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlDocument;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlTreeParser;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
 import io.github.carlos_emr.carlos.utility.IsoDates;
@@ -57,7 +57,7 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.RuleBaseCrea
  * <p>This class implements the following transformation pipeline:</p>
  * <ol>
  *   <li><strong>XML Parsing</strong> - Reads prevention guideline XML (stored in the
- *       {@code resource_storage} database table) using JDOM2 SAX parsing. The XML contains
+ *       {@code resource_storage} database table) using the CARLOS XML tree parser. The XML contains
  *       {@code <recommendations>} elements, each with a {@code for} attribute naming the
  *       prevention type (e.g., "DTaP", "Flu", "Td").</li>
  *   <li><strong>Condition Extraction</strong> - Each {@code <recommendation>} contains
@@ -87,7 +87,7 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.RuleBaseCrea
  * }</pre>
  *
  * <h2>Supported Condition Types</h2>
- * <p>The {@link #getConditions(Element, String)} method routes the following XML condition
+ * <p>The {@link #getConditions(XmlElement, String)} method routes the following XML condition
  * types to their respective processors:</p>
  * <ul>
  *   <li>{@code age} - Patient age range in months ({@code m} suffix) or years ({@code y}
@@ -153,10 +153,10 @@ public class DSPreventionDrools {
      * <p>This is the main entry point for the XML-to-DRL conversion pipeline. It performs
      * the following steps:</p>
      * <ol>
-     *   <li>Parses the XML byte array into a JDOM2 document</li>
+     *   <li>Parses the XML byte array into an XML tree document</li>
      *   <li>Iterates over each {@code <recommendations for="...">} element</li>
      *   <li>For each nested {@code <recommendation>}, extracts conditions via
-     *       {@link #getConditions(Element, String)} and builds consequence strings from
+     *       {@link #getConditions(XmlElement, String)} and builds consequence strings from
      *       the {@code message} and {@code reminder} attributes</li>
      *   <li>Message and reminder attribute values are keys into the {@code oscarResources}
      *       ResourceBundle; the resolved text is embedded into the DRL consequence</li>
@@ -181,23 +181,23 @@ public class DSPreventionDrools {
         RuleBaseCreator rbc = new RuleBaseCreator();
         ResourceBundle oscarResource = ResourceBundle.getBundle("oscarResources");
 
-        SAXBuilder parser = XmlUtils.createSecureSAXBuilder();
-        Document doc = parser.build(new ByteArrayInputStream(ruleSet));
-        Element root = doc.getRootElement();
+        XmlTreeParser parser = XmlUtils.createSecureXmlTreeParser();
+        XmlDocument doc = parser.parse(new ByteArrayInputStream(ruleSet));
+        XmlElement root = doc.getRootElement();
         // Global counter across all recommendations to ensure unique rule names
         int count = 0;
         List<String> elementList = new ArrayList<String>();
 
         // Each <recommendations for="preventionType"> groups rules for one prevention type
-        List<Element> recommendations = root.getChildren("recommendations");
+        List<XmlElement> recommendations = root.getChildren("recommendations");
         logger.debug("recommendations size :" + recommendations.size());
 
-        for (Element recommendationsElements : recommendations) {
+        for (XmlElement recommendationsElements : recommendations) {
             // The "for" attribute identifies the prevention type (e.g., "DTaP", "Flu", "Td")
             String preventionType = recommendationsElements.getAttributeValue("for");
             String preventionLiteral = DrlLiteral.string(preventionType);
-            List<Element> recommendation = recommendationsElements.getChildren("recommendation");
-            for (Element recommendationElement : recommendation) {
+            List<XmlElement> recommendation = recommendationsElements.getChildren("recommendation");
+            for (XmlElement recommendationElement : recommendation) {
                 // Rule name format: "preventionType-N" ensures uniqueness across all rules
                 String ruleNumber = preventionType + "-" + count++;
                 // "message" and "reminder" attributes are keys into oscarResources bundle
@@ -287,7 +287,7 @@ public class DSPreventionDrools {
      * <p>Unrecognized condition types are logged as errors but do not throw exceptions,
      * allowing partial rule processing to continue.</p>
      *
-     * @param recommendationElement Element the {@code <recommendation>} XML element containing
+     * @param recommendationElement XmlElement the {@code <recommendation>} XML element containing
      *                              zero or more {@code <condition>} child elements
      * @param preventionType String the prevention type name (e.g., "DTaP") used as the
      *                       default parameter when no {@code param} attribute is specified
@@ -295,12 +295,12 @@ public class DSPreventionDrools {
      * @return List of {@link DSCondition} objects representing all parsed conditions for
      *         this recommendation, to be converted into DRL eval() expressions
      */
-    private static List<DSCondition> getConditions(Element recommendationElement, String preventionType) {
+    private static List<DSCondition> getConditions(XmlElement recommendationElement, String preventionType) {
         List<DSCondition> dsConditions = new ArrayList<DSCondition>();
 
-        List<Element> conditions = recommendationElement.getChildren("condition");
+        List<XmlElement> conditions = recommendationElement.getChildren("condition");
 
-        for (Element condition : conditions) {
+        for (XmlElement condition : conditions) {
             String type = condition.getAttributeValue("type");
             if ("age".equals(type)) { //<condition type="age" value="2m-72m" />  //int getAgeInMonths() //int getAgeInYears()
                 processAgeElement(dsConditions, condition);
@@ -367,10 +367,10 @@ public class DSPreventionDrools {
      * condition).</p>
      *
      * @param dsConditions List of {@link DSCondition} objects to append the new condition to
-     * @param condition Element the XML {@code <condition>} element with {@code param} and
+     * @param condition XmlElement the XML {@code <condition>} element with {@code param} and
      *                  {@code value} attributes
      */
-    private static void processLastPreventionIsWithinRange(List<DSCondition> dsConditions, Element condition) {
+    private static void processLastPreventionIsWithinRange(List<DSCondition> dsConditions, XmlElement condition) {
         String preventionType = condition.getAttributeValue("param");
         if (preventionType == null || preventionType.isBlank()) {
             throw new InvalidRuleDefinitionException("Missing prevention type");
@@ -383,14 +383,14 @@ public class DSPreventionDrools {
      * Processes a negated {@code !lastPreventionIsWithinRange} condition, checking that the
      * most recent prevention does NOT fall within the specified date range.
      *
-     * <p>Identical to {@link #processLastPreventionIsWithinRange(List, Element)} except the
+     * <p>Identical to {@link #processLastPreventionIsWithinRange(List, XmlElement)} except the
      * generated DSCondition includes {@code == false} to negate the boolean result.</p>
      *
      * @param dsConditions List of {@link DSCondition} objects to append the new condition to
-     * @param condition Element the XML {@code <condition>} element with {@code param} and
+     * @param condition XmlElement the XML {@code <condition>} element with {@code param} and
      *                  {@code value} attributes
      */
-    private static void processLastPreventionIsNotWithinRange(List<DSCondition> dsConditions, Element condition) {
+    private static void processLastPreventionIsNotWithinRange(List<DSCondition> dsConditions, XmlElement condition) {
         String preventionType = condition.getAttributeValue("param");
         if (preventionType == null || preventionType.isBlank()) {
             throw new InvalidRuleDefinitionException("Missing prevention type");
@@ -412,10 +412,10 @@ public class DSPreventionDrools {
      * The generated DRL expression evaluates as: {@code m.isTodayinDateRange("startDate","endDate")}.</p>
      *
      * @param dsConditions List of {@link DSCondition} objects to append the new condition to
-     * @param condition Element the XML {@code <condition>} element with a {@code value}
+     * @param condition XmlElement the XML {@code <condition>} element with a {@code value}
      *                  attribute containing comma-separated start and end dates
      */
-    private static void processTodayIsInDateRange(List<DSCondition> dsConditions, Element condition) {
+    private static void processTodayIsInDateRange(List<DSCondition> dsConditions, XmlElement condition) {
         String[] dates = dateRange(condition);
         dsConditions.add(DSCondition.withArguments("isTodayinDateRange", List.of(dates[0], dates[1]), "", ""));
     }
@@ -427,19 +427,19 @@ public class DSPreventionDrools {
      * <p>Expected XML format:
      * {@code <condition type="!todayIsInDateRange" value="2024-09-01,2025-04-30" />}</p>
      *
-     * <p>Identical to {@link #processTodayIsInDateRange(List, Element)} except the
+     * <p>Identical to {@link #processTodayIsInDateRange(List, XmlElement)} except the
      * generated DSCondition includes {@code == false} to negate the boolean result.</p>
      *
      * @param dsConditions List of {@link DSCondition} objects to append the new condition to
-     * @param condition Element the XML {@code <condition>} element with a {@code value}
+     * @param condition XmlElement the XML {@code <condition>} element with a {@code value}
      *                  attribute containing comma-separated start and end dates
      */
-    private static void processTodayIsNotInDateRange(List<DSCondition> dsConditions, Element condition) {
+    private static void processTodayIsNotInDateRange(List<DSCondition> dsConditions, XmlElement condition) {
         String[] dates = dateRange(condition);
         dsConditions.add(DSCondition.withArguments("isTodayinDateRange", List.of(dates[0], dates[1]), "==", "false"));
     }
 
-    private static String[] dateRange(Element condition) {
+    private static String[] dateRange(XmlElement condition) {
         String value = condition.getAttributeValue("value", "");
         String[] dates = value.split(",", -1);
         if (dates.length != 2) {
@@ -476,13 +476,13 @@ public class DSPreventionDrools {
      * @param method String the Prevention method name to call (e.g., "isNextDateSet",
      *               "isMale", "isInelligible")
      * @param dsConditions List of {@link DSCondition} objects to append the new condition to
-     * @param condition Element the XML {@code <condition>} element, optionally containing
+     * @param condition XmlElement the XML {@code <condition>} element, optionally containing
      *                  a {@code param} attribute
      * @param paramDefaultIfNull String the fallback parameter value (typically the prevention
      *                           type name) to use when the XML element has no {@code param}
      *                           attribute, or null if the method takes no arguments
      */
-    private static void processSimpleBooleanValue(String method, List<DSCondition> dsConditions, Element condition, String paramDefaultIfNull) {
+    private static void processSimpleBooleanValue(String method, List<DSCondition> dsConditions, XmlElement condition, String paramDefaultIfNull) {
         String param = condition.getAttributeValue("param");
         if (param == null && paramDefaultIfNull != null) {
             param = paramDefaultIfNull;
@@ -504,13 +504,13 @@ public class DSPreventionDrools {
      * @param method String the Prevention method name to call (without the {@code !} prefix;
      *               e.g., "isNextDateSet" for condition type "!isNextDateSet")
      * @param dsConditions List of {@link DSCondition} objects to append the new condition to
-     * @param condition Element the XML {@code <condition>} element, optionally containing
+     * @param condition XmlElement the XML {@code <condition>} element, optionally containing
      *                  a {@code param} attribute
      * @param paramDefaultIfNull String the fallback parameter value (typically the prevention
      *                           type name) to use when the XML element has no {@code param}
      *                           attribute, or null if the method takes no arguments
      */
-    private static void processFalseBooleanValue(String method, List<DSCondition> dsConditions, Element condition, String paramDefaultIfNull) {
+    private static void processFalseBooleanValue(String method, List<DSCondition> dsConditions, XmlElement condition, String paramDefaultIfNull) {
         String param = condition.getAttributeValue("param");
         if (param == null && paramDefaultIfNull != null) {
             param = paramDefaultIfNull;
@@ -550,12 +550,12 @@ public class DSPreventionDrools {
      * @param method String the Prevention method name to invoke (e.g.,
      *               "getNumberOfPreventionType", "getHowManyMonthsSinceLast")
      * @param dsConditions List of {@link DSCondition} objects to append the new condition(s) to
-     * @param condition Element the XML {@code <condition>} element with a {@code value}
+     * @param condition XmlElement the XML {@code <condition>} element with a {@code value}
      *                  attribute containing the numeric expression to parse
      * @param paramDefaultIfNull String the fallback parameter value used when the XML element
      *                           has no {@code param} attribute
      */
-    private static void processGenericNumberValues(String method, List<DSCondition> dsConditions, Element condition, String paramDefaultIfNull) {
+    private static void processGenericNumberValues(String method, List<DSCondition> dsConditions, XmlElement condition, String paramDefaultIfNull) {
         String param = condition.getAttributeValue("param");
         if (param == null && paramDefaultIfNull != null) {
             param = paramDefaultIfNull;
@@ -631,12 +631,12 @@ public class DSPreventionDrools {
      * on the Prevention object.</p>
      *
      * @param dsConditions List of {@link DSCondition} objects to append the new condition(s) to
-     * @param condition Element the XML {@code <condition>} element with a {@code value}
+     * @param condition XmlElement the XML {@code <condition>} element with a {@code value}
      *                  attribute containing the age expression to parse.
      *                  Example formats: {@code "2m-72m"}, {@code ">4m"}, {@code "&lt;65"},
      *                  {@code "!=12m"}, {@code "4m"}
      */
-    private static void processAgeElement(List<DSCondition> dsConditions, Element condition) {
+    private static void processAgeElement(List<DSCondition> dsConditions, XmlElement condition) {
         String valueToParse = condition.getAttributeValue("value");
         logger.debug("process Age Element :" + valueToParse);
         // Check for range/between format: hyphen present but not at position 0

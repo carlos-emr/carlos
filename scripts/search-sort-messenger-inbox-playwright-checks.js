@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * The Messenger inbox: search, paging at 25 rows a page, and the sortable headers (wave 7, search-sort).
  * User path: Schedule > Msg (messenger/DisplayMessages) > the search box > Next / Previous page > the Status, From, Subject,

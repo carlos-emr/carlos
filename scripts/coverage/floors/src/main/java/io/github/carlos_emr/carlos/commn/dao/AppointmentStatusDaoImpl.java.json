@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/AppointmentStatusDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 87,
+    "lines": 75.0,
+    "instructions": 66.67,
+    "branches": 100.0,
+    "sourceBlob": "bdf3245da27cfb9efdcc30a5be774793bcc2d8d6"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

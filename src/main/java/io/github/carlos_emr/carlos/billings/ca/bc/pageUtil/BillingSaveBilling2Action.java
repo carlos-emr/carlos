@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -155,7 +155,11 @@ public class BillingSaveBilling2Action extends ActionSupport {
                 request.getParameter(FormSubmissionGuard.PARAMETER), FormSubmissionGuard.Scope.BILLING_BC_SAVE,
                 request.getParameter(BcBillStaging.KEY_PARAMETER), FormSubmissionGuard.DEFAULT_WAIT_MILLIS);
         switch (attempt.verdict()) {
-            case PROCEED -> { }
+            case PROCEED -> {
+                try (FormSubmissionGuard.Claim claim = attempt.claim()) {
+                    return saveReviewedBill(request, response, loggedInInfo, claim);
+                }
+            }
             case ALREADY_SAVED -> {
                 return answerSavedRepeat(request, response, attempt.result());
             }
@@ -166,9 +170,6 @@ public class BillingSaveBilling2Action extends ActionSupport {
             default -> {
                 return FormSubmissionGuard.refuse(request, response, attempt.verdict());
             }
-        }
-        try (FormSubmissionGuard.Claim claim = attempt.claim()) {
-            return saveReviewedBill(request, response, loggedInInfo, claim);
         }
     }
 
@@ -181,7 +182,13 @@ public class BillingSaveBilling2Action extends ActionSupport {
         BcBillStaging.SaveAttempt start = BcBillStaging.beginSave(request,
                 request.getParameter(BcBillStaging.REVISION_PARAMETER));
         switch (start.outcome()) {
-            case STARTED -> { }
+            case STARTED -> {
+                try {
+                    return saveBill(request, response, loggedInInfo, claim, start.bill());
+                } finally {
+                    BcBillStaging.endSave(request);
+                }
+            }
             case BUSY -> {
                 return FormSubmissionGuard.refuse(request, response, FormSubmissionGuard.Verdict.IN_PROGRESS);
             }
@@ -192,11 +199,6 @@ public class BillingSaveBilling2Action extends ActionSupport {
                 rejectExpiredBillingSession(request, response);
                 return NONE;
             }
-        }
-        try {
-            return saveBill(request, response, loggedInInfo, claim, start.bill());
-        } finally {
-            BcBillStaging.endSave(request);
         }
     }
 
@@ -253,7 +255,7 @@ public class BillingSaveBilling2Action extends ActionSupport {
         // together (issue #7115): BillingmasterDAO.save joins this transaction, so a failure part-way
         // leaves nothing stored and the review can be submitted again without billing a line twice.
         Integer claimWcbId = wcbId;
-        List<String> billingIds = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class))
+        List<String> savedBillingIds = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class))
                 .execute(status -> {
                     claim.storageStarted();
                     updateAppointmentStatus(bean, appointmentNo);
@@ -274,19 +276,18 @@ public class BillingSaveBilling2Action extends ActionSupport {
         boolean receipt = !anotherBill && ("saveAndPrintReceipt".equals(submit)
                 || RECEIPT_SUBMIT.equals(submit) || LEGACY_RECEIPT_SUBMIT.equals(submit));
         // Committed: a repeat of this review now ends where this request does.
-        claim.saved(anotherBill ? ANOTHER_BILL_RESULT
-                : receipt ? RECEIPT_RESULT_PREFIX + String.join(",", billingIds) : SAVED_RESULT);
-
         if (anotherBill) {
+            claim.saved(ANOTHER_BILL_RESULT);
             // The same bill stays open for the next one; store its updated state again. Storing it
             // gives it a new revision, so no other review rendered before this save can bill it.
             BcBillStaging.save(request, bean);
-            return "anotherBill";
+            return ANOTHER_BILL_RESULT;
         }
+        claim.saved(receipt ? RECEIPT_RESULT_PREFIX + String.join(",", savedBillingIds) : SAVED_RESULT);
         // Saved and finished with: nothing can bill this bill again.
         BcBillStaging.finish(request);
         if (receipt) {
-            String redirectUrl = receiptRedirectUrl(request.getContextPath(), billingIds);
+            String redirectUrl = receiptRedirectUrl(request.getContextPath(), savedBillingIds);
             sendReceiptRedirect(response, redirectUrl);
             return NONE;
         }
@@ -307,7 +308,7 @@ public class BillingSaveBilling2Action extends ActionSupport {
         String dataCenterId = CarlosProperties.getInstance().getProperty("dataCenterId");
         char billingAccountStatus = getBillingAccountStatus(bean);
         char paymentMode = (bean.getEncounter().equals("E") && !bean.getBillingType().equals("ICBC") && !bean.getBillingType().equals("Pri") && !bean.getBillingType().equals("WCB")) ? 'E' : '0';
-        List<String> billingIds = new ArrayList<>();
+        List<String> savedBillingIds = new ArrayList<>();
 
         for (BillingBillingManager.BillingItem bItem : billItem) {
 
@@ -323,7 +324,7 @@ public class BillingSaveBilling2Action extends ActionSupport {
             billingmasterDAO.save(billing);
             String billingid = "" + billing.getId();
 
-            billingIds.add(billingid);
+            savedBillingIds.add(billingid);
             String billedAmount = paymentMode == 'E' ? "0.00" : bItem.getDispLineTotal();
 
             Billingmaster billingmaster = saveBill(billingid, "" + billingAccountStatus, dataCenterId,
@@ -348,7 +349,7 @@ public class BillingSaveBilling2Action extends ActionSupport {
                 n.addNote(billingMasterId, bean.getCreator(), bean.getMessageNotes());
             }
         }
-        return billingIds;
+        return savedBillingIds;
     }
 
     /**
@@ -368,7 +369,7 @@ public class BillingSaveBilling2Action extends ActionSupport {
                 rejectExpiredBillingSession(request, response);
                 return NONE;
             }
-            return "anotherBill";
+            return ANOTHER_BILL_RESULT;
         }
         return SUCCESS;
     }
@@ -707,13 +708,18 @@ public class BillingSaveBilling2Action extends ActionSupport {
      *
      * <p>The caller parses once before any persistence so malformed non-empty appointment numbers
      * reject the request instead of silently saving a bill detached from its appointment.</p>
+     *
+     * <p>The appointment is locked here, before any claim is inserted, as the appointment unbill
+     * ({@code BcClaimUnbillService}) locks it before it reads the appointment's claims and as the
+     * Ontario save does. The two then run one after the other: an unbill sees the claims a save
+     * committed, and the two never wait on each other's rows in opposite order.</p>
      */
     private void updateAppointmentStatus(BillingSessionBean bean, int apptNo) {
         if (apptNo == 0) {
             return;
         }
 
-        Appointment appt = appointmentDao.find(apptNo);
+        Appointment appt = appointmentDao.findForUpdate(apptNo);
         if (appt == null) {
             log.warn("BC billing save could not update linked appointment because it was not found");
             return;
@@ -794,19 +800,6 @@ public class BillingSaveBilling2Action extends ActionSupport {
         return sdate;
     }
 
-
-    String moneyFormat(String str) {
-        if (str == null || str.trim().isEmpty()) {
-            return "0.00";
-        }
-        try {
-            return new java.math.BigDecimal(str.trim()).movePointLeft(2).toString();
-        } catch (NumberFormatException moneyException) {
-            throw new IllegalArgumentException(
-                    "BC billing amount is malformed [" + LogSafe.sanitizeForDisplay(str) + "]",
-                    moneyException);
-        }
-    }
 
     /**
      * Parses the optional BC appointment number.

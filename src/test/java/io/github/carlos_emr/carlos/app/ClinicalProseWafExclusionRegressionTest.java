@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  *
@@ -74,8 +75,8 @@ class ClinicalProseWafExclusionRegressionTest {
     private static final List<String> PER_ROW_PROSE_ROUTES = List.of(
             "encounter/Measurements", "oscarMDS/SubmitLab", "demographic/Contact",
             "waitinglist/SetupDisplayWaitingList", "documentManager/SaveAnnotatedDocument");
-    /** The rules that may drop CRS 921110 from the raw body: the two editor uploads and the prose routes. */
-    private static final Set<String> BODY_SMUGGLING_EXCLUSION_IDS = Set.of("1050", "1085", "1099");
+    /** The rules that may drop CRS 921110 from the raw body: the two editor uploads, the prose routes, and FHIR $process-message. */
+    private static final Set<String> BODY_SMUGGLING_EXCLUSION_IDS = Set.of("1050", "1085", "1099", "1315");
     /**
      * The five per-row/indexed prose fields whose names carry a numeric index. They cannot be
      * literal ctl targets, so they are config-time regex exclusions in the AFTER-CRS file; each
@@ -179,6 +180,10 @@ class ClinicalProseWafExclusionRegressionTest {
                 Arguments.of("1141", "/carlos/tickler/ListTicklers", "GET", List.of("search[value]")),
                 // Back to POST: the provider encounter-note template body, note prose by construction.
                 Arguments.of("1142", "/carlos/admin/ProviderTemplate", "POST", List.of("value")),
+                // The DHDR consent override reason (#3983).
+                Arguments.of("1187", "/carlos/dhdr/consentDecision", "POST", List.of("reason")),
+                // OntarioMD OLIS v4.4 consent override reason.
+                Arguments.of("1188", "/carlos/olis/consentDecision", "POST", List.of("reason")),
                 Arguments.of("1143", "/carlos/casemgmt/ViewForward", "GET", List.of("reason")),
                 Arguments.of("1144", "/carlos/CaseManagementEntry", "GET", List.of("reason")),
                 // 2026.08.0 second-pass sweep: the clinical pages, then (1169 on) the
@@ -458,7 +463,8 @@ class ClinicalProseWafExclusionRegressionTest {
         // the raw body as well as on each argument, so "day 3 post op" or "Order head CT" at the
         // end of a line refuses a note whose argument is excluded. Rule 1099 removes it from
         // REQUEST_BODY only (never from ARGS), on POST only, on the routes that carry prose: the
-        // chart note (1010), the eForm save (1030), the pregnancy form (1098), every POST survey
+        // chart note (1010), the eForm save (1030) and the growth-graph print that posts the same
+        // form, the pregnancy form (1098), every POST survey
         // row, every generated encounter-form route and the per-row prose routes. A new prose
         // route that is not added here keeps the refusal, so the two lists must move together.
         String rule = readExclusionRule("1099");
@@ -476,13 +482,21 @@ class ClinicalProseWafExclusionRegressionTest {
         Matcher uri = Pattern.compile("SecRule REQUEST_URI \"@rx \\^/carlos/\\(\\?:([^()\"]+)\\)\\(\\?:\\[;\\?\\]\\|\\$\\)\"")
                 .matcher(rule);
         assertThat(uri.find()).as("1099 is anchored on /carlos/ and a whole route: %s", rule).isTrue();
-        List<String> routeList = List.of(uri.group(1).split("\\|"));
+        // A route with a dot (the OSCAR 19 ".do" alias) must escape it, or the dot matches any character.
+        String listed = uri.group(1);
+        assertThat(listed).as("1099 escapes every dot it matches").doesNotContainPattern("[^\\\\]\\.");
+        List<String> routeList = Stream.of(listed.split("\\|"))
+                .map(route -> route.replace("\\.", "."))
+                .toList();
         Set<String> routes = new HashSet<>(routeList);
         assertThat(routes).as("1099 lists each route once").hasSameSizeAs(routeList);
 
         Set<String> expected = new HashSet<>();
         expected.add("CaseManagementEntry");
         expected.add("eform/addEForm");
+        // The Rourke Baby Record 2014 eForm posts the same form to the growth-graph print as to the save.
+        expected.add("eform/efmPrintPDF");
+        expected.add("eform/efmPrintPDF.do");
         expected.add("Pregnancy");
         exemptedProseRoutes()
                 .map(Arguments::get)
@@ -571,6 +585,74 @@ class ClinicalProseWafExclusionRegressionTest {
         assertThat(targetUpdates).containsExactly(
                 "SecRuleUpdateTargetById 930100 \"TX:carlos_clinical_raw_path\"",
                 "SecRuleUpdateTargetById 930110 \"TX:carlos_clinical_decoded_path\"");
+    }
+
+    /** The DHDR (#3983) and OntarioMD OLIS v4.4 reply rules: id, route, method and the reply's MIME type. */
+    static Stream<Arguments> dhdrReplyRules() {
+        return Stream.of(
+                Arguments.of("1300", "/carlos/dhdr/search", "POST", "application/json"),
+                Arguments.of("1301", "/carlos/dhdr/consentDecision", "POST", "application/json"),
+                Arguments.of("1302", "/carlos/dhdr/consentContext", "POST", "application/json"),
+                Arguments.of("1303", "/carlos/dhdr/viewletOutcome", "POST", "application/json"),
+                Arguments.of("1081", "/carlos/admin/dhdr/transactionLog", "GET", "text/html"),
+                Arguments.of("1082", "/carlos/admin/dhdr/consentReport", "GET", "text/html"),
+                Arguments.of("1083", "/carlos/admin/dhdr/consentReport", "POST", "text/html"),
+                Arguments.of("1304", "/carlos/olis/query", "POST", "application/json"),
+                Arguments.of("1305", "/carlos/olis/consentDecision", "POST", "application/json"),
+                Arguments.of("1306", "/carlos/olis/consentContext", "POST", "application/json"),
+                Arguments.of("1307", "/carlos/olis/viewletOutcome", "POST", "application/json"),
+                Arguments.of("1308", "/carlos/admin/olis/transactionLog", "GET", "text/html"),
+                Arguments.of("1309", "/carlos/admin/olis/consentReport", "GET", "text/html"),
+                Arguments.of("1310", "/carlos/admin/olis/consentReport", "POST", "text/html"));
+    }
+
+    /** The Java, SQL and web-server error-text detectors, and nothing else. */
+    private static final List<String> DHDR_REPLY_REMOVALS = List.of(
+            "ctl:ruleRemoveTargetById=951100;RESPONSE_BODY",
+            "ctl:ruleRemoveTargetById=952100;RESPONSE_BODY",
+            "ctl:ruleRemoveTargetById=952110;RESPONSE_BODY",
+            "ctl:ruleRemoveTargetById=954100;RESPONSE_BODY",
+            "ctl:ruleRemoveTargetById=954110;RESPONSE_BODY",
+            "ctl:ruleRemoveTargetById=954120;RESPONSE_BODY",
+            "ctl:ruleRemoveById=954130");
+
+    @ParameterizedTest(name = "rule {0}: {2} {1}")
+    @MethodSource("dhdrReplyRules")
+    @DisplayName("each DHDR reply rule should lift only the error-text detectors, on its own route's 200 reply")
+    void shouldLiftOnlyErrorTextDetectors_forDhdrReply(String ruleId, String route, String method, String mime)
+            throws IOException {
+        String rule = readExclusionRule(ruleId);
+
+        assertThat(rule)
+                .contains("SecRule REQUEST_URI \"@rx ^" + route + "(?:[;?]|$)\"")
+                .contains("\"id:" + ruleId + ",phase:3,pass,nolog,t:none,chain\"")
+                .contains("SecRule REQUEST_METHOD \"@streq " + method + "\" \"t:none,chain\"")
+                .contains("SecRule RESPONSE_STATUS \"@streq 200\" \"t:none,chain\"")
+                .contains("SecRule RESPONSE_HEADERS:Content-Type \"@rx ^" + mime + "(?:[ \\t]*;|[ \\t]*$)\"")
+                .doesNotContain("ruleRemoveByTag", "ARGS", "953");
+        List<String> removals = Stream.of(rule.split("\n"))
+                .map(String::trim)
+                .filter(line -> line.startsWith("ctl:"))
+                .map(line -> line.replaceAll("[,\"\\\\]+$", ""))
+                .toList();
+        assertThat(removals).as("rule %s removes exactly the error-text detectors", ruleId)
+                .containsExactlyElementsOf(DHDR_REPLY_REMOVALS);
+        assertThat(rule.indexOf("RESPONSE_HEADERS:Content-Type"))
+                .as("rule %s checks the status and MIME type before removing anything", ruleId)
+                .isLessThan(rule.indexOf("ctl:"))
+                .isGreaterThan(rule.indexOf("RESPONSE_STATUS"));
+    }
+
+    @Test
+    @DisplayName("only the DHDR reply rules should lift the Java, SQL and web-server detectors")
+    void shouldConfineErrorTextRemovals_toDhdrReplyRules() throws IOException {
+        String exclusions = read();
+        long removals = Stream.of(exclusions.split("\n"))
+                .map(String::trim)
+                .filter(line -> line.matches("ctl:ruleRemove(?:Target)?ById=95[124]\\d{3}.*"))
+                .count();
+
+        assertThat(removals).isEqualTo(dhdrReplyRules().count() * DHDR_REPLY_REMOVALS.size());
     }
 
     /**

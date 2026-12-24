@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -62,6 +62,8 @@
 <%@page import="io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.Appointment" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.Provider" %>
+<%@page import="io.github.carlos_emr.carlos.appointment.pageUtil.AppointmentEditConflict" %>
+<%@page import="io.github.carlos_emr.carlos.managers.AppointmentUpdateException" %>
 <%
     ScheduleManager schedule = SpringUtils.getBean(ScheduleManager.class);
     LoggedInInfo actor = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -93,7 +95,7 @@
                     demographicNo = Integer.parseInt(request.getParameter("demographic_no"));
                 }
 
-                int rowsAffected = 0;
+                Integer savedApptId;
                 try {
                     AppointmentPatientAccess.require(actor, SpringUtils.getBean(SecurityInfoManager.class), demographicNo, "w");
 
@@ -124,11 +126,10 @@
                     a.setCreateDateTime(ConversionUtils.fromDateString(request.getParameter("createdatetime")));
                     a.setReasonCode(Integer.parseInt(request.getParameter("reasonCode")));
                     schedule.addAppointment(actor, actor.getLoggedInSecurity(), a);
-                    rowsAffected = 1;
-                }
-                if (request.getParameter("appointment_no") != null) {
-                    schedule.updateAppointment(actor, Integer.valueOf(request.getParameter("appointment_no")),
-                            io.github.carlos_emr.carlos.appointment.pageUtil.AppointmentEditConflict.submittedVersion(request), appt -> {
+                    savedApptId = a.getId();
+                } else {
+                    Appointment updated = schedule.updateAppointment(actor, Integer.valueOf(request.getParameter("appointment_no")),
+                            AppointmentEditConflict.submittedVersion(request), appt -> {
                         appt.setProviderNo(request.getParameter("provider_no"));
                         appt.setAppointmentDate(ConversionUtils.fromDateString(request.getParameter("appointment_date")));
                         appt.setStartTime(ConversionUtils.fromTimeString(MyDateFormat.getTimeXX_XX_XX(request.getParameter("start_time"))));
@@ -154,14 +155,18 @@
                         appt.setProgramId(Integer.parseInt((String) request.getSession().getAttribute("programId_oscarView")));
                         appt.setReasonCode(Integer.parseInt(request.getParameter("reasonCode")));
                     });
-                    rowsAffected = 1;
+                    savedApptId = updated.getId();
                 }
+                } catch (AppointmentUpdateException conflict) {
+                    AppointmentEditConflict.refuse(request, response);
+                    pageContext.forward(AppointmentEditConflict.VIEW);
+                    return;
                 } catch (SecurityException | jakarta.ws.rs.ForbiddenException denied) {
                     response.sendError(403);
                     return;
                 }
 
-                if (rowsAffected == 1) {
+                if (savedApptId != null) {
 
                     String patientname = "";
 
@@ -256,22 +261,10 @@
                 </tr>
             </table>
             <%
-                int demoNo1 = 0;
-                if (request.getParameter("demographic_no") != null && !(request.getParameter("demographic_no").equals(""))) {
-                    demoNo1 = Integer.parseInt(request.getParameter("demographic_no"));
-                }
-
-                Appointment aa = appointmentDao.search_appt_no(request.getParameter("provider_no"), ConversionUtils.fromDateString(request.getParameter("appointment_date")),
-                        ConversionUtils.fromTimeStringNoSeconds(request.getParameter("start_time")), ConversionUtils.fromTimeStringNoSeconds(request.getParameter("end_time")),
-                        ConversionUtils.fromDateString(request.getParameter("createdatetime")), request.getParameter("creator"), demoNo1);
-                if (aa != null) {
-                    Integer apptNo = aa.getId();
-                    String mcNumber = request.getParameter("appt_mc_number");
-                    OtherIdManager.saveIdAppointment(apptNo, "appt_mc_number", mcNumber);
-
-                    EventService eventService = SpringUtils.getBean(EventService.class); //print button when making an appointment
-                    eventService.appointmentCreated(this, apptNo.toString(), request.getParameter("provider_no"));
-                }
+                String mcNumber = request.getParameter("appt_mc_number");
+                OtherIdManager.saveIdAppointment(savedApptId, "appt_mc_number", mcNumber);
+                EventService eventService = SpringUtils.getBean(EventService.class);
+                eventService.appointmentCreated(this, savedApptId.toString(), request.getParameter("provider_no"));
             } else {
             %>
             <p>

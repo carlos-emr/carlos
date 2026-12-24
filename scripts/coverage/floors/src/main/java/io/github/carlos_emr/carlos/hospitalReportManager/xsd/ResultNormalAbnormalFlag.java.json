@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/ResultNormalAbnormalFlag.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 6,
+    "lines": 66.67,
+    "instructions": 77.78,
+    "branches": 100.0,
+    "sourceBlob": "fe24ed3f1bee628d12e921b522bb2331a3dc2b88"
+  },
+  "evidenceSha256": "2385d1a5c7d548ae7a189bf5cf24b0b4d816c9123c518beee3bbd4dea44843a8"
+}

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Installed #4054 regression. Disposable database only; do not run concurrently
 // with other checks changing this provider's default document queue.
 const h = require('./lib/playwright-harness');

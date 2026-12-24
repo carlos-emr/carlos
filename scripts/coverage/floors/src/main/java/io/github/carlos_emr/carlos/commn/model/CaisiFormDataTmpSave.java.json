@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/CaisiFormDataTmpSave.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 22,
+    "lines": 4.55,
+    "instructions": 5.77,
+    "branches": 100.0,
+    "sourceBlob": "cee697a859ffd480508af8d4e7ead5efd0661f9a"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

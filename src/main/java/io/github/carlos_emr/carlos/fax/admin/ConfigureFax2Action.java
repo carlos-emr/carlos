@@ -6,7 +6,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -162,6 +162,7 @@ public class ConfigureFax2Action extends ActionSupport {
             requireSrfaxRequest();
             var blockedLines = FaxRouting.blockedLines(savedFaxConfigList);
             var submittedLines = new java.util.HashSet<String>();
+            var submittedInboxes = new java.util.HashSet<String>();
             String[] faxConfigIds = request.getParameterValues("id");
             String[] faxUsers = request.getParameterValues("faxUser");
             String[] faxPasswds = request.getParameterValues("faxPassword");
@@ -230,13 +231,19 @@ public class ConfigureFax2Action extends ActionSupport {
                     boolean unchangedLine = !bindingChanged && entered.equals(stored.getFaxNumber())
                             && entered.matches("[0-9]{10}");
                     String line = unchangedLine ? entered : normalizeFaxNumber(entered);
-                    if (blockedLines.contains(line)) {
+                    if (FaxRouting.isBlocked(blockedLines, line)) {
                         throw new ConfigurationValidationException("This line has a disabled fax account. Reconcile its queue and inbox before reuse.");
                     }
                     FaxConfig existing = stored;
                     if (!submittedLines.add(line) || savedFaxConfigList.stream().anyMatch(owner ->
                             owner != existing && FaxRouting.ownsLine(owner, line))) {
                         throw new ConfigurationValidationException("Fax line already assigned to another account.");
+                    }
+                    String accessId = faxUsers[idx].trim();
+                    if (Boolean.parseBoolean(activeState[idx]) && Boolean.parseBoolean(downloadState[idx])
+                            && (!submittedInboxes.add(accessId) || savedFaxConfigList.stream().anyMatch(owner ->
+                            owner != existing && FaxRouting.downloadsInbox(owner, accessId)))) {
+                        throw new ConfigurationValidationException("Fax inbox already assigned to another downloader.");
                     }
                     edits.add(new AccountEdit(idx, stored, line));
                 }

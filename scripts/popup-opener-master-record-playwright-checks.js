@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Popup -> window.opener value pickers reached from the Master Record (risk sweep
  * "lost popup openers"; coverage plan §2.4 demographic record, opener contracts).

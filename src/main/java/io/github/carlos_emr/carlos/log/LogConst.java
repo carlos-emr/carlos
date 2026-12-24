@@ -1,9 +1,11 @@
 /**
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
  * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -75,6 +77,8 @@ public class LogConst {
     public static final String CON_BILLING_HISTORY = "billing_history";
     public static final String CON_LOGIN = "login";
     public static final String CON_APPT = "appointment";
+    /** A schedule view and the patients it showed; contentId is the view and its dates. */
+    public static final String CON_SCHEDULE = "schedule";
     public static final String CON_ECHART = "eChart";
     public static final String CON_DEMOGRAPHIC = "demographic";
     public static final String CON_DEMOGRAPHIC_RELATION = "demographic_relations";
@@ -93,6 +97,8 @@ public class LogConst {
     public static final String CON_MEDICATION = "medication";
     public static final String CON_DRUGS = "drugs";
     public static final String CON_DRUGREASON = "drugReason";
+    /** Ontario's Digital Health Drug Repository: a DHDR page, search or printout for a patient. */
+    public static final String CON_DHDR = "dhdr";
     public static final String CON_ALLERGY = "allergy";
     public static final String CON_PREVENTION = "prevention";
     public static final String CON_MEASUREMENT = "measurement";

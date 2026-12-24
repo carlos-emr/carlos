@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/dashboard/model/User.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 43,
+    "lines": 95.35,
+    "instructions": 97.56,
+    "branches": 100.0,
+    "sourceBlob": "b8140254bd99503b9264995c99bd9f5c3124d51d"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportFieldPersister.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 111,
+    "lines": 83.49514563106796,
+    "instructions": 75.34883720930233,
+    "branches": 40.0,
+    "sourceBlob": "299827a584132fcdf19c82b3b213298d4db22843"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

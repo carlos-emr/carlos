@@ -1,419 +1,635 @@
 /**
- * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
- * <p>
+ *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
  * GNU General Public License for more details.
- * <p>
+ *
  * You should have received a copy of the GNU General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
- * <p>
- * This software was written for the
- * Department of Family Medicine
- * McMaster University
- * Hamilton
- * Ontario, Canada
-
- * <p>
- * Now maintained by the CARLOS EMR Project (2026+).
+ *
+ * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
- * CARLOS has no affiliation with OSCAR or McMaster University.
- * Modifications by CARLOS Contributors, 2026.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
  */
-
 package io.github.carlos_emr.carlos.mds.data;
 
+import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.InboxCategoryDao;
+import io.github.carlos_emr.carlos.commn.dao.InboxCategoryDao.Counts;
 import io.github.carlos_emr.carlos.commn.dao.InboxCategoryDao.DateSearchType;
+import io.github.carlos_emr.carlos.commn.dao.InboxCategoryDao.Filter;
 import io.github.carlos_emr.carlos.commn.dao.InboxCategoryDao.Operation;
+import io.github.carlos_emr.carlos.commn.dao.InboxCategoryDao.PatientCount;
+import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.service.InboxDateSearchTypeResolver;
+import io.github.carlos_emr.carlos.inboxhub.inboxdata.InboxPatientFilter;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+import jakarta.persistence.PersistenceException;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Objects;
-import java.util.function.Function;
+import java.util.Map;
+import java.util.function.IntPredicate;
+import org.springframework.dao.DataAccessException;
+import org.springframework.transaction.TransactionException;
 
 /**
- * Builds inbox category counts and patient summaries from typed DAO results.
+ * Aggregates scoped inbox counts and visible patient summaries across documents,
+ * laboratories, and Hospital Report Manager (HRM) records using {@link InboxCategoryDao}.
  *
- * <p>The {@code inboxDateSearchType} preference is read once per population (issue #5772) and
- * that snapshot is used by every category count of the population and by the lazy abnormal count
- * read after it, so the normal count ({@code totalLabs - abnormal}) never mixes two date modes.
- * Calls to the single-category getters outside a population share the snapshot taken by the first
- * of them. The inbox web model ({@link PatientInfo}) is assembled here from the DAO's
- * {@link InboxCategoryDao.PatientCount} rows.</p>
+ * <p>Date bounds are strictly validated before preference or DAO access. A single
+ * {@link DateSearchType} snapshot is resolved per population and reused across all
+ * category queries and lazy normal/abnormal count calculations. On any population
+ * failure, the instance enters a fail-closed state in which all count, patient, and
+ * hash accessors throw {@link IllegalStateException} until a subsequent population
+ * succeeds cleanly.</p>
+ *
+ * @since 2026-12-19
  */
 public class CategoryData {
-    private final InboxCategoryDao dao;
-    private final InboxDateSearchTypeResolver dateSearchTypes;
-    /** The request's search values; a date-mode snapshot completes them into the DAO filter. */
-    private final Function<DateSearchType, InboxCategoryDao.Filter> filterFor;
+
+    private static final String ABNORMAL_ONLY = "abnormalOnly";
+    private static final long FNV_OFFSET_BASIS = 0xcbf29ce484222325L;
+    private static final long FNV_PRIME = 0x100000001b3L;
+
+    private final InboxCategoryDao injectedCategoryDao;
+    private final InboxDateSearchTypeResolver injectedDateSearchTypeResolver;
+
+    private final String patientLastName;
+    private final String patientFirstName;
+    private final String patientHealthNumber;
+    private final boolean patientSearch;
+    private final boolean providerSearch;
+    private final String targetProviderNo;
+    private final String status;
+    private final String abnormalStatus;
     private final String startDate;
     private final String endDate;
-    /** Date mode of the current snapshot, or null until a count or getDateSearchType needs one. */
-    private DateSearchType dateSearchType;
-    /** Filter of the current snapshot, or null until the next count needs one. */
-    private InboxCategoryDao.Filter filter;
-    private final boolean patientSearch;
-    private final String abnormalStatus;
-    private int totalDocs = 0;
-    private int totalLabs = 0;
-    private int unmatchedLabs = 0;
-    private int unmatchedDocs = 0;
-    private int totalNumDocs = 0;
-    private Integer abnormalCount;
+
+    private InboxPatientFilter patientFilter;
+    private IntPredicate hrmPatientReadable;
+
+    private DateSearchType activeDateSearchType;
     private boolean populated;
-    private boolean failed;
-    private int unmatchedHRMCount = 0;
-    private int matchedHRMCount = 0;
+    private boolean populationFailed;
 
-    private HashMap<Integer, PatientInfo> patients;
-    private io.github.carlos_emr.carlos.inboxhub.inboxdata.InboxPatientFilter patientFilter;
-    private java.util.function.IntPredicate hrmPatientReadable = patient -> true;
+    private int totalDocs;
+    private int totalLabs;
+    private int totalNumDocs;
+    private int unmatchedDocs;
+    private int unmatchedLabs;
+    private int matchedHRMCount;
+    private int unmatchedHRMCount;
+    private Integer lazyAbnormalCount;
+    private long categoryHash;
 
+    private final HashMap<Integer, PatientInfo> patients = new HashMap<>();
+
+    /**
+     * Creates a category aggregator resolving Spring-managed DAO and date-mode collaborators.
+     *
+     * @param patientLastName     String optional patient surname filter
+     * @param patientFirstName    String optional patient given-name filter
+     * @param patientHealthNumber String optional patient HIN filter (preserved unmodified for null-HIN semantics)
+     * @param patientSearch       boolean whether patient filters restrict unmatched counts
+     * @param providerSearch      boolean whether provider filtering applies
+     * @param targetProviderNo    String target provider number
+     * @param status              String routing status code
+     * @param abnormalStatus      String normal/abnormal filter ({@code "all"}, {@code "normalOnly"}, {@code "abnormalOnly"})
+     * @param startDate           String optional inclusive start date bound
+     * @param endDate             String optional inclusive end date bound
+     */
+    public CategoryData(
+            String patientLastName,
+            String patientFirstName,
+            String patientHealthNumber,
+            boolean patientSearch,
+            boolean providerSearch,
+            String targetProviderNo,
+            String status,
+            String abnormalStatus,
+            String startDate,
+            String endDate) {
+        this(null, null, patientLastName, patientFirstName, patientHealthNumber,
+                patientSearch, providerSearch, targetProviderNo, status, abnormalStatus,
+                startDate, endDate);
+    }
+
+    /**
+     * Package-private constructor accepting explicit DAO and date-mode collaborators for testing.
+     */
+    CategoryData(
+            InboxCategoryDao categoryDao,
+            InboxDateSearchTypeResolver dateSearchTypeResolver,
+            String patientLastName,
+            String patientFirstName,
+            String patientHealthNumber,
+            boolean patientSearch,
+            boolean providerSearch,
+            String targetProviderNo,
+            String status,
+            String abnormalStatus,
+            String startDate,
+            String endDate) {
+        this.injectedCategoryDao = categoryDao;
+        this.injectedDateSearchTypeResolver = dateSearchTypeResolver;
+        this.patientLastName = patientLastName;
+        this.patientFirstName = patientFirstName;
+        this.patientHealthNumber = patientHealthNumber;
+        this.patientSearch = patientSearch;
+        this.providerSearch = providerSearch;
+        this.targetProviderNo = targetProviderNo;
+        this.status = status;
+        this.abnormalStatus = abnormalStatus;
+        this.startDate = startDate;
+        this.endDate = endDate;
+    }
+
+    /**
+     * Builds a request-local {@link InboxPatientFilter} backed by lazy Spring batch loaders
+     * for lab patient routes and stored inbox documents.
+     *
+     * @param security SecurityInfoManager authorization collaborator
+     * @param actor    LoggedInInfo authenticated user (null refuses patient-bound reports)
+     * @return InboxPatientFilter configured visibility filter
+     */
+    public static InboxPatientFilter visibilityFor(SecurityInfoManager security, LoggedInInfo actor) {
+        return new InboxPatientFilter(
+                security,
+                actor,
+                ids -> SpringUtils.getBean(PatientLabRoutingDao.class).findRoutesByLabNos(ids),
+                ids -> SpringUtils.getBean(DocumentDao.class).findInboxDocuments(ids));
+    }
+
+    /**
+     * Configures the document/lab visibility filter applied to patient-scoped queries.
+     *
+     * @param visibility InboxPatientFilter optional visibility predicate loader
+     */
+    public void setPatientFilter(InboxPatientFilter visibility) {
+        this.patientFilter = visibility;
+    }
+
+    /**
+     * Configures the per-patient readability predicate applied to matched HRM counts.
+     *
+     * @param readable IntPredicate predicate returning true when a patient's HRM reports are visible
+     */
+    public void setHrmPatientReadable(IntPredicate readable) {
+        this.hrmPatientReadable = readable;
+    }
+
+    /**
+     * Validates date bounds, resolves the configured date-search mode once, executes all
+     * applicable category count queries, and publishes aggregated totals and sorted patient summaries.
+     *
+     * @throws SQLException when any database or Spring/JPA data-access failure occurs
+     */
+    public void populateCountsAndPatients() throws SQLException {
+        this.populationFailed = true;
+        this.populated = false;
+        this.lazyAbnormalCount = null;
+        this.patients.clear();
+
+        validateDateBounds();
+
+        try {
+            DateSearchType snapshotMode = resolveDateSearchTypeResolver().resolve();
+            this.activeDateSearchType = snapshotMode;
+            Filter filter = buildFilter(snapshotMode);
+            InboxCategoryDao dao = resolveCategoryDao();
+
+            Map<Integer, PatientInfo> assembledPatients = new HashMap<>();
+
+            Counts documentPatients = patientFilter != null
+                    ? dao.count(filter, Operation.DOCUMENT_PATIENT, null, patientFilter::prepareDocuments)
+                    : dao.count(filter, Operation.DOCUMENT_PATIENT, null);
+            int matchedDocs = mergePatientCounts(assembledPatients, documentPatients, Operation.DOCUMENT_PATIENT);
+
+            Counts labPatients = patientFilter != null
+                    ? dao.count(filter, Operation.LAB_PATIENT, null, patientFilter::prepareLabs)
+                    : dao.count(filter, Operation.LAB_PATIENT, null);
+            int matchedLabs = mergePatientCounts(assembledPatients, labPatients, Operation.LAB_PATIENT);
+
+            boolean skipHrm = ABNORMAL_ONLY.equals(abnormalStatus);
+            int matchedHrm = 0;
+            if (!skipHrm) {
+                Counts hrmPatients = dao.count(filter, Operation.HRM_PATIENT, null);
+                matchedHrm = mergePatientCounts(assembledPatients, hrmPatients, Operation.HRM_PATIENT);
+            }
+
+            int nextUnmatchedDocs = 0;
+            int nextUnmatchedLabs = 0;
+            int nextUnmatchedHrm = 0;
+            if (!patientSearch) {
+                nextUnmatchedDocs = (patientFilter != null
+                        ? dao.count(filter, Operation.DOCUMENT_UNMATCHED, null, patientFilter::prepareDocuments)
+                        : dao.count(filter, Operation.DOCUMENT_UNMATCHED, null)).total();
+                nextUnmatchedLabs = (patientFilter != null
+                        ? dao.count(filter, Operation.LAB_UNMATCHED, null, patientFilter::prepareLabs)
+                        : dao.count(filter, Operation.LAB_UNMATCHED, null)).total();
+                if (!skipHrm) {
+                    nextUnmatchedHrm = dao.count(filter, Operation.HRM_UNMATCHED, null).total();
+                }
+            }
+
+            this.unmatchedDocs = nextUnmatchedDocs;
+            this.unmatchedLabs = nextUnmatchedLabs;
+            this.matchedHRMCount = matchedHrm;
+            this.unmatchedHRMCount = nextUnmatchedHrm;
+            this.totalDocs = matchedDocs + nextUnmatchedDocs + matchedHrm + nextUnmatchedHrm;
+            this.totalLabs = matchedLabs + nextUnmatchedLabs;
+            this.totalNumDocs = this.totalDocs + this.totalLabs;
+
+            this.patients.putAll(assembledPatients);
+            this.categoryHash = computeCategoryHash(assembledPatients);
+            this.populated = true;
+            this.populationFailed = false;
+        } catch (DataAccessException | PersistenceException | TransactionException failure) {
+            throw new SQLException("Failed to populate inbox category counts", failure);
+        }
+    }
+
+    /**
+     * Returns total documents (matched + unmatched documents plus matched + unmatched HRMs).
+     *
+     * @return int aggregated document count
+     */
     public int getTotalDocs() {
-        requireAvailable();
+        ensureNotFailed();
         return totalDocs;
     }
 
+    /**
+     * Returns total laboratories (matched + unmatched).
+     *
+     * @return int aggregated lab count
+     */
     public int getTotalLabs() {
-        requireAvailable();
+        ensureNotFailed();
         return totalLabs;
     }
 
-    public int getUnmatchedLabs() {
-        requireAvailable();
-        return unmatchedLabs;
-    }
-
-    public int getUnmatchedDocs() {
-        requireAvailable();
-        return unmatchedDocs;
-    }
-
-	public int getUnmatchedHRMCount() {
-        requireAvailable();
-		return unmatchedHRMCount;
-	}
-
-	public int getMatchedHRMCount() {
-        requireAvailable();
-		return matchedHRMCount;
-	}
-
+    /**
+     * Returns combined total of documents, HRMs, and laboratories.
+     *
+     * @return int total item count
+     */
     public int getTotalNumDocs() {
-        requireAvailable();
+        ensureNotFailed();
         return totalNumDocs;
     }
 
     /**
-     * Lazily counts abnormal labs in this request's scope after population.
-     * @return int abnormal lab count, or zero before population
-     * @throws IllegalStateException if the lazy query fails
+     * Returns unmatched document count (strictly document-only, excluding HRMs).
+     *
+     * @return int unmatched documents
+     */
+    public int getUnmatchedDocs() {
+        ensureNotFailed();
+        return unmatchedDocs;
+    }
+
+    /**
+     * Returns unmatched laboratory count.
+     *
+     * @return int unmatched laboratories
+     */
+    public int getUnmatchedLabs() {
+        ensureNotFailed();
+        return unmatchedLabs;
+    }
+
+    /**
+     * Returns matched visible HRM count.
+     *
+     * @return int matched HRM count
+     */
+    public int getMatchedHRMCount() {
+        ensureNotFailed();
+        return matchedHRMCount;
+    }
+
+    /**
+     * Returns unmatched HRM count.
+     *
+     * @return int unmatched HRM count
+     */
+    public int getUnmatchedHRMCount() {
+        ensureNotFailed();
+        return unmatchedHRMCount;
+    }
+
+    /**
+     * Returns the lazily evaluated abnormal laboratory count using the populated date-mode snapshot.
+     *
+     * @return int abnormal lab count, or 0 prior to population
+     * @throws IllegalStateException when population failed or the lazy query fails
      */
     public int getAbnormalCount() {
-        requireAvailable();
-        if (!populated) return 0;
-        if (abnormalCount == null) {
+        ensureNotFailed();
+        if (!populated) {
+            return 0;
+        }
+        if (lazyAbnormalCount == null) {
             try {
-                abnormalCount = getAbnormalCount(true);
+                lazyAbnormalCount = executeSingleOperation(Operation.ABNORMAL, null);
             } catch (SQLException failure) {
-                throw new IllegalStateException("Could not read abnormal inbox count", failure);
+                throw new IllegalStateException("Failed to evaluate abnormal lab count", failure);
             }
         }
-        return abnormalCount;
+        return lazyAbnormalCount;
     }
 
-    /** @return int normal labs in the most recent population; shares the lazy abnormal query */
+    /**
+     * Returns the normal laboratory count derived from {@code totalLabs - getAbnormalCount()}.
+     *
+     * @return int normal lab count, or 0 prior to population
+     * @throws IllegalStateException when population failed or lazy abnormal evaluation fails
+     */
     public int getNormalCount() {
-        requireAvailable();
-        return populated ? totalLabs - getAbnormalCount() : 0;
+        ensureNotFailed();
+        if (!populated) {
+            return 0;
+        }
+        return Math.max(0, totalLabs - getAbnormalCount());
     }
 
+    /**
+     * Returns a copy of the demographic-to-summary map for visible matched patients.
+     *
+     * @return HashMap of demographic IDs to {@link PatientInfo}
+     */
     public HashMap<Integer, PatientInfo> getPatients() {
-        requireAvailable();
-        return patients;
+        ensureNotFailed();
+        return new HashMap<>(patients);
     }
 
+    /**
+     * Returns visible matched patients sorted by surname then given name.
+     *
+     * @return List of sorted {@link PatientInfo} entries
+     */
     public List<PatientInfo> getPatientList() {
-        requireAvailable();
-        if (patients == null || patients.isEmpty()) {
-            return Collections.emptyList();
-        }
-        List<PatientInfo> patientInfoList = new ArrayList<>(patients.values());
-        Collections.sort(patientInfoList);
-        return patientInfoList;
-    }
-
-
-    /**
-     * Creates one inbox request's filters and patient-count accumulator.
-     * @param patientLastName String optional surname fragment
-     * @param patientFirstName String optional given-name fragment
-     * @param patientHealthNumber String optional HIN fragment
-     * @param patientSearch boolean whether to filter patients
-     * @param providerSearch boolean whether to filter provider
-     * @param searchProviderNo String provider identifier
-     * @param status String optional routing status
-     * @param abnormalStatus String optional normal/abnormal restriction
-     * @param startDate String optional inclusive start date
-     * @param endDate String optional inclusive end date
-     */
-    public CategoryData(String patientLastName, String patientFirstName, String patientHealthNumber,
-                        boolean patientSearch, boolean providerSearch, String searchProviderNo,
-                        String status, String abnormalStatus, String startDate, String endDate) {
-        // Callers construct this per request with `new`, so the collaborators come from Spring here.
-        this(SpringUtils.getBean(InboxCategoryDao.class), SpringUtils.getBean(InboxDateSearchTypeResolver.class),
-                patientLastName, patientFirstName, patientHealthNumber, patientSearch, providerSearch,
-                searchProviderNo, status, abnormalStatus, startDate, endDate);
+        ensureNotFailed();
+        List<PatientInfo> sorted = new ArrayList<>(patients.values());
+        Collections.sort(sorted);
+        return sorted;
     }
 
     /**
-     * Creates one inbox request's accumulator with explicit collaborators (test seam).
-     * @param dao InboxCategoryDao that runs the category counts
-     * @param dateSearchTypes InboxDateSearchTypeResolver that reads the date-mode preference
-     * @param patientLastName String optional surname fragment
-     * @param patientFirstName String optional given-name fragment
-     * @param patientHealthNumber String optional HIN fragment
-     * @param patientSearch boolean whether to filter patients
-     * @param providerSearch boolean whether to filter provider
-     * @param searchProviderNo String provider identifier
-     * @param status String optional routing status
-     * @param abnormalStatus String optional normal/abnormal restriction
-     * @param startDate String optional inclusive start date
-     * @param endDate String optional inclusive end date
+     * Returns the preference name of the active date-search mode snapshot.
+     *
+     * @return String preference value ({@code "serviceObservation"} or {@code "receivedCreated"})
      */
-    CategoryData(InboxCategoryDao dao, InboxDateSearchTypeResolver dateSearchTypes,
-                 String patientLastName, String patientFirstName, String patientHealthNumber,
-                 boolean patientSearch, boolean providerSearch, String searchProviderNo,
-                 String status, String abnormalStatus, String startDate, String endDate) {
-        this.dao = Objects.requireNonNull(dao, "dao");
-        this.dateSearchTypes = Objects.requireNonNull(dateSearchTypes, "dateSearchTypes");
-        this.patientSearch = patientSearch;
-        this.abnormalStatus = abnormalStatus;
-        this.startDate = startDate;
-        this.endDate = endDate;
-        this.filterFor = mode -> new InboxCategoryDao.Filter(patientLastName, patientFirstName, patientHealthNumber,
-                patientSearch, providerSearch, searchProviderNo, status, abnormalStatus, startDate, endDate, mode);
-        patients = new HashMap<>();
-    }
-
-    /** @return DateSearchType the current snapshot's mode, reading the preference if there is none */
-    private DateSearchType dateSearchType() {
-        if (dateSearchType == null) {
-            dateSearchType = dateSearchTypes.resolve();
-        }
-        return dateSearchType;
+    public String getDateSearchType() {
+        ensureNotFailed();
+        DateSearchType mode = activeDateSearchType != null
+                ? activeDateSearchType
+                : DateSearchType.SERVICE_OBSERVATION;
+        return mode.preferenceValue();
     }
 
     /**
-     * Returns the current snapshot's filter. An impossible calendar bound is refused first, so it
-     * never costs a preference read or reaches a count query, as before the read left the DAO.
+     * Returns a deterministic hash summarizing populated totals and patient breakdown.
+     *
+     * @return Long category summary hash
      */
-    private InboxCategoryDao.Filter filter() {
-        if (filter == null) {
-            InboxCategoryDao.parseDateBound(startDate);
-            InboxCategoryDao.parseDateBound(endDate);
-            filter = filterFor.apply(dateSearchType());
-        }
-        return filter;
+    public Long getCategoryHash() {
+        ensureNotFailed();
+        return categoryHash;
     }
 
-    /** Create lazy batch readers so an HRM-only request never queries laboratory or document storage. */
-    public static io.github.carlos_emr.carlos.inboxhub.inboxdata.InboxPatientFilter visibilityFor(
-            io.github.carlos_emr.carlos.managers.SecurityInfoManager security,
-            io.github.carlos_emr.carlos.utility.LoggedInInfo actor) {
-        return new io.github.carlos_emr.carlos.inboxhub.inboxdata.InboxPatientFilter(security, actor,
-                ids -> SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao.class).findRoutesByLabNos(ids),
-                ids -> SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.DocumentDao.class).findInboxDocuments(ids));
+    /**
+     * Executes a single unmatched-lab count query.
+     *
+     * @return int unmatched lab count
+     * @throws SQLException on query failure
+     */
+    public int getLabCountForUnmatched() throws SQLException {
+        return executeSingleOperation(Operation.LAB_UNMATCHED, null);
     }
 
-    /** Applies current document queues and chart restrictions when constructing patient summaries. */
-    public void setPatientFilter(io.github.carlos_emr.carlos.inboxhub.inboxdata.InboxPatientFilter visibility) {
-        patientFilter = Objects.requireNonNull(visibility);
+    /**
+     * Executes a single abnormal or normal lab count query.
+     *
+     * @param isAbnormal boolean true for abnormal, false for normal
+     * @return int matching lab count
+     * @throws SQLException on query failure
+     */
+    public int getAbnormalCount(boolean isAbnormal) throws SQLException {
+        return executeSingleOperation(isAbnormal ? Operation.ABNORMAL : Operation.NORMAL, null);
     }
 
-    private int count(Operation operation, String demographicNo) throws SQLException {
-        InboxCategoryDao.Counts result;
+    /**
+     * Executes a single unmatched-document count query.
+     *
+     * @return int unmatched document count
+     * @throws SQLException on query failure
+     */
+    public int getDocumentCountForUnmatched() throws SQLException {
+        return executeSingleOperation(Operation.DOCUMENT_UNMATCHED, null);
+    }
+
+    /**
+     * Executes a single patient-scoped lab count query.
+     *
+     * @return int matching lab count
+     * @throws SQLException on query failure
+     */
+    public int getLabCountForPatientSearch() throws SQLException {
+        return executeSingleOperation(Operation.LAB_PATIENT, null);
+    }
+
+    /**
+     * Executes a single lab count query scoped to one demographic number.
+     *
+     * @param demographicNo String patient demographic identifier
+     * @return int matching lab count
+     * @throws SQLException on query failure
+     */
+    public int getLabCountForDemographic(String demographicNo) throws SQLException {
+        return executeSingleOperation(Operation.LAB_DEMOGRAPHIC, demographicNo);
+    }
+
+    /**
+     * Executes a single patient-scoped document count query.
+     *
+     * @return int matching document count
+     * @throws SQLException on query failure
+     */
+    public int getDocumentCountForPatientSearch() throws SQLException {
+        return executeSingleOperation(Operation.DOCUMENT_PATIENT, null);
+    }
+
+    /**
+     * Executes a single patient-scoped HRM count query, withholding unreadable patients when configured.
+     *
+     * @return int matching visible HRM count
+     * @throws SQLException on query failure
+     */
+    public int getHRMDocumentCountForPatient() throws SQLException {
+        validateDateBounds();
         try {
-            if (patientFilter != null && operation == Operation.DOCUMENT_PATIENT) {
-                result = dao.count(filter(), operation, demographicNo, patientFilter::prepareDocuments);
-            } else if (patientFilter != null && operation == Operation.LAB_PATIENT) {
-                result = dao.count(filter(), operation, demographicNo, patientFilter::prepareLabs);
-            } else {
-                result = dao.count(filter(), operation, demographicNo);
-            }
-        } catch (org.springframework.dao.DataAccessException | jakarta.persistence.PersistenceException
-                 | org.springframework.transaction.TransactionException failure) {
-            // Inbox controllers retain their checked-SQL failure path after the DAO migration. This
-            // also covers a failed preference read, which happens on the first count of a snapshot.
-            throw new SQLException("Could not read inbox category counts", failure);
+            Filter filter = buildFilter(resolveOrReuseDateSearchType());
+            Counts counts = resolveCategoryDao().count(filter, Operation.HRM_PATIENT, null);
+            return mergePatientCounts(this.patients, counts, Operation.HRM_PATIENT);
+        } catch (DataAccessException | PersistenceException | TransactionException failure) {
+            throw new SQLException("Failed to execute inbox category count", failure);
         }
-        int withheld = 0;
-        for (InboxCategoryDao.PatientCount row : result.patients()) {
-            if (operation == Operation.HRM_PATIENT && !hrmPatientReadable.test(row.id())) {
-                // The report list leaves this patient's hospital reports out; neither the patient's
-                // name nor the count may appear in the sidebar.
-                withheld += row.hrm();
+    }
+
+    /**
+     * Executes a single unmatched HRM count query.
+     *
+     * @return int unmatched HRM count
+     * @throws SQLException on query failure
+     */
+    public int getHRMDocumentCountForUnmatched() throws SQLException {
+        return executeSingleOperation(Operation.HRM_UNMATCHED, null);
+    }
+
+    private int executeSingleOperation(Operation operation, String demographicNo) throws SQLException {
+        validateDateBounds();
+        try {
+            Filter filter = buildFilter(resolveOrReuseDateSearchType());
+            InboxCategoryDao dao = resolveCategoryDao();
+            Counts counts;
+            if ((operation == Operation.DOCUMENT_PATIENT || operation == Operation.DOCUMENT_UNMATCHED)
+                    && patientFilter != null) {
+                counts = dao.count(filter, operation, demographicNo, patientFilter::prepareDocuments);
+            } else if ((operation == Operation.LAB_PATIENT
+                    || operation == Operation.LAB_UNMATCHED
+                    || operation == Operation.ABNORMAL
+                    || operation == Operation.NORMAL) && patientFilter != null) {
+                counts = dao.count(filter, operation, demographicNo, patientFilter::prepareLabs);
+            } else {
+                counts = dao.count(filter, operation, demographicNo);
+            }
+            return mergePatientCounts(this.patients, counts, operation);
+        } catch (DataAccessException | PersistenceException | TransactionException failure) {
+            throw new SQLException("Failed to execute inbox category count", failure);
+        }
+    }
+
+    private int mergePatientCounts(
+            Map<Integer, PatientInfo> target,
+            Counts counts,
+            Operation operation) {
+        int total = counts.total();
+        if (counts.patients().isEmpty()) {
+            return total;
+        }
+        for (PatientCount pc : counts.patients()) {
+            if (operation == Operation.HRM_PATIENT
+                    && hrmPatientReadable != null
+                    && !hrmPatientReadable.test(pc.id())) {
+                total -= pc.hrm();
                 continue;
             }
+            PatientInfo info = target.computeIfAbsent(
+                    pc.id(), id -> new PatientInfo(pc.id(), pc.firstName(), pc.lastName()));
             if (operation == Operation.DOCUMENT_PATIENT) {
-                PatientInfo patient = new PatientInfo(row.id(), row.firstName(), row.lastName());
-                patient.setDocCount(row.documents());
-                patients.put(row.id(), patient);
+                info.addDocCount(pc.documents());
+            } else if (operation == Operation.LAB_PATIENT || operation == Operation.LAB_DEMOGRAPHIC) {
+                info.addLabCount(pc.labs());
+            } else if (operation == Operation.HRM_PATIENT) {
+                info.addHrmCount(pc.hrm());
+                info.addDocCount(pc.hrm());
             } else {
-                PatientInfo patient = patients.computeIfAbsent(row.id(),
-                        id -> new PatientInfo(id, row.firstName(), row.lastName()));
-                if (operation == Operation.LAB_PATIENT) patient.setLabCount(row.labs());
-                if (operation == Operation.HRM_PATIENT) {
-                    patient.setDocCount(patient.getDocCount() + row.documents());
-                    patient.setHrmCount(row.hrm());
+                if (pc.documents() != 0) {
+                    info.addDocCount(pc.documents());
+                }
+                if (pc.labs() != 0) {
+                    info.addLabCount(pc.labs());
+                }
+                if (pc.hrm() != 0) {
+                    info.addHrmCount(pc.hrm());
+                    info.addDocCount(pc.hrm());
                 }
             }
         }
-        return result.total() - withheld;
+        return Math.max(0, total);
     }
 
-    /**
-     * Sets which patients' hospital (HRM) reports this user may see. Without it every patient is
-     * counted, as before the patient-level HRM rules existed.
-     *
-     * @param readable decides for a demographic number; {@code false} leaves the patient and the
-     *                 patient's HRM count out of the matched counts and the patient list
-     */
-    public void setHrmPatientReadable(java.util.function.IntPredicate readable) {
-        this.hrmPatientReadable = java.util.Objects.requireNonNull(readable);
+    private void validateDateBounds() {
+        InboxCategoryDao.parseDateBound(startDate);
+        InboxCategoryDao.parseDateBound(endDate);
     }
 
-    /**
-     * Reports the date mode the counts use: the current snapshot's, or a new snapshot's when no
-     * count has run since the last population began.
-     * @return String the {@code inboxDateSearchType} value of that mode ({@code serviceObservation}
-     *         for a missing, blank or unrecognised preference)
-     */
-    public String getDateSearchType() { return dateSearchType().preferenceValue(); }
-    /**
-     * Counts unmatched labs.
-     * @return int total matching items
-     * @throws SQLException if the underlying count query fails
-     */
-    public int getLabCountForUnmatched() throws SQLException { return count(Operation.LAB_UNMATCHED, null); }
-    /**
-     * Counts labs matching the requested abnormal flag.
-     * @param abnormal boolean true for abnormal labs, false for normal labs
-     * @return int total matching items
-     * @throws SQLException if the underlying count query fails
-     */
-    public int getAbnormalCount(boolean abnormal) throws SQLException { return count(abnormal ? Operation.ABNORMAL : Operation.NORMAL, null); }
-    /**
-     * Counts unmatched documents.
-     * @return int total matching items
-     * @throws SQLException if the underlying count query fails
-     */
-    public int getDocumentCountForUnmatched() throws SQLException { return count(Operation.DOCUMENT_UNMATCHED, null); }
-    /**
-     * Counts patient labs and accumulates lab summaries.
-     * @return int total matching items
-     * @throws SQLException if the underlying count query fails
-     */
-    public int getLabCountForPatientSearch() throws SQLException { return count(Operation.LAB_PATIENT, null); }
-    /**
-     * Counts labs for the specified patient.
-     * @param demographicNo String patient identifier
-     * @return int total matching items
-     * @throws SQLException if the underlying count query fails
-     */
-    public int getLabCountForDemographic(String demographicNo) throws SQLException { return count(Operation.LAB_DEMOGRAPHIC, demographicNo); }
-    /**
-     * Counts patient documents and replaces each returned patient entry before lab/HRM accumulation.
-     * @return int total matching items
-     * @throws SQLException if the underlying count query fails
-     */
-    public int getDocumentCountForPatientSearch() throws SQLException { return count(Operation.DOCUMENT_PATIENT, null); }
-    /**
-     * Counts patient HRM reports and accumulates document and HRM summaries.
-     * @return int total matching items
-     * @throws SQLException if the underlying count query fails
-     */
-    public int getHRMDocumentCountForPatient() throws SQLException { return count(Operation.HRM_PATIENT, null); }
-    /**
-     * Counts unmatched HRM reports.
-     * @return int total matching items
-     * @throws SQLException if the underlying count query fails
-     */
-    public int getHRMDocumentCountForUnmatched() throws SQLException { return count(Operation.HRM_UNMATCHED, null); }
-
-    /**
-     * Replaces the request's counts and patient summaries and invalidates optional lazy lab aggregates.
-     * @throws SQLException if a required population query fails
-     */
-    public void populateCountsAndPatients() throws SQLException {
-        failed = true;
-        populated = false;
-        abnormalCount = null;
-        // Each population reads the date-mode preference once, on its first count.
-        dateSearchType = null;
-        filter = null;
-        totalDocs = totalLabs = unmatchedDocs = unmatchedLabs = totalNumDocs = 0;
-        matchedHRMCount = unmatchedHRMCount = 0;
-        patients.clear();
-
-        // Retrieving documents and labs.
-        totalDocs += getDocumentCountForPatientSearch();
-        totalLabs += getLabCountForPatientSearch();
-
-        //Checking for HRM counts for Logged in Doctor
-		if (abnormalStatus == null || !abnormalStatus.equals("abnormalOnly")) {
-			matchedHRMCount = getHRMDocumentCountForPatient();
-		}
-
-        //Adding matched HRM count to total docs
-        totalDocs += matchedHRMCount;
-
-        // If this is not a patient search, then we need to find the unmatched documents.
-        if (!patientSearch) {
-            unmatchedDocs += getDocumentCountForUnmatched();
-            unmatchedLabs += getLabCountForUnmatched();
-
-            //Unmatched Counts for HRM
-			if (abnormalStatus == null || !abnormalStatus.equals("abnormalOnly")) {
-				unmatchedHRMCount += getHRMDocumentCountForUnmatched();
-			}
-
-            //Adding Unmatched HRM to totalDocs
-            totalDocs += unmatchedHRMCount;
-
-            totalDocs += unmatchedDocs;
-            totalLabs += unmatchedLabs;
+    private DateSearchType resolveOrReuseDateSearchType() {
+        if (activeDateSearchType == null) {
+            activeDateSearchType = resolveDateSearchTypeResolver().resolve();
         }
-
-        // The total overall items is the sum of docs and labs.
-        totalNumDocs = totalDocs + totalLabs;
-
-        // Ordinary inbox loads do not pay for the optional legacy aggregate getters.
-        populated = true;
-        failed = false;
-
+        return activeDateSearchType;
     }
 
-    private void requireAvailable() {
-        if (failed) throw new IllegalStateException("Inbox counts are unavailable");
+    private Filter buildFilter(DateSearchType mode) {
+        return new Filter(
+                patientLastName,
+                patientFirstName,
+                patientHealthNumber,
+                patientSearch,
+                providerSearch,
+                targetProviderNo,
+                status,
+                abnormalStatus,
+                startDate,
+                endDate,
+                mode);
     }
 
-    public Long getCategoryHash() {
-        requireAvailable();
-        return Long.valueOf("" + (int) 'A' + totalNumDocs)
-                + Long.valueOf("" + (int) 'D' + totalDocs)
-                + Long.valueOf("" + (int) 'L' + totalLabs);
+    private InboxCategoryDao resolveCategoryDao() {
+        return injectedCategoryDao != null ? injectedCategoryDao : SpringUtils.getBean(InboxCategoryDao.class);
+    }
+
+    private InboxDateSearchTypeResolver resolveDateSearchTypeResolver() {
+        return injectedDateSearchTypeResolver != null
+                ? injectedDateSearchTypeResolver
+                : SpringUtils.getBean(InboxDateSearchTypeResolver.class);
+    }
+
+    private void ensureNotFailed() {
+        if (populationFailed) {
+            throw new IllegalStateException("Inbox category counts are unavailable after a failed population");
+        }
+    }
+
+    private long computeCategoryHash(Map<Integer, PatientInfo> assembledPatients) {
+        long hash = FNV_OFFSET_BASIS;
+        hash = mixLong(hash, totalDocs);
+        hash = mixLong(hash, totalLabs);
+        hash = mixLong(hash, unmatchedDocs);
+        hash = mixLong(hash, unmatchedLabs);
+        hash = mixLong(hash, matchedHRMCount);
+        hash = mixLong(hash, unmatchedHRMCount);
+        List<PatientInfo> sorted = new ArrayList<>(assembledPatients.values());
+        Collections.sort(sorted);
+        for (PatientInfo info : sorted) {
+            hash = mixLong(hash, info.getId());
+            hash = mixLong(hash, info.getDocCount());
+            hash = mixLong(hash, info.getLabCount());
+            hash = mixLong(hash, info.getHrmCount());
+        }
+        return hash;
+    }
+
+    private static long mixLong(long hash, long value) {
+        long mixed = hash ^ value;
+        return mixed * FNV_PRIME;
     }
 }

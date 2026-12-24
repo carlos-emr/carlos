@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/utility/xml/XmlWireProfile.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 21,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 92.86,
+    "sourceBlob": "f68a5816094a8979f8d431a12607e2f51cc53619"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

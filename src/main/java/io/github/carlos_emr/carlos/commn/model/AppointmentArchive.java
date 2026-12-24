@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -75,10 +75,10 @@ public class AppointmentArchive extends AbstractModel<Integer> {
     private String name;
 
     @Column(name = "demographic_no")
-    private int demographicNo;
+    private Integer demographicNo = 0;
 
     @Column(name = "program_id")
-    private int programId;
+    private Integer programId = 0;
 
     private String notes;
     private String reason;
@@ -153,7 +153,7 @@ public class AppointmentArchive extends AbstractModel<Integer> {
     }
 
     public int getDemographicNo() {
-        return demographicNo;
+        return demographicNo == null ? 0 : demographicNo;
     }
 
     public void setDemographicNo(int demographicNo) {
@@ -161,7 +161,7 @@ public class AppointmentArchive extends AbstractModel<Integer> {
     }
 
     public int getProgramId() {
-        return programId;
+        return programId == null ? 0 : programId;
     }
 
     public void setProgramId(int programId) {

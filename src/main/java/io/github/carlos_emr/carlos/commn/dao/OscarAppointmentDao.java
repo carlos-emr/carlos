@@ -1,11 +1,13 @@
 /**
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
  * Copyright (c) 2024. Magenta Health. All Rights Reserved.
  * <p>
  * Copyright (c) 2005-2012. Centre for Research on Inner City Health, St. Michael's Hospital, Toronto. All Rights Reserved.
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -122,6 +124,15 @@ public interface OscarAppointmentDao extends AbstractDao<Appointment>, CdsExport
 
     public List<Appointment> findByProviderAndDayandNotStatuses(String providerNo, Date date, String[] notThisStatus);
 
+    /**
+     * A provider's visits on a day, by start time, without those in one status.
+     *
+     * @param providerNo appointment provider number
+     * @param date the day
+     * @param notThisStatus the status to leave out, for example {@code C}. Only its first letter counts,
+     *        so a signed or verified one ({@code CS}, {@code CV}) is left out too; letter case matters
+     * @return the visits; one with no status is kept and a deleted one ({@code D}) never is
+     */
     public List<Appointment> findByProviderAndDayandNotStatus(String providerNo, Date date, String notThisStatus);
 
     public List<Appointment> findByProviderDayAndStatus(String providerNo, Date date, String status);
@@ -193,8 +204,9 @@ public interface OscarAppointmentDao extends AbstractDao<Appointment>, CdsExport
      * Lists appointments that still need billing, with opt-in inclusion of
      * No-Show and Cancelled appointments for clinics that bill for missed visits.
      *
-     * <p>Billed ({@code B*}) appointments and appointments without a patient
-     * ({@code demographic_no = 0}) are always excluded. Status prefixes are
+     * <p>Billed ({@code B*}) and deleted ({@code D}) appointments and appointments without a
+     * patient ({@code demographic_no = 0}) are always excluded. One with no status is kept: it
+     * still needs billing. Status prefixes are
      * matched case-sensitively ({@code appointment.status} is
      * {@code utf8mb4_bin}), so lowercase custom statuses such as {@code c}
      * ("Customized 3") are never mistaken for Cancelled.</p>
@@ -243,6 +255,37 @@ public interface OscarAppointmentDao extends AbstractDao<Appointment>, CdsExport
     public List<Appointment> searchAppointmentDaySite(String providerNo, Date appointmentDate, Integer programId,
                                                       String selectedSiteId);
 
+    /**
+     * Batch form of {@link #searchAppointmentDaySite} for both schedules: the appointments of
+     * several providers over an inclusive range of dates, read in one query per chunk of providers
+     * instead of one query per provider column and day (issue #7452).
+     *
+     * <p>A visit that runs past midnight (its stored end is before its start, as booking reads it) is
+     * also on the next day. So the ones dated the day before {@code startDate} are returned too, first
+     * and with their own date: a caller that counts a day's visits must look at the date.</p>
+     *
+     * <p>Keeps the day sheet's filters: deleted rows (status exactly {@code D}) are never returned,
+     * while a row with no status is; the program filter applies only when programs are enabled, and
+     * reads a missing program as program 0 (as in {@link #searchAppointmentDaySite}); and a site
+     * filter applies only when {@code selectedSite} names a site (not {@code null}, blank or
+     * {@code "none"}). Rows are ordered by date, provider, start time, then status
+     * descending (the day sheet's order within a column), with the appointment number as the final
+     * tie-breaker.</p>
+     *
+     * @param providerNos the provider numbers to read; {@code null} entries are ignored and an empty
+     *                    collection returns an empty list without a query
+     * @param startDate   first date, inclusive
+     * @param endDate     last date, inclusive
+     * @param programId   program the day sheet is showing (the legacy page passes {@code 0});
+     *                    {@code null} means program 0; used only when programs are enabled
+     * @param selectedSite site name to restrict to, or {@code null}/{@code "none"} for every site
+     * @return the matching appointments, never {@code null}
+     * @throws IllegalArgumentException if either date is {@code null} or {@code endDate} is before
+     *                                  {@code startDate}
+     */
+    public List<Appointment> findByProvidersAndDateRange(Collection<String> providerNos, Date startDate,
+                                                         Date endDate, Integer programId, String selectedSite);
+
     public List<Object[]> findAppointmentsByDemographicIds(Set<String> demoIds, Date from, Date to);
 
     public List<Appointment> findByProgramProviderDemographicDate(Integer programId, String providerNo,
@@ -261,7 +304,7 @@ public interface OscarAppointmentDao extends AbstractDao<Appointment>, CdsExport
     public List<io.github.carlos_emr.carlos.commn.dao.projection.BillingOnNewReportUnbilledRow>
     findBillingOnNewReportUnbilledRows(String providerNo, String startDate, String endDate);
 
-    public List<Object[]> listAppointmentsByPeriodProvider(Date sDate, Date eDate, List<Integer> providerNos);
+    public List<Object[]> listAppointmentsByPeriodProvider(Date sDate, Date eDate, List<String> providerNos);
 
     public List<Object[]> listProviderAppointmentCounts(Date sDate, Date eDate);
 

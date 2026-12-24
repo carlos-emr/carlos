@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -57,9 +57,8 @@ public class Wcb extends AbstractModel<Integer> {
     @Column(name = "demographic_no")
     private int demographicNo;
 
-    //TODO: change to string
     @Column(name = "provider_no")
-    private int providerNo;
+    private String providerNo = "";
 
     @Temporal(TemporalType.TIMESTAMP)
     @org.hibernate.annotations.ColumnTransformer(read = "CASE WHEN CAST(formCreated AS CHAR(30)) LIKE '0000-00-00%' THEN NULL ELSE formCreated END")
@@ -247,12 +246,12 @@ public class Wcb extends AbstractModel<Integer> {
         this.demographicNo = demographicNo;
     }
 
-    public int getProviderNo() {
+    public String getProviderNo() {
         return providerNo;
     }
 
-    public void setProviderNo(int providerNo) {
-        this.providerNo = providerNo;
+    public void setProviderNo(String providerNo) {
+        this.providerNo = providerNo == null ? "" : providerNo;
     }
 
     public Date getFormCreated() {

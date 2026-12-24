@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -23,6 +24,8 @@ package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
 import java.util.ArrayList;
 import java.util.List;
+
+import jakarta.servlet.http.HttpServletRequest;
 
 import io.github.carlos_emr.BillingBean;
 import io.github.carlos_emr.BillingDataBean;
@@ -36,6 +39,9 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpSession;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * Each validated BC billing correction is found only by its own key (issue #7114).
@@ -99,6 +105,20 @@ class BcCorrectionStagingUnitTest {
         BcCorrectionStaging.remove(sessionless);
 
         assertThat(find(staged).data().getBilling_no()).isEqualTo("101");
+    }
+
+    @Test
+    void shouldRemoveQuietly_whenTheSessionEndedAfterTheCorrectionCommitted() {
+        String key = stage("101");
+        // A logout in another tab ended the session after the correction was saved.
+        MockHttpSession ended = new MockHttpSession();
+        ended.invalidate();
+        // A mock: MockHttpServletRequest stops handing out a session once it is invalidated.
+        HttpServletRequest submitted = mock(HttpServletRequest.class);
+        when(submitted.getParameter(BcCorrectionStaging.KEY_PARAMETER)).thenReturn(key);
+        when(submitted.getSession(false)).thenReturn(ended);
+
+        assertThatCode(() -> BcCorrectionStaging.remove(submitted)).doesNotThrowAnyException();
     }
 
     @Test

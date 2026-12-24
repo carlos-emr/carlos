@@ -4,7 +4,7 @@
    This software is published under the GPL GNU General Public License.
    This program is free software; you can redistribute it and/or
    modify it under the terms of the GNU General Public License
-   as published by the Free Software Foundation; either version 2
+   as published by the Free Software Foundation; either version 3
    of the License, or (at your option) any later version.
    <p>
    This program is distributed in the hope that it will be useful,
@@ -36,10 +36,14 @@
 
 
 <p><fmt:message key="mfa.registration.title"/></p>
+<%-- The two columns sit side by side only from Bootstrap's lg breakpoint. The sign-in frame's
+     card is narrower than the viewport, so at md widths a side-by-side QR column is too narrow
+     for the code and for the code box below it. Stacked, the code is capped by .mfa-qr-code
+     (share/css/login-shell.css). --%>
 <div class="row p-2">
 
     <!-- Left Section: Instructions -->
-    <div class="col-12 col-md-7">
+    <div class="col-12 col-lg-7">
         <div class="mx-2">
             <p class="h4 text-secondary mt-3"><fmt:message key="mfa.registration.instruct.heading"/></p>
             <p class="mb-4"><small><fmt:message key="mfa.registration.instruct.1"/></small></p>
@@ -48,9 +52,9 @@
     </div>
 
     <!-- Right Section: QR Code -->
-    <div class="col-12 col-md-5 text-center">
+    <div class="col-12 col-lg-5 text-center">
         <div class="row mx-0 mt-2 p-2">
-            <img src="${carlos:forHtmlAttribute(requestScope.qrData)}" alt="${carlos:forHtmlAttribute(mfaQrAlt)}" class="img-fluid">
+            <img src="${carlos:forHtmlAttribute(requestScope.qrData)}" alt="${carlos:forHtmlAttribute(mfaQrAlt)}" class="img-fluid mfa-qr-code">
         </div>
         <div class="row">
             <jsp:include page="/WEB-INF/jsp/mfa/mfa_otp_handler.jsp"/>

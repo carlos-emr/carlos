@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -276,27 +276,6 @@ public class SecuserroleDaoImpl extends AbstractJpaDao implements SecuserroleDao
     @Override
     public List findByRoleName(Object roleName) {
         return findByProperty(ROLE_NAME, roleName);
-    }
-
-    @Override
-    public List findByOrgcd(Object orgcd, boolean activeOnly) {
-        logger.debug("Find staff instance .");
-        try {
-
-            String queryString;
-            if (activeOnly) {
-                queryString = "select a from Secuserrole a, LstOrgcd b, SecProvider p where a.providerNo=p.providerNo and b.code =?1 and p.status='1' and b.codecsv like '%' || a.orgcd || ',%' and not (a.orgcd like 'R%' or a.orgcd like 'O%')";
-            } else {
-                queryString = "select a from Secuserrole a, LstOrgcd b, SecProvider p where a.providerNo=p.providerNo and b.code =?1 and b.codecsv like '%' || a.orgcd || ',%' and not (a.orgcd like 'R%' or a.orgcd like 'O%')";
-            }
-
-            return JpqlQueryHelper.find(entityManager(), queryString, orgcd);
-
-        } catch (RuntimeException re) {
-            logger.error("Find staff failed", re);
-            throw re;
-        }
-
     }
 
     @Override

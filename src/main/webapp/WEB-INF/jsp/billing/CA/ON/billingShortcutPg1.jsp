@@ -5,7 +5,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -118,9 +118,12 @@
         }
 
         function checkAllDates() {
-            document.forms[0].serviceDate0.value = document.forms[0].serviceDate0.value.toUpperCase();
-            document.forms[0].serviceDate1.value = document.forms[0].serviceDate1.value.toUpperCase();
-            document.forms[0].serviceDate2.value = document.forms[0].serviceDate2.value.toUpperCase();
+            // Every row is read in capitals, as the service code check below expects: rows 4 and 5
+            // were not, so a code typed in lower case there was refused as a wrong code.
+            for (var row = 0; row < 5; row++) {
+                var code = document.forms[0]["serviceDate" + row];
+                code.value = code.value.toUpperCase();
+            }
             if (document.forms[0].billDate.value.length < 1) {
                 alert("No billing date!");
                 return false;
@@ -154,17 +157,19 @@
             }
             </c:if>
 
-            if (document.forms[0].xml_vdate.value.length > 0) {
-                return checkServiceDate(document.forms[0].xml_vdate.value);
+            // The admission date and every service date must not be in the future. These checks used
+            // to return at the first date they read, as OSCAR 19's do: the admission date when there
+            // was one, else the first service date. The later dates, and the dx and referral checks
+            // below, were never reached. Each check now runs on its own, as the main billing page's
+            // checkAllDates has since #7154.
+            if (document.forms[0].xml_vdate.value.length > 0 && !checkServiceDate(document.forms[0].xml_vdate.value)) {
+                return false;
             }
-            if (document.forms[0].billDate.value.length > 0) {
-                var billDateA = document.forms[0].billDate.value.split("\n");
-                for (var i in billDateA) {
-                    var v = billDateA[i];
-                    if (v) {
-                        //alert(" !" + v);
-                        return checkServiceDate(v);
-                    }
+            var billDateA = document.forms[0].billDate.value.split("\n");
+            for (var i = 0; i < billDateA.length; i++) {
+                var v = billDateA[i].trim();
+                if (v && !checkServiceDate(v)) {
+                    return false;
                 }
             }
 
@@ -923,8 +928,19 @@ function setupServiceDates() {
     MA.length = 0;
     for (var i in dates) {
         if (dates[i])
-            MA[MA.length] = new Date(dates[i]);
+            MA[MA.length] = serviceDateFromText(dates[i]);
     }
+}
+
+// A selected service date is a calendar day, written as YYYY-MM-DD. new Date() reads that form as
+// midnight UTC, which is the evening before west of Greenwich, so every return from review moved
+// each date back one day when the calendar was next closed (#7299). Build the day in local time.
+function serviceDateFromText(text) {
+    var day = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(String(text).trim());
+    if (!day) {
+        return new Date(text);
+    }
+    return new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3]));
 }
 
 function closed(cal) {

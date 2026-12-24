@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -26,6 +27,7 @@ import java.sql.DriverManager;
 import java.sql.SQLTransientConnectionException;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
@@ -155,6 +157,23 @@ class ReportTemplateReportingAccountIntegrationTest extends CarlosUnitTestBase {
                     .isInstanceOf(QueryByExampleValidationException.class);
         }
         assertThat(opens.get()).isZero();
+    }
+
+    @Test
+    void shouldFindTheRow_whenOneQuotedDateHoldsTwoPlaceholders() throws Exception {
+        // Before #6942 the date was bound as "2019-{month}-01": the later placeholder stayed in the text.
+        ParameterizedSql bound = new ReportObjectGeneric().parameterizeTemplateSql(
+                "SELECT demographic_no FROM preventions WHERE prevention_date >= '{year}-{month}-01'",
+                Map.of("year", new String[] {"2019"}, "month", new String[] {"01"}));
+        var service = new ReportTemplateQueryService((ignored, deadlineNanos) -> openReporting(),
+                QueryByExampleSqlValidator::validateTemplateStatement, () -> properties);
+
+        try (var run = service.open(10);
+             var rows = run.query(bound.getSql(), bound.getParamsArray(), 2, deadline())) {
+            assertThat(rows.next()).isTrue();
+            assertThat(rows.getInt(1)).isOne();
+            assertThat(rows.next()).isFalse();
+        }
     }
 
     @Test

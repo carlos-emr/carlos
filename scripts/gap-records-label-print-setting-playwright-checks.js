@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Legacy "Print Label" sheet (gap-records, §2.4 master record labels).
  * User path: Schedule ▸ Search ▸ Master Record ▸ Print / Labels ▸ "Print Label" (popup
@@ -59,7 +59,8 @@ async function workflow(s) {
     await set('label3no', '1');
     await form.locator('[name="label4checkbox"]').uncheck();
     await form.locator('[name="label5checkbox"]').uncheck();
-    await set('left', '210'); await set('top', '30'); await set('height', '150'); await set('gap', '10');
+    const top = 30, height = 150, gap = 10;
+    await set('left', '210'); await set('top', String(top)); await set('height', String(height)); await set('gap', String(gap));
     await Promise.all([setup.waitForURL(/ViewDemographicPrintDemographic/, { timeout: TIMEOUT }),
       form.locator('input[type="submit"]').click()]);
     await setup.locator('.label-block').first().waitFor({ timeout: TIMEOUT });
@@ -68,18 +69,11 @@ async function workflow(s) {
     })));
     h.assert(blocks.length === 6, `The print sheet holds ${blocks.length} label blocks instead of 2 + 3 + 1`);
     h.assert(blocks.every(block => block.left === '210px'), 'A label block ignores the typed Left offset');
-    h.assert(blocks[0].top === 30, 'The first label does not start at the typed Top offset');
+    h.assert(blocks[0].top === top, 'The first label does not start at the typed Top offset');
     const tops = blocks.map(block => block.top);
     h.assert(tops.every((top, index) => index === 0 || top > tops[index - 1]), 'Label blocks are not stacked downward without overlap');
-    // The sheet's own layout rule (demographicprintdemographic.jsp): the copies of one type step by height + gap/2 and each
-    // later type starts at Top + (copies of the earlier types) * (height + gap). Top 30, height 150, gap 10, copies 2 / 3 / 1.
-    const typed = { top: 30, height: 150, gap: 10 };
-    const expectedTops = [];
-    let before = 0;
-    for (const copies of [2, 3, 1]) {
-      for (let i = 0; i < copies; i++) expectedTops.push(typed.top + before * (typed.height + typed.gap) + i * (typed.height + typed.gap / 2));
-      before += copies;
-    }
+    // The configured gap separates adjacent labels, including copies of the same type.
+    const expectedTops = Array.from({ length: 6 }, (_, index) => top + index * (height + gap));
     h.assert(JSON.stringify(tops) === JSON.stringify(expectedTops),
       `The label blocks start at Top ${JSON.stringify(tops)} instead of ${JSON.stringify(expectedTops)} for the typed Top / Height / Gap`);
     h.assert(blocks.every(block => block.text.includes(marker)), 'A label block does not carry the patient\'s name');

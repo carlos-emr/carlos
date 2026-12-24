@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/Gender.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 10,
+    "lines": 90.0,
+    "instructions": 93.88,
+    "branches": 100.0,
+    "sourceBlob": "2597a8ac7d49232e5259b717f579ed91764ce436"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

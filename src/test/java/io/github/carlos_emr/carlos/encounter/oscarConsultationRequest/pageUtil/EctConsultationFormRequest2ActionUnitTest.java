@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -1304,6 +1304,88 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(response.getRedirectedUrl()).contains("signatureNotApplied=1");
         verify(consultationRequestDao).merge(existing);
         verify(consultationSignatureService, never()).saveConsultationStamp(any(), any(), any());
+    }
+
+    /**
+     * The record already carries a stored signature and the provider signs again. When the new
+     * drawing was collected but could not be saved, the older signature stays on the record: the
+     * provider must be told, or the letter looks newly signed. With nothing collected there is
+     * nothing to report.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("warns on update when a collected replacement signature is lost and the stored one is kept")
+    void shouldWarnOnlyForACollectedReplacement_whenUpdateKeepsTheStoredSignature(boolean collected) throws Exception {
+        ConsultationRequest existing = consultationRequest(1, "123");
+        openEditForm(existing);
+
+        action.setSubmission("Update");
+        action.setRequestId("9");
+        action.setService("1");
+        action.setSpecialist("7");
+        action.setSignatureImg("");
+        request.setParameter("newSignature", "true");
+
+        when(consultationSignatureService.resolveManualSignatureRequestId("", "sig-request"))
+                .thenReturn("sig-request");
+        when(consultationSignatureService.wasManualSignatureCaptured(loggedInInfo, "sig-request")).thenReturn(collected);
+        when(digitalSignatureManager.processAndSaveDigitalSignature(
+                loggedInInfo, "sig-request", 1, ModuleType.CONSULTATION))
+                .thenReturn(null);
+
+        action.execute();
+
+        assertThat(existing.getSignatureImg()).isEqualTo("123");
+        verify(consultationRequestDao).merge(existing);
+        if (collected) {
+            assertThat(response.getRedirectedUrl()).contains("signatureNotApplied=1");
+        } else {
+            assertThat(response.getRedirectedUrl()).doesNotContain("signatureNotApplied");
+        }
+    }
+
+    @Test
+    @DisplayName("hands the signature warning to the fax cover page when Update And Fax loses the replacement signature")
+    void shouldCarrySignatureWarningToFaxCover_whenUpdateAndFaxLosesTheReplacement() throws Exception {
+        ConsultationRequest existing = consultationRequest(1, "123");
+        openEditForm(existing);
+        action.setSubmission("Update And Fax");
+        action.setRequestId("9");
+        action.setService("1");
+        action.setSpecialist("7");
+        action.setSignatureImg("");
+        request.setParameter("newSignature", "true");
+        when(consultationSignatureService.resolveManualSignatureRequestId("", "sig-request"))
+                .thenReturn("sig-request");
+        when(consultationSignatureService.wasManualSignatureCaptured(loggedInInfo, "sig-request")).thenReturn(true);
+        when(digitalSignatureManager.processAndSaveDigitalSignature(
+                loggedInInfo, "sig-request", 1, ModuleType.CONSULTATION))
+                .thenReturn(null);
+        PatientLabRoutingDao patientLabRoutingDao = mock(PatientLabRoutingDao.class);
+        registerMock(AttachmentOwnershipService.class, new AttachmentOwnershipService(mock(CtlDocumentDao.class),
+                patientLabRoutingDao, mock(EFormDataDao.class), mock(HRMDocumentToDemographicDao.class), consultationRequestDao));
+        CarlosProperties properties = mock(CarlosProperties.class);
+        when(properties.isConsultationFaxEnabled()).thenReturn(true);
+
+        String result;
+        try (MockedStatic<CarlosProperties> propertiesMock = mockStatic(CarlosProperties.class);
+             MockedStatic<EDocUtil> eDocUtilMock = mockStatic(EDocUtil.class);
+             MockedConstruction<CommonLabResultData> labConstruction = mockConstruction(CommonLabResultData.class,
+                     (labData, context) -> when(labData.populateLabResultsData(any(), eq("1"), eq("9"), anyBoolean()))
+                             .thenReturn(new ArrayList<>()))) {
+            propertiesMock.when(CarlosProperties::getInstance).thenReturn(properties);
+            eDocUtilMock.when(() -> EDocUtil.listDocs(any(), eq("1"), eq("9"), anyBoolean())).thenReturn(new ArrayList<>());
+
+            result = action.execute();
+        }
+
+        // The fax result forwards to the cover page in this same request, so the flag must still be
+        // on the request for that page to warn before Send; no redirect carries it here.
+        assertThat(result).isEqualTo("fax");
+        assertThat(response.getRedirectedUrl()).isNull();
+        assertThat(request.getAttribute("signatureNotApplied")).isEqualTo(Boolean.TRUE);
+        assertThat(existing.getSignatureImg()).isEqualTo("123");
+        verify(consultationRequestDao).merge(existing);
     }
 
     private ConsultationRequest consultationRequest(Integer demographicId) {

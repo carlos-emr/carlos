@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -22,7 +23,10 @@
 package io.github.carlos_emr.carlos.demographic.cdsimport.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsImportException;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URL;
@@ -145,6 +149,40 @@ class CdsRulesetFingerprintUnitTest {
                                         : url.openStream());
         assertThat(sent).hasValue((16L << 20) + 1);
         assertThat(larger.sha256()).matches("[0-9a-f]{64}").isNotEqualTo(original.sha256());
+    }
+
+    @Test
+    void shouldStop_whenAClassStreamMakesNoProgress() {
+        ClassLoader deployed = CdsImportJobService.class.getClassLoader();
+        var stalled =
+                new ByteArrayInputStream(new byte[] {1}) {
+                    @Override
+                    public synchronized int read(byte[] bytes, int offset, int length) {
+                        return pos++ == 0 ? 0 : -1;
+                    }
+                };
+        assertThatThrownBy(() -> CdsRulesetFingerprint.forClassLoader(deployed, url -> stalled))
+                .isInstanceOf(CdsImportException.class)
+                .hasMessage("IMPORT_RULESET_IMPLEMENTATION_UNAVAILABLE");
+    }
+
+    @Test
+    void shouldRefuseInconsistentBytes_forTheSameDeploymentClass() {
+        // This DAO is found by both the Cds*.class scan and the explicit native class list.
+        ClassLoader deployed = CdsImportJobService.class.getClassLoader();
+        String dao = BASE + "commn/dao/CdsExportPatientTableReadDao.class";
+        var reads = new AtomicInteger();
+        CdsRulesetFingerprint.NativeResourceOpener changing =
+                url -> {
+                    if (url.toExternalForm().endsWith(dao) && reads.incrementAndGet() == 2) {
+                        return InputStream.nullInputStream();
+                    }
+                    return url.openStream();
+                };
+        assertThatThrownBy(() -> CdsRulesetFingerprint.forClassLoader(deployed, changing))
+                .isInstanceOf(CdsImportException.class)
+                .hasMessage("IMPORT_RULESET_IMPLEMENTATION_UNAVAILABLE");
+        assertThat(reads).hasValue(2);
     }
 
     private static InputStream generated(long length, AtomicLong sent) {

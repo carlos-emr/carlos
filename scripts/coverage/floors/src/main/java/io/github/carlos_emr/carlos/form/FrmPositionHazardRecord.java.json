@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/FrmPositionHazardRecord.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 38,
+    "lines": 76.32,
+    "instructions": 70.16,
+    "branches": 50.0,
+    "sourceBlob": "02b420399a9f1cb71fe91855380632260eaae894"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

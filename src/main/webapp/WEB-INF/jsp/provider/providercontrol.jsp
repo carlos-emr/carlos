@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -61,11 +61,14 @@
         if (SessionEndedDuringRequest.sessionEnded(request)) {
             // A logout (another tab, a teardown) ended the session after LoginFilter let this
             // request in, so the page was handed a new, empty one: an ordinary sign-out, not a fault.
+            // Straight to the sign-in page, not /logoutPage: its logout POST would act on whatever
+            // session the browser holds by then and end a sign-in made since in another tab.
             MiscUtils.getLogger().info("Session ended before the schedule rendered; sending the user to log in again");
+            response.sendRedirect(request.getContextPath() + "/index");
         } else {
             MiscUtils.getLogger().error("userrole is null? logging user out");
+            response.sendRedirect(request.getContextPath() + "/logoutPage");
         }
-        response.sendRedirect(request.getContextPath() + "/logoutPage");
         return;
     }
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");

@@ -1,16 +1,17 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
@@ -69,17 +70,26 @@ class RichTextLetterPrintAssetRegressionTest {
     @DisplayName("should post the legacy print flag and serialize the letter through saveRTL when present")
     void shouldSerializeThroughSaveRtl_whenPostingPrintFlag() throws IOException {
         String script = read(PRINT_CONTROL_JS);
+        // printControl.js is a Track 1 clean-room rewrite (batch 4b), so these pins name what must
+        // execute, in either quote style, rather than the wording of the replaced implementation.
+        // scripts/eform-client-libraries.test.js drives the same flow in a simulated page.
+        String code = executableCode(script);
 
-        assertThat(script).contains("name='print' value='true'");
+        // The hidden holder is posted under the legacy name "print", and it is "true" when the
+        // form is submitted.
+        assertThat(code).containsPattern("id:\\s*([\"'])printHolder\\1,\\s*name:\\s*([\"'])print\\2");
+        assertThat(code).containsPattern(
+                "jQuery\\(([\"'])#printHolder\\1\\)\\.val\\(([\"'])true\\2\\);[\\s\\S]*\\.submit\\(\\)");
         // The hidden inputs must be created on an emptiness test, not on a jQuery object's truthiness.
-        assertThat(script).contains("jQuery('#printHolder').length === 0");
+        assertThat(code).containsPattern("jQuery\\(([\"'])#printHolder\\1\\)\\.length === 0");
         // Whitespace-insensitive and comment-blind: the old guard must not survive as executable code,
         // however the file is reformatted or the fix is described in a comment.
-        assertThat(executableCode(script).replaceAll("\\s+", ""))
+        assertThat(code.replaceAll("\\s+", ""))
                 .doesNotContain("if(printHolder==null||!printHolder)");
-        assertThat(script).contains("typeof saveRTL === \"function\"");
+        assertThat(code).containsPattern("typeof saveRTL === ([\"'])function\\1");
         // Raw fallback stays for non-letter forms that declare #Letter without the RTL serializer.
-        assertThat(script).contains("document.getElementById('Letter').value = editControlContents('edit');");
+        assertThat(code).containsPattern("jQuery\\(([\"'])#Letter\\1\\)");
+        assertThat(code).containsPattern("\\.val\\(editControlContents\\(([\"'])edit\\1\\)\\)");
     }
 
     @Test

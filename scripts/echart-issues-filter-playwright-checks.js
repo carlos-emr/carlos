@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Real chart issue assignments and note filters (#4586, #4560, #4587, #4559).
  * Unset ECHART_ISSUES_PIN drives CPP assignment and form isolation. `editor` assigns to a new
@@ -270,7 +270,12 @@ async function workflow(s) {
       const [provider, role] = sql.rows(`SELECT provider_no, reporter_caisi_role FROM casemgmt_note WHERE note_id=${notes.a}`)[0];
       h.assert(/^\d+$/.test(provider) && /^\d+$/.test(role), 'The note fixture has no provider/role filter values');
       await chart.locator('#notesFilterToggle').click();
-      const retained = { filter_providers: provider, filter_roles: role, note_sort: 'observation_date_asc' };
+      // With programs forced off (#7199) the note editor stores reporter_caisi_role "0", which names no secRole,
+      // so the role list offers no box for it; the always-present "All" box is then the role selection to retain.
+      const allRoles = chart.locator('#filter input[name="filter_roles"][value="a"]');
+      await allRoles.waitFor({ state: 'attached', timeout: TIMEOUT });
+      const roleBoxes = await chart.locator(`#filter input[name="filter_roles"][value="${role}"]`).count();
+      const retained = { filter_providers: provider, filter_roles: roleBoxes ? role : 'a', note_sort: 'observation_date_asc' };
       for (const [name, value] of Object.entries(retained)) {
         await chart.locator(`#filter input[name="${name}"][value="${value}"]`).check();
       }

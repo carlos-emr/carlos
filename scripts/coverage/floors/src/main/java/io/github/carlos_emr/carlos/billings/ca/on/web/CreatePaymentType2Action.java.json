@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/CreatePaymentType2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 39,
+    "lines": 82.05,
+    "instructions": 83.46,
+    "branches": 90.0,
+    "sourceBlob": "1de93c70baefb91f8a5ccf69fddfeecbe4f6c5ff"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

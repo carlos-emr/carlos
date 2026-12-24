@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/daos/LookupDaoImpl.java",
   "kind": "floor",
   "floor": {
-    "lines": 46.15384615384615,
-    "instructions": 36.93181818181818,
+    "executableLines": 513,
+    "lines": 60.43,
+    "instructions": 60.81,
     "branches": 70.0,
-    "sourceBlob": "03c8198001d53f8b8c7cb6f0f09ccd26fa3907d5"
+    "sourceBlob": "bf0ecbb19c7583e876797452b93d3d19bd7f4e0b"
   },
-  "evidenceSha256": "7567600ccf0ef2f5b6223936c01e9980b64fd0f398297151287dfb25880b9c46"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

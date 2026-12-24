@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -103,12 +103,14 @@ public class ViewSearchRefDoc2Action extends ActionSupport {
         SearchRefDocViewModel.JsPath fld6 = extractJsPath(fld6Val, "tofax");
 
         List<ProfessionalSpecialist> results = null;
-        if (submit != null && (submit.equals("Search") || submit.equals("Next Page") || submit.equals("Last Page"))) {
-            String searchMode = request.getParameter("search_mode") == null
-                    ? "search_name" : request.getParameter("search_mode");
+        boolean searchSubmitted = submit != null
+                && (submit.equals("Search") || submit.equals("Next Page") || submit.equals("Last Page"));
+        if (searchSubmitted) {
+            String rawSearchMode = request.getParameter("search_mode");
+            String searchMode = rawSearchMode == null ? "search_name" : rawSearchMode;
 
             if ("search_name".equals(searchMode)) {
-                String[] temp = keyword == null ? new String[]{""} : keyword.split("\\,\\p{Space}*");
+                String[] temp = keyword == null ? new String[]{""} : keyword.split("\\,\\p{Space}*", 2);
                 if (temp.length > 1) {
                     results = professionalSpecialistDao.findByFullName(temp[0], temp[1]);
                 } else {
@@ -119,8 +121,10 @@ public class ViewSearchRefDoc2Action extends ActionSupport {
             } else if ("referral_no".equals(searchMode)) {
                 results = professionalSpecialistDao.findByReferralNo(keyword);
             }
-        }
-        if (results == null) {
+            if (results == null) {
+                results = java.util.Collections.emptyList();
+            }
+        } else {
             results = professionalSpecialistDao.findAll();
         }
 

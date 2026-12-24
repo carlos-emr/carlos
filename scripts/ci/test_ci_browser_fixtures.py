@@ -1,4 +1,4 @@
-# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 import copy
 import hashlib
 import importlib.util
@@ -172,7 +172,7 @@ class CiBrowserFixturesTest(unittest.TestCase):
         root = Path(__file__).resolve().parents[2]
         contract = json.loads((root / 'docs/testing/release-2026.08-ci-browser-fixtures.json').read_text())
         selected = fixtures.validate_contract(contract, (root / '.github/workflows/script-regressions.yml').read_text())
-        self.assertEqual(len(selected), 23)
+        self.assertEqual(len(selected), 24)
         for row in selected:
             self.assertEqual(hashlib.sha256((root / row['source']).read_bytes()).hexdigest(), row['sourceSha256'])
         plan = fixtures.gate.load_plan()

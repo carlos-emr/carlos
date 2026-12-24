@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/data/TicklerAttachmentData.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 24,
+    "lines": 79.17,
+    "instructions": 70.45,
+    "branches": 50.0,
+    "sourceBlob": "a5caffd04383ce73189e2d6525600df7e2b17be8"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

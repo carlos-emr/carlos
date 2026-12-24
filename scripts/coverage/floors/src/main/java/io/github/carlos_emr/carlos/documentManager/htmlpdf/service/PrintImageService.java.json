@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/htmlpdf/service/PrintImageService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 402,
+    "lines": 93.53,
+    "instructions": 95.18,
+    "branches": 91.42,
+    "sourceBlob": "487f89091988c15e13ce2ff0bd6df37779b83b84"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

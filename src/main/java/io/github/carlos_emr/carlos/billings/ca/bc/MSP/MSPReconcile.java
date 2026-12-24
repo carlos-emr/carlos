@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -458,14 +458,16 @@ public class MSPReconcile {
         }
     }
 
+    /**
+     * Greatest available zero-padded sequence for the Invoice List and local archives.
+     * Sequence numbers alone cannot order submissions across rollover. Imports use the
+     * incoming value directly. Legacy S00 rows can lack a sequence.
+     */
     public String getMaxSeqNum(String billingMasterNo) {
-        String maxNum = "";
-        ArrayList<String> seqNums = getSequenceNumbers(billingMasterNo);
-        if (!seqNums.isEmpty()) {
-            Arrays.sort(seqNums.toArray());
-            maxNum = seqNums.get(seqNums.size() - 1);
-        }
-        return maxNum;
+        return getSequenceNumbers(billingMasterNo).stream()
+                .filter(sequence -> sequence != null && !sequence.isBlank())
+                .max(Comparator.naturalOrder())
+                .orElse("");
     }
 
     public ArrayList<String> getSequenceNumbers(String billingNo) {
@@ -539,13 +541,7 @@ public class MSPReconcile {
             b.providerLastName = "" + o[21];
             b.quantity = "" + o[22];
 
-            Object[] seqNumsArray = getSequenceNumbers(b.billMasterNo).toArray();
-            Arrays.sort(seqNumsArray);
-            //Assign the geatest sequence number to this field
-            b.seqNum = "";
-            if (seqNumsArray.length > 0) {
-                b.seqNum = seqNumsArray[seqNumsArray.length - 1].toString();
-            }
+            b.seqNum = getMaxSeqNum(b.billMasterNo);
             billSearch.justBillingMaster.add(b.billMasterNo);
             billSearch.list.add(b);
             billSearch.count++;
@@ -1024,28 +1020,20 @@ public class MSPReconcile {
         updateBillingStatusHlp2(billingMasterNo, stat);
     }
 
-    /**
-     * Updates the status of a the specified bill and adjusts the state of
-     * of associated bill parameters including: bill type, payment method
-     * e.g if the status of the bill is changed to 'A'(billpatient)
-     * the corresponding billingtype is changed to 'Pri' to reflect this update
-     *
-     * @param billingNo String
-     * @param stat      String
-     */
-    public void updateBillingStatus(String billingNo, String stat, String billingMasterNo) {
-        updateBillingStatusHlp2(billingMasterNo, stat);
+    /** Apply a reprocess status to the invoice and claim locked by the caller. */
+    public void updateBillingStatus(Billing invoice, String stat, Billingmaster claim) {
+        claim.setBillingstatus(stat);
         String paymentMethod = MSPReconcile.PAYTYPE_ELECTRONIC;
         if (MSPReconcile.BILLPATIENT.equals(stat) || MSPReconcile.PAIDPRIVATE.equals(stat)) {
-            this.updateBillTypeHlp(billingNo, BILLTYPE_PRI);
+            invoice.setBillingtype(BILLTYPE_PRI);
             paymentMethod = MSPReconcile.PAYTYPE_NA;
         } else if (MSPReconcile.WCB.equals(stat)) {
-            this.updateBillTypeHlp(billingNo, BILLTYPE_WCB);
+            invoice.setBillingtype(BILLTYPE_WCB);
         } else if (MSPReconcile.NOTSUBMITTED.equals(stat)) {
-            this.updateBillTypeHlp(billingNo, BILLTYPE_MSP);
+            invoice.setBillingtype(BILLTYPE_MSP);
         }
 
-        updatePaymentMethodHlp(billingMasterNo, paymentMethod);
+        claim.setPaymentMethod(Integer.parseInt(paymentMethod));
     }
 
     //Only updates only the billingmaster status

@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -29,6 +30,7 @@ import io.github.carlos_emr.carlos.billings.ca.on.dto.FeeScheduleImportResult;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.FeeScheduleSelectedChange;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import io.github.carlos_emr.carlos.commn.model.BillingService;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -169,6 +171,19 @@ class FeeScheduleImportServiceUnitTest {
     }
 
     @Test
+    void shouldReportInvalidFeeCode_whenForcePreviewReadsMalformedCode() {
+        FeeScheduleImportResult result = newService(mock(BillingServiceDao.class)).preview(
+                stream(line("A-01", "00000010050")),
+                new FeeScheduleImportRequest(true, true, true, null, null));
+
+        assertThat(result.changes()).isEmpty();
+        assertThat(result.validationErrors()).singleElement().satisfies(error -> {
+            assertThat(error.lineNumber()).isEqualTo(1);
+            assertThat(error.message()).contains("Invalid fee code");
+        });
+    }
+
+    @Test
     void shouldReportMalformedLines_asValidationErrors() {
         FeeScheduleImportService service = newService(mock(BillingServiceDao.class));
 
@@ -261,12 +276,19 @@ class FeeScheduleImportServiceUnitTest {
         BillingServiceDao billingServiceDao = mock(BillingServiceDao.class);
         when(billingServiceDao.findByServiceCode("E409A")).thenReturn(List.of(percentagePremium()));
 
-        FeeScheduleApplyResult result = newService(billingServiceDao).applySelected(List.of(
-                FeeScheduleSelectedChange.fromSubmittedValue("E409A|0.01|20260428|99999999|Evening premium")));
+        FeeScheduleApplyResult result;
+        List<String> warnings;
+        try (LogCapture log = LogCapture.forLogger(FeeScheduleImportService.class)) {
+            result = newService(billingServiceDao).applySelected(List.of(
+                    FeeScheduleSelectedChange.fromSubmittedValue("E409A|0.01|20260428|99999999|Evening premium")));
+            warnings = log.messages();
+        }
 
         assertThat(result.changes()).isEmpty();
         assertThat(result.validationErrors()).singleElement().satisfies(error -> assertThat(error.rawLine()).isEqualTo("E409A"));
         verify(billingServiceDao, never()).persist(any(BillingService.class));
+        // The code is a fee code, not patient data; it is logged so the skipped row can be found.
+        assertThat(warnings).containsExactly("Schedule of Benefits update left percentage code E409A unchanged");
     }
 
     @Test

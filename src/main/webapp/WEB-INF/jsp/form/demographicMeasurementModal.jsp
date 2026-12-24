@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -35,7 +35,12 @@
     @since 2026-07-07
 --%>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<%-- Messages written into JavaScript strings. Each is captured here (var= writes nothing) and
+     encoded where it is used: a translation may contain a quote (French "Date d'observation"),
+     which ended the string, so the script failed to parse in that language. --%>
+<fmt:message key="form.measurement.observationDate" var="measurementObservationDateLabel"/>
 <script src="<%=request.getContextPath() %>/library/jquery/jquery-3.7.1.min.js" type="text/javascript"></script>
 
 <style type="text/css">
@@ -178,7 +183,7 @@
 
                 inputDiv.appendChild(document.createElement('br'));
 
-                inputDiv.appendChild(document.createTextNode('<fmt:message key="form.measurement.observationDate"/> '));
+                inputDiv.appendChild(document.createTextNode('${carlos:forJavaScript(measurementObservationDateLabel)} '));
                 let obsDateInput = document.createElement('input');
                 obsDateInput.type = 'date';
                 obsDateInput.id = 'currentMeasurementObservationDate';

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDataSummaryOccurrenceService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 683,
+    "lines": 71.74231332357247,
+    "instructions": 70.86034177961108,
+    "branches": 56.857142857142854,
+    "sourceBlob": "85908a803eabd9be11c5ef7f4f42b1834e77792b"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

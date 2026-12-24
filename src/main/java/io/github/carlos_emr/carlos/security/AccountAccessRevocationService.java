@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 CARLOS Contributors
  */
 package io.github.carlos_emr.carlos.security;
@@ -12,6 +12,8 @@ import io.github.carlos_emr.carlos.commn.dao.ServiceRequestTokenDao;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.commn.model.OscarLog;
 import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.mobile.MobileAdministrationService;
+import org.springframework.beans.factory.annotation.Autowired;
 import io.github.carlos_emr.carlos.login.PendingMfaChallengeCache;
 import io.github.carlos_emr.carlos.managers.UserSessionManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -22,7 +24,6 @@ import io.github.carlos_emr.carlos.www.admin.SecurityEditVersion;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import org.apache.logging.log4j.Logger;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -80,6 +81,46 @@ public class AccountAccessRevocationService {
     private final AccountLivenessResolver liveness;
     private final SecurityArchiveDao securityArchives;
     private final CasemgmtNoteLockDao noteLocks;
+
+    private MobileAdministrationService mobile;
+    private org.springframework.beans.factory.ObjectProvider<io.github.carlos_emr.carlos.integration.oneid.service.OneIdLifecycleInvalidationService> oneIdLifecycleProvider;
+
+    // Preserve the published constructor for legacy callers. The Spring-managed
+    // service always requires the mobile revocation participant, even when disabled.
+    @Autowired
+    void setMobileAdministration(MobileAdministrationService mobile) {
+        this.mobile = Objects.requireNonNull(mobile);
+    }
+
+    @Autowired(required = false)
+    void setOneIdLifecycle(
+            org.springframework.beans.factory.ObjectProvider<io.github.carlos_emr.carlos.integration.oneid.service.OneIdLifecycleInvalidationService> provider) {
+        this.oneIdLifecycleProvider = provider;
+    }
+
+    private io.github.carlos_emr.carlos.integration.oneid.service.OneIdLifecycleInvalidationService resolveOneIdLifecycleIfOntario() {
+        if (oneIdLifecycleProvider == null
+                || !new io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability().isOntarioBillingRegion()) {
+            return null;
+        }
+        return oneIdLifecycleProvider.getIfAvailable();
+    }
+
+    private org.springframework.beans.factory.ObjectProvider<io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator> smartGrantRevocationProvider;
+
+    @Autowired(required = false)
+    void setSmartGrantRevocation(
+            org.springframework.beans.factory.ObjectProvider<io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator> provider) {
+        this.smartGrantRevocationProvider = provider;
+    }
+
+    private io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator resolveSmartRevocationIfOntario() {
+        if (smartGrantRevocationProvider == null
+                || !new io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability().isOntarioBillingRegion()) {
+            return null;
+        }
+        return smartGrantRevocationProvider.getIfAvailable();
+    }
 
     /** Monotonic revocation sequence counter used to fence in-flight logins against concurrent revocations. */
     private final AtomicLong revocationSequence = new AtomicLong(0L);
@@ -196,6 +237,11 @@ public class AccountAccessRevocationService {
             // Delete persisted bearer/OAuth grants before irreversible HTTP session invalidation
             // so a DB failure cannot tear down sessions while leaving bearer tokens committed.
             grants = deleteLoginGrants(securityNo, providerNo);
+            var oneId = resolveOneIdLifecycleIfOntario();
+            if (oneId != null && securityNo != null
+                    && (reason == Reason.PASSWORD_CHANGED || reason == Reason.MFA_RESET || reason == Reason.ADMIN_EDIT)) {
+                oneId.onAccountGrantsRevoked(securityNo, reason.name(), resolveAuditProviderNo(actor, providerNo), null);
+            }
             revokedSessions = securityNo != null ? sessions.invalidateUserSessions(securityNo, keep) : 0;
         } finally {
             liveness.evict(securityNo, providerNo);
@@ -308,6 +354,12 @@ public class AccountAccessRevocationService {
         if (current == null) {
             return null;
         }
+        // Archive & sever ONE ID link BEFORE securityDao.remove so fk_oneid_account_link_security
+        // ON DELETE CASCADE cannot erase oneid_account_link prior to history archival.
+        var oneId = resolveOneIdLifecycleIfOntario();
+        if (oneId != null) {
+            oneId.onSecurityDeleted(current.getId(), resolveAuditProviderNo(actor, current.getProviderNo()), null);
+        }
         securityDao.remove(current);
         revokeAfterCommit(actor, current.getId(), current.getProviderNo(), current.getProviderNo(),
                 Reason.LOGIN_DELETED, keep, null);
@@ -324,6 +376,15 @@ public class AccountAccessRevocationService {
     private void revokeAfterCommit(LoggedInInfo actor, Integer securityNo, String oldProviderNo, String newProviderNo,
                                    Reason reason, HttpSession keep, HttpServletRequest request) {
         Revoked grants = deleteLoginGrants(securityNo, oldProviderNo);
+        var oneId = resolveOneIdLifecycleIfOntario();
+        if (oneId != null && securityNo != null && reason != Reason.LOGIN_DELETED) {
+            String actorProviderNo = resolveAuditProviderNo(actor, oldProviderNo);
+            if (reason == Reason.ADMIN_EDIT && !Objects.equals(oldProviderNo, newProviderNo)) {
+                oneId.onSecurityUpdated(securityNo, oldProviderNo, newProviderNo, false, actorProviderNo, null);
+            } else if (reason == Reason.MFA_RESET || reason == Reason.PASSWORD_CHANGED || reason == Reason.ADMIN_EDIT) {
+                oneId.onAccountGrantsRevoked(securityNo, reason.name(), actorProviderNo, null);
+            }
+        }
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
@@ -355,6 +416,11 @@ public class AccountAccessRevocationService {
     }
 
     private Revoked deleteLoginGrants(Integer securityNo, String providerNo) {
+        if (mobile != null && securityNo != null) mobile.withdrawLogin(securityNo);
+        var smart = resolveSmartRevocationIfOntario();
+        if (smart != null && securityNo != null) {
+            smart.revokeBySecurityNo(securityNo, "ACCOUNT_LOGIN_REVOKED");
+        }
         int revokedSoap = securityNo != null && securityNo > 0 ? soapTokens.revokeAllForAccountChange(securityNo) : 0;
         int revokedOAuth = 0;
         if (providerNo != null && !providerNo.isBlank()) {
@@ -404,6 +470,15 @@ public class AccountAccessRevocationService {
         int revokedOAuth;
         List<Security> logins = null;
         try {
+            if (mobile != null) mobile.withdrawProvider(providerNo);
+            var smart = resolveSmartRevocationIfOntario();
+            if (smart != null) {
+                smart.revokeByProviderNo(providerNo, reason.name());
+            }
+            var oneId = resolveOneIdLifecycleIfOntario();
+            if (oneId != null && (reason == Reason.PROVIDER_DEACTIVATED || reason == Reason.PROVIDER_REACTIVATED)) {
+                oneId.onProviderOrRoleChanged(providerNo, resolveAuditProviderNo(actor, providerNo), null);
+            }
             logins = securityDao.findByProviderNo(providerNo);
             if (logins != null) {
                 for (Security login : logins) {
@@ -438,6 +513,7 @@ public class AccountAccessRevocationService {
             }
             liveness.evict(null, providerNo);
         }
+        repeatInMemoryExpiryAfterCommit(providerNo, logins, reason, keep);
 
         String actorProviderNo = resolveAuditProviderNo(actor, providerNo);
         String detail = "providerNo=" + LogSafe.sanitize(providerNo)
@@ -446,6 +522,51 @@ public class AccountAccessRevocationService {
                 + " oauth=" + revokedOAuth;
         auditRevocationSafely(actorProviderNo, reason, detail);
         return new Revoked(totalSessions, totalSoap, revokedOAuth);
+    }
+
+    /**
+     * Repeats the in-memory part of a provider revocation once the status change has committed.
+     *
+     * <p>The grant and mobile withdrawals above stay in the caller's transaction so a failure
+     * rolls the provider edit back with them. The in-memory steps cannot wait for that: they run
+     * first, while other connections still read the provider as it was. Until the commit, another
+     * request can cache that old answer for 30 seconds or finish a sign-in that began after the
+     * epoch bump. Running the steps again after commit closes that window. A reactivation only
+     * drops cached answers here: ending sessions again would sign out someone who has just signed
+     * in.</p>
+     */
+    private void repeatInMemoryExpiryAfterCommit(String providerNo, List<Security> logins, Reason reason,
+                                                 HttpSession keep) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            return;
+        }
+        List<Integer> loginIds = logins == null ? List.of() : logins.stream()
+                .filter(login -> login != null && login.getId() != null)
+                .map(Security::getId)
+                .toList();
+        boolean expireAccess = reason != Reason.PROVIDER_REACTIVATED;
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                try {
+                    if (expireAccess) {
+                        markRevoked(null, providerNo);
+                        for (Integer securityNo : loginIds) {
+                            markRevoked(securityNo, null);
+                            PendingMfaChallengeCache.getInstance().evictBySecurityNo(securityNo);
+                            sessions.invalidateUserSessions(securityNo, keep);
+                        }
+                    }
+                } catch (RuntimeException failure) {
+                    logger.error("Unable to repeat in-memory access expiry after a provider status change", failure);
+                } finally {
+                    for (Integer securityNo : loginIds) {
+                        liveness.evict(securityNo, providerNo);
+                    }
+                    liveness.evict(null, providerNo);
+                }
+            }
+        });
     }
 
     /**

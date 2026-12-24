@@ -17,7 +17,7 @@ Keys:
 | Key | Source | Example |
 |-----|--------|---------|
 | `build.version` | Maven resource filtering of `${project.version}` | `2026.08.0-alpha11` |
-| `build.date` | `maven-antrun-plugin` timestamp | `2026-09-01 10:15 AM` |
+| `build.date` | `maven-antrun-plugin` timestamp, to the second | `2026-09-01 10:15:42 AM` |
 | `build.job` | `JOB_NAME` environment variable, or empty | `carlos-emr-deb`, `carlos-podman` |
 | `build.number` | `BUILD_NUMBER` environment variable, or empty | `2026.08.0~alpha11`, `20260901-101500` |
 

@@ -6,7 +6,7 @@
   This software is published under the GPL GNU General Public License.
   This program is free software; you can redistribute it and/or
   modify it under the terms of the GNU General Public License
-  as published by the Free Software Foundation; either version 2
+  as published by the Free Software Foundation; either version 3
   of the License, or (at your option) any later version.
 
   This program is distributed in the hope that it will be useful,
@@ -27,6 +27,12 @@
 -->
 <struts>
     <package name="admin" namespace="/" extends="carlos-default" strict-method-invocation="true">
+
+        <interceptors>
+            <!-- Tells ONE ID about a provider or role change after the result page has written it
+                 (OneIdProviderChangeInterceptor). Name it after carlosDefaultStack on the action. -->
+            <interceptor name="oneIdProviderChange" class="io.github.carlos_emr.carlos.admin.web.OneIdProviderChangeInterceptor"/>
+        </interceptors>
 
         <global-results>
             <result name="securityError">/WEB-INF/jsp/error/securityError.jsp</result>
@@ -76,6 +82,8 @@
             <result name="success">/WEB-INF/jsp/admin/providerAddRole.jsp</result>
         </action>
         <action name="admin/ProviderRole" class="io.github.carlos_emr.carlos.admin.web.ProviderRole2Action">
+            <interceptor-ref name="carlosDefaultStack"/>
+            <interceptor-ref name="oneIdProviderChange"/>
             <result name="success">/WEB-INF/jsp/admin/providerRole.jsp</result>
         </action>
         <action name="admin/ProviderPrivilege" class="io.github.carlos_emr.carlos.admin.web.ProviderPrivilege2Action">
@@ -86,6 +94,8 @@
             <result name="success">/WEB-INF/jsp/admin/provideraddarecord.jsp</result>
         </action>
         <action name="admin/ProviderUpdate" class="io.github.carlos_emr.carlos.admin.web.ProviderUpdate2Action">
+            <interceptor-ref name="carlosDefaultStack"/>
+            <interceptor-ref name="oneIdProviderChange"/>
             <result name="phoneError">/WEB-INF/jsp/common/phoneFormError.jsp</result>
             <result name="success">/WEB-INF/jsp/admin/providerupdate.jsp</result>
         </action>
@@ -287,5 +297,24 @@
         <action name="admin/ViewUpdateDrugref" class="io.github.carlos_emr.carlos.admin.gate.ViewUpdateDrugref2Action">
             <result name="success">/WEB-INF/jsp/admin/updateDrugref.jsp</result>
         </action>
+        <!-- OntarioMD HRM v4.3 Administration (Ontario deployment & _hrm.administrator / _admin.hrm gated) -->
+        <action name="admin/ViewHrmConfig" class="io.github.carlos_emr.carlos.integration.hrm.web.ViewHrmConfig2Action">
+            <result name="success">/WEB-INF/jsp/hospitalReportManager/adminHrmConfig.jsp</result>
+        </action>
+        <action name="admin/SaveHrmConfig" class="io.github.carlos_emr.carlos.integration.hrm.web.SaveHrmConfig2Action">
+            <result name="input">/WEB-INF/jsp/hospitalReportManager/adminHrmConfig.jsp</result>
+        </action>
+        <action name="admin/TriggerHrmPoll" class="io.github.carlos_emr.carlos.integration.hrm.web.TriggerHrmPoll2Action"/>
+        <action name="admin/AcknowledgeHrmAlert" class="io.github.carlos_emr.carlos.integration.hrm.web.AcknowledgeHrmAlert2Action"/>
+        <action name="admin/ViewHrmCategories" class="io.github.carlos_emr.carlos.integration.hrm.web.ViewHrmCategories2Action">
+            <result name="success">/WEB-INF/jsp/hospitalReportManager/adminHrmCategories.jsp</result>
+        </action>
+        <action name="admin/SaveHrmCategory" class="io.github.carlos_emr.carlos.integration.hrm.web.SaveHrmCategory2Action">
+            <result name="input">/WEB-INF/jsp/hospitalReportManager/adminHrmCategories.jsp</result>
+        </action>
+        <action name="admin/SaveHrmSubClassMapping" class="io.github.carlos_emr.carlos.integration.hrm.web.SaveHrmSubClassMapping2Action">
+            <result name="input">/WEB-INF/jsp/hospitalReportManager/adminHrmCategories.jsp</result>
+        </action>
+        <action name="admin/DeleteHrmSubClassMapping" class="io.github.carlos_emr.carlos.integration.hrm.web.DeleteHrmSubClassMapping2Action"/>
     </package>
 </struts>

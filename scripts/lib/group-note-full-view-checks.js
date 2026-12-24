@@ -1,8 +1,9 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 'use strict';
 const { randomUUID, createHash } = require('node:crypto');
 const fs = require('node:fs');
 const h = require('./playwright-harness');
+const { enableGroupNotes, programFacilityId } = require('./group-note-settings');
 const { waitForNavbars } = require('../echart-navbar-modules-playwright-checks');
 const { readPatientState, assertPatientStateUnchanged } = require('../echart-two-patient-isolation-playwright-checks');
 const q = h.sqlString;
@@ -76,8 +77,7 @@ async function checkGroupNoteFullView(s, { fixture }) {
   const sessions = [];
   const programName = `${marker}-group-full-view`;
   let program;
-  let facility;
-  let disabledFacility;
+  const facilityId = programFacilityId(sql);
   let linkId;
   let linkClaimed = false;
   let reader;
@@ -111,8 +111,8 @@ async function checkGroupNoteFullView(s, { fixture }) {
         AND last_name=${q(patient.name)} AND first_name=${q(patient.first)} AND provider_no=${q(provider)}`) === '1',
       'Group expansion patient ownership changed; retaining children');
     }
-    if (!program && facility) {
-      const rows = sql.rows(`SELECT id FROM program WHERE name=${q(programName)} AND facilityId=${facility.id}`);
+    if (!program) {
+      const rows = sql.rows(`SELECT id FROM program WHERE name=${q(programName)} AND facilityId=${facilityId}`);
       h.assert(rows.length <= 1, 'Group expansion program recovery is ambiguous');
       program = rows[0]?.[0];
     }
@@ -153,7 +153,7 @@ async function checkGroupNoteFullView(s, { fixture }) {
     }
     if (program) {
       h.assert(sql.value(`SELECT COUNT(*) FROM program WHERE id=${program} AND name=${q(programName)}
-        AND facilityId=${facility.id}`) === '1', 'Group expansion program ownership changed');
+        AND facilityId=${facilityId}`) === '1', 'Group expansion program ownership changed');
       const providers = logins.map(login => q(login.providerNo)).join(',') || "''";
       h.assert(sql.value(`SELECT COUNT(*) FROM program_provider WHERE program_id=${program}
         AND (provider_no IS NULL OR provider_no NOT IN (${providers}))`) === '0'
@@ -212,10 +212,7 @@ async function checkGroupNoteFullView(s, { fixture }) {
       +(SELECT COUNT(*) FROM admission WHERE client_id IN (${patientSet}))`) === '0', 'Group expansion clinical child residue remains');
   });
 
-  facility = fixture.addFacility('GV1');
-  disabledFacility = fixture.addFacility('GV0');
-  for (const [owned, enabled] of [[facility, 1], [disabledFacility, 0]]) sql.execute(`UPDATE Facility
-    SET enableGroupNotes=${enabled} WHERE id=${owned.id} AND name=${q(owned.name)} AND description=${q(marker)}`);
+  const groupNotes = enableGroupNotes(s);
   for (const patient of patients) patient.id = h.insertId(sql, `INSERT INTO demographic
     (last_name,first_name,sex,provider_no,hc_type,lastUpdateDate,${LEGACY_OWNER_FIELDS.join(',')})
     VALUES (${q(patient.name)},${q(patient.first)},'F',${q(provider)},'ON',NOW(),
@@ -225,23 +222,21 @@ async function checkGroupNoteFullView(s, { fixture }) {
     WHERE demographic_no=${owner.id} AND BINARY last_name=${q(owner.name)} AND first_name=${q(owner.first)}
       AND provider_no=${q(provider)}`));
   const moduleRole = fixture.addRole({ _demographic: 'r', _eChart: 'r', _appointment: 'r', '_casemgmt.notes': 'r' });
-  const makeLogin = (roleName, ownedFacility) => {
+  const makeLogin = roleName => {
     const login = fixture.addLogin(roleName);
     logins.push(login);
-    fixture.joinFacility(login, ownedFacility);
     return login;
   };
-  const allowed = makeLogin('doctor', facility);
-  const recordDenied = makeLogin('doctor', facility);
-  const reporterDenied = makeLogin(moduleRole, facility);
-  const facilityDenied = makeLogin('doctor', disabledFacility);
+  const allowed = makeLogin('doctor');
+  const recordDenied = makeLogin('doctor');
+  const reporterDenied = makeLogin(moduleRole);
   fixture.lockPatient(allowed, patients[1].id, ['_eChart']);
   // The read route's module gates are _eChart and notes. A demographic exclusion
   // exercises the independent central record boundary while those grants remain.
   fixture.lockPatient(recordDenied, patients[0].id, ['_demographic']);
   program = h.insertId(sql, `INSERT INTO program (facilityId,name,type,maxAllowed,programStatus,transgender,firstNation,
     alcohol,physicalHealth,mentalHealth,housing,exclusiveView,ageMin,ageMax,enableEncounterTime,
-    enableEncounterTransportationTime,enableOCAN) VALUES (${facility.id},${q(programName)},'service',1,'active',
+    enableEncounterTransportationTime,enableOCAN) VALUES (${facilityId},${q(programName)},'service',1,'active',
     0,0,0,0,0,0,'none',0,150,0,0,0)`, 'group expansion program');
   for (const login of logins) {
     h.assert(sql.value(`SELECT COUNT(*) FROM provider_default_program WHERE provider_no=${q(login.providerNo)}`) === '0',
@@ -284,14 +279,16 @@ async function checkGroupNoteFullView(s, { fixture }) {
     return session;
   };
   const snapshot = () => ({
+    // Lock identity and ownership, not lock_acquired: the open chart renews its lease every 45 seconds (#7014).
     patients: patients.map(patient => ({ ...readPatientState(sql, patient.id),
-      locks: sql.rows(`SELECT * FROM casemgmt_note_lock WHERE demographic_no=${patient.id} ORDER BY id`) })),
+      locks: sql.rows(`SELECT id,session_id,ip_address,provider_no,note_id,demographic_no FROM casemgmt_note_lock
+        WHERE demographic_no=${patient.id} ORDER BY id`) })),
     links: sql.rows(`SELECT * FROM GroupNoteLink WHERE id=${linkId}`),
     program: sql.rows(`SELECT * FROM program WHERE id=${program}`),
     memberships: sql.rows(`SELECT * FROM program_provider WHERE program_id=${program} ORDER BY id`),
     admissions: sql.rows(`SELECT * FROM admission WHERE program_id=${program} ORDER BY am_id`),
     defaults: sql.rows(`SELECT * FROM provider_default_program WHERE provider_no IN (${logins.map(login => q(login.providerNo)).join(',')}) ORDER BY provider_no`),
-    facilities: sql.rows(`SELECT * FROM Facility WHERE id IN (${facility.id},${disabledFacility.id}) ORDER BY id`),
+    groupNotes: groupNotes.snapshot(),
     policy: policy(),
   });
   const apiRead = async (session, note, { raw = 'false', target = patients[0].id, token = '' } = {}) => {
@@ -378,8 +375,8 @@ async function checkGroupNoteFullView(s, { fixture }) {
       denied(await apiRead(reader, shared, { target: patients[1].id, token: chartToken }));
       await controlRead(reader, control, { token: chartToken });
     });
-    await s.step('recipient record, global reporter role and current facility remain independent group-read boundaries', async () => {
-      for (const login of [recordDenied, reporterDenied, facilityDenied]) {
+    await s.step('recipient record and global reporter role remain independent group-read boundaries', async () => {
+      for (const login of [recordDenied, reporterDenied]) {
         const session = await loginAs(login);
         const control = notes.find(note => note.kind === (login === recordDenied ? 'shared' : 'control'));
         const target = login === recordDenied ? patients[1].id : patients[0].id;
@@ -387,6 +384,17 @@ async function checkGroupNoteFullView(s, { fixture }) {
         denied(await apiRead(session, shared));
         await controlRead(session, control, { target });
       }
+    });
+    await s.step('disabling group notes blocks expansion for the same reader', async () => {
+      const control = notes.find(note => note.kind === 'control');
+      try {
+        groupNotes.setEnabled(false);
+        await controlRead(reader, control, { token: chartToken });
+        denied(await apiRead(reader, shared, { token: chartToken }));
+      } finally {
+        groupNotes.setEnabled(true);
+      }
+      await controlRead(reader, shared, { token: chartToken });
     });
     await s.step('revoking the exact active link refuses expansion and restoring it changes no clinical state', async () => {
       const control = notes.find(note => note.kind === 'control');
@@ -419,7 +427,10 @@ async function checkGroupNoteFullView(s, { fixture }) {
         });
         h.assert(form && form.patient === patients[0].id && form.provider === allowed.providerNo && form.csrf
           && (!chartToken || form.token === chartToken)
-          && Buffer.from(form.token.split('.')[0], 'base64url').toString('utf8') === `${patients[0].id}:${program}`
+          // Programs are forced off since #7199: the chart is captured in program 0 whatever program it was
+          // opened with; the token signs patient:program:nonce (#7276).
+          && /^([1-9]\d*):0:[A-Za-z0-9_-]{22}$/.exec(Buffer.from(form.token.split('.')[0], 'base64url').toString('utf8'))?.[1]
+            === patients[0].id
           && /^(?:0|-1|[1-9]\d*)$/.test(form.note), 'Owned group chart retirement identity changed');
         if (!['0', '-1'].includes(form.note)) h.assert(sql.value(`SELECT COUNT(*) FROM casemgmt_note
           WHERE note_id=${form.note} AND demographic_no=${form.patient}`) === '1', 'Retirement note belongs to another patient');

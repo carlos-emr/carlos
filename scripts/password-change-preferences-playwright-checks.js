@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Password change from Preferences (coverage plan §2.2 password-change-preferences).
  *
@@ -24,19 +24,25 @@ const { revealAuditLink } = require('./lib/playwright-link-audit');
 const { expectValue, runWorkflow } = require('./lib/workflow-session');
 const { bundleMessage, submitLoginForm, throwawayLoginFixture } = require('./lib/throwaway-login-fixture');
 
+const CREDENTIALS_UNCHANGED = 'Credentials unchanged. Check the current values, confirmation and password policy. '
+  + 'After repeated failed checks, wait five minutes before trying again.';
+
 // Too short for password_min_length=8 and one character group short of password_min_groups=3.
 const WEAK_PASSWORD = 'ab1';
 const UPDATE_ROUTE = /\/provider\/ViewProviderUpdatePassword$/;
 
-// The success page carries self.close() in its <head>, so the window closes while the
-// CSRFGuard script tag injected after it is still loading: Chromium reports that one
-// request as net::ERR_ABORTED. Consume exactly that entry, only after the close was
-// observed; any other failure on the page stays strict.
+// The success page carries self.close() in its <head>, so the window closes while the scripts the
+// filters inject after it are still loading: Chromium reports each as net::ERR_ABORTED. That is the
+// CSRFGuard script and, since #7156 linked it instead of inlining it, logoutBroadcast.js; which of
+// them is still in flight is timing. Consume only those entries, only after the close was observed;
+// any other failure on the page stays strict.
+const SELF_CLOSE_ABANDONED = /\/(?:csrfguard|share\/javascript\/logoutBroadcast\.js)$/;
 function consumeSelfCloseAbort(recorder, label, since) {
-  const added = recorder.requestFailures.slice(since);
-  const index = added.findIndex(entry => entry.label === label && entry.resourceType === 'script'
-    && entry.errorText === 'net::ERR_ABORTED' && /\/csrfguard$/.test(new URL(entry.url).pathname));
-  if (index >= 0) recorder.requestFailures.splice(since + index, 1);
+  for (let i = recorder.requestFailures.length - 1; i >= since; i -= 1) {
+    const entry = recorder.requestFailures[i];
+    if (entry.label === label && entry.resourceType === 'script' && entry.errorText === 'net::ERR_ABORTED'
+      && SELF_CLOSE_ABANDONED.test(new URL(entry.url).pathname)) recorder.requestFailures.splice(i, 1);
+  }
 }
 
 async function workflow(s) {
@@ -79,7 +85,9 @@ async function workflow(s) {
     await clickAndAwaitReload(popup, popup.locator('input[type="submit"]'), { label: 'Update with a wrong current password' });
     h.assert(/\/provider\/ViewProviderChangePassword/.test(popup.url()), 'The refusal did not return to the change-password form');
     const text = (await popup.locator('body').innerText()).replace(/\s+/g, ' ');
-    h.assert(text.includes("Password doesn't match the existing one in the system"), 'The wrong current password was not reported');
+    // Since #7271 every refused change gets one generic message (providerupdatepassword.jsp, not a bundle key), so the
+    // reply no longer says which check failed.
+    h.assert(text.includes(CREDENTIALS_UNCHANGED), 'The wrong current password was not reported');
     h.assert(sql.value(hashQuery) === originalHash, 'A wrong current password changed the stored hash');
     h.assert(sql.value(archiveCount) === '0', 'A refused change archived the security record');
     await popup.close();

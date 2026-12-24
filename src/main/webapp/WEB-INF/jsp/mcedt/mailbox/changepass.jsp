@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -38,7 +38,16 @@
 
 
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<%-- Messages the script shows in alert() boxes. Each is captured here (var= writes nothing)
+     and encoded for the JavaScript string it is used in, never written raw into one: a
+     translation may contain a quote (French "Vous n'avez pas confirmé votre mot de passe"),
+     which ended the string and stopped the whole script from parsing, so every check on the
+     page was silently skipped in that language. --%>
+<fmt:message key="admin.securityrecord.formPassword" var="passwordLabel"/>
+<fmt:message key="admin.securityrecord.msgIsRequired" var="isRequiredMessage"/>
+<fmt:message key="admin.securityrecord.msgPasswordNotConfirmed" var="passwordNotConfirmedMessage"/>
 
 <%@ page import="java.lang.*" %>
 <%
@@ -75,7 +84,7 @@
 
 
             if (document.getElementById("password").value == "") {
-                alert('<fmt:message key="admin.securityrecord.formPassword"/> <fmt:message key="admin.securityrecord.msgIsRequired"/>');
+                alert('${carlos:forJavaScript(passwordLabel)} ${carlos:forJavaScript(isRequiredMessage)}');
                 setfocus('password');
                 return false;
             }
@@ -84,7 +93,7 @@
             //	return false;
             //}
             if (document.getElementById("password").value != document.getElementById("conPassword").value) {
-                alert('<fmt:message key="admin.securityrecord.msgPasswordNotConfirmed"/>');
+                alert('${carlos:forJavaScript(passwordNotConfirmedMessage)}');
                 setfocus('conPassword');
                 return false;
             }

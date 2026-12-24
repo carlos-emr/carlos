@@ -1,7 +1,8 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License, version 3 or any later version.
  */
 package io.github.carlos_emr.carlos.sec;
 
@@ -53,6 +54,48 @@ class UnauthenticatedRejectionResolverUnitTest extends CarlosUnitTestBase {
             assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/logoutPage");
             assertSuccessfulRejectionLog(capture, "routeType=browser-page");
         }
+    }
+
+    @Test
+    @DisplayName("should send a browser page whose session ended mid-request to the sign-in page, not the logout page")
+    void shouldRedirectToSignInPage_whenSessionEndedDuringBrowserPageRequest() throws Exception {
+        MockHttpServletRequest request = request("/provider/providercontrol");
+        request.addHeader("Accept", "text/html");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        try (LogCapture capture = LogCapture.forLogger(UnauthenticatedRejectionResolver.class)) {
+            UnauthenticatedRejectionResolver.rejectEndedSessionRequest(request, response);
+
+            // /logoutPage would POST /logout with the browser's current session, ending a sign-in
+            // the clinician has made since in another tab.
+            assertThat(response.getStatus()).isEqualTo(302);
+            assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/index");
+            assertSuccessfulRejectionLog(capture, "routeType=browser-page");
+        }
+    }
+
+    @Test
+    @DisplayName("should answer a script whose session ended mid-request with the same 401 as any unauthenticated script")
+    void shouldWriteTextStatusResponse_whenSessionEndedDuringAjaxRequest() throws Exception {
+        MockHttpServletRequest request = request("/billing/CA/ON/ViewSearchRefDocAjax");
+        request.addHeader("X-Requested-With", "XMLHttpRequest");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        UnauthenticatedRejectionResolver.rejectEndedSessionRequest(request, response);
+
+        assertTextUnauthorized(response);
+    }
+
+    @Test
+    @DisplayName("should answer a download whose session ended mid-request with JSON 401 when it asks for JSON")
+    void shouldWriteJsonStatusResponse_whenSessionEndedDuringDownloadAcceptingJson() throws Exception {
+        MockHttpServletRequest request = request("/Download/report.pdf");
+        request.addHeader("Accept", "application/json");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        UnauthenticatedRejectionResolver.rejectEndedSessionRequest(request, response);
+
+        assertJsonUnauthorized(response);
     }
 
     @Test

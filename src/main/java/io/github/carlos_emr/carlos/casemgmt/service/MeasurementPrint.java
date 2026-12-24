@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -80,19 +80,14 @@ public class MeasurementPrint implements ExtPrint {
      */
     @Override
     public void printExt(CaseManagementPrintPdf engine, HttpServletRequest request) throws IOException, DocumentException {
-        logger.info("measurement print!!!!");
         MeasurementDao measurementsDao = SpringUtils.getBean(MeasurementDao.class);
         String startDate = request.getParameter("pStartDate");
         String endDate = request.getParameter("pEndDate");
         String demographicNo = request.getParameter("demographicNo");
 
-        logger.info("startDate = {}", LogSafe.sanitize(startDate)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
-        logger.info("endDate = {}", LogSafe.sanitize(endDate)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
-        logger.info("demographicNo = {}", LogSafe.sanitize(demographicNo)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
-
         List<Measurement> measurements = null;
 
-        if (startDate.equals("") && endDate.equals("")) {
+        if ((startDate == null || startDate.isBlank()) && (endDate == null || endDate.isBlank())) {
             measurements = measurementsDao.findByDemographicId(Integer.parseInt(demographicNo));
         } else {
             try {
@@ -101,7 +96,8 @@ public class MeasurementPrint implements ExtPrint {
                 Date dEndDate = formatter.parse(endDate);
                 measurements = measurementsDao.findByDemographicIdObservedDate(Integer.parseInt(demographicNo), dStartDate, dEndDate);
             } catch (Exception e) {
-                logger.error(e);
+                logger.error("Unable to print measurements: {}", LogSafe.exceptionTrace(e));
+                throw new IOException("Unable to print measurements");
             }
 
         }

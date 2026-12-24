@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /**
  * Copyright (c) 2026 CARLOS Contributors.
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
- * You may redistribute it and/or modify it under version 2 of the License,
+ * This software is published under the GNU Affero General Public License.
+ * You may redistribute it and/or modify it under version 3 of the License,
  * or (at your option) any later version.
  *
  * CARLOS EMR Project
@@ -37,7 +37,7 @@ const fs = require('node:fs');
 const {isQualifiedCdsMetadataFailure,cdsMetadataQualification} = require('./cds-metadata-transport');
 const os = require('node:os');
 const path = require('node:path');
-const { execFileSync } = require('node:child_process');
+const { execFileSync, spawn } = require('node:child_process');
 
 const { createGracefulSignalCancellation, settleOperations } = require('../graceful-signal-cancellation');
 
@@ -319,6 +319,30 @@ function parseMysqlBatchOutput(stdout) {
   return text.split('\n').map((line) => line.split('\t').map(unescapeMysqlBatchValue));
 }
 
+/** Encode a parameterized statement for one mysql batch session, including container clients. */
+function boundStatement(query, parameters) {
+  assert(typeof query === 'string' && Array.isArray(parameters), 'Bound SQL requires a query string and a parameter array');
+  const text = value => `CONVERT(X'${Buffer.from(value, 'utf8').toString('hex')}' USING utf8mb4)`;
+  const values = parameters.map(value => {
+    if (value === null) return 'NULL';
+    if (typeof value === 'string') return text(value);
+    if (typeof value === 'boolean') return value ? '1' : '0';
+    if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+    throw new Error('Bound SQL values must be strings, finite numbers, booleans or null');
+  });
+  // Each CLI call owns a connection. PREPARE keeps placeholders in the SQL;
+  // EXECUTE binds separate session variables, without text substitution.
+  // Hex-encoded UTF-8 makes initialization independent of SQL escaping modes.
+  const variables = values.map((_, index) => `@carlos_pw_arg_${index}`);
+  return [
+    `SET @carlos_pw_query=${text(query)}`,
+    'PREPARE carlos_pw_statement FROM @carlos_pw_query',
+    ...values.map((value, index) => `SET ${variables[index]}=${value}`),
+    `EXECUTE carlos_pw_statement${variables.length ? ` USING ${variables.join(',')}` : ''}`,
+    'DEALLOCATE PREPARE carlos_pw_statement',
+  ].join('; ');
+}
+
 /**
  * A mysql client bound to one throwaway 0600 option file.
  *
@@ -347,40 +371,18 @@ function createSqlRunner(mysqlConfig, options = {}) {
   const quoted = String(password).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
   (options.writeFile || fs.writeFileSync)(optionFile, `[client]\npassword="${quoted}"\n`, { mode: 0o600 });
 
-  function boundStatement(query, parameters) {
-    assert(typeof query === 'string' && Array.isArray(parameters), 'Bound SQL requires a query string and a parameter array');
-    const text = value => `CONVERT(X'${Buffer.from(value, 'utf8').toString('hex')}' USING utf8mb4)`;
-    const values = parameters.map(value => {
-      if (value === null) return 'NULL';
-      if (typeof value === 'string') return text(value);
-      if (typeof value === 'boolean') return value ? '1' : '0';
-      if (typeof value === 'number' && Number.isFinite(value)) return String(value);
-      throw new Error('Bound SQL values must be strings, finite numbers, booleans or null');
-    });
-    // Each CLI call owns a connection. PREPARE keeps placeholders in the SQL;
-    // EXECUTE binds separate session variables, without text substitution.
-    // Hex-encoded UTF-8 makes initialization independent of SQL escaping modes.
-    const variables = values.map((_, index) => `@carlos_pw_arg_${index}`);
-    return [
-      `SET @carlos_pw_query=${text(query)}`,
-      'PREPARE carlos_pw_statement FROM @carlos_pw_query',
-      ...values.map((value, index) => `SET ${variables[index]}=${value}`),
-      `EXECUTE carlos_pw_statement${variables.length ? ` USING ${variables.join(',')}` : ''}`,
-      'DEALLOCATE PREPARE carlos_pw_statement',
-    ].join('; ');
-  }
+  const args = [
+    `--defaults-extra-file=${optionFile}`,
+    '-h', host,
+    '-u', mysqlConfig.user || 'root',
+    mysqlConfig.database || 'carlos',
+    '-N', '-B',
+  ];
 
   function run(query, parameters, { returnInsertId = false, transaction = false } = {}) {
     let statement = parameters === undefined ? query : boundStatement(query, parameters);
     if (returnInsertId) statement += '; SELECT LAST_INSERT_ID()';
     try {
-      const args = [
-        `--defaults-extra-file=${optionFile}`,
-        '-h', host,
-        '-u', mysqlConfig.user || 'root',
-        mysqlConfig.database || 'carlos',
-        '-N', '-B',
-      ];
       const limits = { encoding: 'utf8', timeout: 30000, maxBuffer };
       if (transaction) {
         // A bulk fixture transaction can exceed the operating system's argv limit.
@@ -410,6 +412,10 @@ function createSqlRunner(mysqlConfig, options = {}) {
   }
 
   return {
+    /** Keep a named lock on one connection while other clients run fixture queries. */
+    openSession() {
+      return spawn('mysql', [...args, '--unbuffered', '--skip-reconnect', '--skip-force']);
+    },
     /** One scalar, unescaped. Empty string when the query returned no row. */
     value(query, parameters) {
       const rows = parseMysqlBatchOutput(run(query, parameters));
@@ -729,6 +735,36 @@ function relabelStrictPage(page, label) {
   }
   wiring.label = label;
   return true;
+}
+
+/**
+ * Excuse the script loads a window abandoned by closing itself.
+ *
+ * Many legacy pages close their own window as soon as they run (a save's answer, a search that hands
+ * back its pick), while a script the page includes (the logout broadcast the response filter adds)
+ * may still be loading, and Chromium reports that load as ERR_ABORTED. It is the browser giving up a
+ * load because its document went away, not an application failure. Exactly that is removed from the
+ * recorder: a script load recorded since `since`, under `label` when one is given, that failed with
+ * ERR_ABORTED and whose issuing document is proven gone by navigatedAway(). Every other failure stays.
+ * Label the closing window apart before the step (relabelStrictPage) so no other page's load is excused.
+ *
+ * @param {object} recorder the recorder the closing window was wired to
+ * @param {number} since recorder.requestFailures.length before the step that closes the window
+ * @param {string} [label] the closing window's label; omitted, a proven-abandoned script load of any page is excused
+ * @returns {number} how many failures were excused
+ */
+function excuseAbandonedScriptLoads(recorder, since, label) {
+  let excused = 0;
+  for (let i = recorder.requestFailures.length - 1; i >= since; i -= 1) {
+    const entry = recorder.requestFailures[i];
+    if ((label === undefined || entry.label === label) && entry.resourceType === 'script'
+      && /ERR_ABORTED/.test(entry.errorText || '')
+      && typeof entry.navigatedAway === 'function' && entry.navigatedAway()) {
+      recorder.requestFailures.splice(i, 1);
+      excused += 1;
+    }
+  }
+  return excused;
 }
 
 /**
@@ -1304,6 +1340,19 @@ async function gotoApp(page, baseUrl, appPath, waitUntil = 'domcontentloaded') {
   return page.goto(appUrl(baseUrl, appPath), { waitUntil, timeout: 30000 }).catch((error) => { throw explainTlsFailure(error, baseUrl); }); // nosemgrep: javascript.playwright.security.audit.playwright-goto-injection.playwright-goto-injection -- appUrl rejects non-root-relative paths and validateBaseUrl restricts hosts to loopback by default
 }
 
+/**
+ * True when `page` is Chromium's own PDF viewer. Older builds put an <embed type="application/pdf">, or
+ * the viewer extension's pdf_embedder.css, in the document. The viewer of the Chromium the packages
+ * bundle (161) has neither, only an empty body, so the document's content type is read too. It names
+ * the response the browser shows; nothing in a page's markup can set it.
+ */
+async function showsPdfViewer(page) {
+  if (await page.locator('embed[type="application/pdf"], link[href^="chrome-extension://"][href$="/pdf_embedder.css"]').count() > 0) {
+    return true;
+  }
+  return await page.evaluate(() => document.contentType).catch(() => '') === 'application/pdf';
+}
+
 async function assertNotErrorPage(page, label, options = {}) {
   const text = await page.locator('body').innerText({ timeout: 10000 });
   assert(!/CARLOS has encountered an unexpected error|Exception Report|Whitelabel Error Page/i.test(text), `${label} rendered an error page`);
@@ -1314,9 +1363,8 @@ async function assertNotErrorPage(page, label, options = {}) {
     `${label} rendered an error page`);
   assert(!/(?:^|\n)\s*An error occurred\s*(?:\n|$)/i.test(text)
     || !/Reference ID\s*:/i.test(text), `${label} rendered a sanitized error page`);
-  if (!text.trim() && options.allowPdf && await page.locator('embed[type="application/pdf"], link[href^="chrome-extension://"][href$="/pdf_embedder.css"]').count() > 0) {
-    // Chromium's native PDF viewer (embed or extension-backed) has no body
-    // text. Accept it only after the
+  if (!text.trim() && options.allowPdf && await showsPdfViewer(page)) {
+    // Chromium's native PDF viewer has no body text. Accept it only after the
     // UI's actual destination returns a successful PDF with complete file bytes;
     // an HTML login/error response or a truncated PDF must still fail.
     const response = await page.context().request.get(page.url(), { timeout: 20000 });
@@ -1379,7 +1427,7 @@ async function login(context, config, recorder, options = {}) {
     // Login2Action renders the MFA challenge as a forward, not a redirect, so it
     // arrives at the form's own /login address: that landing counts too, and the
     // loop below recognises the challenge by its code field.
-    page.waitForURL(url => /providercontrol|appointment|forcepasswordreset|loginMfa|select_facility/i.test(String(url))
+    page.waitForURL(url => /providercontrol|appointment|schedule\/workspace|forcepasswordreset|loginMfa|select_facility/i.test(String(url))
       || /\/login$/.test(new URL(String(url)).pathname), { timeout: 30000 }),
     // Match the existing navigation budget even when the workflow's default
     // locator timeout is shorter (first CAISI schedule compilation is cold).
@@ -1474,7 +1522,7 @@ async function login(context, config, recorder, options = {}) {
   if (/select_facility/i.test(page.url())) {
     options.throwIfCancelled?.();
     await settleOperations([
-      page.waitForURL(/providercontrol|appointment/i, { timeout: 30000 }),
+      page.waitForURL(/providercontrol|appointment|schedule\/workspace/i, { timeout: 30000 }),
       page.locator('input[type="submit"], button[type="submit"], a').first().click(),
     ]);
     await page.waitForLoadState('networkidle', { timeout: 30000 }).catch(() => {});
@@ -1849,6 +1897,7 @@ module.exports = {
   withoutQueryStrings,
   createRecorder,
   createSqlRunner,
+  boundStatement,
   getLatestRequest,
   getLaunchOptions,
   gotoApp,
@@ -1877,6 +1926,7 @@ module.exports = {
   unescapeMysqlBatchValue,
   validateBaseUrl,
   relabelStrictPage,
+  excuseAbandonedScriptLoads,
   validateCredentialBaseUrl,
   validateMysqlHost,
   withExpectedDialogs,

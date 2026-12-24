@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -32,6 +32,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdDirectLoginService;
 import io.github.carlos_emr.carlos.login.Login2Action;
 import io.github.carlos_emr.carlos.login.PendingMfaChallenges;
 
@@ -68,7 +69,8 @@ public final class CsrfGuardScriptSessionGateFilter extends HttpFilter {
             PendingMfaChallenges.AUTH_ATTR,
             PendingMfaChallenges.TOKEN_ATTR,
             PendingMfaChallenges.PROVIDER_NO_ATTR,
-            PendingMfaChallenges.LEGACY_REGISTRATION_SECRET_ATTR);
+            PendingMfaChallenges.LEGACY_REGISTRATION_SECRET_ATTR,
+            OneIdDirectLoginService.SESSION_PENDING_DIRECT_HANDLE);
 
     @Override
     protected void doFilter(HttpServletRequest request, HttpServletResponse response, FilterChain chain)

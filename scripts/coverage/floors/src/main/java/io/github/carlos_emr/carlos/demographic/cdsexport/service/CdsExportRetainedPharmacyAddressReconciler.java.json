@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportRetainedPharmacyAddressReconciler.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 37,
+    "lines": 83.78378378378379,
+    "instructions": 74.21052631578948,
+    "branches": 63.16,
+    "sourceBlob": "2594fa9f4e7ae7c1f4a845bc5b792cc21f7376b3"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

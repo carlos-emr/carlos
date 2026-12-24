@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/QueueDao.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 1,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "3fce1ae5c918f9f5518866650af4d65eb040e987"
+    "sourceBlob": "518d91b47bec00c83d3a1d96c6174a82dfb4a0d0"
   },
-  "evidenceSha256": "cbedc9bc91492368c617eebed2a8a31b7ca2748b703f7d2af281ed4f8bfba232"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

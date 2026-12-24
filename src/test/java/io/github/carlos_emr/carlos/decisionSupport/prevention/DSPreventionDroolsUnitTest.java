@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -70,7 +70,7 @@ import static org.mockito.Mockito.when;
  * generated rule text.</p>
  *
  * <p>No Spring context is required because all methods under test are static utilities
- * with no external dependencies beyond JDOM2 and the Drools KIE runtime.</p>
+ * with no external dependencies beyond the CARLOS XML tree and the Drools KIE runtime.</p>
  *
  * @see DSPreventionDrools
  * @see DSCondition

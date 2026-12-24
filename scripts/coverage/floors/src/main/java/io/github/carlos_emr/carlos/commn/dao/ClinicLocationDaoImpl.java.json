@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/ClinicLocationDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 30,
+    "lines": 96.67,
+    "instructions": 98.21,
+    "branches": 75.0,
+    "sourceBlob": "43a3b6b5a895bce331678b8bf817a90644d59141"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

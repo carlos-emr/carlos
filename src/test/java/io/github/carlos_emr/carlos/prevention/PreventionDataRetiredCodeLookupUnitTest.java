@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -22,9 +23,11 @@
 package io.github.carlos_emr.carlos.prevention;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -41,6 +44,7 @@ import io.github.carlos_emr.carlos.commn.model.Prevention;
 import io.github.carlos_emr.carlos.managers.CanadianVaccineCatalogueManager;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.PreventionManager;
+import io.github.carlos_emr.carlos.prevention.dto.PreventionDatePrecisionException;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.lang.reflect.Field;
@@ -54,6 +58,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.mockito.MockedStatic;
 
 /**
  * A lookup of one prevention type reads every code the type has been stored under
@@ -77,6 +82,8 @@ class PreventionDataRetiredCodeLookupUnitTest extends CarlosUnitTestBase {
     private final PartialDateDao partialDateDao = mock(PartialDateDao.class);
     private final LoggedInInfo user = new LoggedInInfo();
 
+    private MockedStatic<PreventionDisplayConfig> display;
+    private PreventionDisplayConfig config;
     private Object savedPreventionDao;
     private Object savedPartialDateDao;
 
@@ -92,6 +99,9 @@ class PreventionDataRetiredCodeLookupUnitTest extends CarlosUnitTestBase {
         registerMock(DemographicManager.class, demographicManager);
         registerMock(DemographicCustDao.class, mock(DemographicCustDao.class));
         registerMock(PreventionManager.class, mock(PreventionManager.class));
+        display = mockStatic(PreventionDisplayConfig.class);
+        config = mock(PreventionDisplayConfig.class);
+        display.when(PreventionDisplayConfig::getInstance).thenReturn(config);
         savedPreventionDao = swapPreventionDataField("preventionDao", preventionDao);
         savedPartialDateDao = swapPreventionDataField("partialDateDao", partialDateDao);
 
@@ -106,6 +116,7 @@ class PreventionDataRetiredCodeLookupUnitTest extends CarlosUnitTestBase {
 
     @AfterEach
     void restore() throws Exception {
+        display.close();
         swapPreventionDataField("preventionDao", savedPreventionDao);
         swapPreventionDataField("partialDateDao", savedPartialDateDao);
     }
@@ -141,6 +152,64 @@ class PreventionDataRetiredCodeLookupUnitTest extends CarlosUnitTestBase {
             assertThat(PreventionData.getPrevention(user, asked, PATIENT))
                     .containsExactly(migrated2019, recorded2021, migrated2023, recorded2025);
         }
+    }
+
+    @Test
+    void shouldCountAConfirmedGenericOnceForRulesAndReports_withoutChangingTheChartOrStoredRow() {
+        String label = "Generic influenza";
+        when(config.hasConfirmedHistory("Inf")).thenReturn(true);
+        when(config.confirmedType(label, "123")).thenReturn("Inf");
+        Prevention current = prevention(30, "Inf", 2022);
+        Prevention retired = prevention(11, "Flu", 2021);
+        Prevention confirmed = prevention(21, label, 2024);
+        when(confirmed.getSnomedId()).thenReturn("123");
+        when(confirmed.getNextDate()).thenReturn(date(2025));
+        Prevention wrongCode = prevention(31, label, 2025);
+        when(wrongCode.getSnomedId()).thenReturn("456");
+        Prevention missingCode = prevention(33, label, 2026);
+        Prevention otherName = prevention(12, "Other vaccine", 2025);
+        when(otherName.getSnomedId()).thenReturn("123");
+        when(preventionDao.findNotDeletedByDemographicId(PATIENT)).thenReturn(
+                List.of(retired, otherName, confirmed, current, wrongCode, missingCode));
+        // The decision-support DAO returns name groups, not global date order.
+        when(preventionDao.findActiveByDemoId(PATIENT)).thenReturn(
+                List.of(retired, confirmed, wrongCode, missingCode, current, otherName));
+        when(preventionDao.findByTypeAndDemoNo("Inf", PATIENT)).thenReturn(List.of(current));
+        when(preventionDao.findByTypeAndDemoNo("Flu", PATIENT)).thenReturn(List.of(retired));
+        when(preventionDao.findByTypeAndDemoNo(label, PATIENT)).thenReturn(List.of(confirmed, wrongCode, missingCode));
+
+        assertThat(PreventionData.getPrevention(user, "Flu", PATIENT)).containsExactly(retired, current, confirmed);
+        assertThat(PreventionData.getExactPreventionData(user, "Inf", PATIENT))
+                .extracting(row -> row.get("type")).containsExactly("Flu", "Inf", label);
+        var rules = PreventionData.getPrevention(user, PATIENT);
+        assertThat(rules.getNumberOfPreventionType("Inf")).isEqualTo(2);
+        assertThat(rules.getNumberOfPreventionType("Flu")).isEqualTo(1);
+        assertThat(rules.getNumberOfPreventionType(label)).isEqualTo(2);
+        assertThat(rules.getNumberOfPreventionType("Other vaccine")).isEqualTo(1);
+        assertThat(rules.getNextPreventionDate("Inf")).isEqualTo(date(2025));
+        assertThat(PreventionData.getPreventionData(user, "Inf", PATIENT))
+                .extracting(row -> row.get("id")).containsExactly("11", "30");
+        assertThat(PreventionData.getPreventionData(user, label, PATIENT))
+                .extracting(row -> row.get("id")).containsExactly("21", "31", "33");
+        verify(confirmed, never()).setPreventionType(anyString());
+    }
+
+    @Test
+    void shouldRetainDateReview_whenConfirmedCatalogueHistoryHasPartialTiming() {
+        Prevention imported = prevention(42, "Generic influenza", 2023);
+        when(imported.isCdsImported()).thenReturn(true);
+        when(imported.getSnomedId()).thenReturn("123");
+        when(config.hasConfirmedHistory("Inf")).thenReturn(true);
+        when(config.confirmedType("Generic influenza", "123")).thenReturn("Inf");
+        when(partialDateDao.getFormat(4, 42, 7)).thenReturn("YYYY");
+        when(preventionDao.findActiveByDemoId(PATIENT)).thenReturn(List.of(imported));
+        when(preventionDao.findNotDeletedByDemographicId(PATIENT)).thenReturn(List.of(imported));
+
+        assertThat(PreventionData.getPrevention(user, PATIENT).isDateReviewRequired("Inf")).isTrue();
+        assertThatThrownBy(() -> PreventionData.getExactPrevention(user, "Flu", PATIENT))
+                .isInstanceOf(PreventionDatePrecisionException.class);
+        assertThatThrownBy(() -> PreventionData.getExactPreventionData(user, "Inf", PATIENT))
+                .isInstanceOf(PreventionDatePrecisionException.class);
     }
 
     @Test

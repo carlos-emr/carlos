@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -115,6 +115,9 @@ class CaseManagementViewNoteAccessUnitTest extends CarlosUnitTestBase {
         note.setNote("Owned note <text>\n患者");
         when(manager.getNote("51")).thenReturn(note);
         when(manager.isClientInProgramDomain("4249", "101")).thenReturn(true);
+        when(manager.filterNotes(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.anyCollection(), org.mockito.ArgumentMatchers.any()))
+                .thenAnswer(call -> new java.util.ArrayList<>(call.<java.util.Collection<CaseManagementNote>>getArgument(2)));
     }
 
     private MockHttpServletRequest requestFor(String patient) {
@@ -308,6 +311,7 @@ class CaseManagementViewNoteAccessUnitTest extends CarlosUnitTestBase {
         assertThat(request.getAttribute("noteStr")).isEqualTo(note.getNote());
         verify(manager).isClientInProgramDomain("4249", "101");
         verify(manager).getNote("51");
+        verify(manager).filterNotes(user, "4249", List.of(note), program);
         verifyNoMoreInteractions(manager);
     }
 

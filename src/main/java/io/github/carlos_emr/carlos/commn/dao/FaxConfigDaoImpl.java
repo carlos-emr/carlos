@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -59,13 +59,25 @@ public class FaxConfigDaoImpl extends AbstractDaoImpl<FaxConfig> implements FaxC
         var lines = FaxRouting.storedForms(account.getFaxNumber());
         if (!lines.isEmpty()) {
             var owners = entityManager.createQuery(
-                    "select c from FaxConfig c where c.faxNumber in :lines order by c.id", FaxConfig.class)
-                    .setParameter("lines", lines)
+                    "select c from FaxConfig c order by c.id", FaxConfig.class)
                     .setLockMode(LockModeType.PESSIMISTIC_WRITE)
                     .getResultList();
             for (FaxConfig owner : owners) {
+                if (!FaxRouting.sameLine(owner.getFaxNumber(), account.getFaxNumber())) {
+                    continue;
+                }
                 if (!owner.getId().equals(account.getId()) || !FaxRouting.supported(owner)) {
                     throw new IllegalArgumentException("Fax line already assigned. Reload Configure Fax.");
+                }
+            }
+        }
+        if (FaxRouting.downloadsInbox(account, account.getFaxUser())) {
+            var downloaders = entityManager.createQuery(
+                    "select c from FaxConfig c where c.active = true and c.download = true order by c.id", FaxConfig.class)
+                    .setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
+            for (var owner : downloaders) {
+                if (!owner.getId().equals(account.getId()) && FaxRouting.downloadsInbox(owner, account.getFaxUser())) {
+                    throw new IllegalArgumentException("Fax inbox already assigned. Reload Configure Fax.");
                 }
             }
         }
@@ -77,8 +89,10 @@ public class FaxConfigDaoImpl extends AbstractDaoImpl<FaxConfig> implements FaxC
         String accountNumber = FaxDestination.accountNumber(number);
         if (accountNumber == null) return null;
         var accounts = entityManager.createQuery(
-                "select config from FaxConfig config where config.faxNumber in :lines", FaxConfig.class)
-                .setParameter("lines", FaxRouting.storedForms(accountNumber)).getResultList();
+                "select config from FaxConfig config order by config.id", FaxConfig.class)
+                .getResultList().stream()
+                .filter(config -> FaxDestination.sameAccount(config.getFaxNumber(), accountNumber))
+                .toList();
         // Status and cancellation must see the retired account even when an SRFax row
         // was added for the same line outside Configure Fax.
         for (FaxConfig account : accounts) {

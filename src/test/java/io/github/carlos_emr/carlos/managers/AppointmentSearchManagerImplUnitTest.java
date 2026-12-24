@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -349,6 +349,19 @@ class AppointmentSearchManagerImplUnitTest extends CarlosUnitTestBase {
         assertThatThrownBy(() -> appointmentSearchManager.findAppointment(loggedInInfo, searchConfig, 123, 456L, startDate))
                 .isInstanceOf(AppointmentSearchManager.AppointmentSearchException.class)
                 .hasMessage("Unknown AvailableTimeSlotFilter key: UnknownFilterClass");
+    }
+
+    @Test
+    @DisplayName("should return null without NPE when no appointment search config exists for provider")
+    void shouldReturnNull_whenAppointmentSearchIsNotFoundForProvider() {
+        io.github.carlos_emr.carlos.commn.dao.AppointmentSearchDao appointmentSearchDao =
+                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.AppointmentSearchDao.class);
+        injectDependency(appointmentSearchManager, "appointmentSearchDao", appointmentSearchDao);
+        when(appointmentSearchDao.findForProvider("999998")).thenReturn(null);
+
+        SearchConfig result = appointmentSearchManager.getProviderSearchConfig("999998");
+
+        org.assertj.core.api.Assertions.assertThat(result).isNull();
     }
 
     @Test

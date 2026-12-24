@@ -1,19 +1,20 @@
 #!/usr/bin/env node
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -45,8 +46,8 @@
  */
 
 // Issue #2689: the form now asks for the first role, with nothing preselected, and
-// the login is created with exactly that role (and the OSCAR program membership the
-// Assign Role page would write), so a fresh login reaches the schedule at once.
+// the login is created with exactly that role, so a fresh login reaches the schedule at once.
+// Programs are forced off in this release (#7199), so no program membership is written.
 // Issue #3701's denial path is kept for a login whose role is later removed: it is
 // refused with an explanation, and the confirmation's role-assignment link restores
 // access. Cleanup includes the facility/program memberships created by these steps.
@@ -143,17 +144,34 @@ function assert(condition, message) {
   }
 }
 
+// Rows the application writes for the fixture provider without being asked to: the add form
+// files a bill-centre row (provideraddarecord.jsp) and the first page that needs preferences
+// creates them (ProviderPreferencesUIBean.getProviderPreference). Cleanup must remove them too:
+// a bill-centre row left behind makes a later add of that provider number fail on its primary key.
+const BILL_CENTRE_TABLE = 'providerbillcenter';
+const PROVIDER_PREFERENCE_TABLES = ['ProviderPreferenceAppointmentScreenEForm', 'ProviderPreferenceAppointmentScreenForm',
+  'ProviderPreferenceAppointmentScreenQuickLink', 'ProviderPreference'];
+
+/** Counts the rows any table the check can write still holds for one provider number. */
+function rowsOwnedBy(providerNo, username) {
+  const no = escapeSql(providerNo);
+  const counts = [
+    `(SELECT COUNT(*) FROM provider WHERE provider_no='${no}')`,
+    `(SELECT COUNT(*) FROM security WHERE provider_no='${no}'${username ? ` OR user_name='${escapeSql(username)}'` : ''})`,
+    ...['program_provider', 'provider_facility', 'secUserRole', 'providersite', BILL_CENTRE_TABLE]
+      .map((table) => `(SELECT COUNT(*) FROM ${table} WHERE provider_no='${no}')`),
+    ...PROVIDER_PREFERENCE_TABLES.map((table) => `(SELECT COUNT(*) FROM ${table} WHERE providerNo='${no}')`),
+  ];
+  return Number(sql(`SELECT ${counts.join(' + ')}`));
+}
+
 function chooseFixture() {
   for (let attempt = 0; attempt < 30; attempt += 1) {
     const providerNo = String(randomInt(700000, 790000));
     const username = `pw${providerNo.slice(1)}`;
-    const count = Number(sql(
-      `SELECT`
-        + ` (SELECT COUNT(*) FROM provider WHERE provider_no='${escapeSql(providerNo)}') +`
-        + ` (SELECT COUNT(*) FROM security WHERE user_name='${escapeSql(username)}' OR provider_no='${escapeSql(providerNo)}')`
-    ));
-
-    if (count === 0) {
+    // Unused everywhere the check writes, not just provider and security: an older run's
+    // bill-centre or preference row under this number would make the add fail or be inherited.
+    if (rowsOwnedBy(providerNo, username) === 0) {
       return { providerNo, username };
     }
   }
@@ -281,6 +299,9 @@ function cleanupRows(providerNo, username, firstName) {
     `DELETE FROM program_provider WHERE ${ownedProvider}`,
     `DELETE FROM provider_facility WHERE ${ownedProvider}`,
     `DELETE FROM secUserRole WHERE ${ownedProvider}`,
+    `DELETE FROM ${BILL_CENTRE_TABLE} WHERE ${ownedProvider}`,
+    ...PROVIDER_PREFERENCE_TABLES.map((table) => `DELETE FROM ${table} WHERE providerNo='${escapeSql(providerNo)}'`
+      + (nameMatch ? ` OR providerNo IN (SELECT provider_no FROM provider WHERE ${nameMatch})` : '')),
     `DELETE FROM security WHERE user_name='${escapeSql(username)}' OR provider_no='${escapeSql(providerNo)}'`,
     `DELETE FROM providersite WHERE provider_no='${escapeSql(providerNo)}'`
       + (nameMatch ? ` OR provider_no IN (SELECT provider_no FROM provider WHERE ${nameMatch})` : ''),
@@ -300,6 +321,10 @@ function cleanupRows(providerNo, username, firstName) {
   if (errors.length > 0) {
     throw new Error(`Cleanup failed:\n${errors.join('\n')}`);
   }
+  // Prove it: a table the statements above miss would otherwise leave rows silently.
+  const remaining = rowsOwnedBy(providerNo, username)
+    + (nameMatch ? Number(sql(`SELECT COUNT(*) FROM provider WHERE ${nameMatch}`)) : 0);
+  assert(remaining === 0, `Cleanup left ${remaining} row(s) for the fixture provider`);
 }
 
 function wirePage(page, label) {
@@ -546,15 +571,12 @@ async function run() {
     const createdRoles = rows(`SELECT role_name, COALESCE(activeyn, 0) FROM secUserRole WHERE provider_no='${escapeSql(providerNo)}'`);
     assert(createdRoles.length === 1 && createdRoles[0][0] === 'doctor' && createdRoles[0][1] === '1',
       `Creating the login must grant exactly the chosen doctor role: ${JSON.stringify(createdRoles)}`);
-    // The same membership Assign Role to Provider writes for new case management.
-    const oscarProgram = sql(`SELECT id FROM program WHERE name='OSCAR' ORDER BY id LIMIT 1`);
-    if (oscarProgram) {
-      const doctorRoleNo = sql(`SELECT role_no FROM secRole WHERE role_name='doctor'`);
-      const membership = rows(`SELECT role_id FROM program_provider`
-        + ` WHERE provider_no='${escapeSql(providerNo)}' AND program_id=${Number(oscarProgram)}`);
-      assert(membership.length === 1 && membership[0][0] === doctorRoleNo,
-        `The new login's OSCAR program membership must carry the doctor role: ${JSON.stringify(membership)}`);
-    }
+    // Since #7199 CarlosProperties forces program=off whatever is configured, so
+    // ProviderLoginCreationService no longer writes the case-management program membership
+    // (it would go to the program named CARLOS while programs are on). No membership in any program.
+    const membership = rows(`SELECT program_id FROM program_provider WHERE provider_no='${escapeSql(providerNo)}'`);
+    assert(membership.length === 0,
+      `Creating the login must not write a program membership while programs are off: ${JSON.stringify(membership)}`);
     await verifyNewProviderLogin(browser, username, false);
     result.steps.push('new login created with the explicitly chosen doctor role reached the schedule');
 

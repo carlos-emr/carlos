@@ -5,7 +5,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -131,6 +131,17 @@ public interface DemographicDao {
     public List<Demographic> searchDemographicByName(String searchStr, int limit, int offset, String providerNo,
                                                      boolean outOfDomain);
 
+    /**
+     * Checks whether the patient's last name starts with {@code lastNameStart} using the same
+     * database {@code LIKE} comparison as {@link #searchDemographicByNameAndStatus}.
+     *
+     * @param demographicNo Integer the patient
+     * @param lastNameStart String the start of the last name; surrounding spaces are ignored
+     * @return boolean {@code true} when the patient exists and the name begins with the text
+     * @since 2026-12-08
+     */
+    boolean isLastNameStartingWith(Integer demographicNo, String lastNameStart);
+
     public List<Demographic> searchDemographicByNameAndNotStatus(String searchStr, List<String> statuses, int limit,
                                                                  int offset, String providerNo, boolean outOfDomain);
 
@@ -173,9 +184,6 @@ public interface DemographicDao {
      */
     public List<Demographic> searchDemographicByDOB(String dobStr, int limit, int offset, String providerNo,
                                                     boolean outOfDomain);
-
-    public List<Demographic> searchDemographicByDOBWithMerged(String dobStr, int limit, int offset, String providerNo,
-                                                              boolean outOfDomain);
 
     public List<Demographic> getByHinAndGenderAndDobAndLastName(String hin, String gender, String dob, String lastName);
 
@@ -327,9 +335,6 @@ public interface DemographicDao {
 
     public List<Demographic> searchDemographicByExtKeyAndValueLike(DemographicExt.DemographicProperty key, String value,
                                                                    int limit, int offset, String orderBy, String providerNo, boolean outOfDomain);
-
-    public List<Demographic> searchDemographicByExtKeyAndValueLikeWithMerged(DemographicExt.DemographicProperty key,
-                                                                             String value, int limit, int offset, String orderBy, String providerNo, boolean outOfDomain);
 
     public List<Demographic> searchDemographicByExtKeyAndValueLikeAndNotStatus(DemographicExt.DemographicProperty key,
                                                                                String value, List<String> statuses, int limit, int offset, String orderBy, String providerNo,
@@ -547,15 +552,7 @@ public interface DemographicDao {
 
     public List<Demographic> getActiveDemographicAfter(Date afterDatetimeExclusive);
 
-    public List<Demographic> findByLastNameAndDob(String lastName, Calendar dateOfBirth);
-
-    public List<Demographic> findByFirstAndLastName(String name, String start, String end);
-
-    public List<Demographic> findByDob(Calendar dateOfBirth, String start, int numToReturn);
-
     public List<Demographic> findByPhone(String phone, String start, int numToReturn);
-
-    public List<Demographic> findByHin(String hin, String start, int numToReturn);
 
     /** Exact PHN lookup for lab matching; wildcard search is unsafe for patient linkage. */
     List<Demographic> findActiveByExactHin(String hin);

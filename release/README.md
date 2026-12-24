@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+<!-- Copyright (c) 2026 CARLOS Contributors -->
+
 # `release/` — release data assets
 
 This directory holds **data** that ships with a CARLOS release: reference SQL,

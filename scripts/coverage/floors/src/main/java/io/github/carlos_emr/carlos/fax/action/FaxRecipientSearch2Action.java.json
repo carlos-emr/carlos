@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/fax/action/FaxRecipientSearch2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 89,
+    "lines": 97.75,
+    "instructions": 97.31,
+    "branches": 92.31,
+    "sourceBlob": "7d2a07a5f269c4f690bba54ed0ab56445c9bff05"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

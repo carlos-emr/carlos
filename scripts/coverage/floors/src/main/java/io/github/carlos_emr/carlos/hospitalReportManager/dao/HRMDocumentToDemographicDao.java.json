@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/dao/HRMDocumentToDemographicDao.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 42,
+    "lines": 59.52,
+    "instructions": 52.9,
+    "branches": 65.0,
+    "sourceBlob": "ad4d8613e39e764aaab9a14176df7f2ad04a89d0"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

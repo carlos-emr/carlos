@@ -1,17 +1,18 @@
 /**
  * Copyright (c) 2026. CARLOS EMR Project. All Rights Reserved.
- * This software is published under the GPL GNU General Public License.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -71,10 +72,16 @@ class PreventionBlockLoaderUnitTest {
         final Set<String> due = new java.util.HashSet<>();
         final Set<String> notApplicable = new java.util.HashSet<>();
         boolean unreadable;
+        boolean noWarningTable;
         int recordReads;
 
         @Override
         public Prevention patientPrevention(LoggedInInfo info, int demographicNo) {
+            if (noWarningTable) {
+                var prevention = mock(Prevention.class);
+                when(prevention.getWarningMsgs()).thenReturn(null);
+                return prevention;
+            }
             return new Prevention(String.valueOf(demographicNo));
         }
 
@@ -254,6 +261,28 @@ class PreventionBlockLoaderUnitTest {
                 .containsExactly("MAM", "Td", "Flu");
         assertThat(dto.items().get(1).state()).isEqualTo(State.DUE);
         assertThat(dto.items().get(1).date()).isEqualTo("2010-01-01");
+    }
+
+    @Test
+    void shouldKeepTheRecordedStatus_whenDecisionSupportHasNoWarningTable() {
+        reads.noWarningTable = true;
+        reads.configure("HPV");
+        reads.records.put("HPV", List.of(record("1", 2022, 10, 21)));
+        assertThat(loader.load(info, 2).items().getFirst().state()).isEqualTo(State.UP_TO_DATE);
+    }
+
+    @Test
+    void shouldKeepTheNameAndDateButRequireCatalogueReview_whenTheStoredNameIsAmbiguous() {
+        reads.configure("HPV", "Generic influenza");
+        reads.configured.get(1).put("catalogueUncertain", "true");
+        reads.records.put("Generic influenza", List.of(record("1", 2022, 10, 21)));
+        reads.due.add("Generic influenza");
+
+        var item = loader.load(info, 2).items().getFirst();
+
+        assertThat(item.name()).isEqualTo("Generic influenza");
+        assertThat(item.date()).isEqualTo("2022-10-21");
+        assertThat(item.state()).isEqualTo(State.CATALOGUE_REVIEW);
     }
 
     @Test

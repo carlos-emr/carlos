@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/MyGroupAccessRestrictionDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 17,
+    "lines": 11.76,
+    "instructions": 6.45,
+    "branches": 0.0,
+    "sourceBlob": "070af12b641ea155144dbe58fbd26cb1b1f64bb9"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

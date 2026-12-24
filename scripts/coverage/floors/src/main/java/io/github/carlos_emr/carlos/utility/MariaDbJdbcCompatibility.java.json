@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/utility/MariaDbJdbcCompatibility.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 410,
     "lines": 98.26732673267327,
-    "instructions": 98.1378763866878,
+    "instructions": 98.15,
     "branches": 90.45346062052506,
-    "sourceBlob": "cc46f56585621a848478e7035baf4178a07126b8"
+    "sourceBlob": "bd843b97b0a08a2308254ee99bdde5860bf2b405"
   },
-  "evidenceSha256": "b2971056d236fab15f870ebe9e5c21fffd2f13c9902d6ed28353a256c8e2c95c"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

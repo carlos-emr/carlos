@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/CaisiAccessType.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 10,
+    "lines": 70.0,
+    "instructions": 70.83,
+    "branches": 100.0,
+    "sourceBlob": "fc76d4a0b996dc18bdc70ae4f8ae507fe1a71bfc"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

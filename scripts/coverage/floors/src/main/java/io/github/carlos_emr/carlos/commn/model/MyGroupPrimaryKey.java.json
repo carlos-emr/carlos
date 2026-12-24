@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/MyGroupPrimaryKey.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 18,
+    "lines": 77.78,
+    "instructions": 63.79,
+    "branches": 25.0,
+    "sourceBlob": "fded43fc7f07358359b7185d34bff616cef22e53"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

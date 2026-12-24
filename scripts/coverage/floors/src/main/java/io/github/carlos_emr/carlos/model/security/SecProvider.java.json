@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/model/security/SecProvider.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 91,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "e5b456ddced03c046310f75f529e0880d3962599"
+    "sourceBlob": "1a0c76df6b18eba121ba6daaed66909f025e67b9"
   },
-  "evidenceSha256": "c2d2c9f4bc9bda0e7179e408251ae22d6e93d49f3a0b4c9fb57445cb3ab50ca0"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

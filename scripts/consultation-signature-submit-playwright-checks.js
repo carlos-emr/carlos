@@ -1,19 +1,20 @@
 #!/usr/bin/env node
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -397,9 +398,27 @@ async function runStampCreateWarning(context, csrfToken) {
 
 async function runStampUpdate(context, csrfToken) {
   const label = 'stamp-update';
+  // Since #7199 an update must carry the edit version its form was rendered with (the hidden
+  // consultationVersion field), or the action refuses it with 409 as a stale edit. Read it from
+  // the request's own edit form, as a clinician's browser would post it.
+  const versionPage = await context.newPage();
+  wirePage(versionPage, `${label}:version`);
+  let consultationVersion;
+  try {
+    await openConsultationRequest(versionPage, unsignedRequestId, `${label}:version`);
+    const versions = await versionPage.locator('#EctConsultationFormRequest2Form input[name="consultationVersion"]')
+      .evaluateAll((inputs) => inputs.map((input) => input.value));
+    if (versions.length !== 1 || !/^[0-9a-f]{64}$/.test(versions[0])) {
+      throw new Error(`${label}: the edit form does not carry exactly one consultationVersion; got ${versions.length}`);
+    }
+    consultationVersion = versions[0];
+  } finally {
+    await versionPage.close();
+  }
   const response = await postConsultation(context, {
     submission: 'Update Consultation Request',
     requestId: unsignedRequestId,
+    consultationVersion,
     demographicNo: consultDemoNo,
     service: consultServiceId,
     specialist: consultSpecialistId,
@@ -411,6 +430,9 @@ async function runStampUpdate(context, csrfToken) {
   }, csrfToken, label);
 
   const finalUrl = response.url();
+  if (response.status() >= 400) {
+    throw new Error(`${label}: consultation update answered HTTP ${response.status()}`);
+  }
   if (finalUrl.includes('signatureNotApplied=1')) {
     throw new Error(
       `${label}: stamp was not applied on update — redirect URL contains signatureNotApplied=1: ${finalUrl}`,

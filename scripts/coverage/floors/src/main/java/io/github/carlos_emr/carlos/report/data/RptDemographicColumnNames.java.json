@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/report/data/RptDemographicColumnNames.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 68,
+    "lines": 94.12,
+    "instructions": 96.97,
+    "branches": 25.0,
+    "sourceBlob": "90bdcd621b1c35106aefe2b30d8291d3c7525baf"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
@@ -252,6 +252,9 @@ class MeasurementRequestIsolationIntegrationTest extends CarlosTestBase {
             noteDao.saveNote(call.getArgument(0));
             return null;
         }).when(writer).saveNoteSimple(any(CaseManagementNote.class));
+        when(login.getLoggedInProviderNo()).thenReturn("999998");
+        when(security.hasPrivilege(eq(login), eq("_eChart"), eq("w"), eq(patient))).thenReturn(true);
+        when(security.hasPrivilege(eq(login), eq("_casemgmt.notes"), eq("w"), eq(patient))).thenReturn(true);
         var secRoles = mock(SecRoleDao.class);
         var role = mock(SecRole.class);
         when(secRoles.findByName("doctor")).thenReturn(role);

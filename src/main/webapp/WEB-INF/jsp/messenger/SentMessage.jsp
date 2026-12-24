@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -144,6 +144,12 @@
     <fmt:message
 					key="messenger.SentMessage.msgMessageSentTo" /> <carlos:encode value='<%= request.getAttribute("SentMessageProvs") != null ? request.getAttribute("SentMessageProvs").toString() : "" %>' context="html"/>
 </div>
+<%-- A ticked recipient who is no longer an active provider was left out (#6934); the line above names who received it. --%>
+<c:if test="${recipientsNotReached}">
+<div class="alert alert-warning" role="alert" data-carlos-recipients-not-reached="true" style="margin-left:20px; margin-right:20px;">
+    <fmt:message key="messenger.SentMessage.recipientsNotReached"/>
+</div>
+</c:if>
 <c:if test="${patientLinkAfterSendFailed}">
 <div class="alert alert-warning" role="alert" data-carlos-patient-link-after-send-failed="true" style="margin-left:20px; margin-right:20px;">
     <fmt:message key="messenger.SentMessage.patientLinkFailed"/>
@@ -154,7 +160,7 @@
     <fmt:message key="messenger.SentMessage.attachmentCleanupFailed"/>
 </div>
 </c:if>
-<%-- Send and Archive (#6042): the reply went out, but the message replied to could not be archived. --%>
+<%-- Send and Archive (#6042): the reply went out, but the message replied to is still in the inbox: archiving it failed, or the reply did not reach every recipient (#6934). --%>
 <c:if test="${archiveAfterSendFailed}">
 <div class="alert alert-warning" role="alert" data-carlos-archive-after-send-failed="true" style="margin-left:20px; margin-right:20px;">
     <fmt:message key="messenger.SentMessage.archiveFailed"/>

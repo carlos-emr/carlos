@@ -1,3 +1,4 @@
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 # Signatures scripts/deb-server-log-audit.sh printed for the 2026.08.0~alpha19 promotion
 # validation (Ontario demo install, full Playwright suite, docs/ui-tests/deb-install-validation.md),
 # plus later entries, with the owning check and capture provenance noted above each addition.
@@ -104,8 +105,12 @@ ERROR hospitalReportManager.PrintHRMReport2Action (PrintHRMReport2Action.java:15
 ERROR actions.AddEForm2Action (AddEForm2Action.java:214) @DocumentManagerImpl.moveDocument :: java.lang.RuntimeException
 ERROR app.CarlosExceptionMappingInterceptor (CarlosExceptionMappingInterceptor.java:196) @CaseManagementNoteDAOImpl.saveNote :: org.hibernate.exception.JDBCConnectionException java.sql.SQLTransientConnectionException
 # Added from the PR #7051 Ubuntu 26.04 Ontario packaged run (document-review-attestation).
-ERROR actions.AddEditDocument2Action (AddEditDocument2Action.java:796)
+ERROR actions.AddEditDocument2Action (AddEditDocument2Action.java:799)
 # Added from the PR #7019 Ubuntu 26.04 BC packaged run (billing-bc-teleplan-send-once, plain and with
 # TELEPLAN_SLOW_SEND_CHECK=1), 2026.09.0~snapshot33; no message text.
 ERROR Teleplan.TeleplanAPI (TeleplanAPI.java:270) @TeleplanAPI.processRequest :: org.apache.hc.core5.http.NoHttpResponseException
 ERROR Teleplan.TeleplanAPI (TeleplanAPI.java:270) @TeleplanAPI.processRequest :: java.net.SocketException
+# billing-on-7154-setup step F4 (unoffered registry diagnosis), deb-docker-validation of main f335a459, 2026-12-20 (#7425).
+ERROR service.BillingOnReviewDiagPersister (BillingOnReviewDiagPersister.java:121)
+# rx-print-profile owned compact rollback probe (#7425)
+ERROR app.CarlosExceptionMappingInterceptor (CarlosExceptionMappingInterceptor.java:196) @CaseManagementTmpSaveDaoImpl.removeCaptured :: org.hibernate.exception.JDBCConnectionException java.sql.SQLTransientConnectionException

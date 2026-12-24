@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -45,11 +45,10 @@ import java.util.concurrent.atomic.AtomicReference;
 
 
 import org.apache.logging.log4j.Logger;
-import org.jdom2.Document;
-import org.jdom2.Element;
-import org.jdom2.JDOMException;
-import org.jdom2.filter.ElementFilter;
-import org.jdom2.input.SAXBuilder;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlDocument;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
+import org.xml.sax.SAXException;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlTreeParser;
 import io.github.carlos_emr.carlos.commn.dao.ResourceStorageDao;
 import io.github.carlos_emr.carlos.commn.model.ResourceStorage;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -191,19 +190,19 @@ public class DrugPriceLookup {
 						 * extract > formulary > pcg2 > pcg6 > genericName > pcgGroup > pcg9 > drug > individualPrice
 						 * we want the drug.id (its din) and link it to drug.individualPrice its formulary cost per unit
 						 */
-						SAXBuilder parser = XmlUtils.createSecureSAXBuilder();
-						Document doc = parser.build(is);
-						Element root = doc.getRootElement();
-						Element formulary = root.getChild("formulary");
+						XmlTreeParser parser = XmlUtils.createSecureXmlTreeParser();
+						XmlDocument doc = parser.parse(is);
+						XmlElement root = doc.getRootElement();
+						XmlElement formulary = root.getChild("formulary");
 						if (formulary == null) {
 							log.error("Drug price XML is missing <formulary>; retaining the previous price cache");
 							return;
 						}
 						Map<String, String> replacement = new HashMap<>();
-						Iterator<Element> drugs = formulary.getDescendants(new ElementFilter("drug")).iterator();
+						Iterator<XmlElement> drugs = formulary.getDescendants("drug").iterator();
 
 						while (drugs.hasNext()) {
-							Element drug = drugs.next();
+							XmlElement drug = drugs.next();
 							if (drug.getAttribute("id") == null) {
 								continue;
 							}
@@ -218,7 +217,7 @@ public class DrugPriceLookup {
 						log.debug("Drug Prices loaded=true size: {}", replacement.size());
 						loaded = true;
 
-					} catch (JDOMException | IOException e) {
+					} catch (SAXException | IOException e) {
 						MiscUtils.getLogger().error("Error", e);
 					}
 				}

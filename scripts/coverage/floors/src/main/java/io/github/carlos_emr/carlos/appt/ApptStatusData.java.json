@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/appt/ApptStatusData.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 120,
+    "lines": 98.33333333333333,
+    "instructions": 99.18032786885246,
+    "branches": 93.61702127659575,
+    "sourceBlob": "4bc4f267b3732c7c5c94b9c6c418b7dc4958ef8e"
+  },
+  "evidenceSha256": "e8479fd3acd1811cddd00d9bc903c4fb91e1595c239406651bfc7a19e6b5ab7d"
+}

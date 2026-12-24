@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "c32ce3f8a2250cdb9b4b073aa07e3ee274c51fd7",
+  "comparisonSha256": "b4189ecd78ac0636a9bb591e441ef48bd417afe239739033da418dcc2bb6cf35",
+  "baselineCommit": "57c6bedac6e05e81ce6f79d247b6a114ed6ddd58",
+  "baselineSourceTree": "c32ce3f8a2250cdb9b4b073aa07e3ee274c51fd7",
+  "baselineReportSha256": "926f711dfaf5515e333ba438490d2886d5dad1ab467416a5d7b1fbfcd4ce93ec",
+  "baselineLane": "Focused login, MFA lockout, forced reset, OAuth and session-gate checks (unit and H2 integration). Temurin 25.0.5+8, JaCoCo 0.8.16, one Surefire fork. The complete release lane is separate.",
+  "baselineTestCounts": {
+    "tests": 904,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestRunCommit": "57c6bedac6e05e81ce6f79d247b6a114ed6ddd58",
+  "baselineTestReportsHashFormat": "SHA-256 of sorted Surefire manifest, one <sha256>  <filename> line per report",
+  "baselineTestReportsSha256": "6e15c1c9b1e4dbf118dde2a43e8688cdcf2d2cee312f7f655428c7906df85a0c",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/login/Login2Action.java": {
+      "lines": 99.49,
+      "instructions": 98.68,
+      "branches": 96.08,
+      "missedLines": [
+        719
+      ],
+      "missedBranchLines": [
+        718,
+        1472
+      ],
+      "executableLines": 196,
+      "sourceBlob": "ef16b552744ee02be0945e4b91148c31ec898d0b"
+    }
+  },
+  "exclusions": {},
+  "zeroCoverageWaivers": {}
+}

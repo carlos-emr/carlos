@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/ClinicDAOImpl.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 14,
+    "lines": 50.0,
+    "instructions": 44.0,
+    "branches": 33.33,
+    "sourceBlob": "40e15b6a7c4549089fef5f863c4e1256f0ee5fed"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

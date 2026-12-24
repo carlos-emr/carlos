@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportChartCheckpointPersister.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 101,
+    "lines": 95.05,
+    "instructions": 95.32,
+    "branches": 71.05263157894737,
+    "sourceBlob": "cebcb9517b9a787c659875cc516fc8658221fba6"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

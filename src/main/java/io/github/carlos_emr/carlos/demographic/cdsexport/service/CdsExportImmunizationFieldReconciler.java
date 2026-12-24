@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -218,11 +218,7 @@ public final class CdsExportImmunizationFieldReconciler {
                 unchanged = false;
             if (part == Part.TYPE) {
                 String nativeType = parent.fields().get("prevention_type");
-                var declared =
-                        definitions
-                                .definition(nativeType)
-                                .map(CdsExportPreventionClassifier.Definition::healthCanadaType)
-                                .orElse(null);
+                var declared = definitions.importedType(nativeType);
                 // The importer writes the catch-all type for any incoming ImmunizationType that
                 // its configuration did not map, absent included (review F10). The sealed baseline
                 // then witnesses that projection itself: today's declaration for the catch-all

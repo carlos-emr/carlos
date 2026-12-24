@@ -1,11 +1,13 @@
 <%--
+    SPDX-License-Identifier: GPL-3.0-or-later
+
     Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
     Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
 
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -55,6 +57,8 @@
 <%@ page import="io.github.carlos_emr.carlos.commn.model.*" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.NavPath" %>
+<%@ page import="io.github.carlos_emr.carlos.schedule.workspace.ScheduleWallClock" %>
+<%@ page import="io.github.carlos_emr.carlos.schedule.service.ScheduleViewAuditService" %>
 
 
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
@@ -869,7 +873,7 @@
             </td>
             <td id="firstMenu">
                 <ul id="navlist">
-                    
+
                         <% String scheduleNavActiveClass = NavPath.requestPathMatches(request,
                                 "/provider/providercontrol", "/provider/appointmentprovideradmin",
                                 "/provider/appointmentprovideradminday") ? "nav-active" : ""; %>
@@ -887,7 +891,7 @@
                             </a>
                         </li>
                         <% } %>
-                    
+
 
                     <%
                         if (isMobileOptimized) {
@@ -900,15 +904,15 @@
 
                             <security:oscarSec roleName="<%=roleName$%>" objectName="_search" rights="r">
                                 <li id="search">
-                                    
-                                    
+
+
                                         <a HREF="#" ONCLICK="popupPage2('<%= request.getContextPath() %>/demographic/ViewSearch');return false;"
                                            TITLE='<fmt:message key="global.searchPatientRecords"/>'><fmt:message key="provider.appointmentProviderAdminDay.search"/></a>
-                                    
+
                                 </li>
                             </security:oscarSec>
 
-                            
+
                                 <oscar:oscarPropertiesCheck property="NOT_FOR_CAISI" value="no" defaultVal="true">
                                     <c:if test="${doctorLinkRights}">
                                         <li>
@@ -924,7 +928,7 @@
                                         </li>
                                     </c:if>
                                 </oscar:oscarPropertiesCheck>
-                            
+
 
                             <%
                                 String loggedInProviderNo = loggedInInfo1.getLoggedInProviderNo();
@@ -961,7 +965,7 @@
                                 </li>
                             </security:oscarSec>
 
-                            
+
                                 <security:oscarSec roleName="<%=roleName$%>" objectName="_msg" rights="r">
                                     <li>
                                         <a HREF="#"
@@ -972,8 +976,8 @@
                                               </span></a>
                                     </li>
                                 </security:oscarSec>
-                            
-                            
+
+
                                 <security:oscarSec roleName="<%=roleName$%>" objectName="_con" rights="r">
                                     <li id="con">
                                         <a HREF="#"
@@ -982,7 +986,7 @@
                                               <span id="oscar_aged_consults"><fmt:message key="global.con"/></span></a>
                                     </li>
                                 </security:oscarSec>
-                            
+
                             <%
                                 boolean hide_eConsult = CarlosProperties.getInstance().isPropertyActive("hide_eConsult_link");
                                 if ("on".equalsIgnoreCase(prov) && !hide_eConsult) {
@@ -995,7 +999,7 @@
                             </li>
                             <% } %>
 
-                            
+
                                 <security:oscarSec roleName="<%=roleName$%>" objectName="_edoc" rights="r">
                                     <li>
                                         <a HREF="#"
@@ -1003,9 +1007,9 @@
                                            TITLE='<fmt:message key="provider.appointmentProviderAdminDay.viewEdoc"/>'><fmt:message key="global.edoc"/></a>
                                     </li>
                                 </security:oscarSec>
-                            
 
-                            
+
+
                                 <security:oscarSec roleName="<%=roleName$%>" objectName="_report" rights="r">
                                     <li>
                                         <a HREF="#"
@@ -1013,7 +1017,7 @@
                                            TITLE='<fmt:message key="global.genReport"/>'><fmt:message key="global.report"/></a>
                                     </li>
                                 </security:oscarSec>
-                            
+
 
                             <oscar:oscarPropertiesCheck property="referral_menu" value="yes">
                                 <security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.misc" rights="r">
@@ -1032,7 +1036,7 @@
                             </oscar:oscarPropertiesCheck>
 
 
-                            
+
                                 <security:oscarSec roleName="<%=roleName$%>" objectName="_program" rights="r">
                                     <%
                                         long programPendingCount = 0L;
@@ -1063,7 +1067,7 @@
                                     </li>
 
                                 </c:if>
-                            
+
 
                             <security:oscarSec roleName="<%=roleName$%>" objectName="_dashboardDisplay" rights="r">
                                 <%
@@ -1276,7 +1280,7 @@
                     </span>
                 </a>
 
-                
+
                     <% if (request.getParameter("viewall") != null && request.getParameter("viewall").equals("1")) { %>
                     <u><a href=# onClick="review('0')"
                           title="<fmt:message key="provider.appointmentProviderAdminDay.viewAllProv"/>"><fmt:message key="provider.appointmentProviderAdminDay.schedView"/></a></u>
@@ -1285,9 +1289,9 @@
                     <u><a href=# onClick="review('1')"
                           title="<fmt:message key="provider.appointmentProviderAdminDay.viewAllProv"/>"><fmt:message key="provider.appointmentProviderAdminDay.viewAll"/></a></u>
                     <%}%>
-                
 
-                
+
+
                     <security:oscarSec roleName="<%=roleName$%>" objectName="_day" rights="r">
                         <a class="rightButton top"
                            href="<%= request.getContextPath() %>/provider/providercontrol?year=<%=curYear%>&month=<%=curMonth%>&day=<%=curDay%><%=viewString%>&displaymode=day&dboperation=searchappointmentday"
@@ -1301,7 +1305,7 @@
 
                     </security:oscarSec>
 
-                
+
 
             </td>
 
@@ -1332,7 +1336,7 @@
 
             <td id="group">
 
-                
+
                     <div>
                         <form method="post" name="findprovider"
                               onSubmit="findProvider(<%=year%>,<%=month%>,<%=day%>);return false;"
@@ -1345,7 +1349,7 @@
                                    class="noprint" onClick="findProvider(<%=year%>,<%=month%>,<%=day%>);return false;">
                         </form>
                     </div>
-                
+
                 <div>
                     <form name="appointmentForm">
                         <% if (isWeekView) { %>
@@ -1365,14 +1369,14 @@
                         <% } else { %>
 
                         <!-- caisi infirmary view extension add ffffffffffff-->
-                        
 
-                                    
+
+
 
                                     <!-- caisi infirmary view extension add end ffffffffffffff-->
 
 
-                                    
+
                                         <%
                                             //session.setAttribute("case_program_id", null);
                                         %>
@@ -1466,7 +1470,7 @@
                                                 %>
                                             </security:oscarSec>
                                         </select>
-                                    
+
 
                                     <%
                                         }
@@ -1474,7 +1478,7 @@
 
 
                                     <!-- caisi infirmary view extension add fffffffffffff-->
-                                    
+
                         <!-- caisi infirmary view extension add end fffffffffffff-->
 
 
@@ -1590,6 +1594,11 @@
 
                             java.util.ResourceBundle wdProp = ResourceBundle.getBundle("oscarResources", request.getLocale());
 
+                            // What the page shows, for the audit trail (#7452).
+                            java.time.LocalDate firstShown = null, lastShown = null;
+                            Set<String> shownProviders = new LinkedHashSet<>();
+                            Set<Integer> shownPatients = new HashSet<>();
+
                             // for each providers schedule in the display
                             for (int iterNum = 0; iterNum < iterMax; iterNum++) {
 
@@ -1666,11 +1675,17 @@
                                         if (nProvider != me) continue;
                                     }
                                 }
-                                List<Appointment> appointments = appointmentDao.searchappointmentday(curProvider_no[nProvider], ConversionUtils.fromDateString(year + "-" + month + "-" + day), ConversionUtils.fromIntString(programId_oscarView));
+                                // The day's visits, after those of the day before that run past midnight (#7452).
+                                java.time.LocalDate shownDate = java.time.LocalDate.of(year, month, day);
+                                List<Appointment> appointments = appointmentDao.findByProvidersAndDateRange(List.of(curProvider_no[nProvider]), ScheduleWallClock.date(shownDate), ScheduleWallClock.date(shownDate), ConversionUtils.fromIntString(programId_oscarView), null);
+                                firstShown = firstShown == null ? shownDate : firstShown;
+                                lastShown = shownDate;
+                                shownProviders.add(curProvider_no[nProvider]);
                                 Integer appointmentCount = 0;
 
                                 for (Appointment appointment : appointments) {
                                     if (!noCountStatus.contains(appointment.getStatus()) && appointment.getDemographicNo() != 0
+                                            && shownDate.equals(ScheduleWallClock.localDate(appointment.getAppointmentDate()))
                                             && (!bMultisites || selectedSite == null || "none".equals(selectedSite) || (bMultisites && selectedSite.equals(appointment.getLocation())))
                                     ) {
                                         appointmentCount++;
@@ -1688,7 +1703,7 @@
                                     <td class="infirmaryView" NOWRAP ALIGN="center"
                                         BGCOLOR="<%=bColor?"#bfefff":"silver"%>">
                                         <!-- caisi infirmary view extension modify ffffffffffff-->
-                                        
+
                                             <%
                                                 if (isWeekView) {
                                             %>
@@ -1743,9 +1758,9 @@
                                             <%
                                                 }
                                             %>
-                                        
 
-                                        
+
+
                                         <!-- caisi infirmary view extension modify end ffffffffffffffff-->
                                     </td>
                                 </tr>
@@ -1834,17 +1849,28 @@
                                                           iE=Integer.parseInt(String.valueOf(strEndTime).substring(0,2));
                                                           iEm=Integer.parseInt(String.valueOf(strEndTime).substring(3,5));
 
-                                                          if( (ih < iS*60+iSm) && (ih+depth-1)<iS*60+iSm ) { //iS not in this period (both start&end), get to the next period
+                                                          // One that runs past midnight takes the rest of its own day, and the next day up to its end.
+                                                          java.time.LocalDate visitDate = ScheduleWallClock.localDate(appointment.getAppointmentDate());
+                                                          ScheduleWallClock.Interval taken = ScheduleWallClock.occupied(shownDate, visitDate,
+                                                                  ScheduleWallClock.localTime(appointment.getStartTime()), ScheduleWallClock.localTime(appointment.getEndTime())).orElse(null);
+                                                          if (taken == null) { // none of it is on this day: get to the next appointment
+                                                            bFirstTimeRs=true;
+                                                            continue;
+                                                          }
+                                                          int firstMinute = taken.firstMinute();
+                                                          int lastMinute = taken.lastMinute();
+
+                                                          if( (ih < firstMinute) && (ih+depth-1)<firstMinute ) { //iS not in this period (both start&end), get to the next period
                                                             //out.println("<td width='10'>&nbsp;</td>"); //should be comment
                                                             bFirstTimeRs=false;
                                                             break;
                                                           }
-                                                          if( (ih > iE*60+iEm) ) { //appt before this time slot (both start&end), get to the next period
+                                                          if( (ih > lastMinute) ) { //appt before this time slot (both start&end), get to the next period
                                                             //out.println("<td width='10'>&nbsp;</td>"); //should be comment
                                                             bFirstTimeRs=true;
                                                             continue;
                                                           }
-                                                            iRows=((iE*60+iEm)-ih)/depth+1; //to see if the period across an hour period
+                                                            iRows=(lastMinute-ih)/depth+1; //to see if the period across an hour period
                                                             //iRows=(iE-iS)*60/depth+iEm/depth-iSm/depth+1; //to see if the period across an hour period
 
 
@@ -1990,6 +2016,7 @@
 
                                                          //multi-site. if a site have been selected, only display appointment in that site
                                                    if (!bMultisites || (selectedSite == null && CurrentSiteMap.get(sitename) != null) || sitename.equals(selectedSite)) {
+                                                        shownPatients.add(demographic_no);
                                                         // Check if this is a cancelled appointment (C, CS, CV, N, NS, NV)
                                                         boolean isCancelled = noCountStatus.contains(status);
                                                     %>
@@ -2093,9 +2120,9 @@
                                                            class="<%= showTooltip ? "appt-reason-tooltip appt-tooltip-provider-" + curProvider_no[nProvider] : "" %>"
                                                            <c:set var="__enc_8"><carlos:encode value='<%= String.valueOf(appointment.getId()) %>' context="uriComponent"/></c:set>
                                                            <c:set var="__enc_9"><carlos:encode value='<%= curProvider_no[nProvider] %>' context="uriComponent"/></c:set>
-                                                           <c:set var="__enc_10"><carlos:encode value='<%= String.valueOf(year) %>' context="uriComponent"/></c:set>
-                                                           <c:set var="__enc_11"><carlos:encode value='<%= String.valueOf(month) %>' context="uriComponent"/></c:set>
-                                                           <c:set var="__enc_12"><carlos:encode value='<%= String.valueOf(day) %>' context="uriComponent"/></c:set>
+                                                           <c:set var="__enc_10"><carlos:encode value='<%= String.valueOf(visitDate.getYear()) %>' context="uriComponent"/></c:set>
+                                                           <c:set var="__enc_11"><carlos:encode value='<%= String.valueOf(visitDate.getMonthValue()) %>' context="uriComponent"/></c:set>
+                                                           <c:set var="__enc_12"><carlos:encode value='<%= String.valueOf(visitDate.getDayOfMonth()) %>' context="uriComponent"/></c:set>
                                                            <c:set var="__enc_13"><carlos:encode value='<%= iS+":"+iSm %>' context="uriComponent"/></c:set>
                                                            onClick="popupPage(600,860,'<%= request.getContextPath() %>/appointment/editappointment?appointment_no=<carlos:encode value='${__enc_8}' context="javaScriptAttribute"/>&provider_no=<carlos:encode value='${__enc_9}' context="javaScriptAttribute"/>&year=<carlos:encode value='${__enc_10}' context="javaScriptAttribute"/>&month=<carlos:encode value='${__enc_11}' context="javaScriptAttribute"/>&day=<carlos:encode value='${__enc_12}' context="javaScriptAttribute"/>&start_time=<carlos:encode value='${__enc_13}' context="javaScriptAttribute"/>&demographic_no=0&dboperation=search');return false;"
                                                             <%= showTooltip
@@ -2192,9 +2219,9 @@
                                                         <a class="apptLink<%= showTooltip ? " appt-reason-tooltip appt-tooltip-provider-" + curProvider_no[nProvider] : "" %>" href="javascript:void(0)"
                                                            <c:set var="__enc_14"><carlos:encode value='<%= String.valueOf(appointment.getId()) %>' context="uriComponent"/></c:set>
                                                            <c:set var="__enc_15"><carlos:encode value='<%= curProvider_no[nProvider] %>' context="uriComponent"/></c:set>
-                                                           <c:set var="__enc_16"><carlos:encode value='<%= String.valueOf(year) %>' context="uriComponent"/></c:set>
-                                                           <c:set var="__enc_17"><carlos:encode value='<%= String.valueOf(month) %>' context="uriComponent"/></c:set>
-                                                           <c:set var="__enc_18"><carlos:encode value='<%= String.valueOf(day) %>' context="uriComponent"/></c:set>
+                                                           <c:set var="__enc_16"><carlos:encode value='<%= String.valueOf(visitDate.getYear()) %>' context="uriComponent"/></c:set>
+                                                           <c:set var="__enc_17"><carlos:encode value='<%= String.valueOf(visitDate.getMonthValue()) %>' context="uriComponent"/></c:set>
+                                                           <c:set var="__enc_18"><carlos:encode value='<%= String.valueOf(visitDate.getDayOfMonth()) %>' context="uriComponent"/></c:set>
                                                            <c:set var="__enc_19"><carlos:encode value='<%= iS+":"+iSm %>' context="uriComponent"/></c:set>
                                                            <c:set var="__enc_20"><carlos:encode value='<%= String.valueOf(demographic_no) %>' context="uriComponent"/></c:set>
                                                            onClick="popupPage(600,860,'<%= request.getContextPath() %>/appointment/editappointment?appointment_no=<carlos:encode value='${__enc_14}' context="javaScriptAttribute"/>&provider_no=<carlos:encode value='${__enc_15}' context="javaScriptAttribute"/>&year=<carlos:encode value='${__enc_16}' context="javaScriptAttribute"/>&month=<carlos:encode value="${__enc_17}" context="javaScriptAttribute"/>&day=<carlos:encode value='${__enc_18}' context="javaScriptAttribute"/>&start_time=<carlos:encode value='${__enc_19}' context="javaScriptAttribute"/>&demographic_no=<carlos:encode value='${__enc_20}' context="javaScriptAttribute"/>&dboperation=search');return false;"
@@ -2234,8 +2261,9 @@
                                                                 + "&userName="
                                                                 + URLEncoder.encode(userfirstname + " " + userlastname, StandardCharsets.UTF_8)
                                                                 + "&curDate=" + curYear + "-" + curMonth + "-"
-                                                                + curDay + "&appointmentDate=" + year + "-"
-                                                                + month + "-" + day + "&startTime="
+                                                                // Two-digit month and day: the chart drops any other date and heads the note with today.
+                                                                + curDay + "&appointmentDate=" + visitDate
+                                                                + "&startTime="
                                                                 + start_time + "&status=" + status
                                                                 + "&apptProvider_no="
                                                                 + curProvider_no[nProvider]
@@ -2257,14 +2285,14 @@
                                                                 if (status.indexOf('B') == -1) {
                                                             %>
                                                             &#124; <a href=#
-                                                                      onClick='popupPage(800,1200, "<%=request.getContextPath()%>/billing?billRegion=<%=URLEncoder.encode(prov, StandardCharsets.UTF_8)%>&billForm=<%=URLEncoder.encode(oscarVariables.getProperty("default_view"), StandardCharsets.UTF_8)%>&hotclick=<%=URLEncoder.encode("", StandardCharsets.UTF_8)%>&appointment_no=<%=appointment.getId()%>&status=<%=status%>&demographic_no=<%=demographic_no%>&providerview=<%=curProvider_no[nProvider]%>&user_no=<%=loggedInInfo1.getLoggedInProviderNo()%>&apptProvider_no=<%=curProvider_no[nProvider]%>&xml_provider=<%=curProvider_no[nProvider]%>&appointment_date=<%=year+"-"+month+"-"+day%>&start_time=<%=start_time%>&bNewForm=1");return false;'
+                                                                      onClick='popupPage(800,1200, "<%=request.getContextPath()%>/billing?billRegion=<%=URLEncoder.encode(prov, StandardCharsets.UTF_8)%>&billForm=<%=URLEncoder.encode(oscarVariables.getProperty("default_view"), StandardCharsets.UTF_8)%>&hotclick=<%=URLEncoder.encode("", StandardCharsets.UTF_8)%>&appointment_no=<%=appointment.getId()%>&status=<%=status%>&demographic_no=<%=demographic_no%>&providerview=<%=curProvider_no[nProvider]%>&user_no=<%=loggedInInfo1.getLoggedInProviderNo()%>&apptProvider_no=<%=curProvider_no[nProvider]%>&xml_provider=<%=curProvider_no[nProvider]%>&appointment_date=<%=visitDate.getYear()+"-"+visitDate.getMonthValue()+"-"+visitDate.getDayOfMonth()%>&start_time=<%=start_time%>&bNewForm=1");return false;'
                                                                       title="<fmt:message key="global.billingtag"/>"><fmt:message key="provider.appointmentProviderAdminDay.btnB"/></a>
                                                             <%
                                                             } else {
                                                                 if (caisiBillingPreferenceNotDelete != null && caisiBillingPreferenceNotDelete.equals("1")) {
                                                             %>
                                                             &#124; <a href=#
-                                                                      onClick='onUpdatebill("<%= request.getContextPath() %>/billing/CA/ON/BillingEditWithApptNo?billRegion=<%=URLEncoder.encode(prov, StandardCharsets.UTF_8)%>&billForm=<%=URLEncoder.encode(oscarVariables.getProperty("default_view"), StandardCharsets.UTF_8)%>&hotclick=<%=URLEncoder.encode("", StandardCharsets.UTF_8)%>&appointment_no=<%=appointment.getId()%>&status=<%=status%>&demographic_no=<%=demographic_no%>&providerview=<%=curProvider_no[nProvider]%>&user_no=<%=loggedInInfo1.getLoggedInProviderNo()%>&apptProvider_no=<%=curProvider_no[nProvider]%>&appointment_date=<%=year+"-"+month+"-"+day%>&start_time=<%=iS+":"+iSm%>&bNewForm=1");return false;'
+                                                                      onClick='onUpdatebill("<%= request.getContextPath() %>/billing/CA/ON/BillingEditWithApptNo?billRegion=<%=URLEncoder.encode(prov, StandardCharsets.UTF_8)%>&billForm=<%=URLEncoder.encode(oscarVariables.getProperty("default_view"), StandardCharsets.UTF_8)%>&hotclick=<%=URLEncoder.encode("", StandardCharsets.UTF_8)%>&appointment_no=<%=appointment.getId()%>&status=<%=status%>&demographic_no=<%=demographic_no%>&providerview=<%=curProvider_no[nProvider]%>&user_no=<%=loggedInInfo1.getLoggedInProviderNo()%>&apptProvider_no=<%=curProvider_no[nProvider]%>&appointment_date=<%=visitDate.getYear()+"-"+visitDate.getMonthValue()+"-"+visitDate.getDayOfMonth()%>&start_time=<%=iS+":"+iSm%>&bNewForm=1");return false;'
                                                                       title="<fmt:message key="global.billingtag"/>">=<fmt:message key="provider.appointmentProviderAdminDay.btnB"/></a>
                                                             <%
                                                             } else {
@@ -2332,7 +2360,7 @@
                                                         </c:if>
 
                                                         <!-- add one link to caisi Program Management Module -->
-                                                        
+
 
                                                         <span class="birthday-cake" data-month="<%= monthDay %>"
                                                               data-bday="<%= demBday %>" style="display:none;">
@@ -2390,7 +2418,7 @@
                                             </table>
                                             <!-- end table for each providers schedule display -->
                                             <!-- caisi infirmary view extension add fffffffffff-->
-                                        
+
                                         <!-- caisi infirmary view extension add end fffffffffffffff-->
 
                                     </td>
@@ -2401,6 +2429,12 @@
                         </td>
                         <%
                             } //end of display team a, etc.
+
+                            if (firstShown != null) {
+                                SpringUtils.getBean(ScheduleViewAuditService.class).recordOpened(request, loggedInInfo1,
+                                        new ScheduleViewAuditService.View("legacy", isWeekView ? "week" : "day", firstShown, lastShown,
+                                                List.copyOf(shownProviders)), shownPatients);
+                            }
 
                         %>
 

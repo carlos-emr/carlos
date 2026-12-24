@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/FormExists2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 40,
+    "lines": 100.0,
+    "instructions": 99.66,
+    "branches": 79.55,
+    "sourceBlob": "58918fb0ca4ef07cd1def395bf8ed3c44724ad6a"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

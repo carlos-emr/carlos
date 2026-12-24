@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Role authorization, BC billing (issue #4439, task 3). A login whose role holds no billing, billing administration
  * or report right is refused every BC billing page and every BC billing write. authz-read-routes.js lists only

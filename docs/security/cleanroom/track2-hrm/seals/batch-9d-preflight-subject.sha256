@@ -1,0 +1,10 @@
+# batch=batch-9d
+# batch-id=batch-9d
+# clean-base-sha=97d463cee067cb7d64c7d5636cb1583da940f5c7
+# cleanBaseManifestSha256=ebbc6422fb55af7b4133c933cdd56a788f440799f3d6b2610983e30f29dcbfd5
+# cleanBaseSha=97d463cee067cb7d64c7d5636cb1583da940f5c7
+# phase=preflight
+4bdbc74006f38f576a90a959fecdda1e121b541f497a8f310d229449ba2118ee  docs/security/cleanroom/track2-hrm/seals/batch-9c/batch-9c-postflight-subject.sha256
+51ad1cbb295583586f1258d9adf318031b9002c87dce9680df235300d2493695  src/test/java/io/github/carlos_emr/carlos/cleanroom/Batch9aCharacterizationTest.java
+d5ab31932cbb3ec25baf5ea42af065d5a62df459559ab2b96682a72e77978ac9  src/test/java/io/github/carlos_emr/carlos/cleanroom/Batch9bCharacterizationTest.java
+61fff469060b8955bd88b63adc01fd3938e0e5c5a5e239857afd8c113b85af9f  src/test/java/io/github/carlos_emr/carlos/cleanroom/Batch9cCharacterizationTest.java

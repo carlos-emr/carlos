@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/chartspace/MeasurementBlockLoader.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 28,
     "lines": 60.714285714285715,
     "instructions": 66.24203821656052,
     "branches": 58.333333333333336,
-    "sourceBlob": "c309c611eac23f4039e3b8b2749e3d70dba720e1"
+    "sourceBlob": "f1db03c309367b8e172266b8ca851fc25b98607b"
   },
-  "evidenceSha256": "9cbcf4680657d2eb77c73981dbde2483d0165b3bb94eaa9e65ce7403150aa0b6"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

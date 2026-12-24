@@ -1,9 +1,11 @@
 /**
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
  * Copyright (c) 2005-2012. Centre for Research on Inner City Health, St. Michael's Hospital, Toronto. All Rights Reserved.
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -28,6 +30,7 @@
  */
 package io.github.carlos_emr.carlos.utility;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.app.ContainerRequestPath;
 import org.apache.logging.log4j.Logger;
 
@@ -72,6 +75,11 @@ import jakarta.servlet.http.HttpServletResponse;
  *   <li>{@code X-Content-Type-Options: nosniff} — prevents MIME type sniffing attacks</li>
  * </ul>
  *
+ * <p>A request for this build's own static files by this build's address ({@code ?v=} and
+ * {@link BuildInfo#assetVersion()}) is also answered with {@value #ASSET_BUILD_HEADER}. It is for the
+ * packaged nginx front door, which lets a browser keep such a file for a year only when it is there,
+ * and does not pass it on.</p>
+ *
  * @since 2012 (OSCAR McMaster heritage; security headers added 2026-02-26; baseline CSP added 2026-12-06)
  * @see ResponseDefaultsFilterResponseWrapper
  */
@@ -81,10 +89,17 @@ public final class ResponseDefaultsFilter implements Filter {
             "frame-ancestors 'self'; base-uri 'self'; object-src 'none'";
     public static final String BASELINE_CONTENT_SECURITY_POLICY =
             BASELINE_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION + "; form-action 'self'";
+    public static final String CONSENT_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION =
+            "frame-ancestors 'none'; base-uri 'self'; object-src 'none'";
+    static final String CONSENT_CONTENT_SECURITY_POLICY =
+            CONSENT_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION + "; form-action 'self'";
     static final String ONTARIO_MD_FORM_ACTION_CSP =
             BASELINE_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION + "; form-action 'self' https://www.ontariomd.ca";
     static final String ONTARIO_MD_REDIRECT_PATH = "/common/OntarioMDRedirect";
     static final String OAUTH_AUTHORIZE_PATH = "/ws/oauth/authorize";
+    /** Set to {@value #ASSET_BUILD_CURRENT} when the address asked for is this build's own. */
+    static final String ASSET_BUILD_HEADER = "X-Carlos-Asset-Build";
+    static final String ASSET_BUILD_CURRENT = "current";
 
     private static Logger logger = MiscUtils.getLogger();
     private boolean setEncoding = true;
@@ -94,7 +109,14 @@ public final class ResponseDefaultsFilter implements Filter {
     private boolean forceStrongETag = true;
     private boolean warnCharsetCacheChange = false;
 
+    private final BuildInfo build;
+
     public ResponseDefaultsFilter() {
+        this(BuildInfo.getInstance());
+    }
+
+    ResponseDefaultsFilter(BuildInfo build) {
+        this.build = build;
     }
 
     /**
@@ -144,6 +166,15 @@ public final class ResponseDefaultsFilter implements Filter {
         logger.info("shutdown " + ResponseDefaultsFilter.class.getSimpleName());
     }
 
+    /** Whether the request asks for a file by this build's own hash ({@link BuildInfo#isAssetQuery}). */
+    // SERVLET_QUERY_STRING: the query is only compared with this build's hash; it is not kept, logged or echoed.
+    @SuppressFBWarnings(value = "SERVLET_QUERY_STRING", justification = "The query is only compared with this "
+            + "build's own hash. It is not kept, logged or echoed.")
+    private boolean namesThisBuild(HttpServletRequest request) {
+        // The raw query, never getParameter: that would read a POST's body here.
+        return build.isAssetQuery(request.getQueryString());
+    }
+
     /**
      * Applies encoding, caching, and security header defaults, then delegates to the filter chain.
      *
@@ -169,6 +200,10 @@ public final class ResponseDefaultsFilter implements Filter {
 
         if (this.setNoCache) {
             this.setCaching(request, rawResponse);
+        }
+
+        if (namesThisBuild(request)) {
+            rawResponse.setHeader(ASSET_BUILD_HEADER, ASSET_BUILD_CURRENT);
         }
 
         String requestMethod = request.getMethod();
@@ -205,6 +240,9 @@ public final class ResponseDefaultsFilter implements Filter {
      * Resolves the initial enforcing baseline {@code Content-Security-Policy} for {@code requestPath}.
      */
     static String baselineContentSecurityPolicyFor(String requestPath) {
+        if ("/oauth2/consent".equals(requestPath) || "/smart/consent".equals(requestPath)) {
+            return CONSENT_CONTENT_SECURITY_POLICY;
+        }
         if (ONTARIO_MD_REDIRECT_PATH.equals(requestPath)) {
             return ONTARIO_MD_FORM_ACTION_CSP;
         }
@@ -215,10 +253,15 @@ public final class ResponseDefaultsFilter implements Filter {
      * Resolves the invariant baseline directives that downstream {@code setHeader} calls cannot weaken.
      * On {@code GET}/{@code HEAD} requests to {@code /ws/oauth/authorize}, {@code AuthorizeResource}
      * may scope {@code form-action} to the registered OAuth 1.0a client callback origin while keeping
-     * framing, base-URI, and object-src locked. All other methods (including {@code POST}) retain
-     * {@code form-action 'self'} as invariant.
+     * framing, base-URI, and object-src locked. The mobile and SMART consent GET pages may do the
+     * same for their registered HTTPS origin while enforcing {@code frame-ancestors 'none'}. All
+     * other methods (including {@code POST}) retain {@code form-action 'self'} as invariant.
      */
     static String invariantContentSecurityPolicyFor(String requestPath, String method, String baselineCsp) {
+        if (("/oauth2/consent".equals(requestPath) || "/smart/consent".equals(requestPath))
+                && asciiEqualsIgnoreCase(method, "GET")) {
+            return CONSENT_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION;
+        }
         if (isOAuthAuthorizePath(requestPath)
                 && (asciiEqualsIgnoreCase(method, "GET") || asciiEqualsIgnoreCase(method, "HEAD"))) {
             return BASELINE_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION;
@@ -303,8 +346,10 @@ public final class ResponseDefaultsFilter implements Filter {
      * @param permissionsPolicy the request's {@code Permissions-Policy} ({@link #permissionsPolicyFor})
      */
     private void setFixedSecurityHeaders(HttpServletResponse response, String permissionsPolicy) {
-        // Clickjack protection (replaces ESAPI ClickjackFilter)
-        response.setHeader("X-Frame-Options", "SAMEORIGIN");
+        // Clickjack protection (replaces ESAPI ClickjackFilter); preserve stricter DENY if set downstream
+        if (!asciiEqualsIgnoreCase(response.getHeader("X-Frame-Options"), "DENY")) {
+            response.setHeader("X-Frame-Options", "SAMEORIGIN");
+        }
 
         // Prevent Adobe Flash/Acrobat cross-domain data loading
         response.setHeader("X-Permitted-Cross-Domain-Policies", "none");
@@ -312,8 +357,10 @@ public final class ResponseDefaultsFilter implements Filter {
         // Restrict browser features not used by this application
         response.setHeader("Permissions-Policy", permissionsPolicy);
 
-        // Prevent EMR URL paths/query parameters from being sent to cross-origin resources
-        response.setHeader("Referrer-Policy", "same-origin");
+        // Prevent EMR URL paths/query parameters from being sent to cross-origin resources; preserve stricter no-referrer
+        if (!asciiEqualsIgnoreCase(response.getHeader("Referrer-Policy"), "no-referrer")) {
+            response.setHeader("Referrer-Policy", "same-origin");
+        }
 
         // Prevent MIME type sniffing (defense-in-depth for content-type handling)
         response.setHeader("X-Content-Type-Options", "nosniff");

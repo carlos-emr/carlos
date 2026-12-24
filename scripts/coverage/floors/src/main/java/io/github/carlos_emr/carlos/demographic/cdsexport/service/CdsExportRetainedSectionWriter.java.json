@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportRetainedSectionWriter.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 258,
+    "lines": 96.51162790697674,
+    "instructions": 95.63106796116504,
+    "branches": 76.47058823529412,
+    "sourceBlob": "6d47d28568f9265148d7b5417c76d700031447c9"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

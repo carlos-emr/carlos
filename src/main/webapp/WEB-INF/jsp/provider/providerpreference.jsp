@@ -1,4 +1,5 @@
 <%--
+    SPDX-License-Identifier: GPL-3.0-or-later
 
     Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
     Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
@@ -6,7 +7,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -44,6 +45,7 @@
 
     @since 2002 (original), redesigned 2026-02-14 for consolidated single-page view
 --%>
+<%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
@@ -246,6 +248,26 @@
     if (showWeekendsProp != null) {
         weekendsEnabled = Boolean.parseBoolean(showWeekendsProp.getValue());
     }
+
+    // Schedule Workspace choices (#7452), resolved exactly as the schedule's routing resolves them
+    io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspacePreferenceResolver scheduleWorkspaceResolver =
+            SpringUtils.getBean(io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspacePreferenceResolver.class);
+    io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspacePreferenceResolver.ScheduleWorkspacePreferences
+            scheduleWorkspacePrefs = scheduleWorkspaceResolver.resolve(providerNo);
+    // The provider's own choice, or that they follow the clinic (ProviderPropertyAction.CLINIC_DEFAULT_CHOICE)
+    pageContext.setAttribute("scheduleWorkspaceChoice", !scheduleWorkspacePrefs.providerChose() ? "clinicDefault"
+            : String.valueOf(scheduleWorkspacePrefs.openWorkspace()));
+    pageContext.setAttribute("scheduleWorkspaceClinicDefault", scheduleWorkspaceResolver.clinicDefaultOpensWorkspace());
+    pageContext.setAttribute("scheduleConfirmRiskyDrag", scheduleWorkspacePrefs.confirmRiskyDrag());
+    // The schedule's routing asks the same (ViewProviderControl2Action): without the right to either
+    // schedule, or for an ER clerk, the legacy page opens whatever is chosen here, so the choice is not offered.
+    io.github.carlos_emr.carlos.managers.SecurityInfoManager scheduleRights =
+            SpringUtils.getBean(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
+    pageContext.setAttribute("scheduleWorkspaceOffered",
+            io.github.carlos_emr.carlos.providers.gate.ViewProviderControl2Action.mayOpenWorkspace(
+                    scheduleRights, LoggedInInfo.getLoggedInInfoFromSession(request), "_day")
+                    || io.github.carlos_emr.carlos.providers.gate.ViewProviderControl2Action.mayOpenWorkspace(
+                    scheduleRights, LoggedInInfo.getLoggedInInfoFromSession(request), "_month"));
 
     // eForm groups for the favourite group dropdown
     ArrayList<HashMap<String, String>> eformGroups = EFormUtil.getEFormGroups();
@@ -634,6 +656,39 @@
                            value="true" <%=weekendsEnabled ? "checked" : ""%>>
                 </div>
             </div>
+
+            <%-- Schedule Workspace (#7452). ProviderPropertyAction saves these choices from the full form
+                 only, and each only when it differs from the value shown (the *_shown fields), so an
+                 older page never undoes a choice made since. "Clinic default" clears the provider's own
+                 choice. A login the workspace would refuse is not offered it; its page posts neither
+                 value, which leaves both stored choices as they are. --%>
+            <c:if test="${scheduleWorkspaceOffered}">
+            <div class="pref-row">
+                <div class="pref-label" id="schedule_open_workspace-label"><fmt:message key="provider.providerpreference.label.scheduleWorkspace"/>:
+                    <span class="hint"><fmt:message key="provider.providerpreference.hint.scheduleWorkspace"/></span></div>
+                <div class="pref-value" role="radiogroup" aria-labelledby="schedule_open_workspace-label">
+                    <input type="hidden" name="schedule_open_workspace_shown" value="${carlos:forHtmlAttribute(scheduleWorkspaceChoice)}">
+                    <label class="pref-yesno" for="schedule_open_workspace-clinic"><input type="radio" id="schedule_open_workspace-clinic"
+                           name="schedule_open_workspace" value="clinicDefault" ${scheduleWorkspaceChoice == 'clinicDefault' ? 'checked' : ''}> <fmt:message key="provider.providerpreference.echart.chartspaceLayoutClinicDefault"/>
+                        (<fmt:message key="${scheduleWorkspaceClinicDefault ? 'global.yes' : 'global.no'}"/>)</label>
+                    <label class="pref-yesno" for="schedule_open_workspace-true"><input type="radio" id="schedule_open_workspace-true"
+                           name="schedule_open_workspace" value="true" ${scheduleWorkspaceChoice == 'true' ? 'checked' : ''}> <fmt:message key="global.yes"/></label>
+                    <label class="pref-yesno" for="schedule_open_workspace-false"><input type="radio" id="schedule_open_workspace-false"
+                           name="schedule_open_workspace" value="false" ${scheduleWorkspaceChoice == 'false' ? 'checked' : ''}> <fmt:message key="global.no"/></label>
+                </div>
+            </div>
+            <div class="pref-row">
+                <div class="pref-label" id="schedule_confirm_risky_drag-label"><fmt:message key="provider.providerpreference.label.scheduleConfirmRiskyDrag"/>:
+                    <span class="hint"><fmt:message key="provider.providerpreference.hint.scheduleConfirmRiskyDrag"/></span></div>
+                <div class="pref-value" role="radiogroup" aria-labelledby="schedule_confirm_risky_drag-label">
+                    <input type="hidden" name="schedule_confirm_risky_drag_shown" value="${carlos:forHtmlAttribute(scheduleConfirmRiskyDrag)}">
+                    <label class="pref-yesno" for="schedule_confirm_risky_drag-true"><input type="radio" id="schedule_confirm_risky_drag-true"
+                           name="schedule_confirm_risky_drag" value="true" ${scheduleConfirmRiskyDrag ? 'checked' : ''}> <fmt:message key="global.yes"/></label>
+                    <label class="pref-yesno" for="schedule_confirm_risky_drag-false"><input type="radio" id="schedule_confirm_risky_drag-false"
+                           name="schedule_confirm_risky_drag" value="false" ${scheduleConfirmRiskyDrag ? '' : 'checked'}> <fmt:message key="global.no"/></label>
+                </div>
+            </div>
+            </c:if>
 
             <%-- Link name display length on appointment screen --%>
             <div class="pref-row">
@@ -1574,6 +1629,22 @@
     <input type="hidden" name="url" value="">
 </form>
 
+<oscar:oscarPropertiesCheck property="billregion" value="ON">
+    <security:oscarSec roleName="<%=roleName$%>" objectName="_oneid.use" rights="r" reverse="<%=false%>">
+        <div class="container-fluid px-3 pb-3">
+            <div class="card">
+                <div class="card-body d-flex justify-content-between align-items-center py-2">
+                    <span><fmt:message key="oneid.pref.accountLabel"/></span>
+                    <a class="btn btn-outline-primary btn-sm"
+                       href="<%= request.getContextPath() %>/provider/oneIdAccount">
+                        <fmt:message key="oneid.pref.manageAccountButton"/>
+                    </a>
+                </div>
+            </div>
+        </div>
+    </security:oscarSec>
+</oscar:oscarPropertiesCheck>
+
 <%-- ═══════════════════════════════════════════════════════════════════════
      DX CODE SEARCH MODAL - Inline search for billing diagnostic codes
      Loads billingDigSearch.jsp in an iframe, overrides its CodeAttach()
@@ -1607,7 +1678,7 @@
 <fmt:message key="provider.providerpreference.js.quickLinkNavigate" var="_jsQuickLinkNavigate"/>
 <fmt:message key="provider.providerpreference.js.rxWarnSaveFailed.session" var="_jsRxWarnSession"/>
 <fmt:message key="provider.providerpreference.js.rxWarnSaveFailed.retry" var="_jsRxWarnRetry"/>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/providerPreferences.js" integrity="sha384-504ZEShHLwUR7oxlGVWCFBNnIhScwSkcYZbpcJVEo9G3DwzuMsXVf+JXN4qTUbUn"
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/providerPreferences.js" integrity="sha384-7i7cdd5fDqU4gA1QrboMrVI7AVss+nKsqJ5z2NzpxMH29yGQDT0Dz7nP3GziZrWJ"
         data-base="${carlos:forHtmlAttribute(pageContext.request.contextPath)}"
         data-sched-invalid-numbers="${carlos:forHtmlAttribute(_jsSchedInvalidNumbers)}"
         data-end-hour-range="${carlos:forHtmlAttribute(_jsEndHourRange)}"
@@ -1638,7 +1709,7 @@
 <fmt:message key="provider.providerpreference.signatureStamp.msgDeleteError" var="_sigDeleteError"/>
 <fmt:message key="provider.providerpreference.signatureStamp.noSigUploaded" var="_sigNoSigUploaded"/>
 <fmt:message key="provider.providerpreference.signatureStamp.btnDelete" var="_sigBtnDelete"/>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/providerSignatureStamp.js" integrity="sha384-Oebe8I/+++xDe9Quf9y9eicf9rhdoL4if4k7c3unqJm190oTnpmF9BMcphte+8my"
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/providerSignatureStamp.js" integrity="sha384-VVrg88lm/MExnUeRanV1V79k6N7mKDMV/74F573LKqlFeQWrsaWSov4g5nPN6Ihd"
         data-base="${carlos:forHtmlAttribute(pageContext.request.contextPath)}"
         data-select-first="${carlos:forHtmlAttribute(_sigSelectFirst)}"
         data-upload-success="${carlos:forHtmlAttribute(_sigUploadSuccess)}"

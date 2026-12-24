@@ -5,7 +5,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -105,6 +105,10 @@
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
+<%-- Messages written into JavaScript strings. Each is captured here (var= writes nothing) and
+     encoded where it is used: a translation may contain a quote (Polish: kliknij przycisk "szukaj"),
+     which ended the string, so the script failed to parse in that language. --%>
+<fmt:message key="Appointment.msgFillNameField" var="fillNameFieldMessage"/>
 <fmt:message key="Appointment.textTooLong" var="appointmentTextTooLong"/>
 <fmt:message key="Appointment.textInvalidUnicode" var="appointmentTextInvalidUnicode"/>
 <fmt:message key="Appointment.formName" var="appointmentTextName"/>
@@ -429,7 +433,7 @@
                 obj.blur();
                 document.EDITAPPT.keyword.focus();
                 document.EDITAPPT.keyword.select();
-                showJSAlert("<fmt:message key="Appointment.msgFillNameField"/>");
+                showJSAlert("${carlos:forJavaScript(fillNameFieldMessage)}");
             }
 
             function labelprint(vheight, vwidth, varpage) {

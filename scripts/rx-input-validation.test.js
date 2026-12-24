@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // RxInputValidation (share/javascript/rx-input-validation.js): the prescribing card's checks for
 // optional pick-up fields (#5002), impossible written dates and inline Min/Max doses (#5003).
 'use strict';

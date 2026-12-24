@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/FlowSheetUserCreatedDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 47,
+    "lines": 46.81,
+    "instructions": 45.53,
+    "branches": 100.0,
+    "sourceBlob": "f1c71f6145dfbe07fc29a9f4a7b397c0b3387071"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

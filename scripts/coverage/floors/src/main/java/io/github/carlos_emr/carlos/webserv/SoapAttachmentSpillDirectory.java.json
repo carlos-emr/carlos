@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/SoapAttachmentSpillDirectory.java",
   "kind": "floor",
   "floor": {
-    "lines": 81.42857142857143,
+    "executableLines": 70,
+    "lines": 81.43,
     "instructions": 81.99233716475096,
     "branches": 70.0,
-    "sourceBlob": "3a6cde9dd48dca8cc4b4b79228c1499bfd10fdaf"
+    "sourceBlob": "e752706d4ea64fac7ec969e261c89ad6b8b79d72"
   },
-  "evidenceSha256": "055f63a0516bdd3451b1a83140e0fb1efec743edcbb5d41a638dedc4da807cea"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

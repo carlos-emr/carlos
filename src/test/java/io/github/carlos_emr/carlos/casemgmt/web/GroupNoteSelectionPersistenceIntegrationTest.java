@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -72,7 +73,7 @@ class GroupNoteSelectionPersistenceIntegrationTest extends CaseManagementNoteDao
                 .setParameter("a",source.getId()).setParameter("b",other.getId()).getResultList();
         List<?> linksBefore = entityManager.createNativeQuery("SELECT * FROM GroupNoteLink WHERE 1=1 ORDER BY id").getResultList();
         var request = new MockHttpServletRequest();request.setMethod("POST");request.setParameter("demographicNo","1");
-        request.setParameter("noteId",source.getId().toString());request.setParameter("num_anonymous","0");
+        request.setParameter("noteId",source.getId().toString());
         if(denied)request.setParameter("group_client_id",new String[]{"203","404"});else request.setParameter("group_client_id","203");
         ChartProgramContext.remember(request,"7");request.setParameter("chartContext",ChartProgramContext.token(request));
         var response = new MockHttpServletResponse();

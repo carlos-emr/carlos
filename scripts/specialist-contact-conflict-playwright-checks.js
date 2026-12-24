@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 'use strict';
 /*
  * Specialist contact concurrent edit conflict (409) and invalid structured address refusal (400) (#6134).
@@ -23,6 +23,8 @@ async function workflow(s) {
   const initialPhone = '416-555-0111';
   const tabAPhone = '416-555-0222';
   const tabBPhone = '416-555-0333';
+  // Since #7174 a saved phone is stored in E.164; the form keeps showing the readable form.
+  const tabAPhoneStored = '+14165550222';
   const initialAddress = '100 Main St,Toronto,M5V1A1,ON,CA';
   let specNo;
   let demoContactId;
@@ -81,7 +83,7 @@ async function workflow(s) {
       await tabA.locator('input[name="submitbtn"]').click();
       const resA = await saveResp;
       h.assert(resA.status() === 200, `Tab A specialist save returned HTTP ${resA.status()}`);
-      h.assert(sql.value('SELECT phone FROM professionalSpecialists WHERE specId=?', [specNo]) === tabAPhone,
+      h.assert(sql.value('SELECT phone FROM professionalSpecialists WHERE specId=?', [specNo]) === tabAPhoneStored,
         'Tab A specialist phone update was not persisted');
     });
 
@@ -99,7 +101,7 @@ async function workflow(s) {
       const preservedPhone = await tabB.locator('input[name="pcontact.workPhone"]').inputValue();
       h.assert(preservedPhone === tabBPhone,
         `409 conflict view discarded Tab B typed phone: got "${preservedPhone}"`);
-      h.assert(sql.value('SELECT phone FROM professionalSpecialists WHERE specId=?', [specNo]) === tabAPhone,
+      h.assert(sql.value('SELECT phone FROM professionalSpecialists WHERE specId=?', [specNo]) === tabAPhoneStored,
         'Stale 409 submit overwrote Tab A committed phone');
       consumeExpectedFailure(s.recorder, mark, { status: 409, method: 'POST', path: /\/demographic\/Contact$/ });
     });

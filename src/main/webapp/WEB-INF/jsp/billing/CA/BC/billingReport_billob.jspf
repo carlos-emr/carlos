@@ -5,7 +5,7 @@
  * This software is published under the GPL GNU General Public License. 
  * This program is free software; you can redistribute it and/or 
  * modify it under the terms of the GNU General Public License 
- * as published by the Free Software Foundation; either version 2 
+ * as published by the Free Software Foundation; either version 3 
  * of the License, or (at your option) any later version. * 
  * This program is distributed in the hope that it will be useful, 
  * but WITHOUT ANY WARRANTY; without even the implied warranty of 
@@ -39,8 +39,8 @@
 	<% 
  String dateBegin = request.getParameter("xml_vdate");
    String dateEnd = request.getParameter("xml_appointment_date");
-   if (dateEnd.compareTo("") == 0) dateEnd = MyDateFormat.getMysqlStandardDate(curYear, curMonth, curDay);
-   if (dateBegin.compareTo("") == 0) dateBegin="1950-01-01"; // set to any really early time, start searching from beginning
+   if (dateEnd == null || dateEnd.isEmpty()) dateEnd = MyDateFormat.getMysqlStandardDate(curYear, curMonth, curDay);
+   if (dateBegin == null || dateBegin.isEmpty()) dateBegin="1950-01-01"; // set to any really early time, start searching from beginning
   BigDecimal bdOBFee = new BigDecimal(0).setScale(2, BigDecimal.ROUND_HALF_UP);
  BigDecimal BigOBTotal = new BigDecimal(0).setScale(2, BigDecimal.ROUND_HALF_UP);
       
@@ -55,7 +55,9 @@ int rCount = 0;
   boolean bodd=false;
   nItems=0;
   String apptDoctorNo="", apptNo="", demoNo = "", demoName="", userno="", apptDate="", apptTime="", reason="",  note="", total="";
-  if(bs.size()==0) {
+  // An empty list is a report with no OB bills: it gets the table and its "No unbill items" row
+  // below, as the sibling reports do; OSCAR 19 printed "failed!!!" for it.
+  if(bs==null) {
     out.println("failed!!!"); 
   } else {
   %>
@@ -114,19 +116,19 @@ int rCount = 0;
 		<TD align="left" width="5%"><b><font size="2"
 			face="Arial, Helvetica, sans-serif"><a href=#
 			onClick='popupPage(700,720, "<%= request.getContextPath() %>/billing/CA/BC/billingView?billing_no=<%=bId%>&dboperation=search_bill&hotclick=0")'
-			title="<%=reason%>"> <%=bId%></a></font></b></TD>
+			title="<carlos:encode value="<%= reason %>" context="htmlAttribute"/>"> <%=bId%></a></font></b></TD>
 		<TD align="left" width="20%"><b><font size="2"
-			face="Arial, Helvetica, sans-serif"><%=demoName%></font></b></TD>
+			face="Arial, Helvetica, sans-serif"><carlos:encode value="<%= demoName %>"/></font></b></TD>
 		<TD align="left" width="12%"><b><font size="2"
-			face="Arial, Helvetica, sans-serif"><%=apptDate%></font></b></TD>
+			face="Arial, Helvetica, sans-serif"><carlos:encode value="<%= apptDate %>"/></font></b></TD>
 
 		<TD align="left" width="20%"><b><font size="2"
 			face="Arial, Helvetica, sans-serif"> <% for(int x=0; x<10; x++){ %>
-		<%=param2[x]%> &nbsp; <%}%> </font></b></TD>
+		<carlos:encode value="<%= param2[x] %>"/> &nbsp; <%}%> </font></b></TD>
 		<TD align="right" width="10%"><b> <font size="2"
-			face="Arial, Helvetica, sans-serif"><%=total%></font></b></TD>
+			face="Arial, Helvetica, sans-serif"><carlos:encode value="<%= total %>"/></font></b></TD>
 		<TD align="center" width="5%"><b><font size="2"
-			face="Arial, Helvetica, sans-serif"><%=reason%></font></b></TD>
+			face="Arial, Helvetica, sans-serif"><carlos:encode value="<%= reason %>"/></font></b></TD>
 
 	</tr>
 	<%  rowCount = rowCount + 1;

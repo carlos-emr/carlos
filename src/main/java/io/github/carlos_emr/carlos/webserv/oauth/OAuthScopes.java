@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -80,6 +80,19 @@ public final class OAuthScopes {
 
     /** Request-local decision for a scoped eForm revision that also updates a consultation. */
     public static final String CONSULTATION_WRITE_GRANTED = OAuthScopes.class.getName() + ".consultationWrite";
+
+    /** Request-local set of granted chart-write OAuth scopes for a scoped {@code eform.write} request. */
+    public static final String GRANTED_CHART_WRITE_SCOPES = OAuthScopes.class.getName() + ".grantedChartWriteScopes";
+
+    /** OAuth write scopes corresponding to eForm template chart-write directives. */
+    public static final Set<String> EFORM_CHART_WRITE_SCOPES = Set.of(
+        "consultation.write",
+        "document.write",
+        "tickler.write",
+        "prevention.write",
+        "messaging.write",
+        "note.write"
+    );
 
     /** Request-local policy for the clinical details on a demographic read. */
     public static final String DEMOGRAPHIC_ACCESS = OAuthScopes.class.getName() + ".demographicAccess";

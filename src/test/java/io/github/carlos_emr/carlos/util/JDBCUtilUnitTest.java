@@ -1,7 +1,8 @@
 /*
  * Copyright (c) 2026 CARLOS EMR Project. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License, version 3 or any later version.
  *
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
@@ -17,10 +18,13 @@ import static org.mockito.Mockito.when;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.util.Collections;
+import java.util.HexFormat;
 import java.util.List;
 
 import javax.xml.transform.dom.DOMSource;
@@ -196,5 +200,19 @@ class JDBCUtilUnitTest extends CarlosUnitTestBase {
         assertThat(request.target().demographicNo()).isEqualTo("123");
         assertThat(request.target().timeStamp()).isEqualTo("20260520145500");
         assertThat(request.values()).containsExactlyEntriesOf(java.util.Map.of("notes", "trusted body field"));
+    }
+
+    @Test
+    void shouldClassifyEveryBmpCharacter_asTodayForColumnNames() throws Exception {
+        Method requiresColumnWrapper = JDBCUtil.class.getDeclaredMethod("requiresColumnWrapper", String.class);
+        requiresColumnWrapper.setAccessible(true);
+        MessageDigest md = MessageDigest.getInstance("SHA-256");
+        for (int c = 0; c <= 0xFFFF; c++) {
+            boolean first = !(boolean) requiresColumnWrapper.invoke(null, String.valueOf((char) c));
+            boolean later = !(boolean) requiresColumnWrapper.invoke(null, "a" + (char) c);
+            md.update((byte) ((first ? 1 : 0) | (later ? 2 : 0)));
+        }
+        assertThat(HexFormat.of().formatHex(md.digest()))
+                .isEqualTo("786261546e331ffadf6606fb83c371af34d016cb6e6fd929c9cef1c71338af5f");
     }
 }

@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2026 CARLOS Contributors
  */
 package io.github.carlos_emr.carlos.security;
@@ -27,6 +27,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import java.util.Arrays;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -37,6 +38,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -554,6 +556,37 @@ class AccountAccessRevocationServiceUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should drop cached liveness when ending sessions fails after a provider status change commits")
+    void shouldEvictLiveness_whenEndingSessionsFailsAfterProviderStatusCommit() {
+        Security login = new Security();
+        login.setId(42);
+        login.setProviderNo("100");
+        // A login row without an id cannot be revoked by key and is skipped in both passes.
+        when(securityDao.findByProviderNo("100")).thenReturn(Arrays.asList(login, null, new Security()));
+        when(sessions.invalidateUserSessions(42, null))
+                .thenReturn(1)
+                .thenThrow(new IllegalStateException("Session store failed"));
+        long before = service.currentRevocationEpoch();
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            Revoked revoked = service.revokeProvider(actor, "100", Reason.PROVIDER_DEACTIVATED, null);
+
+            assertThat(revoked.sessions()).isEqualTo(1);
+            var callbacks = TransactionSynchronizationManager.getSynchronizations();
+            assertThat(callbacks).hasSize(1);
+            callbacks.getFirst().afterCommit();
+
+            // The repeat after commit failed while ending sessions; the stale answers still go.
+            verify(sessions, times(2)).invalidateUserSessions(42, null);
+            verify(liveness, times(2)).evict(42, "100");
+            verify(liveness, times(2)).evict(null, "100");
+            assertThat(service.wasRevokedSince(42, "100", before)).isTrue();
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    @Test
     void shouldShareAttemptLimit_acrossSelfServiceRequestsForOneLogin() {
         Security verified = actor.getLoggedInSecurity();
         verified.setPin("525043");
@@ -574,6 +607,49 @@ class AccountAccessRevocationServiceUnitTest extends CarlosUnitTestBase {
             assertThat(changes.change(actor, request)).isFalse();
         }
         assertThat(verified.getPin()).isEqualTo("525043");
+        verify(securityArchives, never()).archiveRecord(any());
+    }
+
+    /**
+     * A login whose stored password is blank (the column's default is empty) has no current
+     * password to prove, so neither self-service form may set one from an empty or blank "current
+     * password" (#7055). Sign-in refuses such a login before its plaintext rule; these forms never
+     * had that rule: they refuse an empty entry and check any other through the real encoder,
+     * which this test uses.
+     */
+    @Test
+    void shouldRefusePasswordChange_whenStoredPasswordIsBlank() {
+        for (String stored : new String[] {"", " "}) {
+            Security verified = actor.getLoggedInSecurity();
+            verified.setPassword(stored);
+            when(securityDao.findForUpdate(99)).thenReturn(verified);
+            var passwords = org.mockito.Mockito.spy(new io.github.carlos_emr.carlos.managers.SecurityManager());
+            // Should the current-password check ever let an attempt through, the reuse check after
+            // it refuses the change without touching a database, and the verification below names
+            // the call.
+            org.mockito.Mockito.doReturn(true).when(passwords).checkPasswordAgainstPrevious(any(), any());
+            // A new service per stored value: each starts below the five-attempt limit, and its
+            // four refusals stay under it, so the current-password check refused every one.
+            var changes = new SelfServiceCredentialService(securityDao, passwords, service);
+            for (String current : new String[] {"", " "}) {
+                var provider = new MockHttpServletRequest();
+                provider.setParameter("oldpassword", current);
+                provider.setParameter("mypassword", "SyntheticChange1!");
+                provider.setParameter("confirmpassword", "SyntheticChange1!");
+                assertThat(changes.change(actor, provider))
+                        .as("provider form, stored [%s], current [%s]", stored, current).isFalse();
+                var preferences = new MockHttpServletRequest();
+                preferences.setParameter("current_password", current);
+                preferences.setParameter("new_password", "SyntheticChange1!");
+                assertThat(changes.changePreferencePassword(actor, preferences))
+                        .as("preferences form, stored [%s], current [%s]", stored, current).isFalse();
+            }
+            // The empty entry is refused before the encoder; the blank one reaches it once per form.
+            verify(passwords, org.mockito.Mockito.times(2)).matchesPassword(" ", stored);
+            verify(passwords, never()).checkPasswordAgainstPrevious(any(), any());
+            verify(passwords, never()).encodePassword(any());
+            assertThat(verified.getPassword()).isEqualTo(stored);
+        }
         verify(securityArchives, never()).archiveRecord(any());
     }
 }

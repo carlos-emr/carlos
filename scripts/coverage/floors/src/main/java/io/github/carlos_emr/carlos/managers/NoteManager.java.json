@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/managers/NoteManager.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 106,
+    "lines": 94.34,
+    "instructions": 97.16,
+    "branches": 77.42,
+    "sourceBlob": "d9af4ce77d188987ba7ab140894c41763aac1180"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

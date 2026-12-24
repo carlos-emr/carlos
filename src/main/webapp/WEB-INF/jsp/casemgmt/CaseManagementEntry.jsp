@@ -6,7 +6,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -263,7 +263,8 @@
                 var programId = '<%= SafeEncode.forJavaScript(io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.resolve(request)) %>';
                 var chartContext = '<%= SafeEncode.forJavaScript(io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request)) %>';
                 XMLHttpRequestObject.send((chartContext ? "chartContext=" + encodeURIComponent(chartContext) + "&" : "") + "method=autosave&demographicNo=" + demographicNo + "&programId=" + programId + "&note_id=" + noteId + "&note=" + encodeURIComponent(obj.value)
-                        + "&encounterDraftId=" + encodeURIComponent(document.forms.caseManagementEntryForm.elements.encounterDraftId.value));
+                        + "&encounterDraftId=" + encodeURIComponent(document.forms.caseManagementEntryForm.elements.encounterDraftId.value)
+                        + "&encounterDraftEditor=" + encodeURIComponent(document.forms.caseManagementEntryForm.elements.encounterDraftEditor.value));
             } else {
                 showLegacyAutosaveStatus('failed', '${carlos:forJavaScriptBlock(draftSaveFailedLabel)}');
                 setTimer();
@@ -325,6 +326,8 @@
         <input type="hidden" name="method" value="save"/>
         <input type="hidden" name="noteId" value="<carlos:encode value='<%= String.valueOf(form.getCaseNote().getId() == null || form.getCaseNote().getId() <= 0 ? 0 : form.getCaseNote().getId()) %>' context="htmlAttribute"/>"/>
         <input type="hidden" name="encounterDraftId" value="${carlos:forHtmlAttribute(encounterDraftId)}">
+    <input type="hidden" name="encounterDraftEditor"
+           value="<carlos:encode value='<%= java.util.UUID.randomUUID().toString() %>' context="htmlAttribute"/>">
         <c:if test="${param.from=='casemgmt'||requestScope.from=='casemgmt'}">
             <input type="hidden" name="from" value="casemgmt"/>
         </c:if>
@@ -402,25 +405,29 @@
                 <label for="issue-check-${status.index}"><c:out value="${cbb.issueDisplay.description}"/></label>
             </td>
             <td>
-                <select name="issueCheckList[${status.index}].issueDisplay.acute" ${disabled ? 'disabled' : ''}>
+                <label for="issue-acute-${status.index}" class="carlos-visually-hidden"><fmt:message key="casemanagementEntry.Acute"/></label>
+                <select id="issue-acute-${status.index}" name="issueCheckList[${status.index}].issueDisplay.acute" ${disabled ? 'disabled' : ''}>
                     <option value="acute" ${cbb.issueDisplay.acute eq 'acute' ? 'selected' : ''}>acute</option>
                     <option value="chronic" ${cbb.issueDisplay.acute eq 'chronic' ? 'selected' : ''}>chronic</option>
                 </select>
             </td>
             <td>
-                <select name="issueCheckList[${status.index}].issueDisplay.certain" ${disabled ? 'disabled' : ''}>
+                <label for="issue-certain-${status.index}" class="carlos-visually-hidden"><fmt:message key="casemanagementEntry.Certain"/></label>
+                <select id="issue-certain-${status.index}" name="issueCheckList[${status.index}].issueDisplay.certain" ${disabled ? 'disabled' : ''}>
                     <option value="certain" ${cbb.issueDisplay.certain eq 'certain' ? 'selected' : ''}>certain</option>
                     <option value="uncertain" ${cbb.issueDisplay.certain eq 'uncertain' ? 'selected' : ''}>uncertain</option>
                 </select>
             </td>
             <td>
-                <select name="issueCheckList[${status.index}].issueDisplay.major" ${disabled ? 'disabled' : ''}>
+                <label for="issue-major-${status.index}" class="carlos-visually-hidden"><fmt:message key="casemanagementEntry.Major"/></label>
+                <select id="issue-major-${status.index}" name="issueCheckList[${status.index}].issueDisplay.major" ${disabled ? 'disabled' : ''}>
                     <option value="major" ${cbb.issueDisplay.major eq 'major' ? 'selected' : ''}>major</option>
                     <option value="not major" ${cbb.issueDisplay.major eq 'not major' ? 'selected' : ''}>not major</option>
                 </select>
             </td>
             <td>
-                <select name="issueCheckList[${status.index}].issueDisplay.resolved" ${disabled ? 'disabled' : ''}>
+                <label for="issue-resolved-${status.index}" class="carlos-visually-hidden"><fmt:message key="casemanagementEntry.Resolved"/></label>
+                <select id="issue-resolved-${status.index}" name="issueCheckList[${status.index}].issueDisplay.resolved" ${disabled ? 'disabled' : ''}>
                     <option value="resolved" ${cbb.issueDisplay.resolved eq 'resolved' ? 'selected' : ''}>resolved</option>
                     <option value="unresolved" ${cbb.issueDisplay.resolved eq 'unresolved' ? 'selected' : ''}>unresolved</option>
                 </select>
@@ -513,21 +520,21 @@
             </tr>
 
             <tr>
-                <td class="fieldTitle"><fmt:message key="casemanagementEntry.Sign"/></td>
-                <td class="fieldValue"><input type="checkbox" name="sign" onchange="setChangeFlag(true);"/></td>
+                <td class="fieldTitle"><label for="caseNote-sign"><fmt:message key="casemanagementEntry.Sign"/></label></td>
+                <td class="fieldValue"><input type="checkbox" id="caseNote-sign" name="sign" onchange="setChangeFlag(true);"/></td>
             </tr>
 
             <tr>
-                <td class="fieldTitle"><fmt:message key="casemanagementEntry.includecheckedissuesinnote"/></td>
-                <td class="fieldValue"><input type="checkbox" name="includeIssue" onchange="setChangeFlag(true);"/></td>
+                <td class="fieldTitle"><label for="caseNote-includeIssue"><fmt:message key="casemanagementEntry.includecheckedissuesinnote"/></label></td>
+                <td class="fieldValue"><input type="checkbox" id="caseNote-includeIssue" name="includeIssue" onchange="setChangeFlag(true);"/></td>
             </tr>
 
-            
+
                 <c:if test="${param.from=='casemgmt' || requestScope.from=='casemgmt'}">
                     <c:url value="${requestScope.billing_url}" var="url"/>
-                    <caisirole:SecurityAccess accessName="billing" accessType="access"
-                                              providerNo="${carlos:forHtmlAttribute(param.providerNo)}"
-                                              demoNo="${carlos:forHtmlAttribute(param.demographicNo)}" programId="<%=pId%>">
+                    <%-- Gated on _billing read, what the billing route itself requires. The CAISI
+                         caisirole:SecurityAccess check used here before has rendered nothing since #7199. --%>
+                    <security:oscarSec roleName="<%=roleName$%>" objectName="_billing" rights="r">
                         <tr>
                             <td class="fieldTitle"><fmt:message key="casemanagementEntry.billing"/></td>
 
@@ -537,9 +544,9 @@
                                        onclick="self.open('<carlos:encode value='<%= StringUtils.noNull((String)request.getAttribute("billing_url")) %>' context="javaScriptAttribute"/>','','scrollbars=yes,menubars=no,toolbars=no,resizable=yes');return false;">
                             </td>
                         </tr>
-                    </caisirole:SecurityAccess>
+                    </security:oscarSec>
                 </c:if>
-            
+
 
             <tr>
                 <td class="fieldValue" colspan="2">

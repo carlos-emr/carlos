@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * echart-note-lifecycle — coverage plan §2.5: a chart note written, signed, reopened, edited and
  * read back through its revision history, the way a clinician does it.

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/Allergy.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 146,
+    "lines": 76.03,
+    "instructions": 80.8,
+    "branches": 57.78,
+    "sourceBlob": "216f5d8f448ae58755d9ded0adc484a6fa61aa98"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

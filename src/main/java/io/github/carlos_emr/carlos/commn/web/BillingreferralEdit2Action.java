@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -181,15 +181,14 @@ public class BillingreferralEdit2Action extends ActionSupport {
         request.setAttribute("specialty", specialty);
         request.setAttribute("address", address);
         request.setAttribute("showHidden", showHidden);
-        Integer referralNumber = null;
         if (name != null && !name.isEmpty()) {
-            try { referralNumber = Integer.valueOf(name); }
-            catch (NumberFormatException notReferralNumber) {
+            try {
+                Integer.valueOf(name);
+                String normalizedReferral = name.startsWith("+") ? name.substring(1) : name;
+                return directoryPage(normalizedReferral, null, null, null, null, true, "searchByName");
+            } catch (NumberFormatException _) {
                 // Preserve the legacy fallback: nonnumeric or overflowing input is a name.
             }
-        }
-        if (referralNumber != null) {
-            return directoryPage(referralNumber.toString(), null, null, null, null, true, "searchByName");
         }
         String[] names = (name == null ? "" : name).split(",", 2);
         return directoryPage(null, names[0].trim(), names.length == 2 ? names[1].trim() : "",

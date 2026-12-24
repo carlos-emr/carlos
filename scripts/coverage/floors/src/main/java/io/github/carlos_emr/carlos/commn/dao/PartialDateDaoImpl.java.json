@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/PartialDateDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 66,
+    "lines": 71.42857142857143,
+    "instructions": 62.5,
+    "branches": 100.0,
+    "sourceBlob": "cdf5606afe6b156eb6d880e4c9a24670b47d1598"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

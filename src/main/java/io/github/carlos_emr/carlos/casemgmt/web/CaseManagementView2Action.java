@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -100,12 +100,6 @@ public class CaseManagementView2Action extends ActionSupport {
 
     private static final Integer MAX_INVOICES = 20;
     private static Logger logger = MiscUtils.getLogger();
-
-    private static final Map<String, String> CPP_SECTION_PRIVILEGES = Map.of(
-            "omeds", "_newCasemgmt.otherMeds",
-            "riskfactors", "_newCasemgmt.riskFactors",
-            "famhistory", "_newCasemgmt.familyHistory",
-            "medhistory", "_newCasemgmt.medicalHistory");
 
     /** Valid tab names for whitelist validation (CWE-501). */
     private static final Set<String> VALID_TABS = Set.of(CaseManagementViewFormBean.tabs);
@@ -640,10 +634,7 @@ public class CaseManagementView2Action extends ActionSupport {
         Collection<CaseManagementNote> localNotes = caseManagementNoteDao.findNotesByDemographicAndIssueCode(demographicNo, checkedCodeList.toArray(new String[0]));
         // Password/unlock flows have been removed, so legacy locked notes remain visible.
 
-        // Only filter if we have a valid program ID
-        if (programId != null && !programId.equals("0") && !programId.isEmpty()) {
-            localNotes = caseManagementMgr.filterNotes(loggedInInfo, loggedInInfo.getLoggedInProviderNo(), localNotes, programId);
-        }
+        localNotes = caseManagementMgr.filterNotes(loggedInInfo, loggedInInfo.getLoggedInProviderNo(), localNotes, programId);
 
         caseManagementMgr.getEditors(localNotes);
 
@@ -774,10 +765,7 @@ public class CaseManagementView2Action extends ActionSupport {
         logger.debug("Filter Notes");
 
         // filter notes based on role and program/providers mappings
-        // Only filter if we have a valid program ID
-        if (programId != null && !programId.equals("0") && !programId.isEmpty()) {
-            notes = caseManagementMgr.filterNotes(loggedInInfo, loggedInInfo.getLoggedInProviderNo(), notes, programId);
-        }
+        notes = caseManagementMgr.filterNotes(loggedInInfo, loggedInInfo.getLoggedInProviderNo(), notes, programId);
         logger.debug("FILTER NOTES {}", System.currentTimeMillis() - startTime);
 
         // apply providers filter
@@ -1043,7 +1031,7 @@ public class CaseManagementView2Action extends ActionSupport {
         Issue issue = issueDao.getIssue(issueId);
 
         issueDisplay.code = issue.getCode();
-        issueDisplay.codeType = CarlosProperties.getInstance().getProperty("COMMUNITY_ISSUE_CODETYPE").toUpperCase();
+        issueDisplay.codeType = CarlosProperties.getInstance().getProperty("COMMUNITY_ISSUE_CODETYPE").toUpperCase(Locale.ROOT);
         issueDisplay.description = issue.getDescription();
         issueDisplay.location = "local";
         issueDisplay.major = cmi.isMajor() ? "major" : "not major";
@@ -1105,8 +1093,7 @@ public class CaseManagementView2Action extends ActionSupport {
             if (!canExpandGroupNote(loggedInInfo, Integer.parseInt(patient), note)) {
                 throw new SecurityException("Note patient context mismatch");
             }
-        } else if (programId != null && !"0".equals(programId)
-                && caseManagementMgr.filterNotes(loggedInInfo, providerNo,
+        } else if (caseManagementMgr.filterNotes(loggedInInfo, providerNo,
                 List.of(note), programId).isEmpty()) {
             throw new SecurityException("Note access denied");
         }
@@ -1210,6 +1197,9 @@ public class CaseManagementView2Action extends ActionSupport {
             }
         }
 
+        if (!caseManagementMgr.isClientInProgramDomain(providerNo, demoNo)) {
+            throw new SecurityException("Patient program domain access denied");
+        }
         // set save url to be used by ajax editor
         String identUrl = request.getQueryString();
         request.setAttribute("identUrl", identUrl);
@@ -1262,11 +1252,7 @@ public class CaseManagementView2Action extends ActionSupport {
             programId = "0";
         }
 
-        // Only filter notes if we have a valid program ID
-        // When programId is "0", skip filtering to show all notes
-        if (!programId.equals("0")) {
-            notes = caseManagementMgr.filterNotes(loggedInInfo, providerNo, notes, programId);
-        }
+        notes = caseManagementMgr.filterNotes(loggedInInfo, providerNo, notes, programId);
         this.caseManagementMgr.getEditors(notes);
 
         List<CaseManagementNoteExt> lcme = new ArrayList<CaseManagementNoteExt>();
@@ -1334,12 +1320,8 @@ public class CaseManagementView2Action extends ActionSupport {
      */
     public static boolean canReadIssueCode(SecurityInfoManager securityInfoManager, LoggedInInfo loggedInInfo,
                                            String demoNo, String code) {
-        String sectionPrivilege = CPP_SECTION_PRIVILEGES.get(OscarRoleObjectPrivilege.asciiLowerCase(code));
-        boolean issueAllowed = OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
-                securityInfoManager, loggedInInfo, "_casemgmt.notes", "_" + code,
-                SecurityInfoManager.READ, demoNo);
-        return issueAllowed && (sectionPrivilege == null
-                || securityInfoManager.hasPrivilege(loggedInInfo, sectionPrivilege, SecurityInfoManager.READ, demoNo));
+        return io.github.carlos_emr.carlos.casemgmt.service.ChartIssueAccess.canReadIssueCode(
+                securityInfoManager, loggedInInfo, demoNo, code);
     }
 
     private String resolveLiveRoleCsv(LoggedInInfo loggedInInfo) {
@@ -1378,6 +1360,11 @@ public class CaseManagementView2Action extends ActionSupport {
         if (demoNo == null) {
             return NONE;
         }
+        PatientRecordAccess.require(securityInfoManager(), loggedInInfo, demoNo, "_eChart", "r");
+        PatientRecordAccess.require(securityInfoManager(), loggedInInfo, demoNo, "_casemgmt.notes", "r");
+        if (!caseManagementMgr.isClientInProgramDomain(providerNo, demoNo)) {
+            throw new SecurityException("Patient program domain access denied");
+        }
         CaseManagementSearchBean searchBean = new CaseManagementSearchBean(demoNo);
         searchBean.setSearchEncounterType(this.getSearchEncounterType());
         searchBean.setSearchEndDate(this.getSearchEndDate());
@@ -1390,13 +1377,8 @@ public class CaseManagementView2Action extends ActionSupport {
         // Password/unlock flows have been removed, so legacy locked notes remain visible.
         Collection<CaseManagementNote> filtered1 = results;
         
-        // Only filter if we have a valid program ID
-        List<CaseManagementNote> filteredResults;
-        if (programId != null && !programId.equals("0") && !programId.isEmpty()) {
-            filteredResults = caseManagementMgr.filterNotes(loggedInInfo, providerNo, filtered1, programId);
-        } else {
-            filteredResults = new ArrayList<CaseManagementNote>(filtered1);
-        }
+        List<CaseManagementNote> filteredResults =
+                caseManagementMgr.filterNotes(loggedInInfo, providerNo, filtered1, programId);
 
         List<CaseManagementNote> sortedResults = sortNotes_old(filteredResults, this.getNote_sort());
         request.setAttribute("search_results", sortedResults);

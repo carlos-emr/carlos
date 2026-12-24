@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -35,7 +35,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.Reader;
-import java.io.StringReader;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -52,9 +51,8 @@ import javax.xml.transform.TransformerFactory;
 import javax.xml.transform.sax.SAXSource;
 
 import java.util.Base64;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlTreeParser;
 import org.apache.logging.log4j.Logger;
-import org.jdom2.JDOMException;
-import org.jdom2.input.SAXBuilder;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.NamedNodeMap;
@@ -73,7 +71,7 @@ import org.xml.sax.XMLReader;
 /**
  * Static utility methods for XML parsing, serialization, and DOM manipulation.
  *
- * <p>Provides secure XML parser construction via {@link #createSecureSAXBuilder()},
+ * <p>Provides secure XML parser construction via {@link #createSecureXmlTreeParser()},
  * {@link #createSecureDocumentBuilderFactory()}, {@link #createSecureSAXParserFactory()},
  * {@link #createSecureTransformerFactory()}, {@link #createSecureSchemaFactory(String)},
  * {@link #createSecureValidator(javax.xml.validation.Schema)},
@@ -92,36 +90,20 @@ public final class XmlUtils {
     }
 
     /**
-     * Creates a {@link SAXBuilder} with XXE (XML External Entity) protections enabled.
+     * Creates an {@link XmlTreeParser}: the JDK's own SAX parser with XXE (XML External Entity)
+     * protections, building the CARLOS XML tree.
      *
-     * <p>Disables DOCTYPE declarations and external entity resolution to prevent XXE attacks.
-     * Use this factory method instead of {@code new SAXBuilder()} throughout the codebase.
+     * <p>Every {@code DOCTYPE} is refused, external entities and DTDs are never loaded, XInclude is
+     * off and the JDK's secure-processing limits apply. The protections are applied, and a parser
+     * created, before this method returns; see {@link XmlTreeParser} for the full configuration.
+     * The parser is not thread-safe: create one where it is used, never in a static or shared field.
      *
-     * <p>All security features are required. JDOM defers feature application until it
-     * creates a parsing engine, so a fixed empty document is parsed here to verify the
-     * configuration and cache the engine before returning the builder. Each subsequent
-     * engine uses the same restrictions.
-     * A provider that cannot apply them causes an {@link IllegalStateException}.
-     *
-     * @return SAXBuilder configured with XXE protections
-     * @throws IllegalStateException if a parsing engine with the required protections cannot be created
+     * @return a new parser with every protection applied
+     * @throws IllegalStateException if a protection cannot be applied
+     * @since 2026-12-21
      */
-    public static SAXBuilder createSecureSAXBuilder() {
-        SAXBuilder parser = new SAXBuilder();
-        parser.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
-        parser.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-        parser.setFeature("http://xml.org/sax/features/external-general-entities", false);
-        parser.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
-        parser.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
-        parser.setExpandEntities(false);
-        try {
-            // buildEngine() alone does not cache its result. A fixed, trusted document
-            // validates the protections and lets JDOM reuse the engine for caller input.
-            parser.build(new StringReader("<root/>"));
-        } catch (JDOMException | IOException ex) {
-            throw new IllegalStateException("Failed to configure secure JDOM XML parsing", ex);
-        }
-        return parser;
+    public static XmlTreeParser createSecureXmlTreeParser() {
+        return new XmlTreeParser();
     }
 
     /**

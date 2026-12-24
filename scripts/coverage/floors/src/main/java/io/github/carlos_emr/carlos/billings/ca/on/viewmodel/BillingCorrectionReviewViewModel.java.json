@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/viewmodel/BillingCorrectionReviewViewModel.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 109,
+    "lines": 45.87,
+    "instructions": 48.99,
+    "branches": 100.0,
+    "sourceBlob": "651274a5c64f2bdb8c2d76be1eada922e874932c"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

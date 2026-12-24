@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -182,19 +182,19 @@ class BillingView2ActionUnitTest extends CarlosUnitTestBase {
         stored.setCity("Victoria");
         stored.setProvince("BC");
         stored.setPostal("V8V1A1");
-        try (MockedConstruction<BillingViewBean> beans = mockConstruction(BillingViewBean.class,
+        try (MockedConstruction<BillingViewBean> _ = mockConstruction(BillingViewBean.class,
                      (bean, context) -> {
                          when(bean.getBillingNo()).thenReturn("101");
                          when(bean.getPatientNo()).thenReturn("1101");
                          when(bean.getBillRecipient(anyString())).thenReturn(List.of(stored));
                          when(bean.getMessageNotes()).thenReturn("Paid by cheque");
                      });
-             MockedConstruction<BillingBillingManager> managers = mockConstruction(BillingBillingManager.class,
+             MockedConstruction<BillingBillingManager> _ = mockConstruction(BillingBillingManager.class,
                      (manager, context) -> {
                          when(manager.getBillView(anyString())).thenReturn(new ArrayList<>());
                          when(manager.getGrandTotal(any())).thenReturn("0.00");
                      });
-             MockedConstruction<DemographicData> demographics = mockConstruction(DemographicData.class,
+             MockedConstruction<DemographicData> _ = mockConstruction(DemographicData.class,
                      (data, context) -> when(data.getDemographic(any(), anyString()))
                              .thenAnswer(call -> patient(call.getArgument(1))))) {
 

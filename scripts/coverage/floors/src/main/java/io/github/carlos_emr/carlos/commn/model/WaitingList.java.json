@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/WaitingList.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 27,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "375fc7ce89474f0ab0ec311c96107c0b304c453f"
+    "sourceBlob": "05d28009ccfa828d4292c436a466e02da2ce4c0f"
   },
-  "evidenceSha256": "552a5b7d69e3df133c28638a51b2effd9df5b162350d9a54fa419c66c37a6376"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

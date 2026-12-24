@@ -3,13 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/managers/ScheduleManagerImpl.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 302,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [],
-    "executableLines": 197,
-    "sourceBlob": "79cdd66a53e141ad6f0f4780471261cc97e6282e"
+    "sourceBlob": "11c69492ea805019054df19c6a81539aaa618172"
   },
-  "evidenceSha256": "8dc96595ee3be73c938d9716378a18212dabdbbe5cc97cbf12bb6337e3c2e21a"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -78,6 +78,11 @@ public class Obec2Action extends ActionSupport {
 	   if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_report", "r", null)) {
 	  		  throw new SecurityException("missing required sec object (_report)");
 	  	  	}
+      if (!CarlosProperties.getInstance().isOntarioBillingRegion()) {
+         response.sendError(HttpServletResponse.SC_NOT_FOUND,
+                 "Overnight Batch Eligibility Checking is only available under the Ontario billing profile");
+         return NONE;
+      }
 
       // Create Report writes an OBEC file (and stages a copy in the EDT outbox when one is set), so a request
       // carrying a Begin Date comes only as the form's POST; the page itself, with no date, stays open to GET.

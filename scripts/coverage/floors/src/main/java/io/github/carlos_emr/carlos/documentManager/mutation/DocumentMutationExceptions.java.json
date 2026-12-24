@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/mutation/DocumentMutationExceptions.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 4,
+    "lines": 50.0,
+    "instructions": 50.0,
+    "branches": 100.0,
+    "sourceBlob": "95a8508bd20cbf1dfea95b01b1e7a2fdeef8a3c7"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/programs/web/ProgramReport2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 50,
     "lines": 0.0,
     "instructions": 0.0,
     "branches": 0.0,
-    "sourceBlob": "cf7293800f911991bbee5b502264e60ce271d781"
+    "sourceBlob": "d2b336f97fbb00b842c5a92934fc12058d13515c"
   },
-  "evidenceSha256": "7567600ccf0ef2f5b6223936c01e9980b64fd0f398297151287dfb25880b9c46"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

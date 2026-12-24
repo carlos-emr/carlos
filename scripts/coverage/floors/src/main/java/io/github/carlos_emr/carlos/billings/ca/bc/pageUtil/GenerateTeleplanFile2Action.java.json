@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/GenerateTeleplanFile2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 76,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "3a3819b6c19b06cd9213a6598163e7854be84e16"
+    "sourceBlob": "8980a5261528b147b6b691c80216f6f37e2de6dd"
   },
-  "evidenceSha256": "53f202a7960a3cc605fa6569b0290717ce19c4a3d461646bc6cab8b3e1fe23c3"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

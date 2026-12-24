@@ -3,13 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingOnLookupService.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 388,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [],
-    "executableLines": 22,
-    "sourceBlob": "7b1f83515acabbe80eba439ab703c78a033c18f9"
+    "sourceBlob": "09b6f35fca76bc3fb502a756c8d7e9285ca27c30"
   },
-  "evidenceSha256": "504b7327cd5dc833a84be5c3462abb4a41b3df7d43e10f131ffd8eb8d312d8d0"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

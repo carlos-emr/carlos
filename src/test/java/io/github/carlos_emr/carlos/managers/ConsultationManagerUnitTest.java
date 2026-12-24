@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -59,9 +59,9 @@ import io.github.carlos_emr.carlos.consultations.ConsultationResponseSearchFilte
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMCategoryDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
-import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentSubClassDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HrmFacilitySubClassRuleRepository;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HrmReportSubClassAssignmentRepository;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
-import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMSubClassDao;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.ConsultationRequestSearchResult;
@@ -218,8 +218,8 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
         // get a chance to register them.
         registerMock(HRMDocumentDao.class, Mockito.mock(HRMDocumentDao.class));
         registerMock(HRMDocumentToDemographicDao.class, Mockito.mock(HRMDocumentToDemographicDao.class));
-        registerMock(HRMSubClassDao.class, Mockito.mock(HRMSubClassDao.class));
-        registerMock(HRMDocumentSubClassDao.class, Mockito.mock(HRMDocumentSubClassDao.class));
+        registerMock(HrmFacilitySubClassRuleRepository.class, Mockito.mock(HrmFacilitySubClassRuleRepository.class));
+        registerMock(HrmReportSubClassAssignmentRepository.class, Mockito.mock(HrmReportSubClassAssignmentRepository.class));
         registerMock(HRMCategoryDao.class, Mockito.mock(HRMCategoryDao.class));
         registerMock(NioFileManager.class, Mockito.mock(NioFileManager.class));
 
@@ -2033,7 +2033,10 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
         responses.setNumToReturn(1);
         int excluded = TEST_DEMOGRAPHIC_NO + 1;
         List<Object[]> counts = List.of(new Object[]{TEST_DEMOGRAPHIC_NO, 201L}, new Object[]{excluded, 80L});
-        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, excluded)).thenReturn(false);
+        var snapshot = Mockito.mock(SecurityInfoManager.PrivilegeSnapshot.class);
+        when(mockSecurityInfoManager.readOnlySnapshot(eq(mockLoggedInInfo), any())).thenReturn(snapshot);
+        when(snapshot.hasPrivilege(eq("_con"), eq("r"), anyString())).thenReturn(true);
+        when(snapshot.isAllowedAccessToPatientRecord(TEST_DEMOGRAPHIC_NO)).thenReturn(true);
         when(mockConsultRequestDao.countsByPatient(requests)).thenReturn(counts);
         when(mockConsultResponseDao.countsByPatient(responses)).thenReturn(counts);
         when(mockConsultRequestDao.search(requests, List.of(excluded)))
@@ -2042,6 +2045,10 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(java.util.Collections.singletonList(buildResponseSearchRow(TEST_RESPONSE_ID)));
         var first = consultationManager.searchPage(mockLoggedInInfo, requests);
         var second = consultationManager.searchPage(mockLoggedInInfo, responses);
+        verify(mockSecurityInfoManager, Mockito.times(2)).readOnlySnapshot(eq(mockLoggedInInfo), any());
+        verify(snapshot, Mockito.times(2)).isAllowedAccessToPatientRecord(TEST_DEMOGRAPHIC_NO);
+        verify(snapshot, Mockito.times(2)).isAllowedAccessToPatientRecord(excluded);
+        verify(mockSecurityInfoManager, never()).isAllowedAccessToPatientRecord(eq(mockLoggedInInfo), anyInt());
         assertThat(first.total()).isEqualTo(201);
         assertThat(second.total()).isEqualTo(201);
         assertThat(first.items()).hasSize(1);

@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/IndicatorTemplateDaoImpl.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 25,
     "lines": 100.0,
-    "sourceBlob": "8b2339aa0db274e5a11d06089b457191e3b175db",
     "instructions": 100.0,
-    "branches": 100.0
+    "branches": 100.0,
+    "sourceBlob": "a9b2fb7e87754d4f2da67e4ba07a4f50a29a0602"
   },
-  "evidenceSha256": "ae329f6b7503098b8629e04f31649d0fc33fd699aed5f175b1057963271d6d3e"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

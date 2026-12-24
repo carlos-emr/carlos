@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EncounterPatientContext.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 82,
+    "lines": 96.34,
+    "instructions": 98.01,
+    "branches": 87.04,
+    "sourceBlob": "76615f28bda3980f8d53e3931cca52a5b34c9f59"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

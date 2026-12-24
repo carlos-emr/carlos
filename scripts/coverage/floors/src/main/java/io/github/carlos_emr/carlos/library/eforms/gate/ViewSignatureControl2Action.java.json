@@ -3,13 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/library/eforms/gate/ViewSignatureControl2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 22,
     "lines": 100.0,
     "instructions": 100.0,
-    "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [],
-    "executableLines": 3,
-    "sourceBlob": "f0e336cefa0ce6f6f83799d7e7b92c144e7dd134"
+    "branches": 87.5,
+    "sourceBlob": "5958cd0291bcd106178c190e572ff72ea31093d5"
   },
-  "evidenceSha256": "0bdf077f9127e6cb897aefac9c552dc15cad084bdd7d40a59baa154911cf5915"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

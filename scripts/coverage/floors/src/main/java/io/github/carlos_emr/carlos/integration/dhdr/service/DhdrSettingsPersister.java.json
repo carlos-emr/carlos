@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/dhdr/service/DhdrSettingsPersister.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 63,
+    "lines": 96.83,
+    "instructions": 98.71,
+    "branches": 100.0,
+    "sourceBlob": "bfd233f48a9f524a21b53306aae3a70bbc75b0fe"
+  },
+  "evidenceSha256": "2f89726dc6215053c387da5fe8ac50b8f60e90befe0cf0742519f91d6e14044a"
+}

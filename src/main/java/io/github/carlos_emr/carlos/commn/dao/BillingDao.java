@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -46,6 +46,16 @@ public interface BillingDao extends AbstractDao<Billing> {
     List<Billing> findByBillingType(String type);
 
     List<Billing> findByAppointmentNo(int apptNo);
+
+    /**
+     * Loads every invoice of one appointment, deleted ones included, in invoice order, and holds a
+     * write lock on each row until the surrounding transaction completes. Must be called inside
+     * that transaction.
+     *
+     * @param apptNo the appointment number
+     * @return the appointment's invoices; empty when it has none
+     */
+    List<Billing> findForUpdateByAppointmentNo(int apptNo);
 
     List<Billing> findSet(List<String> list);
 
@@ -103,6 +113,4 @@ public interface BillingDao extends AbstractDao<Billing> {
     List<Billing> search_bill_history_daterange(String providerNo, Date startBillingDate, Date endBillingDate);
 
     List<Billing> findByProviderStatusForTeleplanFileWriter(String hin);
-
-    List<Object[]> search_bill_generic(int billingNo);
 }

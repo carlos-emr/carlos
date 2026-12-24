@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Coverage plan §3.3 consultation-edit-status. User path: Schedule ▸ Consultations ▸ the owned
 // request's row (ViewRequest popup) ▸ status / urgency / appointment date+time / notes ▸ Update;
 // then Current Medications ▸ Import ▸ Active Medications (consultationClinicalData) ▸ "Update

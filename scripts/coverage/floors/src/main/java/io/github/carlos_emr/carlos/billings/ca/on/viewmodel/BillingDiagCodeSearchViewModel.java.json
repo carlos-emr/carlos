@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/viewmodel/BillingDiagCodeSearchViewModel.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 35,
+    "lines": 68.57,
+    "instructions": 66.13,
+    "branches": 45.0,
+    "sourceBlob": "ad7c48197ca07b7d50d59288823a4c31e265ac8e"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

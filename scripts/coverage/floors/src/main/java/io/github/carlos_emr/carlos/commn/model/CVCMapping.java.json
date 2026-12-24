@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/CVCMapping.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 14,
+    "lines": 71.43,
+    "instructions": 71.43,
+    "branches": 100.0,
+    "sourceBlob": "5af091c4ed9ca2c2284117aeaa2e5d618261ca3a"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

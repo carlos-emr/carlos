@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  * Modifications by CARLOS Contributors, 2026.
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * CARLOS EMR Project
@@ -66,7 +67,7 @@ const path = require('node:path');
 const h = require('./lib/playwright-harness');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
 const {createRoutingLockFixture} = require('./lib/lab-routing-fixture');
-const { PROVIDER_LINKING_RULES_LOCK } = require('./lib/document-fixture-allocation');
+const { REPORT_LOCK_FILTER } = require('./lib/document-fixture-allocation');
 const { serverLogFromEnvironment, verifyStorageFailureLog } = require('./lib/server-log');
 const { startFaultObservation } = require('./lib/installed-fault-events');
 
@@ -232,16 +233,9 @@ function removeArchivedUploads(stamp, {requireArchive = true} = {}) {
   h.assert(ownFiles().length === 0, 'The archived synthetic lab uploads were not all removed');
 }
 
-/*
- * The routing locks present before this check uploads anything: report ids, all positive. The
- * application also keeps ONE row that is no report, ProviderLabRoutingDao.PROVIDER_LINKING_RULES_LOCK
- * (Integer.MIN_VALUE), its clinic-wide coordination row; it exists from the first time the provider
- * linking rules are saved (provider-linking-rules does that) and stays. The snapshot leaves out
- * exactly that key, as lib/document-fixture-allocation.js does; any other key that is not a positive
- * id still fails the check.
- */
-const INITIAL_ROUTING_LOCKS_QUERY = 'SELECT lab_no FROM providerLabRoutingLock'
-  + ` WHERE BINARY CAST(lab_no AS CHAR) <> '${PROVIDER_LINKING_RULES_LOCK}' ORDER BY lab_no`;
+// Snapshot pre-existing report locks only. The document allocator excludes the
+// same three coordination keys. Every returned row must still be a positive ID.
+const INITIAL_ROUTING_LOCKS_QUERY = `SELECT lab_no FROM providerLabRoutingLock WHERE ${REPORT_LOCK_FILTER} ORDER BY lab_no`;
 function initialRoutingLocks(sql) {
   return sql.rows(INITIAL_ROUTING_LOCKS_QUERY).map(row => {
     h.assert(row.length === 1 && /^[1-9]\d*$/.test(row[0]), 'Invalid initial routing lock snapshot');

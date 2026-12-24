@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "d7b6b83b9fb23e05cd4330a2a5bd2e61aa96bf13",
+  "comparisonSha256": "53daff68ca76c3f8929e23ecf52415405f3dc407e6f1d3461854e8c7fff36f39",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/PMmodule/dao/ProviderDaoImpl.java": {
+      "lines": 91.17647058823529,
+      "instructions": 87.34939759036145,
+      "branches": 90.0,
+      "sourceBlob": "8be681f94acd0e8beea6f766de0126fe8d5e17a8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/OscarAppointmentDaoImpl.java": {
+      "lines": 56.73076923076923,
+      "instructions": 52.408477842003855,
+      "branches": 59.67741935483871,
+      "sourceBlob": "bce12f5c2cf933d9283323a71b01b039b3136d81"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/PatientLabRoutingDaoImpl.java": {
+      "lines": 51.282051282051285,
+      "instructions": 50.23696682464455,
+      "branches": 55.0,
+      "sourceBlob": "37778babea5a22064c04f71bf85beb849299f0cb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/on/CommonLabTestValues.java": {
+      "lines": 83.95061728395062,
+      "instructions": 82.53638253638253,
+      "branches": 63.888888888888886,
+      "sourceBlob": "c7bb0ecfc39ee6ef7766974883f8abed3658160a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mds/data/MDSSegmentData.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "4e3baa1e64a29eea118616927207191ba7ec6bff"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/BookingWs.java": {
+      "lines": 66.66666666666667,
+      "instructions": 66.66666666666667,
+      "branches": 75.0,
+      "sourceBlob": "ad6965f029af31752a7425ce926d3c7c633f1a65"
+    }
+  },
+  "baselineCommit": "5b175a34af1ec7608beaaaad71bd03b3c62d2937",
+  "baselineSourceTree": "d7b6b83b9fb23e05cd4330a2a5bd2e61aa96bf13",
+  "baselineReportSha256": "a55fe3d6bbe9321a2c4facec89e6c7f8c8421b652dfd9c56864482466fedd0e9",
+  "baselineLane": "targeted-java25-7245-review"
+}

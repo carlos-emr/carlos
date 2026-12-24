@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -431,13 +431,12 @@ public class EctIncomingEncounter2Action extends ActionSupport {
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_eChart", "r", source)) {
             throw new SecurityException("missing required sec object (_eChart)");
         }
-        if (!"true".equals(CarlosProperties.getInstance().getProperty("program_domain.show_echart", "false"))
-                && !caseManagementMgr.isClientInProgramDomain(provider, source)) {
+        if (!caseManagementMgr.isClientInProgramDomain(provider, source)) {
             throw new SecurityException("Source patient program domain access denied");
         }
         String sourceProgram = NoteAttachContext.sourceToken(request, source) == null
                 ? programs.getProgram(provider) : NoteAttachContext.sourceProgram(request, source);
-        if (sourceProgram != null && !"0".equals(sourceProgram) && caseManagementMgr.filterNotes(loggedInInfo, provider,
+        if (caseManagementMgr.filterNotes(loggedInInfo, provider,
                 List.of(note), sourceProgram).isEmpty()) {
             throw new SecurityException("Note is not visible in the source chart");
         }

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsNativeRowComparison.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 37,
+    "lines": 97.3,
+    "instructions": 99.02,
+    "branches": 90.38,
+    "sourceBlob": "2aad2957d9d2531e4af68837a2de3bf61224c815"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

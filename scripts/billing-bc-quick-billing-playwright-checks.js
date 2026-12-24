@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * BC Administration ▸ Billing ▸ BC MSP Quick Billing: a batch of MSP bills for one billing physician,
  * service location and day, one line per patient, saved together. No browser check drove this page.

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * The legacy lab types an OSCAR 19 import carries (MDS, old CML, PathNet "BCP"): the lab page shows
  * the report, Acknowledge records it, Forward hands it to a colleague (coverage plan: legacy-lab-display).
@@ -425,19 +425,13 @@ async function workflow(s, mode = modeFrom(process.env.LEGACY_LAB_TYPE)) {
   }
 
   /**
-   * The popup that Close.jsp closes ends with a script load Chromium abandons (the CSRFGuard client script
-   * the response filter injects). It is the browser giving up a load because its document went away, not an
-   * application failure; excuse exactly that, proven by navigatedAway(), and nothing else.
+   * The popup that Close.jsp closes ends with script loads Chromium abandons (the CSRFGuard client script the
+   * response filter injects and, since #7156, the logout broadcast script LogoutBroadcastFilter adds). It is the
+   * browser giving up a load because its document went away, not an application failure; excuse exactly that,
+   * proven by navigatedAway(), and nothing else. Scanned from the start: a late abort lands after its own step.
    */
   function excuseAbandonedLoads() {
-    for (let i = recorder.requestFailures.length - 1; i >= 0; i -= 1) {
-      const entry = recorder.requestFailures[i];
-      if (entry.resourceType === 'script' && /ERR_ABORTED/.test(entry.errorText || '')
-        && new URL(entry.url).pathname.endsWith('/csrfguard')
-        && typeof entry.navigatedAway === 'function' && entry.navigatedAway()) {
-        recorder.requestFailures.splice(i, 1);
-      }
-    }
+    h.excuseAbandonedScriptLoads(recorder, 0);
   }
 
   /** What the lab page must show: the patient, the result row and the link to the owned patient. Returns the page text. */
@@ -625,7 +619,7 @@ async function workflow(s, mode = modeFrom(process.env.LEGACY_LAB_TYPE)) {
         await labPage.waitForURL(landing.url(), { timeout: TIMEOUT });
         await labPage.waitForLoadState('load', { timeout: TIMEOUT });
         await h.assertNotErrorPage(labPage, `${lab.title} lab display after Forward`);
-        // The picker closes itself while its CSRFGuard client script may still be loading; excuse that one abort.
+        // The picker closes itself while its injected scripts may still be loading; excuse those proven abandoned.
         await labPage.waitForTimeout(500);
         excuseAbandonedLoads();
         h.assert(await labPage.locator('form[name="acknowledgeForm"]').count() === 1,

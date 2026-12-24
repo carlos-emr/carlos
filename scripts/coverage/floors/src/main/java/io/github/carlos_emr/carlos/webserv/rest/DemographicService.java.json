@@ -3,25 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 485,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [
-      461,
-      627,
-      889
-    ],
-    "missedBranchLines": [
-      447,
-      448,
-      613,
-      614,
-      838,
-      844,
-      845
-    ],
-    "executableLines": 128,
-    "sourceBlob": "cb0faba4d43ae3b3a7d058933b4e0da3f2d666df"
+    "sourceBlob": "376750942b59df2c8c6dd60335f6bbf9d799c182"
   },
-  "evidenceSha256": "56d702c222d79d25b2eb02f5a8712f59c532c276a2d0ddba49e22b45b3edd35d"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

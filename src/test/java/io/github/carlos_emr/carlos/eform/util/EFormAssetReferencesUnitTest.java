@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -216,6 +217,21 @@ class EFormAssetReferencesUnitTest {
             String result = EFormAssetReferences.normalizeBareAssetReferences(html, present);
 
             assertThat(result).isSameAs(html);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {
+                "<script src=\"${oscar_image_path}\"></script>",
+                "<script src=\"${oscar_image_path}jSignature%zz.min.js\"></script>"})
+        @DisplayName("should rewrite a bare script when the marker copy names no file or a malformed escape")
+        void shouldRewriteBareScript_whenMarkerCopyNamesNoMatchingFile(String markerCopy) {
+            // A marker with nothing after it names no file, and a malformed escape is compared as
+            // written, so neither is the bare script's twin.
+            String html = markerCopy + "<script src=\"jSignature.min.js\"></script>";
+
+            String result = EFormAssetReferences.normalizeBareAssetReferences(html, PRESENT);
+
+            assertThat(result).isEqualTo(markerCopy + "<script src=\"${oscar_image_path}jSignature.min.js\"></script>");
         }
 
         @Test

@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/eform/actions/PrintPDF2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 68,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "1154ab6e10de4ed57aa3b06339f6740626ca07e2"
+    "sourceBlob": "dbc6799118940ce1288b31c2777491218e696cc1"
   },
-  "evidenceSha256": "7383929abf93f8b30a43b149d69fb7c7aa3ab23c15cad2568ec29ce9226de9da"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

@@ -1,10 +1,11 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * CARLOS EMR Project
@@ -110,6 +111,33 @@ class ViewForm2ActionTest extends CarlosUnitTestBase {
             mocks.close();
         }
         ActionContext.clear();
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"formbcarpg1namepopup", "formRourke2006intro",
+            "formlatelifedisabilityvisualAid1", "formlatelifedisabilityvisualAid2",
+            "formlatelifefunctionvisualAid1", "formlatelifefunctionvisualAid2"})
+    void shouldRequireGeneralFormReadOnlyForPatientFreeViews_withoutPatientParameters(String view) throws Exception {
+        ActionContext.of().withActionName("form/" + view).bind();
+        String path = "/WEB-INF/jsp/form/" + view + ".jsp";
+        when(mockServletContext.getResourceAsStream(path)).thenReturn(new ByteArrayInputStream(new byte[0]));
+        when(mockRequest.getRequestDispatcher(path)).thenReturn(mockDispatcher);
+        when(mockRequest.getParameter("demographic_no")).thenReturn(null);
+        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_form", "r", null)).thenReturn(true);
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        verify(mockDispatcher).forward(mockRequest, mockResponse);
+        when(mockRequest.getParameter("demographicNo")).thenReturn("124");
+        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
+        verify(mockSecurityInfoManager).hasPrivilege(mockLoggedInInfo, "_form", "r", "124");
+    }
+
+    @Test
+    void shouldRefusePatientFormWithoutPatient() throws Exception {
+        ActionContext.of().withActionName("form/formannual").bind();
+        when(mockRequest.getParameter("demographic_no")).thenReturn(null);
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        verify(mockResponse).sendError(400);
     }
 
     @Test

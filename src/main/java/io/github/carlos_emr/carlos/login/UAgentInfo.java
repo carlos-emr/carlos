@@ -1,4 +1,5 @@
 /*
+ * SPDX-License-Identifier: Apache-2.0
  * Copyright 2010, Anthony Hand
  *
  * LICENSE INFORMATION

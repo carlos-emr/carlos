@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/ResourceStorageDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 14,
+    "lines": 14.29,
+    "instructions": 6.67,
+    "branches": 100.0,
+    "sourceBlob": "3a55ff2289f230d0cc191f3bb545173d523b0c0b"
+  },
+  "evidenceSha256": "7ab2295f0933eae426272258060315faba1cc92780398032b4d6a3ed5ecf415d"
+}

@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 'use strict';
 /*
  * Which of a form's own buttons the eForm toolbar hides, run from the shipped source.
@@ -44,7 +44,7 @@ function control(attributes) {
  * returned array also carries the page's document click listeners, the toolbar Save steps they
  * called, and a switch for the outcome of the subject check.
  */
-function page(controls, demographicNo) {
+function page(controls, demographicNo, validPhone = true) {
   const elements = controls.map(attributes => Object.assign(control(attributes), { attributes }));
   const listeners = [];
   const calls = [];
@@ -61,6 +61,7 @@ function page(controls, demographicNo) {
   };
   const context = vm.createContext({
     document, NodeList,
+    checkEFormPhoneInputs: () => { calls.push('checkEFormPhoneInputs'); return validPhone; },
     eFormValidationBlocked: () => { calls.push('eFormValidationBlocked'); return blocked; },
     appendImageInputs: () => calls.push('appendImageInputs'),
     moveSubject: () => calls.push('moveSubject'),
@@ -155,9 +156,18 @@ test('the kept script button runs the toolbar Save steps before its own handler'
   assert.equal(p.listeners[0].capture, true, 'a capture listener on document runs before the button\'s onclick');
   const event = click(p, signSave);
 
-  assert.deepEqual(p.calls, ['eFormValidationBlocked', 'appendImageInputs', 'moveSubject']);
+  assert.deepEqual(p.calls, ['checkEFormPhoneInputs', 'eFormValidationBlocked', 'appendImageInputs', 'moveSubject']);
   assert.equal(event.prevented, false);
   assert.equal(event.stopped, false);
+});
+
+test('an invalid phone stops the kept script button before subject validation or saving', () => {
+  const p = page([{ id: 'SubmitButton', type: 'button' }], '5', false);
+  const event = click(p, p[0]);
+
+  assert.deepEqual(p.calls, ['checkEFormPhoneInputs']);
+  assert.equal(event.prevented, true);
+  assert.equal(event.stopped, true);
 });
 
 test('a failed subject check stops the kept script button before the form saves', () => {
@@ -166,7 +176,7 @@ test('a failed subject check stops the kept script button before the form saves'
 
   const event = click(p, p[0]);
 
-  assert.deepEqual(p.calls, ['eFormValidationBlocked']);
+  assert.deepEqual(p.calls, ['checkEFormPhoneInputs', 'eFormValidationBlocked']);
   assert.equal(event.prevented, true);
   assert.equal(event.stopped, true, 'the form\'s own handler must not run');
 });
@@ -179,7 +189,7 @@ test('a click inside the kept button counts; a click elsewhere is left alone', (
   click(p, { elsewhere: true });
   assert.deepEqual(p.calls, []);
   click(p, label);
-  assert.deepEqual(p.calls, ['eFormValidationBlocked', 'appendImageInputs', 'moveSubject']);
+  assert.deepEqual(p.calls, ['checkEFormPhoneInputs', 'eFormValidationBlocked', 'appendImageInputs', 'moveSubject']);
 });
 
 test('a hidden submit button gets no extra click handling', () => {

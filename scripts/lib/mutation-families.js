@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Modifications by CARLOS Contributors, 2026.
 'use strict';
 /*
@@ -916,9 +916,11 @@ function measurementSave(s) {
       if (!group.isClosed()) await group.close().catch(() => {});
       return captured;
     },
+    // The Vitals form's one-time submission token (#7199) was spent by the UI's own save, so a replay carrying it is
+    // answered 409 as a repeat and writes nothing; replays drop it (a tokenless save is accepted as a legacy caller).
     aim(captured, tag) {
       h.assert(this.commentsField && captured.body.has(this.commentsField), 'The captured measurement save carries no comments field');
-      return { overrides: { [this.commentsField]: prefix + tag } };
+      return { overrides: { [this.commentsField]: prefix + tag, carlosFormSubmission: null } };
     },
   };
 }

@@ -5,7 +5,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -344,6 +344,60 @@ class BillingDeleteWithBillNo2ActionUnitTest {
 
         assertThat(executeWithNewOnBilling(true)).isEqualTo(ActionSupport.ERROR);
         verify(mockCorrectionPrep, never()).unbillClaim(anyInt(), any());
+    }
+
+    @Test
+    @DisplayName("legacy mode: a named bill posted with an empty status is not replaced")
+    void shouldReturnCannotDelete_whenTheNamedLegacyBillHasAnEmptyStatus() {
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
+                .thenReturn(true);
+        mockRequest.setParameter("billNo_old", "42");
+        mockRequest.setParameter("billStatus_old", "");
+
+        assertThat(executeWithNewOnBilling(false)).isEqualTo("cannotDelete");
+        verify(mockBillingDao, never()).find(anyInt());
+        verify(mockBillingDao, never()).merge(any());
+    }
+
+    @Test
+    @DisplayName("legacy mode: an appointment's earlier bill with no stored status is not replaced")
+    void shouldReturnCannotDelete_whenTheAppointmentBillHasNoStatus() {
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
+                .thenReturn(true);
+        Billing unknown = legacyBill(42, null);
+        when(mockBillingDao.findByAppointmentNo(880)).thenReturn(java.util.List.of(unknown));
+        mockRequest.setParameter("appointment_no", "880");
+        mockRequest.setParameter("billNo_old", "");
+        mockRequest.setParameter("billStatus_old", "");
+
+        assertThat(executeWithNewOnBilling(false)).isEqualTo("cannotDelete");
+        verify(mockBillingDao, never()).merge(any());
+    }
+
+    @Test
+    @DisplayName("legacy mode: a form naming no stored bill is an error and deletes nothing")
+    void shouldReturnError_whenTheNamedLegacyBillDoesNotExist() {
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
+                .thenReturn(true);
+        when(mockBillingDao.find(42)).thenReturn(null);
+        mockRequest.setParameter("billNo_old", "42");
+        mockRequest.setParameter("billStatus_old", "O");
+
+        assertThat(executeWithNewOnBilling(false)).isEqualTo(ActionSupport.ERROR);
+        verify(mockBillingDao, never()).merge(any());
+    }
+
+    @Test
+    @DisplayName("legacy mode: a non-numeric bill number is an error and deletes nothing")
+    void shouldReturnError_whenTheNamedLegacyBillNumberIsNotANumber() {
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
+                .thenReturn(true);
+        mockRequest.setParameter("billNo_old", "4x2");
+        mockRequest.setParameter("billStatus_old", "O");
+
+        assertThat(executeWithNewOnBilling(false)).isEqualTo(ActionSupport.ERROR);
+        verify(mockBillingDao, never()).find(anyInt());
+        verify(mockBillingDao, never()).merge(any());
     }
 
     private String executeWithNewOnBilling(boolean newOnBilling) {

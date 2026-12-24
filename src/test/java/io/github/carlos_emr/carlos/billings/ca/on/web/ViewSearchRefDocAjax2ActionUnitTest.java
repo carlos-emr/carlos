@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -111,7 +112,7 @@ class ViewSearchRefDocAjax2ActionUnitTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         // Default: empty results
         when(mockProfessionalSpecialistDao.findByFullName(any(), any())).thenReturn(Collections.emptyList());
-        when(mockProfessionalSpecialistDao.findByReferralNo(any())).thenReturn(Collections.emptyList());
+        when(mockProfessionalSpecialistDao.findByReferralNoPrefix(any())).thenReturn(Collections.emptyList());
         when(mockProfessionalSpecialistDao.findByFullNameAndSpecialtyAndAddress(
                 any(), any(), any(), any(), any())).thenReturn(Collections.emptyList());
         when(mockProfessionalSpecialistDao.findByPhoneContains(any(), anyInt())).thenReturn(Collections.emptyList());
@@ -161,7 +162,7 @@ class ViewSearchRefDocAjax2ActionUnitTest extends CarlosUnitTestBase {
 
         when(mockProfessionalSpecialistDao.findByFullName("Smit", ""))
                 .thenReturn(Arrays.asList(a, b));
-        when(mockProfessionalSpecialistDao.findByReferralNo("Smit%"))
+        when(mockProfessionalSpecialistDao.findByReferralNoPrefix("Smit"))
                 .thenReturn(Collections.singletonList(aDup));
 
         mockRequest.setParameter("term", "Smit");

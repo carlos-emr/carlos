@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /* Changes an owned login's password through Preferences, preserving internal,
  * repeated, leading and trailing spaces, then authenticates in a fresh context.
  * Failed-password variants are covered by Java tests to avoid shared IP lockout.
@@ -51,11 +51,9 @@ async function workflow(s) {
       const closed = page.waitForEvent('close', { timeout: 20000 });
       await page.locator('input[type="submit"]').click({ noWaitAfter: true });
       await closed;
-      // The success popup closes while its injected CSRFGuard script is loading.
-      const aborted = s.recorder.requestFailures.slice(since).findIndex(entry => entry.label === label
-        && entry.resourceType === 'script' && entry.errorText === 'net::ERR_ABORTED'
-        && /\/csrfguard$/.test(new URL(entry.url).pathname));
-      if (aborted >= 0) s.recorder.requestFailures.splice(since + aborted, 1);
+      // The success popup closes itself while its injected scripts (CSRFGuard, and since #7156 the
+      // logout broadcast) may still be loading; only those proven abandoned by the close are excused.
+      h.excuseAbandonedScriptLoads(s.recorder, since, label);
       await expectValue(s.sql, `SELECT password<>${h.sqlString(oldHash)} FROM security WHERE security_no=${account.securityNo}`,
         '1', 'Password change did not replace the stored hash');
       const savedHash = s.sql.value(hashQuery);

@@ -1,256 +1,274 @@
-* {
-    font-family: arial, helvetica, sans-serif;
-    font-size: small;
-    -webkit-box-sizing: border-box;
-    -moz-box-sizing: border-box;
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+html,
+body {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-size: 14px;
+    color: #212529;
+    background-color: #f4f6f9;
+}
+
+#carlos-split-workspace {
+    display: flex;
+    flex-direction: row;
+    height: 100vh;
+    width: 100%;
+    box-sizing: border-box;
+    overflow: hidden;
+    position: relative;
+}
+
+.carlos-split-alert {
+    position: absolute;
+    top: 8px;
+    left: 16px;
+    right: 16px;
+    z-index: 20;
+    margin: 0;
+    padding: 8px 12px;
+    background-color: #f8d7da;
+    border: 1px solid #f1aeb5;
+    border-radius: 4px;
+    color: #842029;
+}
+
+#carlos-split-target-pane,
+#carlos-split-source-pane {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 50%;
+    min-width: 0;
+    height: 100%;
     box-sizing: border-box;
 }
 
-body, html {
-    margin: 0;
-    padding: 0;
-    top: 0;
-    left: 0;
+#carlos-split-target-pane {
+    border-right: 1px solid #ced4da;
     background-color: #ffffff;
 }
 
-body, html {
-    height: 100%;
-    scroll-behavior: unset;
-    overflow-x: unset;
-    overflow-y: unset;
-    overflow-x: -moz-hidden-unscrollable;
-    overflow-y: -moz-hidden-unscrollable;
+#carlos-split-source-pane {
+    background-color: #f8f9fa;
 }
 
-#mastercontainer {
-    margin: 15px;
-    display: flex;
-    flex-direction: row;
-    flex-wrap: nowrap;
-    overflow: hidden;
+.carlos-split-pane-header {
+    padding: 10px 14px;
+    background-color: #e9ecef;
+    border-bottom: 1px solid #ced4da;
 }
 
-#mastercontainer #buildercontainer #builderContainerWindow img,
-#mastercontainer #pickercontainer #pickercontainerWindow img,
-#mastercontainer #buildercontainer #builderContainerWindow canvas,
-#mastercontainer #pickercontainer #pickercontainerWindow canvas {
-    max-width: 100%;
-    height: auto;
-    width: auto \9;
+.carlos-split-pane-header h2 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
 }
 
-#mastercontainer #buildercontainer #builderContainerWindow img,
-#mastercontainer #pickercontainer #pickercontainerWindow img,
-#mastercontainer #pickercontainer #pickercontainerWindow canvas,
-#mastercontainer #buildercontainer #builderContainerWindow canvas {
-    vertical-align: middle;
-    box-shadow: 0px 1px 3px #333333;
-    -webkit-box-shadow: 0px 1px 3px #333333;
-    -moz-box-shadow: 0px 1px 3px #333333;
+#carlos-split-target-viewport,
+#carlos-split-source-viewport {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    padding: 12px;
 }
 
-#mastercontainer div#pickercontainer {
-    margin: 0px;
-    padding: 0px;
-    text-align: right;
-    width: 33%;
-    margin-left: 15px;
-}
-
-#mastercontainer #pickercontainer #pickercontainerWindow {
-    overflow-y: scroll;
-    overflow-x: hidden;
-    margin: 0px;
-    padding: 0px;
-}
-
-#mastercontainer div#buildercontainer {
-    margin: 0px;
-    padding: 0px;
-    text-align: left;
-    width: 66%;
-    height: 100%;
-    display: flex;
-    flex-direction: column;
-    align-items: baseline;
-}
-
-#mastercontainer #buildercontainer div#builderContainerWindow {
-    min-height: 250px;
-    width: 100%;
-    overflow-y: hidden;
-    overflow-x: auto;
-}
-
-#mastercontainer #pickercontainer ul#picker,
-#mastercontainer #buildercontainer #builderContainerWindow ul#builder {
+#builder,
+#picker {
+    list-style: none;
     margin: 0;
     padding: 0;
-    list-style: none;
-}
-
-#mastercontainer #buildercontainer #builderContainerWindow ul#builder {
     display: flex;
-    flex-wrap: nowrap;
-    flex-direction: row;
-    align-items: center;
-
+    flex-direction: column;
+    gap: 12px;
 }
 
-#mastercontainer #pickercontainer ul#picker li,
-#mastercontainer #buildercontainer #builderContainerWindow ul#builder li {
-    list-style: none;
-    position: relative;
-    padding: 0px;
-}
-
-#mastercontainer #buildercontainer #builderContainerWindow ul#builder li {
-    display: inline-block;
-    max-width: 450px;
-    margin-right: 10px;
-    flex-shrink: 0;
-}
-
-#mastercontainer #buildercontainer ul#builder li:last-of-type {
-    margin-right: 0px !important;
-}
-
-#mastercontainer #pickercontainer ul#picker li {
-    margin-bottom: 10px;
-}
-
-#mastercontainer #pickercontainer ul#picker li:last-of-type {
-    margin-bottom: 0px !important;
-}
-
-#mastercontainer #pickercontainer ul#picker li div,
-#mastercontainer #buildercontainer #builderContainerWindow ul#builder li div {
-    border: #FFF 3px solid;
-}
-
-#mastercontainer #buildercontainer #builderContainerWindow ul#builder li div {
-    display: inline-block;
-}
-
-#mastercontainer #pickercontainer ul#picker li div span.num,
-#mastercontainer #buildercontainer #builderContainerWindow ul#builder li div span.num {
-    position: absolute;
-    top: 0px;
-    left: 0px;
-    padding-top: 3px;
-    padding-bottom: 2px;
-    padding-left: 5px;
-    padding-right: 5px;
-    color: black;
-    opacity: 0.3;
-    font-weight: bold;
-    cursor: pointer;
-    font-size: 150px;
-}
-
-#mastercontainer h2 {
-    text-align: left;
-    color: black;
-    opacity: 0.3;
-    font-weight: bold;
-    cursor: pointer;
-    font-size: 19pt;
-}
-
-#mastercontainer #pickercontainer ul#picker li div:hover,
-#mastercontainer #buildercontainer #builderContainerWindow ul#builder li div:hover {
-    cursor: pointer;
-    border: 3px solid yellow;
-}
-
-#mastercontainer #pickercontainer ul#picker li div.selected,
-#mastercontainer #buildercontainer #builderContainerWindow ul#builder li div.selected {
-    border: 3px solid red;
-}
-
-#mastercontainer #pickercontainer ul#picker li div.rotated:hover {
-    top: -3px;
-}
-
-#mastercontainer #buildercontainer #pickertoolscontainer {
-    display: block;
+#builder li,
+#picker li {
+    margin: 0;
     padding: 0;
-    position: fixed;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    z-index: 1000;
-    background-color: white;
-    border-top: 1px solid gray;
 }
 
-
-#mastercontainer #buildercontainer #pickertoolscontainer ul#pickertools li {
-    display: inline-block;
-    margin-right: 5px;
-    margin-top: 5px;
+#builder li > div[rotate],
+#picker li > div[rotate] {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
     padding: 8px;
-    font-weight: bold;
-    font-size: 14px;
-    position: relative;
-    border-radius: 8px;
-    -moz-border-radius: 8px;
-    border: 1px solid gray;
+    background-color: #ffffff;
+    border: 2px solid #dee2e6;
+    border-radius: 6px;
     cursor: pointer;
-    background-color: white;
+    box-sizing: border-box;
+    overflow: hidden;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
-#mastercontainer #buildercontainer #pickertoolscontainer ul#pickertools li:hover {
-    box-shadow: inset 0 0 5px #333333;
-    -moz-box-shadow: inset 0 0 5px #333333;
-    -webkit-box-shadow: inset 0 0 5px #333333;
+#builder li > div[rotate].selected,
+#picker li > div[rotate].selected {
+    border-color: #0d6efd;
+    box-shadow: 0 0 0 3px rgba(13, 110, 253, 0.25);
+    background-color: #eef5ff;
 }
 
-#mastercontainer #buildercontainer #pickertoolscontainer ul#pickertools li span {
-    position: relative;
-    top: 1px;
+#builder img.page,
+#builder canvas.page,
+#picker img.page,
+#picker canvas.page {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    object-fit: contain;
 }
 
-#mastercontainer #buildercontainer #pickertoolscontainer ul#pickertools li img {
-    margin-right: 8px;
-    position: relative;
-    top: 3px;
+span.num {
+    position: absolute;
+    top: 6px;
+    left: 6px;
+    min-width: 22px;
+    padding: 2px 6px;
+    border-radius: 999px;
+    background-color: rgba(33, 37, 41, 0.8);
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 600;
+    text-align: center;
+    line-height: 1.3;
+    pointer-events: none;
 }
 
-.accept-drop {
-    background: lightred;
+.carlos-split-page-controls {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    margin-top: 8px;
 }
 
-#pickertools li[aria-disabled="true"] {
+.carlos-split-page-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 1px solid #adb5bd;
+    border-radius: 4px;
+    background-color: #f8f9fa;
+    color: #212529;
+    cursor: pointer;
+}
+
+.carlos-split-page-btn:hover {
+    background-color: #e9ecef;
+}
+
+#carlos-split-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    background-color: #e9ecef;
+    border-top: 1px solid #ced4da;
+}
+
+#carlos-split-toolbar-list {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+#carlos-split-toolbar-list li {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border: 1px solid #6c757d;
+    border-radius: 4px;
+    background-color: #ffffff;
+    color: #212529;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    user-select: none;
+}
+
+#carlos-split-toolbar-list li:hover {
+    background-color: #f1f3f5;
+}
+
+#carlos-split-toolbar-list li#tool_savecontinue {
+    background-color: #0d6efd;
+    border-color: #0d6efd;
+    color: #ffffff;
+}
+
+#carlos-split-toolbar-list li#tool_savecontinue:hover {
+    background-color: #0b5ed7;
+}
+
+#carlos-split-toolbar-list li[aria-disabled="true"] {
     opacity: 0.55;
-    cursor: wait;
+    pointer-events: none;
+    cursor: not-allowed;
 }
 
 #split-save-status {
-    margin: 8px 15px;
+    font-size: 13px;
+    font-weight: 500;
+    color: #495057;
 }
 
-.ui-dialog img {
-    margin-top: 5px;
-    box-shadow: 0px 1px 3px #333333;
-    -webkit-box-shadow: 0px 1px 3px #333333;
-    -moz-box-shadow: 0px 1px 3px #333333;
+#split-save-status[role="alert"] {
+    color: #b02a37;
 }
 
-.jog-control {
-    display: none;
-    position: absolute;
-    right: 15;
-    top: 10;
+#split-save-cancel {
+    padding: 5px 10px;
+    border: 1px solid #dc3545;
+    border-radius: 4px;
+    background-color: #ffffff;
+    color: #dc3545;
+    font-size: 12px;
+    cursor: pointer;
 }
 
-.jog-control img {
-    background: black;
-    margin: 4px;
-    padding: 8px;
+.ui-dialog .carlos-split-zoom-container {
+    text-align: center;
+    overflow: auto;
+    max-height: 75vh;
 }
 
-.jog-control {
-    display: inline;
+.ui-dialog .carlos-split-zoom-media {
+    max-width: 100%;
+    height: auto;
+    display: inline-block;
 }

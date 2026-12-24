@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/model/BillRecipients.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 28,
+    "lines": 78.57,
+    "instructions": 75.76,
+    "branches": 100.0,
+    "sourceBlob": "684b5ef7f3efd9fa63a4972f244e3a3bbb3b125e"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

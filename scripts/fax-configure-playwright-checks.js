@@ -1,19 +1,20 @@
 #!/usr/bin/env node
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -377,7 +378,17 @@ async function main({cancellation}={}) {
       assert(!visibleMiddleware, 'A retired provider control remains on Configure Fax');
       assert(!/Choose how to connect/.test(text), 'Stale "Choose how to connect" copy still rendered');
       assert(!/Required for both provider types/.test(text), 'Stale "both provider types" copy still rendered');
-      assert(/connects directly to the SRFax API/.test(text), 'Missing direct-API note');
+      // #7213 removed the provider select and its "connects directly to the SRFax API" note: SRFax is the
+      // only provider, posted as a fixed hidden value, and the page shows the fixed API endpoint read-only.
+      const providerInputs = frame.locator('#configFrm [name="providerType"]');
+      assert((await providerInputs.count()) === 1, 'Configure Fax must post exactly one providerType');
+      assert((await providerInputs.getAttribute('type')) === 'hidden', 'providerType is no longer a fixed hidden value');
+      assert((await providerInputs.inputValue()) === 'SRFAX', 'Configure Fax does not post providerType=SRFAX');
+      assert(/SRFax API Endpoint/.test(text), 'Missing "SRFax API Endpoint" section');
+      const endpoint = frame.locator('#srfaxUrlInfo input[readonly]');
+      assert((await endpoint.count()) === 1, 'The SRFax API endpoint is not shown as a read-only field');
+      assert((await endpoint.inputValue()) === 'https://www.srfax.com/SRF_SecWebSvc.php',
+        'The read-only SRFax API endpoint is not the fixed SRFax address');
 
       // The connection test control is present and the account-number input is numeric-friendly.
       await frame.locator('#testSrfaxConnectionBtn').waitFor({ state: 'visible', timeout: 10000 });

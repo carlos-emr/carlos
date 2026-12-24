@@ -1,0 +1,1121 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ *
+ * Schedule Workspace (#7452): the page frame and the legacy schedule's look on FullCalendar 7.
+ *
+ * Loaded after Bootstrap, the legacy schedule stylesheets (receptionistapptstyle.css, topnav.css)
+ * and FullCalendar's classic theme. The classic theme's own class names are hashed, so the
+ * calendar is styled through the class hooks workspace-calendar.js gives FullCalendar (sw-*), never
+ * through FullCalendar's internal names. The page's policy allows no <style> element and no
+ * inline style attribute in the markup, so every rule lives here.
+ */
+
+/* Bootstrap's reboot hides [hidden]; the legacy stylesheet's display rules must not undo it. */
+.sw-page [hidden] {
+    display: none !important;
+}
+
+html,
+body.sw-page {
+    height: 100%;
+}
+
+body.sw-page {
+    overflow: hidden;
+}
+
+/* ------------------------------------------------------------------ frame */
+
+.sw-frame {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+}
+
+.sw-header {
+    flex: 0 0 auto;
+}
+
+/* The page never scrolls sideways, so a menu too long for the window goes on in a second row. */
+.sw-page table#firstTable td#firstMenu ul#navlist {
+    flex-wrap: wrap;
+    white-space: normal;
+}
+
+.sw-main {
+    position: relative;
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+    background-color: #ffffff;
+}
+
+/* The calendar fills what the month strip below it leaves. */
+.sw-calendar {
+    flex: 1 1 auto;
+    min-height: 0;
+    font-size: 12px;
+    line-height: 1.25;
+    background-color: #ffffff;
+}
+
+.sw-loading {
+    position: absolute;
+    top: 6px;
+    right: 12px;
+    z-index: 20;
+    padding: 2px 8px;
+    border-radius: 3px;
+    background-color: #00283c;
+    color: #ffffff;
+    font-size: 12px;
+}
+
+/* ---------------------------------------------------------------- toolbar */
+
+.sw-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 5px;
+    padding: 3px 0;
+    background-color: whitesmoke;
+    font-size: 12px;
+    line-height: 1.4;
+}
+
+.sw-toolbar-left,
+.sw-toolbar-right {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+}
+
+.sw-toolbar-left {
+    margin-left: 10px;
+}
+
+.sw-toolbar-right {
+    margin-right: 15px;
+}
+
+.sw-toolbar-title {
+    white-space: nowrap;
+    font-weight: bold;
+}
+
+.sw-toolbar button,
+.sw-header-button,
+.sw-week-day-link,
+.sw-resource-name {
+    font: inherit;
+    cursor: pointer;
+}
+
+.sw-arrow,
+.sw-icon-button,
+.sw-link-button,
+.sw-date {
+    border: 0;
+    background: none;
+    padding: 0 3px;
+    color: #00283c;
+}
+
+.sw-arrow:hover,
+.sw-icon-button:hover,
+.sw-link-button:hover {
+    color: #0d6efd;
+}
+
+.sw-date .dateAppointment {
+    text-decoration: underline dotted;
+}
+
+.sw-link-button {
+    text-decoration: underline;
+}
+
+.quick-nav {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+}
+
+.quick-btn {
+    min-width: 26px;
+    padding: 0 4px;
+    border: 1px solid #0097cf;
+    border-radius: 3px;
+    background-color: #f4ead7;
+    color: #00283c;
+    font-size: 11px;
+}
+
+.quick-btn:hover {
+    background-color: #e9dcc1;
+}
+
+.multiplier-input {
+    width: 3.2em;
+    height: 22px;
+    padding: 0 2px;
+    font-size: 11px;
+    text-align: center;
+}
+
+.sw-views {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+}
+
+.sw-view-button {
+    padding: 0 6px;
+    border: 1px solid #0097cf;
+    border-radius: 3px;
+    background-color: #ffffff;
+    color: #00283c;
+}
+
+.sw-view-button[aria-pressed="true"] {
+    background-color: #00283c;
+    color: #ffffff;
+}
+
+#toggleCancelledIcon.cancelled-hidden {
+    opacity: 0.6;
+}
+
+.sw-find-provider {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    margin: 0;
+}
+
+.sw-find-provider input {
+    width: 9em;
+    height: 22px;
+    font-size: 12px;
+}
+
+.sw-find-provider button {
+    padding: 0 6px;
+    border: 1px solid #0097cf;
+    border-radius: 3px;
+    background-color: #f4ead7;
+    font-size: 11px;
+}
+
+.sw-toolbar select {
+    height: 22px;
+    font-size: 12px;
+}
+
+.sw-legacy-link {
+    white-space: nowrap;
+}
+
+/* Quick search: the legacy styles, with its links turned into buttons. */
+.qs-badge {
+    border: 0;
+    cursor: pointer;
+}
+
+.qs-add-link .sw-link-button {
+    padding: 0;
+    color: #0d6efd;
+    font-size: 0.8rem;
+}
+
+.sw-quicksearch-failed {
+    color: #842029;
+}
+
+/* -------------------------------------------------------- notices, banners */
+
+/* Over the last rows of the schedule, never above it in the page: a notice that came or went would
+   move every row, and an appointment being dragged would be let go on the row beside the one meant. */
+.sw-notices {
+    position: absolute;
+    right: 20px;
+    bottom: 20px;
+    z-index: 30;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    max-width: min(640px, calc(100% - 40px));
+    pointer-events: none;
+}
+
+.sw-notices .sw-notice {
+    border: 1px solid;
+    border-radius: 4px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+    pointer-events: auto;
+}
+
+/* A drag that started on the calendar goes on beneath them. */
+.sw-notices[data-sw-under] .sw-notice {
+    pointer-events: none;
+}
+
+.sw-notice {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 10px;
+    border-bottom: 1px solid transparent;
+    font-size: 13px;
+}
+
+.sw-notice-text {
+    flex: 1 1 auto;
+}
+
+.sw-notice-error {
+    border-color: #f5c2c7;
+    background-color: #f8d7da;
+    color: #842029;
+}
+
+.sw-notice-warning {
+    border-color: #ffecb5;
+    background-color: #fff3cd;
+    color: #664d03;
+}
+
+.sw-notice-info {
+    border-color: #b6effb;
+    background-color: #cff4fc;
+    color: #055160;
+}
+
+.sw-notice-success {
+    border-color: #badbcc;
+    background-color: #d1e7dd;
+    color: #0f5132;
+}
+
+.sw-notice-action,
+.sw-notice-close {
+    border: 1px solid currentColor;
+    border-radius: 3px;
+    background: transparent;
+    padding: 0 8px;
+    color: inherit;
+    font-size: 12px;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.sw-notice-close {
+    border: 0;
+    font-size: 16px;
+    line-height: 1;
+}
+
+/* The legacy schedule's clinic message banner. */
+.sw-clinic-messages {
+    padding: 4px 10px;
+    border-bottom: 1px solid #ffecb5;
+    background-color: #fff3cd;
+    color: #664d03;
+    font-size: 13px;
+}
+
+.clinic-message-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 2px 0;
+}
+
+.clinic-message-text {
+    flex: 1 1 auto;
+    white-space: pre-wrap;
+}
+
+.clinic-msg-dismiss-btn {
+    border: 0;
+    background: none;
+    padding: 0 4px;
+    color: inherit;
+    font-size: 16px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+/* --------------------------------------------------------------- calendar */
+
+/* Time labels: the legacy day sheet's hour and sub-hour colours. */
+.sw-time-00 {
+    background-color: #3ea4e1;
+    color: #ffffff;
+}
+
+.sw-time-not00 {
+    background-color: #00a488;
+    color: #ffffff;
+}
+
+/* A time label books its slot when one provider's day is shown, as the legacy time column does. */
+.sw-calendar [data-sw-minute][role="button"] {
+    cursor: pointer;
+}
+
+/* Beside several providers a time books from the keyboard, for the provider whose heading is marked. */
+.sw-calendar [data-sw-minute][aria-keyshortcuts] {
+    cursor: default;
+}
+
+.sw-heading-chosen {
+    outline: 3px solid #00283c;
+    outline-offset: -3px;
+}
+
+.sw-calendar [data-sw-minute]:focus-visible {
+    outline: 2px solid #00283c;
+    outline-offset: -2px;
+}
+
+/* Month view: week numbers and day numbers open the week and the day sheet. */
+.sw-page [role="link"] {
+    color: #00283c;
+    cursor: pointer;
+}
+
+.sw-page [role="link"]:hover,
+.sw-page [role="link"]:focus-visible {
+    color: #486ebd;
+    text-decoration: underline;
+}
+
+/* Provider headers alternate, as the legacy columns do. */
+.sw-header-a {
+    background-color: #bfefff;
+}
+
+.sw-header-b {
+    background-color: silver;
+}
+
+.sw-resource-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    padding: 2px;
+    font-size: 12px;
+    white-space: normal;
+}
+
+.sw-resource-tools {
+    display: inline-flex;
+    gap: 2px;
+}
+
+.sw-header-button {
+    min-width: 18px;
+    padding: 0 3px;
+    border: 1px solid #767676;
+    border-radius: 2px;
+    background-color: #efefef;
+    color: #000000;
+    font-size: 11px;
+    line-height: 1.4;
+}
+
+.sw-header-button[aria-pressed="true"] {
+    background-color: #00283c;
+    color: #ffffff;
+}
+
+.sw-resource-name {
+    border: 0;
+    background: none;
+    padding: 0;
+    color: #00283c;
+    font-weight: bold;
+    text-decoration: underline;
+}
+
+.sw-not-scheduled {
+    color: #842029;
+    font-size: 11px;
+}
+
+.sw-timeline-heading {
+    font-weight: bold;
+}
+
+/* A provider without an available schedule that day: the legacy grey column. */
+.sw-lane-unscheduled {
+    background-color: silver;
+}
+
+.sw-week-day {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 3px;
+}
+
+.sw-week-day-link {
+    border: 0;
+    background: none;
+    padding: 0;
+    color: #00283c;
+    font-weight: bold;
+    text-decoration: underline;
+}
+
+.sw-week-count {
+    color: #00283c;
+}
+
+/* The template strip, as on the legacy day sheet: the code's full colour and its letter on every slot,
+   along the start of the column (the top of the row in the timeline). The interval behind it keeps
+   FullCalendar's own light tint of the colour. The appointments start beside the strip, so it is
+   never covered: a booked slot still says what its time was kept for, the description shows on hover,
+   and the strip is always free to click, to book a second visit at a time that has one. */
+.sw-template-strip {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 1px;
+    display: flex;
+    flex-direction: column;
+    width: 16px;
+}
+
+.sw-calendar .sw-lane-events {
+    margin-inline-start: 18px;
+}
+
+.sw-template-row {
+    inset-block: 0 auto;
+    inset-inline: 0;
+    flex-direction: row;
+    width: auto;
+    height: 14px;
+}
+
+.sw-lane-top {
+    height: 15px;
+}
+
+.sw-template-code {
+    flex: 1 1 0;
+    min-height: 0;
+    min-width: 0;
+    overflow: hidden;
+    border-top: 1px solid rgba(255, 255, 255, 0.6);
+    color: #000000;
+    font-size: 11px;
+    font-weight: bold;
+    text-align: center;
+    cursor: default;
+}
+
+.sw-template-row .sw-template-code {
+    border-top: 0;
+    border-inline-start: 1px solid rgba(255, 255, 255, 0.6);
+    line-height: 14px;
+}
+
+/* Providers with different slot lengths side by side (receptionist_alt_view): each column has its own
+   lines and times, as on the legacy day sheet, in place of the lines the shared time axis draws. */
+.sw-calendar[data-sw-own-slots="true"] .sw-slot-line {
+    border-color: transparent;
+}
+
+.sw-calendar[data-sw-own-slots="true"] .sw-lane-events {
+    margin-inline-start: 54px;
+}
+
+/* The template strip beside it keeps its hover text, and a click goes to the column's slot. The box
+   FullCalendar puts around the rows covers the strip too. */
+.sw-calendar :has(> .sw-bg-slots),
+.sw-bg-slots {
+    pointer-events: none;
+}
+
+/* The line for the current time passes behind the visits: through a name, it would cross it out. */
+.sw-calendar :has(> .sw-now-line) {
+    z-index: 0 !important;
+}
+
+.sw-slot-rows {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.sw-slot-row {
+    flex: 1 1 0;
+    min-height: 0;
+    border-top: 1px solid #dddddd;
+}
+
+.sw-slot-time {
+    display: block;
+    width: 34px;
+    height: 100%;
+    margin-inline-start: 18px;
+    overflow: hidden;
+    font-size: 11px;
+    text-align: center;
+}
+
+/* A code in the legacy sheet's own blue, which it gives every code without a colour. */
+.sw-template-plain {
+    color: #ffffff;
+}
+
+.sw-bg-holiday {
+    background-color: pink;
+    opacity: 1;
+}
+
+.sw-holiday-name {
+    display: inline-block;
+    padding: 1px 3px;
+    color: #842029;
+    font-size: 11px;
+}
+
+/* Appointments. */
+.sw-event-appointment {
+    overflow: hidden;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.sw-event-restricted {
+    cursor: default;
+}
+
+/* A visit whose status gives it no colour is white: without an edge it would look like free time. */
+.sw-event-white {
+    box-shadow: inset 0 0 0 1px #767676;
+}
+
+.sw-event-invalid {
+    outline: 2px dashed #842029;
+}
+
+.sw-appt {
+    /* FullCalendar centres event content vertically; content taller than a short appointment
+       would then lose its first line (the status and the patient's name) above the box. Start
+       at the top so the name is what a 15-minute week column still shows. */
+    align-self: flex-start;
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 0 2px;
+    overflow: hidden;
+}
+
+.sw-appt-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 3px;
+}
+
+/* A visit one line high keeps to that line: a second one, where the links would go, has no room and
+   would be cut off. What does not fit (two visits side by side, many form links) is behind the "…" at
+   its end, and shows while the keyboard is on the visit. Never for the pointer passing over: the line
+   would cover the visit the pointer is on its way to, and the click would open the wrong patient's. */
+.sw-event-line .sw-appt-line,
+.sw-event-line .sw-appt-links {
+    flex-wrap: nowrap;
+    white-space: nowrap;
+}
+
+.sw-event-line .sw-appt-line > * {
+    flex-shrink: 0;
+}
+
+.sw-appt-more {
+    display: none;
+}
+
+.sw-event-line .sw-appt-cut:not(.sw-appt-open) {
+    position: relative;
+}
+
+.sw-event-line .sw-appt-cut:not(.sw-appt-open) .sw-appt-more {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 0;
+    display: block;
+    padding: 0 4px;
+    border: 0;
+    border-inline-start: 1px solid #767676;
+    background-color: var(--fc-event-color);
+    color: #00283c;
+    font-weight: bold;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.sw-event-line .sw-appt-cut:not(.sw-appt-open) .sw-appt-more:hover {
+    background-color: #00283c;
+    color: #ffffff;
+}
+
+.sw-event-line:has(.sw-appt-open),
+.sw-event-line .sw-appt-open {
+    overflow: visible;
+}
+
+/* The last column has no room to its right: the line ends where the visit does. */
+.sw-event-line .sw-appt-open-back {
+    display: flex;
+    justify-content: flex-end;
+}
+
+.sw-event-line .sw-appt-open-back .sw-appt-line {
+    flex: none;
+}
+
+.sw-event-line .sw-appt-open .sw-appt-line {
+    width: max-content;
+    min-width: 100%;
+    background-color: var(--fc-event-color);
+    /* The visit is a little higher than its line: cover what is behind it too, with an edge. */
+    box-shadow: 0 0 0 3px var(--fc-event-color), 0 0 0 4px #767676;
+}
+
+/* Over the visits beside it and the next column. FullCalendar sets both layers in a way only
+   !important overrides: a style attribute on the visit, and an !important rule of its own. */
+.sw-lane-events > :has(.sw-event-line .sw-appt-open),
+.sw-lane:has(.sw-event-line .sw-appt-open) {
+    z-index: 5 !important;
+}
+
+.sw-status {
+    display: inline-flex;
+    border: 0;
+    background: none;
+    padding: 0;
+    cursor: pointer;
+}
+
+.sw-status-icon {
+    width: 12px;
+    height: 12px;
+}
+
+.sw-short-letters {
+    font-weight: bold;
+}
+
+.sw-appt-name {
+    font-weight: bold;
+}
+
+/* The time and the whole name, for a screen reader (render.spokenNode). */
+.sw-spoken {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+.sw-appt-age {
+    color: #333333;
+}
+
+.sw-badge {
+    padding: 0 2px;
+    border-radius: 2px;
+    background-color: #ffffff;
+    color: #842029;
+    font-weight: bold;
+}
+
+.sw-prevention-icon {
+    width: 14px;
+    height: 14px;
+    margin: 0 0 3px 3px;
+    vertical-align: middle;
+}
+
+.sw-appt-links {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 2px;
+}
+
+.sw-link {
+    color: #00283c;
+    text-decoration: none;
+}
+
+/* The reversal of a bill is a button that looks like the links beside it. */
+button.sw-link {
+    border: 0;
+    padding: 0;
+    background: none;
+    font: inherit;
+    font-weight: bold; /* as receptionistapptstyle.css gives every link */
+}
+
+.sw-link:hover {
+    background-color: blue;
+    color: #ffffff;
+}
+
+.sw-link-warning {
+    background-color: red;
+    color: #ffffff;
+}
+
+.sw-link-disabled,
+.sw-link-disabled:hover {
+    opacity: 0.45;
+    background-color: transparent;
+    color: inherit;
+    cursor: default;
+}
+
+.sw-link-separator {
+    color: #555555;
+}
+
+/* In the visit's own colour, which is readable on every status colour. */
+.sw-appt-reason {
+    font-style: italic;
+    font-weight: bold;
+}
+
+.sw-site-chip,
+.sw-doctor-chip {
+    flex: none;
+    width: 6px;
+    height: 14px;
+}
+
+.sw-doctor-chip {
+    width: 5px;
+}
+
+.sw-appt-site {
+    font-size: 11px;
+}
+
+.sw-urgent,
+.sw-birthday {
+    color: #842029;
+}
+
+/* Month view, as the legacy month sheet: ivory days, grey outside the month, the date red on yellow. */
+.sw-month-day {
+    background-color: ivory;
+}
+
+.sw-month-other {
+    background-color: #c0c0c0;
+}
+
+.sw-month-top {
+    justify-content: flex-start;
+}
+
+.sw-month-top-first {
+    padding-left: 2.6em;
+}
+
+/* Scoped to the calendar: FullCalendar's theme colours the date link with a rule of its own. */
+.sw-calendar .sw-month-date {
+    padding: 0 3px;
+    color: red;
+    background-color: yellow;
+    font-size: 16px;
+    font-weight: bold;
+}
+
+.sw-calendar .sw-month-other .sw-month-date {
+    /* The legacy sheet leaves the grey days of the months either side blank. */
+    visibility: hidden;
+}
+
+.sw-dow-sun {
+    color: red;
+}
+
+.sw-dow-sat {
+    color: green;
+}
+
+/* Month view shifts: text, as the legacy cell lists them (the name, then the template in brown). */
+.sw-shift {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 3px;
+    padding: 0 2px;
+    color: #00283c;
+    font-size: 12px;
+}
+
+.sw-shift-name {
+    font-weight: bold;
+}
+
+.sw-shift-template {
+    color: brown;
+}
+
+/* The last-month and next-month strip below the month view. */
+.sw-mini-months {
+    display: flex;
+    flex: 0 0 auto;
+    gap: 8px;
+    padding: 6px;
+    background-color: #cccccc;
+}
+
+.sw-mini-month {
+    flex: 1 1 0;
+    min-width: 0;
+}
+
+.sw-mini-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0 4px 2px;
+    font-weight: bold;
+}
+
+.sw-mini-next .sw-mini-heading {
+    justify-content: flex-end;
+    gap: 2em;
+}
+
+.sw-mini-prev .sw-mini-heading {
+    justify-content: flex-start;
+    gap: 2em;
+}
+
+.sw-mini-nav {
+    padding: 0;
+    border: 0;
+    color: #00283c;
+    background: none;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+.sw-mini-nav .fa-solid {
+    margin: 0 3px;
+}
+
+.sw-mini-nav:hover,
+.sw-mini-nav:focus-visible {
+    color: #486ebd;
+    text-decoration: underline;
+}
+
+.sw-mini-grid {
+    width: 100%;
+    border: 1px solid #808080;
+    border-collapse: collapse;
+    background-color: #eee9bf;
+    text-align: center;
+}
+
+.sw-mini-grid th,
+.sw-mini-grid td {
+    padding: 2px;
+    font-size: 12px;
+    font-weight: normal;
+}
+
+.sw-mini-grid thead th,
+.sw-mini-week {
+    background-color: #f0f0f0;
+}
+
+.sw-mini-weekhead {
+    color: blue;
+}
+
+.sw-mini-link {
+    padding: 0 3px;
+    border: 0;
+    color: #00283c;
+    background: none;
+    cursor: pointer;
+}
+
+.sw-mini-link:hover,
+.sw-mini-link:focus-visible {
+    color: #ffffff;
+    background-color: #486ebd;
+}
+
+.sw-mini-current .sw-mini-link,
+.sw-mini-current .sw-mini-text {
+    color: red;
+}
+
+.sw-shift-site {
+    padding: 0 2px;
+    border-radius: 2px;
+}
+
+/* Hover details of an appointment. */
+.sw-tooltip {
+    position: fixed;
+    z-index: 10000;
+    max-width: 380px;
+    padding: 4px 6px;
+    border: 1px solid #767676;
+    border-radius: 3px;
+    background-color: #ffffe1;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+    color: #000000;
+    font-size: 12px;
+    line-height: 1.35;
+    pointer-events: none;
+    white-space: pre-wrap;
+}
+
+.sw-tooltip-name {
+    font-weight: bold;
+}
+
+/* ------------------------------------------------------------------ print */
+
+/* What the paper is of: the toolbar that shows the date on the screen is left off it. */
+.sw-print-title,
+.sw-print-day {
+    display: none;
+}
+
+@media print {
+    .sw-print-title {
+        display: block;
+        padding: 0 0 6px;
+        color: #000000;
+        font-size: 16px;
+        font-weight: bold;
+        text-align: center;
+    }
+
+    .sw-print-title:empty {
+        display: none;
+    }
+
+    /* FullCalendar gives the calendar a display of its own. */
+    .sw-print-day:not([hidden]) ~ .sw-calendar {
+        display: none !important;
+    }
+
+    /* The day or the week as a table (render.paperTable): its head on every sheet, its rows whole. */
+    .sw-print-day:not([hidden]) {
+        display: block;
+    }
+
+    .sw-paper {
+        width: 100%;
+        border-collapse: collapse;
+        table-layout: fixed;
+        font-size: 11px;
+    }
+
+    .sw-paper tr {
+        break-inside: avoid;
+    }
+
+    .sw-paper th,
+    .sw-paper td {
+        padding: 1px 2px;
+        border: 1px solid #767676;
+        vertical-align: top;
+        overflow-wrap: anywhere;
+    }
+
+    .sw-paper .sw-paper-time {
+        width: 38px;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .sw-paper-line {
+        display: flex;
+        gap: 3px;
+    }
+
+    .sw-paper-code {
+        flex: none;
+        min-width: 10px;
+        font-weight: bold;
+    }
+
+    /* Visits at the same time share the column. */
+    .sw-paper-visit {
+        flex: 1 1 0;
+        min-width: 0;
+    }
+
+    .sw-paper-span {
+        font-variant-numeric: tabular-nums;
+    }
+
+    /* These icons are pure white, for the status colour that paper does not have. */
+    .sw-status-icon[src$="noshow.gif"] {
+        background-color: #595959;
+        print-color-adjust: exact;
+    }
+
+    /* Paper is white whether or not the browser prints backgrounds; the cells keep their colours. */
+    body.sw-page {
+        overflow: visible;
+        background: #fff;
+    }
+
+    .sw-frame {
+        display: block;
+        height: auto;
+    }
+
+    .sw-header,
+    .sw-loading,
+    .sw-tooltip,
+    .sw-spoken,
+    .sw-appt-links,
+    .sw-resource-tools,
+    .sw-reason-toggle,
+    .sw-mini-nav {
+        display: none !important;
+    }
+
+    .sw-main {
+        display: block;
+        overflow: visible;
+    }
+
+    /* FullCalendar's adaptive plugin lays the calendar out for print on beforeprint, measuring it
+       while the page still has its screen layout, and prints it at its natural height. */
+    .sw-calendar {
+        height: auto;
+    }
+
+    /* The legacy pages' print rule: buttons and bars marked noprint are left off the paper. */
+    .noprint {
+        display: none !important;
+    }
+}

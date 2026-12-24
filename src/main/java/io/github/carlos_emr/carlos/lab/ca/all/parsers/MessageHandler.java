@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -156,18 +156,22 @@ public interface MessageHandler {
         String flags = com.google.common.base.Ascii.toUpperCase(org.apache.commons.lang3.StringUtils.trimToEmpty(source));
         if (flags.indexOf('~') < 0) return flags;
         boolean low = false;
-        String other = "N";
-        for (String flag : flags.split("~")) {
+        boolean normal = false;
+        String other = "";
+        for (String raw : flags.split("~")) {
+            String flag = raw.trim();
+            if (flag.isEmpty()) continue;
             switch (flag) {
                 case "L", "LL", "<", "LOW" -> low = true;
-                case "N" -> { }
+                case "N" -> normal = true;
                 default -> {
                     if (isAbnormalFlag(flag)) return "A";
                     other = flag;
                 }
             }
         }
-        return low ? "L" : other;
+        if (low) return "L";
+        return !other.isEmpty() ? other : (normal ? "N" : "");
     }
 
     /** HL7 OBX-8 numeric and qualitative abnormal or critical flags used by these feeds. */
@@ -175,7 +179,7 @@ public interface MessageHandler {
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     static boolean isAbnormalFlag(String value) {
         return switch (org.apache.commons.lang3.StringUtils.trimToEmpty(value).toUpperCase(java.util.Locale.ROOT)) {
-            case "A", "AA", "C", "H", "HH", "L", "LL", ">", "<" -> true;
+            case "A", "AA", "C", "H", "HH", "HIGH", "L", "LL", "LOW", ">", "<" -> true;
             default -> false;
         };
     }

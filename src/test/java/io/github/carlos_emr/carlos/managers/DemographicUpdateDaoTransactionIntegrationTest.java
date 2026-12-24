@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -772,6 +772,28 @@ class DemographicUpdateDaoTransactionIntegrationTest {
         assertThat(patientFirstName()).isEqualTo("Changed");
         assertThat(waitingListNotes("N")).as("current waiting-list entries").containsExactly("Original note");
         assertThat(waitingListNotes("Y")).as("historical waiting-list entries").isEmpty();
+    }
+
+    @Test
+    @DisplayName("should save and archive full-length four-byte character alerts whole through REST updates")
+    void shouldSaveAndArchiveFullLengthFourByteAlertsWhole_whenUpdatedThroughRest() {
+        String firstAlert = "\uD83D\uDE00".repeat(DemographicCust.ALERT_MAX_LENGTH);
+        String secondAlert = "\uD83C\uDFE5".repeat(DemographicCust.ALERT_MAX_LENGTH);
+        DemographicTo1 first = restPayload("First");
+        first.setWaitingListID(0);
+        first.setAlert(firstAlert);
+        put(first);
+
+        assertThat(customFieldAlert()).isEqualTo(firstAlert);
+        assertThat(archivedCustomFieldAlerts()).containsExactly("Original alert");
+
+        DemographicTo1 second = restPayload("Second");
+        second.setWaitingListID(0);
+        second.setAlert(secondAlert);
+        put(second);
+
+        assertThat(customFieldAlert()).isEqualTo(secondAlert);
+        assertThat(archivedCustomFieldAlerts()).containsExactly("Original alert", firstAlert);
     }
 
     @Test

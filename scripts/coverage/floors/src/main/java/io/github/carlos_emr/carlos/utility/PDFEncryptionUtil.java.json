@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/utility/PDFEncryptionUtil.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 10,
+    "lines": 90.0,
+    "instructions": 93.18,
+    "branches": 100.0,
+    "sourceBlob": "84b5b4f77b59db2086ff2d5afcc70182c9c4508f"
+  },
+  "evidenceSha256": "18ce80fd384d94223750e1a263dd2e9cf706fa1de2fe00ff8221073c28b666fa"
+}

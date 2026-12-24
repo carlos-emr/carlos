@@ -5,7 +5,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -752,16 +752,6 @@ public class DrugDaoImpl extends AbstractDaoImpl<Drug> implements DrugDao {
         List<Integer> results = query.getResultList();
 
         return (results);
-    }
-
-    @NativeSql("drugs")
-    @Override
-    public List<Integer> findNewDrugsSinceDemoKey(String keyName) {
-
-        String sql = "select distinct dr.demographic_no from drugs dr,demographic d,demographicExt e where dr.demographic_no = d.demographic_no and d.demographic_no = e.demographic_no and e.key_val=? and dr.lastUpdateDate > e.value";
-        Query query = entityManager.createNativeQuery(sql);
-        query.setParameter(1, keyName);
-        return query.getResultList();
     }
 
     @Override

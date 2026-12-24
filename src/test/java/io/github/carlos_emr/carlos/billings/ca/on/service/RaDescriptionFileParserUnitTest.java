@@ -1,18 +1,19 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
+ * GNU Affero General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
+ * You should have received a copy of the GNU Affero General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -33,6 +34,7 @@ import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -193,6 +195,22 @@ class RaDescriptionFileParserUnitTest {
         assertThat(parsed.parseFailureReason())
                 .isEqualTo(RaDescriptionFileParser.ParseFailureReason.MALFORMED_RECORD);
         assertThat(parsed.transactionRows()).isEmpty();
+    }
+
+    @Test
+    void shouldCountOnlyTheSelectedSection_whenAnInterveningHeaderHasNoReadableDate() throws Exception {
+        String filename = "ra-desc-date-scope.txt";
+        Files.write(tempDir.resolve(filename), List.of(
+                h1Line("20260428", "000001234", " "), "H04", "H05",
+                "H01", "H04", "H05",
+                h1Line("20260512", "000001000", " "), "H04", "H05"), StandardCharsets.ISO_8859_1);
+
+        RaDescriptionFileParser.ParsedFile selected = parser.parse(filename, "20260428");
+
+        assertThat(selected.isCompleteForHeaderMerge()).isTrue();
+        assertThat(selected.cheque()).isEqualTo("12.34");
+        assertThat(selected.recordCount()).isEqualTo(1);
+        assertThat(selected.claimCount()).isEqualTo(1);
     }
 
     private static String h1Line(String paymentDate, String rawTotal, String status) {

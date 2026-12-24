@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -32,7 +32,6 @@
  */
 package io.github.carlos_emr.carlos.managers;
 
-import java.io.IOException;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -83,8 +82,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 @Service
 public class TicklerManagerImpl implements TicklerManager {
-
-    private static final String TICKLER_EMAIL_TEMPLATE_FILE = "/tickler_email_notification_template.txt";
     private static final String PRIVILEGE_READ = "r";
     private static final String PRIVILEGE_WRITE = "w";
     private static final String PRIVILEGE_UPDATE = "u";
@@ -375,24 +372,8 @@ public class TicklerManagerImpl implements TicklerManager {
             }
             pa = null;
 
-            // if this providers wrote the tickler, they should see it..doesn't matter
-            // about the role based access
-            if (!add) {
-                if (Objects.equals(t.getCreator(), providerNo)) {
-                    add = true;
-                }
-
-            }
-
-            // apply defaults - i think this is already added above
-            if (!add) {
-                if (ticklerRole.equals(role.getRoleName())) {
-                    add = true;
-                }
-            }
-
-            // did it pass the test?
-            if (add) {
+            // The creator and providers in the assigned role also have access.
+            if (add || Objects.equals(t.getCreator(), providerNo) || ticklerRole.equals(role.getRoleName())) {
                 filteredTicklers.add(t);
             }
         }
@@ -651,13 +632,6 @@ public class TicklerManagerImpl implements TicklerManager {
         return locked;
     }
 
-    @Deprecated
-    @Override
-    public void sendNotification(LoggedInInfo loggedInInfo, Tickler t) throws IOException {
-        throw new UnsupportedOperationException("This method is no longer supported.");
-
-    }
-
     @Override
     @Transactional
     public void completeTickler(LoggedInInfo loggedInInfo, Integer tickler_id, String provider) {
@@ -722,22 +696,8 @@ public class TicklerManagerImpl implements TicklerManager {
     }
 
     @Override
-    public void saveCustomFilter(CustomFilter filter) {
-        if (filter.getId() == null || filter.getId().intValue() == 0) {
-            customFilterDao.persist(filter);
-        } else {
-            customFilterDao.merge(filter);
-        }
-    }
-
-    @Override
     public void deleteCustomFilter(String name) {
         customFilterDao.deleteCustomFilter(name);
-    }
-
-    @Override
-    public void deleteCustomFilterById(Integer id) {
-        customFilterDao.remove(id);
     }
 
     @Override

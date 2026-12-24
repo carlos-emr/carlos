@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 'use strict';
+const fs=require('node:fs');
 const {runWorkflow}=require('./lib/workflow-session');
 const {eachUiQualitySurface}=require('./lib/ui-quality-surfaces');
 const h=require('./lib/playwright-harness');
@@ -15,9 +16,13 @@ function preflightConfig({resolve=require.resolve}={}) {
   return requireAxeCore(resolve);
 }
 async function workflow(s) {
-  const axePath=requireAxeCore();
+  const axeSource=fs.readFileSync(requireAxeCore(),'utf8');
   await eachUiQualitySurface(s,async(label,page)=>s.step(`${label}: report accessibility rules`,async()=>{
-    await page.addScriptTag({path:axePath});
+    // The master record's policy is script-src 'self' (#7212), which refuses the inline <script>
+    // that addScriptTag writes. Evaluating the source through the protocol leaves the page's
+    // policy enforced for everything the page itself runs, unlike bypassCSP.
+    await page.evaluate(axeSource);
+    h.assert(await page.evaluate(()=>typeof window.axe?.run==='function'),`${label}: axe-core did not load`);
     const report=await page.evaluate(async()=>{
       const result=await window.axe.run(document,{resultTypes:['violations','incomplete'],preload:false});
       // Report rules and counts only. Axe's HTML and accessible-name fields can

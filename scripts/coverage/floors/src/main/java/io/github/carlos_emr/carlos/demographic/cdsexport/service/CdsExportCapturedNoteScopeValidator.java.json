@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportCapturedNoteScopeValidator.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 78,
+    "lines": 92.31,
+    "instructions": 87.29016786570743,
+    "branches": 67.5,
+    "sourceBlob": "b8f7125b4a05cd1758950e9a5e9f3d28b75d8bca"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

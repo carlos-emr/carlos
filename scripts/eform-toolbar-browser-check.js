@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 'use strict';
 // Isolated browser regression using the shipped JSP fragment, styles and scripts.
 const assert = require('node:assert/strict');
@@ -344,6 +344,21 @@ const server = http.createServer((req, res) => {
     // An absolutely positioned page can grow without resizing its containing form.
     await page.evaluate(() => { document.getElementById('lastPage').style.height = '800px'; });
     await page.waitForFunction(() => document.getElementById('toolbarWrapper').getBoundingClientRect().top >= document.getElementById('lastPage').getBoundingClientRect().bottom);
+    await open();
+    await page.locator('#remote_eform_subject').fill('Unsaved revision');
+    await page.evaluate(() => {
+      window.needToConfirm = true;
+      window.printCalls = 0;
+      window.formPrint = window.print = () => { window.printCalls++; };
+    });
+    await page.locator('#remoteFaxOptions summary').click();
+    await page.locator('#remoteFaxNumber').fill('555-0101');
+    await page.locator('#remoteFaxOptions summary').click();
+    await page.evaluate(() => remotePrint());
+    assert.equal(await page.evaluate(() => window.printCalls), 0);
+    assert.equal(requests.length, 0);
+    assert.equal(await page.locator('#remoteFaxNumber').isVisible(), true);
+    assert.equal(await page.locator('#remoteFaxNumber').getAttribute('aria-invalid'), 'true');
     // The production toolbar is outside the form. A refused fax must not reserve the
     // form's submission token or leave workflow inputs on a later, corrected plain Save.
     await open();

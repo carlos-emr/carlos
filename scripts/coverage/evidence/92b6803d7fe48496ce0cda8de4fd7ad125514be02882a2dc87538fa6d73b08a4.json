@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "f60ed3c25c6dfb678bebbbc06a70bd6db7de0407",
+  "comparisonSha256": "ccad9c71432279f99fe1c6d36e8d80980d63cef5ed6fa8883c9799d5c17db597",
+  "baselineCommit": "e4eff456fb029bc242e9f50d80e0a3c4f30c5a84",
+  "baselineSourceTree": "f60ed3c25c6dfb678bebbbc06a70bd6db7de0407",
+  "baselineReportSha256": "32e67f094458b095bbc4d4848112b3a2d129be60561544e83721da843bc75c9f",
+  "baselineLane": "Focused OpenJDK 25 and JaCoCo 0.8.16 run for Query by Example, report templates, ON and BC projection manifests, prevention JSPs, manual lot entry and DHIR review. Maven Surefire ran with one fork and an isolated execution file.",
+  "baselineTestCounts": {
+    "tests": 392,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayPrevention2ActionUnitTest",
+    "io.github.carlos_emr.carlos.integration.dhir.SubmitImmunization2ActionTest",
+    "io.github.carlos_emr.carlos.managers.DHIRSubmissionManagerUnitTest",
+    "io.github.carlos_emr.carlos.prevention.AddPreventionDataDisambiguateEncodingUnitTest",
+    "io.github.carlos_emr.carlos.prevention.AddPreventionDataDisambiguateJspIntegrationTest",
+    "io.github.carlos_emr.carlos.prevention.PreventionPageDataUnitTest",
+    "io.github.carlos_emr.carlos.prevention.PreventionTypeAliasesUnitTest",
+    "io.github.carlos_emr.carlos.prevention.pageUtil.AddPrevention2ActionUnitTest",
+    "io.github.carlos_emr.carlos.report.data.QueryByExampleReportingClassificationUnitTest",
+    "io.github.carlos_emr.carlos.report.data.QueryByExampleSqlValidatorUnitTest",
+    "io.github.carlos_emr.carlos.report.data.ReportingConnectionServiceUnitTest",
+    "io.github.carlos_emr.carlos.report.data.ReportingGrantListUnitTest",
+    "io.github.carlos_emr.carlos.report.data.RptByExampleDataUnitTest",
+    "io.github.carlos_emr.carlos.report.reportByTemplate.ReportTemplateSqlValidatorUnitTest",
+    "io.github.carlos_emr.carlos.web.JspOutputEncodingPolicyUnitTest"
+  ],
+  "baselineSurefireReportSha256": {
+    "TEST-io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayPrevention2ActionUnitTest.xml": "cecf7c62063dbb88e17cd3b9e45a629c8b40f48b0040768333e524e66752b57a",
+    "TEST-io.github.carlos_emr.carlos.integration.dhir.SubmitImmunization2ActionTest.xml": "e740b381c01319366c73966c039ebd16ef28b2a32dec50a83a251b89a7e5f342",
+    "TEST-io.github.carlos_emr.carlos.managers.DHIRSubmissionManagerUnitTest.xml": "541dc118367445bf478e34ec84357b49f963b3c48881ce4593a3c56fa9c6af2a",
+    "TEST-io.github.carlos_emr.carlos.prevention.AddPreventionDataDisambiguateEncodingUnitTest.xml": "6c53ad19dc4df8bc3f4540520de5423407c8d4e9006f846246d9de3ac818901c",
+    "TEST-io.github.carlos_emr.carlos.prevention.AddPreventionDataDisambiguateJspIntegrationTest.xml": "d9d5d9ea5261e86099a57fb27385e323ff5a0c7528b9f1369ec14c24913788c7",
+    "TEST-io.github.carlos_emr.carlos.prevention.PreventionPageDataUnitTest.xml": "d5b61a72e3da0fc5b2391aedeb35a8755cee2de4df6132b79c702423da8bce91",
+    "TEST-io.github.carlos_emr.carlos.prevention.PreventionTypeAliasesUnitTest.xml": "7f12445510050239fb38efb031c4602c249026cdafaa431c30b73f51105e93ff",
+    "TEST-io.github.carlos_emr.carlos.prevention.pageUtil.AddPrevention2ActionUnitTest.xml": "238ca7091047d2fe4caeec5b090b1f9c8f22d5e99a0d623af02dbf83fdfc59bc",
+    "TEST-io.github.carlos_emr.carlos.report.data.QueryByExampleReportingClassificationUnitTest.xml": "8baae113283096c52553fff934b287d982a4bb8629598b45c3eb3aede8faf5fd",
+    "TEST-io.github.carlos_emr.carlos.report.data.QueryByExampleSqlValidatorUnitTest.xml": "6405451ff690c0129425697925c5de4d43c94c2f5a13f068eab35985dbaf0634",
+    "TEST-io.github.carlos_emr.carlos.report.data.ReportingConnectionServiceUnitTest.xml": "c9fb40a15033a6f0aa1774f9c152dad96dfb75ae65a8b0665101b7a4b3a0eefb",
+    "TEST-io.github.carlos_emr.carlos.report.data.ReportingGrantListUnitTest.xml": "2dc0c7a1bbf74d14da0f175bc8b80b53bf13a701427ee87a13e0053dcc67bd42",
+    "TEST-io.github.carlos_emr.carlos.report.data.RptByExampleDataUnitTest.xml": "5def30c2abb548e85c18a21f4d5bd9afe0f670a3ac4893bc79a3a650e67d4699",
+    "TEST-io.github.carlos_emr.carlos.report.reportByTemplate.ReportTemplateSqlValidatorUnitTest.xml": "0a8f596d2420e8724879e64556ef860b07a2bda07aab6858c34d94bddc7590a1",
+    "TEST-io.github.carlos_emr.carlos.web.JspOutputEncodingPolicyUnitTest.xml": "38e5aafe7a012b40c17663c44e71327ebb00849e13e6bd87274eb5fe6e97fa11"
+  },
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/report/data/OscarReportProjection.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 98,
+      "sourceBlob": "1a54adb860edab71548c3f7aa1ef9e5546d5b072"
+    }
+  }
+}

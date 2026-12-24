@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormPdfSignatureSplicer.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 325,
+    "lines": 69.28,
+    "instructions": 73.92,
+    "branches": 52.67,
+    "sourceBlob": "b8609ac0aaa3e7e036a100d1a0dc08a212602e14"
+  },
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+}

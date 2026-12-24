@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormRenderAssetServlet.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 76,
+    "lines": 84.21,
+    "instructions": 85.19,
+    "branches": 83.93,
+    "sourceBlob": "50883fde28fd78c6ee23599f5aa5885c57603c9b"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

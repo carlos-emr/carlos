@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2026 CARLOS Contributors
  */
 package io.github.carlos_emr.carlos.commn.dao;
@@ -94,6 +94,14 @@ class PatientLabRoutingDaoBcLabHistoryIntegrationTest extends CarlosTestBase {
         });
         assertThat(patientB).extracting(row -> ((Hl7Obx) row[4]).getId()).containsExactly(RESULT_B);
         assertThat(patientB).extracting(row -> ((Hl7Obr) row[3]).getId()).containsExactly(ORDER_B);
+    }
+
+    @Test
+    @DisplayName("should join obr.pidId to pid.id when listing unique Excelleris test names (#6912)")
+    void shouldListUniqueExcellerisTestNames_whenObrIdDiffersFromPidId() {
+        List<Object[]> testsA = patientLabRoutingDao.findUniqueTestNamesForPatientExcelleris(PATIENT_A, "BCP");
+        assertThat(testsA).isNotEmpty();
+        assertThat(testsA).anySatisfy(row -> assertThat(row[1]).isEqualTo(TEST));
     }
 
     private void route(int demographicNo, int messageId) {
