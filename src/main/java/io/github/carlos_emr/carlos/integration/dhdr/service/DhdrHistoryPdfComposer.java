@@ -229,6 +229,8 @@ public class DhdrHistoryPdfComposer {
             items.add(pair(bundle, "col.dose", row.dose()));
             items.add(pair(bundle, "col.frequency", row.frequency()));
             items.add(pair(bundle, "col.instructions", row.instructions()));
+            items.add(pair(bundle, "col.route", row.route()));
+            items.add(pair(bundle, "col.patientInstruction", row.patientInstruction()));
             items.add(pair(bundle, "col.daysSupply", row.daysSupply()));
             items.add(pair(bundle, "col.quantity", row.quantity()));
             items.add(pair(bundle, "col.refillsRemaining", row.refillsRemaining()));

@@ -53,6 +53,9 @@ package io.github.carlos_emr.carlos.integration.dhdr.viewmodel;
  * @param dose                String f: the dose
  * @param frequency           String g: the frequency, worded
  * @param instructions        String the pharmacy's own wording of the instructions
+ * @param route               String the route of administration
+ * @param patientInstruction  String the instruction meant for the patient, when it says something else
+ *                            than {@code instructions}
  * @param daysSupply          String h: the days' supply
  * @param quantity            String i: the quantity
  * @param refillsRemaining    String j: the refills remaining
@@ -97,6 +100,8 @@ public record DhdrEventRow(
         String dose,
         String frequency,
         String instructions,
+        String route,
+        String patientInstruction,
         String daysSupply,
         String quantity,
         String refillsRemaining,

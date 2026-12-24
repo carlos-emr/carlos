@@ -775,7 +775,8 @@ entries in the same document, contained resources, and direct references.
 | d Strength | Medication extension `ext-medication-strength-description`, or the older `ca-on-medications-ext-medication-strength` named in OntarioMD's mapping workbook; else `Medication.ingredient.strength`; else `Medication.amount`. The last two are ratios and are shown with their units, for example "500 mg / 5 mL". |
 | e Dosage form | `Medication.form.text`; else `Medication.form.coding.display` |
 | f Dose | `dosageInstruction.doseAndRate.dose[x]`, value with unit; a range with one end is worded "up to" or "at least". `maxDosePerPeriod`, with any comparator, follows it as the maximum. |
-| g Frequency | `dosageInstruction.timing`, rendered as "N times per period". The pharmacy's own wording (`dosageInstruction.text`) is shown beside it, because in Ontario Health's example the two disagree; `additionalInstruction` follows that wording, unless the wording already says it. |
+| g Frequency | `dosageInstruction.timing`, rendered as "N times per period". The pharmacy's own wording (`dosageInstruction.text`) is shown beside it, because in Ontario Health's example the two disagree; `additionalInstruction` follows that wording, unless the wording already says it. "As needed" is added when `asNeeded[x]` says so. |
+| Route, patient instruction (not in OntarioMD's lists) | `dosageInstruction.route`; `dosageInstruction.patientInstruction`, when it says something else than the pharmacy's wording |
 | h Days' supply | `daysSupply.value`, with its unit or "days" |
 | i Quantity | `quantity.value` and `quantity.unit` |
 | j Refills remaining | extension `ca-on-medications-ext-refills-remaining`; else the older `medicationdispense-refillsRemaining` |

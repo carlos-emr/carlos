@@ -105,6 +105,7 @@
         ['genericName', 'col.genericName'], ['productName', 'col.productName'],
         ['ingredients', 'col.ingredients'], ['strength', 'col.strength'], ['dosageForm', 'col.dosageForm'],
         ['dose', 'col.dose'], ['frequency', 'col.frequency'], ['instructions', 'col.instructions'],
+        ['route', 'col.route'], ['patientInstruction', 'col.patientInstruction'],
         ['daysSupply', 'col.daysSupply'], ['quantity', 'col.quantity'],
         ['refillsRemaining', 'col.refillsRemaining'], ['quantityRemaining', 'col.quantityRemaining'],
         ['prescriberFirstName', 'col.prescriberFirstName'], ['prescriberLastName', 'col.prescriberLastName'],
@@ -264,10 +265,14 @@
         }
     }
 
-    function frequencyCell(td, row) {
+    function frequencyCell(td, row, labels) {
         td.appendChild(doc.createTextNode(value(row, 'frequency')));
         if (row.instructions) {
             td.appendChild(element('div', 'small text-body-secondary', row.instructions));
+        }
+        if (row.patientInstruction) {
+            td.appendChild(element('div', 'small text-body-secondary',
+                text(labels, 'col.patientInstruction') + ': ' + row.patientInstruction));
         }
     }
 

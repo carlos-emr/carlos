@@ -350,6 +350,8 @@ public class DhdrSearchResultViewModelAssembler {
                 dosageColumn(dosageLines, 0),
                 dosageColumn(dosageLines, 1),
                 dosageColumn(dosageLines, 2),
+                dosageColumn(dosageLines, 3),
+                dosageColumn(dosageLines, 4),
                 daysSupply(event.daysSupply(), bundle),
                 amount(event.quantity()),
                 clean(event.refillsRemaining()),
@@ -506,14 +508,15 @@ public class DhdrSearchResultViewModelAssembler {
     }
 
     /**
-     * Each dosage instruction as its dose, frequency and directions, in that order. An instruction
-     * with none of the three is left out, and so is an exact repeat of an earlier one.
+     * Each dosage instruction as its dose, frequency, directions, route and instruction for the
+     * patient, in that order. An instruction with none of them is left out, and so is an exact
+     * repeat of an earlier one.
      */
     private static List<List<String>> dosageLines(List<DhdrDosage> dosages, ResourceBundle bundle) {
         Set<List<String>> lines = new LinkedHashSet<>();
         for (DhdrDosage dosage : dosages) {
-            List<String> line = List.of(doseText(dosage, bundle),
-                    clean(frequencyText(dosage.frequency(), bundle)), directions(dosage));
+            List<String> line = List.of(doseText(dosage, bundle), timing(dosage, bundle), directions(dosage),
+                    clean(dosage.route()), patientInstruction(dosage));
             if (line.stream().anyMatch(value -> !value.isEmpty())) {
                 lines.add(line);
             }
@@ -533,6 +536,25 @@ public class DhdrSearchResultViewModelAssembler {
         }
         String worded = text(bundle, "label.dose.maximum", maximum);
         return dose.isEmpty() ? worded : dose + ", " + worded;
+    }
+
+    /** The frequency, then "as needed" for an instruction so marked: without it a fixed schedule is read. */
+    private static String timing(DhdrDosage dosage, ResourceBundle bundle) {
+        String frequency = clean(frequencyText(dosage.frequency(), bundle));
+        if (!dosage.asNeeded()) {
+            return frequency;
+        }
+        String asNeeded = text(bundle, "label.frequency.asNeeded");
+        return frequency.isEmpty() ? asNeeded : frequency + ", " + asNeeded;
+    }
+
+    /** The instruction for the patient, unless it only repeats the pharmacy's wording, as it often does. */
+    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
+    private static String patientInstruction(DhdrDosage dosage) {
+        String instruction = clean(dosage.patientInstruction());
+        String text = clean(dosage.text());
+        return instruction.replaceAll("\\s+", " ").equalsIgnoreCase(text.replaceAll("\\s+", " ")) ? "" : instruction;
     }
 
     /** The pharmacy's wording, then in brackets the additional instructions it does not already contain. */

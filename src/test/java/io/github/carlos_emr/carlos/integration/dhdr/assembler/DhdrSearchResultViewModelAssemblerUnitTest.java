@@ -513,12 +513,13 @@ class DhdrSearchResultViewModelAssemblerUnitTest {
     @DisplayName("should word a single dose limit as a limit, and add the maximum dose")
     void shouldWordDoseLimit_andMaximumDose() {
         when(identityLoader.load(DEMO)).thenReturn(Optional.empty());
-        DhdrDosage upTo = new DhdrDosage("4 tablet", DoseLimit.UP_TO, "8 tablet / 1 day", null, null, null);
+        DhdrDosage upTo = new DhdrDosage("4 tablet", DoseLimit.UP_TO, "8 tablet / 1 day", null, false, null, null, null, null);
 
         assertThat(rowOf(EN, upTo).dose()).isEqualTo("up to 4 tablet, maximum 8 tablet / 1 day");
-        assertThat(rowOf(EN, new DhdrDosage("1 tablet", DoseLimit.AT_LEAST, null, null, null, null)).dose())
+        assertThat(rowOf(EN, new DhdrDosage("1 tablet", DoseLimit.AT_LEAST, null, null, false, null, null, null, null))
+                .dose())
                 .isEqualTo("at least 1 tablet");
-        assertThat(rowOf(EN, new DhdrDosage(null, null, "3 g / 24 hours", null, null, null)).dose())
+        assertThat(rowOf(EN, new DhdrDosage(null, null, "3 g / 24 hours", null, false, null, null, null, null)).dose())
                 .isEqualTo("maximum 3 g / 24 hours");
         for (Locale locale : List.of(Locale.FRENCH, Locale.of("es"), Locale.of("pl"), Locale.of("pt", "BR"))) {
             assertThat(rowOf(ResourceBundle.getBundle("oscarResources", locale), upTo).dose()).as("%s", locale)
@@ -531,13 +532,50 @@ class DhdrSearchResultViewModelAssemblerUnitTest {
     void shouldAddAdditionalInstructions_toDirections() {
         when(identityLoader.load(DEMO)).thenReturn(Optional.empty());
 
-        assertThat(rowOf(EN, new DhdrDosage(null, null, null, null, " FAKE take daily ",
-                List.of("FAKE with food", "FAKE no alcohol"))).instructions())
+        assertThat(rowOf(EN, new DhdrDosage(null, null, null, null, false, null, " FAKE take daily ",
+                List.of("FAKE with food", "FAKE no alcohol"), null)).instructions())
                 .isEqualTo("FAKE take daily (FAKE with food, FAKE no alcohol)");
-        assertThat(rowOf(EN, new DhdrDosage(null, null, null, null, "FAKE take daily, fake WITH food",
-                List.of("FAKE with food"))).instructions()).isEqualTo("FAKE take daily, fake WITH food");
-        assertThat(rowOf(EN, new DhdrDosage(null, null, null, null, null, List.of("FAKE with food"))).instructions())
+        assertThat(rowOf(EN, new DhdrDosage(null, null, null, null, false, null, "FAKE take daily, fake WITH food",
+                List.of("FAKE with food"), null)).instructions()).isEqualTo("FAKE take daily, fake WITH food");
+        assertThat(rowOf(EN, new DhdrDosage(null, null, null, null, false, null, null, List.of("FAKE with food"), null))
+                .instructions())
                 .isEqualTo("FAKE with food");
+    }
+
+    private static DhdrDosage asNeeded(DhdrFrequency frequency, String text, String patientInstruction) {
+        return new DhdrDosage(null, null, null, frequency, true, " FAKE oral ", text, null, patientInstruction);
+    }
+
+    @Test
+    @DisplayName("should mark an as-needed drug in its frequency, and show the route")
+    void shouldMarkAsNeeded_inFrequency() {
+        when(identityLoader.load(DEMO)).thenReturn(Optional.empty());
+        DhdrFrequency everyFour = new DhdrFrequency(1, null, new BigDecimal("4"), new BigDecimal("6"), "h", null);
+
+        DhdrEventRow row = rowOf(EN, asNeeded(everyFour, "FAKE take 2 every 4 to 6 hours", null));
+
+        assertThat(row.frequency()).isEqualTo("once per 4-6 hours, as needed");
+        assertThat(row.route()).isEqualTo("FAKE oral");
+        assertThat(rowOf(EN, asNeeded(null, null, null)).frequency()).isEqualTo("as needed");
+        assertThat(rowOf(EN, new DhdrDosage("1 TAB", everyFour, null)).frequency()).isEqualTo("once per 4-6 hours");
+        for (Locale locale : List.of(Locale.FRENCH, Locale.of("es"), Locale.of("pl"), Locale.of("pt", "BR"))) {
+            assertThat(rowOf(ResourceBundle.getBundle("oscarResources", locale), asNeeded(null, null, null))
+                    .frequency()).as("%s", locale).isNotEmpty().doesNotContain("needed", "dhdr.");
+        }
+    }
+
+    @Test
+    @DisplayName("should show the instruction for the patient only when it differs from the directions")
+    void shouldShowPatientInstruction_whenItDiffers() {
+        when(identityLoader.load(DEMO)).thenReturn(Optional.empty());
+
+        assertThat(rowOf(EN, asNeeded(null, "FAKE take 2 tablets", "FAKE with food")).patientInstruction())
+                .isEqualTo("FAKE with food");
+        assertThat(rowOf(EN, asNeeded(null, "FAKE take  2 tablets", " fake take 2 TABLETS ")).patientInstruction())
+                .isEmpty();
+        DhdrEventRow two = rowOf(EN, asNeeded(null, "FAKE one", "FAKE one"), asNeeded(null, null, "FAKE two"));
+        assertThat(two.patientInstruction()).isEqualTo("\u2014; FAKE two");
+        assertThat(two.route()).isEqualTo("FAKE oral; FAKE oral");
     }
 
     @Test

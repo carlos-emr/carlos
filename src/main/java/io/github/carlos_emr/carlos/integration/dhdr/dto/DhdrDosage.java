@@ -33,8 +33,11 @@ import java.util.List;
  *                               range, or {@code null} when it is the dose itself
  * @param maximumDose            String the most to take in a period, such as "8 tablet / 1 day", or {@code null}
  * @param frequency              DhdrFrequency the structured frequency, or {@code null}
+ * @param asNeeded               boolean whether DHDR marks the instruction "as needed"
+ * @param route                  String the route of administration, or {@code null}
  * @param text                   String the pharmacy's wording of the instruction, or {@code null}
  * @param additionalInstructions List&lt;String&gt; instructions DHDR sends beside that wording
+ * @param patientInstruction     String the instruction meant for the patient, or {@code null}
  * @since 2026-12-08
  */
 public record DhdrDosage(
@@ -42,8 +45,11 @@ public record DhdrDosage(
         DoseLimit doseLimit,
         String maximumDose,
         DhdrFrequency frequency,
+        boolean asNeeded,
+        String route,
         String text,
-        List<String> additionalInstructions) {
+        List<String> additionalInstructions,
+        String patientInstruction) {
 
     /** The end of a dose range that was sent without the other. */
     public enum DoseLimit {
@@ -66,6 +72,6 @@ public record DhdrDosage(
      * @param text      String the pharmacy's wording of the instruction, or {@code null}
      */
     public DhdrDosage(String dose, DhdrFrequency frequency, String text) {
-        this(dose, null, null, frequency, text, List.of());
+        this(dose, null, null, frequency, false, null, text, List.of(), null);
     }
 }

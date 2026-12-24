@@ -298,6 +298,23 @@ class DhdrBundleParserUnitTest {
     }
 
     @Test
+    @DisplayName("should read the as-needed mark, the route and the instruction for the patient")
+    void shouldReadAsNeeded_withRouteAndPatientInstruction() {
+        List<DhdrDosage> dosages = dosages("""
+            "text":"FAKE two tablets","asNeededBoolean":true,"patientInstruction":"FAKE with food",
+            "route":{"coding":[{"code":"PO"}],"text":"FAKE swallow"}
+            """, "\"asNeededBoolean\":false,\"route\":{\"coding\":[{\"code\":\"PO\",\"display\":\"FAKE oral\"}]}",
+                "\"asNeededCodeableConcept\":{\"text\":\"FAKE pain\"},\"route\":{\"coding\":[{\"code\":\"PO\"}]}",
+                "\"asNeededBoolean\":true", "\"patientInstruction\":\"FAKE rinse\"", "\"asNeededBoolean\":false");
+
+        assertThat(dosages).extracting(DhdrDosage::asNeeded).containsExactly(true, false, true, true, false);
+        assertThat(dosages).extracting(DhdrDosage::route)
+                .containsExactly("FAKE swallow", "FAKE oral", "PO", null, null);
+        assertThat(dosages).extracting(DhdrDosage::patientInstruction)
+                .containsExactly("FAKE with food", null, null, null, "FAKE rinse");
+    }
+
+    @Test
     @DisplayName("should group the same drug, strength and form and give an ungroupable event a key of its own")
     void shouldGroupEvents_byDrugStrengthAndForm() {
         DhdrBundlePage page = parser.parse(searchset(null,

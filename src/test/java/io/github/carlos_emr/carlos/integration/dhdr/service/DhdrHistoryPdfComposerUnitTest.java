@@ -67,7 +67,7 @@ class DhdrHistoryPdfComposerUnitTest {
         String name = "FAKE-drug-" + n;
         return new DhdrEventRow("e" + n, "e" + n, service, "", status, notCompleted, "2026-11-01", "2026-11-01",
                 20_000L, "",
-                service ? "" : name, name, "FAKE-BRAND-" + n, service ? "" : "FAKE-ONE 1 %; FAKE-TWO", "5 mg", false, "TAB", "1 TAB", "once per day", "with water", "30 days",
+                service ? "" : name, name, "FAKE-BRAND-" + n, service ? "" : "FAKE-ONE 1 %; FAKE-TWO", "5 mg", false, "TAB", "1 TAB", "once per day", "with water", "FAKE oral", "FAKE with food", "30 days",
                 "30 TAB", "1", "30 TAB", "Test", "FAKE-Doctor", "FAKE-Doctor, Test", "555-0100", "FAKE Pharmacy",
                 "555-0102", "02345678", "DIN", "", "RX-" + n, "", "12345",
                 "College of Physicians and Surgeons of Ontario", "FAKE-Pharmacist", "555-0101",
@@ -240,7 +240,7 @@ class DhdrHistoryPdfComposerUnitTest {
     }
 
     @Test
-    @DisplayName("should print the product name of every record, and a compound's ingredients")
+    @DisplayName("should print the product name of every record, and a drug's ingredients, route and instruction")
     void shouldPrintProductName_onEveryRecord() throws Exception {
         DhdrHistoryPdfComposer composer = new DhdrHistoryPdfComposer(() -> "FAKE clinic confidentiality statement");
 
@@ -249,7 +249,8 @@ class DhdrHistoryPdfComposerUnitTest {
         PdfReader reader = new PdfReader(pdf);
         try {
             assertThat(withoutSpaces(reader)).contains("ProductnameFAKE-BRAND-0", "ProductnameFAKE-BRAND-1000",
-                    "IngredientsFAKE-ONE1%;FAKE-TWO").containsOnlyOnce("Ingredients");
+                    "IngredientsFAKE-ONE1%;FAKE-TWO").containsOnlyOnce("Ingredients")
+                    .containsOnlyOnce("RouteFAKEoral").containsOnlyOnce("PatientinstructionFAKEwithfood");
         } finally {
             reader.close();
         }

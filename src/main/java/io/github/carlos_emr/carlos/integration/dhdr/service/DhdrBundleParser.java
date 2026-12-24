@@ -682,13 +682,25 @@ public class DhdrBundleParser {
             String instructions = text(dosage.getText());
             List<String> additional = dosage.getAdditionalInstruction().stream()
                     .map(DhdrBundleParser::conceptText).filter(Objects::nonNull).limit(MAX_REPEATS).toList();
+            // The profile allows only the boolean; in FHIR a reason instead of it means "as needed" too.
+            boolean asNeeded = dosage.hasAsNeededBooleanType() ? dosage.getAsNeededBooleanType().booleanValue()
+                    : dosage.hasAsNeededCodeableConcept();
+            String route = route(dosage.getRoute());
+            String patientInstruction = text(dosage.getPatientInstruction());
             boolean empty = dose == null && maximumDose == null && frequency == null && instructions == null
-                    && additional.isEmpty();
+                    && additional.isEmpty() && !asNeeded && route == null && patientInstruction == null;
             if (!empty && dosages.size() < MAX_REPEATS) {
-                dosages.add(new DhdrDosage(dose, limit, maximumDose, frequency, instructions, additional));
+                dosages.add(new DhdrDosage(dose, limit, maximumDose, frequency, asNeeded, route, instructions,
+                        additional, patientInstruction));
             }
         }
         return dosages;
+    }
+
+    /** The route's words, or else its code, which is an abbreviation prescribers use ("PO"). */
+    private static String route(CodeableConcept route) {
+        String words = conceptText(route);
+        return words != null ? words : text(route.getCodingFirstRep().getCode());
     }
 
     /** Which end of a range the dose is, when the other end was not sent: "4 tablet" alone would read as the dose. */

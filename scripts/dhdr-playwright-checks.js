@@ -1185,7 +1185,9 @@ async function run(browser) {
         strength: '5 mg', genericName: '', genericSort: '', ...values});
       state.searchReplies.push(searchResult({
         drugEvents: [
-          event('p1', '2026-11-20', {genericName: 'FAKEDRUGINE', genericSort: 'fakedrugine', productName: 'FAKE-BRAND'}),
+          event('p1', '2026-11-20', {genericName: 'FAKEDRUGINE', genericSort: 'fakedrugine', productName: 'FAKE-BRAND',
+            frequency: 'FAKE daily', instructions: 'FAKE take one', route: 'FAKE oral',
+            patientInstruction: 'FAKE with food'}),
           event('p2', '2026-11-19', {productName: 'FAKE-BRAND'}),
           event('p3', '2026-11-18', {ingredients: 'FAKE-ONE 1 %; FAKE-TWO'}),
           event('p4', '2026-11-17', {genericName: 'FAKEDRUGOL', genericSort: 'fakedrugol'})],
@@ -1197,11 +1199,17 @@ async function run(browser) {
         rows.map((row) => [...row.cells[3].childNodes].map((node) => node.textContent)));
       assert.deepEqual(names, [['FAKEDRUGINE', `${product}: FAKE-BRAND`], ['FAKE-BRAND', product],
         ['FAKE-ONE 1 %; FAKE-TWO', ingredients], ['FAKEDRUGOL']]);
+      const patientInstruction = label('dhdr.history.col.patientInstruction');
+      const directions = await page.locator(`${DRUG_SUMMARY} tr[data-row="p1"]`).evaluate((row) =>
+        [...row.cells[7].childNodes].map((node) => node.textContent));
+      assert.deepEqual(directions, ['FAKE daily', 'FAKE take one', `${patientInstruction}: FAKE with food`]);
       await page.locator(`${DRUG_SUMMARY} tr[data-row="p1"] [data-detail]`).click();
       await page.locator(`${DRUG_SUMMARY} tr[data-row="p3"] [data-detail]`).click();
       const detail = page.locator(`${DRUG_SUMMARY} tr.dhdr-detail`);
       const first = await detail.nth(0).textContent();
       assert(first.includes(`${product}FAKE-BRAND`) && !first.includes(ingredients));
+      assert(first.includes(`${patientInstruction}FAKE with food`));
+      assert(first.includes(`${label('dhdr.history.col.route')}FAKE oral`));
       assert((await detail.nth(1).textContent()).includes(`${ingredients}FAKE-ONE 1 %; FAKE-TWO`));
       // The product name is not a generic name, so it is not offered as one.
       await page.locator('#dhdrFilterGeneric').selectOption('__none__');
