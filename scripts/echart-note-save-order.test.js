@@ -239,7 +239,7 @@ function switchHarness() {
     $F: id => h.fields[id]?.value, validDate: () => true,
     clearAutoSaveTimer: () => effects.push('pause autosave'), setTimer: () => effects.push('resume autosave'),
     finishChangeToView: () => effects.push('teardown'),
-    noteLockLostError: 'lock lost', sessionExpiredError: 'session expired', invalidObservationDateError: 'invalid encounter date; draft retained',
+    askToReplaceGroupNoteCopies: () => false, noteLockLostError: 'lock lost', sessionExpiredError: 'session expired', invalidObservationDateError: 'invalid encounter date; draft retained',
   });
   h.context.CarlosAjax.request = (url, options) => h.updates.push(options);
   for (const [name, next] of [['changeToView', 'finishChangeToView'], ['ajaxSaveNote', 'saveNoteAjax']]) {

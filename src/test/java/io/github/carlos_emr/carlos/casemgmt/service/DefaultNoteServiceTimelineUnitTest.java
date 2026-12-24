@@ -40,6 +40,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -304,6 +305,19 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
             links.add(link);
         }
         when(groups.findLinksByDemographic(PATIENT)).thenReturn(links);
+    }
+
+    @Test
+    void shouldMarkOnlyTheGroupNoteThatWasSavedAgain_asHavingANewerVersion() {
+        addLocal(5, "own", new Date(TIE.getTime() - 1000), PROVIDER, 1);
+        addLocal(11, "saved again", TIE, PROVIDER, 1);
+        addLocal(12, "still current", TIE, PROVIDER, 1);
+        shareIntoTheChart(11, 12);
+        when(notes.getSupersededNoteIds(anyCollection())).thenAnswer(call ->
+                call.<Collection<Long>>getArgument(0).contains(11L) ? Set.of(11L) : Set.of());
+
+        assertThat(select().getNotes()).filteredOn(NoteDisplay::hasNewerRevision)
+                .extracting(NoteDisplay::getNoteId).containsExactly(11);
     }
 
     @ParameterizedTest

@@ -984,6 +984,8 @@ public class CaseManagementView2Action extends ActionSupport {
         if (!isGroupNotesEnabled()) return;
 
         List<GroupNoteLink> noteLinks = groupNoteDao.findLinksByDemographic(demographicNo);
+        Set<Long> superseded = caseManagementNoteDao.getSupersededNoteIds(
+                noteLinks.stream().map(link -> Long.valueOf(link.getNoteId())).toList());
         for (GroupNoteLink noteLink : noteLinks) {
             try {
 
@@ -1003,6 +1005,7 @@ public class CaseManagementView2Action extends ActionSupport {
                     NoteDisplayLocal disp = new NoteDisplayLocal(loggedInInfo, displayNote);
                     disp.setReadOnly(true);
                     disp.setGroupNote(true);
+                    disp.setNewerRevision(superseded.contains(note.getId()));
                     // The owner ID is already known; hydration can normalize legacy nullable fields.
                     disp.setLocation(originaldemo);
                     notesToDisplay.add(disp);

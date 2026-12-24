@@ -170,6 +170,30 @@ class GroupNoteSelectionEarlierRevisionIntegrationTest extends CaseManagementNot
     }
 
     @Test
+    void shouldMarkOnlyChartsThatShowAnEarlierVersion_whenTheGroupWindowOpens() throws Exception {
+        link(signed, RIGHT);
+        request.setMethod("GET");
+
+        assertThat(new GroupNoteSelect2Action().execute()).isEqualTo("success");
+
+        assertThat(currentMembers()).filteredOn(GroupNoteSelect2Action.Member::earlierVersion)
+                .extracting(GroupNoteSelect2Action.Member::id).containsExactly("203");
+    }
+
+    /** The chart window asks about these charts when its note is saved again. */
+    @Test
+    void shouldReportHowManyChartsHoldTheNote_whenTheSelectionIsSaved() throws Exception {
+        request.setMethod("POST");
+        request.setParameter("group_client_id", String.valueOf(RIGHT));
+        GroupNoteSelect2Action action = new GroupNoteSelect2Action();
+
+        assertThat(action.save()).isEqualTo("success");
+
+        assertThat(action.getGroupNoteCharts()).isEqualTo(1);
+        assertThat(action.getGroupNoteId()).isEqualTo(signed.getId().toString());
+    }
+
+    @Test
     void shouldWithdrawEveryRecipient_whenTheGroupIsClearedAfterTheNoteWasSavedAgain() throws Exception {
         request.setMethod("POST");
 

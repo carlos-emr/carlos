@@ -864,7 +864,7 @@ function editorAfterLostLock(kind, accepted) {
     jQuery: () => jquery, ctx: '/carlos', fullChart: 'false',
     alert: value => alerts.push(value),
     validDate: () => true, caisiEnabled: false, providerNo: '999998',
-    noteLockLostError: 'Lock lost; copy the text and reopen the chart.',
+    askToReplaceGroupNoteCopies: () => false, noteLockLostError: 'Lock lost; copy the text and reopen the chart.',
     Form: {serialize: current => new URLSearchParams({
       noteId: String(current.noteId.value), note: h.elements[h.context.caseNote].value,
     }).toString()},

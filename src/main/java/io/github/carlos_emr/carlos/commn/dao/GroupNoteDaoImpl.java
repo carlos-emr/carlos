@@ -102,6 +102,14 @@ public class GroupNoteDaoImpl extends AbstractDaoImpl<GroupNoteLink> implements 
                 .setParameter("noteIds", noteIds).getResultList();
     }
 
+    /** One conditional update: it sees a withdrawal committed since the link was read, so it cannot undo one. */
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean retireLink(Integer linkId) {
+        return entityManager.createQuery("update GroupNoteLink l set l.active = false where l.id = :id and l.active = true")
+                .setParameter("id", linkId).executeUpdate() == 1;
+    }
+
     @Override
     public int getNumberOfLinksByNoteId(Integer noteId) {
         return this.findLinksByNoteId(noteId).size();

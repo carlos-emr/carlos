@@ -894,8 +894,10 @@ note, a discontinued prescription or a shared group note was held (the ON demo d
   removed). A group note is written in one chart and shown read-only in each recipient chart
   a row names (`GroupNoteAction`, `GroupNoteSelect2Action`; `CaseManagementView2Action`
   shows it only when the facility enables group notes, to every provider who may open the
-  recipient chart; with programs on, only to one with the note's reporter role). The row
-  carries only that linkage (note, recipient, created time,
+  recipient chart; with programs on, only to one with the note's reporter role). A row names
+  one saved revision. Saving the note again leaves it there, unless the user answers that the
+  other charts get the new version (`GroupNoteCopies`); a recipient chart says when a newer
+  version exists. The row carries only that linkage (note, recipient, created time,
   anonymous placeholder client, active). The note is exported once with the chart that
   wrote it, under its own authorization. Copying it into a recipient's package would
   disclose another chart's note (group notes often name the other members) without that

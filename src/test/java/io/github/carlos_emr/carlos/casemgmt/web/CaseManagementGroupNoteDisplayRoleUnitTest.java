@@ -29,6 +29,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
@@ -43,6 +44,7 @@ class CaseManagementGroupNoteDisplayRoleUnitTest extends CarlosUnitTestBase {
     private CaseManagementView2Action action;
     private SecUserRoleDao heldRoles;
     private DemographicDao demographics;
+    private CaseManagementNoteDAO notes;
     private LoggedInInfo user;
     private CaseManagementNote note;
     private MockedStatic<CarlosProperties> programsOn;
@@ -52,7 +54,7 @@ class CaseManagementGroupNoteDisplayRoleUnitTest extends CarlosUnitTestBase {
         action = mock(CaseManagementView2Action.class, CALLS_REAL_METHODS);
         heldRoles = mock(SecUserRoleDao.class);
         demographics = mock(DemographicDao.class);
-        CaseManagementNoteDAO notes = mock(CaseManagementNoteDAO.class);
+        notes = mock(CaseManagementNoteDAO.class);
         GroupNoteDao groups = mock(GroupNoteDao.class);
         // The real lookup, because it refuses a number that is not positive.
         EntityManager storedRoles = mock(EntityManager.class);
@@ -108,6 +110,18 @@ class CaseManagementGroupNoteDisplayRoleUnitTest extends CarlosUnitTestBase {
         ArrayList<NoteDisplay> visible = new ArrayList<>();
         ReflectionTestUtils.invokeMethod(action, "addGroupNotes", user, visible, 101, null);
         return visible;
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldTellTheLinkedChart_whetherTheNoteHasANewerVersion(boolean savedAgain) {
+        when(heldRoles.getUserRoles("4249")).thenReturn(List.of(role("doctor", true)));
+        when(notes.getSupersededNoteIds(List.of(502L))).thenReturn(savedAgain ? Set.of(502L) : Set.of());
+
+        try (var displays = mockConstruction(NoteDisplayLocal.class)) {
+            assertThat(display()).hasSize(1);
+            verify(displays.constructed().getFirst()).setNewerRevision(savedAgain);
+        }
     }
 
     @Test

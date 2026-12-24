@@ -40,9 +40,11 @@
 <%-- Updated by Eugene Petruhin on 24 dec 2008 while fixing #2459538 --%>
 <%-- Updated by Eugene Petruhin on 09 jan 2009 while fixing #2482832 & #2494061 --%>
 
+<%@ page import="io.github.carlos_emr.carlos.casemgmt.web.GroupNoteCopies"%>
 <%@ page import="io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean"%>
 
 <%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ include file="/WEB-INF/jsp/casemgmt/taglibs.jsp" %>
 <fmt:setBundle basename="oscarResources"/>
@@ -53,6 +55,7 @@
 <fmt:message var="draftSaveFailedLabel" key="encounter.draftSaveFailed.msg"/>
 <fmt:message var="draftSaveConflictLabel" key="encounter.draftSaveConflict.msg"/>
 <fmt:message var="draftSavedLabel" key="encounter.draftSaved.msg"/>
+<fmt:message var="groupNoteReplaceText" key="encounter.groupNote.replaceCopies.msg"/>
 <%
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
 
@@ -177,9 +180,16 @@
             if (!validateSignStatus()) {
                 if (!confirm(str4)) return false;
             }
-
+            askToReplaceGroupNoteCopies(document.caseManagementEntryForm.replaceGroupNote);
 
             return true;
+        }
+
+        // The other charts a group note was entered in keep their version unless the user chooses otherwise at this save.
+        function askToReplaceGroupNoteCopies(answer) {
+            if (!answer) return;
+            var charts = Number(answer.dataset.groupNoteCharts);
+            answer.value = String(charts > 0 && confirm(answer.dataset.question.replace('{0}', charts)));
         }
 
         function toggleGroupNote(el) {
@@ -322,6 +332,8 @@
         //get programId
         String pId = io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.resolve(request);
         if (pId == null) pId = "";
+        pageContext.setAttribute("groupNoteCharts", GroupNoteCopies.chartsToAskAbout(
+                LoggedInInfo.getLoggedInInfoFromSession(request), form.getCaseNote(), pId));
     %>
     <%@ include file="/WEB-INF/jsp/casemgmt/outdatedDraft.jspf" %>
     <form name="caseManagementEntryForm" id="caseManagementEntryForm" data-lock-pending="${carlos:forHtmlAttribute(caseManagementEntryForm.lockPending)}" action="<%=request.getContextPath() %>/CaseManagementEntry" method="post">
@@ -338,6 +350,8 @@
         </c:if>
         <input type="hidden" name="caseNote.program_no" value="<carlos:encode value='<%= pId %>' context="htmlAttribute"/>"/>
         <input type="hidden" name="method" value="save"/>
+        <input type="hidden" name="replaceGroupNote" value="false" data-group-note-charts="${groupNoteCharts}"
+               data-question="${carlos:forHtmlAttribute(groupNoteReplaceText)}"/>
         <input type="hidden" name="noteId" value="<carlos:encode value='<%= String.valueOf(form.getCaseNote().getId() == null || form.getCaseNote().getId() <= 0 ? 0 : form.getCaseNote().getId()) %>' context="htmlAttribute"/>"/>
         <input type="hidden" name="encounterDraftId" value="${carlos:forHtmlAttribute(encounterDraftId)}">
     <input type="hidden" name="encounterDraftEditor"

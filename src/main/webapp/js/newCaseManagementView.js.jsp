@@ -51,6 +51,7 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:message key="encounter.sessionEndedNotSaved.msg" var="sessionEndedNotSavedText"/>
 <fmt:message key="encounter.cppDateError.msg" var="cppDateErrorText"/>
+<fmt:message key="encounter.groupNote.replaceCopies.msg" var="groupNoteReplaceText"/>
 <fmt:message key="encounter.facilitySelectionPendingNotSaved.msg" var="facilitySelectionPendingNotSavedText"/>
 <fmt:message var="noteSavingLabel" key="web.record.details.saving"/>
 <fmt:message var="noteChangedDuringSignLabel" key="oscarEncounter.signSave.noteChangedDuringCheck"/>
@@ -3627,6 +3628,25 @@ function updateCPPNote() {
         return true;
     }
 
+    /**
+     * The other charts a group note was entered in keep their version when it is saved again, because text added since
+     * can be about this patient only. Asks whether they show the version being saved now; the answer is for one save.
+     */
+    function askToReplaceGroupNoteCopies() {
+        var issues = document.getElementById("noteIssues");
+        var charts = issues && issues.dataset ? Number(issues.dataset.groupNoteCharts) : 0;
+        return charts > 0 && confirm(groupNoteReplaceMsg.replace("{0}", charts));
+    }
+
+    /** The group window calls this once it has entered the note in `charts` other charts. */
+    function groupNoteShared(noteId, charts) {
+        var issues = document.getElementById("noteIssues");
+        var form = document.forms["caseManagementEntryForm"];
+        if (issues && form && String(form.noteId.value) === String(noteId) && /^\d+$/.test(charts)) {
+            issues.dataset.groupNoteCharts = charts;
+        }
+    }
+
     function ajaxSaveNote(div, noteId, noteTxt, complete, preserveEditor) {
 
         if (lostNoteLock) {
@@ -3642,7 +3662,7 @@ function updateCPPNote() {
         if (typeof validateEncounterTimeInputs === "function" && !validateEncounterTimeInputs()) {
             return false;
         }
-
+        var replaceCopies = askToReplaceGroupNoteCopies();
 
         document.forms["caseManagementEntryForm"].method.value = 'ajaxsave';
 
@@ -3674,6 +3694,7 @@ function updateCPPNote() {
             });
         }
         params += "&" + formParams.toString();
+        if (replaceCopies) params += "&replaceGroupNote=true";
         // A chart refresh may still fail after this save succeeds. Keep the
         // acknowledged revision editable until its replacement chart arrives.
         if (preserveEditor) params += "&preserveEditor=true";
@@ -3776,6 +3797,7 @@ function updateCPPNote() {
         if (typeof validateEncounterTimeInputs === "function" && !validateEncounterTimeInputs()) {
             return false;
         }
+        var replaceCopies = askToReplaceGroupNoteCopies();
         document.forms["caseManagementEntryForm"].method.value = method;
         document.forms["caseManagementEntryForm"].ajax.value = false;
         document.forms["caseManagementEntryForm"].chain.value = chain;
@@ -3787,6 +3809,7 @@ function updateCPPNote() {
 
         var params = Form.serialize(caseMgtEntryfrm);
         params += "&ajaxview=ajaxView&fullChart=" + fullChart;
+        if (replaceCopies) params += "&replaceGroupNote=true";
 
         var url = chartActionUrl("/CaseManagementEntry");
 
@@ -3890,6 +3913,8 @@ function updateCPPNote() {
             return false;
         }
 
+        var replaceCopies = askToReplaceGroupNoteCopies();
+
         // While the sign-in check runs, autosave is paused and the note's controls are held
         // (the saving status shows, and Save, Sign and Bill wait), so the submission carries
         // the note as it was when Sign & Save was chosen and no other save starts meanwhile.
@@ -3912,7 +3937,17 @@ function updateCPPNote() {
                     return;
                 }
                 applyNoteSignIntent(form, click.intent);
+                // The answer is in the form for this submission only: an autosave or a later save must not repeat it.
+                var answer = null;
+                if (replaceCopies) {
+                    answer = document.createElement("input");
+                    answer.type = "hidden";
+                    answer.name = "replaceGroupNote";
+                    answer.value = "true";
+                    form.appendChild(answer);
+                }
                 submitNotePage(method, chain);
+                if (answer) form.removeChild(answer);
             }, function (reason) {
                 restoreControls();
                 releaseHeldNoteInsertions();
@@ -4221,6 +4256,7 @@ function updateCPPNote() {
     var issueSaveError;
     var cppSaveError;
     var cppDateError = "${carlos:forJavaScriptBlock(cppDateErrorText)}";
+    var groupNoteReplaceMsg = "${carlos:forJavaScriptBlock(groupNoteReplaceText)}";
     var chartLoadError;
     var issueUpdatesPending = 0;
     var issueUpdateFailed = false;

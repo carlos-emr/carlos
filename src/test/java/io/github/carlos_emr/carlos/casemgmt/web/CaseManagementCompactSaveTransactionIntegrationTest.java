@@ -38,7 +38,10 @@ import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFor
 import io.github.carlos_emr.carlos.commn.dao.CaseManagementTmpSaveDao;
 import io.github.carlos_emr.carlos.commn.dao.CasemgmtNoteLockDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.GroupNoteDao;
+import io.github.carlos_emr.carlos.commn.dao.GroupNoteDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.HashAuditDao;
+import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.*;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.model.security.Secrole;
@@ -111,6 +114,8 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
     private CasemgmtNoteLock lock;
     private ProgramManager programs;
     private AdmissionManager admissions;
+    private SecurityInfoManager security;
+    private LoggedInInfo login;
     private MockedStatic<SpringUtils> beans;
     private MockedStatic<CarlosProperties> configuration;
     private CarlosProperties properties;
@@ -245,11 +250,11 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         request.setParameter("minuteOfEncounterTime", "17");
         request.getSession().setAttribute("userrole", "doctor");
         ChartProgramContext.remember(request, "7");
-        LoggedInInfo login = mock(LoggedInInfo.class);
+        login = mock(LoggedInInfo.class);
         when(login.getLoggedInProviderNo()).thenReturn("999998");
         when(login.getLoggedInProvider()).thenReturn(author);
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
-        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(login, "_eChart", "w", "1")).thenReturn(true);
         when(security.hasPrivilege(login, "_casemgmt.notes", "w", "1")).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(login, 1)).thenReturn(true);
@@ -313,6 +318,8 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
             for (CaseManagementNote note : notes) {
                 entityManager.createQuery("delete HashAudit h where h.type = 'enc' and h.id2 = :id")
                         .setParameter("id", note.getId().toString()).executeUpdate();
+                entityManager.createQuery("delete GroupNoteLink l where l.noteId = :id")
+                        .setParameter("id", note.getId().intValue()).executeUpdate();
                 entityManager.remove(note);
             }
             entityManager.flush();
@@ -391,6 +398,77 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         }
 
         assertThat(snapshot().drafts()).isEqualTo(otherDrafts);
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {"false,true", "true,true", "false,false", "true,false", "false,-", "true,-"}, nullValues = "-")
+    void shouldMoveTheGroupLinksToTheNewRevision_onlyWhenTheUserChoseItForThisSave(boolean fullSave, String answer) throws Exception {
+        shareTheNoteWithTwoCharts();
+        // The user can no longer write in the second chart.
+        when(security.isAllowedAccessToPatientRecord(login, 203)).thenReturn(false);
+        if (answer != null) request.setParameter("replaceGroupNote", answer);
+
+        if (fullSave) {
+            prepareFullSave(submittedText);
+            assertThat(action.save()).isEqualTo("view");
+        } else {
+            assertThat(action.ajaxsave()).isEqualTo("issueList_ajax");
+        }
+
+        Long saved = form.getCaseNote().getId();
+        assertThat(saved).isGreaterThan(originalId);
+        assertThat(activeGroupLinks()).containsExactlyInAnyOrder(
+                "202 shows " + ("true".equals(answer) ? saved : originalId), "203 shows " + originalId);
+    }
+
+    @Test
+    void shouldStoreNeitherTheNoteNorANewLink_whenReplacingInAnotherChartFails() throws Exception {
+        GroupNoteDao failing = shareTheNoteWithTwoCharts();
+        doThrow(new IllegalStateException("FAKE link failure")).when(failing)
+                .persist(argThat((GroupNoteLink link) -> link != null && link.getDemographicNo() == 203));
+        request.setParameter("replaceGroupNote", "true");
+        Snapshot before = snapshot();
+
+        assertThatThrownBy(() -> action.ajaxsave()).hasStackTraceContaining("FAKE link failure");
+
+        assertThat(snapshot()).isEqualTo(before);
+        assertThat(activeGroupLinks()).containsExactlyInAnyOrder("202 shows " + originalId, "203 shows " + originalId);
+    }
+
+    /** Charts 202 and 203 show the note as it was before this save. */
+    private GroupNoteDao shareTheNoteWithTwoCharts() {
+        GroupNoteDaoImpl groups = spy(new GroupNoteDaoImpl());
+        ReflectionTestUtils.setField(groups, "entityManager", entityManager);
+        tx().executeWithoutResult(status -> {
+            for (int patient : new int[]{202, 203}) {
+                GroupNoteLink link = new GroupNoteLink();
+                link.setNoteId(originalId.intValue());
+                link.setDemographicNo(patient);
+                link.setActive(true);
+                entityManager.persist(link);
+            }
+        });
+        for (String patient : List.of("202", "203")) {
+            when(security.hasPrivilege(eq(login), anyString(), anyString(), eq(patient))).thenReturn(true);
+            when(security.isAllowedAccessToPatientRecord(login, Integer.parseInt(patient))).thenReturn(true);
+            doReturn(true).when(target).isClientInProgramDomain("999998", patient);
+            doReturn(false).when(target).hasAccessRight(eq("note-read-only"), eq("access"), eq("999998"), eq(patient), anyString());
+        }
+        SystemPreferencesDao preferences = mock(SystemPreferencesDao.class);
+        when(preferences.isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes)).thenReturn(true);
+        beans.when(() -> SpringUtils.getBean(GroupNoteDao.class)).thenReturn(groups);
+        beans.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
+        beans.when(() -> SpringUtils.getBean(CaseManagementManager.class)).thenReturn(manager);
+        beans.when(() -> SpringUtils.getBean(SystemPreferencesDao.class)).thenReturn(preferences);
+        return groups;
+    }
+
+    /** The active links to any revision of this test's note, as "chart shows revision". */
+    private List<String> activeGroupLinks() {
+        return tx().execute(status -> entityManager.createQuery("select l from GroupNoteLink l where l.active = true and l.noteId in"
+                        + " (select n.id from CaseManagementNote n where n.note like :marker)", GroupNoteLink.class)
+                .setParameter("marker", marker + "%").getResultList().stream()
+                .map(link -> link.getDemographicNo() + " shows " + link.getNoteId()).toList());
     }
 
     @ParameterizedTest

@@ -36,6 +36,7 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.casemgmt.dto.CaseManagementNoteListDTO;
@@ -87,6 +88,15 @@ public interface CaseManagementNoteDAO extends io.github.carlos_emr.carlos.commn
      * @return issue lists by note ID, omitting IDs that have no issue association
      */
     Map<Long, List<CaseManagementIssue>> getTimelineIssues(List<Long> noteIds);
+
+    /**
+     * Which of these saved revisions are no longer the newest of their note. Reads no note text, so a chart that
+     * shows an earlier revision of another chart's note can say so without opening the newer one.
+     *
+     * @param noteIds revision ids
+     * @return the ids that have a later revision
+     */
+    Set<Long> getSupersededNoteIds(Collection<Long> noteIds);
 
     /**
      * Retrieves a list of all editors associated with the given demographic number.

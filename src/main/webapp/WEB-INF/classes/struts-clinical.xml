@@ -574,6 +574,8 @@
                 <param name="demographicNo">${demographicNo}</param>
                 <param name="programId">${programId}</param>
                 <param name="chartContext">${chartContext}</param>
+                <param name="groupNoteId">${groupNoteId}</param>
+                <param name="groupNoteCharts">${groupNoteCharts}</param>
                 <param name="suppressEmptyParameters">true</param>
             </result>
             <allowed-methods>save</allowed-methods>

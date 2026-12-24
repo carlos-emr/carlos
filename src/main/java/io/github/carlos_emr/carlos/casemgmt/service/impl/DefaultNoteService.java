@@ -337,6 +337,8 @@ public class DefaultNoteService implements NoteService {
             List<Long> pageNoteIds = new ArrayList<>(localNoteIds);
             pageNoteIds.addAll(groupNoteIds);
             var pageIssues = caseManagementNoteDao.getTimelineIssues(pageNoteIds);
+            Set<Long> supersededGroupNotes = groupNoteIds.isEmpty() ? Set.of()
+                    : caseManagementNoteDao.getSupersededNoteIds(groupNoteIds);
 
             for (EChartNoteEntry entry : slice) {
                 if (entry.getType().equals("local_note")) {
@@ -356,6 +358,7 @@ public class DefaultNoteService implements NoteService {
                             pageIssues.getOrDefault(note.getId(), List.of()));
                     disp.setReadOnly(true);
                     disp.setGroupNote(true);
+                    disp.setNewerRevision(supersededGroupNotes.contains(note.getId()));
                     disp.setLocation(String.valueOf(note.getDemographic_no()));
                     notesToDisplay.add(disp);
                 }

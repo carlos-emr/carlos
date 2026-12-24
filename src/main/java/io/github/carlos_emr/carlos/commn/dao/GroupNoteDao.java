@@ -56,5 +56,13 @@ public interface GroupNoteDao extends AbstractDao<GroupNoteLink> {
      */
     List<GroupNoteLink> findLinksOfEveryRevision(Integer noteId);
 
+    /**
+     * Withdraws one link if it is still active, inside the caller's transaction.
+     *
+     * @param linkId the link's id
+     * @return {@code false} when another request withdrew it first
+     */
+    boolean retireLink(Integer linkId);
+
     public int getNumberOfLinksByNoteId(Integer noteId);
 }

@@ -2294,7 +2294,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
             boolean verified = verify;
             String draftProgram = ChartProgramContext.resolve(request);
             Integer openedDraftId = openedDraftId(demo);
-            note = caseManagementMgr.saveWithOwnedNoteLock(selectedLock, () -> {
+            note = caseManagementMgr.saveWithOwnedNoteLock(selectedLock, replacingGroupNoteCopies(note.getId(), () -> {
                 if (openedDraftId != null) {
                     return caseManagementMgr.saveCaseManagementNote(loggedInInfo, submitted, issuelist, chartSummary, ongoingIssues,
                             verified, request.getLocale(), now, userName, providerNo, request.getRemoteAddr(),
@@ -2307,7 +2307,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
                         : caseManagementMgr.saveCaseManagementNote(loggedInInfo, submitted, issuelist, chartSummary, ongoingIssues,
                             verified, request.getLocale(), now, userName, providerNo, request.getRemoteAddr(),
                             lastSavedNoteString, draftProgram, removedIssue);
-            }, CaseManagementNote::getId);
+            }, CaseManagementNote::getId), CaseManagementNote::getId);
         } catch (NoteLockLostException lost) {
             response.setHeader("X-Carlos-Note-Lock-Lost", "true");
             sessionFrm.retainFailedSaveText(opened, selectedDraft, note.getNote());
@@ -2345,6 +2345,23 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         }
 
         return note.getId();
+    }
+
+    /**
+     * The save itself, followed by replacing the version other charts show of this group note when the user chose
+     * that for this save. Both run in the save's transaction, so the links move with the revision or not at all.
+     */
+    private <T> java.util.concurrent.Callable<T> replacingGroupNoteCopies(Long openedNoteId, java.util.concurrent.Callable<T> save,
+            java.util.function.Function<T, Long> savedNoteId) {
+        if (openedNoteId == null || openedNoteId <= 0 || !"true".equals(request.getParameter("replaceGroupNote"))) return save;
+        LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
+        String program = ChartProgramContext.resolve(request);
+        GroupNoteCopies copies = GroupNoteCopies.fromContext();
+        return () -> {
+            T saved = save.call();
+            copies.replaceWith(login, openedNoteId, savedNoteId.apply(saved), program);
+            return saved;
+        };
     }
 
     private boolean containsIssue(List<CaseManagementIssue> issuelist, CaseManagementIssue issue) {
@@ -2740,11 +2757,11 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
             // As for the full form: the lock is checked again inside the save's transaction.
             CaseManagementNote submitted = note;
             Integer openedDraftId = openedDraftId(demo);
-            saved = caseManagementMgr.saveWithOwnedNoteLock(selectedLock,
+            saved = caseManagementMgr.saveWithOwnedNoteLock(selectedLock, replacingGroupNoteCopies(selectedId,
                     () -> openedDraftId == null
                             ? caseManagementMgr.saveCompactNoteRevision(loggedInInfo, submitted, issues, program)
                             : caseManagementMgr.saveCompactNoteRevision(loggedInInfo, submitted, issues, program, openedDraftId),
-                    result -> result.note().getId());
+                    result -> result.note().getId()), result -> result.note().getId());
         } catch (NoteLockLostException lost) {
             response.setHeader("X-Carlos-Note-Lock-Lost", "true");
             response.setStatus(HttpServletResponse.SC_CONFLICT);

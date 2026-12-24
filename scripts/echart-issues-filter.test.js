@@ -332,7 +332,7 @@ test('toolbar Save retains the dirty editor and selected issues on a stale-revis
   vm.runInContext(block('    function saveNoteAjax(', '    function savePage('), h.context);
   Object.assign(h.context, { caseNote: 'editor', caisiEnabled: false, deferNoteSaveUntilIssues: () => false,
     $F: () => 'dirty draft', clearAutoSaveTimer() {}, setTimer() { timers++; }, savingNoteError: 'Save failed',
-    noteLockLostError: 'Your note lock has been lost; copy your text and reopen the chart.', lostNoteLock: false,
+    askToReplaceGroupNoteCopies: () => false, noteLockLostError: 'Your note lock has been lost; copy your text and reopen the chart.', lostNoteLock: false,
     draftSaveConflictMessage: 'Draft conflict',
     beginNoteSwitchSave: () => () => { restored++; }, Form: { serialize: () => 'note=dirty&issue=12' },
     CarlosAjax: { request: (url, options) => requests.push(options) } });

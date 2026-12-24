@@ -140,6 +140,15 @@ public interface NoteDisplay {
 
     public boolean isGroupNote();
 
+    /**
+     * Whether this is an earlier version of a group note that was saved again in the chart it came from.
+     *
+     * @return {@code true} when this chart does not show the note's newest version
+     */
+    default boolean hasNewerRevision() {
+        return false;
+    }
+
     public boolean isCpp();
 
     public boolean containsIssue(String issueCode);
