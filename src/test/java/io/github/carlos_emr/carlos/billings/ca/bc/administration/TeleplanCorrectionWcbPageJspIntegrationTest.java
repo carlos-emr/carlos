@@ -30,8 +30,9 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
- * Renders the WorkSafeBC correction page, whose save takes the worker's details from the chart. A box
- * the save does not read must not invite an edit.
+ * Renders the WorkSafeBC correction page, whose save stores every list box as the page shows it and
+ * takes the worker's details from the chart. An answer the claim does not have must therefore show as
+ * no answer, and a box the save does not read must not invite an edit.
  */
 @Tag("integration")
 @Tag("billing")
@@ -108,6 +109,52 @@ class TeleplanCorrectionWcbPageJspIntegrationTest {
 
     private static Document page(Object[] claim) throws Exception {
         return page(claim, "en");
+    }
+
+    /** What the browser posts for a list box: the last selected choice, else the first one. */
+    private static String posted(Document page, String name) {
+        Element list = page.selectFirst("select[name=" + name + "]");
+        Element selected = list.select("option[selected]").last();
+        return (selected != null ? selected : list.selectFirst("option")).attr("value");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"w_capability", "w_rehab", "w_rehabtype", "w_tofollow", "w_wcbadvisor", "w_rphysician",
+            "w_duration", "w_side", "w_work", "w_estimate", "serviceLocation"})
+    void shouldPostNoAnswer_whenTheClaimHasNone(String name) throws Exception {
+        assertThat(posted(page(claimWithoutAnswers()), name)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"46,w_capability,N", "49,w_rehab,N", "50,w_rehabtype,O", "52,w_tofollow,N", "53,w_wcbadvisor,N",
+            "33,w_rphysician,N", "34,w_duration,9", "41,w_side,R", "43,w_work,N", "48,w_estimate,9",
+            "19,serviceLocation,H", "58,providerNo,101"})
+    void shouldPostTheRecordedAnswer_whenTheClaimHasOne(int column, String name, String answer) throws Exception {
+        Object[] claim = claimWithoutAnswers();
+        claim[column] = answer;
+
+        assertThat(posted(page(claim), name)).isEqualTo(answer);
+    }
+
+    @Test
+    void shouldKeepTheRecordedPhysicianAndPlace_whenTheListsNoLongerOfferThem() throws Exception {
+        Object[] claim = claimWithoutAnswers();
+        claim[58] = "102";
+        claim[19] = "Z";
+
+        Document page = page(claim);
+
+        // The save reads a blank physician as "keep the recorded one".
+        assertThat(posted(page, "providerNo")).isEmpty();
+        assertThat(page.select("select[name=providerNo] option[selected]").text()).isEqualTo("102");
+        assertThat(posted(page, "serviceLocation")).isEqualTo("Z");
+    }
+
+    @Test
+    void shouldLetAClaimBeSettledWithoutTheAnswers_whenTheReportIsNotSentAgain() throws Exception {
+        Document page = page(claimWithoutAnswers());
+
+        assertThat(page.select("input[type=submit][formnovalidate]").eachAttr("value")).containsExactly("Settle Bill");
     }
 
     @ParameterizedTest

@@ -14,6 +14,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
@@ -122,5 +123,22 @@ class WCBTeleplanSubmissionNoteUnitTest {
 
         assertThat(submission.Line6("1", claim, form).substring(BODY)).isEqualTo(first);
         assertThat(field(submission.Line8("1", claim, form), 0, 400)).isEqualTo("CONTINUED END");
+    }
+
+    @Test
+    void shouldSendNoDuration_whenNoneWasChosen() {
+        assertThat(field(submission.Line2("1", claim, form), 34, 1)).isEmpty();
+
+        form.setW_duration(9);
+        assertThat(field(submission.Line2("1", claim, form), 34, 1)).isEqualTo("9");
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {"N,C,''", "NULL,C,''", "Y,C,C", "Y,O,O", "Y,NULL,''"}, nullValues = "NULL")
+    void shouldSendTheRehabType_onlyWhenRehabIsYes(String rehab, String type, String sent) {
+        form.setW_rehab(rehab);
+        form.setW_rehabtype(type);
+
+        assertThat(field(submission.Line2("1", claim, form), 14, 1)).isEqualTo(sent);
     }
 }

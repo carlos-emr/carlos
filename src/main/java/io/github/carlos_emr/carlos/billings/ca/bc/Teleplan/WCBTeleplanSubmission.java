@@ -202,6 +202,16 @@ public class WCBTeleplanSubmission {
     }
 
 
+    /** The program is part of the report only when the worker is ready for one. Older forms can hold one after a No. */
+    private static String rehabType(WCB wcb) {
+        return "Y".equals(wcb.getW_rehab()) ? wcb.getW_rehabtype() : "";
+    }
+
+    /** 1, 2 or 9, or nothing when none was chosen: 0 is no WorkSafeBC duration. */
+    private static String duration(WCB wcb) {
+        return wcb.getW_duration() == 0 ? "" : String.valueOf(wcb.getW_duration());
+    }
+
     private String Note1(String logNo, Billingmaster bm, WCB wcb) {
 
         return this.Note(
@@ -210,13 +220,13 @@ public class WCBTeleplanSubmission {
                         + Misc.backwardSpace(wcb.getW_rphysician(), 1)
                         + Misc.space(8)
                         + Misc.backwardSpace(wcb.getW_capability(), 1)
-                        + Misc.backwardSpace(wcb.getW_rehabtype(), 1)
+                        + Misc.backwardSpace(rehabType(wcb), 1)
                         + Misc.backwardSpace(wcb.getW_estimate(), 1)
                         + Misc.backwardSpace(wcb.getW_work(), 1)
                         + Misc.backwardSpace(wcb.getW_tofollow(), 1)
                         + dateFormat(wcb.getW_estimatedate())
                         + dateFormat(wcb.getW_workdate())
-                        + Misc.backwardSpace("" + wcb.getW_duration(), 1)
+                        + Misc.backwardSpace(duration(wcb), 1)
                         + noteField(wcb.getW_ftreatment(), 25)
                         + noteField(wcb.getW_diagnosis(), 120)
                         + Misc.backwardSpace(wcb.getW_wcbadvisor(), 1)

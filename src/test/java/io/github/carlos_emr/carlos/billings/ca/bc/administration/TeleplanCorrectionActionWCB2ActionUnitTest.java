@@ -75,6 +75,7 @@ import org.mockito.MockedConstruction;
 import org.mockito.MockitoAnnotations;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionStatus;
 
@@ -639,6 +640,78 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(saved.getIcd9()).isEqualTo("401");
         assertThat(saved.getBp()).isEmpty();
         assertThat(saved.getNoi()).isEqualTo("012");
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = " ")
+    void shouldKeepAnswersOpen_whenTheFormWasNeverAnswered(String none) throws Exception {
+        var action = postedSave("Submit");
+        action.setW_rphysician(none);
+        action.setW_duration(none);
+        action.setW_side(none);
+        action.setW_work(none);
+        action.setW_capability(none);
+        action.setW_estimate(none);
+        action.setW_rehab(none);
+        action.setW_rehabtype(none);
+        action.setW_tofollow(none);
+        action.setW_wcbadvisor(none);
+        action.setServiceLocation(none);
+
+        Wcb saved = saveInvoiceClaim(action);
+
+        // Null is the column's "not answered". The checks of a new bill read null and blank as different things.
+        assertThat(saved).extracting("rPhysician", "side", "work", "capability", "estimate", "rehab",
+                "rehabType", "wcbAdbvisor", "toFollow", "serviceLocation").containsOnlyNulls();
+        assertThat(storedDuration(saved)).isNull();
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {"N,C,NULL", "'',O,NULL", "NULL,C,NULL", "Y,C,C", "Y,O,O"}, nullValues = "NULL")
+    void shouldStoreARehabType_onlyWhenRehabIsYes(String rehab, String type, String stored) throws Exception {
+        var action = postedSave("Submit");
+        action.setW_rehab(rehab);
+        action.setW_rehabtype(type);
+
+        assertThat(saveInvoiceClaim(action).getRehabType()).isEqualTo(stored);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"Y,'',N,'',duration", "Y,' ',N,'',duration", "N,1,Y,'',rehabilitation type"})
+    void shouldAskForTheDependentAnswer_beforeAnyWrite(String physician, String duration, String rehab, String type,
+            String missing) throws Exception {
+        var action = postedSave("Submit");
+        action.setW_rphysician(physician);
+        action.setW_duration(duration);
+        action.setW_rehab(rehab);
+        action.setW_rehabtype(type);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        assertThat(response.getErrorMessage()).contains(missing);
+        verifyNoInteractions(mockBillingDao, mockWcbDao, mockBillingmasterDao, mockBillingHistoryDao, mockDemographicManager);
+    }
+
+    @Test
+    void shouldSettleWithoutTheDependentAnswers_becauseASettledClaimIsNotSentAgain() throws Exception {
+        var action = postedSave("Settle Bill");
+        action.setW_rphysician("Y");
+        action.setW_duration("");
+        action.setW_rehab("Y");
+        action.setW_rehabtype("");
+
+        Wcb saved = saveInvoiceClaim(action);
+
+        assertThat(lockedClaim.getBillingstatus()).isEqualTo("S");
+        assertThat(saved.getRehabType()).isNull();
+        assertThat(storedDuration(saved)).isNull();
+    }
+
+    /** The column's value: getDuration() shows a missing one as 0. */
+    private static Object storedDuration(Wcb claim) {
+        return ReflectionTestUtils.getField(claim, "duration");
     }
 
     private Wcb saveInvoiceClaim(TeleplanCorrectionActionWCB2Action action) throws Exception {
