@@ -275,7 +275,9 @@ every derivation. The base URL derived this way is logged once, origin only.
   servlets and the read-only APCache bridge independently require the live cookie and their exact
   asset/id/key grant. APCache derives patient/provider identity from the saved fdid, rejects
   appointment-dependent APs when no appointment context exists, and never accepts browser-supplied
-  patient/provider identities.
+  patient/provider identities. The page's CSP lets a form frame the image servlet and nothing else
+  (`frame-src`), so a form can show a page of the eForm image folder but no other page of the server;
+  that servlet serves HTML sandboxed, so scripts of the framed page do not run.
 - **Fresh browser per render.** No cookies, storage, or cache can bleed between renders or
   users. `driver.quit()` in a `finally` block tears down chromedriver and Chromium, and the
   caller-owned chromedriver service is stopped afterwards as a backstop
