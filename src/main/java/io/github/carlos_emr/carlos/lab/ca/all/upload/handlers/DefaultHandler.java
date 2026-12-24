@@ -43,6 +43,7 @@ import java.io.File;
 import java.io.FileReader;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.regex.Pattern;
 
 import javax.xml.parsers.DocumentBuilderFactory;
 
@@ -53,6 +54,7 @@ import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.w3c.dom.Document;
 import org.w3c.dom.NodeList;
+import org.w3c.dom.Text;
 
 import io.github.carlos_emr.carlos.lab.ca.all.upload.MessageUploader;
 import io.github.carlos_emr.carlos.lab.ca.all.util.Utilities;
@@ -64,6 +66,9 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 public class DefaultHandler implements MessageHandler {
     Logger logger = MiscUtils.getLogger();
     String hl7Type = null;
+
+    /** XML turns a line break into a line feed, but keeps an escaped carriage return, HL7's own line end. */
+    private static final Pattern PATIENT_SEGMENT = Pattern.compile("[\\r\\n]PID\\|");
 
     public DefaultHandler() {
         logger.warn("DefaultHandler: Created DefaultHandler instance with null hl7Type");
@@ -88,13 +93,15 @@ public class DefaultHandler implements MessageHandler {
             try {
                 NodeList allNodes = xmlDoc.getElementsByTagNameNS("*", "*");
                 for (int i = 1; i < allNodes.getLength(); i++) {
-                    hl7Body = allNodes.item(i).getFirstChild().getTextContent();
+                    // Only an element's own text: a wrapper repeats the text of the elements in it.
+                    if (!(allNodes.item(i).getFirstChild() instanceof Text text)) continue;
+                    hl7Body = text.getTextContent();
 
-                    if (hl7Body != null && hl7Body.indexOf("\nPID|") > 0) {
+                    if (PATIENT_SEGMENT.matcher(hl7Body).find()) {
                         msgCount++;
-                        String currentHl7Type = getHl7Type();
-                        logger.debug("using xml HL7 Type {}", LogSafe.sanitize(currentHl7Type));
-                        MessageUploader.routeReport(loggedInInfo, serviceName, currentHl7Type, hl7Body, fileId);
+                        String typeToUse = typeToFile(serviceName);
+                        logger.debug("using xml HL7 Type {}", LogSafe.sanitize(typeToUse));
+                        MessageUploader.routeReport(loggedInInfo, serviceName, typeToUse, hl7Body, fileId);
                     }
                 }
             } catch (Exception e) {
@@ -113,11 +120,9 @@ public class DefaultHandler implements MessageHandler {
                 ArrayList<String> messages = Utilities.separateMessages(fileName);
                 for (i = 0; i < messages.size(); i++) {
                     String msg = messages.get(i);
-                    String currentHl7Type = getHl7Type();
-                    String typeToUse = currentHl7Type != null ? currentHl7Type : serviceName;
-                    logger.info("using HL7 Type {} (original: {}, serviceName: {})",
+                    String typeToUse = typeToFile(serviceName);
+                    logger.info("using HL7 Type {} (serviceName: {})",
                             LogSafe.sanitize(typeToUse),
-                            LogSafe.sanitize(currentHl7Type),
                             LogSafe.sanitize(serviceName)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
                     MessageUploader.routeReport(loggedInInfo, serviceName, typeToUse, msg, fileId);
                 }
@@ -130,6 +135,11 @@ public class DefaultHandler implements MessageHandler {
         return ("success");
     }
 
+    /** The type a report is stored under, which must not be empty: this reader's own, or the name of the sender. */
+    private String typeToFile(String serviceName) {
+        String ownType = getHl7Type();
+        return ownType != null ? ownType : serviceName;
+    }
 
     /*
      *  Return the message as an xml document if it is in the xml format
