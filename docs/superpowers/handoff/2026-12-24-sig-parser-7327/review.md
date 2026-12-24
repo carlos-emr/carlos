@@ -2276,7 +2276,7 @@ Lines are code lines, except where "all" is written.
 | `RxUtil`: reading and arithmetic, the shared static default quantity | 347, 24 | delete, after four small functions that others use have a new home: `isBareQuantity`, `splitLeadingQuantityAndUnit`, `conflictingDispenseCount` and `isCountedForm` (callers: the footer, the favourites, `DrugStrength`). 39 functions for footers and renewals (582 lines) and 37 others (dates, creatinine clearance, card list, 381 lines) stay |
 | Four guards for the order of requests | | reduce to one version for each card. It keeps the name `draftRevision`, because receipts, the save form and their tests use it |
 | Script in `SearchDrug3.jsp` and `prescribe.jsp` | 730 and 166 | delete, one linked file of 250 to 300 lines (estimate) |
-| Older full-page editor: `WriteScript.jsp`, `RxWriteScriptForm`, `RxChooseDrug2Action`; with them `updateSelectedCardLocked` of the save action (`RxWriteScript2Action.java:268-476`), `setStashIndex` of `RxStash2Action`, seven route results in `struts-prescription.xml` and the firewall rule 1107 | 2,120, 497, 180, 209 (all) | delete, if you agree (decision 2) |
+| Older full-page editor: `WriteScript.jsp`, `RxWriteScriptForm`, `RxChooseDrug2Action`; with them `updateSelectedCardLocked` of the save action (`RxWriteScript2Action.java:268-476`), `setStashIndex` of `RxStash2Action`, seven route results in `struts-prescription.xml` and the firewall rule 1107 | 2,120, 497, 180, 209 (all) | delete (decision 2) |
 | The answer key, its written rules, the published directions | 8,657 answers, 45 rules, 29,705 texts | keep and merge, with licence records |
 | The hand-written save transaction, receipts, routes, field names, refusal codes | | keep. The save gets one more check in step 2 |
 
@@ -2380,10 +2380,12 @@ By my estimate about two thirds of the code that it would write or change is out
 
 ## Decisions
 
-"Tried" means that the joined repairs already follow the recommendation. "The key" is the answer key with its 45 written rules; no clinician has signed them. Item 1 of step 1 can start today. Without an answer the work follows the recommendations, except 1, 2, 6, 20 and 22, which wait for you. For 23 and 24 you have to apply a change in `.github`, and only you can ask a lawyer (21).
+"Tried" means that the joined repairs already follow the recommendation. "The key" is the answer key with its 45 written rules; no clinician has signed them. Item 1 of step 1 can start today. Without an answer the work follows the recommendations, except 1, 20 and 22, which wait for you. For 23 and 24 you have to apply a change in `.github`, and only you can ask a lawyer (21).
 
 ### Already decided by you
 
+- This plan replaces the five-checkpoint plan of 23 December (decision 6, on 24 December).
+- The older full-page editor (`WriteScript.jsp`) is removed; the prescribing card takes its place (decision 2, on 24 December).
 - The part that reads and calculates directions is replaced entirely; the rest of the card only where this part needs it.
 - This level of development happens on the beta branch.
 - The published directions are kept, merged with this work, given licence records, and used for reference and validation.
@@ -2394,11 +2396,11 @@ By my estimate about two thirds of the code that it would write or change is out
 | | Decision | Recommendation | What it costs |
 | --- | --- | --- | --- |
 | 1 | Who checks the answers, and how good must they be? | Two people who have not seen the parser write the blind set. A prescriber and a pharmacist who have not worked on it sign the changed answers. At most 1 wrong in 473 numbers for the beta, 1 in 300 proved for the full release | Only you can name the people. About 620 new directions, later about 1,900, and a new set after each failure. 4,769 of 8,657 answers of the key differ from the release, under 44 rules |
-| 2 | Remove the older full-page editor ("Step 3 Write the Prescription", `WriteScript.jsp`)? | Yes. This goes further than "only as needed" | Directions built from fields, the PRN checkbox, the suggested range, the phrase list and the box for own instructions are lost |
+| 2 | Remove the older full-page editor ("Step 3 Write the Prescription", `WriteScript.jsp`)? | **Decided on 24 December: yes.** This goes further than "only as needed" | Directions built from fields, the PRN checkbox, the suggested range, the phrase list and the box for own instructions are lost |
 | 3 | Count an as-needed drug up to the written maximum, for a day or for the whole course, also when its frequency allows more (`1-2 tabs q4-6h prn, max 8 tabs a day x 10 days`, blank today)? Without a frequency #7327 already counts the maximum | Yes, in whole doses, shown as `at most 80` (tried without the words). Regular doses above the maximum stay blank | Changes the rule `maximum-exceeded` and about 40 answers of the key. Whole doses also lower numbers that #7327 shows now: `2 tabs prn, max 5 tabs a day x 10 days` goes from 50 to 40. For opioids this fills in the largest amount allowed. Open: is `1 tab BID prn, max 3 a day x 10 days` 20, 30 or none? |
 | 4 | Save the default quantity (usually 30) when nobody wrote one? | None when there are no directions. When only the length is missing, keep the 30 and mark it as default | 44 of 601 everyday cards have such a 30 on #7327, 15 of them as needed |
 | 5 | Calculate from a dose in mg for a drug of unknown strength? It concerns typed names: `Take 900 mg TID x 30 days` for `Gabapentin` gives 90 today | No number, with a notice that the strength is missing (measured in a separate copy, not in the patch) | Changes your D5 in `package-info.java` and the rule `strength-not-known`; 144 answers of the key become blank. On the published texts 183 of 811 numbers go: 156 that count as right today and 27 wrong. Of 63 everyday directions with a typed name 41 lose a plausible number and 21 a wrong one |
-| 6 | Does this plan replace the five-checkpoint plan of 23 December? | Yes. It is posted in #7327 as "Authorized scope", so please say it there | None |
+| 6 | Does this plan replace the five-checkpoint plan of 23 December? | **Decided on 24 December: yes.** The handover comment on #7327 says so | None |
 
 ### Needed while step 1 is built
 
