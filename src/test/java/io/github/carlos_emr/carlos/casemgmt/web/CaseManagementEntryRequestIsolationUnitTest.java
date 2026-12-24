@@ -217,6 +217,27 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
         assertThat(b.patientFirstName).isEqualTo("Bob");
     }
 
+    @Test
+    void shouldSendTheAppointmentsStartTimeToBilling_whenTheEditorBelongsToAnAppointment() throws Exception {
+        registerAppointment(9001, 101, "2026-10-15");
+        appointments.find(9001).setStartTime(java.sql.Time.valueOf("14:05:00"));
+
+        assertThat(billingParameters(edit("101", true, null).request()))
+                .containsEntry("appointment_no", "9001").containsEntry("start_time", "14:05");
+    }
+
+    @Test
+    void shouldSendTheTimeOfDayOnA24HourClockToBilling_whenThereIsNoAppointment() throws Exception {
+        EncounterPatientContext.rememberEncounter(request("101"), metadata("101", "Alice", "Adams", "0", "telephone"));
+        var clock = java.time.format.DateTimeFormatter.ofPattern("HH:mm");
+        String before = java.time.LocalTime.now().format(clock);
+        Map<String, String> billing = billingParameters(edit("101", true, null).request());
+        String after = java.time.LocalTime.now().format(clock);
+
+        assertThat(billing).containsEntry("appointment_no", "0");
+        assertThat(billing.get("start_time")).isIn(before, after);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"save", "submitChangeDiagnosis"})
     void shouldPrepareRequestOwnedBillingAfterSaveOrDiagnosisDispatchReturnsView(String method) throws Exception {

@@ -1985,16 +1985,9 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
             if (StringUtils.isBlank(bsurl)) {
                 bsurl = request.getContextPath();
             }
-            Date today = new Date();
-            Calendar todayCal = Calendar.getInstance();
-            todayCal.setTime(today);
-
-            String Hour = Integer.toString(todayCal.get(Calendar.HOUR));
-            String Min = Integer.toString(todayCal.get(Calendar.MINUTE));
-
             String default_view = CarlosProperties.getInstance().getProperty("default_view", "");
 
-            url = bsurl + "/billing?billRegion=" + java.net.URLEncoder.encode(province, "UTF-8") + "&billForm=" + java.net.URLEncoder.encode(default_view, "UTF-8") + "&hotclick=" + java.net.URLEncoder.encode("", "UTF-8") + "&appointment_no=" + bean.appointmentNo + "&appointment_date=" + bean.appointmentDate + "&start_time=" + Hour + ":" + Min + "&demographic_no=" + bean.demographicNo
+            url = bsurl + "/billing?billRegion=" + java.net.URLEncoder.encode(province, "UTF-8") + "&billForm=" + java.net.URLEncoder.encode(default_view, "UTF-8") + "&hotclick=" + java.net.URLEncoder.encode("", "UTF-8") + "&appointment_no=" + bean.appointmentNo + "&appointment_date=" + bean.appointmentDate + "&start_time=" + bean.startTime + "&demographic_no=" + bean.demographicNo
                     + "&providerview=" + bean.curProviderNo + "&user_no=" + bean.providerNo + "&apptProvider_no=" + bean.curProviderNo + "&bNewForm=1&status=t";
 
             request.setAttribute("billing_url", url);
@@ -2019,11 +2012,17 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         if (StringUtils.isBlank(requestedAppointment)) requestedAppointment = bean.appointmentNo;
         bean.appointmentNo = "0";
         bean.appointmentDate = UtilDateUtilities.DateToString(new Date(), "yyyy-MM-dd");
+        // Billing stores this as the time of the claim, read on a 24-hour clock, and refuses a
+        // minute of one digit.
+        bean.startTime = UtilDateUtilities.DateToString(new Date(), "HH:mm");
         if (requestedAppointment != null && requestedAppointment.matches("[1-9][0-9]{0,8}")) {
             Appointment appointment = SpringUtils.getBean(OscarAppointmentDao.class).find(Integer.valueOf(requestedAppointment));
             if (appointment != null && demographicNo.equals(String.valueOf(appointment.getDemographicNo()))) {
                 bean.appointmentNo = requestedAppointment;
                 bean.appointmentDate = UtilDateUtilities.DateToString(appointment.getAppointmentDate(), "yyyy-MM-dd");
+                if (appointment.getStartTime() != null) {
+                    bean.startTime = UtilDateUtilities.DateToString(appointment.getStartTime(), "HH:mm");
+                }
             }
         }
         return bean;
