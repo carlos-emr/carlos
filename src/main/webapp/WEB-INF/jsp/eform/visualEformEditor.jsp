@@ -4563,12 +4563,12 @@ var EFORM_I18N = {
                     height: "16px"
                 },
 				click: function(event) {
-                        html = "<div id='tickle_dialog'>This form will set a tickler for the MRP when faxed or PDF in <input type='number' id='tickler_weeks' size='3' required='required' pattern='^\d*$'  value='5' /> weeks </div>";
-						if ($("#tickle_dialog").length < 1) {
-							$("#BottomButtons").prepend(html);
-						} else {
-							$("#tickle_dialog").remove();
-						}
+                        // AddEForm2Action creates the tickler from the named fields of the submitted form, so the
+                        // weeks box needs its name, and the sentence must follow the tick like those fields do.
+                        $("#tickle_dialog").remove();
+                        if (this.checked) {
+                            $("#BottomButtons").prepend("<div id='tickle_dialog'>This form will set a tickler for the MRP when submitted, faxed or saved as a PDF in <input type='number' id='tickler_weeks' name='tickler_weeks' size='3' min='0' max='520' required='required' value='5' /> weeks </div>");
+                        }
                     }
             })
 

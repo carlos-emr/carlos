@@ -109,6 +109,7 @@
         <action name="eform/addEForm" class="io.github.carlos_emr.carlos.eform.actions.AddEForm2Action">
             <result name="renderBusy">/WEB-INF/jsp/eform/EFormRenderCapacity.jsp</result>
             <result name="faxPreparation">/WEB-INF/jsp/eform/EFormFaxPreparation.jsp</result>
+            <result name="followUpNotice">/WEB-INF/jsp/eform/EFormFollowUpNotice.jsp</result>
             <result name="close">/WEB-INF/jsp/eform/efmshowform_data.jsp</result>
             <result name="fax">/fax/faxAction</result>
             <result name="download">/WEB-INF/jsp/eform/efmshowform_data.jsp</result>

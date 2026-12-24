@@ -138,6 +138,18 @@ class EFormRenderMissingContentJspIntegrationTest {
                 + "/eform/efmpatientformlist?demographic_no=" + PATIENT + "&parentAjaxId=eforms");
     }
 
+    @Test
+    void shouldShowTheWarningOfTheSave_aboveTheApproval() throws Exception {
+        Document html = server.render(PAGE, request -> {
+            refuseAddToDocuments(request, REPORT);
+            request.setAttribute("warningMessage", "FAKE no tickler <b>created</b>");
+        }).assertOk().document();
+
+        assertThat(html.select("div.card-body > [role=alert]").text()).isEqualTo("FAKE no tickler <b>created</b>");
+        assertThat(server.render(PAGE, request -> refuseAddToDocuments(request, REPORT)).assertOk().document()
+                .select("[role=alert]")).isEmpty();
+    }
+
     /**
      * What AddEForm2Action does when Add to Documents meets an incomplete render: the response
      * helper issues the one-time approval and sets the page's request attributes.

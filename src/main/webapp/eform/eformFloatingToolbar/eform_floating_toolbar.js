@@ -5,6 +5,7 @@ document.addEventListener("DOMContentLoaded", function(){
      * Trigger these functions every time this page loads.
      */
     hideElements();
+    nameTicklerWeeksBox();
     addNavElement();
     disableTextareaResize();
     moveSubjectReverse();
@@ -1987,6 +1988,17 @@ function hideElements() {
         } else if (el && el.constructor !== NodeList) {
             el.style.display = "none";
         }
+    }
+}
+
+/**
+ * The visual eForm editor once wrote the weeks box of a promised tickler without a name, so the number
+ * the clinician chose was never sent. Forms with the editor's named tickler fields get the name here.
+ */
+function nameTicklerWeeksBox() {
+    const weeks = document.getElementById("tickler_weeks");
+    if (weeks && !weeks.name && document.getElementsByName("tickler_send_to").length > 0) {
+        weeks.name = "tickler_weeks";
     }
 }
 

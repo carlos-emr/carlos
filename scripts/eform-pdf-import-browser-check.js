@@ -383,6 +383,41 @@ async function checkTemplateOptions(page) {
     assert.equal(await load(plain), true);
     assert.deepEqual(await options(), expected('', false), 'nor from an old-style form');
 
+    // The save reads the weeks and the hidden fields from the submitted form, so the sentence that
+    // promises the tickler, its named weeks box and those fields must come and go with the option.
+    const promise = () =>
+        page.evaluate(() => {
+            const html = new DOMParser().parseFromString(generate_eform_source_html(false, true), 'text/html');
+            const form = html.querySelector('#inputForm');
+            return {
+                ticked: $('#setTickler').is(':checked'),
+                sentences: form.querySelectorAll('#tickle_dialog').length,
+                sent: [...new FormData(form).keys()].filter((name) => name.startsWith('tickler')).sort(),
+                weeks: new FormData(form).get('tickler_weeks'),
+            };
+        });
+    const kept = {
+        ticked: true,
+        sentences: 1,
+        sent: ['tickler_patient_id', 'tickler_send_to', 'tickler_weeks'],
+        weeks: '5',
+    };
+    const none = { ticked: false, sentences: 0, sent: [], weeks: null };
+    const toggle = () => page.evaluate(() => $('#setTickler').click());
+    await load(plain);
+    assert.deepEqual(await promise(), none);
+    await toggle();
+    assert.deepEqual(await promise(), kept, 'ticked');
+    await toggle();
+    assert.deepEqual(await promise(), none, 'and unticked');
+    // A converted old-style form has the fields but no sentence: the option is on, and the first
+    // click turns it off.
+    await load(oldStyle('<input type="hidden" name="tickler_send_to" id="tickler_send_to">', ''));
+    await toggle();
+    assert.equal((await promise()).sentences, 0, 'no promise without the option');
+    await toggle();
+    assert.deepEqual(await promise(), kept, 'ticked again');
+
     // The number shown in the editor is the one saved, also when the form already has another.
     await load(referral);
     for (const fax of ['905-555-0199', '(905) 555-0177', '', '416-555-0100']) {

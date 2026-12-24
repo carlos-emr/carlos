@@ -382,6 +382,17 @@ public class EForm extends EFormBase {
         }
     }
 
+    /**
+     * Shows the weeks of a promised follow-up tickler in the visual editor's number box. The box is found by its
+     * id, because the editor once wrote it without the name that {@link #setValues} needs. A field of another
+     * kind belongs to a form written by hand and is left alone.
+     */
+    public void setTicklerWeeks(String weeks) {
+        getDocument().select("input#tickler_weeks[type=number]").attr(VALUE_ATTRIBUTE, weeks);
+        // Later save steps edit the HTML string directly.
+        getFormHtml();
+    }
+
     // ------------------Saving the Form (inserting value= statements)---------------------
     public void setValues(ArrayList<String> names, ArrayList<String> values) {
         setValues(names, values, Map.of());
