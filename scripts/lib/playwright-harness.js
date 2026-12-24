@@ -1427,7 +1427,7 @@ async function login(context, config, recorder, options = {}) {
     // Login2Action renders the MFA challenge as a forward, not a redirect, so it
     // arrives at the form's own /login address: that landing counts too, and the
     // loop below recognises the challenge by its code field.
-    page.waitForURL(url => /providercontrol|appointment|forcepasswordreset|loginMfa|select_facility/i.test(String(url))
+    page.waitForURL(url => /providercontrol|appointment|schedule\/workspace|forcepasswordreset|loginMfa|select_facility/i.test(String(url))
       || /\/login$/.test(new URL(String(url)).pathname), { timeout: 30000 }),
     // Match the existing navigation budget even when the workflow's default
     // locator timeout is shorter (first CAISI schedule compilation is cold).
@@ -1522,7 +1522,7 @@ async function login(context, config, recorder, options = {}) {
   if (/select_facility/i.test(page.url())) {
     options.throwIfCancelled?.();
     await settleOperations([
-      page.waitForURL(/providercontrol|appointment/i, { timeout: 30000 }),
+      page.waitForURL(/providercontrol|appointment|schedule\/workspace/i, { timeout: 30000 }),
       page.locator('input[type="submit"], button[type="submit"], a').first().click(),
     ]);
     await page.waitForLoadState('networkidle', { timeout: 30000 }).catch(() => {});

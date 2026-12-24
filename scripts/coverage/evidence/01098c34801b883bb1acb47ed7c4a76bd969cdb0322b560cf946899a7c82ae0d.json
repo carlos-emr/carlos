@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "200ccb8dc15e339c451e5d769c36626cea0e7627",
+  "comparisonSha256": "0472fb6da2e17179f1eface656b2c19b3d24b3a6aa48d7f512126c7d3fa06ae3",
+  "baselineCommit": "e349d701f27267603181e13ff0dcf052b30ce8e5",
+  "baselineSourceTree": "200ccb8dc15e339c451e5d769c36626cea0e7627",
+  "baselineReportSha256": "b735a4dbfff84da2aa747858e78f0baba3ba9018fdbc42b8d520ea23b2889553",
+  "baselineLane": "Focused schedule workspace unit and integration tests on H2",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/managers/SecurityInfoManager.java": {
+      "executableLines": 16,
+      "lines": 75.0,
+      "instructions": 77.96610169491525,
+      "branches": 50.0,
+      "sourceBlob": "e3cc8dd5fd1cea458f078d2b282814c3e7f0bace"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/SecurityInfoManagerImpl.java": {
+      "executableLines": 175,
+      "lines": 100.0,
+      "instructions": 99.62168978562421,
+      "branches": 99.12280701754386,
+      "sourceBlob": "7310be427625c0c5ca1afc45d073f3bd41b58ab1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/providers/gate/ViewProviderControl2Action.java": {
+      "executableLines": 59,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 98.52941176470588,
+      "sourceBlob": "746cb1995c025b996922b5259493692fe8b9e542"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleAppointmentComposer.java": {
+      "executableLines": 271,
+      "lines": 100.0,
+      "instructions": 99.30994824611845,
+      "branches": 93.45794392523365,
+      "sourceBlob": "58fe0ae15d1480aeef4fbcb5fc473196c27c1a88"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleDayDataLoader.java": {
+      "executableLines": 112,
+      "lines": 99.10714285714286,
+      "instructions": 99.62825278810409,
+      "branches": 88.23529411764706,
+      "sourceBlob": "e20c60545def943737c2ba32eb14f6e5ea719c57"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleRangeComposer.java": {
+      "executableLines": 193,
+      "lines": 98.44559585492227,
+      "instructions": 98.64750633981403,
+      "branches": 97.87234042553192,
+      "sourceBlob": "fc0ffed18c3e72c534c7ceb5635374d98e22f4b4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleRangeDto.java": {
+      "executableLines": 15,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "7d84a56b8e74837aa106826eb725ce7e9f08bf58"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleTemplateComposer.java": {
+      "executableLines": 79,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 95.45454545454545,
+      "sourceBlob": "3a620d0fef25880b8af3023b8eff45bcc8fcb981"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleViewRoute.java": {
+      "executableLines": 94,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 96.80851063829788,
+      "sourceBlob": "32e719605d3df90c692adabb21e3a7bc04bedc84"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleWorkspaceContextAction.java": {
+      "executableLines": 78,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 98.33333333333333,
+      "sourceBlob": "a2bd489893fb01253fea38df0af8c96e9f931cd0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleWorkspaceRequestValidator.java": {
+      "executableLines": 83,
+      "lines": 97.59036144578313,
+      "instructions": 98.74055415617129,
+      "branches": 96.05263157894737,
+      "sourceBlob": "dfc936ac4e492fc23f95d2b58f11dd31b7e5be4f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleWorkspaceViewModelAssembler.java": {
+      "executableLines": 119,
+      "lines": 95.7983193277311,
+      "instructions": 99.17355371900827,
+      "branches": 95.08196721311475,
+      "sourceBlob": "93532b9810ae470d46d4f9e063dbcc3f764af3b1"
+    }
+  }
+}

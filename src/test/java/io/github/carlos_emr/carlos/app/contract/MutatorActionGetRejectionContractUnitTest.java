@@ -1,4 +1,6 @@
 /**
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
  *
  * This software is published under the GPL GNU General Public License.
@@ -156,6 +158,12 @@ import static org.mockito.Mockito.when;
 class MutatorActionGetRejectionContractUnitTest {
     private static final String CHARTSPACE_LAYOUT = "io.github.carlos_emr.carlos.chartspace.ChartSpaceLayoutAction";
     private static final String CHARTSPACE_PHOTO = "io.github.carlos_emr.carlos.chartspace.ChartSpacePhotoAction";
+    private static final String SCHEDULE_WORKSPACE_STATUS =
+            "io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceStatus2Action";
+    private static final String SCHEDULE_WORKSPACE_MOVE =
+            "io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceMove2Action";
+    private static final String SCHEDULE_WORKSPACE_CONTEXT =
+            "io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceContext2Action";
 
     /**
      * Unconditional POST-only mutator 2Actions. Each entry is
@@ -431,6 +439,20 @@ class MutatorActionGetRejectionContractUnitTest {
                         CHARTSPACE_PHOTO,
                         "_edoc",
                         "w"),
+                // Schedule Workspace (#7452): an appointment's status, an appointment's time or provider,
+                // and the schedule's group or site (session state, or the caller's saved preference).
+                Arguments.of(
+                        SCHEDULE_WORKSPACE_STATUS,
+                        "_appointment",
+                        "w"),
+                Arguments.of(
+                        SCHEDULE_WORKSPACE_MOVE,
+                        "_appointment",
+                        "w"),
+                Arguments.of(
+                        SCHEDULE_WORKSPACE_CONTEXT,
+                        "_appointment",
+                        "r"),
                 Arguments.of(
                         "io.github.carlos_emr.carlos.admin.web.SecurityAddSecurity2Action",
                         "_admin",
@@ -2319,6 +2341,9 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.decision.gate.SaveAnnualReviewChecklist2Action",
                         CHARTSPACE_LAYOUT,
                         CHARTSPACE_PHOTO,
+                        SCHEDULE_WORKSPACE_STATUS,
+                        SCHEDULE_WORKSPACE_MOVE,
+                        SCHEDULE_WORKSPACE_CONTEXT,
                         "io.github.carlos_emr.carlos.billings.ca.on.web.ViewInrBillingGeneration2Action",
                         "io.github.carlos_emr.carlos.billings.ca.on.web.ViewOnInrBillingGeneration2Action",
                         "io.github.carlos_emr.carlos.billings.ca.on.web.ScheduleOfBenefitsUpdate2Action",

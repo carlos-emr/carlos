@@ -1,4 +1,6 @@
 /**
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
  * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
@@ -52,6 +54,9 @@ public final class ApptStatusData {
 
     /** getStr kind for the next status in the schedule click-through cycle. */
     private static final String NEXT_STATUS = "nextstatus";
+
+    /** The colour of a visit whose status gives it none: white, which every sheet's text reads on. */
+    private static final String NO_STATUS_COLOUR = "#FFFFFF";
 
     CarlosProperties pros = CarlosProperties.getInstance();
     boolean statusEditable = pros.isAppointmentStatusEditingEnabled();
@@ -152,10 +157,10 @@ public final class ApptStatusData {
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public String getBgColor() {
-        if (statusEditable)
-            return getStr("color");
-        else
-            return getStr(aStatus, aBgColor);
+        String colour = statusEditable ? getStr("color") : getStr(aStatus, aBgColor);
+        // A visit with no status, or one whose status has no row or no colour. The day sheet writes
+        // this straight into bgcolor, where a browser reads "null" as black, under dark text.
+        return colour == null || colour.isBlank() ? NO_STATUS_COLOUR : colour;
     }
 
     /**
@@ -190,18 +195,44 @@ public final class ApptStatusData {
         return rstr;
     }
 
+    /**
+     * The status of a visit once its chart note is signed.
+     *
+     * @return the current status with the signed mark; a missing or blank status unchanged, because
+     *         there is nothing to mark and the note must still save
+     */
     public String signStatus() {
         return appendStatus(apptStatus, "S");
     }
 
+    /**
+     * The status of a visit once its chart note is verified.
+     *
+     * @return the current status with the verified mark; a missing or blank status unchanged
+     */
     public String verifyStatus() {
         return appendStatus(apptStatus, "V");
     }
 
+    /**
+     * The status of a visit once it is billed.
+     *
+     * @param fstatus the visit's status before billing; may be {@code null} or blank
+     * @return {@code B}, with the signed or verified mark {@code fstatus} carries. A visit with no
+     *         status becomes {@code B} too: left blank, it would still be offered for billing
+     */
     public String billStatus(String fstatus) {
-        return preStatus(fstatus, "B");
+        String billed = preStatus(fstatus, "B");
+        return billed.isEmpty() ? "B" : billed;
     }
 
+    /**
+     * The status of a visit once its bill is deleted.
+     *
+     * @param fstatus the visit's status before; may be {@code null} or blank
+     * @return {@code P}, with the signed or verified mark {@code fstatus} carries; blank for a visit with
+     *         no status
+     */
     public String unbillStatus(String fstatus) {
         return preStatus(fstatus, "P");
     }
@@ -215,27 +246,14 @@ public final class ApptStatusData {
     }
 
     private String appendStatus(String status, String s) {
-        String temp = "";
-        if (status != null) {
-            if (status.length() == 1) {
-                temp = status + s;
-            } else {
-                temp = status.substring(0, 1) + s;
-            }
-        }
-        return temp;
+        return status == null || status.isBlank() ? status : status.substring(0, 1) + s;
     }
 
     private String preStatus(String status, String s) {
-        String temp = "";
-        if (status != null) {
-            if (status.length() == 1) {
-                temp = s;
-            } else {
-                temp = s + status.substring(1, 2);
-            }
+        if (status == null || status.isBlank()) {
+            return "";
         }
-        return temp;
+        return status.length() == 1 ? s : s + status.substring(1, 2);
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
@@ -337,10 +355,17 @@ public final class ApptStatusData {
             // get the short letter colour.  It comes back as an int.
             if (kind.equals("short_letter_colour")) {
                 if (strStatus.equals(s.getStatus())) {
-                    Integer colour = Integer.valueOf(s.getShortLetterColour());
-
-                    // return null if it's null
-                    if (colour == null) {
+                    // The column is nullable and free text: a status row with short letters but no
+                    // (or no numeric) colour has none, rather than failing every schedule that
+                    // draws an appointment in that status.
+                    String stored = s.getShortLetterColour();
+                    if (stored == null || stored.isBlank()) {
+                        return null;
+                    }
+                    int colour;
+                    try {
+                        colour = Integer.parseInt(stored.trim());
+                    } catch (NumberFormatException notANumber) {
                         return null;
                     }
 

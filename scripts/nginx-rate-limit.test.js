@@ -32,6 +32,8 @@ const SITE_HTTP_CONF = path.join(NGINX_DIR, 'conf.d', 'carlos-emr-site-http.conf
 const ONEID_HTTP_CONF = path.join(NGINX_DIR, 'conf.d', 'carlos-emr-oneid-http.conf');
 // SMART-on-FHIR v2.0 & FHIR R4 declarations (sorts strictly after carlos-emr-site-http.conf).
 const SMART_HTTP_CONF = path.join(NGINX_DIR, 'conf.d', 'carlos-emr-smart-http.conf');
+// Scoped static-asset cache-policy maps (declares no limit_*_zone).
+const STATIC_HTTP_CONF = path.join(NGINX_DIR, 'conf.d', 'carlos-emr-static-http.conf');
 
 // ---------------------------------------------------------------------------------------------
 // A small nginx configuration reader
@@ -144,7 +146,7 @@ function limitRequests(server, location) {
 
 /** Names of the limit_req_zone zones declared in the http-level includes. */
 function declaredZones() {
-  return [LIMITS_CONF, SITE_HTTP_CONF, ONEID_HTTP_CONF, SMART_HTTP_CONF].flatMap(parseFile).filter((node) => node.name === 'limit_req_zone')
+  return [LIMITS_CONF, SITE_HTTP_CONF, ONEID_HTTP_CONF, SMART_HTTP_CONF, STATIC_HTTP_CONF].flatMap(parseFile).filter((node) => node.name === 'limit_req_zone')
     .map((node) => /^zone=([^:]+):/.exec(node.args.find((arg) => arg.startsWith('zone=')))[1]);
 }
 
@@ -199,6 +201,37 @@ test('shouldLeaveOrdinaryApplicationTraffic_unthrottled', () => {
   for (const uri of ['/carlos/provider/providercontrol', '/carlos/loginResource/app.js', '/carlos/demographic/DemographicUpdate']) {
     for (const { limits } of limitsFor(uri)) {
       assert.equal(limits.length, 0, `${uri} must stay unthrottled`);
+    }
+  }
+});
+
+test('shouldCompressStaticJsCss_withoutThrottlingOrCatchingDynamicRoutes', () => {
+  for (const uri of [
+    '/carlos/library/fullcalendar/7.2.0/fullcalendar.global.js',
+    '/carlos/library/bootstrap/5.3.8/css/bootstrap.min.css',
+    '/carlos/js/schedule-workspace/workspace-calendar.js',
+    '/carlos/css/schedule-workspace.css',
+    '/carlos/share/javascript/mainMenu.js',
+  ]) {
+    for (const { location, limits } of limitsFor(uri)) {
+      assert.equal(limits.length, 0, `${uri} must stay unthrottled`);
+      assert.ok(
+        location.directives.some((d) => d.name === 'gzip' && d.args[0] === 'on'),
+        `${uri} should route to the static gzip location`,
+      );
+    }
+  }
+  for (const uri of [
+    '/carlos/schedule/workspace',
+    '/carlos/schedule/workspace/events',
+    '/carlos/js/checkPassword.js.jsp',
+    '/carlos/webfonts/fa-solid-900.woff2',
+  ]) {
+    for (const { location } of limitsFor(uri)) {
+      assert.ok(
+        !location.directives.some((d) => d.name === 'gzip' && d.args[0] === 'on'),
+        `${uri} must not route to the static gzip location`,
+      );
     }
   }
 });

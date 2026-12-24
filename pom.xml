@@ -2289,8 +2289,10 @@
                                      when JOB_NAME / BUILD_NUMBER are absent from the environment; without
                                      them an unset variable survived as the literal text ${env.JOB_NAME}
                                      and was rendered on the login page. -->
+                                <!-- To the second: the ?v= token of the scripts and styles is made of this
+                                     date, and two builds of one version must not share it. -->
                                 <tstamp>
-                                    <format property="build.dateTime.value" pattern="yyyy-MM-dd hh:mm aa"/>
+                                    <format property="build.dateTime.value" pattern="yyyy-MM-dd hh:mm:ss aa"/>
                                 </tstamp>
                                 <echo level="info" message="build time : ${build.dateTime.value}"/>
                                 <property environment="env"/>

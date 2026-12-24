@@ -1,4 +1,6 @@
 /**
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
  * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
@@ -320,6 +322,11 @@ public class LoginFilter implements Filter {
             "/EFormApCacheForPdfGenerationServlet",
             "/provider/providercontrol",
             "/provider/ViewTabAlertsRefresh",
+            // Schedule Workspace background refresh (#7452): the open schedule re-reads its
+            // appointments on a timer, which must not keep an idle session alive. Its tab badges
+            // refresh through /provider/ViewTabAlertsRefresh above. The workspace page and its
+            // user-triggered /schedule/workspace/events reads still count as activity.
+            "/schedule/workspace/poll",
             "/js/global.js",
             "/css/fontawesome-all.min.css",
             "/css/Roboto.css",
@@ -329,6 +336,9 @@ public class LoginFilter implements Filter {
             // background heartbeats would prevent legitimate session timeouts
             "/status/SessionHeartbeat"
     };
+
+    /** Of those, the ones that start the timer of a session that has none; they never move it. */
+    private static final String[] STARTS_INACTIVITY_TIMER = {"/schedule/workspace/poll"};
 
     /**
      * URLs exempt from inactivity timeout redirect.
@@ -559,8 +569,13 @@ public class LoginFilter implements Filter {
                 }
 
                 // Background polls still pass authentication and expiry checks above.
-                if (!inListOfExemptions(requestURI, contextPath, EXEMPT_URLS_FOR_REQUEST_TIMEOUT)
-                        && (lastRequestDate == null || !Boolean.parseBoolean(httpRequest.getParameter("autoRefresh")))) {
+                // The workspace's poll never moves the timer, but starts it in a session that has none: a
+                // session that only polls must end as well. The other exempt paths are left as they were;
+                // a client that only uses /ws/ would otherwise be signed out while it is working.
+                boolean startedByPoll = lastRequestDate == null
+                        && matchesExemption(requestURI, contextPath, STARTS_INACTIVITY_TIMER);
+                if (startedByPoll || (!inListOfExemptions(requestURI, contextPath, EXEMPT_URLS_FOR_REQUEST_TIMEOUT)
+                        && (lastRequestDate == null || !Boolean.parseBoolean(httpRequest.getParameter("autoRefresh"))))) {
                     logger.debug("reseting timer list uri {}", LogSafe.sanitizeUri(httpRequest.getRequestURI()));
                     // nosemgrep: tainted-session-from-http-request -- thisRequestDate is a server-generated Date object (new Date()), not user input
                     session.setAttribute("last_request_time", thisRequestDate);

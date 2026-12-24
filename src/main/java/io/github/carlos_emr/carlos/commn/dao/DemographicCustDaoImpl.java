@@ -1,4 +1,6 @@
 /**
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
  * Copyright (c) 2024. Magenta Health. All Rights Reserved.
  * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
  * This software is published under the GPL GNU General Public License.
@@ -32,8 +34,12 @@
 
 package io.github.carlos_emr.carlos.commn.dao;
 
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
 import jakarta.persistence.Query;
 
@@ -129,6 +135,29 @@ public class DemographicCustDaoImpl extends AbstractDaoImpl<DemographicCust> imp
         @SuppressWarnings("unchecked")
         List<DemographicCust> results = query.getResultList();
         return results;
+    }
+
+    /** Patient numbers bound per IN list, so one statement's parameter count stays bounded. */
+    static final int DEMOGRAPHIC_BATCH_SIZE = 500;
+
+    @Override
+    public Map<Integer, DemographicCust> findByDemographicNos(Collection<Integer> demographicNos) {
+        Map<Integer, DemographicCust> found = new HashMap<>();
+        if (demographicNos == null || demographicNos.isEmpty()) {
+            return found;
+        }
+        List<Integer> ids = new ArrayList<>(demographicNos.stream()
+                .filter(Objects::nonNull).filter(id -> id > 0).distinct().sorted().toList());
+        for (int offset = 0; offset < ids.size(); offset += DEMOGRAPHIC_BATCH_SIZE) {
+            Query query = entityManager.createQuery("select x from DemographicCust x where x.id in (:ids)");
+            query.setParameter("ids", ids.subList(offset, Math.min(ids.size(), offset + DEMOGRAPHIC_BATCH_SIZE)));
+            @SuppressWarnings("unchecked")
+            List<DemographicCust> rows = query.getResultList();
+            for (DemographicCust row : rows) {
+                found.put(row.getId(), row);
+            }
+        }
+        return found;
     }
 
 }

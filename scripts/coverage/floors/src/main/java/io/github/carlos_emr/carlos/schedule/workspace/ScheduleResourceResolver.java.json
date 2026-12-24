@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleResourceResolver.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 183,
+    "lines": 99.4535519125683,
+    "instructions": 99.69909729187563,
+    "branches": 93.52941176470588,
+    "sourceBlob": "9a7389439c602680938c4ff2a6ff5c9b8448fc1c"
+  },
+  "evidenceSha256": "617e9a0d16ec358b689b15d77a663d42d31ad2456f3cdb5eb3e13958396de7d0"
+}
