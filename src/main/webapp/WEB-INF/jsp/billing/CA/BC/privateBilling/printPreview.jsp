@@ -238,6 +238,7 @@
         </section>
     </c:forEach>
 </div>
+<script src="${pageContext.request.contextPath}/share/javascript/carlosCsrfForm.js"></script>
 <script src="${pageContext.request.contextPath}/js/bc-private-billing-statements.js"></script>
 </body>
 </html>
