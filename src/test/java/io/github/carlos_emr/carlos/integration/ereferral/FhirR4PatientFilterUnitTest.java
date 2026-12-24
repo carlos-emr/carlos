@@ -1,0 +1,386 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+package io.github.carlos_emr.carlos.integration.ereferral;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
+import io.github.carlos_emr.carlos.commn.model.CtlDocument;
+import io.github.carlos_emr.carlos.commn.model.CtlDocumentPK;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.Document;
+import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicationDao;
+import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralQuestionnaireResponseDao;
+import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestDao;
+import io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4RestService;
+import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralCommunication;
+import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralQuestionnaireResponse;
+import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
+import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
+import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
+import io.github.carlos_emr.carlos.integration.smart.service.SmartAuthorizationService;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.stream.Stream;
+import org.hl7.fhir.r4.model.Bundle;
+import org.hl7.fhir.r4.model.OperationOutcome;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+
+/**
+ * Whose records a FHIR search returns. The application was launched on patient 1 and may also see
+ * patient 2. A search that names patient 2 must never be answered with patient 1, and the answer
+ * must say which criteria the server used (FHIR R4 search, 3.1.1.3, 3.1.1.4.4 and 3.1.1.6).
+ */
+@Tag("unit")
+@DisplayName("FHIR R4 search: patient criterion and self link")
+class FhirR4PatientFilterUnitTest {
+
+    private static final String BASE = "https://emr.example.test/carlos/fhir/r4";
+
+    private static final SmartAuthorizationService.SmartPrincipal USER_TOKEN = token("patient/*.rs user/*.rs", 1);
+    private static final SmartAuthorizationService.SmartPrincipal PATIENT_TOKEN = token("patient/*.rs", 1);
+    private static final SmartAuthorizationService.SmartPrincipal TOKEN_WITHOUT_PATIENT = token("user/*.rs", null);
+
+    private final EReferralRequestDao requestDao = mock(EReferralRequestDao.class);
+    private FhirR4RestService rest;
+
+    @BeforeEach
+    void setUp() {
+        SmartFeatureAvailability ontario = mock(SmartFeatureAvailability.class);
+        when(ontario.isOntarioBillingRegion()).thenReturn(true);
+        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        when(security.hasPrivilege(any(), eq("_demographic"), eq("r"), any(String.class))).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(any(), anyInt()))
+                .thenAnswer(call -> !Objects.equals(call.getArgument(1), 3));
+
+        DemographicDao demographicDao = mock(DemographicDao.class);
+        List<Demographic> patients = List.of(
+                patient(1, "FAKE-Alpha", "FAKE-Ann", "9990000001"),
+                patient(2, "FAKE-Beta", "FAKE-Bob", "9990000002"),
+                patient(3, "FAKE-Closed", "FAKE-Cam", "9990000003"));
+        patients.forEach(p -> when(demographicDao.getDemographicById(p.getDemographicNo())).thenReturn(p));
+        when(demographicDao.searchByHealthCard("9990000002")).thenReturn(List.of(patients.get(1)));
+
+        List<EReferralRequest> referrals = List.of(referral(11L, 1), referral(12L, 2), referral(13L, 3));
+        referrals.forEach(r -> {
+            when(requestDao.find(r.getId())).thenReturn(r);
+            when(requestDao.findByFhirServiceRequestId(r.getFhirServiceRequestId())).thenReturn(Optional.of(r));
+        });
+        when(requestDao.searchActive(any(), any(), any(), any(), any(), anyInt(), anyInt())).thenAnswer(call ->
+                (int) call.getArgument(5) > 0 ? List.of() : matching(referrals, call.getArguments()));
+        when(requestDao.countActive(any(), any(), any(), any(), any())).thenAnswer(call ->
+                (long) matching(referrals, call.getArguments()).size());
+
+        EReferralCommunicationDao communicationDao = mock(EReferralCommunicationDao.class);
+        EReferralQuestionnaireResponseDao responseDao = mock(EReferralQuestionnaireResponseDao.class);
+        DocumentDao documentDao = mock(DocumentDao.class);
+        CtlDocumentDao ctlDocumentDao = mock(CtlDocumentDao.class);
+        for (EReferralRequest r : referrals) {
+            int patient = r.getDemographicNo();
+            EReferralCommunication message = new EReferralCommunication();
+            message.setFhirCommunicationId("fake-comm-" + patient);
+            message.setEreferralRequestId(r.getId());
+            message.setMessageText("FAKE message");
+            when(communicationDao.findByEReferralRequestId(r.getId())).thenReturn(List.of(message));
+            when(communicationDao.findByFhirCommunicationId("fake-comm-" + patient)).thenReturn(Optional.of(message));
+
+            EReferralQuestionnaireResponse answers = new EReferralQuestionnaireResponse();
+            answers.setFhirQrId("fake-qr-" + patient);
+            answers.setEreferralRequestId(r.getId());
+            answers.setStatus("completed");
+            answers.setResponseJson("{\"resourceType\":\"QuestionnaireResponse\",\"id\":\"fake-qr-" + patient
+                    + "\",\"status\":\"completed\"}");
+            when(responseDao.findByEReferralRequestId(r.getId())).thenReturn(List.of(answers));
+            when(responseDao.findByFhirQrId("fake-qr-" + patient)).thenReturn(Optional.of(answers));
+
+            Document document = new Document();
+            document.setDocumentNo(500 + patient);
+            document.setDocdesc("FAKE document");
+            CtlDocument link = new CtlDocument();
+            link.setId(new CtlDocumentPK("demographic", patient, 500 + patient));
+            when(documentDao.getDocument(String.valueOf(500 + patient))).thenReturn(document);
+            when(documentDao.findByDemographicAndDoctype(patient, DocumentDao.DocumentType.ECONSULT))
+                    .thenReturn(List.of(document));
+            when(ctlDocumentDao.findByDocumentNoAndModule(500 + patient, "demographic")).thenReturn(List.of(link));
+        }
+
+        ProviderDao providerDao = mock(ProviderDao.class);
+        Provider provider = new Provider();
+        provider.setProviderNo("999998");
+        when(providerDao.getProvider("999998")).thenReturn(provider);
+
+        rest = new FhirR4RestService(ontario, demographicDao, providerDao, documentDao, ctlDocumentDao, null,
+                requestDao, communicationDao, responseDao, security, null);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"ServiceRequest", "Task", "Appointment", "Communication", "QuestionnaireResponse",
+            "DocumentReference"})
+    @DisplayName("should answer 400 instead of the launch patient's records when a patient value cannot be read")
+    void shouldRefuseThePatientValue_thatCannotBeRead(String type) {
+        for (String value : List.of("FAKE-Beta", "Group/2", "Patient/2/_history/1", "1,2", "0", "Patient/",
+                "https://other.example.test/fhir/r4/Patient/2", BASE + "/Practitioner/2", "9990000002")) {
+            for (var token : List.of(USER_TOKEN, PATIENT_TOKEN, TOKEN_WITHOUT_PATIENT)) {
+                assertRefused(400, token, type, Map.of("patient", value));
+            }
+            if (!"Appointment".equals(type)) {
+                assertRefused(400, USER_TOKEN, type, Map.of("subject", value));
+            }
+        }
+    }
+
+    @ParameterizedTest(name = "{0}?{1}")
+    @CsvSource({"ServiceRequest, patient:Patient, 2", "ServiceRequest, subject:Patient, 2",
+            "ServiceRequest, subject:identifier, 9990000002", "ServiceRequest, patient.identifier, 9990000002",
+            "ServiceRequest, status:not, active", "Task, patient:Patient, 2", "Task, _id:missing, false",
+            "Patient, family:exact, FAKE-Beta", "Patient, identifier:of-type, 9990000002"})
+    @DisplayName("should answer 400 for a modifier or a chain on a parameter that is supported without it")
+    void shouldRefuseTheModifier_ofASupportedParameter(String type, String parameter, String value) {
+        assertRefused(400, USER_TOKEN, type, Map.of(parameter, value));
+    }
+
+    @ParameterizedTest(name = "{0}?{1}={2}")
+    @CsvSource({
+            "Patient, _id, 2, 2",
+            "Patient, identifier, 9990000002, 2",
+            "ServiceRequest, patient, 2, fake-sr-2",
+            "ServiceRequest, patient, Patient/2, fake-sr-2",
+            "ServiceRequest, patient, https://emr.example.test/carlos/fhir/r4/Patient/2, fake-sr-2",
+            "ServiceRequest, subject, Patient/2, fake-sr-2",
+            "ServiceRequest, subject, https://emr.example.test/carlos/fhir/r4/Patient/2, fake-sr-2",
+            "ServiceRequest, _id, fake-sr-2, fake-sr-2",
+            "Task, patient, https://emr.example.test/carlos/fhir/r4/Patient/2, task-fake-sr-2",
+            "Task, subject, Patient/2, task-fake-sr-2",
+            "Task, _id, task-fake-sr-2, task-fake-sr-2",
+            "Communication, subject, Patient/2, fake-comm-2",
+            "Communication, _id, fake-comm-2, fake-comm-2",
+            "QuestionnaireResponse, subject, Patient/2, fake-qr-2",
+            "QuestionnaireResponse, _id, fake-qr-2, fake-qr-2",
+            "DocumentReference, subject, Patient/2, 502",
+            "DocumentReference, _id, 502, 502",
+            "PractitionerRole, _id, pr-999998, pr-999998"})
+    @DisplayName("should return what the caller asks for and repeat only that criterion in the self link")
+    void shouldReturnTheNamedRecord_withTheCriterionInTheLink(
+            String type, String parameter, String value, String expectedId) {
+        Bundle found = search(USER_TOKEN, type, Map.of(parameter, value, "x-added-by-a-proxy", "1"));
+
+        assertThat(ids(found)).containsExactly(expectedId);
+        assertThat(found.getTotal()).isEqualTo(1);
+        assertThat(found.getEntryFirstRep().getSearch().getMode()).isEqualTo(Bundle.SearchEntryMode.MATCH);
+        assertThat(selfLink(found)).isEqualTo(BASE + "/" + type + "?" + parameter + "="
+                + java.net.URLEncoder.encode(value, java.nio.charset.StandardCharsets.UTF_8) + "&_count=20&_offset=0");
+    }
+
+    @ParameterizedTest(name = "{0}?_id={1}")
+    @CsvSource({"Patient, 99999", "Patient, FAKE-Beta", "Patient, 02", "ServiceRequest, fake-sr-unknown",
+            "Task, fake-sr-1", "Communication, fake-comm-unknown", "QuestionnaireResponse, fake-qr-unknown",
+            "DocumentReference, 999", "PractitionerRole, 999998", "ServiceRequest, fake-sr-3",
+            "Communication, fake-comm-3", "DocumentReference, 503"})
+    @DisplayName("should find nothing for an id that does not exist or that the caller may not see")
+    void shouldFindNothing_forAnIdWithoutAVisibleRecord(String type, String id) {
+        Bundle found = search(USER_TOKEN, type, Map.of("_id", id));
+
+        assertThat(found.getTotal()).isZero();
+        assertThat(found.getEntry()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should answer 400 for an id or an identifier that is not one")
+    void shouldRefuseTheValue_thatIsNoId() {
+        assertRefused(400, USER_TOKEN, "Patient", Map.of("_id", "Patient/2"));
+        assertRefused(400, USER_TOKEN, "ServiceRequest", Map.of("_id", "fake-sr-1,fake-sr-2"));
+        assertRefused(400, USER_TOKEN, "ServiceRequest", Map.of("identifier", "urn:fake|"));
+    }
+
+    @ParameterizedTest(name = "{0}?{1}")
+    @CsvSource({"ServiceRequest, requester, fake-sr-1", "Task, based-on, task-fake-sr-1", "Communication, sender, fake-comm-1",
+            "QuestionnaireResponse, author, fake-qr-1", "DocumentReference, type, 501"})
+    @DisplayName("should ignore an unknown parameter and name the launch patient it searched for in the self link")
+    void shouldNameTheLaunchPatient_whenTheSearchNamesNone(String type, String unknown, String expectedId) {
+        for (var token : List.of(USER_TOKEN, PATIENT_TOKEN)) {
+            for (String value : List.of("FAKE-value", "")) {
+                Bundle found = search(token, type, Map.of(unknown, value, "patient", ""));
+
+                assertThat(ids(found)).containsExactly(expectedId);
+                assertThat(selfLink(found)).isEqualTo(BASE + "/" + type + "?patient=1&_count=20&_offset=0");
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("should say in the self link of a Patient search that only the launch patient was looked at")
+    void shouldNameTheLaunchPatient_forAPatientSearchWithoutId() {
+        Bundle byName = search(USER_TOKEN, "Patient", Map.of("name", "FAKE-Beta"));
+        assertThat(ids(byName)).containsExactly("1");
+        assertThat(selfLink(byName)).isEqualTo(BASE + "/Patient?_id=1&_count=20&_offset=0");
+
+        Bundle byGiven = search(USER_TOKEN, "Patient", Map.of("given", "FAKE-Bob"));
+        assertThat(byGiven.getEntry()).isEmpty();
+        assertThat(selfLink(byGiven)).isEqualTo(BASE + "/Patient?_id=1&given=FAKE-Bob&_count=20&_offset=0");
+    }
+
+    @Test
+    @DisplayName("should not limit a search to a patient when the token has none")
+    void shouldNotNameAPatient_whenTheTokenHasNone() {
+        Bundle found = search(TOKEN_WITHOUT_PATIENT, "ServiceRequest", Map.of("status", "active"));
+
+        assertThat(ids(found)).containsExactly("fake-sr-1", "fake-sr-2");
+        assertThat(selfLink(found)).isEqualTo(BASE + "/ServiceRequest?status=active&_count=20&_offset=0");
+    }
+
+    @Test
+    @DisplayName("should state the criteria of a POST search in an outcome entry and keep them out of the URL")
+    void shouldStateTheCriteriaInAnOutcome_forAPostSearch() {
+        Bundle limited = post(USER_TOKEN, "ServiceRequest", Map.of("status", "active", "requester", "FAKE-nobody"));
+        assertThat(ids(limited)).containsExactly("fake-sr-1");
+        assertThat(limited.getTotal()).isEqualTo(1);
+        assertThat(limited.getLink()).singleElement().satisfies(link ->
+                assertThat(link.getUrl()).isEqualTo(BASE + "/ServiceRequest/_search"));
+        assertThat(outcome(limited)).isEqualTo("Criteria used: patient, status. The search was limited to the "
+                + "patient of the launch: patient=1. Other parameters were ignored.");
+
+        Bundle named = post(USER_TOKEN, "Patient", Map.of("identifier", "9990000002", "given", "FAKE-Bob"));
+        assertThat(ids(named)).containsExactly("2");
+        assertThat(outcome(named)).isEqualTo("Criteria used: given, identifier.");
+
+        assertThat(outcome(post(TOKEN_WITHOUT_PATIENT, "ServiceRequest", Map.of())))
+                .isEqualTo("Criteria used: none.");
+        assertThatThrownBy(() -> post(USER_TOKEN, "Task", Map.of("patient", "FAKE-Beta")))
+                .isInstanceOfSatisfying(SmartProtocolException.class, ex ->
+                        assertThat(ex.getHttpStatus()).isEqualTo(400));
+    }
+
+    @Test
+    @DisplayName("should keep a patient-scoped token to its own patient, however the other one is named")
+    void shouldKeepToTheBoundPatient_forAPatientScopedToken() {
+        assertRefused(403, PATIENT_TOKEN, "Patient", Map.of("_id", "2"));
+        assertRefused(403, PATIENT_TOKEN, "ServiceRequest", Map.of("patient", BASE + "/Patient/2"));
+        assertRefused(403, PATIENT_TOKEN, "ServiceRequest", Map.of("patient", "1", "subject", "Patient/2"));
+        assertThat(search(PATIENT_TOKEN, "Patient", Map.of("identifier", "9990000002")).getEntry()).isEmpty();
+        for (var named : List.of(Map.entry("ServiceRequest", "fake-sr-2"), Map.entry("Task", "task-fake-sr-2"),
+                Map.entry("Communication", "fake-comm-2"), Map.entry("QuestionnaireResponse", "fake-qr-2"),
+                Map.entry("DocumentReference", "502"))) {
+            assertThat(search(PATIENT_TOKEN, named.getKey(), Map.of("_id", named.getValue())).getEntry())
+                    .as(named.getKey()).isEmpty();
+        }
+        assertThat(ids(search(PATIENT_TOKEN, "Patient", Map.of("_id", "1")))).containsExactly("1");
+    }
+
+    @Test
+    @DisplayName("should refuse a named patient whose chart the clinician may not open")
+    void shouldRefuseThePatient_withoutChartAccess() {
+        assertRefused(403, USER_TOKEN, "Patient", Map.of("_id", "3"));
+        assertRefused(403, USER_TOKEN, "Task", Map.of("subject", "Patient/3"));
+    }
+
+    @Test
+    @DisplayName("should apply every criterion together")
+    void shouldApplyEveryCriterion_whenSeveralAreGiven() {
+        assertThat(search(USER_TOKEN, "ServiceRequest", Map.of("patient", "1", "subject", "Patient/2")).getEntry())
+                .isEmpty();
+        assertThat(search(USER_TOKEN, "ServiceRequest", Map.of("_id", "fake-sr-2", "patient", "1")).getEntry())
+                .isEmpty();
+        assertThat(search(USER_TOKEN, "ServiceRequest", Map.of("_id", "fake-sr-2", "status", "draft")).getEntry())
+                .isEmpty();
+        assertThat(search(USER_TOKEN, "Task", Map.of("_id", "task-fake-sr-2", "focus", "ServiceRequest/fake-sr-1"))
+                .getEntry()).isEmpty();
+        assertThat(search(USER_TOKEN, "Patient", Map.of("_id", "2", "family", "FAKE-Alpha")).getEntry()).isEmpty();
+        assertThat(ids(search(USER_TOKEN, "Task",
+                Map.of("focus", "ServiceRequest/fake-sr-2", "patient", "2", "status", "accepted"))))
+                .containsExactly("task-fake-sr-2");
+    }
+
+    private Bundle search(SmartAuthorizationService.SmartPrincipal token, String type, Map<String, String> params) {
+        return rest.searchResources(token, type, params, BASE, "corr-filter");
+    }
+
+    private Bundle post(SmartAuthorizationService.SmartPrincipal token, String type, Map<String, String> params) {
+        return rest.searchResources(token, type, params, BASE, "corr-filter", true);
+    }
+
+    private void assertRefused(
+            int status, SmartAuthorizationService.SmartPrincipal token, String type, Map<String, String> params) {
+        assertThatThrownBy(() -> search(token, type, params))
+                .as("%s %s", type, params)
+                .isInstanceOfSatisfying(SmartProtocolException.class, ex -> {
+                    assertThat(ex.getHttpStatus()).isEqualTo(status);
+                    // The value may identify a patient, so the message must not repeat it.
+                    assertThat(ex.getMessage()).doesNotContain("FAKE", "999000", "example.test");
+                });
+    }
+
+    private static String selfLink(Bundle bundle) {
+        return bundle.getLink("self").getUrl();
+    }
+
+    private static List<String> ids(Bundle bundle) {
+        return bundle.getEntry().stream()
+                .filter(entry -> !(entry.getResource() instanceof OperationOutcome))
+                .map(entry -> entry.getResource().getIdElement().getIdPart())
+                .toList();
+    }
+
+    private static String outcome(Bundle bundle) {
+        return bundle.getEntry().stream()
+                .filter(entry -> entry.getSearch().getMode() == Bundle.SearchEntryMode.OUTCOME)
+                .map(entry -> ((OperationOutcome) entry.getResource()).getIssueFirstRep())
+                .peek(issue -> assertThat(issue.getSeverity()).isEqualTo(OperationOutcome.IssueSeverity.INFORMATION))
+                .map(OperationOutcome.OperationOutcomeIssueComponent::getDiagnostics)
+                .reduce((a, b) -> a + " | " + b).orElse(null);
+    }
+
+    private static List<EReferralRequest> matching(List<EReferralRequest> rows, Object[] criteria) {
+        return Stream.of(rows).flatMap(List::stream)
+                .filter(r -> criteria[0] == null || criteria[0].equals(r.getDemographicNo()))
+                .filter(r -> criteria[1] == null || criteria[1].equals(r.getStatus()))
+                .filter(r -> criteria[2] == null || criteria[2].equals(r.getTaskStatus()))
+                .toList();
+    }
+
+    private static EReferralRequest referral(long id, int patient) {
+        EReferralRequest r = new EReferralRequest();
+        r.setId(id);
+        r.setFhirServiceRequestId("fake-sr-" + patient);
+        r.setDemographicNo(patient);
+        r.setWorkflowKind(EReferralRequest.WORKFLOW_EREFERRAL);
+        r.setStatus("active");
+        r.setTaskStatus("accepted");
+        r.setRevoked(false);
+        return r;
+    }
+
+    private static Demographic patient(int number, String family, String given, String healthNumber) {
+        Demographic d = new Demographic();
+        d.setDemographicNo(number);
+        d.setLastName(family);
+        d.setFirstName(given);
+        d.setHin(healthNumber);
+        return d;
+    }
+
+    private static SmartAuthorizationService.SmartPrincipal token(String scopes, Integer patient) {
+        return new SmartAuthorizationService.SmartPrincipal(
+                "g-filter", "smart-app", "999998", 1, patient, null, null, scopes, null, "NATIVE_MFA");
+    }
+}
