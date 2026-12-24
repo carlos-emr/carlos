@@ -969,25 +969,113 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldSubmitEmptyTextExtensionsButIgnoreAbsentAndInvalidDates_whenCppFieldsAreCleared() {
+    void shouldSubmitClearedFieldsButNotAbsentOnes_whenCppFieldsAreCleared() {
         prepareCppSave();
         request.setParameter("startdate", "");
-        request.setParameter("proceduredate", "not a date");
         request.setParameter("ageatonset", "");
         request.setParameter("treatment", "");
+
+        assertThat(submittedCppExtensions()).allSatisfy(extension -> {
+            assertThat(extension.getValue()).isEmpty();
+            assertThat(extension.getDateValue()).isNull();
+        }).extracting(CaseManagementNoteExt::getKeyVal).containsExactly(
+                CaseManagementNoteExt.STARTDATE, CaseManagementNoteExt.AGEATONSET, CaseManagementNoteExt.TREATMENT);
+    }
+
+    /** What the action hands to the transactional save, which is stopped there. */
+    private List<CaseManagementNoteExt> submittedCppExtensions() {
         RuntimeException failure = new DataIntegrityViolationException("stop after capture");
         when(manager.saveCppNoteRevision(any(), any(), any(), any(), any())).thenThrow(failure);
-
         assertThatThrownBy(() -> action.issueNoteSave()).isSameAs(failure);
-
         ArgumentCaptor<List<CaseManagementNoteExt>> submitted = ArgumentCaptor.captor();
         verify(manager).saveCppNoteRevision(any(), any(), any(), any(), submitted.capture());
-        assertThat(submitted.getValue()).extracting(CaseManagementNoteExt::getKeyVal)
-                .containsExactly(CaseManagementNoteExt.AGEATONSET, CaseManagementNoteExt.TREATMENT);
-        assertThat(submitted.getValue()).allSatisfy(extension -> {
+        return submitted.getValue();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "startdate,2019-06-31", "startdate,2021-13-45", "startdate,2023-02-29", "startdate,2020-02-00",
+            "resolutiondate,2020-13", "resolutiondate,2020-00", "resolutiondate,20-01-2020",
+            "proceduredate,June 2020", "proceduredate,202", "proceduredate,0000", "proceduredate,2020-01-01x",
+            "proceduredate,2020-01-", "proceduredate,2020-01-01-01"})
+    void shouldRefuseTheCppItem_whenADateCannotBeRead(String field, String typed) throws Exception {
+        CaseManagementNote sibling = prepareCppSave();
+        var oldIssueList = form.getIssueCheckList();
+        request.setParameter(field, typed);
+
+        assertThat(action.issueNoteSave()).isEqualTo("none");
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getHeader("X-Carlos-Cpp-Date-Field")).isEqualTo(field);
+        verify(manager, never()).saveCppNoteRevision(any(), any(), any(), any(), any());
+        assertCppStateUnchanged(sibling, oldIssueList);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "2020,YYYY,2020-01-01", "2020-02,YYYY-MM,2020-02-01", "2024-02-29,'',2024-02-29",
+            "' 2019-06-30 ','',2019-06-30", "2021/3/5,'',2021-03-05", "2021-3,YYYY-MM,2021-03-01"})
+    void shouldKeepTheTypedDateAndItsPrecision_whenACppDateCanBeRead(String typed, String precision, String stored) {
+        prepareCppSave();
+        request.removeParameter("ageatonset");
+        request.setParameter("proceduredate", typed);
+        request.removeParameter("startdate");
+
+        assertThat(submittedCppExtensions()).singleElement().satisfies(extension -> {
+            assertThat(extension.getKeyVal()).isEqualTo(CaseManagementNoteExt.PROCEDUREDATE);
+            assertThat(extension.getValue()).isEqualTo(precision);
+            assertThat(extension.getDateValueStr()).isEqualTo(stored);
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "  "})
+    void shouldRemoveAStoredCppDate_whenItsBoxIsBlankAndNothingElseChanged(String blank) {
+        prepareCppSaveOfUnchangedText();
+        when(((CaseManagementNoteExtDAO) org.springframework.test.util.ReflectionTestUtils
+                .getField(action, "caseManagementNoteExtDao")).getExtByNote(501L))
+                .thenReturn(List.of(storedCppDate(CaseManagementNoteExt.STARTDATE, "2022-01-01")));
+        request.setParameter("startdate", blank);
+
+        assertThat(submittedCppExtensions()).singleElement().satisfies(extension -> {
+            assertThat(extension.getKeyVal()).isEqualTo(CaseManagementNoteExt.STARTDATE);
             assertThat(extension.getValue()).isEmpty();
             assertThat(extension.getDateValue()).isNull();
         });
+    }
+
+    @Test
+    void shouldSkipRevision_whenACppDateIsPostedAsStoredOrWasAlreadyRemoved() throws Exception {
+        prepareCppSaveOfUnchangedText();
+        CaseManagementNoteExt removed = storedCppDate(CaseManagementNoteExt.RESOLUTIONDATE, null);
+        when(((CaseManagementNoteExtDAO) org.springframework.test.util.ReflectionTestUtils
+                .getField(action, "caseManagementNoteExtDao")).getExtByNote(501L))
+                .thenReturn(List.of(storedCppDate(CaseManagementNoteExt.STARTDATE, "2022-01-01"), removed));
+        request.setParameter("startdate", "2022-01-01");
+        request.setParameter("resolutiondate", "");
+        request.setParameter("proceduredate", "");
+
+        assertThat(action.issueNoteSave()).isNull();
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        verify(manager, never()).saveCppNoteRevision(any(), any(), any(), any(), any());
+    }
+
+    private void prepareCppSaveOfUnchangedText() {
+        prepareCppSave();
+        request.setParameter("value", note.getNote());
+        request.setParameter("issueChange", "false");
+        request.setParameter("position", "0");
+        request.removeParameter("startdate");
+        request.removeParameter("ageatonset");
+    }
+
+    private static CaseManagementNoteExt storedCppDate(String key, String date) {
+        CaseManagementNoteExt stored = new CaseManagementNoteExt();
+        stored.setKeyVal(key);
+        stored.setValue("");
+        if (date != null) stored.setDateValue(date);
+        return stored;
     }
 
     @ParameterizedTest
@@ -1052,7 +1140,6 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         request.setParameter("reloadUrl", "issue_code=SocHistory");
         request.setParameter("position", "1");
         request.setParameter("startdate", "2022-01-01");
-        request.setParameter("resolutiondate", "not a date");
         request.setParameter("ageatonset", "44");
         request.getSession().setAttribute(ChartSessionKeys.lastSavedNoteText("101"), "Previous chart text");
         CaseManagementNoteExtDAO extensions = mock(CaseManagementNoteExtDAO.class);

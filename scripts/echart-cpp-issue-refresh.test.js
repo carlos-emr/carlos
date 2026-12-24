@@ -121,6 +121,31 @@ test('a failed CPP save restores the editor without requesting issue refreshes',
   assert.deepEqual(h.errors, []);
 });
 
+test('a CPP save refused for a date keeps the editor open at that date and says how to type it', () => {
+  const h = harness();
+  h.context.cppDateError = 'enter the date as YYYY-MM-DD';
+  const calls = [];
+  h.fields.resolutiondate = { value: 'June 2019', focus: () => calls.push('focus'), select: () => calls.push('select') };
+  h.context.updateCPPNote();
+  h.requests[0].options.onFailure({ status: 400,
+    getResponseHeader: name => name === 'X-Carlos-Cpp-Date-Field' ? 'resolutiondate' : null });
+  assert.equal(h.fields.showEditNote.style.display, 'block');
+  assert.equal(h.fields.resolutiondate.value, 'June 2019', 'the typed date is kept');
+  assert.deepEqual(calls, ['focus', 'select']);
+  assert.deepEqual(h.alerts, ['enter the date as YYYY-MM-DD']);
+  assert.equal(h.requests.length, 1);
+  assert.equal(h.updates.length, 0);
+});
+
+test('a CPP save refused for another reason keeps its own message', () => {
+  const h = harness();
+  h.context.cppDateError = 'enter the date as YYYY-MM-DD';
+  h.context.updateCPPNote();
+  h.requests[0].options.onFailure({ status: 400, getResponseHeader: () => null });
+  assert.equal(h.fields.showEditNote.style.display, 'block');
+  assert.deepEqual(h.alerts, ['CPP save failed; retry CPP Save 400']);
+});
+
 // After the inactivity limit (or with a facility still to be chosen) the login filter
 // redirects the CPP save, and the browser follows it to that page as HTTP 200 (#5868).
 // A saved item is answered by issueNoteSave's own redirect, to the refreshed CPP listing.

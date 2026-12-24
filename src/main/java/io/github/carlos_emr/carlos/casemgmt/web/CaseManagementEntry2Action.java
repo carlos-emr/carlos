@@ -90,7 +90,11 @@ import java.io.InputStream;
 import java.io.PrintWriter;
 import java.io.Serializable;
 import java.text.ParseException;
+import java.time.DateTimeException;
+import java.time.LocalDate;
 import java.util.*;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 // FindSecBugs DESERIALIZATION_GADGET: class-level heuristic triggered only because Struts ActionSupport implements Serializable, this action has a String 'method' field, and calls Spring BeanUtils.copyProperties on CaseManagementEntryFormBean; defines no readObject/readResolve/InvocationHandler and is never serialized.
@@ -171,6 +175,9 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
     private static final String HEADER_PATTERN = "yyyy-MM-dd.HH.mm.ss";
     private static final String YYYY_MM_DD_PATTERN = "yyyy-MM-dd";
     private static final String YYYY_MM_DD_HHMM_PATTERN = "yyyy-MM-dd HH:mm";
+    /** A date as typed in the CPP item editor: a year, a year and month, or a full date. */
+    private static final Pattern TYPED_PARTIAL_DATE =
+            Pattern.compile("([0-9]{4})(?:[-/]([0-9]{1,2})(?:[-/]([0-9]{1,2}))?)?");
     /** Request attribute set when a save is refused for an unreadable encounter date (closeWithError.jsp). */
     static final String OBSERVATION_DATE_REJECTED = "observationDateRejected";
     private static final String NOTE_INPUT_REJECTED = "noteInputRejected";
@@ -1559,6 +1566,15 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
             return "windowCloseError";
         }
 
+        for (int i = 0; i <= 2; i++) {
+            String typed = request.getParameter(extNames[i]);
+            if (StringUtils.isBlank(typed) || partialFullDate(typed) != null) continue;
+            // Nothing is saved: the editor stays open on what was typed, at the box named here.
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            response.setHeader("X-Carlos-Cpp-Date-Field", extNames[i]);
+            return NONE;
+        }
+
         String noteId = request.getParameter("noteId");
         logger.debug("SAVING NOTE {}", LogSafe.sanitize(noteId));
         String issueChange = request.getParameter("issueChange");
@@ -1602,11 +1618,11 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
                 // Resolved once per key: the date fields are normalised for comparison, and
                 // re-normalising an already-normalised value on a second row would compare the
                 // wrong thing.
-                String comparableDate = i <= 2 ? partialFullDate(submitted, partialDateFormat(submitted)) : null;
-                String comparableValue = i <= 2 ? partialDateFormat(submitted) : submitted;
-                // A date the write loop below would discard cannot change anything. A null format
-                // is an empty or malformed submission, and writePartialDate() skips exactly that,
-                // so counting it as a change would re-save an otherwise unchanged note.
+                if (i <= 2) submitted = StringUtils.trim(submitted);
+                String comparableDate = i <= 2 ? partialFullDate(submitted) : null;
+                String comparableValue = i <= 2 && filled(submitted) ? partialDateFormat(submitted) : submitted;
+                // A date box that was not posted cannot change anything. One left blank asks to
+                // remove the date, which is a change exactly when a row still holds one.
                 if (i <= 2 && comparableValue == null) continue;
                 for (CaseManagementNoteExt cme : cmeList) {
                     if (!cme.getKeyVal().equals(extKeys[i])) continue;
@@ -4516,42 +4532,45 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         return false;
     }
 
-    private String partialDateFormat(String dateValue) {
-        if (!filled(dateValue)) return null;
-
-        dateValue = dateValue.trim();
-        dateValue = dateValue.replace("/", "-");
-        if (dateValue.length() == 4 && NumberUtils.isDigits(dateValue)) return PartialDate.YEARONLY;
-
-        String[] dateParts = dateValue.split("-");
-        if (dateParts.length == 2 && NumberUtils.isDigits(dateParts[0]) && NumberUtils.isDigits(dateParts[1])) {
-            if (dateParts[0].length() == 4 && dateParts[1].length() >= 1 && dateParts[1].length() <= 2)
-                return PartialDate.YEARMONTH;
-        }
-        if (dateParts.length == 3 && NumberUtils.isDigits(dateParts[0]) && NumberUtils.isDigits(dateParts[1]) && NumberUtils.isDigits(dateParts[2])) {
-            if (dateParts[0].length() == 4 && dateParts[1].length() >= 1 && dateParts[1].length() <= 2 && dateParts[2].length() >= 1 && dateParts[2].length() <= 2)
-                return ""; // full date
-        }
-        return null;
+    /** The precision marker stored beside a typed date, or null when the text names no date. */
+    private static String partialDateFormat(String dateValue) {
+        if (partialFullDate(dateValue) == null) return null;
+        return switch (dateValue.trim().split("[-/]").length) {
+            case 1 -> PartialDate.YEARONLY;
+            case 2 -> PartialDate.YEARMONTH;
+            default -> ""; // full date
+        };
     }
 
-    private String partialFullDate(String dateValue, String type) {
-        if (type == null) return null;
-
-        dateValue = dateValue.replace("/", "-");
-        if (type.equals(PartialDate.YEARONLY)) return dateValue + "-01-01";
-        if (type.equals(PartialDate.YEARMONTH)) return dateValue + "-01";
-        return dateValue;
+    /**
+     * The first day of a typed yyyy, yyyy-mm or yyyy-mm-dd, as yyyy-mm-dd, or null for any other text
+     * and for a date the calendar does not have, such as 31 June. A one-digit month or day and slashes
+     * are read as well.
+     */
+    private static String partialFullDate(String dateValue) {
+        Matcher typed = TYPED_PARTIAL_DATE.matcher(StringUtils.trimToEmpty(dateValue));
+        if (!typed.matches()) return null;
+        try {
+            LocalDate day = LocalDate.of(Integer.parseInt(typed.group(1)),
+                    typed.group(2) == null ? 1 : Integer.parseInt(typed.group(2)),
+                    typed.group(3) == null ? 1 : Integer.parseInt(typed.group(3)));
+            return day.getYear() == 0 ? null : day.toString();
+        } catch (DateTimeException impossible) {
+            return null;
+        }
     }
 
+    /** Puts a typed date on {@code cme}, or no date for a blank box, which removes a stored one. */
     private boolean writePartialDate(String dateValue, CaseManagementNoteExt cme) {
-        if (cme == null) return false;
-
+        if (StringUtils.isBlank(dateValue)) {
+            cme.setValue("");
+            return true;
+        }
         String type = partialDateFormat(dateValue);
         if (type == null) return false;
 
         cme.setValue(type);
-        cme.setDateValue(partialFullDate(dateValue, type));
+        cme.setDateValue(partialFullDate(dateValue));
         return true;
     }
 

@@ -50,6 +50,7 @@
 <fmt:setBundle basename="oscarResources"/>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:message key="encounter.sessionEndedNotSaved.msg" var="sessionEndedNotSavedText"/>
+<fmt:message key="encounter.cppDateError.msg" var="cppDateErrorText"/>
 <fmt:message key="encounter.facilitySelectionPendingNotSaved.msg" var="facilitySelectionPendingNotSavedText"/>
 <fmt:message var="noteSavingLabel" key="web.record.details.saving"/>
 <fmt:message var="noteChangedDuringSignLabel" key="oscarEncounter.signSave.noteChangedDuringCheck"/>
@@ -1778,8 +1779,14 @@ function updateCPPNote() {
                     complete(false);
                     $('showEditNote').style.display = 'block';
                     if ($('channel')) $('channel').style.visibility = 'hidden';
+                    // The save names the date box it could not read; nothing was saved.
+                    var dateField = request.status == 400 ? request.getResponseHeader?.("X-Carlos-Cpp-Date-Field") : null;
                     if (request.status == 401) alertSessionEndedNotSaved();
-                    else alert(cppSaveError + " " + request.status);
+                    else if (dateField) {
+                        alert(cppDateError);
+                        $(dateField).focus();
+                        $(dateField).select();
+                    } else alert(cppSaveError + " " + request.status);
                 }
             }
         );
@@ -4181,6 +4188,7 @@ function updateCPPNote() {
     var issueSidebarRefreshError;
     var issueSaveError;
     var cppSaveError;
+    var cppDateError = "${carlos:forJavaScriptBlock(cppDateErrorText)}";
     var chartLoadError;
     var issueUpdatesPending = 0;
     var issueUpdateFailed = false;
