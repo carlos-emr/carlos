@@ -45,6 +45,14 @@ Dates are mostly taken from the copyright notices and may not reflect contributi
 All original copyright notices are preserved in source files as required by
 the GNU General Public License.
 
+## Licence of Each File
+
+A file's `SPDX-License-Identifier` line names its licence. Files that CARLOS wrote
+for the Schedule Workspace are under AGPL-3.0-or-later. A file that came from OSCAR
+or OpenO, or that another contributor wrote part of under the GPL, stays under
+GPL-3.0-or-later with its original notice. Three Schedule Workspace files hold both:
+their headers name the part that comes from the older day sheet.
+
 ## Database Files
 
 Most files under `database/mysql/` carry no notice of their own. Flyway

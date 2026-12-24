@@ -1,4 +1,7 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (c) 2026 CARLOS Contributors
+ */
 package io.github.carlos_emr.carlos.casemgmt.service;
 
 import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;

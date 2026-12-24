@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE struts PUBLIC "-//Apache Software Foundation//DTD Struts Configuration 6.5//EN" "https://struts.apache.org/dtds/struts-6.5.dtd">
 <!--
+  SPDX-License-Identifier: GPL-3.0-or-later
+
   Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
 
   This software is published under the GPL GNU General Public License.

@@ -1,4 +1,6 @@
 <%--
+    SPDX-License-Identifier: GPL-3.0-or-later
+
     Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
     Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
 

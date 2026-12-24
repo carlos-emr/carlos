@@ -1,4 +1,7 @@
 #!/usr/bin/make -f
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 CARLOS Contributors
+#
 # debian/rules — CARLOS EMR single-host package.
 #
 # Build inputs (all optional; each has a sane default):
