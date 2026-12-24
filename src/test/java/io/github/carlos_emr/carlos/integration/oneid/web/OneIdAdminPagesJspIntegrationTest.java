@@ -48,6 +48,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("ONE ID administration pages: refusals")
 class OneIdAdminPagesJspIntegrationTest {
 
+    private static final String UAO = "/WEB-INF/jsp/admin/oneid/uao.jsp";
     private static final String RECOVERY = "/WEB-INF/jsp/admin/oneid/recovery.jsp";
     private static final List<String> LANGUAGES = List.of("en", "fr", "es", "pl", "pt-BR");
 
@@ -57,7 +58,7 @@ class OneIdAdminPagesJspIntegrationTest {
 
     @BeforeAll
     static void start() throws Exception {
-        server = JspRenderServer.builder(directory).jsp(RECOVERY).start();
+        server = JspRenderServer.builder(directory).jsp(UAO, RECOVERY).start();
     }
 
     @AfterAll
@@ -65,6 +66,13 @@ class OneIdAdminPagesJspIntegrationTest {
         if (server != null) {
             server.close();
         }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"providerUnknown", "uaoUpiTooLong", "friendlyNameTooLong", "assignmentNotFound"})
+    @DisplayName("should say in the administrator's language why an assignment was refused")
+    void shouldSayWhyTheAssignmentWasRefused_forEachLanguage(String error) throws Exception {
+        assertExplainedInEveryLanguage(UAO, "oneIdUaoErrorKey", "oneid.admin.uao.error." + error);
     }
 
     @ParameterizedTest(name = "{0}")
