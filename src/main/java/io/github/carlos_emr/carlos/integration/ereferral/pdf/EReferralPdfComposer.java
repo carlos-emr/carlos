@@ -26,10 +26,12 @@ import io.github.carlos_emr.carlos.commn.printing.PdfFonts;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralCommunication;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import io.github.carlos_emr.carlos.integration.ereferral.sdc.SdcQuestionnaireService;
+import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralAppointments;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralClinicalDetailLoader.ClinicalDetails;
 import java.awt.Color;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
@@ -121,7 +123,7 @@ public class EReferralPdfComposer {
             List<AttachmentEntry> attachments) {
         ClinicalDetails details = new ClinicalDetails(
                 reasonText == null || reasonText.isBlank() ? List.of() : List.of(reasonText.trim()),
-                null, null, List.of());
+                null, null, List.of(), List.of());
         return compose(request, patientLabel, details, sdcAnswers, List.of(), attachments);
     }
 
@@ -131,7 +133,8 @@ public class EReferralPdfComposer {
      *
      * @param request        EReferralRequest referral metadata (refuses revoked referrals)
      * @param patientLabel   String optional non-empty display label for the printed chart copy
-     * @param details        ClinicalDetails the reason, requested service, priority and notes of the referral
+     * @param details        ClinicalDetails the reason, requested service, priority, notes and
+     *                       appointments of the referral
      * @param sdcAnswers     List&lt;SdcQuestionnaireService.ExtractedAnswer&gt; extracted SDC Q&amp;A rows
      * @param communications List&lt;EReferralCommunication&gt; optional clinical communications thread
      * @param attachments    List&lt;AttachmentEntry&gt; optional linked attachments (valid PDFs appended)
@@ -221,6 +224,18 @@ public class EReferralPdfComposer {
                 }
             }
 
+            if (!details.appointments().isEmpty()) {
+                doc.add(paragraph("Appointments (" + details.appointments().size() + ")", headingFont, 6f));
+                PdfPTable table = new PdfPTable(2);
+                table.setWidthPercentage(100f);
+                table.setWidths(new float[] {40f, 60f});
+                for (EReferralAppointments.Entry appointment : details.appointments()) {
+                    String time = appointment.when() == null ? "Time not given" : appointment.when();
+                    addRow(table, time + "\n" + appointment.status(), describe(appointment), labelFont, bodyFont);
+                }
+                doc.add(table);
+            }
+
             if (sdcAnswers != null && !sdcAnswers.isEmpty()) {
                 doc.add(paragraph("Ontario eForms (SDC) Questionnaire Responses", headingFont, 6f));
                 PdfPTable qa = new PdfPTable(2);
@@ -265,6 +280,23 @@ public class EReferralPdfComposer {
             throw new IllegalStateException("Failed to compose eReferral summary PDF", ex);
         }
         return out.toByteArray();
+    }
+
+    private static String describe(EReferralAppointments.Entry appointment) {
+        List<String> lines = new ArrayList<>();
+        if (appointment.description() != null) {
+            lines.add(appointment.description());
+        }
+        if (appointment.place() != null) {
+            lines.add("Place: " + appointment.place());
+        }
+        if (appointment.instructions() != null) {
+            lines.add("Instructions for the patient: " + appointment.instructions());
+        }
+        if (appointment.comment() != null) {
+            lines.add("Comment: " + appointment.comment());
+        }
+        return String.join("\n", lines);
     }
 
     private byte[] mergePdfStreams(byte[] summaryPdf, List<AttachmentEntry> pdfAttachments) {

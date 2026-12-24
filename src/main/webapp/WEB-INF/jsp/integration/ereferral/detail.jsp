@@ -94,6 +94,37 @@
                 </c:if>
             </dl>
 
+            <c:if test="${not empty ereferralClinicalDetails.appointments}">
+                <h2 class="h5"><fmt:message key="ereferral.detail.appointments"/></h2>
+                <c:forEach items="${ereferralClinicalDetails.appointments}" var="appointment">
+                    <dl class="row border rounded bg-white mx-0 mb-2 py-2">
+                        <dt class="col-sm-3">
+                            <c:choose>
+                                <c:when test="${not empty appointment.when()}"><carlos:encode value="${appointment.when()}"/></c:when>
+                                <c:otherwise><fmt:message key="ereferral.detail.appointmentNoTime"/></c:otherwise>
+                            </c:choose>
+                        </dt>
+                        <dd class="col-sm-9"><carlos:encode value="${appointment.status}"/></dd>
+                        <c:if test="${not empty appointment.description}">
+                            <dt class="col-sm-3"><fmt:message key="ereferral.detail.appointmentDescription"/></dt>
+                            <dd class="col-sm-9"><carlos:encode value="${appointment.description}"/></dd>
+                        </c:if>
+                        <c:if test="${not empty appointment.place}">
+                            <dt class="col-sm-3"><fmt:message key="ereferral.detail.appointmentPlace"/></dt>
+                            <dd class="col-sm-9"><carlos:encode value="${appointment.place}"/></dd>
+                        </c:if>
+                        <c:if test="${not empty appointment.instructions}">
+                            <dt class="col-sm-3"><fmt:message key="ereferral.detail.appointmentInstructions"/></dt>
+                            <dd class="col-sm-9" style="white-space: pre-line"><carlos:encode value="${appointment.instructions}"/></dd>
+                        </c:if>
+                        <c:if test="${not empty appointment.comment}">
+                            <dt class="col-sm-3"><fmt:message key="ereferral.detail.appointmentComment"/></dt>
+                            <dd class="col-sm-9" style="white-space: pre-line"><carlos:encode value="${appointment.comment}"/></dd>
+                        </c:if>
+                    </dl>
+                </c:forEach>
+            </c:if>
+
             <h2 class="h5"><fmt:message key="ereferral.detail.communications"/></h2>
             <c:forEach items="${ereferralCommunications}" var="comm">
                 <div class="card mb-2">

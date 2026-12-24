@@ -31,22 +31,27 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.io.Serial;
 import java.time.LocalDateTime;
+import org.hibernate.annotations.DynamicUpdate;
 
 /**
  * JPA entity mapped to {@code ereferral_request} tracking an Ontario eReferral or eConsult
  * FHIR R4 {@code ServiceRequest} lifecycle and optional link to OSCAR 19
  * {@code consultationRequests}.
  *
- * <p>On revocation ({@code revoke-service-request}), {@link #payloadJson} MUST be atomically
- * erased (set to {@code null}) while non-PHI tombstone metadata ({@code fhirServiceRequestId},
+ * <p>On revocation ({@code revoke-service-request}), {@link #payloadJson} and {@link #appointmentsJson}
+ * MUST be atomically erased (set to {@code null}) while non-PHI tombstone metadata ({@code fhirServiceRequestId},
  * {@code status = REVOKED}, {@code revoked = true}, {@code revokedAt}) is preserved.</p>
  *
- * <p>{@link #toString()} strictly omits {@code payloadJson} and patient-identifying values.</p>
+ * <p>{@link #toString()} strictly omits both texts and patient-identifying values.</p>
+ *
+ * <p>An update writes only the columns that changed: messages about one referral can arrive at the same
+ * moment, and each must leave alone what another one has just stored.</p>
  *
  * @since 2026-12-21
  */
 @Entity
 @Table(name = "ereferral_request")
+@DynamicUpdate
 public class EReferralRequest extends AbstractModel<Long> {
 
     @Serial
@@ -103,6 +108,10 @@ public class EReferralRequest extends AbstractModel<Long> {
 
     @Column(name = "payload_json", columnDefinition = "MEDIUMTEXT")
     private String payloadJson;
+
+    /** The appointments the partner reported, in the form that {@code EReferralAppointments} writes and reads. */
+    @Column(name = "appointments_json", columnDefinition = "MEDIUMTEXT")
+    private String appointmentsJson;
 
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
@@ -224,6 +233,14 @@ public class EReferralRequest extends AbstractModel<Long> {
 
     public void setPayloadJson(String payloadJson) {
         this.payloadJson = payloadJson;
+    }
+
+    public String getAppointmentsJson() {
+        return appointmentsJson;
+    }
+
+    public void setAppointmentsJson(String appointmentsJson) {
+        this.appointmentsJson = appointmentsJson;
     }
 
     public LocalDateTime getCreatedAt() {

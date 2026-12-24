@@ -73,6 +73,36 @@ class EReferralRequestDaoIntegrationTest {
         assertThat(dao.convertToReferralIfActive("fake-sr-revoked", "999998", NOW)).isZero();
     }
 
+    @Test
+    void shouldEraseStoredMessageAndAppointments_whenReferralIsRevoked() {
+        EReferralRequest row = store("fake-sr-erase", EReferralRequest.WORKFLOW_EREFERRAL, "active", false);
+        row.setPayloadJson("{\"id\":\"FAKE\"}");
+        row.setAppointmentsJson("[]");
+        session.flush();
+
+        dao.erasePayloadOnRevocation(row.getId(), NOW, "999998");
+
+        session.clear();
+        EReferralRequest erased = dao.findByFhirServiceRequestId("fake-sr-erase").orElseThrow();
+        assertThat(erased.isRevoked()).isTrue();
+        assertThat(erased.getPayloadJson()).isNull();
+        assertThat(erased.getAppointmentsJson()).isNull();
+    }
+
+    @Test
+    void shouldKeepAppointmentsOfOtherMessage_whenStatusIsWrittenLater() {
+        EReferralRequest row = store("fake-sr-both", EReferralRequest.WORKFLOW_EREFERRAL, "active", false);
+        session.createMutationQuery("UPDATE EReferralRequest r SET r.appointmentsJson = '[]'").executeUpdate();
+
+        row.setTaskStatus("accepted");
+        session.flush();
+
+        session.clear();
+        EReferralRequest stored = dao.findByFhirServiceRequestId("fake-sr-both").orElseThrow();
+        assertThat(stored.getTaskStatus()).isEqualTo("accepted");
+        assertThat(stored.getAppointmentsJson()).isEqualTo("[]");
+    }
+
     private EReferralRequest store(String srId, String workflowKind, String status, boolean revoked) {
         EReferralRequest row = new EReferralRequest();
         row.setFhirServiceRequestId(srId);

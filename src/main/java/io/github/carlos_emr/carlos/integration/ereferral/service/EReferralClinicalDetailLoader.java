@@ -21,7 +21,7 @@ import org.hl7.fhir.r4.model.ServiceRequest;
 
 /**
  * Reads the clinical part of a referral for the details page and the printed copies: the reason, the requested
- * service, the priority and the notes.
+ * service, the priority, the notes and the appointments the partner reported.
  *
  * <p>The texts are read from the stored message each time and not copied into columns of their own: withdrawing a
  * referral erases the message, and a copy would survive that.</p>
@@ -35,12 +35,18 @@ public final class EReferralClinicalDetailLoader {
     private final ConsultationRequestDao consultationRequestDao;
 
     /** The clinical part of one referral. A text the sender left out is an empty list or {@code null}. */
-    public record ClinicalDetails(List<String> reasons, String service, String priority, List<String> notes) {
+    public record ClinicalDetails(
+            List<String> reasons,
+            String service,
+            String priority,
+            List<String> notes,
+            List<EReferralAppointments.Entry> appointments) {
 
         /** Leaves the texts out, so that logging this object cannot reveal them. */
         @Override
         public String toString() {
-            return "ClinicalDetails[reasons=" + reasons.size() + ", notes=" + notes.size() + ']';
+            return "ClinicalDetails[reasons=" + reasons.size() + ", notes=" + notes.size()
+                    + ", appointments=" + appointments.size() + ']';
         }
     }
 
@@ -69,7 +75,8 @@ public final class EReferralClinicalDetailLoader {
                 label(sent.getCode()),
                 sent.getPriority() == null ? null : sent.getPriority().toCode(),
                 sent.getNote().stream().map(Annotation::getText)
-                        .map(EReferralClinicalDetailLoader::trimToNull).filter(Objects::nonNull).toList());
+                        .map(EReferralClinicalDetailLoader::trimToNull).filter(Objects::nonNull).toList(),
+                EReferralAppointments.read(referral.getAppointmentsJson()));
     }
 
     private String readConsultationReason(Integer consultationRequestId) {
@@ -105,7 +112,7 @@ public final class EReferralClinicalDetailLoader {
     }
 
     /** The sender's own words, else the name of the code, else the code itself. */
-    private static String label(CodeableConcept concept) {
+    static String label(CodeableConcept concept) {
         return Stream.of(
                         Stream.of(concept).map(CodeableConcept::getText),
                         concept.getCoding().stream().map(Coding::getDisplay),
@@ -117,7 +124,7 @@ public final class EReferralClinicalDetailLoader {
                 .orElse(null);
     }
 
-    private static String trimToNull(String text) {
+    static String trimToNull(String text) {
         return text == null || text.isBlank() ? null : text.trim();
     }
 }

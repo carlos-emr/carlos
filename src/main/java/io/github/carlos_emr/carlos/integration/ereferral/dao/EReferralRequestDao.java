@@ -268,7 +268,8 @@ public class EReferralRequestDao extends AbstractDaoImpl<EReferralRequest> {
         }
         return entityManager.createQuery(
                         "UPDATE EReferralRequest r "
-                                + "SET r.payloadJson = NULL, r.revoked = TRUE, r.revokedAt = :revokedAt, "
+                                + "SET r.payloadJson = NULL, r.appointmentsJson = NULL, "
+                                + "r.revoked = TRUE, r.revokedAt = :revokedAt, "
                                 + "r.status = :status, r.taskStatus = :taskStatus, "
                                 + "r.lastUpdateUser = :actor, r.lastUpdateDate = :revokedAt "
                                 + "WHERE r.id = :id")

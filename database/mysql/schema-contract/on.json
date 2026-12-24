@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "4ac196b95304d386e4bf54b42dc7a59e1ec347a42cb76727c3e121f6946cdf57",
+ "migration_sha256": "29028e876aff05544a996d4a4fa963402718923cbba26c2a52e5b41af991b20a",
  "province": "on",
  "schema": {
   "checks": [
@@ -29788,6 +29788,18 @@
     "utf8mb4_general_ci",
     null,
     7
+   ],
+   [
+    "ereferral_request",
+    "appointments_json",
+    "mediumtext",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    18
    ],
    [
     "ereferral_request",

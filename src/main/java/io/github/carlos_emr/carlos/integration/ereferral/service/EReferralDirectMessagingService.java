@@ -57,6 +57,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
@@ -65,6 +66,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.hl7.fhir.instance.model.api.IIdType;
 import org.hl7.fhir.r4.model.Appointment;
 import org.hl7.fhir.r4.model.BooleanType;
 import org.hl7.fhir.r4.model.Bundle;
@@ -390,8 +392,8 @@ public class EReferralDirectMessagingService {
                     bundle, header, eventCode, localEndpoint, senderEndpoint, actor, caller, now);
             case NOTIFY_ADD_PROCESS_REQUEST, NOTIFY_UPDATE_PROCESS_REQUEST -> handleProcessRequestTask(
                     bundle, header, eventCode, localEndpoint, senderEndpoint, actor, caller, now);
-            case NOTIFY_ADD_APPOINTMENT -> handleAddAppointment(
-                    bundle, header, localEndpoint, senderEndpoint, actor, caller, now);
+            case NOTIFY_ADD_APPOINTMENT -> handleAppointment(
+                    bundle, header, eventCode, localEndpoint, senderEndpoint, actor, caller, now);
             case SEND_COMMUNICATION_FROM_REQUESTER, SEND_COMMUNICATION_FROM_PROVIDER -> handleCommunication(
                     bundle, header, eventCode, localEndpoint, senderEndpoint, actor, caller, now);
         };
@@ -683,6 +685,12 @@ public class EReferralDirectMessagingService {
             String actor,
             CallerAuthorization caller,
             LocalDateTime now) {
+        boolean carriesAppointment = hasResource(bundle, Appointment.class);
+        if (carriesAppointment && !hasResource(bundle, Task.class)) {
+            // The performer reports a changed appointment with this event, with or without a Task.
+            return handleAppointment(
+                    bundle, header, eventCode, localEndpoint, senderEndpoint, actor, caller, now);
+        }
         Task task = requireFirstResource(bundle, Task.class, "MISSING_TASK");
         if (task.getStatus() == null) {
             throw new EReferralMessageValidationException(
@@ -697,11 +705,16 @@ public class EReferralDirectMessagingService {
                     422, ISSUE_REQUIRED, "MISSING_TASK_FOCUS", "Task.focus must reference a ServiceRequest");
         }
 
-        EReferralRequest entity = requestDao.findByFhirServiceRequestId(srId).orElseThrow(() ->
+        EReferralRequest entity = (carriesAppointment
+                ? requestDao.findByFhirServiceRequestIdForUpdate(srId)
+                : requestDao.findByFhirServiceRequestId(srId)).orElseThrow(() ->
                 new EReferralMessageValidationException(
                         404, ISSUE_NOT_FOUND, ERR_SR_NOT_FOUND, MSG_SR_NOT_FOUND));
         authorizeCallerForPatient(caller, entity.getDemographicNo());
         rejectIfRevoked(entity, "Cannot update Task for a revoked ServiceRequest");
+        if (carriesAppointment) {
+            storeAppointments(bundle, entity);
+        }
 
         entity.setTaskStatus(truncate(task.getStatus().toCode(), MAX_STATUS_LEN));
         // The Tasks of an eConsult keep their code after the consult became a referral; that must not undo it.
@@ -739,52 +752,36 @@ public class EReferralDirectMessagingService {
         return new DispatchOutcome(response, srId, entity.getDemographicNo());
     }
 
-    private DispatchOutcome handleAddAppointment(
+    private DispatchOutcome handleAppointment(
             Bundle bundle,
             MessageHeader header,
+            EReferralEventCode eventCode,
             String localEndpoint,
             String senderEndpoint,
             String actor,
             CallerAuthorization caller,
             LocalDateTime now) {
         Appointment appt = requireFirstResource(bundle, Appointment.class, "MISSING_APPOINTMENT");
-        String srId = null;
-        for (Reference ref : appt.getBasedOn()) {
-            srId = extractServiceRequestRefId(ref);
-            if (srId != null) {
-                break;
-            }
-        }
-        if (srId == null || srId.isBlank()) {
-            srId = resolveTargetServiceRequestId(bundle, header);
-        }
+        String srId = basedOnServiceRequestIds(appt).stream().findFirst()
+                .orElseGet(() -> resolveTargetServiceRequestId(bundle, header));
         if (srId == null || srId.isBlank()) {
             throw new EReferralMessageValidationException(
                     422, ISSUE_REQUIRED, "MISSING_APPOINTMENT_BASED_ON",
                     "Appointment.basedOn must reference a ServiceRequest");
         }
-        EReferralRequest entity = requestDao.findByFhirServiceRequestId(srId).orElseThrow(() ->
+        EReferralRequest entity = requestDao.findByFhirServiceRequestIdForUpdate(srId).orElseThrow(() ->
                 new EReferralMessageValidationException(
                         404, ISSUE_NOT_FOUND, ERR_SR_NOT_FOUND, MSG_SR_NOT_FOUND));
         authorizeCallerForPatient(caller, entity.getDemographicNo());
         rejectIfRevoked(entity, "Cannot attach Appointment to a revoked ServiceRequest");
+        storeAppointments(bundle, entity);
 
         // Preserve ServiceRequest.status (e.g. "active") rather than overwriting it with Appointment.status.
         entity.setLastUpdateUser(actor);
         entity.setLastUpdateDate(now);
         requestDao.merge(entity);
 
-        if (consultationRequestDao != null && entity.getConsultationRequestId() != null && appt.hasStart()) {
-            ConsultationRequest consult = consultationRequestDao.find(entity.getConsultationRequestId());
-            if (consult != null) {
-                Date start = appt.getStart();
-                consult.setAppointmentDate(start);
-                consult.setAppointmentTime(start);
-                consultationRequestDao.merge(consult);
-            }
-        }
-
-        emitRedactedAnalytics(entity, EReferralEventCode.NOTIFY_ADD_APPOINTMENT, null, false);
+        emitRedactedAnalytics(entity, eventCode, null, false);
 
         Bundle response = EReferralMessageBundleBuilder.buildTaskBundle(
                 EReferralEventCode.NOTIFY_UPDATE_PROCESS_REQUEST,
@@ -798,6 +795,56 @@ public class EReferralDirectMessagingService {
                 "Appointment recorded",
                 false);
         return new DispatchOutcome(response, srId, entity.getDemographicNo());
+    }
+
+    /**
+     * Stores every appointment of a message with its referral, or refuses the message. The caller must hold the
+     * lock on the row: the stored appointments are read, completed and written back.
+     */
+    private void storeAppointments(Bundle bundle, EReferralRequest entity) {
+        List<EReferralAppointments.Entry> reported = new ArrayList<>();
+        List<Appointment> appointments = bundle.getEntry().stream()
+                .map(Bundle.BundleEntryComponent::getResource)
+                .filter(Appointment.class::isInstance)
+                .map(Appointment.class::cast)
+                .toList();
+        for (Appointment appointment : appointments) {
+            requireBoundedResourceId(appointment, "MISSING_APPOINTMENT_ID");
+            if (appointment.getStatus() == null) {
+                throw new EReferralMessageValidationException(
+                        422, ISSUE_REQUIRED, "MISSING_APPOINTMENT_STATUS", "Appointment.status is required");
+            }
+            List<String> basedOn = basedOnServiceRequestIds(appointment);
+            if (!basedOn.isEmpty() && !basedOn.contains(entity.getFhirServiceRequestId())) {
+                throw new EReferralMessageValidationException(
+                        422, "invariant", "APPOINTMENT_REFERRAL_MISMATCH",
+                        "Every Appointment must be based on the ServiceRequest of the message");
+            }
+            reported.add(EReferralAppointments.describe(appointment, bundle));
+        }
+        entity.setAppointmentsJson(EReferralAppointments.merge(entity.getAppointmentsJson(), reported));
+        appointments.forEach(appointment -> syncConsultationAppointment(appointment, entity));
+    }
+
+    private void syncConsultationAppointment(Appointment appointment, EReferralRequest entity) {
+        if (consultationRequestDao == null || entity.getConsultationRequestId() == null || !appointment.hasStart()) {
+            return;
+        }
+        ConsultationRequest consult = consultationRequestDao.find(entity.getConsultationRequestId());
+        if (consult == null) {
+            return;
+        }
+        boolean kept = switch (appointment.getStatus()) {
+            case CANCELLED, ENTEREDINERROR, NOSHOW -> false;
+            // The consultation can already show the next visit.
+            case FULFILLED -> consult.getAppointmentDate() == null;
+            default -> true;
+        };
+        if (kept) {
+            consult.setAppointmentDate(appointment.getStart());
+            consult.setAppointmentTime(appointment.getStart());
+            consultationRequestDao.merge(consult);
+        }
     }
 
     private DispatchOutcome handleCommunication(
@@ -1084,6 +1131,10 @@ public class EReferralDirectMessagingService {
                 "Patient must include an Ontario HCN identifier");
     }
 
+    private static boolean hasResource(Bundle bundle, Class<? extends Resource> resourceType) {
+        return bundle.getEntry().stream().anyMatch(entry -> resourceType.isInstance(entry.getResource()));
+    }
+
     private static <T extends Resource> T requireFirstResource(
             Bundle bundle, Class<T> resourceType, String errorCategory) {
         for (Bundle.BundleEntryComponent entry : bundle.getEntry()) {
@@ -1112,10 +1163,14 @@ public class EReferralDirectMessagingService {
     }
 
     static String extractResourceId(Resource resource) {
-        if (resource == null || resource.getIdElement() == null || resource.getIdElement().isEmpty()) {
+        return resource == null ? null : extractIdPart(resource.getIdElement());
+    }
+
+    static String extractIdPart(IIdType idElement) {
+        if (idElement == null || idElement.isEmpty()) {
             return null;
         }
-        String id = resource.getIdElement().getIdPart();
+        String id = idElement.getIdPart();
         if (id == null) {
             return null;
         }
@@ -1141,6 +1196,15 @@ public class EReferralDirectMessagingService {
             }
         }
         return null;
+    }
+
+    /** The referrals an appointment names, by address or by the entry of the message that holds them. */
+    private static List<String> basedOnServiceRequestIds(Appointment appointment) {
+        return appointment.getBasedOn().stream()
+                .map(ref -> ref.getResource() instanceof ServiceRequest sr
+                        ? extractResourceId(sr) : extractServiceRequestRefId(ref))
+                .filter(Objects::nonNull)
+                .toList();
     }
 
     private static String extractServiceRequestRefId(Reference ref) {

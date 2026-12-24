@@ -171,6 +171,7 @@ public class EReferralRevocationService {
 
         // Erase entity fields directly AND issue bulk DAO erasure so both in-memory/detached and DB states clear.
         req.setPayloadJson(null);
+        req.setAppointmentsJson(null);
         req.setRevoked(true);
         req.setRevokedAt(now);
         req.setStatus(EReferralRequest.STATUS_REVOKED);

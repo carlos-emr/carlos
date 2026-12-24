@@ -54,6 +54,7 @@ import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import io.github.carlos_emr.carlos.integration.ereferral.pdf.EReferralPdfComposer;
 import io.github.carlos_emr.carlos.integration.ereferral.retry.EReferralOutboundRetryDeliveryHandler;
 import io.github.carlos_emr.carlos.integration.ereferral.sdc.SdcQuestionnaireService;
+import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralAppointments;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralDirectMessagingService;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralOutboundTransport;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralRevocationService;
@@ -75,7 +76,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.Collection;
 import java.util.Date;
 import java.util.List;
@@ -87,12 +90,16 @@ import java.util.stream.Collectors;
 import org.apache.struts2.ActionContext;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
+import org.hl7.fhir.r4.model.Address;
 import org.hl7.fhir.r4.model.Appointment;
 import org.hl7.fhir.r4.model.Bundle;
+import org.hl7.fhir.r4.model.CodeType;
 import org.hl7.fhir.r4.model.CodeableConcept;
 import org.hl7.fhir.r4.model.Coding;
 import org.hl7.fhir.r4.model.Communication;
 import org.hl7.fhir.r4.model.Identifier;
+import org.hl7.fhir.r4.model.Location;
+import org.hl7.fhir.r4.model.MessageHeader;
 import org.hl7.fhir.r4.model.Patient;
 import org.hl7.fhir.r4.model.PractitionerRole;
 import org.hl7.fhir.r4.model.QuestionnaireResponse;
@@ -178,6 +185,8 @@ class EReferralDirectMessagingAndRevocationUnitTest {
 
         requestDao = mock(EReferralRequestDao.class);
         when(requestDao.findByFhirServiceRequestId(anyString())).thenAnswer(inv ->
+                Optional.ofNullable(requestStore.get(inv.getArgument(0, String.class))));
+        when(requestDao.findByFhirServiceRequestIdForUpdate(anyString())).thenAnswer(inv ->
                 Optional.ofNullable(requestStore.get(inv.getArgument(0, String.class))));
         when(requestDao.find(any(Long.class))).thenAnswer(inv -> {
             Long id = inv.getArgument(0);
@@ -1201,5 +1210,274 @@ class EReferralDirectMessagingAndRevocationUnitTest {
             }
         }
         return text.toString().replaceAll("\\s+", " ");
+    }
+
+    private static final String MORNING = "2027-01-15T14:00:00Z";
+    private static final String NEXT_WEEK = "2027-01-22T19:30:00Z";
+    private static final String PLACE = "FAKE Harbour Clinic, 12 FAKE Street, Barrie, ON, X0X 0X0";
+
+    @Test
+    void shouldShowAppointment_withTimeStatusPlaceAndInstructions(@TempDir Path directory) throws Exception {
+        storeReferral("fake-sr-appt", EReferralRequest.WORKFLOW_EREFERRAL, "active");
+
+        String answer = receiveAppointments(EReferralEventCode.NOTIFY_ADD_APPOINTMENT, "mh-booked",
+                appointment("fake-appt-1", Appointment.AppointmentStatus.BOOKED, MORNING));
+
+        assertThat(answer).contains("Appointment recorded");
+        assertThat(readCopies("fake-sr-appt", null, directory)).allSatisfy(copy -> assertThat(copy).contains(
+                onClinicClock(MORNING), "booked", PLACE, "FAKE assessment <by phone>", "FAKE bring your medication list",
+                "FAKE parking behind the building"));
+    }
+
+    @Test
+    void shouldChangeStoredAppointment_whenPartnerSendsUpdate(@TempDir Path directory) throws Exception {
+        storeReferral("fake-sr-appt", EReferralRequest.WORKFLOW_EREFERRAL, "active");
+        receiveAppointments(EReferralEventCode.NOTIFY_ADD_APPOINTMENT, "mh-booked",
+                appointment("fake-appt-1", Appointment.AppointmentStatus.BOOKED, MORNING));
+
+        String answer = receiveAppointments(EReferralEventCode.NOTIFY_UPDATE_PROCESS_REQUEST, "mh-moved",
+                appointment("fake-appt-1", Appointment.AppointmentStatus.PENDING, NEXT_WEEK));
+
+        assertThat(answer).contains("Appointment recorded");
+        assertThat(requestStore.get("fake-sr-appt").getTaskStatus()).as("no Task was sent").isEqualTo("received");
+        assertThat(readCopies("fake-sr-appt", null, directory)).allSatisfy(copy -> assertThat(copy)
+                .contains(onClinicClock(NEXT_WEEK), "pending").doesNotContain(onClinicClock(MORNING), "booked"));
+    }
+
+    @Test
+    void shouldStoreEveryAppointmentAndTaskStatus_whenUpdateCarriesBoth(@TempDir Path directory) throws Exception {
+        storeReferral("fake-sr-appt", EReferralRequest.WORKFLOW_EREFERRAL, "active");
+        Bundle message = appointmentMessage(EReferralEventCode.NOTIFY_UPDATE_PROCESS_REQUEST, "mh-both",
+                appointment("fake-appt-1", Appointment.AppointmentStatus.FULFILLED, MORNING),
+                appointment("fake-appt-2", Appointment.AppointmentStatus.BOOKED, NEXT_WEEK));
+        Task task = new Task();
+        task.setId("fake-task-1");
+        task.setStatus(Task.TaskStatus.ACCEPTED);
+        task.setFocus(new Reference("ServiceRequest/fake-sr-appt"));
+        message.addEntry().setResource(task);
+
+        receiveMessage(message);
+
+        assertThat(requestStore.get("fake-sr-appt").getTaskStatus()).isEqualTo("accepted");
+        assertThat(readCopies("fake-sr-appt", null, directory)).allSatisfy(copy -> assertThat(copy).contains(
+                onClinicClock(MORNING), "fulfilled", onClinicClock(NEXT_WEEK), "booked"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"notify-add-appointment", "notify-update-process-request"})
+    void shouldNotAnswerRecorded_whenAppointmentCannotBeStored(String event) {
+        storeReferral("fake-sr-appt", EReferralRequest.WORKFLOW_EREFERRAL, "active");
+        EReferralEventCode eventCode = EReferralEventCode.fromCode(event).orElseThrow();
+        Appointment withoutStatus = appointment("fake-appt-1", null, MORNING);
+        Appointment ofOtherReferral = appointment("fake-appt-2", Appointment.AppointmentStatus.BOOKED, MORNING);
+        ofOtherReferral.setBasedOn(List.of(new Reference("ServiceRequest/fake-sr-other")));
+        Appointment withoutId = appointment(null, Appointment.AppointmentStatus.BOOKED, MORNING);
+
+        for (Appointment refused : List.of(withoutStatus, ofOtherReferral, withoutId)) {
+            assertThatThrownBy(() -> receiveAppointments(eventCode, "mh-refused",
+                    appointment("fake-appt-good", Appointment.AppointmentStatus.BOOKED, NEXT_WEEK), refused))
+                    .isInstanceOfSatisfying(EReferralMessageValidationException.class,
+                            ex -> assertThat(ex.getHttpStatus()).isEqualTo(422));
+        }
+        assertThat(requestStore.get("fake-sr-appt")).hasFieldOrPropertyWithValue("appointmentsJson", null);
+        assertThat(msgLogStore).isEmpty();
+    }
+
+    @Test
+    void shouldEraseAppointments_whenReferralIsRevoked() {
+        EReferralRequest referral = storeReferral("fake-sr-appt", EReferralRequest.WORKFLOW_EREFERRAL, "active");
+        receiveAppointments(EReferralEventCode.NOTIFY_ADD_APPOINTMENT, "mh-booked",
+                appointment("fake-appt-1", Appointment.AppointmentStatus.BOOKED, MORNING));
+        assertThat(referral).extracting("appointmentsJson").asString().contains("FAKE Harbour Clinic");
+
+        revocationService.revokeAndErasePhi("fake-sr-appt", "999998", "fake-client", "corr-revoke");
+
+        assertThat(referral).hasFieldOrPropertyWithValue("appointmentsJson", null);
+    }
+
+    @Test
+    void shouldKeepDateOfNextVisit_whenAnotherAppointmentIsOverOrCancelled() {
+        storeReferral("fake-sr-appt", EReferralRequest.WORKFLOW_EREFERRAL, "active").setConsultationRequestId(77);
+        ConsultationRequest consultation = new ConsultationRequest();
+        ConsultationRequestDao consultations = mock(ConsultationRequestDao.class);
+        when(consultations.find(any())).thenReturn(consultation);
+        messagingService = new EReferralDirectMessagingService(
+                onAvailability, configDao, requestDao, messageLogDao, communicationDao, qrDao,
+                revocationService, new SdcQuestionnaireService(), null, consultations, null,
+                securityInfoManager, null, fixedClock);
+
+        receiveAppointments(EReferralEventCode.NOTIFY_ADD_APPOINTMENT, "mh-next",
+                appointment("fake-appt-1", Appointment.AppointmentStatus.BOOKED, NEXT_WEEK));
+        receiveAppointments(EReferralEventCode.NOTIFY_UPDATE_PROCESS_REQUEST, "mh-over",
+                appointment("fake-appt-2", Appointment.AppointmentStatus.FULFILLED, MORNING),
+                appointment("fake-appt-3", Appointment.AppointmentStatus.CANCELLED, MORNING));
+
+        assertThat(consultation.getAppointmentDate()).isEqualTo(Date.from(Instant.parse(NEXT_WEEK)));
+    }
+
+    @Test
+    void shouldNameThePractitionerOfEachOffice_whenSeveralTakePart(@TempDir Path directory) throws Exception {
+        storeReferral("fake-sr-appt", EReferralRequest.WORKFLOW_EREFERRAL, "active");
+        Bundle message = bookedMessage();
+        addFamilyDoctor(message);
+
+        receiveMessage(message);
+
+        assertThat(readCopies("fake-sr-appt", null, directory)).allSatisfy(copy -> assertThat(copy).contains(
+                PLACE + " (FAKE Specialist); FAKE Family Practice (FAKE Family Doctor)"));
+    }
+
+    @Test
+    void shouldLeaveOutTheOffice_ofPractitionerWhoDoesNotSeeThePatient() {
+        storeReferral("fake-sr-appt", EReferralRequest.WORKFLOW_EREFERRAL, "active");
+        Bundle informed = bookedMessage();
+        addFamilyDoctor(informed).setRequired(Appointment.ParticipantRequired.INFORMATIONONLY);
+        Bundle referrer = bookedMessage();
+        addFamilyDoctor(referrer);
+        ServiceRequest referral = buildFakeServiceRequest("fake-sr-appt", "eReferral");
+        referral.setRequester(new Reference("urn:uuid:fake-role-gp"));
+        referrer.addEntry().setResource(referral);
+        booked(referrer).addParticipant().setActor(new Reference().setDisplay("FAKE patient, named without an address"));
+
+        assertThat(placeAfter(informed)).isEqualTo(PLACE + " (FAKE Specialist)");
+        assertThat(placeAfter(referrer)).isEqualTo(PLACE + " (FAKE Specialist)");
+    }
+
+    @Test
+    void shouldShowParticipatingLocation_ratherThanAnyOffice() {
+        storeReferral("fake-sr-appt", EReferralRequest.WORKFLOW_EREFERRAL, "active");
+        for (Reference place : List.of(new Reference("Location/fake-hospital"), new Reference().setType("Location"))) {
+            Bundle message = bookedMessage();
+            booked(message).addParticipant().setActor(place.setDisplay("FAKE Hospital, Toronto"));
+
+            assertThat(placeAfter(message)).as("address %s", place.getReference()).isEqualTo("FAKE Hospital, Toronto");
+        }
+    }
+
+    /** Samples of the Ontario guide write the street only into the text, next to a separate city and postal code. */
+    @Test
+    void shouldKeepStreet_whenAddressGivesItOnlyInItsText() {
+        storeReferral("fake-sr-appt", EReferralRequest.WORKFLOW_EREFERRAL, "active");
+        Bundle message = bookedMessage();
+        Address address = message.getEntry().stream().map(Bundle.BundleEntryComponent::getResource)
+                .filter(Location.class::isInstance).map(Location.class::cast).findFirst().orElseThrow().getAddress();
+
+        address.setText("12 FAKE Street, Barrie, ON X0X 0X0, Canada");
+        assertThat(placeAfter(message)).as("street apart as well").isEqualTo(PLACE + " (FAKE Specialist)");
+
+        String withText = "FAKE Harbour Clinic, 12 FAKE Street, Barrie, ON X0X 0X0, Canada (FAKE Specialist)";
+        address.setLine(null);
+        assertThat(placeAfter(message)).as("no street apart").isEqualTo(withText);
+        address.addLineElement().addExtension(
+                "http://hl7.org/fhir/StructureDefinition/data-absent-reason", new CodeType("unknown"));
+        assertThat(placeAfter(message)).as("street apart marked as unknown").isEqualTo(withText);
+
+        address.setText(null);
+        assertThat(placeAfter(message)).as("no street at all")
+                .isEqualTo("FAKE Harbour Clinic, Barrie, ON, X0X 0X0 (FAKE Specialist)");
+    }
+
+    @Test
+    void shouldTakeNeitherPatientNorReferrer_forAnotherResourceWithSameNumber() {
+        storeReferral("fake-sr-appt", EReferralRequest.WORKFLOW_EREFERRAL, "active");
+        Bundle message = bookedMessage();
+        booked(message).addParticipant().setActor(new Reference("Patient/fake-place-1"));
+        ServiceRequest referral = buildFakeServiceRequest("fake-sr-appt", "eReferral");
+        referral.setRequester(new Reference("Practitioner/fake-role-1"));
+        message.addEntry().setResource(referral);
+
+        assertThat(placeAfter(message)).isEqualTo(PLACE + " (FAKE Specialist)");
+    }
+
+    /** A published sample of the Ontario guide gives the referring doctor and the specialist the same id. */
+    @Test
+    void shouldGiveNoPlace_whenTwoPractitionersShareOneId() {
+        storeReferral("fake-sr-appt", EReferralRequest.WORKFLOW_EREFERRAL, "active");
+        for (String fullUrl : new String[] {null, "urn:uuid:fake-role-1"}) {
+            Bundle message = bookedMessage();
+            message.getEntry().stream().filter(entry -> entry.getResource() instanceof PractitionerRole)
+                    .forEach(entry -> entry.setFullUrl(fullUrl));
+            PractitionerRole other = new PractitionerRole();
+            other.setId("fake-role-1");
+            message.addEntry().setFullUrl(fullUrl).setResource(other);
+
+            assertThat(placeAfter(message)).as("fullUrl %s", fullUrl).isNull();
+        }
+    }
+
+    private static Bundle bookedMessage() {
+        return appointmentMessage(EReferralEventCode.NOTIFY_ADD_APPOINTMENT, "mh-place",
+                appointment("fake-appt-1", Appointment.AppointmentStatus.BOOKED, MORNING));
+    }
+
+    private static Appointment booked(Bundle message) {
+        return (Appointment) message.getEntry().get(1).getResource();
+    }
+
+    private static Appointment.AppointmentParticipantComponent addFamilyDoctor(Bundle message) {
+        PractitionerRole role = new PractitionerRole();
+        role.setId("fake-role-gp");
+        role.addLocation(new Reference("urn:uuid:fake-place-gp"));
+        role.setPractitioner(new Reference("urn:uuid:fake-gp").setDisplay("FAKE Family Doctor"));
+        Location office = new Location();
+        office.setId("fake-place-gp");
+        office.setName("FAKE Family Practice");
+        message.addEntry().setResource(role);
+        message.addEntry().setResource(office);
+        return booked(message).addParticipant().setActor(new Reference("urn:uuid:fake-role-gp"));
+    }
+
+    private String placeAfter(Bundle message) {
+        ((MessageHeader) message.getEntryFirstRep().getResource()).setId("mh-place-" + seq.incrementAndGet());
+        receiveMessage(message);
+        return EReferralAppointments.read(requestStore.get("fake-sr-appt").getAppointmentsJson()).get(0).place();
+    }
+
+    private static Appointment appointment(String id, Appointment.AppointmentStatus status, String start) {
+        Appointment appointment = new Appointment();
+        appointment.setId(id);
+        appointment.setStatus(status);
+        appointment.setStart(Date.from(Instant.parse(start)));
+        appointment.setEnd(Date.from(Instant.parse(start).plusSeconds(1800)));
+        appointment.setDescription("FAKE assessment <by phone>");
+        appointment.setPatientInstruction("FAKE bring your medication list");
+        appointment.setComment("FAKE parking behind the building");
+        appointment.addParticipant().setActor(new Reference("urn:uuid:fake-role-1").setDisplay("FAKE Specialist"));
+        return appointment;
+    }
+
+    /** Shaped like the guide's samples: the place is that of the role in which the practitioner takes part. */
+    private static Bundle appointmentMessage(
+            EReferralEventCode event, String messageHeaderId, Appointment... appointments) {
+        Bundle message = EReferralMessageBundleBuilder.buildAppointmentBundle(
+                messageHeaderId, "https://target.example.test/fhir/r4", "https://emr.example.test/carlos/fhir/r4",
+                "fake-sr-appt", appointments[0]);
+        ((MessageHeader) message.getEntryFirstRep().getResource()).getEventCoding().setCode(event.getCode());
+        for (int i = 1; i < appointments.length; i++) {
+            message.addEntry().setResource(appointments[i]);
+        }
+        PractitionerRole role = new PractitionerRole();
+        role.setId("fake-role-1");
+        role.addLocation(new Reference("urn:uuid:fake-place-1"));
+        message.addEntry().setResource(role);
+        Location place = new Location();
+        place.setId("fake-place-1");
+        place.setName("FAKE Harbour Clinic");
+        place.getAddress().addLine("12 FAKE Street").setCity("Barrie").setState("ON").setPostalCode("X0X 0X0");
+        message.addEntry().setResource(place);
+        return message;
+    }
+
+    private String receiveAppointments(EReferralEventCode event, String messageHeaderId, Appointment... appointments) {
+        return receiveMessage(appointmentMessage(event, messageHeaderId, appointments));
+    }
+
+    private String receiveMessage(Bundle message) {
+        return messagingService.processInboundMessage(EReferralMessageBundleBuilder.encode(message),
+                "fake-client", "999998", 1001, "corr-appt").responseJson();
+    }
+
+    private static String onClinicClock(String instant) {
+        return DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").format(Instant.parse(instant).atZone(ZoneId.systemDefault()));
     }
 }
