@@ -103,12 +103,16 @@ and the explicit MariaDB metadata default in `jdbc-defaults.properties`;
 the `carlos-ctl` package is the release of
 [carlos-emr/carlos-ctl](https://github.com/carlos-emr/carlos-ctl) the CARLOS
 release pins, re-attached as is). Download the release's packages and their
-checksums into one empty directory. Releases carrying the ModSecurity backport
-include `libmodsecurity3t64` and `libmodsecurity-dev` for amd64. Keep those
-two packages together in the install transaction. The nginx connector depends
-on the development package, which requires the matching library version.
-If a newer fixed Ubuntu pair is already installed, move both backport `.deb`
-files and their checksums out of the directory before running the command.
+checksums into one empty directory: `carlos-emr`, `carlos-emr-drugref` and
+`carlos-ctl`.
+
+A release may also carry `libmodsecurity3t64` and `libmodsecurity-dev`. They are
+optional: a newer build (3.0.17) of the firewall engine than Ubuntu 26.04's
+3.0.14, with fixes for CVE-2026-52747 and CVE-2026-104269. The firewall is
+defence in depth, and CARLOS runs on either version. Take both files or neither,
+because the nginx connector needs the matching pair. **2026.08.0-beta11 is the
+exception**: that release refuses to install without them (see
+[Upgrades](#upgrades)).
 
 ```bash
 sudo apt update
@@ -133,8 +137,7 @@ gh attestation verify carlos-emr_<version>_amd64.deb --repo carlos-emr/carlos
 gh attestation verify carlos-ctl_<ctl-version>_all.deb --repo carlos-emr/carlos-ctl
 ```
 
-The ModSecurity packages also carry CARLOS provenance attestations. The
-3.0.17 backport includes the fixes for CVE-2026-52747 and CVE-2026-104269.
+The ModSecurity packages also carry CARLOS provenance attestations.
 `dpkg-query -W libmodsecurity3t64 libmodsecurity-dev` reports the installed
 versions.
 If nginx is still running with a stale library, the package configuration
@@ -477,9 +480,7 @@ any missing content. Expired, missing or spent receipts do not restart an archiv
 ### Upgrades
 
 An upgrade is `apt install` of the newer packages — same command as the
-install. Use the packages from the same release, including the two ModSecurity
-backport files if the release ships them and you still use Ubuntu's older
-ModSecurity. CARLOS restarts a running nginx when its master still has the old
+install. Use the packages from the same release. CARLOS restarts a running nginx when its master still has the old
 library mapped. DrugRef depends on the matching main-package version. Include
 the release's `carlos-ctl` file even if apt reports that version is already
 installed.
@@ -488,6 +489,21 @@ add `--no-install-recommends` to keep it absent.
 Offering only a newer main package
 can cause apt to propose removing a companion. Keep `--no-remove` so that
 proposal fails instead of removing prescription lookup.
+
+**Upgrading to 2026.08.0-beta11**: this one release also needs its
+`libmodsecurity3t64` and `libmodsecurity-dev` files in the same command. Without
+them apt stops with `carlos-emr : Depends: libmodsecurity3t64 (>= 3.0.17) but
+3.0.14-1build2 is to be installed`, changes nothing and leaves the old version
+running. Later releases do not have this requirement.
+
+```bash
+sudo apt install --no-remove \
+  ./carlos-emr_2026.08.0.beta11_amd64.deb \
+  ./carlos-emr-drugref_2026.08.0.beta11_all.deb \
+  ./carlos-ctl_1.5.3_all.deb \
+  ./libmodsecurity3t64_3.0.17-1.carlos26.04.1_amd64.deb \
+  ./libmodsecurity-dev_3.0.17-1.carlos26.04.1_amd64.deb
+```
 
 **Upgrading from 2026.08.0-alpha15 or earlier** (when `carlos-ctl` was
 part of `carlos-emr`): the `carlos-ctl_<ctl-version>_all.deb` file must be in
