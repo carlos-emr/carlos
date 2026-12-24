@@ -29,6 +29,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import java.io.Serial;
 import java.time.LocalDateTime;
 
@@ -40,7 +41,9 @@ import java.time.LocalDateTime;
  * @since 2026-12-21
  */
 @Entity
-@Table(name = "ereferral_message_log")
+@Table(name = "ereferral_message_log", uniqueConstraints = @UniqueConstraint(
+        name = "uq_ereferral_msg_stream",
+        columnNames = {"direction", "client_id", "source_endpoint", "message_header_id"}))
 public class EReferralMessageLog extends AbstractModel<Long> {
 
     @Serial
@@ -67,8 +70,28 @@ public class EReferralMessageLog extends AbstractModel<Long> {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "message_header_id", nullable = false, length = 128, unique = true)
+    @Column(name = "message_header_id", nullable = false, length = 128)
     private String messageHeaderId;
+
+    /** The app that sent an inbound message, else empty. */
+    @Column(name = "client_id", nullable = false, length = 128)
+    private String clientId = "";
+
+    /** The partner whose message it is, since one app can carry the messages of several, else empty. */
+    @Column(name = "source_endpoint", nullable = false, length = 255)
+    private String sourceEndpoint = "";
+
+    /** The id of one transmission of an inbound message: a message that is sent again gets a new one. */
+    @Column(name = "bundle_id", length = 128)
+    private String bundleId;
+
+    /** The resource an inbound message is about, as type and id. */
+    @Column(name = "focus_ref", length = 255)
+    private String focusRef;
+
+    /** The reply to an inbound message, for a sender that asks again. It names no patient. */
+    @Column(name = "response_json", columnDefinition = "MEDIUMTEXT")
+    private String responseJson;
 
     @Column(name = "event_code", nullable = false, length = 64)
     private String eventCode;
@@ -124,6 +147,46 @@ public class EReferralMessageLog extends AbstractModel<Long> {
 
     public void setMessageHeaderId(String messageHeaderId) {
         this.messageHeaderId = messageHeaderId;
+    }
+
+    public String getClientId() {
+        return clientId;
+    }
+
+    public void setClientId(String clientId) {
+        this.clientId = clientId;
+    }
+
+    public String getSourceEndpoint() {
+        return sourceEndpoint;
+    }
+
+    public void setSourceEndpoint(String sourceEndpoint) {
+        this.sourceEndpoint = sourceEndpoint;
+    }
+
+    public String getBundleId() {
+        return bundleId;
+    }
+
+    public void setBundleId(String bundleId) {
+        this.bundleId = bundleId;
+    }
+
+    public String getFocusRef() {
+        return focusRef;
+    }
+
+    public void setFocusRef(String focusRef) {
+        this.focusRef = focusRef;
+    }
+
+    public String getResponseJson() {
+        return responseJson;
+    }
+
+    public void setResponseJson(String responseJson) {
+        this.responseJson = responseJson;
     }
 
     public String getEventCode() {

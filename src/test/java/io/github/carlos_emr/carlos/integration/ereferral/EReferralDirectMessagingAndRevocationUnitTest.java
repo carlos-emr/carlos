@@ -208,8 +208,8 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         }).when(requestDao).merge(any(EReferralRequest.class));
 
         messageLogDao = mock(EReferralMessageLogDao.class);
-        when(messageLogDao.findByMessageHeaderId(anyString())).thenAnswer(inv ->
-                Optional.ofNullable(msgLogStore.get(inv.getArgument(0, String.class))));
+        when(messageLogDao.findInbound(anyString(), anyString(), anyString())).thenAnswer(inv ->
+                Optional.ofNullable(msgLogStore.get(inv.getArgument(2, String.class))));
         doAnswer(inv -> {
             EReferralMessageLog m = inv.getArgument(0);
             if (m.getId() == null) {
@@ -747,6 +747,8 @@ class EReferralDirectMessagingAndRevocationUnitTest {
     private static EReferralMessageLog delivery(String communicationId, String outcome) {
         EReferralMessageLog entry = new EReferralMessageLog();
         entry.setMessageHeaderId("mh-" + communicationId);
+        entry.setDirection(communicationId.equals("comm-received")
+                ? EReferralMessageLog.DIRECTION_INBOUND : EReferralMessageLog.DIRECTION_OUTBOUND);
         entry.setOutcome(outcome);
         return entry;
     }

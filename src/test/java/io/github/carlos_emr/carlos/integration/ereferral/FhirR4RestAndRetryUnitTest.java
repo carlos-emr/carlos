@@ -650,7 +650,7 @@ class FhirR4RestAndRetryUnitTest {
         EReferralMessageLogDao msgLogDao = mock(EReferralMessageLogDao.class);
         when(msgLogDao.findDueRetries(any(), anyInt())).thenReturn(List.of(sharedLog));
         when(msgLogDao.claimForDelivery(any(), any(), any())).thenReturn(1);
-        when(msgLogDao.findByMessageHeaderId("mh-single-inc-88")).thenReturn(Optional.of(sharedLog));
+        when(msgLogDao.findOutbound("mh-single-inc-88")).thenReturn(Optional.of(sharedLog));
 
         var realTransport = new io.github.carlos_emr.carlos.integration.ereferral.service.EReferralOutboundTransport(
                 onAvail, cfgDao, null, null, msgLogDao, null, fixedClock);
@@ -676,7 +676,7 @@ class FhirR4RestAndRetryUnitTest {
             assertThat(sharedLog.getRetryCount()).isEqualTo(1);
             assertThat(sharedLog.isDeadLettered()).isFalse();
             assertThat(sharedLog.getNextRetryAt()).isEqualTo(now.plusSeconds(60));
-            verify(msgLogDao, never()).findByMessageHeaderId(any());
+            verify(msgLogDao, never()).findOutbound(any());
         }
     }
 

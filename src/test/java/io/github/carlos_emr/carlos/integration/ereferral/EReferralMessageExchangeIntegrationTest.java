@@ -392,6 +392,87 @@ class EReferralMessageExchangeIntegrationTest {
                 .contains("FAKE first reason", HCN, "FAKE first answer").doesNotContain("mh-1\"");
     }
 
+    // ---- one message twice, and two messages with one id -----------------------------------------------------------
+
+    @Test
+    void shouldRepeatFirstAnswer_whenMessageArrivesTwice() {
+        Bundle message = message(EReferralEventCode.ADD_SERVICE_REQUEST, "mh-1", referral("FAKE first reason"), jane(HCN));
+        String first = receive(message);
+        now = now.plus(Duration.ofMinutes(1));
+
+        assertThat(receive(message)).isEqualTo(first);
+        assertThat(messageLogDao.findRecent(100)).hasSize(1);
+    }
+
+    @Test
+    void shouldRefuseMessage_whenItsHeaderIdBelongsToAnotherMessage() {
+        receiveReferral();
+
+        assertThat(refused(EReferralEventCode.REVOKE_SERVICE_REQUEST, "mh-1", referral("FAKE"), null).getHttpStatus())
+                .as("never answered as revoked while the referral is still here").isEqualTo(409);
+        assertThat(stored().isRevoked()).isFalse();
+
+        ServiceRequest other = referral("FAKE other reason");
+        other.setId("fake-sr-2");
+        assertThat(refused(EReferralEventCode.ADD_SERVICE_REQUEST, "mh-1", other, jane(HCN)).getHttpStatus())
+                .isEqualTo(409);
+        assertThat(requestDao.findByFhirServiceRequestId("fake-sr-2")).isEmpty();
+    }
+
+    @Test
+    void shouldProcessResentMessage_whenItsBundleIsNew() {
+        receiveReferral();
+
+        send(EReferralEventCode.NOTIFY_UPDATE_SERVICE_REQUEST, "mh-2", referral("FAKE second reason"), jane(HCN));
+        send(EReferralEventCode.NOTIFY_UPDATE_SERVICE_REQUEST, "mh-2", referral("FAKE third reason"), jane(HCN));
+
+        assertThat(stored().getPayloadJson()).contains("FAKE third reason");
+        assertThat(messageLogDao.findRecent(100)).hasSize(2);
+    }
+
+    @Test
+    void shouldKeepPartnersApart_whenTheyUseTheSameHeaderId() {
+        receiveReferral();
+        Bundle revocation = message(EReferralEventCode.REVOKE_SERVICE_REQUEST, "mh-1", referral("FAKE"), null);
+        ((MessageHeader) revocation.getEntryFirstRep().getResource()).getSource()
+                .setEndpoint("https://another-partner.example.test/fhir/r4");
+
+        receive(revocation);
+
+        assertThat(stored().isRevoked()).as("one gateway client carries both partners").isTrue();
+    }
+
+    @Test
+    void shouldProcessMessage_whenThisClinicSentOneWithTheSameHeaderId() {
+        receiveReferral();
+        EReferralMessageLog sent = new EReferralMessageLog();
+        sent.setMessageHeaderId("mh-2");
+        sent.setEventCode(EReferralEventCode.SEND_COMMUNICATION_FROM_PROVIDER.getCode());
+        sent.setDirection(EReferralMessageLog.DIRECTION_OUTBOUND);
+        sent.setServiceRequestRef(SR);
+        sent.setCorrelationId("corr");
+        sent.setOutcome(EReferralMessageLog.OUTCOME_SENT);
+        sent.setCreatedAt(LocalDateTime.of(2027, 1, 4, 14, 0));
+        sent.setLastUpdateDate(LocalDateTime.of(2027, 1, 4, 14, 0));
+        messageLogDao.persist(sent);
+
+        send(EReferralEventCode.NOTIFY_UPDATE_SERVICE_REQUEST, "mh-2", referral("FAKE second reason"), jane(HCN));
+
+        assertThat(stored().getPayloadJson()).contains("FAKE second reason");
+    }
+
+    @Test
+    void shouldRefuseSecondReferral_whenItsIdIsTakenByOtherContent() {
+        receiveReferral();
+
+        assertThat(refused(EReferralEventCode.ADD_SERVICE_REQUEST, "mh-2", referral("FAKE other reason"), jane(HCN))
+                .getHttpStatus()).as("not answered as recorded").isEqualTo(409);
+
+        assertThat(send(EReferralEventCode.ADD_SERVICE_REQUEST, "mh-3", referral("FAKE first reason"), jane(HCN)))
+                .contains("already recorded");
+        assertThat(messageLogDao.findRecent(100)).hasSize(2);
+    }
+
     // ---- what the tests are written in -----------------------------------------------------------------------------
 
     private void chart(int demographicNo, String lastName, String firstName, String birthDate, String hcn) {

@@ -335,7 +335,7 @@ public class EReferralOutboundTransport {
         LocalDateTime now = LocalDateTime.now(clock.withZone(ZoneOffset.UTC));
         boolean delivered = errorCategory == null && httpStatus >= 200 && httpStatus < 300;
 
-        EReferralMessageLog log = messageLogDao.findByMessageHeaderId(messageHeaderId).orElseGet(() -> {
+        EReferralMessageLog log = messageLogDao.findOutbound(messageHeaderId).orElseGet(() -> {
             EReferralMessageLog created = new EReferralMessageLog();
             created.setMessageHeaderId(messageHeaderId);
             created.setEventCode(eventCode.getCode());

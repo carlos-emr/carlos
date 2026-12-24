@@ -182,7 +182,9 @@ public class ViewEReferralDetail2Action extends ActionSupport {
     private Map<String, String> deliveryStates(List<EReferralCommunication> messages) {
         Map<String, EReferralMessageLog> deliveries = new HashMap<>();
         for (EReferralMessageLog entry : messageLogDao.findByServiceRequestRef(serviceRequestId)) {
-            deliveries.put(entry.getMessageHeaderId(), entry);
+            if (EReferralMessageLog.DIRECTION_OUTBOUND.equals(entry.getDirection())) {
+                deliveries.put(entry.getMessageHeaderId(), entry);
+            }
         }
         Map<String, String> states = new HashMap<>();
         for (EReferralCommunication message : messages) {

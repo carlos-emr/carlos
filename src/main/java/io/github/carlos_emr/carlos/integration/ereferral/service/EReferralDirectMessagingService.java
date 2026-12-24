@@ -389,33 +389,29 @@ public class EReferralDirectMessagingService {
         String localEndpoint = resolveLocalEndpoint(configOpt.get());
         String senderEndpoint = header.hasSource() ? header.getSource().getEndpoint() : null;
 
-        // Idempotency deduplication by MessageHeader.id (authorized against target patient first).
-        Optional<EReferralMessageLog> existingLog = messageLogDao.findByMessageHeaderId(messageHeaderId);
-        if (existingLog.isPresent()) {
-            String priorSrId = existingLog.get().getServiceRequestRef();
-            if (caller.enforced() && priorSrId != null && !priorSrId.isBlank()) {
-                requestDao.findByFhirServiceRequestId(priorSrId)
-                        .ifPresent(req -> authorizeCallerForPatient(caller, req.getDemographicNo()));
+        // FHIR R4 3.4.1.4: the same header id and Bundle.id is a repeated request and gets the first answer again. A
+        // known header id in a new Bundle is a message sent again, and is processed again.
+        String clientId = caller.clientId() == null ? "" : truncate(caller.clientId(), MAX_ID_LEN);
+        String sourceEndpoint = senderEndpoint == null ? "" : truncate(senderEndpoint.trim(), MAX_URL_LEN);
+        String bundleId = truncate(extractResourceId(bundle), MAX_ID_LEN);
+        String focusRef = truncate(focusOf(bundle, header, eventCode), MAX_URL_LEN);
+        EReferralMessageLog log =
+                messageLogDao.findInbound(clientId, sourceEndpoint, messageHeaderId).orElse(null);
+        boolean known = log != null;
+        if (known) {
+            if (!eventCode.getCode().equals(log.getEventCode())
+                    || eventCode.getBundleFamily() == EReferralEventCode.BundleFamily.SERVICE_REQUEST
+                            && !Objects.equals(focusRef, log.getFocusRef())) {
+                throw headerIdOfAnotherMessage();
             }
-            Task.TaskStatus ackStatus = eventCode == EReferralEventCode.REVOKE_SERVICE_REQUEST
-                    ? Task.TaskStatus.CANCELLED
-                    : Task.TaskStatus.RECEIVED;
-            Bundle ack = EReferralMessageBundleBuilder.buildTaskBundle(
-                    EReferralEventCode.NOTIFY_ADD_PROCESS_REQUEST,
-                    ACK_PREFIX + UUID.randomUUID(),
-                    messageHeaderId,
-                    localEndpoint,
-                    senderEndpoint,
-                    priorSrId,
-                    ackStatus,
-                    EReferralRequest.WORKFLOW_EREFERRAL,
-                    "Idempotent replay acknowledged",
-                    false);
-            recordAudit(caller.providerNo(), caller.boundDemographicNo(), eventCode.getCode(),
-                    eventCode.getReceiverRole(), caller.clientId(), "IDEMPOTENT_REPLAY", corr, null);
-            return new ProcessMessageResult(
-                    200, EReferralMessageBundleBuilder.encode(ack),
-                    messageHeaderId, eventCode.getCode(), priorSrId, true);
+            if (bundleId != null && bundleId.equals(log.getBundleId()) && log.getResponseJson() != null) {
+                requestDao.findByFhirServiceRequestId(log.getServiceRequestRef())
+                        .ifPresent(req -> authorizeCallerForPatient(caller, req.getDemographicNo()));
+                recordAudit(caller.providerNo(), caller.boundDemographicNo(), eventCode.getCode(),
+                        eventCode.getReceiverRole(), caller.clientId(), "IDEMPOTENT_REPLAY", corr, null);
+                return new ProcessMessageResult(
+                        200, log.getResponseJson(), messageHeaderId, eventCode.getCode(), log.getServiceRequestRef(), true);
+            }
         }
 
         LocalDateTime now = LocalDateTime.now(clock.withZone(ZoneOffset.UTC));
@@ -425,7 +421,7 @@ public class EReferralDirectMessagingService {
 
         DispatchOutcome outcome = switch (eventCode) {
             case ADD_SERVICE_REQUEST -> handleAddServiceRequest(
-                    bundle, header, rawJson, localEndpoint, senderEndpoint, actor, caller, now);
+                    bundle, header, rawJson, localEndpoint, senderEndpoint, actor, caller, now, known);
             case NOTIFY_UPDATE_SERVICE_REQUEST -> handleUpdateServiceRequest(
                     bundle, header, rawJson, localEndpoint, senderEndpoint, actor, caller, now);
             case NOTIFY_DATA_CORRECTION -> handleDataCorrection(
@@ -442,20 +438,35 @@ public class EReferralDirectMessagingService {
                     bundle, header, eventCode, localEndpoint, senderEndpoint, actor, caller, now);
         };
 
-        EReferralMessageLog log = new EReferralMessageLog();
-        log.setMessageHeaderId(messageHeaderId);
-        log.setEventCode(eventCode.getCode());
-        log.setDirection(EReferralMessageLog.DIRECTION_INBOUND);
-        log.setServiceRequestRef(truncate(outcome.serviceRequestId(), MAX_ID_LEN));
+        String serviceRequestRef = truncate(outcome.serviceRequestId(), MAX_ID_LEN);
+        if (!known) {
+            log = new EReferralMessageLog();
+            log.setDirection(EReferralMessageLog.DIRECTION_INBOUND);
+            log.setClientId(clientId);
+            log.setSourceEndpoint(sourceEndpoint);
+            log.setMessageHeaderId(messageHeaderId);
+            log.setEventCode(eventCode.getCode());
+            log.setServiceRequestRef(serviceRequestRef);
+            log.setRetryCount(0);
+            log.setDeadLettered(false);
+            log.setCreatedAt(now);
+        } else if (!Objects.equals(serviceRequestRef, log.getServiceRequestRef())) {
+            throw headerIdOfAnotherMessage();
+        }
+        String responseJson = EReferralMessageBundleBuilder.encode(outcome.responseBundle());
+        log.setBundleId(bundleId);
+        log.setFocusRef(focusRef);
+        log.setResponseJson(responseJson);
         log.setCorrelationId(corr);
         log.setHttpStatus(200);
         log.setOutcome(EReferralMessageLog.OUTCOME_PROCESSED);
-        log.setRetryCount(0);
-        log.setDeadLettered(false);
-        log.setCreatedAt(now);
         log.setLastUpdateUser(actor);
         log.setLastUpdateDate(now);
-        messageLogDao.persist(log);
+        if (known) {
+            messageLogDao.merge(log);
+        } else {
+            messageLogDao.persist(log);
+        }
 
         recordAudit(actor, outcome.demographicNo(), eventCode.getCode(),
                 eventCode.getReceiverRole(), caller.clientId(), "SUCCESS", corr, null);
@@ -463,11 +474,33 @@ public class EReferralDirectMessagingService {
 
         return new ProcessMessageResult(
                 200,
-                EReferralMessageBundleBuilder.encode(outcome.responseBundle()),
+                responseJson,
                 messageHeaderId,
                 eventCode.getCode(),
                 outcome.serviceRequestId(),
                 false);
+    }
+
+    private static EReferralMessageValidationException headerIdOfAnotherMessage() {
+        return new EReferralMessageValidationException(
+                409, ISSUE_CONFLICT, "MESSAGE_HEADER_ID_REUSED",
+                "MessageHeader.id was already used for another message; send this message with a new id");
+    }
+
+    /** The resource a message is about, as type and id: its ServiceRequest, or for other messages what the header names. */
+    private static String focusOf(Bundle bundle, MessageHeader header, EReferralEventCode eventCode) {
+        if (eventCode.getBundleFamily() != EReferralEventCode.BundleFamily.SERVICE_REQUEST) {
+            for (Reference focus : header.getFocus()) {
+                if (focus.getResource() instanceof Resource resource) {
+                    return resource.fhirType() + "/" + extractResourceId(resource);
+                }
+                if (focus.getReferenceElement().hasResourceType()) {
+                    return focus.getReferenceElement().getResourceType() + "/" + focus.getReferenceElement().getIdPart();
+                }
+            }
+        }
+        String serviceRequestId = resolveTargetServiceRequestId(bundle, header);
+        return serviceRequestId == null ? null : "ServiceRequest/" + serviceRequestId;
     }
 
     private record DispatchOutcome(Bundle responseBundle, String serviceRequestId, Integer demographicNo) {
@@ -481,7 +514,8 @@ public class EReferralDirectMessagingService {
             String senderEndpoint,
             String actor,
             CallerAuthorization caller,
-            LocalDateTime now) {
+            LocalDateTime now,
+            boolean known) {
         ServiceRequest sr = requireFirstResource(bundle, ServiceRequest.class, ERR_MISSING_SR);
         Patient patient = requireFirstResource(bundle, Patient.class, "MISSING_PATIENT");
         String ontarioHcn = validateAndExtractOntarioPatientHcn(patient);
@@ -506,6 +540,12 @@ public class EReferralDirectMessagingService {
                 throw new EReferralMessageValidationException(
                         409, ISSUE_CONFLICT, "PATIENT_REPARENT_FORBIDDEN",
                         "Duplicate add-service-request cannot re-parent an existing ServiceRequest to another patient");
+            }
+            if (!known && !holdsContentOf(existing, sr)) {
+                throw new EReferralMessageValidationException(
+                        409, ISSUE_CONFLICT, "SERVICE_REQUEST_ID_IN_USE",
+                        "A ServiceRequest with this id is already recorded with other content; "
+                                + "send notify-update-service-request to change it");
             }
             // Idempotent duplicate add-service-request: preserve existing state and avoid duplicate extensions.
             Bundle idempotentAck = EReferralMessageBundleBuilder.buildTaskBundle(
@@ -554,6 +594,19 @@ public class EReferralDirectMessagingService {
                 "ServiceRequest accepted",
                 false);
         return new DispatchOutcome(response, srId, targetDemo);
+    }
+
+    /** Compares what is requested, whatever ids and addresses the two messages use for it. */
+    private static boolean holdsContentOf(EReferralRequest entity, ServiceRequest sr) {
+        if (entity.getPayloadJson() == null) {
+            return true;
+        }
+        return EReferralMessageBundleBuilder.parseBundle(entity.getPayloadJson()).getEntry().stream()
+                .map(Bundle.BundleEntryComponent::getResource)
+                .filter(ServiceRequest.class::isInstance)
+                .filter(stored -> entity.getFhirServiceRequestId().equals(extractResourceId(stored)))
+                .allMatch(stored -> EReferralCorrectionLoader.contentOf(stored)
+                        .equals(EReferralCorrectionLoader.contentOf(sr)));
     }
 
     private DispatchOutcome handleUpdateServiceRequest(

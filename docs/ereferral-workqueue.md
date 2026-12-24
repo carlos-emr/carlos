@@ -78,6 +78,19 @@ else ends the wait, except revoking the referral, which erases the waiting chang
 
 A message about a patient who has another chart here is refused with 409 and changes nothing.
 
+## What a partner system can rely on
+
+This is for the person who connects a partner system. It says how CARLOS treats the messages that
+arrive at `$process-message`.
+
+- **Repeated messages.** A message is known by the application (client id), the
+  `MessageHeader.source.endpoint` and the `MessageHeader.id`. Sent again with the same `Bundle.id`,
+  it gets the first answer again. Sent again in a new Bundle, it is processed again. A header id
+  that was used for another event or another referral is refused with 409.
+- **Known referral ids.** A second `add-service-request` for a referral CARLOS holds is answered
+  "already recorded" only when it asks for the same. With other content it is refused with 409;
+  changes go into `notify-update-service-request`.
+
 ## How long a partner can report back
 
 A partner system cannot reach CARLOS on its own. It may send a message or change the status of a

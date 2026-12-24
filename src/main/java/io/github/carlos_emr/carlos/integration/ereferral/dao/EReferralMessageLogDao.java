@@ -40,13 +40,32 @@ public class EReferralMessageLogDao extends AbstractDaoImpl<EReferralMessageLog>
         super(EReferralMessageLog.class);
     }
 
-    public Optional<EReferralMessageLog> findByMessageHeaderId(String messageHeaderId) {
+    /** Finds the entry of a message this clinic sends. */
+    public Optional<EReferralMessageLog> findOutbound(String messageHeaderId) {
+        return findInStream(EReferralMessageLog.DIRECTION_OUTBOUND, "", "", messageHeaderId);
+    }
+
+    /**
+     * Finds the entry of a received message. A header id is unique only among the messages of one sender, and one
+     * app can carry the messages of several.
+     */
+    public Optional<EReferralMessageLog> findInbound(
+            String clientId, String sourceEndpoint, String messageHeaderId) {
+        return findInStream(EReferralMessageLog.DIRECTION_INBOUND, clientId, sourceEndpoint, messageHeaderId);
+    }
+
+    private Optional<EReferralMessageLog> findInStream(
+            String direction, String clientId, String sourceEndpoint, String messageHeaderId) {
         if (messageHeaderId == null || messageHeaderId.isBlank()) {
             return Optional.empty();
         }
         TypedQuery<EReferralMessageLog> query = entityManager.createQuery(
-                "SELECT m FROM EReferralMessageLog m WHERE m.messageHeaderId = :mhId",
+                "SELECT m FROM EReferralMessageLog m WHERE m.direction = :direction AND m.clientId = :clientId"
+                        + " AND m.sourceEndpoint = :sourceEndpoint AND m.messageHeaderId = :mhId",
                 EReferralMessageLog.class);
+        query.setParameter("direction", direction);
+        query.setParameter("clientId", clientId);
+        query.setParameter("sourceEndpoint", sourceEndpoint);
         query.setParameter("mhId", messageHeaderId);
         List<EReferralMessageLog> rows = query.getResultList();
         return rows.isEmpty() ? Optional.empty() : Optional.of(rows.getFirst());
