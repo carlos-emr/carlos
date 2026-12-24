@@ -197,6 +197,37 @@ class EReferralPagesJspIntegrationTest {
                         "chartspace.header.legacyChart"));
     }
 
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"en", "fr", "es", "pl", "pt-BR"})
+    @DisplayName("should say on the settings page how long a partner can report back")
+    void shouldStatePartnerReportingLimit_onSettingsPage(String language) throws Exception {
+        Locale locale = Locale.forLanguageTag(language);
+        SmartPlatformConfig defaults = new SmartPlatformConfig();
+        String hours = String.valueOf(defaults.getRefreshTokenTtlSeconds() / 3600);
+        String minutes = String.valueOf(defaults.getAccessTokenTtlSeconds() / 60);
+
+        Document html = settings(locale);
+
+        assertThat(html.selectFirst("#ereferralPartnerAccess")).isNotNull();
+        assertThat(html.selectFirst("#ereferralPartnerAccess").text())
+                .isEqualTo(text(locale, "ereferral.admin.note.partnerAccess"))
+                .containsSubsequence(hours, "24", "ONE ID", minutes, "60");
+    }
+
+    @Test
+    @DisplayName("should state the same limit in the guide")
+    void shouldStatePartnerReportingLimit_inTheGuide() throws Exception {
+        String guide = Files.readString(Path.of("docs/ereferral-workqueue.md")).replaceAll("\\s+", " ");
+
+        assertThat(guide).contains("## How long a partner can report back",
+                "8 hours by default, never more than 24 hours",
+                "15 minutes by default, never more than 60 minutes",
+                "the referral stays as it was");
+        assertThat(guide.substring(guide.indexOf("If an answer is overdue")))
+                .contains("CARLOS can open only one partner application")
+                .contains(settingNames("ereferral.admin.label.otnhubLaunchUrl"));
+    }
+
     @Test
     @DisplayName("should lead from the consultation list to the queue on an Ontario install")
     void shouldLinkQueue_fromConsultationList() throws Exception {

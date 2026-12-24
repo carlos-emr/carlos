@@ -4,8 +4,8 @@
 # Ontario eReferral and eConsult workqueue
 
 The workqueue lists the referrals and eConsults that partner systems send to CARLOS through its
-FHIR address. This guide says where to find it, what it shows and what it does not do. It is for
-clinic staff and for the administrator who connects a partner system.
+FHIR address. This guide says where to find it, what it shows and how long a partner can report
+back. It is for clinic staff and for the administrator who connects a partner system.
 
 The workqueue exists only on Ontario installs (`billregion=ON`). Elsewhere its pages answer 404 and
 CARLOS shows no links to them.
@@ -53,3 +53,34 @@ partner system sends one.
   page is filled, so a page is short only at the end of the list.
 
 `/ereferral/viewWorkqueue?demographicNo=<number>` shows the referrals of one patient.
+
+## How long a partner can report back
+
+A partner system cannot reach CARLOS on its own. It may send a message or change the status of a
+referral only with the access it gets when a clinician opens the partner's application from
+CARLOS, and that access ends:
+
+| The clinician's sign-in and the application's permission | The partner can report back for |
+|---|---|
+| CARLOS password, application allowed to stay connected (`offline_access`) | 8 hours by default, never more than 24 hours |
+| CARLOS password, application not allowed to stay connected | 15 minutes by default, never more than 60 minutes |
+| ONE ID | 15 minutes by default, never more than 60 minutes, and no longer than the ONE ID session |
+
+The time counts from the moment the application is opened. Renewing the access does not extend it.
+The defaults are the values of `refresh_token_ttl_seconds` and `access_token_ttl_seconds` in the
+table `ereferral_config`; no page changes them.
+
+After that time CARLOS refuses the partner's reports and the referral stays as it was, for example
+"received" although the specialist has answered. The workqueue cannot show that a report was
+refused.
+
+If an answer is overdue, open the partner's application again from CARLOS for that patient. The
+partner can then report on the patient's referrals. An application with a `user/` permission can
+also report on the referrals of every other patient that clinician may open.
+
+CARLOS can open only one partner application: the one whose address is entered under **OTNhub
+Contextual Launch URL (HTTPS)**, from the **eConsult** box. Any other registered application
+cannot be opened, so it cannot report back. Ask that partner for the answer directly.
+
+There is no way for a partner to connect without a clinician. That would need its own design and
+security review.

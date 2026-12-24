@@ -44,7 +44,8 @@
     </c:if>
 
     <div class="alert alert-info">
-        <p id="ereferralHowCreated" class="mb-0"><fmt:message key="ereferral.admin.note.howCreated"/></p>
+        <p id="ereferralHowCreated"><fmt:message key="ereferral.admin.note.howCreated"/></p>
+        <p id="ereferralPartnerAccess" class="mb-0"><fmt:message key="ereferral.admin.note.partnerAccess"/></p>
     </div>
 
     <form method="post" action="<c:url value='/admin/ereferral/saveSettings'/>" class="card card-body mb-4">
