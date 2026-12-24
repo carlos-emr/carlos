@@ -213,12 +213,17 @@ public class TeleplanFileWriter {
                 String billing_no = invoice.getId().toString();
                 String demoName = invoice.getDemographicName();
                 Claims c = null;
-                if (billType.equals("MSP") || billType.equals("ICBC")) {
-                    log.debug("Billing # :" + billing_no + " Data Center :" + dataCenterId + " ICBC / MSP BILL");
-                    c = createMSPICBCLines(billing_no, dataCenterId, demoName, mspPractitioners, testRun);
-                } else if (billType.equals("WCB")) {
-                    log.debug("Billing # :" + billing_no + " Data Center :" + dataCenterId + " WCB BILL");
-                    c = createWCB2(loggedInInfo, billing_no, mspPractitioners, testRun);
+                try {
+                    if (billType.equals("MSP") || billType.equals("ICBC")) {
+                        log.debug("Billing # :" + billing_no + " Data Center :" + dataCenterId + " ICBC / MSP BILL");
+                        c = createMSPICBCLines(billing_no, dataCenterId, demoName, mspPractitioners, testRun);
+                    } else if (billType.equals("WCB")) {
+                        log.debug("Billing # :" + billing_no + " Data Center :" + dataCenterId + " WCB BILL");
+                        c = createWCB2(loggedInInfo, billing_no, mspPractitioners, testRun);
+                    }
+                } catch (IllegalArgumentException invalid) {
+                    // One claim stops the whole batch, so the operator has to know which invoice to correct.
+                    throw new TeleplanExportErrors.InvoiceFailure(billing_no, invalid);
                 }
 
                 if (moreInvoices) {
@@ -338,7 +343,7 @@ public class TeleplanFileWriter {
         } catch (IllegalArgumentException invalid) {
             if (!preview) throw invalid;
             appendToHTML(HtmlTeleplanHelper.wcbCorrectionErrorRow(String.valueOf(bm.getBillingmasterNo()),
-                    "Invoice " + billing_no + " — " + TeleplanExportErrors.describe(invalid).message()));
+                    TeleplanExportErrors.forInvoice(billing_no, TeleplanExportErrors.describe(invalid).message())));
             return new Claims();
         }
 
@@ -383,7 +388,7 @@ public class TeleplanFileWriter {
                     throw invalid;
                 }
                 appendToHTML(checkData.printErrorMsg(String.valueOf(bm.getBillingmasterNo()),
-                        TeleplanExportErrors.describe(invalid).message()));
+                        TeleplanExportErrors.forInvoice(billing_no, TeleplanExportErrors.describe(invalid).message())));
                 continue;
             }
 

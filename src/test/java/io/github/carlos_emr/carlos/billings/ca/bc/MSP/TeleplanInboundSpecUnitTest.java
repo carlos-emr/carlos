@@ -225,7 +225,7 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
         var valid = claim();
         valid.setBillingmasterNo(124);
         var preview = submission(true, invalid, valid);
-        assertThat(preview.getHtmlFile()).contains("billingmaster_no=123", "printable ASCII");
+        assertThat(preview.getHtmlFile()).contains("billingmaster_no=123", "Invoice 41 \u2014 ", "printable ASCII");
         assertThat(preview.getMspFile()).containsOnlyOnce("C02").contains("C02A12349999999", "0000124")
                 .doesNotContain("N01", "0000123");
         assertThatThrownBy(() -> submission(false, invalid, valid)).hasMessageContaining("printable ASCII");
@@ -245,6 +245,14 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
         assertThat(preview.getMspFile()).doesNotContain("C02", "N01");
         assertThat(preview.getHtmlFile()).contains("billing_no=0000123", "printable ASCII");
         assertThatThrownBy(() -> compensation(fixture, false)).hasMessageContaining("printable ASCII");
+    }
+
+    @Test
+    void shouldSendThePlainApostrophe_whenAWorkerNameHasATypographicOne() throws Exception {
+        var fixture = workSafeClaim("19937", "1", 123, "12.34");
+        fixture.worker().setLastName("O\u2019FAKE");
+        assertThat(compensation(fixture, false).getMspFile().lines().filter(line -> line.startsWith("C02"))).hasSize(4)
+                .allSatisfy(line -> field(line, "P110", 300, "O'FAKE            "));
     }
 
     @Test
@@ -869,6 +877,7 @@ class TeleplanInboundSpecUnitTest extends CarlosUnitTestBase {
             var error = TeleplanExportErrors.describe(failure);
             assertThat(error.status()).isEqualTo(400);
             assertThat(error.message()).contains(message);
+            assertThat(TeleplanExportErrors.operatorMessage(failure)).isEqualTo("Invoice 41 \u2014 " + error.message());
         });
     }
 

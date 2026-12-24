@@ -530,6 +530,17 @@ class BillingReProcessBill2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldStoreTheNameCheckInPlainLetters_whenTheChartNameHasAccents() throws Exception {
+        var action = edit("O");
+        patient.setFirstName("\u00c9MILE-FAKE");
+        patient.setLastName("E\u0301THIER-FAKE");
+        try (var _ = Mockito.mockConstruction(BillingHistoryDAO.class)) {
+            assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        }
+        assertThat(claim.getNameVerify()).isEqualTo("E ET");
+    }
+
+    @Test
     void shouldReopenAnExistingClaim_whenTheStoredStatusIsBlank() throws Exception {
         var action = edit("O");
         claim.setBillingstatus(null);

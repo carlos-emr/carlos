@@ -271,9 +271,7 @@ public class BillingReProcessBill2Action extends ActionSupport {
         if (local) {
             String hin = patient.getHin();
             claim.setPhn(hin == null ? "" : hin.trim() + Objects.toString(patient.getVer(), "").trim());
-            String first = Objects.toString(patient.getFirstName(), "") + " ";
-            String last = Objects.toString(patient.getLastName(), "") + "  ";
-            claim.setNameVerify(first.substring(0, 1) + " " + last.substring(0, 2));
+            claim.setNameVerify(patient.getFirstName(), patient.getLastName());
         } else {
             claim.setPhn("000000000");
             claim.setNameVerify("0000");

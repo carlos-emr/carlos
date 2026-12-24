@@ -43,9 +43,12 @@ public final class TeleplanClaimFields {
     private TeleplanClaimFields() {
     }
 
-    /** Fold accents before padding so decomposed names occupy the same bytes as composed names. */
+    /**
+     * Fold accents before padding so decomposed names occupy the same bytes as composed names. Apostrophes come
+     * first, because folding would turn an acute accent sign that stands for one into a blank.
+     */
     public static String textField(String value, int width) {
-        return Misc.backwardSpace(StringUtils.stripAccents(value), width);
+        return Misc.backwardSpace(StringUtils.stripAccents(Misc.plainApostrophes(value)), width);
     }
 
     /** Every printable ASCII column occupies exactly one byte in the UTF-8 file and transmission log. */
@@ -103,7 +106,7 @@ public final class TeleplanClaimFields {
         // A stored name check can end in a backslash: an apostrophe that was escaped for SQL and then cut to
         // the column's four characters. P16 allows the apostrophe but not the backslash (code AP).
         String nameVerify = bm.getNameVerify().replace("\\'", "'").replace('\\', '\'');
-        return Misc.forwardZero(bm.getPhn(), 10) + Misc.forwardSpace(nameVerify, 4)
+        return Misc.forwardZero(bm.getPhn(), 10) + textField(nameVerify, 4)
                 + Misc.forwardSpace(bm.getDependentNum(), 2);
     }
 

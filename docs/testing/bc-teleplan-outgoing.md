@@ -56,8 +56,11 @@ A nonzero ICBC claim number must pass the P62 format and check digit tests
 before it can be exported. An unused P62, including a whitespace-only value,
 is sent as eight zeroes. Preview links an invalid line for correction
 and gives its unused sequence number to the next valid line.
-The writer folds accents before padding reciprocal names and addresses,
-worker names, short comments and MSP notes. The saved chart stays unchanged.
+The writer folds accents and turns typographic apostrophes into the plain one
+before padding the name check (P16), reciprocal names and addresses, worker
+names, short comments and MSP notes. The saved chart stays unchanged. The name
+check keeps the apostrophe of a surname such as O'Neil; the writer puts it back
+where a stored claim holds a backslash.
 In WorkSafeBC report texts each accented letter becomes a plain one, a
 typographic apostrophe becomes the plain one and each line break becomes one
 space, before a text is measured or cut to its field. Any other character
@@ -66,7 +69,8 @@ raised digits: 10⁹ must not arrive as 109.
 The writer checks printable ASCII and the byte widths of VS1, C02 and N01
 records. If a claim or its note cannot be encoded, simulation links the
 claim for correction and skips the entire service without using a sequence.
-Generation stops before publishing any part of the batch.
+Generation stops before publishing any part of the batch and names the invoice
+to correct.
 
 WorkSafeBC forms must belong to the patient on the claim. The writer
 checks the chart PHN against any populated form and claim identifiers and

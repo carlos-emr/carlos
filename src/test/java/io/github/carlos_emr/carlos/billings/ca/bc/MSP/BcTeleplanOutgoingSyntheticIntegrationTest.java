@@ -5,11 +5,13 @@
 package io.github.carlos_emr.carlos.billings.ca.bc.MSP;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.carlos_emr.carlos.billing.CA.BC.model.BillingNotes;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanSequenceDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.GenerateTeleplanFile2Action;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanExportErrors;
 import io.github.carlos_emr.carlos.commn.model.Billing;
 import io.github.carlos_emr.carlos.entities.Billingmaster;
 import io.github.carlos_emr.carlos.providers.data.ProviderData;
@@ -101,9 +103,25 @@ class BcTeleplanOutgoingSyntheticIntegrationTest extends CarlosTestBase {
     @CsvSource(quoteCharacter = '"', value = {
             // The last column is what SQL escaping, cut to name_verify's four characters, left in a stored claim.
             "SEAN-FAKE, O'NEIL-FAKE, S O', S O\\",
-            "LIAM-FAKE, D'ARCY-FAKE, L D', L D\\"})
+            "LIAM-FAKE, D'ARCY-FAKE, L D', L D\\",
+            // Tablets and word processors type these for the apostrophe. A claim stored with one stays as typed.
+            "SEAN-FAKE, O’NEIL-FAKE, S O', S O’",
+            "SEAN-FAKE, O‘NEIL-FAKE, S O', S O‘",
+            "SEAN-FAKE, OʼNEIL-FAKE, S O', S Oʼ",
+            "LIAM-FAKE, D´ARCY-FAKE, L D', L D´"})
     void shouldSendTheApostrophe_whenItIsTheSecondCharacterOfTheSurname(String first, String last, String sent,
                                                                        String stored) throws Exception {
+        assertNameCheck(first, last, sent, stored);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "ÉMILE-FAKE, ÉTHIER-FAKE, E ET, É ÉT",
+            "MARC-FAKE, LÉVESQUE-FAKE, M LE, M LÉ",
+            // A separate accent mark takes a place of its own in the four characters.
+            "E\u0301MILE-FAKE, E\u0301THIER-FAKE, E ET, E ET"})
+    void shouldSendTheNameCheckInPlainLetters_whenANameHasAccents(String first, String last, String sent,
+                                                                  String stored) throws Exception {
         assertNameCheck(first, last, sent, stored);
     }
 
@@ -121,6 +139,23 @@ class BcTeleplanOutgoingSyntheticIntegrationTest extends CarlosTestBase {
             assertThat(claim).hasSize(424);
             assertThat(claim.substring(25, 41)).isEqualTo("9012372173" + sent + "00");
         }
+    }
+
+    @Test
+    void shouldNameTheInvoice_whenAPatientNameCannotBeWritten() throws Exception {
+        em.createNativeQuery("INSERT INTO billingvisit (visittype, visit_desc, region) VALUES ('E','TEST','BC')").executeUpdate();
+        LocalDate date = LocalDate.of(2026, 4, 1);
+        line(invoice("91004", date, "MSP", "O"), 0, 1, 1234, "O");
+        Billing unwritable = invoice("91004", date, "MSP", "O");
+        line(unwritable, 0, 1, 1234, "O").setNameVerify("FAKE", "李-FAKE");
+        em.flush();
+        em.clear();
+
+        assertThatThrownBy(() -> export("91004")).satisfies(failure -> {
+            assertThat(TeleplanExportErrors.describe(failure).status()).isEqualTo(400);
+            assertThat(TeleplanExportErrors.operatorMessage(failure)).isEqualTo("Invoice " + unwritable.getId()
+                    + " — Teleplan records require printable ASCII characters");
+        });
     }
 
     @Test

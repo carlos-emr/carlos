@@ -270,7 +270,8 @@ async function workflow(s) {
 
   await s.step(STEP.simulate, async () => {
     const frame = await contentFrame();
-    const expectConflict = async (invalid, conflict) => {
+    const expectConflict = async (invalid, fault) => {
+      const conflict = `Invoice ${invalid.billingNo} — ${fault}`;
       await createReport(frame, SIM_ROUTE, 'GET', 'The conflicting registration simulation');
       const correction = frame.getByRole('link', { name: conflict, exact: true });
       h.assert(await correction.isVisible() &&
@@ -318,7 +319,7 @@ async function workflow(s) {
       'The corrected simulation must total all four claims');
     h.assert(await frame.getByText('LOCAL ID', { exact: true }).isVisible(), 'The correction ID must not be labelled as the wire sequence');
     for (const conflict of [suffixConflict, phnConflict]) {
-      h.assert(await frame.getByText(conflict, { exact: true }).count() === 0, 'A stale P102 error survived correction');
+      h.assert(await frame.getByText(conflict).count() === 0, 'A stale P102 error survived correction');
     }
     for (const claim of claims) {
       const link = claimLink(frame, claim.billingmasterNo);
