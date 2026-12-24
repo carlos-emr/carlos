@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.eform.util;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.model.EFormValue;
@@ -195,6 +196,22 @@ class EFormRenderPdfHtmlPipelineUnitTest extends CarlosUnitTestBase {
             "/oscar/imageRenderingServlet?digitalSignatureId=seven"})
     void shouldRefuseSignatureReference_whenNotAStoredSignatureOfThisServer(String saved) {
         assertThat(EFormPdfSignatureSplicer.normalizePdfSignatureUrl(saved, "/carlos")).isNull();
+    }
+
+    @Test
+    void shouldAllowPicture_whenScriptWritesItsAddressInEscapedQuotes() {
+        // The backslash belongs to the script's string literal, not to the file name.
+        EFormRenderTokenService tokenService = EFormRenderTokenService.getInstance();
+        EFormRenderTokenService.RenderToken token = tokenService.issue(78, "999998");
+        try {
+            EFormPdfRenderGrantScanner.populateRenderGrants("<html><body><script>document.write(\"<img src=\\\""
+                    + "/carlos/EFormImageViewForPdfGenerationServlet?imagefile=my%20scan%5B1%5D.png\\\">\");"
+                    + "</script></body></html>", mock(EForm.class), List.of(), token);
+
+            assertThat(tokenService.peek(token).allowsAsset("my scan[1].png")).isTrue();
+        } finally {
+            tokenService.invalidate(token);
+        }
     }
 
     @Test
