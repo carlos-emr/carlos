@@ -85,6 +85,22 @@ License: Statistics-Canada-Open-Licence and OGL-Yukon-2.0
  data with other databases to attempt to identify a person, business or
  organization. Third-party rights remain with their respective owners.
 
+Files: src/test/resources/prescript/sig/*
+Copyright: 2026 CARLOS Contributors
+           2021 David Selby
+           2011+ HL7
+           2016 George Karystianis, Therese Sheppard, William G. Dixon and
+                Goran Nenadic
+           2018 Stuart McTaggart, Clifford Nangle, Jacqueline Caldwell,
+                Samantha Alvarez-Madrazo, Helen Colhoun and Marion Bennie
+           2022 NHS Digital
+           2022 Ali Can Kocabiyikoglu, François Portet, Prudence Gibert,
+                Hervé Blanchon, Jean-Marc Babouchkine and Gaëtan Gavazzi
+License: AGPL-3.0-or-later and Expat and CC0-1.0 and CC-BY-4.0 and OGL-UK-3.0
+ Test data; it is not in the binary packages. REUSE.toml in that folder names
+ the copyright and the licence of each file, README.md there the sources and
+ what was changed. The full licence texts are in LICENSES/.
+
 License: GPL-2+
  This program is free software; you can redistribute it and/or modify it
  under the terms of the GNU General Public License as published by the Free
