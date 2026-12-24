@@ -402,8 +402,14 @@
                                                             <select name="spoken_lang"
                                                                     style="width: 200px;" <%=getDisabled("spoken_lang")%>>
                                                                 <%-- Keep indentation outside the loop so the correction form fits the error response. --%>
-                                                                <% pageContext.setAttribute("spokenLanguages", Util.spokenLangProperties.getLangSorted()); %>
-                                                                <c:forEach items="${spokenLanguages}" var="language"><option value="${carlos:forHtmlAttribute(language)}" ${language eq requestScope.demographic.spokenLanguage ? 'selected' : ''}>${carlos:forHtml(language)}</option></c:forEach>
+                                                                <%
+                                                                    pageContext.setAttribute("spokenLanguages", Util.spokenLangProperties.getLangSorted());
+                                                                    String spokenLanguage = Util.spokenLangProperties.correctSpelling(demographic.getSpokenLanguage());
+                                                                    pageContext.setAttribute("spokenLanguage", spokenLanguage);
+                                                                    pageContext.setAttribute("unlistedSpokenLanguage",
+                                                                            DemographicEditHelper.unlistedValue(spokenLanguage, Util.spokenLangProperties.getLangSorted())); %>
+                                                                <c:forEach items="${spokenLanguages}" var="language"><option value="${carlos:forHtmlAttribute(language)}" ${language eq spokenLanguage ? 'selected' : ''}>${carlos:forHtml(language)}</option></c:forEach>
+                                                                <c:if test="${not empty unlistedSpokenLanguage}"><option value="${carlos:forHtmlAttribute(unlistedSpokenLanguage)}" selected>${carlos:forHtml(unlistedSpokenLanguage)}</option></c:if>
                                                             </select>
                                                         </td>
 

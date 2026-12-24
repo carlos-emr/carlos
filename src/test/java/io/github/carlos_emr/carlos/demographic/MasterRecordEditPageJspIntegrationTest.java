@@ -87,6 +87,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 
 /**
@@ -461,6 +462,19 @@ class MasterRecordEditPageJspIntegrationTest {
 
         assertThat(posted(form, "official_lang")).containsExactly("");
         assertSelected(form, "official_lang", "", "-Not Set-");
+    }
+
+    /** The last one was stored while the list itself was read in the wrong character set. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {"French (Canada) | French (Canada)", "french | french", "Cree | Cree",
+            "Bokm\u00e5l, Norwegian | Bokm\u00e5l, Norwegian", "Bokm\u00c3\u00a5l, Norwegian | Bokm\u00e5l, Norwegian"})
+    void shouldPostTheSpokenLanguageBack_whetherTheListOffersItOrNot(String stored, String expected) throws Exception {
+        FormElement form = editForm(patient -> patient.setSpokenLanguage(stored));
+
+        assertThat(posted(form, "spoken_lang")).containsExactly(expected);
+        assertSelected(form, "spoken_lang", expected, expected);
+        assertThat(form.select("select[name=spoken_lang] option").eachAttr("value"))
+                .contains("").doesNotContain("Bokm\u00c3\u00a5l, Norwegian").doesNotHaveDuplicates();
     }
 
     @Test

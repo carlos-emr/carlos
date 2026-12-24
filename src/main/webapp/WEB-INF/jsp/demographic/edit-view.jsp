@@ -310,7 +310,7 @@
                                                                         <span class="info">${carlos:forHtml(requestScope.selectedCountry.countryName)}</span>
                                                                     </li>
                                                                     </c:if>
-                                                                    <% String sp_lang = demographic.getSpokenLanguage();
+                                                                    <% String sp_lang = Util.spokenLangProperties.correctSpelling(demographic.getSpokenLanguage());
                                                                         if (sp_lang != null && sp_lang.length() > 0) { %>
                                                                     <li><span class="label"><fmt:message key="demographic.demographiceditdemographic.msgSpokenLang"/>:</span>
                                                                         <span class="info"><carlos:encode value='<%= sp_lang %>' context="html"/></span>
