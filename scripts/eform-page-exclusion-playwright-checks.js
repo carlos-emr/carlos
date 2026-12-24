@@ -181,6 +181,12 @@ h.runCheck({name:'eform-page-exclusion',async run({cancellation}) {
     const clean = await run(CLEAN_FORM);
     check('form with no interstitial stays at zero', clean.excludedCount, 0);
 
+    // Content that the composer had to take out of a letter is missing from its PDF, as if excluded.
+    const letterWithRemoved = (count) => `<body><p>Dear FAKE colleague,</p>`
+        + `<div id="carlos-letter-content-removed" style="display:none" data-count="${count}"></div></body>`;
+    check('content removed from a letter is counted', (await run(letterWithRemoved(2))).excludedCount, 2);
+    check('removed content without a readable count', (await run(letterWithRemoved(''))).excludedCount, 1);
+
     // A signature that did not load is a missing signature, wherever the form carries it: in the
     // signature area or as an image in the text of a letter. Another missing picture is not one.
     await page.route('https://renderer.invalid/**', (route) => (

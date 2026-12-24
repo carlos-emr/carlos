@@ -129,7 +129,10 @@ class EFormRenderPdfHtmlPipelineUnitTest extends CarlosUnitTestBase {
                 .contains("window.keepSigInit=true;")
                 .doesNotContain("onclick")
                 .doesNotContain("javascript:")
-                .doesNotContain("data:image/svg+xml")
+                // A picture in an img element runs no script, so the letter keeps an SVG one too.
+                .contains("<img src=\"data:image/svg+xml,")
+                // The embedded page is the only removed content that the letter showed.
+                .contains("id=\"carlos-letter-content-removed\" style=\"display:none\" data-count=\"1\"")
                 .doesNotContain("<base")
                 .doesNotContain("http-equiv")
                 .doesNotContain("<iframe")
@@ -152,6 +155,55 @@ class EFormRenderPdfHtmlPipelineUnitTest extends CarlosUnitTestBase {
         // Empty letter wraps cleanly without throwing
         assertThat(EFormRichTextLetterSanitizer.buildLetterDocument(null, ""))
                 .contains("<body style=\"width:640px;\" data-carlos-page-margin=\"2cm\">");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+            "<input type=\"image\" src=\"data:image/svg+xml;base64,AAAA\">",
+            "<iframe src=\"data:image/svg+xml;base64,AAAA\"></iframe>",
+            "<embed src=\"data:image/svg+xml;base64,AAAA\">",
+            "<object data=\"data:image/svg+xml;base64,AAAA\"></object>",
+            "<video poster=\"data:image/svg+xml;base64,AAAA\"></video>"})
+    void shouldRemoveSvgData_outsideImageElements(String markup) {
+        assertThat(EFormRichTextLetterSanitizer.buildLetterDocument(markup, "/carlos", null))
+                .doesNotContain("svg+xml")
+                .contains("data-count=\"1\"");
+    }
+
+    @Test
+    void shouldKeepFallbackContent_whenObjectIsRemoved() {
+        String doc = EFormRichTextLetterSanitizer.buildLetterDocument(
+                "<p>Before</p><object data=\"drawing.pdf\"><param name=\"zoom\" value=\"1\">"
+                        + "<b onclick=\"evil()\">FAKE fallback text</b>"
+                        + "<object data=\"drawing.png\"><img src=\"data:image/png;base64,AAAA\"></object></object><p>After</p>",
+                "/carlos", null);
+
+        assertThat(doc)
+                .contains("<b>FAKE fallback text</b><img src=\"data:image/png;base64,AAAA\">")
+                .doesNotContain("<object")
+                .doesNotContain("onclick")
+                .doesNotContain("carlos-letter-content-removed");
+    }
+
+    @ParameterizedTest(name = "{0} -> {1}")
+    @CsvSource(delimiter = '|', quoteCharacter = '~', value = {
+            "<object data=\"scan.pdf\"> </object><embed src=\"scan.pdf\">                       | 2",
+            "<iframe src=\"//foreign.example/page\"></iframe>                                   | 1",
+            "<img src=\"data:image/avif;base64,AAAA\"><img src=\"//foreign.example/a.png\">     | 2",
+            "<svg><image xlink:href=\"data:image/svg+xml;base64,AAAA\"/></svg>                  | 1",
+            "<p onclick=\"evil()\">Text</p><a href=\"javascript:evil()\">Link</a>               | 0",
+            "<base href=\"/x/\"><svg><animate attributeName=\"x\"/><set attributeName=\"y\"/></svg> | 0",
+            "<img src=\"\"><img alt=\"none\"><object></object>                                  | 0",
+            "<img src=\"https://foreign.example/badge.png\">                                    | 0"})
+    void shouldCountRemovedContent_forTheCompletenessCheck(String markup, int removed) {
+        String doc = EFormRichTextLetterSanitizer.buildLetterDocument(markup, "/carlos", null);
+
+        if (removed == 0) {
+            assertThat(doc).doesNotContain("carlos-letter-content-removed");
+        } else {
+            assertThat(doc).contains("<div id=\"carlos-letter-content-removed\" style=\"display:none\" data-count=\""
+                    + removed + "\"></div>");
+        }
     }
 
     @Test

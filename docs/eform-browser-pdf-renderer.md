@@ -309,7 +309,8 @@ every derivation. The base URL derived this way is logged once, origin only.
   - **Incomplete document — explicit approval required:** any failed resource type that can affect
     clinical content (`Document`, `Image`, `Script`, `Stylesheet`, `Font`, `Media`, `XHR`, or
     `Fetch`), a visible picture that is broken on the finished page (also when the same file loaded
-    under another address), visible elements excluded from print layout, a stored signature that cannot be
+    under another address), visible elements excluded from print layout, pictures or embedded files
+    that hardening removed from a Rich Text Letter, a stored signature that cannot be
     represented, or an unavailable/failed timer compatibility shim. Rendering stops before returning
     a PDF and raises a typed incompleteness report containing PHI-free categories and counts. The web
     layer informs the clinician, then issues a one-time, 2-minute approval capability bound to the
@@ -495,6 +496,11 @@ clinic letters carry image-path fixups inline. A full allow-list sanitizer remov
 costs the clinician a signature — that was tried and reverted. Execution is contained rather than
 forbidden: no session or cookie in the render browser, egress blocked at the network layer,
 `connect-src` limited to the APCache endpoint, and any non-GET request fails the render gate.
+
+An `object` element is replaced by the content it holds, and an SVG picture given as a `data:`
+address stays in an `img` element, where browsers run none of its scripts. Any other embedded file or
+picture address that is removed is counted in a hidden `#carlos-letter-content-removed` element; the
+page gate adds that count to the excluded elements, so an incomplete letter needs approval.
 
 ### Ordering inside the composer is load-bearing
 

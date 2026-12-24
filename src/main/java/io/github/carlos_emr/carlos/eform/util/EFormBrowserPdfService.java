@@ -570,7 +570,8 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
      * operator WARN that authored content was excluded from the printed PDF (the on-screen eForm
      * still shows it). Absolutely/fixed-positioned siblings are left visible — they are out of flow
      * (cost no pagination space), and some corpus forms overlay inputs onto pages from outside the
-     * page divs.</p>
+     * page divs. Content that the composer had to remove from a Rich Text Letter is added to the same
+     * count from its {@code #carlos-letter-content-removed} marker.</p>
      *
      * <p>Also reports {@code signatureBroken}: whether a stored signature image, spliced by the
      * composer ({@code #signatureDisplay img}) or embedded in the text of a letter, is present but
@@ -736,6 +737,11 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
             + "};\n"
             + "if (pageNodes.length > 0 && document.body) {\n"
             + "  scanForExcluded(document.body);\n"
+            + "}\n"
+            // Composer marker: a Rich Text Letter lost pictures or embedded files that may not be printed.
+            + "const removedFromLetter = document.querySelector('#carlos-letter-content-removed');\n"
+            + "if (removedFromLetter) {\n"
+            + "  excludedCount += Number.parseInt(removedFromLetter.dataset.count, 10) || 1;\n"
             + "}\n"
             // Signed-form safety: the composer splices a stored signature as
             // <div id="signatureDisplay"><img src=...>. After the async image settle, a present but
@@ -1321,9 +1327,9 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
                 // authored page off its boundary). Surface it: the form author intended that content,
                 // and an operator/form designer must be able to see WHY it is absent from the PDF.
                 // Counts and extent only — never element text, which can carry eForm content.
-                logger.warn("Browser eForm renderer excluded {} substantive in-flow element(s) (~{}px tall) "
-                        + "outside the authored page divs from the printed PDF (legacy region-capture parity; "
-                        + "the on-screen eForm still shows them): fdid={}",
+                logger.warn("Browser eForm renderer excluded {} element(s) (~{}px tall) from the printed PDF: "
+                        + "in-flow content outside the authored page divs (legacy region-capture parity) or "
+                        + "content removed from a Rich Text Letter; the on-screen eForm still shows them: fdid={}",
                         geometry.excludedCount(), Math.round(geometry.excludedHeight()), fdid);
             }
             logger.debug("Browser eForm renderer measured {} authored page size(s): fdid={}", pageSizes.size(), fdid);

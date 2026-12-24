@@ -45,7 +45,9 @@ import org.jsoup.parser.Parser;
  * <p>Decodes stored {@code saveRTL()} entities, hardens the body fragment against inline event
  * handlers, active containers, and unsafe URL schemes while preserving {@code <script>} elements
  * needed by signature initialization and clinic fixups, anchors local signature servlet references,
- * and wraps the fragment in a printable HTML document with validated {@code @page} margin rules.</p>
+ * and wraps the fragment in a printable HTML document with validated {@code @page} margin rules. An
+ * {@code object} gives way to the content it holds; visible content that had to be removed is counted
+ * in {@code #carlos-letter-content-removed}, so that the PDF is not delivered without approval.</p>
  *
  * @since 2026-12-19
  */
@@ -66,6 +68,10 @@ final class EFormRichTextLetterSanitizer {
     private static final Set<String> REMOVED_ELEMENTS = Set.of(
             "base", "embed", "object", "animate", "set");
 
+    /** Elements whose address brings visible content; losing it leaves a gap in the letter. */
+    private static final Set<String> CONTENT_ELEMENTS = Set.of(
+            "audio", "feimage", "image", "img", "input", "source", "use", "video");
+
     private static final Set<String> SAFE_DATA_IMAGE_PREFIXES = Set.of(
             "data:image/png",
             "data:image/jpeg",
@@ -75,6 +81,13 @@ final class EFormRichTextLetterSanitizer {
             "data:image/bmp",
             "data:image/x-icon",
             "data:image/vnd.microsoft.icon");
+
+    /** Browsers run no script of an SVG picture and load nothing for it, but only in an {@code img} element. */
+    private static final Set<String> SAFE_IMG_DATA_PREFIXES = Set.of("data:image/svg+xml");
+
+    /** What can stand in for an embedded file that is not printed. */
+    private static final String VISIBLE_CONTENT =
+            "img, svg, canvas, input, table, hr, object[data], embed[src], iframe, video";
 
     private EFormRichTextLetterSanitizer() {
     }
@@ -161,11 +174,18 @@ final class EFormRichTextLetterSanitizer {
         configureDocumentOutput(fragmentDoc);
 
         Element body = fragmentDoc.body();
-        sanitizeSubtree(body, effectiveContextPath);
+        int removedContent = sanitizeSubtree(body, effectiveContextPath);
+        if (removedContent > 0) {
+            // The page check of the PDF service reads this and asks before it prints an incomplete letter.
+            body.appendElement("div").id("carlos-letter-content-removed")
+                    .attr("style", "display:none").attr("data-count", Integer.toString(removedContent));
+        }
         return body.html();
     }
 
-    private static void sanitizeSubtree(Element root, String effectiveContextPath) {
+    /** Hardens the elements below {@code root} and returns how many pieces of visible content that removed. */
+    private static int sanitizeSubtree(Element root, String effectiveContextPath) {
+        int removedContent = 0;
         List<Element> toRemove = new ArrayList<>();
         for (Element element : root.getAllElements()) {
             if (element == root) {
@@ -173,15 +193,32 @@ final class EFormRichTextLetterSanitizer {
             }
             if (shouldRemoveElement(element)) {
                 toRemove.add(element);
+                if (showedContent(element)) {
+                    removedContent++;
+                }
                 continue;
             }
-            sanitizeAttributes(element, effectiveContextPath);
+            removedContent += sanitizeAttributes(element, effectiveContextPath);
         }
         for (Element element : toRemove) {
-            if (element.hasParent()) {
+            if (element.normalName().equals("object")) {
+                // What an object holds is what the reader sees when its file is not shown.
+                element.unwrap();
+            } else if (element.hasParent()) {
                 element.remove();
             }
         }
+        return removedContent;
+    }
+
+    private static boolean showedContent(Element removed) {
+        return switch (removed.normalName()) {
+            case "object" -> !removed.attr("data").isBlank()
+                    && !removed.hasText() && removed.children().select(VISIBLE_CONTENT).isEmpty();
+            case "embed" -> !removed.attr("src").isBlank();
+            case "iframe" -> true;
+            default -> false;
+        };
     }
 
     private static boolean shouldRemoveElement(Element element) {
@@ -214,7 +251,9 @@ final class EFormRichTextLetterSanitizer {
         return false;
     }
 
-    private static void sanitizeAttributes(Element element, String effectiveContextPath) {
+    /** Hardens the attributes of one element and returns how many addresses of visible content that removed. */
+    private static int sanitizeAttributes(Element element, String effectiveContextPath) {
+        int removedContent = 0;
         List<String> keysToRemove = new ArrayList<>();
         for (Attribute attr : element.attributes()) {
             String key = attr.getKey();
@@ -225,8 +264,13 @@ final class EFormRichTextLetterSanitizer {
             }
             if (URL_ATTRIBUTES.contains(lowerKey)) {
                 String rawValue = attr.getValue();
-                if (!isSafeAttributeUrl(rawValue)) {
+                boolean imageAddress = lowerKey.equals("src") && element.normalName().equals("img");
+                if (!isSafeAttributeUrl(rawValue)
+                        && !(imageAddress && hasDataPrefix(stripControlAndWhitespace(rawValue), SAFE_IMG_DATA_PREFIXES))) {
                     keysToRemove.add(key);
+                    if (CONTENT_ELEMENTS.contains(element.normalName())) {
+                        removedContent++;
+                    }
                 } else {
                     String anchored = anchorSignatureReference(rawValue, effectiveContextPath);
                     if (!anchored.equals(rawValue)) {
@@ -238,6 +282,7 @@ final class EFormRichTextLetterSanitizer {
         for (String key : keysToRemove) {
             element.removeAttr(key);
         }
+        return removedContent;
     }
 
     private static boolean isSafeAttributeUrl(String rawValue) {
@@ -253,7 +298,7 @@ final class EFormRichTextLetterSanitizer {
             return true;
         }
         if (lower.startsWith("data:")) {
-            return isSafeRasterDataUri(lower);
+            return hasDataPrefix(lower, SAFE_DATA_IMAGE_PREFIXES);
         }
         if (hasExplicitScheme(lower)) {
             return false;
@@ -282,13 +327,13 @@ final class EFormRichTextLetterSanitizer {
         return !lower.startsWith("//");
     }
 
-    private static boolean isSafeRasterDataUri(String lowerCompactUri) {
-        for (String prefix : SAFE_DATA_IMAGE_PREFIXES) {
-            if (lowerCompactUri.startsWith(prefix)) {
-                if (lowerCompactUri.length() == prefix.length()) {
+    private static boolean hasDataPrefix(String compactUri, Set<String> prefixes) {
+        for (String prefix : prefixes) {
+            if (compactUri.regionMatches(true, 0, prefix, 0, prefix.length())) {
+                if (compactUri.length() == prefix.length()) {
                     return true;
                 }
-                char next = lowerCompactUri.charAt(prefix.length());
+                char next = compactUri.charAt(prefix.length());
                 if (next == ';' || next == ',') {
                     return true;
                 }
