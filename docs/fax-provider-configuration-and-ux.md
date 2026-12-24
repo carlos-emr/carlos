@@ -152,7 +152,9 @@ server-side:
    `FileName`): a fax whose id already maps to an imported row is not downloaded again; the
    importer just retries the mark-as-read.
 A failed import (download/PDF validation) leaves the fax unread on SRFax so it is retried —
-that is intentional, and pre-import error rows do not suppress the retry.
+that is intentional, and pre-import error rows do not suppress the retry. The fax keeps one row in
+Manage Faxes, found again by provider job id (file name when there is none) and line. Its status
+shows the number of the last attempt. When the fax arrives, the same row becomes the received fax.
 
 ## Scheduler
 - `FaxSchedulerJob` polls at `faxPollInterval` (default 60000 ms), running importer → sender →
@@ -168,7 +170,8 @@ that is intentional, and pre-import error rows do not suppress the retry.
   reach the hourly cap, each failed retry logs a WARN with its consecutive failure count.
   Recovery is logged once at WARN. These messages omit provider response text and stack traces.
   Other accounts and already-downloaded local imports continue on their normal schedule.
-  Individual document errors keep their existing handling.
+  A single fax that cannot be fetched waits in the same steps, without delaying other faxes of the
+  account, and is tried for as long as it is unread at the provider. Saving the account ends the wait.
 - **Configure Fax** displays failing inbound accounts, consecutive failed polls, the first
   failure time and the next retry time. Refresh after a retry to see recovery. Correcting
   credentials takes effect at the next scheduled retry. The state is local to this application

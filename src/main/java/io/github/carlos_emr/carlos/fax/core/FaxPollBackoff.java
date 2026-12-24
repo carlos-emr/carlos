@@ -42,6 +42,8 @@ final class FaxPollBackoff {
     private final Map<Integer, PollingFailure> failures = new HashMap<>();
     private final Map<Integer, Long> resets = new HashMap<>();
     private final Map<Integer, Integer> activeProbes = new HashMap<>();
+    /** Next try of a single fax, by account. How often it was tried is kept with its row in Manage Faxes. */
+    private final Map<Integer, Map<String, Instant>> heldFaxes = new HashMap<>();
     private long resetSequence;
 
     FaxPollBackoff(Clock clock) {
@@ -72,7 +74,29 @@ final class FaxPollBackoff {
     /** Clear the deadline and invalidate failures from cycles that started before this reset. */
     synchronized void reset(Integer accountId) {
         resets.put(accountId, ++resetSequence);
+        heldFaxes.remove(accountId);
         recovered(accountId);
+    }
+
+    synchronized boolean isFaxDue(Integer accountId, String fax) {
+        Instant next = heldFaxes.getOrDefault(accountId, Map.of()).get(fax);
+        return next == null || !clock.instant().isBefore(next);
+    }
+
+    /** Spaces out the tries of one fax like those of a failing account. A reset during the poll wins. */
+    synchronized void holdFax(Integer accountId, String fax, int attempts, long checkpoint) {
+        if (isCurrent(accountId, checkpoint)) {
+            heldFaxes.computeIfAbsent(accountId, id -> new HashMap<>())
+                    .put(fax, clock.instant().plus(delayAfter(attempts)));
+        }
+    }
+
+    /** Forgets faxes that have left the unread inbox. */
+    synchronized void retainFaxes(Integer accountId, Set<String> unread) {
+        Map<String, Instant> held = heldFaxes.get(accountId);
+        if (held != null) {
+            held.keySet().retainAll(unread);
+        }
     }
 
     synchronized long beginProbe(Integer accountId) {
@@ -95,10 +119,13 @@ final class FaxPollBackoff {
         Instant now = clock.instant();
         // Saturate the counter as well as the delay for indefinitely unavailable accounts.
         int count = previous == null ? 1 : (int) Math.min(Integer.MAX_VALUE, (long) previous.attempts() + 1);
-        long delay = Math.min(MAX_DELAY_MINUTES, 1L << Math.min(count - 1, 6));
         failures.put(accountId, new PollingFailure(count, previous == null ? now : previous.firstFailure(),
-                now.plus(Duration.ofMinutes(delay))));
+                now.plus(delayAfter(count))));
         return previous == null;
+    }
+
+    private static Duration delayAfter(int attempts) {
+        return Duration.ofMinutes(Math.min(MAX_DELAY_MINUTES, 1L << Math.min(attempts - 1, 6)));
     }
 
     synchronized boolean recovered(Integer accountId) {
@@ -107,6 +134,7 @@ final class FaxPollBackoff {
 
     synchronized void retainAccounts(Set<Integer> accountIds) {
         failures.keySet().retainAll(accountIds);
+        heldFaxes.keySet().retainAll(accountIds);
         resets.keySet().removeIf(id -> !accountIds.contains(id) && !activeProbes.containsKey(id));
     }
 
