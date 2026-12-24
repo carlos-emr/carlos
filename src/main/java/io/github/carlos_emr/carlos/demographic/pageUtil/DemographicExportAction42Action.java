@@ -54,6 +54,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -187,6 +188,7 @@ import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.ProviderLabRouting;
 import io.github.carlos_emr.carlos.prevention.PreventionData;
+import io.github.carlos_emr.carlos.prevention.PreventionTypeAliases;
 import io.github.carlos_emr.carlos.providers.data.ProviderData;
 import io.github.carlos_emr.carlos.report.data.DemographicSets;
 import io.github.carlos_emr.carlos.report.data.RptDemographicQueryBuilder;
@@ -1727,22 +1729,28 @@ public class DemographicExportAction42Action extends ActionSupport {
                                 if (StringUtils.filled((String) extraData.get("comments")))
                                     immu.setNotes((String) extraData.get("comments"));
 
-                                prevType = Util.getImmunizationType(prevType);
+                                String storedType = (String) prevMap.get("type");
+                                prevType = Util.getImmunizationType(storedType);
+                                if (StringUtils.empty(prevType)) {
+                                    // A row can still carry a code that was renamed since.
+                                    prevType = Util.getImmunizationType(PreventionTypeAliases.current(storedType));
+                                }
                                 if (cdsDt.ImmunizationType.Enum.forString(prevType) != null) {
                                     immu.setImmunizationType(cdsDt.ImmunizationType.Enum.forString(prevType));
                                 } else {
-                                    exportError.add("Error! No matching type for Immunization " + prevMap.get("type") + " for Patient " + demoNo + " (" + (cnt) + ")");
+                                    exportError.add("Error! No matching type for Immunization " + storedType + " for Patient " + demoNo + " (" + (cnt) + ")");
                                 }
 
-                                if (StringUtils.filled((String) extraData.get("name")))
-                                    immu.setImmunizationName((String) extraData.get("name"));
-                                else {
-                                    exportError.add("Error! No Name for Immunization " + prevType + " for Patient " + demoNo + " (" + (cnt) + ")");
-                                    if (StringUtils.filled(prevType)) {
-                                        immu.setImmunizationName(prevType);
-                                        imSummary = Util.addSummary("Immunization Name", prevType);
-                                    } else immu.setImmunizationName("");
+                                // CDS requires a name. PreventionData answers the product, or the name a CDS import
+                                // stored. Without either the vaccine keeps its type or, for a type the catalogue
+                                // does not know, the code the chart shows.
+                                String immunizationName = Stream.of((String) extraData.get("name"), prevType, storedType)
+                                        .filter(StringUtils::filled).findFirst().orElse("");
+                                if (StringUtils.empty((String) extraData.get("name"))) {
+                                    exportError.add("Error! No Name for Immunization " + storedType + " for Patient " + demoNo + " (" + (cnt) + ")");
                                 }
+                                immu.setImmunizationName(immunizationName);
+                                imSummary = Util.addSummary(imSummary, "Immunization Name", immunizationName);
                                 addOneEntry(IMMUNIZATION);
 
                                 String refused = (String) prevMap.get("refused");
