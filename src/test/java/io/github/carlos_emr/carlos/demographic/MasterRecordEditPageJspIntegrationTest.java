@@ -443,6 +443,17 @@ class MasterRecordEditPageJspIntegrationTest {
                 .containsExactlyInAnyOrderElementsOf(DemographicEditHelper.healthCardTypes(ProvinceNames.getInstance()));
     }
 
+    /** Ontario billing reads an empty type as an Ontario card and "Other" as another province. */
+    @ParameterizedTest
+    @NullAndEmptySource
+    void shouldPostNoHealthCardType_whenNoneIsStored(String stored) throws Exception {
+        FormElement form = editForm(patient -> patient.setHcType(stored));
+
+        assertThat(posted(form, "hc_type")).containsExactly("");
+        assertSelected(form, "hc_type", "", "-Not Set-");
+        assertSelected(editForm(patient -> patient.setHcType("OT")), "hc_type", "OT", "Other");
+    }
+
     @ParameterizedTest
     @NullAndEmptySource
     void shouldPostNoOfficialLanguage_whenNoneIsStored(String stored) throws Exception {

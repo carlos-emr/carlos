@@ -394,11 +394,15 @@ public class OhipClaimFileService {
     private static final String LEFT_OUT_PROVINCE_NOT_TWO_LETTERS =
             " has a health card type that is not a two-letter province code, so it cannot be sent as a reciprocal (RMB) claim. It was left out of this file. Correct the patient's health card type or the claim's pay program.";
 
+    private static final String LEFT_OUT_PROVINCE_OTHER =
+            " has the health card type Other, which names no province, so it cannot be sent as a reciprocal (RMB) claim. It was left out of this file. Correct the patient's health card type or the claim's pay program.";
+
     /**
      * Refreshes the claim's patient fields from the chart, then decides whether the claim can be
      * sent. A WCB claim for an out-of-province card would otherwise go out as RMB, and an RMB
      * claim whose health-card type is not two letters would write a Header 2 of the wrong length,
-     * which is fatal for the whole provider file. Such a claim is left out instead.
+     * which is fatal for the whole provider file. The type "Other" is no code of the ministry's,
+     * which refuses the claim. Such a claim is left out instead.
      *
      * @return null when the claim can be written, otherwise the reason it is left out
      */
@@ -414,6 +418,9 @@ public class OhipClaimFileService {
         }
         if (isRMB() && (province == null || !province.matches("[A-Za-z]{2}"))) {
             return LEFT_OUT_PROVINCE_NOT_TWO_LETTERS;
+        }
+        if (isRMB() && "OT".equals(province)) {
+            return LEFT_OUT_PROVINCE_OTHER;
         }
         if (isRMB() && !"1".equals(currentClaimHeader.getSex()) && !"2".equals(currentClaimHeader.getSex())) {
             return " has no supported sex code for reciprocal billing. It was left out of this file. Check the patient chart.";

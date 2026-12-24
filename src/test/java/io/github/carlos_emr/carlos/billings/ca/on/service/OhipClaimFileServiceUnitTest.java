@@ -1509,6 +1509,19 @@ class OhipClaimFileServiceUnitTest {
         assertThat(service.getErrorFatalMsg()).isEmpty();
     }
 
+    /** "Other" names no province: the ministry has no code for it and refuses the claim. */
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"HCP", "RMB"})
+    void shouldLeaveClaimOut_whenHealthCardTypeIsOther(String payProgram) throws Exception {
+        BillingONCHeader1 header = hcpHeader();
+        header.setPayProgram(payProgram);
+        runClaimWithChart(header, chartWithProvince("OT"));
+
+        assertThat(service.getValue()).doesNotContain("12345678");
+        assertThat(service.getErrorMsg()).contains("12345678").contains("health card type Other");
+        assertThat(service.getErrorFatalMsg()).isEmpty();
+    }
+
     @ParameterizedTest
     @org.junit.jupiter.params.provider.NullAndEmptySource
     void shouldLeaveRmbClaimOutWithoutError_whenProvinceIsMissing(String hcType) throws Exception {

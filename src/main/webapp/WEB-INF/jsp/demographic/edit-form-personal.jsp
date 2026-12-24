@@ -1208,8 +1208,9 @@
                                                                         DemographicEditHelper.unlistedValue(hctype, DemographicEditHelper.healthCardTypes(pNames))); %>
                                                             <select name="hc_type"
                                                                     style="width: 200px" <%=getDisabled("hc_type")%>>
-                                                                <option value="OT"
-                                                                        <%=(hctype.equals("OT") || hctype.equals("")) ? " selected" : ""%>>
+                                                                <%-- "Other" here would bill the patient's next Ontario claim to another province. --%>
+                                                                <option value="" ${empty requestScope.demographic.hcType ? 'selected' : ''}><fmt:message key="demographic.demographiceditdemographic.msgNotSet"/></option>
+                                                                <option value="OT" <%=hctype.equals("OT") ? " selected" : ""%>>
                                                                     <fmt:message key="demographic.demographiceditdemographic.optOther"/></option>
                                                                 <% if (pNames.isDefined()) {
                                                                     for (ListIterator li = pNames.listIterator(); li.hasNext(); ) {

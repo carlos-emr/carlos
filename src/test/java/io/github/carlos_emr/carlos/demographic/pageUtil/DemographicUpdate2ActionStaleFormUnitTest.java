@@ -1295,12 +1295,14 @@ class DemographicUpdate2ActionStaleFormUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldLeaveANeverRecordedValueAlone_whenItsListIsPostedEmpty() throws Exception {
         databaseAfterAnotherSave();
+        request.setParameter("hc_type", "");
         request.setParameter("official_lang", "");
 
         new DemographicUpdate2Action().execute();
         response.setCommitted(false);
         when(demographics.findForUpdate(PATIENT)).thenAnswer(inv -> {
             Demographic patient = stored("555-0187");
+            patient.setHcType("ON");
             patient.setOfficialLanguage("French");
             return patient;
         });
@@ -1308,6 +1310,7 @@ class DemographicUpdate2ActionStaleFormUnitTest extends CarlosUnitTestBase {
 
         ArgumentCaptor<Demographic> saved = ArgumentCaptor.forClass(Demographic.class);
         verify(demographics, times(2)).save(saved.capture());
+        assertThat(saved.getAllValues()).extracting(Demographic::getHcType).containsExactly(null, "");
         assertThat(saved.getAllValues()).extracting(Demographic::getOfficialLanguage).containsExactly(null, "");
     }
 
