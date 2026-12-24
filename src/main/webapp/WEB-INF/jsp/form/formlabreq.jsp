@@ -81,13 +81,9 @@
         props = ((FrmLabReqRecord) rec).getFormCustRecord(props, provNo);
         CarlosProperties oscarProps = CarlosProperties.getInstance();
 
-        if (request.getParameter("labType") != null) {
-            if (formId == 0) {
-                FrmLabReqPreSetDao preSetDao = (FrmLabReqPreSetDao) SpringUtils.getBean(FrmLabReqPreSetDao.class);
-                String labPreSet = request.getParameter("labType");
-                props = preSetDao.fillPropertiesByLabType(labPreSet, props);
-            }
-        }
+        LegacyLabOrder order = new LegacyLabOrder(formClass, formId, props, false, false,
+                request.getParameter("labType"), SpringUtils.getBean(FrmLabReqPreSetDao.class));
+        props = order.values();
 
         if (request.getParameter("readOnly") != null) {
             readOnly = true;
@@ -96,7 +92,7 @@
         String patientName = props.getProperty("patientName", " , ");
         String[] patientNames = patientName.split(",");
 
-        String[] patientDOB = props.getProperty("birthDate", " / / ").split("/");
+        String[] patientDOB = LegacyLabOrder.birthDateParts(props.getProperty("birthDate"));
         request.removeAttribute("submit");
     %>
 
@@ -298,6 +294,19 @@
     </script>
 
     <body style="page: doublepage; page-break-after: right">
+    <% if (!order.warnings().isEmpty()) { %>
+        <div role="alert" class="alert alert-warning">
+            <strong>Review the requested tests before signing.</strong>
+            <ul>
+                <% for (String warning : order.warnings()) { %>
+                    <li><carlos:encode value='<%= warning %>' context="html"/></li>
+                <% } %>
+            </ul>
+        </div>
+    <% } %>
+    <% if (patientDOB[0].isEmpty()) { %>
+        <div role="alert" class="alert alert-warning"><strong><fmt:message key="encounter.form.labreq.birthDateMissing"/></strong></div>
+    <% } %>
     <form action="${pageContext.request.contextPath}/form/formname" method="post">
 
         <input type="hidden" name="demographic_no"
@@ -406,7 +415,7 @@
                                     <tr>
                                         <td colspan="3">Additional Clinical Information<br>
                                             <textarea name="aci"
-                                                      style="width: 100%; height: 59px;"><carlos:encode value='<%= props.getProperty("aci", "") %>' context="html"/></textarea>
+                                                      style="width: 100%; height: 59px;"><carlos:encode value='<%= "\n" + props.getProperty("aci", "") %>' context="html"/></textarea>
                                         </td>
                                     </tr>
                                 </table>
@@ -847,7 +856,7 @@
                                 </tr>
                                 <tr>
                                     <td rowspan="9"><textarea name="otherTest"
-                                                              style="width: 100%; height: 159px; overflow: auto;"><carlos:encode value='<%= props.getProperty("otherTest", "") %>' context="html"/></textarea>
+                                                              style="width: 100%; height: 159px; overflow: auto;"><carlos:encode value='<%= "\n" + props.getProperty("otherTest", "") %>' context="html"/></textarea>
                                     </td>
                                     <td>&nbsp;</td>
                                     <td>&nbsp;</td>

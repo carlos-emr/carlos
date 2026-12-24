@@ -54,6 +54,8 @@ import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 
 public class FrmLabReq07Record extends FrmRecord {
+    private static final String COPY_ADDRESS = "copyAddress";
+
     private static Logger logger = MiscUtils.getLogger();
 
     private ClinicDAO clinicDao = (ClinicDAO) SpringUtils.getBean(ClinicDAO.class);
@@ -85,8 +87,7 @@ public class FrmLabReq07Record extends FrmRecord {
 
                 //props.setProperty("formEdited",
                 // UtilDateUtilities.DateToString(new Date(), "yyyy/MM/dd"));
-                java.util.Date dob = UtilDateUtilities.calcDate(demographic.getYearOfBirth(), demographic.getMonthOfBirth(), demographic.getDateOfBirth());
-                props.setProperty("birthDate", StringUtils.trimToEmpty(UtilDateUtilities.DateToString(dob, "yyyy/MM/dd")));
+                props.setProperty("birthDate", LegacyLabOrder.birthDate(demographic.getYearOfBirth(), demographic.getMonthOfBirth(), demographic.getDateOfBirth()));
 
                 props.setProperty("phoneNumber", StringUtils.trimToEmpty(demographic.getPhone()));
                 props.setProperty("patientAddress", StringUtils.trimToEmpty(demographic.getAddress()));
@@ -110,7 +111,7 @@ public class FrmLabReq07Record extends FrmRecord {
 
         } else {
             String sql = "SELECT * FROM formLabReq07 WHERE demographic_no = ? AND ID = ?";
-            props = (new FrmRecordHelp()).getFormRecord(sql, demographicNo, existingID);
+            props = new FrmRecordHelp(java.util.Set.of("aci", COPY_ADDRESS)).getFormRecord(sql, demographicNo, existingID);
             String chartNo = props.getProperty("patientChartNo");
             String chartNoLbl = LocaleUtils.getMessage(Locale.getDefault(), "encounter.form.labreq.patientChartNo") + ":";
             int beginIdx = chartNo.lastIndexOf(chartNoLbl);
@@ -162,18 +163,7 @@ public class FrmLabReq07Record extends FrmRecord {
             }
 
             if (!demoProvider.isEmpty()) {
-                // from provider table
-                try (ResultSet rs = LegacyJdbcQuery.getPreparedResultSet("SELECT CONCAT(last_name, ', ', first_name) AS provName, ohip_no FROM provider WHERE provider_no = ?",
-                        demoProvider)) {
-                    if (rs.next()) {
-                        if (num.isEmpty()) {
-                            num = Misc.getString(rs, "ohip_no");
-                            props.setProperty("practitionerNo", PractitionerNumber.ohipRequisition(num, "00"));
-                        }
-                        props.setProperty("provName", Misc.getString(rs, "provName"));
-
-                    }
-                }
+                addDemographicProvider(props, demoProvider, num);
             }
         }
 
@@ -199,6 +189,19 @@ public class FrmLabReq07Record extends FrmRecord {
         return props;
     }
 
+    private static void addDemographicProvider(Properties props, String demoProvider, String num) throws SQLException {
+        try (ResultSet rs = LegacyJdbcQuery.getPreparedResultSet("SELECT CONCAT(last_name, ', ', first_name) AS provName, ohip_no FROM provider WHERE provider_no = ?",
+                demoProvider)) {
+            if (rs.next()) {
+                if (num.isEmpty()) {
+                    num = Misc.getString(rs, "ohip_no");
+                    props.setProperty("practitionerNo", PractitionerNumber.ohipRequisition(num, "00"));
+                }
+                props.setProperty("provName", Misc.getString(rs, "provName"));
+            }
+        }
+    }
+
     public int saveFormRecord(Properties props) throws SQLException {
         String demographic_no = props.getProperty("demographic_no");
         String sql = "SELECT * FROM formLabReq07 WHERE demographic_no=? AND ID=0";
@@ -208,18 +211,18 @@ public class FrmLabReq07Record extends FrmRecord {
 
     public Properties getPrintRecord(int demographicNo, int existingID) throws SQLException {
         String sql = "SELECT * FROM formLabReq07 WHERE demographic_no = ? AND ID = ?";
-        return ((new FrmRecordHelp()).getPrintRecord(sql, demographicNo, existingID));
+        return (new FrmRecordHelp(java.util.Set.of("aci", COPY_ADDRESS)).getPrintRecord(sql, demographicNo, existingID));
     }
 
     public static List<Properties> getPrintRecords(int demographicNo) throws SQLException {
         String sql = "SELECT * FROM formLabReq07 WHERE demographic_no = ?";
-        return ((new FrmRecordHelp()).getPrintRecords(sql, demographicNo));
+        return (new FrmRecordHelp(java.util.Set.of("aci", COPY_ADDRESS)).getPrintRecords(sql, demographicNo));
     }
 
     public static List<Properties> getPrintRecordsSince(int demographicNo, Date lastUpdateDate) throws SQLException {
         SimpleDateFormat formatter = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
         String sql = "SELECT * FROM formLabReq07 WHERE demographic_no = ? and formEdited > ?";
-        return ((new FrmRecordHelp()).getPrintRecords(sql, demographicNo, formatter.format(lastUpdateDate)));
+        return (new FrmRecordHelp(java.util.Set.of("aci", COPY_ADDRESS)).getPrintRecords(sql, demographicNo, formatter.format(lastUpdateDate)));
     }
 
     public static List<Integer> getDemogaphicIdsSince(Date lastUpdateDate) throws SQLException {
