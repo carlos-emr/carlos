@@ -29,9 +29,12 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 import java.sql.DriverManager;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -45,6 +48,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import io.github.carlos_emr.carlos.commn.dao.ClinicalDataRow;
 import io.github.carlos_emr.carlos.commn.dao.EFormValueDao;
@@ -246,6 +250,73 @@ class BundledDatabaseApSqlUnitTest extends CarlosUnitTestBase {
             assertThat(Jsoup.parse(form.getFormHtml()).selectFirst("textarea[name=MedicalHistory]").wholeText()).isEqualTo(history.strip());
             assertThat(executed).hasSize(1);
             assertThat(executed.getFirst().getParams()).containsExactly("7", "7");
+        }
+    }
+
+    @ParameterizedTest(name = "{0} finds the next visit, which has no status, and no cancelled, missed, deleted or later one, nor another of its time")
+    @ValueSource(strings = {"next_appt_date", "next_appt_time", "nextf_appt_date", "next_appt_provider_id",
+            "next_appt_provider_name"})
+    void shouldFindNextAppointment_whenItHasNoStatus(String name) throws Exception {
+        // Read once, for the rows and for what is expected of them: midnight may pass between the two.
+        LocalDate today = LocalDate.now();
+        ParameterizedSql query = new EForm().parameterizeAllFields(definition(name).getApSQL());
+        try (var connection = DriverManager.getConnection("jdbc:h2:mem:bundled_next_appt;MODE=MySQL");
+             var schema = connection.createStatement()) {
+            schema.execute("CREATE ALIAS DATE_FORMAT FOR '" + MySqlFunctions.class.getName() + ".dateFormat'");
+            schema.execute("CREATE TABLE appointment (demographic_no INT, appointment_date DATE, start_time TIME, "
+                    + "`status` CHAR(2), provider_no VARCHAR(6), appointment_no INT)");
+            schema.execute("CREATE TABLE provider (provider_no VARCHAR(6), last_name VARCHAR(30), first_name VARCHAR(30), "
+                    + "`status` CHAR(1))");
+            for (String provider : List.of("101", "102", "103")) {
+                schema.execute("INSERT INTO provider VALUES ('" + provider + "', 'FAKE-" + provider + "', 'FAKE-Doctor', '1')");
+            }
+            // The patient number the unset form asks with, so that the shipped query runs as it is.
+            Object patient = query.getParams().getFirst();
+            // The later visit of the day comes first: the lookup is for the earlier one. Of the two at
+            // 10:00 it is for the lower number, so every lookup names the same one. The visit of the
+            // third day is the earliest by the clock alone.
+            for (String row : List.of("1, '09:00:00', 'C', '101', 1", "1, '09:15:00', 'CS', '101', 2",
+                    "1, '09:30:00', 'NV', '101', 3", "1, '09:45:00', 'D', '101', 4", "2, '15:00:00', 't', '103', 5",
+                    "2, '10:00:00', 't', '103', 8", "2, '10:00:00', NULL, '102', 6", "3, '08:00:00', 't', '103', 7")) {
+                String[] visit = row.split(", ");
+                try (var insert = connection.prepareStatement("INSERT INTO appointment VALUES (?, ?, "
+                        + String.join(", ", List.of(visit).subList(1, visit.length)) + ")")) {
+                    insert.setObject(1, patient == null || patient.toString().isBlank() ? 0 : patient);
+                    insert.setObject(2, today.plusDays(Long.parseLong(visit[0])));
+                    insert.executeUpdate();
+                }
+            }
+            try (var lookup = connection.prepareStatement(query.getSql())) {
+                for (int i = 0; i < query.getParams().size(); i++) {
+                    lookup.setObject(i + 1, patient == null || patient.toString().isBlank() ? 0 : patient);
+                }
+                try (var rows = lookup.executeQuery()) {
+                    assertThat(rows.next()).isTrue();
+                    switch (name) {
+                        case "next_appt_time" -> assertThat(rows.getString(1)).isEqualTo("10:00");
+                        case "next_appt_provider_id" -> assertThat(rows.getString("provider_no")).isEqualTo("102");
+                        case "next_appt_provider_name" -> assertThat(rows.getString("last_name")).isEqualTo("FAKE-102");
+                        case "next_appt_date" -> assertThat(rows.getString(1) + " " + rows.getString("start_time"))
+                                .isEqualTo(today.plusDays(2) + " 10:00:00");
+                        // MySQL's %b: the English abbreviation, whatever language the server speaks.
+                        default -> assertThat(rows.getString(1)).isEqualTo(
+                                today.plusDays(2).format(DateTimeFormatter.ofPattern("uuuu-MMM-dd", Locale.ENGLISH)));
+                    }
+                }
+            }
+        }
+    }
+
+    /** What the lookups use of MySQL that H2 does not have. Public, so that H2 can call it. */
+    public static final class MySqlFunctions {
+        /** {@code DATE_FORMAT} in the two formats the lookups call it with; any other is an error. */
+        public static String dateFormat(java.sql.Date date, String format) {
+            String pattern = switch (format) {
+                case "%Y-%m-%d" -> "uuuu-MM-dd";
+                case "%Y-%b-%d" -> "uuuu-MMM-dd";
+                default -> throw new IllegalArgumentException("DATE_FORMAT with " + format);
+            };
+            return date.toLocalDate().format(DateTimeFormatter.ofPattern(pattern, Locale.ENGLISH));
         }
     }
 

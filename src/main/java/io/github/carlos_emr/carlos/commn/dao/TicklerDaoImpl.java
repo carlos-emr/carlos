@@ -1,4 +1,6 @@
 /**
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
  * Copyright (c) 2024. Magenta Health. All Rights Reserved.
  * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
  * This software is published under the GPL GNU General Public License.
@@ -321,6 +323,35 @@ public class TicklerDaoImpl extends AbstractDaoImpl<Tickler> implements TicklerD
         List<Tickler> results = query.getResultList();
 
         return results;
+    }
+
+    /** Patient numbers bound per IN list, so one statement's parameter count stays bounded. */
+    public static final int DEMOGRAPHIC_BATCH_SIZE = 500;
+
+    @Override
+    public Map<Integer, List<Tickler>> findActiveByDemographicNosAndDate(java.util.Collection<Integer> demographicNos,
+                                                                       Date serviceDate) {
+        if (serviceDate == null) {
+            throw new IllegalArgumentException("A service date is required");
+        }
+        Map<Integer, List<Tickler>> found = new HashMap<>();
+        if (demographicNos == null || demographicNos.isEmpty()) {
+            return found;
+        }
+        List<Integer> ids = new ArrayList<>(demographicNos.stream()
+                .filter(java.util.Objects::nonNull).filter(id -> id > 0).distinct().sorted().toList());
+        for (int offset = 0; offset < ids.size(); offset += DEMOGRAPHIC_BATCH_SIZE) {
+            // Same filter as search_tickler, for many patients at once; the id breaks service-date ties.
+            TypedQuery<Tickler> query = entityManager.createQuery("SELECT t FROM Tickler t WHERE t.demographicNo IN (:ids)"
+                    + " AND t.status = 'A' AND t.serviceDate <= :serviceDate"
+                    + " ORDER BY t.demographicNo, t.serviceDate DESC, t.id DESC", Tickler.class);
+            query.setParameter("ids", ids.subList(offset, Math.min(ids.size(), offset + DEMOGRAPHIC_BATCH_SIZE)));
+            query.setParameter("serviceDate", serviceDate);
+            for (Tickler tickler : query.getResultList()) {
+                found.computeIfAbsent(tickler.getDemographicNo(), id -> new ArrayList<>()).add(tickler);
+            }
+        }
+        return found;
     }
 
     /**

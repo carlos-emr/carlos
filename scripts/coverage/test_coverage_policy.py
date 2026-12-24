@@ -1,5 +1,7 @@
 # Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
+import contextlib
 import hashlib
+import io
 import json
 from pathlib import Path
 import subprocess
@@ -384,4 +386,51 @@ class CoveragePolicyTest(unittest.TestCase):
         policy.write_json(bad_path, bad_incoming)
         with self.assertRaisesRegex(ValueError, 'Fabricated executableLines'):
             policy.import_sources(manifest, bad_path, [self.source], allow_cleanroom_rebaseline=True, jacoco_xml=report)
+
+    def test_a_measured_floor_is_the_share_the_checker_computes_from_the_same_report(self):
+        self.policy['files'][self.source].update(lines=50, instructions=50, branches=50)
+        manifest = self.migrate()
+        exact = floors.percentage(11, 1)
+        self.assertLess(exact, 91.67, 'rounded, the floor is more than what it was measured from')
+        report = self.root / 'jacoco.xml'
+        # Over an older lower floor; over its own rounding only when asked to; and never over a higher one.
+        for covered, previous, correct, expected in ((11, None, False, exact), (11, 91.67, False, 91.67),
+                                                     (11, 91.67, True, exact), (10, None, True, exact),
+                                                     (11, 91.68, True, 91.68)):
+            with self.subTest(covered=covered, previous=previous, correct=correct):
+                if previous is not None:
+                    self.import_source(manifest, self.source, self.measure(self.source, previous))
+                    self.assertEqual(policy.load_policy(manifest)['files'][self.source]['branches'], previous)
+                report.write_text('<report><package name="example"><sourcefile name="Guard.java">'
+                                  f'<line nr="1" ci="1" mi="0" cb="{covered}" mb="{12 - covered}"/></sourcefile></package></report>')
+                said = io.StringIO()
+                with contextlib.redirect_stderr(said):
+                    policy.measure_from_jacoco(manifest, report, [self.source], 'FAKE lane', correct_rounded_floors=correct)
+                self.assertEqual(policy.load_policy(manifest)['files'][self.source]['branches'], expected)
+                self.assertEqual('kept the branches floor 91.67' in said.getvalue(), previous == 91.67 and not correct)
+
+    def test_an_exact_floor_is_kept_when_a_new_gap_rounds_to_it(self):
+        self.policy['files'][self.source].update(lines=50, instructions=50, branches=50)
+        manifest = self.migrate()
+        self.import_source(manifest, self.source, self.measure(self.source, 90))
+        report = self.root / 'jacoco.xml'
+        report.write_text('<report><package name="example"><sourcefile name="Guard.java">'
+                          '<line nr="1" ci="22499" mi="2501" cb="22499" mb="2501"/></sourcefile></package></report>')
+        self.assertEqual(round(floors.percentage(22499, 2501), 2), 90)
+        with contextlib.redirect_stderr(io.StringIO()):
+            policy.measure_from_jacoco(manifest, report, [self.source], 'FAKE lane')
+        measured = policy.load_policy(manifest)['files'][self.source]
+        self.assertEqual((measured['instructions'], measured['branches']), (90, 90))
+
+    def test_a_full_floor_is_not_the_rounding_of_a_share_just_below_it(self):
+        self.policy['files'][self.source].update(lines=50, instructions=50, branches=50)
+        manifest = self.migrate()
+        self.import_source(manifest, self.source, self.measure(self.source, 100))
+        report = self.root / 'jacoco.xml'
+        report.write_text('<report><package name="example"><sourcefile name="Guard.java">'
+                          '<line nr="1" ci="24999" mi="1" cb="24999" mb="1"/></sourcefile></package></report>')
+        self.assertEqual(round(floors.percentage(24999, 1), 2), 100)
+        policy.measure_from_jacoco(manifest, report, [self.source], 'FAKE lane', correct_rounded_floors=True)
+        measured = policy.load_policy(manifest)['files'][self.source]
+        self.assertEqual((measured['instructions'], measured['branches']), (100, 100))
 

@@ -219,6 +219,7 @@ const EL_FUNCTIONS = {
   'carlos:forHtmlContent': encoders.html,
   'carlos:forUriComponent': encoders.uriComponent,
   'carlos:forJavaScript': encoders.javaScript,
+  'carlos:assetVersion': () => '0000000000',
   'fn:length': (value) => (value ? value.length : 0),
   'fn:startsWith': (value, prefix) => String(value ?? '').startsWith(prefix)
 };
@@ -437,7 +438,7 @@ function renderPage(jsp, model, nonce) {
   const source = inlineIncludes(fs.readFileSync(path.join(WEB, 'WEB-INF/jsp', jsp), 'utf8'), nonce);
   assert(!/<%(?!--)/.test(source), `${jsp} has a scriptlet this check does not render`);
   const html = renderNodes(parseTags(source).children,
-    {model, pageContext: {request: {contextPath: CONTEXT}}}).trim();
+    {model, pageContext: {request: {contextPath: CONTEXT}}, requestScope: {cspNonce: nonce ?? ''}}).trim();
   const left = /\$\{|<(?:c|fmt|carlos):/.exec(html);
   assert(!left, `${jsp} left a tag or expression unrendered: ${left && html.slice(left.index, left.index + 80)}`);
   return html;
@@ -991,11 +992,12 @@ async function run(browser) {
       watch = opened.console;
       const policy = opened.response.headers()['content-security-policy'];
       assert.match(policy, /script-src 'self' 'nonce-[A-Za-z0-9_-]{24}'; frame-src /);
-      // csrf-token.jspf's inline block carries the header's nonce and ran: the token is in place.
+      // Both csrf-token.jspf external scripts (csrfTokenFetch.js and csrfTokenReady.js) carry
+      // the header's nonce and ran: the token is in place.
       // Chrome hides the attribute once the policy applies; the property keeps it.
       const nonce = /'nonce-([A-Za-z0-9_-]{24})'/.exec(policy)[1];
       assert.equal(await page.evaluate((value) => [...document.scripts].filter((s) => s.nonce === value).length,
-        nonce), 1);
+        nonce), 2);
       assert.equal(await page.evaluate(() => window.csrfTokenReady instanceof Promise), true);
       assert.equal(await page.locator('input[name="CSRF-TOKEN"]').first().inputValue(), TOKEN);
       assert.equal(await page.locator('#dhdrConnectionText').textContent(),

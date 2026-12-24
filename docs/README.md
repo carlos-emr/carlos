@@ -43,6 +43,7 @@ records the staged persistence migration and module follow-ups.
 | Document | Description |
 |----------|-------------|
 | [ChartSpace](chartspace/README.md) | [Configure a layout](chartspace/configuration.md), [build a widget](chartspace/widgets.md) or [trace a chart request](chartspace/design.md) |
+| [Schedule Workspace](schedule-workspace/README.md) | [Turn on the opt-in calendar schedule](schedule-workspace/README.md#turn-it-on) or [trace a schedule request](schedule-workspace/design.md) |
 | [Spreadsheet exports](spreadsheet-exports.md) | BC billing CSV and Dx Research XLSX column contracts, compatibility changes, and failure behavior |
 | [MyDrugref](MyDrugref.md) | Drug reference system documentation |
 | [Prescribing quantities](rx/prescribing-quantities.md) | How to check calculated quantities, enter manual dispensing amounts and resolve unclear eye-drop directions |

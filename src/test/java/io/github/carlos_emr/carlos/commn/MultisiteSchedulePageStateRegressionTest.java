@@ -137,6 +137,10 @@ class MultisiteSchedulePageStateRegressionTest {
                 .contains("SiteChoice.hasAccessPrivacy(securityInfoManager, loggedInInfo)")
                 .contains("session.setAttribute(\"site_selected\", offeredSite);")
                 .doesNotContain("session.setAttribute(\"site_selected\", (selected_site.equals(\"none\") ? null : selected_site));");
+        // A site policy that cannot be read is caught with the save, before anything is stored.
+        String guarded = preference.substring(preference.indexOf("boolean saveSuccess = false;"));
+        assertThat(guarded.substring(guarded.indexOf("try {"), guarded.indexOf("updateOrCreateProviderPreferences(request)")))
+                .contains("SiteChoice.offeredOrNull(selected_site,");
     }
 
     @Test

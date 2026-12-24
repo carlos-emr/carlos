@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/providers/gate/ViewProviderControl2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 17,
-    "lines": 88.24,
-    "instructions": 88.89,
-    "branches": 66.67,
-    "sourceBlob": "6c56efabe354cef314d316d336834280e8ec89f8"
+    "executableLines": 58,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 98.52941176470588,
+    "sourceBlob": "00fd5d5242f5428fcbef23840f6e66cba9bbb62e"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "e8479fd3acd1811cddd00d9bc903c4fb91e1595c239406651bfc7a19e6b5ab7d"
 }

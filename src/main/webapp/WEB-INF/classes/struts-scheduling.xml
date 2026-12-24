@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE struts PUBLIC "-//Apache Software Foundation//DTD Struts Configuration 6.5//EN" "https://struts.apache.org/dtds/struts-6.5.dtd">
 <!--
+  SPDX-License-Identifier: GPL-3.0-or-later
+
   Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
 
   This software is published under the GPL GNU General Public License.
@@ -321,5 +323,23 @@
         <action name="tickler/ViewAddTickler" class="io.github.carlos_emr.carlos.tickler.gate.ViewAddTickler2Action">
             <result name="success">/WEB-INF/jsp/tickler/ticklerAdd.jsp</result>
         </action>
+
+        <!-- ===== Schedule Workspace (#7452): the opt-in FullCalendar schedule =====
+             Every action is a Spring prototype bean of io.github.carlos_emr.carlos.schedule.workspace,
+             named by its SPRING_BEAN_NAME. Only the page forwards; the rest write JSON and return NONE. -->
+        <!-- The page (GET/HEAD); sets its own Content-Security-Policy. -->
+        <action name="schedule/workspace" class="viewScheduleWorkspace2Action">
+            <result name="success">/WEB-INF/jsp/schedule/workspace.jsp</result>
+        </action>
+        <!-- The schedule for a date range, as JSON (GET/HEAD). A user's own request: it resets the inactivity timer. -->
+        <action name="schedule/workspace/events" class="scheduleWorkspaceEvents2Action"/>
+        <!-- The same answer for the page's background refresh, which LoginFilter does not count as activity. -->
+        <action name="schedule/workspace/poll" class="scheduleWorkspaceEvents2Action"/>
+        <!-- Changes an appointment's status (POST only). -->
+        <action name="schedule/workspace/status" class="scheduleWorkspaceStatus2Action"/>
+        <!-- Moves or resizes an appointment (POST only). -->
+        <action name="schedule/workspace/move" class="scheduleWorkspaceMove2Action"/>
+        <!-- Changes the schedule's group or site (POST only). -->
+        <action name="schedule/workspace/context" class="scheduleWorkspaceContext2Action"/>
     </package>
 </struts>

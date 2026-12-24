@@ -1,4 +1,6 @@
 /**
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
  * Copyright (c) 2005-2012. Centre for Research on Inner City Health, St. Michael's Hospital, Toronto. All Rights Reserved.
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
  *
@@ -31,6 +33,7 @@ import org.apache.commons.lang3.StringUtils;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferencePersister;
+import io.github.carlos_emr.carlos.schedule.workspace.ScheduleViewRoute;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -66,7 +69,10 @@ import jakarta.servlet.http.HttpServletRequest;
  * @see UserPropertyDAO
  * @since 2007-12-21 (original), enhanced 2026-02-14 for consolidated preferences
  */
-public class ProviderPropertyAction {
+public final class ProviderPropertyAction {
+
+    private ProviderPropertyAction() {
+    }
 
     /**
      * Request parameter that only the full Preferences form ({@code providerpreference.jsp}) posts.
@@ -174,6 +180,12 @@ public class ProviderPropertyAction {
 
         // Schedule preferences
         saveBoolean(request, propertyDAO, providerNo, UserProperty.SCHEDULE_WEEK_VIEW_WEEKENDS);
+        // Schedule Workspace (#7452): radios saved only when changed here; an absent or malformed value
+        // leaves the stored one.
+        saveScheduleWorkspaceChoice(request, propertyDAO, providerNo);
+        if (changedHere(request, UserProperty.SCHEDULE_CONFIRM_RISKY_DRAG, SCHEDULE_CONFIRM_RISKY_DRAG_SHOWN_PARAMETER)) {
+            saveTrueFalseIfPresent(request, propertyDAO, providerNo, UserProperty.SCHEDULE_CONFIRM_RISKY_DRAG);
+        }
 
         // Prescription preferences (rx_page_size and rx_default_quantity can be cleared, so use saveAllowEmpty)
         saveAllowEmpty(request, propertyDAO, providerNo, UserProperty.RX_PAGE_SIZE, FULL_FORM_ONLY_FIELD);
@@ -368,6 +380,77 @@ public class ProviderPropertyAction {
         String value = request.getParameter(paramName);
         try {
             dao.saveProp(providerNo, propName, value != null ? "true" : "false");
+        } catch (PersistenceException e) {
+            MiscUtils.getLogger().error("Failed to save preference '{}' for provider {}", propName, providerNo, e);
+            throw e;  // Propagate to caller
+        }
+    }
+
+    /**
+     * Request parameter carrying the Schedule Workspace choice the page showed: the provider's own
+     * {@code "true"} or {@code "false"}, or {@link #CLINIC_DEFAULT_CHOICE}.
+     */
+    static final String SCHEDULE_WORKSPACE_SHOWN_PARAMETER = UserProperty.SCHEDULE_WORKSPACE_ENABLED + "_shown";
+
+    /** Request parameter carrying the risky-move confirmation the page showed. */
+    static final String SCHEDULE_CONFIRM_RISKY_DRAG_SHOWN_PARAMETER = UserProperty.SCHEDULE_CONFIRM_RISKY_DRAG + "_shown";
+
+    /** The Schedule Workspace choice of a provider who follows the clinic. */
+    static final String CLINIC_DEFAULT_CHOICE = "clinicDefault";
+
+    /**
+     * Whether the value posted differs from the one the page was drawn with. Another Preferences page
+     * may have saved a newer choice since, which a save of something else must not undo. A page that
+     * does not say what it showed counts as changed.
+     */
+    private static boolean changedHere(HttpServletRequest request, String propName, String shownParameter) {
+        String chosen = request.getParameter(propName);
+        return chosen != null && !chosen.equals(request.getParameter(shownParameter));
+    }
+
+    /**
+     * Saves the "Open Schedule in Modern Calendar" choice (#7452) only when the provider changed it
+     * on this page. Choosing the clinic default clears the provider's own choice, so whatever the
+     * clinic decides later reaches them; an own Yes or No holds even while the clinic says the same.
+     * A page without this field, or a malformed value, leaves the stored choice as it is.
+     *
+     * @throws PersistenceException if the save fails
+     */
+    private static void saveScheduleWorkspaceChoice(HttpServletRequest request, UserPropertyDAO dao,
+                                                    String providerNo) throws PersistenceException {
+        String chosen = request.getParameter(UserProperty.SCHEDULE_WORKSPACE_ENABLED);
+        boolean clinicDefault = CLINIC_DEFAULT_CHOICE.equals(chosen);
+        if (!clinicDefault && !"true".equals(chosen) && !"false".equals(chosen)) {
+            return;
+        }
+        if (!changedHere(request, UserProperty.SCHEDULE_WORKSPACE_ENABLED, SCHEDULE_WORKSPACE_SHOWN_PARAMETER)) {
+            return;
+        }
+        saveOwnValue(dao, providerNo, UserProperty.SCHEDULE_WORKSPACE_ENABLED, clinicDefault ? "" : chosen);
+        // A new choice also ends an "Open legacy schedule" made earlier in this session.
+        request.getSession().removeAttribute(ScheduleViewRoute.LEGACY_CHOICE);
+    }
+
+    /**
+     * Saves a Yes/No radio pair that posts {@code "true"} or {@code "false"} under the property name.
+     * Unlike {@link #saveBoolean}, an absent or malformed value leaves the stored value as it is, so a
+     * page opened before the field existed never turns the setting off.
+     *
+     * @throws PersistenceException if the save fails
+     */
+    private static void saveTrueFalseIfPresent(HttpServletRequest request, UserPropertyDAO dao,
+                                               String providerNo, String propName) throws PersistenceException {
+        String value = request.getParameter(propName);
+        if (!"true".equals(value) && !"false".equals(value)) {
+            return;
+        }
+        saveOwnValue(dao, providerNo, propName, value);
+    }
+
+    private static void saveOwnValue(UserPropertyDAO dao, String providerNo, String propName, String value)
+            throws PersistenceException {
+        try {
+            dao.saveProp(providerNo, propName, value);
         } catch (PersistenceException e) {
             MiscUtils.getLogger().error("Failed to save preference '{}' for provider {}", propName, providerNo, e);
             throw e;  // Propagate to caller

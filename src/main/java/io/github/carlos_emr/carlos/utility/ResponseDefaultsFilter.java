@@ -1,4 +1,6 @@
 /**
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
  * Copyright (c) 2005-2012. Centre for Research on Inner City Health, St. Michael's Hospital, Toronto. All Rights Reserved.
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
@@ -28,6 +30,7 @@
  */
 package io.github.carlos_emr.carlos.utility;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.app.ContainerRequestPath;
 import org.apache.logging.log4j.Logger;
 
@@ -72,6 +75,11 @@ import jakarta.servlet.http.HttpServletResponse;
  *   <li>{@code X-Content-Type-Options: nosniff} — prevents MIME type sniffing attacks</li>
  * </ul>
  *
+ * <p>A request for this build's own static files by this build's address ({@code ?v=} and
+ * {@link BuildInfo#assetVersion()}) is also answered with {@value #ASSET_BUILD_HEADER}. It is for the
+ * packaged nginx front door, which lets a browser keep such a file for a year only when it is there,
+ * and does not pass it on.</p>
+ *
  * @since 2012 (OSCAR McMaster heritage; security headers added 2026-02-26; baseline CSP added 2026-12-06)
  * @see ResponseDefaultsFilterResponseWrapper
  */
@@ -89,6 +97,9 @@ public final class ResponseDefaultsFilter implements Filter {
             BASELINE_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION + "; form-action 'self' https://www.ontariomd.ca";
     static final String ONTARIO_MD_REDIRECT_PATH = "/common/OntarioMDRedirect";
     static final String OAUTH_AUTHORIZE_PATH = "/ws/oauth/authorize";
+    /** Set to {@value #ASSET_BUILD_CURRENT} when the address asked for is this build's own. */
+    static final String ASSET_BUILD_HEADER = "X-Carlos-Asset-Build";
+    static final String ASSET_BUILD_CURRENT = "current";
 
     private static Logger logger = MiscUtils.getLogger();
     private boolean setEncoding = true;
@@ -98,7 +109,14 @@ public final class ResponseDefaultsFilter implements Filter {
     private boolean forceStrongETag = true;
     private boolean warnCharsetCacheChange = false;
 
+    private final BuildInfo build;
+
     public ResponseDefaultsFilter() {
+        this(BuildInfo.getInstance());
+    }
+
+    ResponseDefaultsFilter(BuildInfo build) {
+        this.build = build;
     }
 
     /**
@@ -148,6 +166,15 @@ public final class ResponseDefaultsFilter implements Filter {
         logger.info("shutdown " + ResponseDefaultsFilter.class.getSimpleName());
     }
 
+    /** Whether the request asks for a file by this build's own hash ({@link BuildInfo#isAssetQuery}). */
+    // SERVLET_QUERY_STRING: the query is only compared with this build's hash; it is not kept, logged or echoed.
+    @SuppressFBWarnings(value = "SERVLET_QUERY_STRING", justification = "The query is only compared with this "
+            + "build's own hash. It is not kept, logged or echoed.")
+    private boolean namesThisBuild(HttpServletRequest request) {
+        // The raw query, never getParameter: that would read a POST's body here.
+        return build.isAssetQuery(request.getQueryString());
+    }
+
     /**
      * Applies encoding, caching, and security header defaults, then delegates to the filter chain.
      *
@@ -173,6 +200,10 @@ public final class ResponseDefaultsFilter implements Filter {
 
         if (this.setNoCache) {
             this.setCaching(request, rawResponse);
+        }
+
+        if (namesThisBuild(request)) {
+            rawResponse.setHeader(ASSET_BUILD_HEADER, ASSET_BUILD_CURRENT);
         }
 
         String requestMethod = request.getMethod();
