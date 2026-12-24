@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later -->
+<jasperReport name="bcar2020LongEntries" pageWidth="612" pageHeight="792" columnWidth="571" leftMargin="20" rightMargin="21" topMargin="30" bottomMargin="30">
+	<parameter name="t_patientSurname" class="java.lang.String" />
+	<parameter name="t_patientGivenName" class="java.lang.String" />
+	<parameter name="t_patientHIN" class="java.lang.String" />
+	<field name="label" class="java.lang.String" />
+	<field name="text" class="java.lang.String" />
+	<pageHeader height="62">
+		<element kind="staticText" x="0" y="0" width="571" height="18" fontSize="12.0" bold="true">
+			<text><![CDATA[BC Antenatal Record 2020: entries too long for their box]]></text>
+		</element>
+		<element kind="textField" x="0" y="20" width="571" height="16" fontSize="10.0" textAdjust="ScaleFont">
+			<expression><![CDATA[$P{t_patientSurname} + ", " + $P{t_patientGivenName} + "   PHN: " + $P{t_patientHIN}]]></expression>
+		</element>
+		<element kind="staticText" x="0" y="38" width="571" height="14" fontSize="9.0">
+			<text><![CDATA[This page is not part of the standard form. It repeats in full the entries that are printed very small on the form.]]></text>
+		</element>
+	</pageHeader>
+	<detail>
+		<band height="38" splitType="Prevent">
+			<element kind="textField" x="0" y="4" width="571" height="13" fontSize="9.0" bold="true">
+				<expression><![CDATA[$F{label}]]></expression>
+			</element>
+			<element kind="textField" x="0" y="17" width="571" height="16" fontSize="10.0" textAdjust="StretchHeight">
+				<expression><![CDATA[$F{text}]]></expression>
+			</element>
+		</band>
+	</detail>
+</jasperReport>

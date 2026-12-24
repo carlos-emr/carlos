@@ -85,6 +85,8 @@ Standard CDC/WHO growth charts:
 ### `/bcar2020/` - BC Antenatal Record 2020 Version
 Modern form using Jasper Reports for PDF generation instead of text-based configurations.
 - `BCAR2020_pg[1-6].jrxml` - Jasper Reports XML templates
+- `BCAR2020_longEntries.jrxml` - Page added after the printed form when an entry had to shrink below 5 points to fit its
+  box; it repeats those entries in full
 - `BCAR2020_pg[1-5].pdf` - PDF preview/reference files
 - `BCAR2020_pg[1-6].png` - Form preview images
 

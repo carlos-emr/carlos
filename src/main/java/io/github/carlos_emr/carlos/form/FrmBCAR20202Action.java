@@ -30,10 +30,20 @@ package io.github.carlos_emr.carlos.form;
 
 import net.sf.jasperreports.engine.JREmptyDataSource;
 import net.sf.jasperreports.engine.JRException;
+import net.sf.jasperreports.engine.JRPrintElement;
+import net.sf.jasperreports.engine.JRPrintPage;
+import net.sf.jasperreports.engine.JRPrintText;
+import net.sf.jasperreports.engine.JRTextField;
 import net.sf.jasperreports.engine.JasperCompileManager;
 import net.sf.jasperreports.engine.JasperFillManager;
 import net.sf.jasperreports.engine.JasperPrint;
 import net.sf.jasperreports.engine.JasperReport;
+import net.sf.jasperreports.engine.data.JRMapCollectionDataSource;
+import net.sf.jasperreports.engine.design.JRDesignTextField;
+import net.sf.jasperreports.engine.design.JasperDesign;
+import net.sf.jasperreports.engine.util.JRElementsVisitor;
+import net.sf.jasperreports.engine.util.JRVisitorSupport;
+import net.sf.jasperreports.engine.xml.JRXmlLoader;
 import net.sf.jasperreports.pdf.JRPdfExporter;
 import net.sf.jasperreports.export.SimpleExporterInput;
 import net.sf.jasperreports.export.SimpleOutputStreamExporterOutput;
@@ -61,6 +71,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
@@ -75,6 +87,9 @@ public class FrmBCAR20202Action extends ActionSupport {
     private final transient SecurityInfoManager securityInfoManager;
     private final Logger logger = MiscUtils.getLogger();
     private final String RECORD_NAME = "BCAR2020";
+    /** An entry shrunk below this size, in points, to fit its box can hardly be read on paper. */
+    private static final float SMALLEST_READABLE_SIZE = 5f;
+    private static final Pattern FIELD_NAME = Pattern.compile("\\$P\\{[a-z]+_(\\w+)}");
 
     /**
      * Creates the action with Spring-managed collaborators for Struts instantiation.
@@ -211,25 +226,32 @@ public class FrmBCAR20202Action extends ActionSupport {
 
 
         final String RESOURCE_PATH = "/oscar/form/bcar2020/BCAR2020_pg";
-        ClassLoader cl = getClass().getClassLoader();
 
         try {
             FrmBCAR2020Record bcar2020Record = (FrmBCAR2020Record) (new FrmRecordFactory()).factory(RECORD_NAME);
 
             try {
                 List<JasperPrint> pages = new ArrayList<>();
+                List<Map<String, ?>> smallEntries = new ArrayList<>();
+                Properties recordData = new Properties();
                 for (Integer pageNumber : pagesToPrint) {
                     String pageImage = RESOURCE_PATH + pageNumber + ".png";
                     String reportUri = RESOURCE_PATH + pageNumber + ".jrxml";
 
-                    Properties recordData = bcar2020Record.getFormRecord(loggedInInfo, demographicNo, formId, pageNumber);
-                    recordData.setProperty("background_image", cl.getResource(pageImage).toString());
+                    recordData = bcar2020Record.getFormRecord(loggedInInfo, demographicNo, formId, pageNumber);
+                    recordData.setProperty("background_image", getClass().getResource(pageImage).toString());
                     recordData.setProperty("s_languagePreferred", LanguageUtil.getLanguage(recordData.getProperty("s_languagePreferred", "")));
 
-                    JasperReport report = JasperCompileManager.compileReport(cl.getResource(reportUri).toURI().getPath());
+                    JasperReport report = compilePage(reportUri);
                     JasperPrint jasperPrint = JasperFillManager.fillReport(report, (Map) recordData, new JREmptyDataSource());
 
                     pages.add(jasperPrint);
+                    smallEntries.addAll(entriesTooSmallToRead(jasperPrint, pageNumber));
+                }
+                if (!smallEntries.isEmpty()) {
+                    JasperReport report = JasperCompileManager.compileReport(
+                            getClass().getResource("/oscar/form/bcar2020/BCAR2020_longEntries.jrxml").toURI().getPath());
+                    pages.add(JasperFillManager.fillReport(report, (Map) recordData, new JRMapCollectionDataSource(smallEntries)));
                 }
 
                 JRPdfExporter exporter = new JRPdfExporter();
@@ -247,6 +269,42 @@ public class FrmBCAR20202Action extends ActionSupport {
         } catch (SQLException e) {
             logger.error("Could not retrieve record for BCAR2020 form", e);
         }
+    }
+
+    /** Compiles a page of the form, with each entry's name as the key that its printed text will carry. */
+    private JasperReport compilePage(String reportUri) throws JRException, URISyntaxException {
+        JasperDesign page = JRXmlLoader.load(getClass().getResource(reportUri).toURI().getPath());
+        JRElementsVisitor.visitReport(page, new JRVisitorSupport() {
+            @Override
+            public void visitTextField(JRTextField field) {
+                if (field instanceof JRDesignTextField entry && entry.getExpression() != null) {
+                    Matcher name = FIELD_NAME.matcher(entry.getExpression().getText());
+                    if (name.find()) {
+                        // "investigationsHIVComment" reads "Investigations HIV Comment"
+                        entry.setKey(StringUtils.capitalize(
+                                String.join(" ", StringUtils.splitByCharacterTypeCamelCase(name.group(1)))));
+                    }
+                }
+            }
+        });
+        return JasperCompileManager.compileReport(page);
+    }
+
+    /**
+     * Finds the entries of a printed page that had to shrink too far. The page is a fixed picture of the form, so a
+     * box cannot grow with its text; these entries are repeated in full on a page after the form.
+     */
+    private static List<Map<String, ?>> entriesTooSmallToRead(JasperPrint print, int pageNumber) {
+        List<Map<String, ?>> entries = new ArrayList<>();
+        for (JRPrintPage page : print.getPages()) {
+            for (JRPrintElement element : page.getElements()) {
+                if (element instanceof JRPrintText text && text.getKey() != null
+                        && text.getFontSize() < SMALLEST_READABLE_SIZE) {
+                    entries.add(Map.of("label", "Page " + pageNumber + ": " + text.getKey(), "text", text.getFullText()));
+                }
+            }
+        }
+        return entries;
     }
 
 }
