@@ -161,15 +161,15 @@
         <!-- language for the calendar -->
         <fmt:message key="global.javascript.calendar" var="calendarFile"/>
         <c:choose>
-            <c:when test="${calendarFile == 'calendar-fr.js'}"><script src="${carlos:forHtmlAttribute(ctx)}/share/calendar/lang/calendar-fr.js" integrity="sha384-GQFC2lg7VL1QKfqU5vuMoGZ3VugwElt9cE2+/deYH2qrv5rU85wWvBlh6qNnTDw/"></script></c:when>
-            <c:when test="${calendarFile == 'calendar-es.js'}"><script src="${carlos:forHtmlAttribute(ctx)}/share/calendar/lang/calendar-es.js" integrity="sha384-DM80hdyQFm4JnybjrjqTU9ZWFEhtw8ARqx3eT4/Ay9iJ2XV7aaA6iiiPr742gALz"></script></c:when>
-            <c:when test="${calendarFile == 'calendar-pl.js'}"><script src="${carlos:forHtmlAttribute(ctx)}/share/calendar/lang/calendar-pl.js" integrity="sha384-4lKzv+LeRBgS4TIWQBu0dgd+gy1Us3PoDZ6oGbhGkhaWYoMvqfqbeUUrFlFIGubE"></script></c:when>
-            <c:when test="${calendarFile == 'calendar-pt.js'}"><script src="${carlos:forHtmlAttribute(ctx)}/share/calendar/lang/calendar-pt.js" integrity="sha384-v3VVvbY485ChtvnF05Lugicws+BOzJiMy1H/KwaByruND5UxJ0J5+CfZ4XVk8NSJ"></script></c:when>
-            <c:otherwise><script src="${carlos:forHtmlAttribute(ctx)}/share/calendar/lang/calendar-en.js" integrity="sha384-nOCT6utFAEnINxHmISBT4v0cJvw4ZCfNTRpLaZt4jBdlkDbMvG/BeKF4zM7iXHvG"></script></c:otherwise>
+            <c:when test="${calendarFile == 'calendar-fr.js'}"><script src="${carlos:forHtmlAttribute(ctx)}/share/calendar/lang/calendar-fr.js" integrity="sha384-w8yxb5jKiW5cpB5PKhC+pNjfemTa/iLv6ZXp1DqlGDF8usbHjjUQxDSyzN2DyZFF"></script></c:when>
+            <c:when test="${calendarFile == 'calendar-es.js'}"><script src="${carlos:forHtmlAttribute(ctx)}/share/calendar/lang/calendar-es.js" integrity="sha384-Q5yhphU5jQ2k6/O/qvRbv0GXOFhPQhp3yzgevUe6BLrpxYli8cGumF/5k5uJziKp"></script></c:when>
+            <c:when test="${calendarFile == 'calendar-pl.js'}"><script src="${carlos:forHtmlAttribute(ctx)}/share/calendar/lang/calendar-pl.js" integrity="sha384-tgzXAlL96Wy5GO6j33cq7gQAV6ksflUK0N/5x0IVZMx+/OK8x5QG7CsF0G4cJSiQ"></script></c:when>
+            <c:when test="${calendarFile == 'calendar-pt.js'}"><script src="${carlos:forHtmlAttribute(ctx)}/share/calendar/lang/calendar-pt.js" integrity="sha384-IhWr1yWG/V+IuSmS6h4ePwN0kXrRq7PS5udg3nRHF32v0DtK+8s47NKqzEG8UcQC"></script></c:when>
+            <c:otherwise><script src="${carlos:forHtmlAttribute(ctx)}/share/calendar/lang/calendar-en.js" integrity="sha384-etVtB4GL8CxWuVQoK4MbGN9dcqBnOZMVgyEMuCNbOd9hoQXQmxKBpFuq15+sasyh"></script></c:otherwise>
         </c:choose>
 
         <!-- the following script defines the Calendar.setup helper function, which makes adding a calendar a matter of 1 or 2 lines of code. -->
-        <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/share/calendar/calendar-setup.js" integrity="sha384-w+BNKTwnJXzI5dy9kycGxSQIj6N/IQhzrSVS7SSCXjzjqSt6lOugDCRKE9SAv/VV"></script>
+        <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/share/calendar/calendar-setup.js" integrity="sha384-1ObtjUSnD0nJSuDtx1YOdu37sSG7ACvb1guxoDrQOQenJPd01c0SH45fisZKFD8y"></script>
 
         <!-- js window size utility funcs -->
         <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/share/javascript/screen.js" integrity="sha384-ZNq08LPxRsneB3oQ8xpDmltLc8ZustkDo0WM62SSi4pRyD71nbGOjaFsAl90EAaR"></script>

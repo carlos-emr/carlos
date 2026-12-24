@@ -262,7 +262,8 @@
                                                 showsTime: false,
                                                 button: "startDateCal",
                                                 singleClick: true,
-                                                step: 1
+                                                step: 1,
+                                                partialDates: true // a year, or a year and month, as the hint beside the box says
                                             });
                                         </script>
 

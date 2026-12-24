@@ -1,12 +1,13 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /**
- * Unit tests for the keyboard wiring of src/main/webapp/share/calendar/calendar-setup.js (#5058).
+ * Unit tests for the keyboard wiring (#5058) and the typed text of src/main/webapp/share/calendar/calendar-setup.js.
  *
  * The Calendar.setup shim binds Flatpickr to a date box. A keyboard user could not reach most
  * calendar buttons (an <img>, or an <a> with no href) and, with allowInput, the arrow keys stayed in
  * the box. These tests run the real shim in a vm against a small fake DOM and a Flatpickr stub that,
  * like Flatpickr, copies its hook lists when it is created, and check what each key and click does.
- * The real Flatpickr's own day keys (arrows, Enter, Escape) are not re-tested here. Run with:
+ * The real Flatpickr's own day keys (arrows, Enter, Escape) are not re-tested here, nor is typing into the box:
+ * calendar-eform-browser-check.js does that with the bundled Flatpickr in a browser. Run with:
  *   node --test scripts/calendar-setup-keyboard.test.js
  */
 
@@ -24,7 +25,12 @@ function element(document, tagName, attributes = {}, textContent = '') {
   const attrs = new Map(Object.entries(attributes));
   const listeners = {};
   const el = {
-    tagName, textContent, value: '',
+    tagName, textContent, value: '', style: {}, validity: '',
+    setCustomValidity: (message) => { el.validity = message; },
+    reportValidity: () => { el.reported = (el.reported || 0) + 1; el.focus(); return !el.validity; },
+    getClientRects: () => [{}],
+    getBoundingClientRect: () => ({ left: 0, top: 0, bottom: 0 }),
+    removeAttribute: (name) => { attrs.delete(name); },
     hasAttribute: (name) => attrs.has(name),
     getAttribute: (name) => (attrs.has(name) ? attrs.get(name) : null),
     setAttribute: (name, value) => { attrs.set(name, String(value)); },
@@ -45,7 +51,7 @@ function element(document, tagName, attributes = {}, textContent = '') {
  * @param {Object} opts trigger: { tagName, attributes, text }; params: extra Calendar.setup params; tt: Calendar._TT
  */
 function setUp({ trigger = { tagName: 'IMG' }, params = {}, tt = {}, guardedClose = true, field = true } = {}) {
-  const document = { activeElement: null };
+  const document = { activeElement: null, addEventListener: () => {} };
   document.body = element(document, 'BODY');
   document.activeElement = document.body;
   const box = element(document, 'INPUT', { type: 'text', id: 'd' });
@@ -71,7 +77,11 @@ function setUp({ trigger = { tagName: 'IMG' }, params = {}, tt = {}, guardedClos
     // Like Flatpickr: the hook lists are copied when the instance is created.
     const onClose = [].concat(options.onClose || []).slice();
     instance = {
-      input: target, isOpen: false, calendarContainer, options, closes: 0,
+      input: target, isOpen: false, calendarContainer, options, closes: 0, dates: [],
+      config: options, l10n: LOCALE,
+      formatDate: () => '2026-12-31',
+      isEnabled: () => true,
+      setDate(date) { this.dates.push(date); },
       open() { this.isOpen = true; },
       // Real Flatpickr's close() has no re-entry guard: it clears isOpen and fires onClose
       // every time it is called. guardedClose: false models that.
@@ -86,14 +96,38 @@ function setUp({ trigger = { tagName: 'IMG' }, params = {}, tt = {}, guardedClos
     return instance;
   };
   flatpickr.parseDate = () => undefined;
-  const context = { console, document, flatpickr };
+  const submitted = [];
+  const windowListeners = {};
+  function HTMLFormElement() {}
+  HTMLFormElement.prototype.submit = function () { submitted.push(this); };
+  const context = { console, document, flatpickr, HTMLFormElement, setTimeout: () => {},
+    addEventListener: (type, fn) => { windowListeners[type] = fn; } };
   context.window = context;
+  box.form = new HTMLFormElement();
+  box.parentNode = { insertBefore: (el) => { inserted.push({ el }); el.parentNode = box.parentNode; }, removeChild: () => { inserted.pop(); } };
   context.Calendar = { _flatpickrReady: true, _pendingSetups: [], _pendingLocaleUrl: null, _FD: null, _flatpickrLocale: null, _TT: tt };
   vm.createContext(context);
   vm.runInContext(SHIM, context);
   context.Calendar.setup({ inputField: 'd', ifFormat: '%Y-%m-%d', button: 'dcal', ...params });
   assert.ok(instance, 'Calendar.setup did not initialise flatpickr');
-  return { document, box, button, other, days, inserted, fp: instance, Calendar: context.Calendar };
+  return { document, box, button, other, days, inserted, submitted, windowListeners, fp: instance, Calendar: context.Calendar };
+}
+
+const LOCALE = {
+  months: {
+    shorthand: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+    longhand: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
+  },
+  amPM: ['AM', 'PM'],
+};
+
+/** What the box's reader makes of a text, as local date and time, or undefined. */
+function read(format, text, { partial = false, l10n = LOCALE } = {}) {
+  const date = setUp().Calendar._dateReader(format, l10n, partial)(text);
+  if (!date) return undefined;
+  const pad = (n, size = 2) => String(n).padStart(size, '0');
+  return `${pad(date.getFullYear(), 4)}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} `
+    + `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
 }
 
 test('shouldMakeAnImgTriggerAFocusableNamedButton_whenItHasNoName', () => {
@@ -306,12 +340,113 @@ test('shouldCloseTheCalendarAndKeepFocus_whenEscapeIsPressedInTheBox', () => {
   assert.equal(closed.defaultPrevented, false, 'Escape in the box with the calendar closed is left to the page');
 });
 
-test('shouldNameTheTrigger_inEveryCalendarLangFile', () => {
-  const english = /CHOOSE_DATE"\] = "([^"]+)"/.exec(fs.readFileSync(path.join(CALENDAR, 'lang', 'calendar-en.js'), 'utf8'));
-  assert.ok(english, 'calendar-en.js has no CHOOSE_DATE string');
-  for (const lang of ['es', 'fr', 'pl', 'pt']) {
-    const text = /CHOOSE_DATE"\] = "([^"]+)"/.exec(fs.readFileSync(path.join(CALENDAR, 'lang', `calendar-${lang}.js`), 'utf8'));
-    assert.ok(text, `calendar-${lang}.js has no CHOOSE_DATE string`);
-    assert.notEqual(text[1], english[1], `calendar-${lang}.js has the English text, not a translation`);
-  }
+test('shouldReadARealDate_inTheFormatOfTheBox', () => {
+  for (const [format, text, expected] of [
+    ['Y-m-d', '1980-05-12', '1980-05-12 00:00:00'], ['Y-m-d', '1980/05/12', '1980-05-12 00:00:00'],
+    ['Y-m-d', ' 1980-5-2 ', '1980-05-02 00:00:00'], ['Y-m-d', '2024-02-29', '2024-02-29 00:00:00'],
+    ['Y-m-d', '0099-01-01', '0099-01-01 00:00:00'], ['Y/m/d', '1980-05-12', '1980-05-12 00:00:00'],
+    ['d/m/Y', '12/05/1980', '1980-05-12 00:00:00'], ['d/m/Y', '12.05.1980', '1980-05-12 00:00:00'],
+    ['Ymd', '19800512', '1980-05-12 00:00:00'], ['d-M-Y', '12-may-1980', '1980-05-12 00:00:00'],
+    ['F j, Y', 'May 2, 1980', '1980-05-02 00:00:00'], ['M Y', 'May 1980', '1980-05-01 00:00:00'],
+    ['Y-m-d H:i', '1980-05-12 14:30', '1980-05-12 14:30:00'], ['Y-m-d H:i', '1980-05-12', '1980-05-12 00:00:00'],
+    ['Y-m-d H:i:S', '1980-05-12 14:30:15', '1980-05-12 14:30:15'], ['Y-m-d H:i:S', '1980-05-12 14:30', '1980-05-12 14:30:00'],
+    ['Y-m-d h:i K', '1980-05-12 12:05 am', '1980-05-12 00:05:00'], ['Y-m-d h:i K', '1980-05-12 2:05 PM', '1980-05-12 14:05:00'],
+    ['d-M-Y H:i', '12-May-1980 14:30', '1980-05-12 14:30:00'],
+  ]) assert.equal(read(format, text), expected, `"${text}" in ${format}`);
+  assert.match(read('d', '31'), /-01-31 /, 'a box for the day alone');
+  const french = { ...LOCALE, months: { ...LOCALE.months, shorthand: ['janv', 'févr', 'mars', 'avr', 'mai', 'juin', 'juil', 'août', 'sept', 'oct', 'nov', 'déc'] } };
+  assert.equal(read('d-M-Y', '12-Févr.-1980', { l10n: french }), '1980-02-12 00:00:00');
 });
+
+test('shouldRefuseText_thatIsNoExactDateInTheFormat', () => {
+  for (const [format, ...texts] of [
+    ['Y-m-d', '19800512', '05/02/2026', '02-05-2026', '5/3/2026', 'Mar 5 2026', '20260405', '2026-02-31', '2023-02-29', '2026-13-01',
+      '2026-00-10', '2026-01-00', '0000-01-01', '26-03-05', '2026', '2026-05', 'abc', '2026-05-12x', '2026-05-12 09:30'],
+    ['d/m/Y', '1980-05-12', '31/02/1980', '05/12', '12/05/80'],
+    ['Ymd', '1980512', '1980-05-12'], ['M Y', '1980', 'Foo 1980'], ['d', '32', '0'],
+    ['Y-m-d H:i', '12/11/2026 09:30', '2026-05-12 24:00', '2026-05-12 09:60', '2026-05-12 9'],
+    ['Y-m-d h:i K', '2026-05-12 13:05 PM', '2026-05-12 0:05 AM', '2026-05-12 9:05', '2026-05-12 9:05 XM'],
+  ]) for (const text of texts) assert.equal(read(format, text), undefined, `"${text}" in ${format}`);
+});
+
+test('shouldReadAYearOrAYearAndMonth_onlyWhereThePageAcceptsThem', () => {
+  assert.equal(read('Y-m-d', '2019', { partial: true }), '2019-01-01 00:00:00');
+  assert.equal(read('Y-m-d', '2019-05', { partial: true }), '2019-05-01 00:00:00');
+  assert.equal(read('Y-m-d', '2019-05-06', { partial: true }), '2019-05-06 00:00:00');
+  assert.equal(read('Y-m-d', '2019-13', { partial: true }), undefined);
+  const allergy = fs.readFileSync(path.join(CALENDAR, '..', '..', 'WEB-INF', 'jsp', 'rx', 'AddReaction2.jsp'), 'utf8');
+  assert.match(allergy, /inputField: "startDate",[^}]*partialDates: true/, 'the allergy start date accepts them (#4807)');
+});
+
+test('shouldLeaveTheParsingToFlatpickr_whenTheFormatIsUnknown', () => {
+  const page = setUp({ params: { ifFormat: 'yyyy-mm-dd' } });
+  assert.equal(page.Calendar._dateReader('yyyy-mm-dd', LOCALE, false), null);
+  page.box.value = 'abc';
+  page.fp.setDate('abc', true);
+  assert.deepEqual(page.fp.dates, ['abc']);
+});
+
+test('shouldKeepAndMarkTheTextAndStopTheSave_whenItIsNoDate', () => {
+  const page = setUp();
+  page.box.focus();
+  page.box.fire('focus');
+  for (const text of ['19800512', '2026-02-31', '2026-05']) {
+    page.box.value = text;
+    page.box.fire('input', { isTrusted: true });
+    page.fp.setDate(text, true, 'Y-m-d');
+    assert.equal(page.box.value, text);
+    assert.deepEqual(page.fp.dates, [], 'Flatpickr never sees the text');
+    assert.equal(page.box.getAttribute('aria-invalid'), 'true');
+    assert.match(page.box.validity, /2026-12-31/, 'the message shows how to write the date');
+    assert.equal(page.inserted.length, 1, 'one message, however often the text is refused');
+    page.box.form.submit();
+    const event = { target: page.box.form, submitter: null, preventDefault() { this.stopped = true; }, stopImmediatePropagation() {} };
+    page.windowListeners.submit(event);
+    assert.deepEqual(page.submitted, []);
+    assert.equal(event.stopped, true);
+  }
+  page.box.value = '1980-05-12';
+  page.box.fire('input');
+  page.fp.setDate('1980-05-12', true, 'Y-m-d');
+  assert.equal(page.fp.dates.length, 1);
+  assert.equal(page.fp.dates[0].getTime(), new Date(1980, 4, 12).getTime());
+  assert.equal(page.box.getAttribute('aria-invalid'), null);
+  assert.equal(page.box.getAttribute('aria-describedby'), null);
+  assert.equal(page.box.validity, '');
+  assert.equal(page.inserted.length, 0);
+  page.box.form.submit();
+  assert.deepEqual(page.submitted, [page.box.form]);
+});
+
+test('shouldNeitherChangeNorRefuseTheText_whenTheUserDidNotTypeIt', () => {
+  const page = setUp();
+  page.box.value = 'May 2019';
+  page.box.fire('focus');
+  page.fp.setDate('May 2019', true, 'Y-m-d');
+  page.box.value = '2019-05'; // a page script's own spelling, announced as page scripts do
+  page.box.fire('input', { isTrusted: false });
+  page.fp.setDate('2019-05', true, 'Y-m-d');
+  assert.equal(page.box.value, '2019-05');
+  assert.deepEqual(page.fp.dates, []);
+  assert.equal(page.box.validity, '');
+  page.box.form.submit();
+  assert.equal(page.submitted.length, 1);
+});
+
+/** The string is there in every lang file, translated, with the same place for the example date. */
+function assertTranslated(key) {
+  const string = (lang) => new RegExp(`${key}"\\] = "([^"]+)"`)
+    .exec(fs.readFileSync(path.join(CALENDAR, 'lang', `calendar-${lang}.js`), 'utf8'))?.[1];
+  const english = string('en');
+  assert.ok(english, `calendar-en.js has no ${key} string`);
+  for (const lang of ['es', 'fr', 'pl', 'pt']) {
+    const text = string(lang);
+    assert.ok(text, `calendar-${lang}.js has no ${key} string`);
+    assert.notEqual(text, english, `calendar-${lang}.js has the English text, not a translation`);
+    assert.equal(text.includes('{0}'), english.includes('{0}'), `calendar-${lang}.js shows the example date`);
+  }
+}
+
+test('shouldNameTheTrigger_inEveryCalendarLangFile', () => assertTranslated('CHOOSE_DATE'));
+
+test('shouldSayThatADateCannotBeRead_inEveryCalendarLangFile', () => assertTranslated('INVALID_DATE'));
