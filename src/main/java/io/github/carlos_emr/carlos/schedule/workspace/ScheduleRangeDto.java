@@ -137,8 +137,8 @@ public record ScheduleRangeDto(String mode, String start, String end, String tod
      * @param end                exclusive end
      * @param restricted         the patient is hidden from the caller
      * @param editable           the caller may drag it (write privilege, for this patient too,
-     *                           consistent stored times, not restricted)
-     * @param valid              its stored times are consistent
+     *                           both times stored, ending on its own date, not restricted)
+     * @param valid              both its times are stored
      * @param appointmentNo      the appointment number
      * @param demographicNo      the patient number, {@code 0} for an unassigned booking
      * @param editVersion        the version to echo when moving it

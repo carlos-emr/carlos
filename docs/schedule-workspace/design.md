@@ -160,11 +160,14 @@ An appointment at a site the view does not draw is neither drawn nor counted: a 
 caller cannot see would tell a caller under site access privacy that another site has patients
 there (`ScheduleSiteScope.counts`).
 
-An appointment is read by its own date, as on the legacy day sheet. The part of an overnight
-appointment that runs past midnight is therefore not drawn on the next day. The day grid starts at
-the clinic's first hour, so this matters only for a visit that ends after it, and a move or a
-booking into that time still asks about the overlap (`findDayForAvailability` reads the previous
-day's overnight rows).
+A visit whose stored end is before its start runs past midnight, as booking reads it
+(`ScheduleWallClock.occupied`). No CARLOS form stores one; they come from an import or another
+system. It is drawn on both days: `findByProvidersAndDateRange` also returns the rows of the day
+before the range that run into it. Its links and the provider's count belong to the day it starts,
+and so do the ticklers the workspace marks it with. It cannot be dragged, because no drop can store a visit on two dates
+(`crossesMidnight`); its form and its status still change it. The legacy day sheet reads the same
+query and draws it the same way: it used to leave such a visit out on both days, while the count
+in its header included it.
 
 ### Who is shown
 

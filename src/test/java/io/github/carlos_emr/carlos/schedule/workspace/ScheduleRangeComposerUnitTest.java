@@ -235,6 +235,26 @@ class ScheduleRangeComposerUnitTest {
         });
     }
 
+    @Test
+    @DisplayName("a visit of the day before that runs past midnight is drawn, counted on its own day and never here")
+    void shouldDrawButNotCount_whenTheDayBeforeRunsPastMidnight() {
+        Appointment night = book(1, OTHER, READABLE, "t");
+        night.setAppointmentDate(ScheduleWallClock.date(TODAY.minusDays(1)));
+        night.setStartTime(ScheduleWallClock.time(LocalTime.of(22, 0)));
+        night.setEndTime(ScheduleWallClock.time(LocalTime.of(9, 29)));
+        book(2, OTHER, READABLE, "t");
+
+        ScheduleRangeDto range = composer.compose(day(true), VIEW);
+
+        assertThat(event(range, "1").start()).isEqualTo(TODAY.minusDays(1) + "T22:00:00");
+        assertThat(event(range, "1").end()).isEqualTo(TODAY + "T09:30:00");
+        assertThat(event(range, "1").editable()).isFalse();
+        assertThat(header(range, OTHER).count()).isEqualTo(1);
+        assertThat(header(range, OTHER).date()).isEqualTo(TODAY.toString());
+        assertThat(event(range, "1").links()).filteredOn(link -> link.kind().equals("encounter"))
+                .allSatisfy(link -> assertThat(link.url()).contains("appointmentDate=" + TODAY.minusDays(1)));
+    }
+
     @Nested
     @DisplayName("privacy")
     class Privacy {

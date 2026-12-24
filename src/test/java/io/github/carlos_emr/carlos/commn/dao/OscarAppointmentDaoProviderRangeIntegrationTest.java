@@ -228,6 +228,31 @@ class OscarAppointmentDaoProviderRangeIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    @DisplayName("should return the visit of the day before that runs past midnight, first and with its own date")
+    void shouldReturnTheVisitOfTheDayBefore_whenItRunsPastMidnight() {
+        persist(PROVIDER_A, monday, 22, 0, "t", null);
+        Appointment night = persist(PROVIDER_A, monday, 23, 0, "t", "FAKE North");
+        night.setEndTime(time(9, 29));
+        Appointment deleted = persist(PROVIDER_A, monday, 23, 30, "D", null);
+        deleted.setEndTime(time(9, 29));
+        Appointment twoDaysBefore = persist(PROVIDER_A, day(2026, Calendar.DECEMBER, 20), 23, 0, "t", null);
+        twoDaysBefore.setEndTime(time(9, 29));
+        Appointment untimed = persist(PROVIDER_A, monday, 23, 0, "t", null);
+        untimed.setEndTime(null);
+        Appointment next = persist(PROVIDER_A, tuesday, 9, 0, "t", "FAKE South");
+        entityManager.flush();
+
+        List<Appointment> found = oscarAppointmentDao.findByProvidersAndDateRange(List.of(PROVIDER_A), tuesday,
+                wednesday, 0, null);
+
+        assertThat(found).extracting(Appointment::getId).containsExactly(night.getId(), next.getId());
+        assertThat(oscarAppointmentDao.findByProvidersAndDateRange(List.of(PROVIDER_A), tuesday, tuesday, 0,
+                "FAKE South")).extracting(Appointment::getId).containsExactly(next.getId());
+        assertThat(oscarAppointmentDao.findByProvidersAndDateRange(List.of(PROVIDER_A), wednesday, wednesday, 0, null))
+                .isEmpty();
+    }
+
+    @Test
     @DisplayName("should return an empty list without querying for no providers")
     void shouldReturnEmptyList_forNoProviders() {
         assertThat(oscarAppointmentDao.findByProvidersAndDateRange(List.of(), monday, monday, 0, null)).isEmpty();

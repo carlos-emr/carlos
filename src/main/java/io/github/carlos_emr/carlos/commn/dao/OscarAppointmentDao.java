@@ -254,9 +254,13 @@ public interface OscarAppointmentDao extends AbstractDao<Appointment>, CdsExport
                                                       String selectedSiteId);
 
     /**
-     * Batch form of {@link #searchAppointmentDaySite} for the schedule workspace: the appointments of
+     * Batch form of {@link #searchAppointmentDaySite} for both schedules: the appointments of
      * several providers over an inclusive range of dates, read in one query per chunk of providers
      * instead of one query per provider column and day (issue #7452).
+     *
+     * <p>A visit that runs past midnight (its stored end is before its start, as booking reads it) is
+     * also on the next day. So the ones dated the day before {@code startDate} are returned too, first
+     * and with their own date: a caller that counts a day's visits must look at the date.</p>
      *
      * <p>Keeps the day sheet's filters: deleted rows (status exactly {@code D}) are never returned,
      * while a row with no status is; the program filter applies only when programs are enabled, and
@@ -268,8 +272,8 @@ public interface OscarAppointmentDao extends AbstractDao<Appointment>, CdsExport
      *
      * @param providerNos the provider numbers to read; {@code null} entries are ignored and an empty
      *                    collection returns an empty list without a query
-     * @param startDate   first appointment date, inclusive
-     * @param endDate     last appointment date, inclusive
+     * @param startDate   first date, inclusive
+     * @param endDate     last date, inclusive
      * @param programId   program the day sheet is showing (the legacy page passes {@code 0});
      *                    {@code null} means program 0; used only when programs are enabled
      * @param selectedSite site name to restrict to, or {@code null}/{@code "none"} for every site

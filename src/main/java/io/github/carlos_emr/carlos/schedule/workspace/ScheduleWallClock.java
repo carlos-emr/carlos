@@ -110,19 +110,21 @@ public final class ScheduleWallClock {
      * @param date  the appointment date
      * @param start the stored first minute
      * @param end   the stored last minute (inclusive)
-     * @return the interval; {@code valid} is {@code false} when the stored times are missing or the
-     *         end is before the start, in which case the interval is a one-minute marker at the
-     *         start (or midnight) so the row can still be found and repaired
+     * @return the interval: one whose end is before its start runs past midnight and ends on the next
+     *         date, as booking reads it ({@link #occupied}). {@code valid} is {@code false} when a
+     *         stored time is missing, in which case the interval is a one-minute marker at the start
+     *         (or midnight) so the row can still be found and repaired
      */
     public static Interval read(LocalDate date, LocalTime start, LocalTime end) {
         if (date == null) {
             throw new IllegalArgumentException("appointment date required");
         }
-        if (start == null || end == null || end.isBefore(start)) {
+        if (start == null || end == null) {
             LocalDateTime at = date.atTime(start == null ? LocalTime.MIDNIGHT : start);
             return new Interval(at, at.plusMinutes(1), false);
         }
-        return new Interval(date.atTime(start), date.atTime(end).plusMinutes(1), true);
+        LocalDate last = end.isBefore(start) ? date.plusDays(1) : date;
+        return new Interval(date.atTime(start), last.atTime(end).plusMinutes(1), true);
     }
 
     /**
@@ -132,8 +134,8 @@ public final class ScheduleWallClock {
      * <p>Booking, REST and the SOAP reservation all treat a stored end before the start as a visit
      * that runs past midnight: it occupies its own date from the start to midnight, and the next
      * date from midnight through the stored end. A move must meet the same rows a booking would, so
-     * an overlap check reads them this way, although {@link #read} draws such a row as a marker. A row
-     * without a start or an end takes its whole date there, because nobody can say which part is free.</p>
+     * an overlap check reads them this way. A row without a start or an end takes its whole date there,
+     * because nobody can say which part is free, although {@link #read} draws it as a marker.</p>
      *
      * @param day     the day being checked
      * @param rowDate the stored appointment date
@@ -191,6 +193,21 @@ public final class ScheduleWallClock {
      * @param valid whether it came from consistent stored times
      */
     public record Interval(LocalDateTime start, LocalDateTime end, boolean valid) {
+
+        /** @return whether it goes on after the midnight that ends the day it starts */
+        public boolean overnight() {
+            return end.isAfter(start.toLocalDate().plusDays(1).atStartOfDay());
+        }
+
+        /** @return the minute of the day it starts, 0 to 1439 */
+        public int firstMinute() {
+            return start.getHour() * 60 + start.getMinute();
+        }
+
+        /** @return the last minute it takes of the day it starts, 0 to 1439 */
+        public int lastMinute() {
+            return end.toLocalDate().isAfter(start.toLocalDate()) ? 1439 : end.getHour() * 60 + end.getMinute() - 1;
+        }
     }
 
     /**

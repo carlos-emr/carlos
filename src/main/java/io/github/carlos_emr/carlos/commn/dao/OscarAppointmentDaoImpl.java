@@ -1014,8 +1014,10 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
         }
         boolean bySite = StringUtils.isNotBlank(selectedSite) && !"none".equalsIgnoreCase(selectedSite);
         boolean byProgram = io.github.carlos_emr.CarlosProperties.getInstance().isProgramsEnabled();
-        String where = "appt.providerNo IN (:providers) AND appt.appointmentDate >= :start"
+        // The date's lower bound is one day earlier, for the rows that run past midnight into the range.
+        String where = "appt.providerNo IN (:providers) AND appt.appointmentDate >= :previous"
                 + " AND appt.appointmentDate <= :end"
+                + " AND (appt.appointmentDate >= :start OR appt.endTime < appt.startTime)"
                 + DAY_SHEET_STATUS
                 + (byProgram ? DAY_SHEET_PROGRAM : "")
                 + (bySite ? " AND appt.location = :site" : "")
@@ -1025,6 +1027,7 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
             List<String> chunk = providers.subList(offset, Math.min(providers.size(), offset + PROVIDER_BATCH_SIZE));
             Query query = createQuery("appt", where);
             query.setParameter("providers", chunk);
+            query.setParameter("previous", previousDay(startDate));
             query.setParameter("start", startDate);
             query.setParameter("end", endDate);
             if (byProgram) query.setParameter("program", programId == null ? 0 : programId);

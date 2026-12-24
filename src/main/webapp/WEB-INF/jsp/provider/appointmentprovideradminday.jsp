@@ -55,6 +55,7 @@
 <%@ page import="io.github.carlos_emr.carlos.commn.model.*" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.NavPath" %>
+<%@ page import="io.github.carlos_emr.carlos.schedule.workspace.ScheduleWallClock" %>
 
 
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
@@ -1666,11 +1667,14 @@
                                         if (nProvider != me) continue;
                                     }
                                 }
-                                List<Appointment> appointments = appointmentDao.searchappointmentday(curProvider_no[nProvider], ConversionUtils.fromDateString(year + "-" + month + "-" + day), ConversionUtils.fromIntString(programId_oscarView));
+                                // The day's visits, after those of the day before that run past midnight (#7452).
+                                java.time.LocalDate shownDate = java.time.LocalDate.of(year, month, day);
+                                List<Appointment> appointments = appointmentDao.findByProvidersAndDateRange(List.of(curProvider_no[nProvider]), ScheduleWallClock.date(shownDate), ScheduleWallClock.date(shownDate), ConversionUtils.fromIntString(programId_oscarView), null);
                                 Integer appointmentCount = 0;
 
                                 for (Appointment appointment : appointments) {
                                     if (!noCountStatus.contains(appointment.getStatus()) && appointment.getDemographicNo() != 0
+                                            && shownDate.equals(ScheduleWallClock.localDate(appointment.getAppointmentDate()))
                                             && (!bMultisites || selectedSite == null || "none".equals(selectedSite) || (bMultisites && selectedSite.equals(appointment.getLocation())))
                                     ) {
                                         appointmentCount++;
@@ -1834,17 +1838,24 @@
                                                           iE=Integer.parseInt(String.valueOf(strEndTime).substring(0,2));
                                                           iEm=Integer.parseInt(String.valueOf(strEndTime).substring(3,5));
 
-                                                          if( (ih < iS*60+iSm) && (ih+depth-1)<iS*60+iSm ) { //iS not in this period (both start&end), get to the next period
+                                                          // One that runs past midnight takes the rest of its own day, and the next day up to its end.
+                                                          java.time.LocalDate visitDate = ScheduleWallClock.localDate(appointment.getAppointmentDate());
+                                                          ScheduleWallClock.Interval taken = ScheduleWallClock.occupied(shownDate, visitDate,
+                                                                  ScheduleWallClock.localTime(appointment.getStartTime()), ScheduleWallClock.localTime(appointment.getEndTime())).orElseThrow();
+                                                          int firstMinute = taken.firstMinute();
+                                                          int lastMinute = taken.lastMinute();
+
+                                                          if( (ih < firstMinute) && (ih+depth-1)<firstMinute ) { //iS not in this period (both start&end), get to the next period
                                                             //out.println("<td width='10'>&nbsp;</td>"); //should be comment
                                                             bFirstTimeRs=false;
                                                             break;
                                                           }
-                                                          if( (ih > iE*60+iEm) ) { //appt before this time slot (both start&end), get to the next period
+                                                          if( (ih > lastMinute) ) { //appt before this time slot (both start&end), get to the next period
                                                             //out.println("<td width='10'>&nbsp;</td>"); //should be comment
                                                             bFirstTimeRs=true;
                                                             continue;
                                                           }
-                                                            iRows=((iE*60+iEm)-ih)/depth+1; //to see if the period across an hour period
+                                                            iRows=(lastMinute-ih)/depth+1; //to see if the period across an hour period
                                                             //iRows=(iE-iS)*60/depth+iEm/depth-iSm/depth+1; //to see if the period across an hour period
 
 
@@ -2093,9 +2104,9 @@
                                                            class="<%= showTooltip ? "appt-reason-tooltip appt-tooltip-provider-" + curProvider_no[nProvider] : "" %>"
                                                            <c:set var="__enc_8"><carlos:encode value='<%= String.valueOf(appointment.getId()) %>' context="uriComponent"/></c:set>
                                                            <c:set var="__enc_9"><carlos:encode value='<%= curProvider_no[nProvider] %>' context="uriComponent"/></c:set>
-                                                           <c:set var="__enc_10"><carlos:encode value='<%= String.valueOf(year) %>' context="uriComponent"/></c:set>
-                                                           <c:set var="__enc_11"><carlos:encode value='<%= String.valueOf(month) %>' context="uriComponent"/></c:set>
-                                                           <c:set var="__enc_12"><carlos:encode value='<%= String.valueOf(day) %>' context="uriComponent"/></c:set>
+                                                           <c:set var="__enc_10"><carlos:encode value='<%= String.valueOf(visitDate.getYear()) %>' context="uriComponent"/></c:set>
+                                                           <c:set var="__enc_11"><carlos:encode value='<%= String.valueOf(visitDate.getMonthValue()) %>' context="uriComponent"/></c:set>
+                                                           <c:set var="__enc_12"><carlos:encode value='<%= String.valueOf(visitDate.getDayOfMonth()) %>' context="uriComponent"/></c:set>
                                                            <c:set var="__enc_13"><carlos:encode value='<%= iS+":"+iSm %>' context="uriComponent"/></c:set>
                                                            onClick="popupPage(600,860,'<%= request.getContextPath() %>/appointment/editappointment?appointment_no=<carlos:encode value='${__enc_8}' context="javaScriptAttribute"/>&provider_no=<carlos:encode value='${__enc_9}' context="javaScriptAttribute"/>&year=<carlos:encode value='${__enc_10}' context="javaScriptAttribute"/>&month=<carlos:encode value='${__enc_11}' context="javaScriptAttribute"/>&day=<carlos:encode value='${__enc_12}' context="javaScriptAttribute"/>&start_time=<carlos:encode value='${__enc_13}' context="javaScriptAttribute"/>&demographic_no=0&dboperation=search');return false;"
                                                             <%= showTooltip
@@ -2192,9 +2203,9 @@
                                                         <a class="apptLink<%= showTooltip ? " appt-reason-tooltip appt-tooltip-provider-" + curProvider_no[nProvider] : "" %>" href="javascript:void(0)"
                                                            <c:set var="__enc_14"><carlos:encode value='<%= String.valueOf(appointment.getId()) %>' context="uriComponent"/></c:set>
                                                            <c:set var="__enc_15"><carlos:encode value='<%= curProvider_no[nProvider] %>' context="uriComponent"/></c:set>
-                                                           <c:set var="__enc_16"><carlos:encode value='<%= String.valueOf(year) %>' context="uriComponent"/></c:set>
-                                                           <c:set var="__enc_17"><carlos:encode value='<%= String.valueOf(month) %>' context="uriComponent"/></c:set>
-                                                           <c:set var="__enc_18"><carlos:encode value='<%= String.valueOf(day) %>' context="uriComponent"/></c:set>
+                                                           <c:set var="__enc_16"><carlos:encode value='<%= String.valueOf(visitDate.getYear()) %>' context="uriComponent"/></c:set>
+                                                           <c:set var="__enc_17"><carlos:encode value='<%= String.valueOf(visitDate.getMonthValue()) %>' context="uriComponent"/></c:set>
+                                                           <c:set var="__enc_18"><carlos:encode value='<%= String.valueOf(visitDate.getDayOfMonth()) %>' context="uriComponent"/></c:set>
                                                            <c:set var="__enc_19"><carlos:encode value='<%= iS+":"+iSm %>' context="uriComponent"/></c:set>
                                                            <c:set var="__enc_20"><carlos:encode value='<%= String.valueOf(demographic_no) %>' context="uriComponent"/></c:set>
                                                            onClick="popupPage(600,860,'<%= request.getContextPath() %>/appointment/editappointment?appointment_no=<carlos:encode value='${__enc_14}' context="javaScriptAttribute"/>&provider_no=<carlos:encode value='${__enc_15}' context="javaScriptAttribute"/>&year=<carlos:encode value='${__enc_16}' context="javaScriptAttribute"/>&month=<carlos:encode value="${__enc_17}" context="javaScriptAttribute"/>&day=<carlos:encode value='${__enc_18}' context="javaScriptAttribute"/>&start_time=<carlos:encode value='${__enc_19}' context="javaScriptAttribute"/>&demographic_no=<carlos:encode value='${__enc_20}' context="javaScriptAttribute"/>&dboperation=search');return false;"
@@ -2235,7 +2246,7 @@
                                                                 + URLEncoder.encode(userfirstname + " " + userlastname, StandardCharsets.UTF_8)
                                                                 + "&curDate=" + curYear + "-" + curMonth + "-"
                                                                 // Two-digit month and day: the chart drops any other date and heads the note with today.
-                                                                + curDay + "&appointmentDate=" + java.time.LocalDate.of(year, month, day)
+                                                                + curDay + "&appointmentDate=" + visitDate
                                                                 + "&startTime="
                                                                 + start_time + "&status=" + status
                                                                 + "&apptProvider_no="
@@ -2258,14 +2269,14 @@
                                                                 if (status.indexOf('B') == -1) {
                                                             %>
                                                             &#124; <a href=#
-                                                                      onClick='popupPage(800,1200, "<%=request.getContextPath()%>/billing?billRegion=<%=URLEncoder.encode(prov, StandardCharsets.UTF_8)%>&billForm=<%=URLEncoder.encode(oscarVariables.getProperty("default_view"), StandardCharsets.UTF_8)%>&hotclick=<%=URLEncoder.encode("", StandardCharsets.UTF_8)%>&appointment_no=<%=appointment.getId()%>&status=<%=status%>&demographic_no=<%=demographic_no%>&providerview=<%=curProvider_no[nProvider]%>&user_no=<%=loggedInInfo1.getLoggedInProviderNo()%>&apptProvider_no=<%=curProvider_no[nProvider]%>&xml_provider=<%=curProvider_no[nProvider]%>&appointment_date=<%=year+"-"+month+"-"+day%>&start_time=<%=start_time%>&bNewForm=1");return false;'
+                                                                      onClick='popupPage(800,1200, "<%=request.getContextPath()%>/billing?billRegion=<%=URLEncoder.encode(prov, StandardCharsets.UTF_8)%>&billForm=<%=URLEncoder.encode(oscarVariables.getProperty("default_view"), StandardCharsets.UTF_8)%>&hotclick=<%=URLEncoder.encode("", StandardCharsets.UTF_8)%>&appointment_no=<%=appointment.getId()%>&status=<%=status%>&demographic_no=<%=demographic_no%>&providerview=<%=curProvider_no[nProvider]%>&user_no=<%=loggedInInfo1.getLoggedInProviderNo()%>&apptProvider_no=<%=curProvider_no[nProvider]%>&xml_provider=<%=curProvider_no[nProvider]%>&appointment_date=<%=visitDate.getYear()+"-"+visitDate.getMonthValue()+"-"+visitDate.getDayOfMonth()%>&start_time=<%=start_time%>&bNewForm=1");return false;'
                                                                       title="<fmt:message key="global.billingtag"/>"><fmt:message key="provider.appointmentProviderAdminDay.btnB"/></a>
                                                             <%
                                                             } else {
                                                                 if (caisiBillingPreferenceNotDelete != null && caisiBillingPreferenceNotDelete.equals("1")) {
                                                             %>
                                                             &#124; <a href=#
-                                                                      onClick='onUpdatebill("<%= request.getContextPath() %>/billing/CA/ON/BillingEditWithApptNo?billRegion=<%=URLEncoder.encode(prov, StandardCharsets.UTF_8)%>&billForm=<%=URLEncoder.encode(oscarVariables.getProperty("default_view"), StandardCharsets.UTF_8)%>&hotclick=<%=URLEncoder.encode("", StandardCharsets.UTF_8)%>&appointment_no=<%=appointment.getId()%>&status=<%=status%>&demographic_no=<%=demographic_no%>&providerview=<%=curProvider_no[nProvider]%>&user_no=<%=loggedInInfo1.getLoggedInProviderNo()%>&apptProvider_no=<%=curProvider_no[nProvider]%>&appointment_date=<%=year+"-"+month+"-"+day%>&start_time=<%=iS+":"+iSm%>&bNewForm=1");return false;'
+                                                                      onClick='onUpdatebill("<%= request.getContextPath() %>/billing/CA/ON/BillingEditWithApptNo?billRegion=<%=URLEncoder.encode(prov, StandardCharsets.UTF_8)%>&billForm=<%=URLEncoder.encode(oscarVariables.getProperty("default_view"), StandardCharsets.UTF_8)%>&hotclick=<%=URLEncoder.encode("", StandardCharsets.UTF_8)%>&appointment_no=<%=appointment.getId()%>&status=<%=status%>&demographic_no=<%=demographic_no%>&providerview=<%=curProvider_no[nProvider]%>&user_no=<%=loggedInInfo1.getLoggedInProviderNo()%>&apptProvider_no=<%=curProvider_no[nProvider]%>&appointment_date=<%=visitDate.getYear()+"-"+visitDate.getMonthValue()+"-"+visitDate.getDayOfMonth()%>&start_time=<%=iS+":"+iSm%>&bNewForm=1");return false;'
                                                                       title="<fmt:message key="global.billingtag"/>">=<fmt:message key="provider.appointmentProviderAdminDay.btnB"/></a>
                                                             <%
                                                             } else {

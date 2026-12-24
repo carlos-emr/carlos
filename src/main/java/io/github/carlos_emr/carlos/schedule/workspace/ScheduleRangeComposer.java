@@ -157,6 +157,8 @@ public class ScheduleRangeComposer {
         List<Appointment> appointments = providerNos.isEmpty() ? List.of()
                 : appointmentDao.findByProvidersAndDateRange(providerNos, ScheduleWallClock.date(request.start()),
                 ScheduleWallClock.date(request.end().minusDays(1)), PROGRAM, null);
+        // A visit of the day before that runs past midnight is among them: drawn, and counted on its own
+        // day, which no header of this range shows.
         Map<Column, Integer> counts = new HashMap<>();
         List<Appointment> drawn = new ArrayList<>();
         Set<Integer> patients = new LinkedHashSet<>();

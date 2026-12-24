@@ -461,17 +461,18 @@ class ScheduleAppointmentComposerUnitTest {
         }
 
         @Test
-        @DisplayName("inconsistent stored times are drawn as a one-minute marker that cannot be dragged")
-        void shouldNotBeEditable_whenStoredTimesInvalid() {
+        @DisplayName("a visit that runs past midnight ends on the next date and cannot be dragged")
+        void shouldNotBeEditable_whenItRunsPastMidnight() {
             Appointment appointment = appointment(PATIENT, "t");
             appointment.setEndTime(ScheduleWallClock.time(LocalTime.of(8, 0)));
 
             AppointmentEventDto event = composer.compose(appointment, false,
                     dayContext(settings().build(), ALL_RIGHTS, fullData()));
 
-            assertThat(event.valid()).isFalse();
+            assertThat(event.valid()).isTrue();
             assertThat(event.editable()).isFalse();
-            assertThat(event.end()).isEqualTo("2026-12-21T09:01:00");
+            assertThat(event.start()).isEqualTo("2026-12-21T09:00:00");
+            assertThat(event.end()).isEqualTo("2026-12-22T08:01:00");
         }
 
         @Test

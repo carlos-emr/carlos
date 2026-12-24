@@ -186,7 +186,8 @@ public class ScheduleAppointmentComposer {
         }
 
         boolean birthday = demographic != null && birthday(demographic, date);
-        boolean editable = context.rights().edit() && interval.valid();
+        // One that runs past midnight is changed in its form: no drop can store a visit on two dates.
+        boolean editable = context.rights().edit() && interval.valid() && !interval.overnight();
 
         return new AppointmentEventDto(id, resource, start, end, false, editable, interval.valid(),
                 appointment.getId(), demographicNo, appointment.getEditVersion(), status,

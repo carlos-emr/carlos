@@ -189,6 +189,8 @@ free, and it is not shown at all.
   first. You can move only an appointment whose patient you may change, at a site the schedule
   shows, in a column you may see; in a clinic with several sites, the provider you move it to must
   work at the appointment's site.
+- A visit that runs past midnight (an import can hold one) is drawn on both days, here and on the
+  legacy schedule. It cannot be dragged; open it to change its time.
 - Click an empty slot to book an appointment there. To book a second appointment at a time that has
   one, click the template strip beside it.
 - When one provider's day is shown, each time in the time column books too, with the mouse or the

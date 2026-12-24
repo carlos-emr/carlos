@@ -11,6 +11,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.Date;
+import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -63,13 +64,32 @@ class ScheduleWallClockUnitTest {
     }
 
     @Test
-    @DisplayName("a corrupt row whose end is before its start is a one-minute invalid marker at the start")
-    void shouldMarkInvalid_whenEndBeforeStart() {
-        ScheduleWallClock.Interval interval = ScheduleWallClock.read(DAY, LocalTime.of(10, 0), LocalTime.of(9, 0));
+    @DisplayName("a row whose end is before its start runs past midnight, as booking reads it")
+    void shouldRunPastMidnight_whenEndBeforeStart() {
+        ScheduleWallClock.Interval interval = ScheduleWallClock.read(DAY, LocalTime.of(22, 0), LocalTime.of(9, 29));
 
-        assertThat(interval.valid()).isFalse();
-        assertThat(interval.start()).isEqualTo(DAY.atTime(10, 0));
-        assertThat(interval.end()).isEqualTo(DAY.atTime(10, 1));
+        assertThat(interval.valid()).isTrue();
+        assertThat(interval.start()).isEqualTo(DAY.atTime(22, 0));
+        assertThat(interval.end()).isEqualTo(DAY.plusDays(1).atTime(9, 30));
+        assertThat(interval.overnight()).isTrue();
+    }
+
+    @Test
+    @DisplayName("the minutes a visit takes of the day it starts stop at midnight")
+    void shouldStopAtMidnight_forTheMinutesOfADay() {
+        ScheduleWallClock.Interval ordinary = ScheduleWallClock.read(DAY, LocalTime.of(9, 0), LocalTime.of(9, 14));
+        ScheduleWallClock.Interval toMidnight = ScheduleWallClock.read(DAY, LocalTime.of(23, 30), LocalTime.of(23, 59));
+        ScheduleWallClock.Interval night = ScheduleWallClock.read(DAY, LocalTime.of(22, 0), LocalTime.of(9, 29));
+        ScheduleWallClock.Interval morning = ScheduleWallClock.occupied(DAY.plusDays(1), DAY, LocalTime.of(22, 0),
+                LocalTime.of(9, 29)).orElseThrow();
+
+        assertThat(List.of(ordinary.firstMinute(), ordinary.lastMinute())).containsExactly(540, 554);
+        assertThat(List.of(toMidnight.firstMinute(), toMidnight.lastMinute())).containsExactly(1410, 1439);
+        assertThat(List.of(night.firstMinute(), night.lastMinute())).containsExactly(1320, 1439);
+        assertThat(List.of(morning.firstMinute(), morning.lastMinute())).containsExactly(0, 569);
+        assertThat(ordinary.overnight()).isFalse();
+        assertThat(toMidnight.overnight()).isFalse();
+        assertThat(morning.overnight()).isFalse();
     }
 
     @Test
