@@ -1,0 +1,7 @@
+version = 1
+
+# The Markdown files of this folder are covered by docs/REUSE.toml.
+[[annotations]]
+path = ["gate-directions.tsv", "tried-repairs.patch", "REUSE.toml"]
+SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "AGPL-3.0-or-later"
