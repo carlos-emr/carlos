@@ -12,6 +12,7 @@ import java.util.List;
 import io.github.carlos_emr.carlos.documentManager.inbox.InboxPageRowViewModel.ItemKind;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import org.jsoup.nodes.Document;
+import org.jsoup.select.Elements;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -74,5 +75,19 @@ class InboxContentPageUnitTest {
         assertThat(render(true, 1, true, List.of()).select("[data-carlos-inbox-page=2]")).hasSize(1);
         assertThat(render(false, 1, true, List.of()).select("[data-carlos-inbox-page=2]")).hasSize(1);
         assertThat(render(false, 0, false, List.of()).select("[data-carlos-inbox-page=1]")).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("should show the end of the inbox in the element the script takes as the end")
+    void shouldShowTheEndText_onThePageBeyondTheLastItem() throws Exception {
+        for (boolean listView : new boolean[]{true, false}) {
+            Elements last = render(listView, 1, false, List.of()).select("[data-carlos-inbox-end=true]");
+            assertThat(last).hasSize(1);
+            assertThat(last.hasAttr("hidden")).isFalse();
+            assertThat(last.text()).isEqualTo("--- no more reports found matching the selected criteria ---");
+            assertThat(render(listView, 0, false, List.of()).select("[data-carlos-inbox-end=true]").text())
+                    .isEqualTo("--- no reports found matching the selected criteria ---");
+            assertThat(render(listView, 0, true, List.of()).select("[data-carlos-inbox-end]")).isEmpty();
+        }
     }
 }

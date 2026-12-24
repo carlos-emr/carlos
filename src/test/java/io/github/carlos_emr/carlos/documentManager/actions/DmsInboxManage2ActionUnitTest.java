@@ -26,6 +26,13 @@ import io.github.carlos_emr.carlos.commn.dao.ProviderInboxRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.QueueDao;
 import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
 import io.github.carlos_emr.carlos.daos.security.SecObjectNameDao;
+import io.github.carlos_emr.carlos.documentManager.inbox.InboxPageViewModel;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
+import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -552,6 +559,52 @@ class DmsInboxManage2ActionUnitTest extends CarlosUnitTestBase {
             assertThat((List<?>) request.getAttribute("labdocs")).isEmpty();
             assertThat(request.getAttribute("inboxPageFiltered")).isEqualTo(Boolean.TRUE);
         }
+    }
+
+    /** Reports of a patient this user may not open take places on the database page too. */
+    @Test
+    void shouldKeepPaging_whenEveryHospitalReportOnThePageIsHidden() throws Exception {
+        request.getSession().setAttribute("userrole", "doctor");
+        request.getSession().setAttribute("user", "991820");
+        LoggedInInfo user = new LoggedInInfo();
+        user.setLoggedInProvider(new Provider("991820"));
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
+        request.setParameter("view", "hrms");
+        registerMock(ProviderLabRoutingDao.class, mock(ProviderLabRoutingDao.class));
+        registerMock(DemographicManager.class, mock(DemographicManager.class));
+        registerMock(HRMDocumentDao.class, mock(HRMDocumentDao.class));
+        registerMock(io.github.carlos_emr.carlos.commn.service.InboxDateSearchTypeResolver.class,
+                mock(io.github.carlos_emr.carlos.commn.service.InboxDateSearchTypeResolver.class));
+        HRMDocumentToProvider route = new HRMDocumentToProvider();
+        route.setHrmDocumentId(77);
+        HRMDocumentToDemographic patient = new HRMDocumentToDemographic();
+        patient.setHrmDocumentId(77);
+        patient.setDemographicNo(500);
+        var routes = mock(HRMDocumentToProviderDao.class);
+        var patientLinks = mock(HRMDocumentToDemographicDao.class);
+        registerMock(HRMDocumentToProviderDao.class, routes);
+        registerMock(HRMDocumentToDemographicDao.class, patientLinks);
+        when(patientLinks.findByHrmDocumentId(77)).thenReturn(List.of(patient));
+        when(routes.findForInbox(any(), any(), any(), any(), any(), any(), any(), eq(true), eq(0), eq(20), any(), any()))
+                .thenReturn(List.of(route));
+
+        assertThat(contentPage()).satisfies(page -> {
+            assertThat(page.rows()).isEmpty();
+            assertThat(page.pageFiltered()).isTrue();
+            assertThat(page.endOfResults()).isFalse();
+        });
+
+        request.removeAttribute("inboxPageFiltered");
+        request.setParameter("page", "2");
+        assertThat(contentPage()).as("the page beyond the last report").satisfies(page -> {
+            assertThat(page.pageFiltered()).isFalse();
+            assertThat(page.endOfResults()).isTrue();
+        });
+    }
+
+    private InboxPageViewModel contentPage() {
+        assertThat(new DmsInboxManage2Action().prepareForContentPage()).isEqualTo("dms_page");
+        return (InboxPageViewModel) request.getAttribute("inboxPageViewModel");
     }
 
     private Document prepareQueueFiling() {

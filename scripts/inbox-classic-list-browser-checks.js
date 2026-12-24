@@ -92,8 +92,8 @@ function contentHtml(rows, {page, listView, end}) {
         }
     }
     if (end) {
-        html += `<div class="text-center text-muted py-2">${label(page === 0 ? 'oscarMDS.index.msgNoReports' : 'oscarMDS.index.msgNoMoreReports')}</div>`
-            + '<div hidden data-carlos-inbox-end="true"></div>';
+        html += '<div class="text-center text-muted py-2" data-carlos-inbox-end="true">'
+            + `${label(page === 0 ? 'oscarMDS.index.msgNoReports' : 'oscarMDS.index.msgNoMoreReports')}</div>`;
     }
     return html + `<script>oldestLab = "2026-08-0${page + 1} 00:00:00";</script>`;
 }
@@ -292,3 +292,47 @@ test('shouldReportNoFailure_whenANewerSelectionReplacesARequest', async () => wi
         assert.deepEqual(await shownItems(page), ['HL7:200']);
         assert.equal(await loadError(page).isVisible(), false);
     }));
+
+const endText = page => page.locator('#docViews [data-carlos-inbox-end="true"]');
+
+for (const listView of [true, false]) {
+    const view = listView ? 'List' : 'Preview';
+
+    test(`shouldLoadEveryItem_whenThe${view}IsShorterThanTheWindow`, async () => withInbox(
+        {listView, docs: items('DOC', 100, 45), height: listView ? 3000 : 8000}, async (page, state) => {
+            await endText(page).waitFor({state: 'visible'});
+            assert.deepEqual(await shownItems(page), items('DOC', 100, 45).map(keyOf));
+            assert.equal(await endText(page).count(), 1);
+            assert.equal(await endText(page).innerText(), label('oscarMDS.index.msgNoMoreReports'));
+            await pause(page);
+            assert.deepEqual(state.pages, [1, 2, 3, 4], 'nothing is asked for beyond the end');
+        }));
+
+    test(`shouldLoadOn_whenTheFirst${view}PageHoldsNothingThisUserMaySee`, async () => withInbox(
+        {listView, docs: items('DOC', 100, 25), hidden: new Set(items('DOC', 100, 20).map(keyOf))}, async page => {
+            await endText(page).waitFor({state: 'visible'});
+            assert.deepEqual(await shownItems(page), items('DOC', 120, 5).map(keyOf));
+        }));
+
+    test(`shouldAskForOnePage_whenThe${view}IsLongerThanTheWindow`, async () => withInbox(
+        {listView, docs: items('DOC', 100, 60), height: 400}, async (page, state) => {
+            await settled(page);
+            await pause(page);
+            assert.deepEqual(state.pages, [1]);
+        }));
+}
+
+test('shouldLoadOn_whenTheWindowIsMadeLarger', async () => withInbox(
+    {docs: items('DOC', 100, 45), height: 400}, async page => {
+        await settled(page);
+        await page.setViewportSize({width: 1000, height: 3000});
+        await endText(page).waitFor({state: 'visible'});
+        assert.equal((await shownItems(page)).length, 45);
+    }));
+
+test('shouldSayThereAreNoReports_whenTheInboxIsEmpty', async () => withInbox({}, async (page, state) => {
+    await endText(page).waitFor({state: 'visible'});
+    assert.equal(await endText(page).innerText(), label('oscarMDS.index.msgNoReports'));
+    await pause(page);
+    assert.deepEqual(state.pages, [1]);
+}));

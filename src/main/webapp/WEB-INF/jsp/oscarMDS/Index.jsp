@@ -620,24 +620,15 @@
                 if (requestToken === state.activeRequestToken) {
                     state.loading = false;
                     setLoaderVisible(false);
+                    loadNextPageNearEnd();
                 }
             });
         }
 
-        function maybeLoadNextPageOnScroll() {
-            if (state.loading || state.endReached) {
-                return;
-            }
+        // Without overflow the end of the list is always in view, so a short list loads on by itself.
+        function loadNextPageNearEnd() {
             var docViews = document.getElementById("docViews");
-            if (docViews && docViews.scrollHeight > docViews.clientHeight + 20) {
-                if (docViews.scrollTop + docViews.clientHeight >= docViews.scrollHeight - 120) {
-                    fetchPage(false);
-                }
-                return;
-            }
-            var scrollBottom = (window.scrollY || document.documentElement.scrollTop || 0) + window.innerHeight;
-            var docHeight = Math.max(document.body.scrollHeight, document.documentElement.scrollHeight);
-            if (scrollBottom >= docHeight - 120) {
+            if (docViews && docViews.scrollTop + docViews.clientHeight >= docViews.scrollHeight - 120) {
                 fetchPage(false);
             }
         }
@@ -770,9 +761,9 @@
             });
             var docViews = document.getElementById("docViews");
             if (docViews) {
-                docViews.addEventListener("scroll", maybeLoadNextPageOnScroll);
+                docViews.addEventListener("scroll", loadNextPageNearEnd);
             }
-            window.addEventListener("scroll", maybeLoadNextPageOnScroll);
+            window.addEventListener("resize", loadNextPageNearEnd);
 
             if (typeof re_bold === "function" && state.activeBoldId) {
                 re_bold(state.activeBoldId);

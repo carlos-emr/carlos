@@ -321,7 +321,7 @@
     </c:choose>
 
     <c:if test="${vm.endOfResults()}">
-        <div class="text-center text-muted py-2">
+        <div class="text-center text-muted py-2" data-carlos-inbox-end="true">
             <c:choose>
                 <c:when test="${vm.emptyFirstPage()}">
                     <fmt:message key="oscarMDS.index.msgNoReports"/>
@@ -331,7 +331,6 @@
                 </c:otherwise>
             </c:choose>
         </div>
-        <div hidden data-carlos-inbox-end="true"></div>
     </c:if>
 </c:if>
 

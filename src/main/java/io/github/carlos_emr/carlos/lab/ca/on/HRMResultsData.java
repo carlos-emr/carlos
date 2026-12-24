@@ -71,6 +71,8 @@ public class HRMResultsData {
     private static final String ANY_PROVIDER = "%";
     private static final String UNASSIGNED_PROVIDER = "-1";
 
+    private boolean pageOccupied;
+
     /**
      * Default constructor resolving Spring collaborators lazily per call.
      */
@@ -205,6 +207,7 @@ public class HRMResultsData {
                 signedOffSince,
                 versions.superseded());
 
+        pageOccupied = routingRows != null && !routingRows.isEmpty();
         if (routingRows == null || routingRows.isEmpty()) {
             return Collections.emptyList();
         }
@@ -276,6 +279,16 @@ public class HRMResultsData {
         }
 
         return finalResults;
+    }
+
+    /**
+     * Whether the page read last held any report, those the user may not see included. An empty list
+     * from an occupied page is not the end of the inbox: the next page can hold reports they may see.
+     *
+     * @return boolean true when the last {@code populateHRMdocumentsResultsData} call found stored reports
+     */
+    public boolean isPageOccupied() {
+        return pageOccupied;
     }
 
     /**
