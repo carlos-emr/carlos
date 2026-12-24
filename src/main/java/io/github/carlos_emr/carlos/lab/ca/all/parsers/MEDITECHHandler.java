@@ -290,7 +290,7 @@ public class MEDITECHHandler implements MessageHandler {
     @Override
     public boolean isOBXAbnormal(int i, int j) {
         try {
-            String abn = getOBXAbnormalFlag(i, j);
+            String abn = MessageHandler.effectiveFlag(getOBXAbnormalFlag(i, j));
             if (!abn.equals("") && !NORMAL_LAB.equalsIgnoreCase(abn)) {
                 return (true);
             } else {
@@ -304,7 +304,7 @@ public class MEDITECHHandler implements MessageHandler {
     @Override
     public String getOBXAbnormalFlag(int i, int j) {
         try {
-            return (getString(msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX().getAbnormalFlags(0).getValue()));
+            return MessageHandler.abnormalFlags(msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX().getAbnormalFlags());
         } catch (Exception e) {
             logger.error("Error retrieving obx abnormal flag", e);
             return ("");

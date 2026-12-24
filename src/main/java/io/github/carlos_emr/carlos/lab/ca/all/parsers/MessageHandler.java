@@ -151,6 +151,17 @@ public interface MessageHandler {
                 .collect(java.util.stream.Collectors.joining("~"));
     }
 
+    /** {@link #abnormalFlags(ca.uhn.hl7v2.model.Primitive[])} for a parser that reaches only the raw OBX segment. */
+    static String abnormalFlags(Segment obx) throws HL7Exception {
+        java.util.StringJoiner flags = new java.util.StringJoiner("~");
+        for (int rep = 0; rep < obx.getField(8).length; rep++) {
+            String flag = org.apache.commons.lang3.StringUtils.trimToEmpty(
+                    ca.uhn.hl7v2.util.Terser.get(obx, 8, rep, 1, 1));
+            if (!flag.isEmpty()) flags.add(flag);
+        }
+        return flags.toString();
+    }
+
     /** Only an entirely normal set can assert normality. Mixed high/low flags remain abnormal. */
     static String effectiveFlag(String source) {
         String flags = com.google.common.base.Ascii.toUpperCase(org.apache.commons.lang3.StringUtils.trimToEmpty(source));

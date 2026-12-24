@@ -414,13 +414,14 @@ public class SpireHandler implements MessageHandler {
 
     public boolean isOBXAbnormal(int i, int j) {
         try {
-            String abnormalFlag = getOBXAbnormalFlag(i, j);
-
-            if (abnormalFlag.equals("ABN") || abnormalFlag.equals("HI") || abnormalFlag.equals("LOW") || abnormalFlag.equals("CRIT") || abnormalFlag.equals("NA") || abnormalFlag.equals("Unknown")) {
-                return (true);
-            } else {
-                return (false);
+            // Spire has words of its own beside the HL7 codes, and any one of the flags can carry them.
+            for (String abnormalFlag : getOBXAbnormalFlag(i, j).split("~")) {
+                if (abnormalFlag.equals("ABN") || abnormalFlag.equals("HI") || abnormalFlag.equals("LOW") || abnormalFlag.equals("CRIT") || abnormalFlag.equals("NA") || abnormalFlag.equals("Unknown")
+                        || MessageHandler.isAbnormalFlag(abnormalFlag)) {
+                    return (true);
+                }
             }
+            return (false);
 
         } catch (Exception e) {
             return (false);
@@ -429,7 +430,7 @@ public class SpireHandler implements MessageHandler {
 
     public String getOBXAbnormalFlag(int i, int j) {
         try {
-            return (getString(msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX().getAbnormalFlags(0).getValue()));
+            return MessageHandler.abnormalFlags(msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX().getAbnormalFlags());
         } catch (Exception e) {
             return ("");
         }

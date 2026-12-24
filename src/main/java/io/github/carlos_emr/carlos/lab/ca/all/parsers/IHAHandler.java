@@ -989,7 +989,7 @@ public class IHAHandler implements MessageHandler {
     @Override
     public boolean isOBXAbnormal(int i, int j) {
         try {
-            String abnormalFlag = getOBXAbnormalFlag(i, j);
+            String abnormalFlag = MessageHandler.effectiveFlag(getOBXAbnormalFlag(i, j));
             if (!abnormalFlag.equals("") && !abnormalFlag.equalsIgnoreCase("N")) {
                 return (true);
             } else {
@@ -1012,7 +1012,11 @@ public class IHAHandler implements MessageHandler {
     }*/
 
     public String getOBXAbnormalFlag(int i, int j) {
-        return (getOBXField(i, j, 8, 0, 1));
+        try {
+            return MessageHandler.abnormalFlags(obrGroups.get(i).get(j));
+        } catch (Exception e) {
+            return ("");
+        }
     }
     
     /*@Override

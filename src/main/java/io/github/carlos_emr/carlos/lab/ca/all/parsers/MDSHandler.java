@@ -338,7 +338,12 @@ public class MDSHandler implements MessageHandler {
     }
 
     public String getOBXAbnormalFlag(int i, int j) {
-        return (getOBXField("8-1", i, j));
+        try {
+            return MessageHandler.abnormalFlags(getOBXSegment(i, j));
+        } catch (Exception e) {
+            logger.debug("Error retrieving the abnormal flags for OBR=" + i + ", OBX=" + j, e);
+            return ("");
+        }
     }
 
     public String getObservationHeader(int i, int j) {

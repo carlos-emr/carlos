@@ -377,19 +377,29 @@ public class CDLHandler extends DefaultGenericHandler {
     }
 
     /**
-     * Returns {@code OBX-8} repetition 0 abnormal flag.
+     * Returns every populated {@code OBX-8} repetition, joined by {@code "~"} in transmitted order.
      *
      * @param i int zero-based OBR index
      * @param j int zero-based OBX index
-     * @return String abnormal flag or {@code ""}
+     * @return String abnormal flags or {@code ""}
      */
     @Override
     public String getOBXAbnormalFlag(int i, int j) {
-        return getString(getRawField(getOBXSegment(i, j), 8, 0, 1, 1));
+        Segment obx = getOBXSegment(i, j);
+        if (obx == null) {
+            return "";
+        }
+        try {
+            return MessageHandler.abnormalFlags(obx);
+        } catch (HL7Exception e) {
+            LOG.debug("Unable to read OBX-8 repetitions", e);
+            return "";
+        }
     }
 
     /**
-     * Classifies whether the observation is abnormal via {@link MessageHandler#isAbnormalFlag(String)}.
+     * Classifies whether the observation is abnormal via {@link MessageHandler#effectiveFlag(String)}
+     * and {@link MessageHandler#isAbnormalFlag(String)}.
      *
      * @param i int zero-based OBR index
      * @param j int zero-based OBX index
@@ -397,7 +407,7 @@ public class CDLHandler extends DefaultGenericHandler {
      */
     @Override
     public boolean isOBXAbnormal(int i, int j) {
-        return MessageHandler.isAbnormalFlag(getOBXAbnormalFlag(i, j));
+        return MessageHandler.isAbnormalFlag(MessageHandler.effectiveFlag(getOBXAbnormalFlag(i, j)));
     }
 
     /**
