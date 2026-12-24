@@ -992,8 +992,9 @@ class CdsExportDocumentReadMariaDbIntegrationTest {
 
     @Test
     void shouldRefuseAnUnknownColumnInAnOtherwiseOperationalTable_beforeExcludingItsValues() {
-        String column = "cds_export_probe_" + patient;
-        sql.execute("alter table AppDefinition add column `" + column + "` varchar(8) null");
+        String column = "cds_export_probe", value = "FAKE" + patient;
+        sql.execute("alter table AppDefinition add column `" + column + "` varchar(32) null");
+        sql.update("insert into AppDefinition(name,`" + column + "`) values('FAKE probe',?)", value);
         try (var log =
                 io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(
                         "carlos.cds.safeTechnical")) {
@@ -1006,9 +1007,11 @@ class CdsExportDocumentReadMariaDbIntegrationTest {
                                                             status -> catalogue.readSourceSchema()))
                                     .hasMessage("CDS_EXPORT_CLINIC_SOURCE_UNREVIEWED"));
             assertThat(log.messages())
-                    .anyMatch(message -> message.contains("\"tables\":[\"AppDefinition\"]"))
-                    .noneMatch(message -> message.contains(column) || message.contains(Integer.toString(patient)));
+                    .anyMatch(message -> message.contains("\"tables\":[\"AppDefinition\"]")
+                            && message.contains("\"columns\":[\"AppDefinition." + column + "\"]"))
+                    .noneMatch(message -> message.contains(Integer.toString(patient)));
         } finally {
+            sql.update("delete from AppDefinition where name='FAKE probe'");
             sql.execute("alter table AppDefinition drop column `" + column + "`");
         }
     }

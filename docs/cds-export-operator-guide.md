@@ -937,7 +937,12 @@ populated must-be-empty table with no patient link) stops the whole job with
 row in a patient-linked must-be-empty table holds only that patient
 (`CDS_EXPORT_CLINICAL_SOURCE_UNREVIEWED`). Either way the blocking table names
 are printed on the technical channel (CLI standard error, web application log)
-as `CDS_EXPORT_SOURCE: {"code":...,"tables":[...]}`, with no row values.
+as `CDS_EXPORT_SOURCE: {"code":...,"tables":[...],"more":0,"columns":[...],"moreColumns":0}`,
+with no row values. `columns` names, as `table.column`, the columns of a changed
+table that the reviewed structure does not have; `more` and `moreColumns` count
+the names left out after the first twenty. The columns an OSCAR 19 import keeps
+beside CARLOS's own (`import_archived_...`) are not a change when the import
+manifest names them: the export runs and leaves them out.
 
 Chart records that CDS 5.2 has no element for (encounter forms, eForms,
 consultations and the earlier versions CARLOS keeps of each edited consultation request, ticklers, e-mails, faxes, messages, consents, the cumulative

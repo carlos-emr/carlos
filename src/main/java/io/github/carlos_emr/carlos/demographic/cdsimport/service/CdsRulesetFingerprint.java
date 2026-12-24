@@ -306,6 +306,7 @@ public record CdsRulesetFingerprint(String sha256) {
                     new String[] {
                         "cds-import/schema/EMR_Data_Migration_Schema.xsd",
                         "cds-import/schema/EMR_Data_Migration_Schema_DT.xsd",
+                        "cds-export/o19-archived-columns.json",
                         "spoken_languages_codes.properties",
                         "oscar/prevention/PreventionItems.xml",
                         "META-INF/services/org.mariadb.jdbc.plugin.TlsSocketPlugin",

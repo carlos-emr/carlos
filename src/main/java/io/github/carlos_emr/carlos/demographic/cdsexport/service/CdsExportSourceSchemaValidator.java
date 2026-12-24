@@ -147,6 +147,8 @@ public final class CdsExportSourceSchemaValidator {
 
     private String verifyUncached(String scope, CdsExportTableSchemaDto actual, Set<String> columns)
             throws IOException {
+        // The captured fields and digest stay identical across the OSCAR copy.
+        if (actual != null) actual = CdsExportO19ArchiveReadSupport.nativeSchema(actual);
         if (dataSummary(scope)) return verifyDataSummary(scope, actual, columns);
         if (scope == null
                 || actual == null
@@ -167,8 +169,6 @@ public final class CdsExportSourceSchemaValidator {
             actual = new CdsExportTableSchemaDto(
                     actual.table(), actual.engine(), portableColumns, actual.primaryKeyColumns());
         }
-        // The captured fields and digest stay identical across the OSCAR copy.
-        actual = CdsExportO19ArchiveReadSupport.nativeSchema(actual);
         var allColumns =
                 Set.copyOf(
                         actual.columns().stream()

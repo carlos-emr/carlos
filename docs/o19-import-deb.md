@@ -903,12 +903,16 @@ columns. For joins that combine same-named columns or include a derived
 table, qualify the wildcard or list the live columns. See the
 [reporting grant rules](query-by-example-least-privilege.md) for details.
 
-CDS export accepts the nine reviewed preservation fields with their expected
-definitions and reads only native vaccine fields. Other schema differences,
-including additional clinic fields, can still stop export with
-`CDS_EXPORT_SOURCE_SCHEMA_REQUIRES_REVIEW` or
-`CDS_EXPORT_CLINIC_SOURCE_UNREVIEWED`. Review the indicated schema
-before relying on CDS export. Keep the original and archived values intact.
+CDS export accepts every `import_archived_` column that the import adds for a
+stock OSCAR 19 column, on every table, and leaves its values out of the
+export. The accepted tables and columns come from the import manifest
+(`src/main/resources/cds-export/o19-archived-columns.json`). A column that
+only the clinic's own OSCAR had, and any other schema difference, still stops
+every export with `CDS_EXPORT_CLINIC_SOURCE_UNREVIEWED`. The
+`CDS_EXPORT_SOURCE` line on the technical channel (standard error of the
+command, the web application log) names the tables and columns, never their
+values. Have them reviewed before relying on CDS export. Keep the original and
+archived values intact.
 
 **Rollback after a completed import.** A package-only downgrade can expose
 preserved data when an older package refreshes reporting grants. Follow the
