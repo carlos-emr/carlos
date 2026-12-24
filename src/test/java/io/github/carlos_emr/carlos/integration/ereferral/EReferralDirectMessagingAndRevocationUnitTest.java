@@ -797,7 +797,8 @@ class EReferralDirectMessagingAndRevocationUnitTest {
 
     private MockHttpServletRequest showDetail(String srId) throws Exception {
         var action = new ViewEReferralDetail2Action(
-                securityInfoManager, onAvailability, requestDao, communicationDao, qrDao, messageLogDao);
+                securityInfoManager, onAvailability, requestDao, communicationDao, qrDao, messageLogDao,
+                mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class));
         action.setServiceRequestId(srId);
         return show(action, "/ereferral/viewDetail");
     }
@@ -805,7 +806,8 @@ class EReferralDirectMessagingAndRevocationUnitTest {
     private MockHttpServletRequest showWorkqueue() throws Exception {
         when(requestDao.findRecent(50)).thenReturn(List.copyOf(requestStore.values()));
         return show(new ViewEReferralWorkqueue2Action(
-                securityInfoManager, onAvailability, requestDao, communicationDao), "/ereferral/viewWorkqueue");
+                securityInfoManager, onAvailability, requestDao, communicationDao,
+                mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class)), "/ereferral/viewWorkqueue");
     }
 
     private void convert(String srId) throws Exception {
@@ -1187,7 +1189,8 @@ class EReferralDirectMessagingAndRevocationUnitTest {
     private String readDetailPage(String srId, ConsultationRequestDao consultations, Path directory)
             throws Exception {
         var action = new ViewEReferralDetail2Action(
-                securityInfoManager, onAvailability, requestDao, communicationDao, qrDao);
+                securityInfoManager, onAvailability, requestDao, communicationDao, qrDao, messageLogDao,
+                mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class));
         action.setConsultationRequestDao(consultations);
         action.setServiceRequestId(srId);
         MockHttpServletRequest shown = new MockHttpServletRequest("GET", "/ereferral/viewDetail");

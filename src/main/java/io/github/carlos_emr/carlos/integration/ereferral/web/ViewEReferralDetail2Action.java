@@ -23,6 +23,8 @@
 package io.github.carlos_emr.carlos.integration.ereferral.web;
 
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicationDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralQuestionnaireResponseDao;
@@ -68,6 +70,7 @@ public class ViewEReferralDetail2Action extends ActionSupport {
     private final transient EReferralQuestionnaireResponseDao qrDao;
     private final transient EReferralMessageLogDao messageLogDao;
     private transient ConsultationRequestDao consultationRequestDao;
+    private final transient DemographicDao demographicDao;
 
     private String serviceRequestId;
 
@@ -78,7 +81,8 @@ public class ViewEReferralDetail2Action extends ActionSupport {
                 SpringUtils.getBean(EReferralRequestDao.class),
                 SpringUtils.getBean(EReferralCommunicationDao.class),
                 SpringUtils.getBean(EReferralQuestionnaireResponseDao.class),
-                SpringUtils.getBean(EReferralMessageLogDao.class));
+                SpringUtils.getBean(EReferralMessageLogDao.class),
+                SpringUtils.getBean(DemographicDao.class));
         this.consultationRequestDao = SpringUtils.getBean(ConsultationRequestDao.class);
     }
 
@@ -88,13 +92,15 @@ public class ViewEReferralDetail2Action extends ActionSupport {
             EReferralRequestDao requestDao,
             EReferralCommunicationDao communicationDao,
             EReferralQuestionnaireResponseDao qrDao,
-            EReferralMessageLogDao messageLogDao) {
+            EReferralMessageLogDao messageLogDao,
+            DemographicDao demographicDao) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.availability = Objects.requireNonNull(availability, "availability");
         this.requestDao = Objects.requireNonNull(requestDao, "requestDao");
         this.communicationDao = Objects.requireNonNull(communicationDao, "communicationDao");
         this.qrDao = Objects.requireNonNull(qrDao, "qrDao");
         this.messageLogDao = Objects.requireNonNull(messageLogDao, "messageLogDao");
+        this.demographicDao = Objects.requireNonNull(demographicDao, "demographicDao");
     }
 
     public void setConsultationRequestDao(ConsultationRequestDao consultationRequestDao) {
@@ -145,6 +151,10 @@ public class ViewEReferralDetail2Action extends ActionSupport {
             throw new SecurityException("missing required sec object (_demographic)");
         }
 
+        // Shown for a revoked referral as well: the name comes from the chart, not from the referral.
+        Demographic patient = entity.getDemographicNo() != null
+                ? demographicDao.getDemographicById(entity.getDemographicNo()) : null;
+
         List<EReferralCommunication> comms = entity.isRevoked()
                 ? List.of() : communicationDao.findByEReferralRequestId(entity.getId());
         List<EReferralQuestionnaireResponse> qrs = entity.isRevoked()
@@ -154,6 +164,7 @@ public class ViewEReferralDetail2Action extends ActionSupport {
         request.setAttribute("ereferralRequest", entity);
         request.setAttribute("ereferralClinicalDetails", entity.isRevoked()
                 ? null : new EReferralClinicalDetailLoader(consultationRequestDao).load(entity));
+        request.setAttribute("ereferralPatient", patient != null ? EReferralPatientDto.of(patient) : null);
         request.setAttribute("ereferralCommunications", comms);
         request.setAttribute("ereferralNeedsToBeSeen", !entity.isRevoked()
                 && !communicationDao.findNeedsToBeSeen(List.of(entity.getId())).isEmpty());

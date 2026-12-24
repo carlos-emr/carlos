@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.integration.ereferral.web;
 
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicationDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestDao;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
@@ -37,7 +39,9 @@ import java.io.IOException;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -68,6 +72,7 @@ public class ViewEReferralWorkqueue2Action extends ActionSupport {
     private final transient SmartFeatureAvailability availability;
     private final transient EReferralRequestDao requestDao;
     private final transient EReferralCommunicationDao communicationDao;
+    private final transient DemographicDao demographicDao;
 
     private String demographicNo;
     private boolean includeClosed;
@@ -78,18 +83,21 @@ public class ViewEReferralWorkqueue2Action extends ActionSupport {
                 SpringUtils.getBean(SecurityInfoManager.class),
                 SpringUtils.getBean(SmartFeatureAvailability.class),
                 SpringUtils.getBean(EReferralRequestDao.class),
-                SpringUtils.getBean(EReferralCommunicationDao.class));
+                SpringUtils.getBean(EReferralCommunicationDao.class),
+                SpringUtils.getBean(DemographicDao.class));
     }
 
     public ViewEReferralWorkqueue2Action(
             SecurityInfoManager securityInfoManager,
             SmartFeatureAvailability availability,
             EReferralRequestDao requestDao,
-            EReferralCommunicationDao communicationDao) {
+            EReferralCommunicationDao communicationDao,
+            DemographicDao demographicDao) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.availability = Objects.requireNonNull(availability, "availability");
         this.requestDao = Objects.requireNonNull(requestDao, "requestDao");
         this.communicationDao = Objects.requireNonNull(communicationDao, "communicationDao");
+        this.demographicDao = Objects.requireNonNull(demographicDao, "demographicDao");
     }
 
     public String getDemographicNo() {
@@ -158,6 +166,7 @@ public class ViewEReferralWorkqueue2Action extends ActionSupport {
         request.setAttribute("ereferralRequests", page.rows());
         request.setAttribute("ereferralNeedsToBeSeenIds", communicationDao.findNeedsToBeSeen(
                 page.rows().stream().filter(row -> !row.isRevoked()).map(EReferralRequest::getId).toList()));
+        request.setAttribute("ereferralPatients", patientsOf(page.rows()));
         request.setAttribute("ereferralDemographicNo", demoId > 0 ? demoId : null);
         request.setAttribute("ereferralIncludeClosed", includeClosed);
         request.setAttribute("ereferralContinued", start != null);
@@ -217,6 +226,16 @@ public class ViewEReferralWorkqueue2Action extends ActionSupport {
                                 SecurityInfoManager.READ, String.valueOf(row.getDemographicNo()))
                         && access.isAllowedAccessToPatientRecord(row.getDemographicNo()))
                 .toList();
+    }
+
+    /** The patients of the rows to show, all of them already found readable, by demographic number. */
+    private Map<Integer, EReferralPatientDto> patientsOf(List<EReferralRequest> rows) {
+        List<Integer> ids = rows.stream().map(EReferralRequest::getDemographicNo).distinct().toList();
+        Map<Integer, EReferralPatientDto> patients = new HashMap<>();
+        for (Demographic patient : demographicDao.getDemographics(ids)) {
+            patients.put(patient.getDemographicNo(), EReferralPatientDto.of(patient));
+        }
+        return patients;
     }
 
     private static int parsePositiveInt(String raw) {

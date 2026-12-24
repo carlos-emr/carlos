@@ -67,6 +67,9 @@
                 <table class="table table-striped table-sm align-middle">
                     <thead>
                     <tr>
+                        <th scope="col"><fmt:message key="ereferral.col.patient"/></th>
+                        <th scope="col"><fmt:message key="ereferral.col.dob"/></th>
+                        <th scope="col"><fmt:message key="ereferral.col.chartNo"/></th>
                         <th scope="col"><fmt:message key="ereferral.col.requestId"/></th>
                         <th scope="col"><fmt:message key="ereferral.col.workflow"/></th>
                         <th scope="col"><fmt:message key="ereferral.col.status"/></th>
@@ -76,7 +79,11 @@
                     </thead>
                     <tbody>
                     <c:forEach items="${ereferralRequests}" var="item">
+                        <c:set var="patient" value="${ereferralPatients[item.demographicNo]}"/>
                         <tr>
+                            <td><carlos:encode value="${empty patient.name ? '-' : patient.name}"/></td>
+                            <td><carlos:encode value="${empty patient.dateOfBirth ? '-' : patient.dateOfBirth}"/></td>
+                            <td><carlos:encode value="${empty patient.chartNo ? '-' : patient.chartNo}"/></td>
                             <td><carlos:encode value="${item.fhirServiceRequestId}"/></td>
                             <td>
                                 <carlos:encode value="${item.workflowKind}"/>

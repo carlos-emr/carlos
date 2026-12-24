@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.integration.ereferral;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
+import io.github.carlos_emr.carlos.integration.ereferral.web.EReferralPatientDto;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import jakarta.servlet.http.HttpServletRequest;
@@ -35,6 +36,7 @@ import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.ResourceBundle;
 import org.jsoup.nodes.Document;
 import org.junit.jupiter.api.AfterAll;
@@ -116,6 +118,59 @@ class EReferralPagesJspIntegrationTest {
         assertThat(html.text()).doesNotContain(text(Locale.ENGLISH, "ereferral.workqueue.more"));
     }
 
+    @Test
+    @DisplayName("should show each patient's name, date of birth and chart number in the list")
+    void shouldShowPatient_inTheList() throws Exception {
+        EReferralRequest second = referral("active");
+        second.setDemographicNo(1002);
+        EReferralRequest unknown = referral("active");
+        unknown.setDemographicNo(1003);
+
+        Document html = queue(Locale.ENGLISH, request -> {
+            request.setAttribute("ereferralRequests", List.of(referral("active"), second, unknown));
+            request.setAttribute("ereferralPatients", Map.of(
+                    1001, new EReferralPatientDto("FAKE-O'DOE, JANE <b>", "1980-02-03", "FAKE-77"),
+                    1002, new EReferralPatientDto("FAKE-ROE, SAM", "", "")));
+        });
+
+        List<String> headings = html.select("thead th").eachText();
+        assertThat(headings).startsWith("Patient", "Date of birth", "Chart no.");
+        assertThat(cells(html, 0)).startsWith("FAKE-O'DOE, JANE <b>", "1980-02-03", "FAKE-77");
+        assertThat(cells(html, 1)).startsWith("FAKE-ROE, SAM", "-", "-");
+        assertThat(cells(html, 2)).startsWith("-", "-", "-");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"en", "fr", "es", "pl", "pt-BR"})
+    @DisplayName("should name the patient at the top of the details and in the revoke question")
+    void shouldNamePatient_onDetailsAndRevokeQuestion(String language) throws Exception {
+        Document html = detail(Locale.forLanguageTag(language), referral("active"),
+                new EReferralPatientDto("FAKE-O'DOE, JANE {1} \"J\"", "1980-02-03", "FAKE-77"));
+
+        assertThat(html.selectFirst("main h1").nextElementSibling().id()).isEqualTo("ereferralPatient");
+        assertThat(html.selectFirst("#ereferralPatient").text())
+                .contains("FAKE-O'DOE, JANE {1} \"J\"", "1980-02-03", "FAKE-77");
+        assertThat(html.selectFirst("form[data-confirm-action=revoke]").attr("data-confirm-message"))
+                .contains("FAKE-O'DOE, JANE {1} \"J\"", "1980-02-03", "FAKE-77")
+                .doesNotContain("{0}", "{2}", "???");
+    }
+
+    @Test
+    @DisplayName("should still name the patient of a revoked referral and ask without a name when there is none")
+    void shouldKeepPatient_onRevokedReferral() throws Exception {
+        EReferralRequest revoked = referral(EReferralRequest.STATUS_REVOKED);
+        revoked.setRevoked(true);
+
+        Document tombstone = detail(Locale.ENGLISH, revoked,
+                new EReferralPatientDto("FAKE-ROE, SAM", "1980-02-03", ""));
+        Document unknown = detail(Locale.ENGLISH, referral("active"), null);
+
+        assertThat(tombstone.selectFirst("#ereferralPatient").text())
+                .isEqualTo("FAKE-ROE, SAM Date of birth: 1980-02-03 Chart no.: -");
+        assertThat(unknown.selectFirst("form[data-confirm-action=revoke]").attr("data-confirm-message"))
+                .isEqualTo(text(Locale.ENGLISH, "ereferral.confirm.revoke"));
+    }
+
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"en", "fr", "es", "pl", "pt-BR"})
     @DisplayName("should say on the settings page where new eReferrals and eConsults are made")
@@ -156,6 +211,20 @@ class EReferralPagesJspIntegrationTest {
 
     private static Document queue(Locale locale, JspRenderServer.RequestSetup setup) throws Exception {
         return render(QUEUE, locale, setup);
+    }
+
+    private static Document detail(Locale locale, EReferralRequest referral, EReferralPatientDto patient)
+            throws Exception {
+        return render(DETAIL, locale, request -> {
+            request.setAttribute("ereferralRequest", referral);
+            request.setAttribute("ereferralPatient", patient);
+            request.setAttribute("ereferralCommunications", List.of());
+            request.setAttribute("ereferralCanWrite", true);
+        });
+    }
+
+    private static List<String> cells(Document html, int row) {
+        return html.select("tbody tr").get(row).select("td").eachText();
     }
 
     private static Document settings(Locale locale) throws Exception {

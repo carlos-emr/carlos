@@ -23,14 +23,20 @@
 package io.github.carlos_emr.carlos.integration.ereferral;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.entry;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestDao;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
+import io.github.carlos_emr.carlos.integration.ereferral.web.EReferralPatientDto;
 import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralWorkqueue2Action;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -41,6 +47,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.apache.struts2.ActionContext;
 import org.apache.struts2.ServletActionContext;
@@ -90,6 +97,7 @@ class EReferralRequestDaoWorkqueueIntegrationTest {
     @Autowired private PlatformTransactionManager transactions;
 
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
+    private final DemographicDao demographicDao = mock(DemographicDao.class);
     private final SmartFeatureAvailability ontario = new SmartFeatureAvailability(() -> "ON");
     private final Set<Integer> refusedPatients = new HashSet<>();
     private final Set<Integer> lockedPatients = new HashSet<>();
@@ -225,6 +233,29 @@ class EReferralRequestDaoWorkqueueIntegrationTest {
         assertThat(idsOf(second)).hasSize(5).allMatch(id -> id.startsWith("FAKE-one-"));
     }
 
+    @Test
+    @DisplayName("should name the patients of the rows shown and read no refused patient")
+    @SuppressWarnings("unchecked")
+    void shouldNameOnlyShownPatients_whenSomeAreRefused() throws Exception {
+        refusedPatients.add(2);
+        save("FAKE-readable", 1, "active", 0);
+        save("FAKE-refused", 2, "active", 1);
+        save("FAKE-imported", 4, "active", 2);
+        Demographic complete = patient(1, "FAKE-DOE", "JANE", "1980", "02", "03", "FAKE-77");
+        // Some imports left the parts of a missing birth date empty rather than null.
+        Demographic imported = patient(4, "FAKE-ROE", "SAM", "", "", "", null);
+        when(demographicDao.getDemographics(List.of(4, 1))).thenReturn(List.of(complete, imported));
+
+        MockHttpServletRequest page = open(queue());
+
+        assertThat((Map<Integer, EReferralPatientDto>) page.getAttribute("ereferralPatients"))
+                .containsOnly(
+                        entry(1, new EReferralPatientDto("FAKE-DOE, JANE", "1980-02-03", "FAKE-77")),
+                        entry(4, new EReferralPatientDto("FAKE-ROE, SAM", "", "")));
+        verify(demographicDao).getDemographics(List.of(4, 1));
+        verifyNoMoreInteractions(demographicDao);
+    }
+
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"1", "open_2026-13-45T99:00_1", "open_2026-12-01T09:00_0", "closed_2026-12-01T09:00_1",
             "open_2026-12-01T09:00_1' OR 1=1"})
@@ -240,7 +271,8 @@ class EReferralRequestDaoWorkqueueIntegrationTest {
     }
 
     private ViewEReferralWorkqueue2Action queue() {
-        return new ViewEReferralWorkqueue2Action(security, ontario, requestDao);
+        return new ViewEReferralWorkqueue2Action(security, ontario, requestDao,
+                mock(io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicationDao.class), demographicDao);
     }
 
     private ViewEReferralWorkqueue2Action after(MockHttpServletRequest page, boolean includeClosed) {
@@ -272,6 +304,19 @@ class EReferralRequestDaoWorkqueueIntegrationTest {
             ids.add(row.getFhirServiceRequestId());
         }
         return ids;
+    }
+
+    private static Demographic patient(int number, String last, String first,
+            String year, String month, String day, String chartNo) {
+        Demographic patient = new Demographic();
+        patient.setDemographicNo(number);
+        patient.setLastName(last);
+        patient.setFirstName(first);
+        patient.setYearOfBirth(year);
+        patient.setMonthOfBirth(month);
+        patient.setDateOfBirth(day);
+        patient.setChartNo(chartNo);
+        return patient;
     }
 
     private void save(String serviceRequestId, int demographicNo, String status, int minutes) {

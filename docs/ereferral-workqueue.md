@@ -40,6 +40,10 @@ partner system sends one.
 
 - Open referrals, the last changed first, 50 to a page. A referral is open until it is completed
   or revoked, so a rejected one, and one that waits for a data correction, stay on the list.
+- The patient's name, date of birth and chart number, from the CARLOS chart, on every row. They are
+  also at the top of the details page and in the question asked before a referral is revoked. A
+  dash stands for a value the chart does not have. Revoking erases the referral, not the chart, so
+  a revoked referral still shows whose it was.
 - **Show completed and revoked as well** adds the closed ones after the open ones.
 - When there are more, the page says so and **Next page** leads to them. Every page continues after
   the last referral of the page before it, so a referral that did not change is never skipped,

@@ -506,7 +506,8 @@ class FhirR4RestAndRetryUnitTest {
             org.apache.struts2.ServletActionContext.setResponse(wqResp);
 
             var wqAction = new io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralWorkqueue2Action(
-                    sec, onAvail, reqDao, mock(EReferralCommunicationDao.class));
+                    sec, onAvail, reqDao, mock(EReferralCommunicationDao.class),
+                    mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class));
             assertThat(wqAction.execute()).isEqualTo("success");
             @SuppressWarnings("unchecked")
             List<EReferralRequest> visible = (List<EReferralRequest>) wqReq.getAttribute("ereferralRequests");

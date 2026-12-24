@@ -38,6 +38,14 @@
 <body class="bg-light">
 <main class="container py-4">
     <h1 class="h3 mb-3"><fmt:message key="ereferral.detail.title"/></h1>
+    <c:set var="patientName" value="${empty ereferralPatient.name ? '-' : ereferralPatient.name}"/>
+    <c:set var="patientDob" value="${empty ereferralPatient.dateOfBirth ? '-' : ereferralPatient.dateOfBirth}"/>
+    <c:set var="patientChartNo" value="${empty ereferralPatient.chartNo ? '-' : ereferralPatient.chartNo}"/>
+    <p id="ereferralPatient" class="fs-5">
+        <strong class="me-3"><carlos:encode value="${patientName}"/></strong>
+        <span class="me-3"><fmt:message key="ereferral.col.dob"/>: <carlos:encode value="${patientDob}"/></span>
+        <span><fmt:message key="ereferral.col.chartNo"/>: <carlos:encode value="${patientChartNo}"/></span>
+    </p>
     <dl class="row">
         <dt class="col-sm-3"><fmt:message key="ereferral.col.requestId"/></dt>
         <dd class="col-sm-9"><carlos:encode value="${ereferralRequest.fhirServiceRequestId}"/></dd>
@@ -164,7 +172,18 @@
                             <fmt:message key="ereferral.btn.reconcileCorrection"/>
                         </button>
                     </form>
-                    <fmt:message key="ereferral.confirm.revoke" var="confirmRevokeMsg"/>
+                    <c:choose>
+                        <c:when test="${not empty ereferralPatient.name}">
+                            <fmt:message key="ereferral.confirm.revokePatient" var="confirmRevokeMsg">
+                                <fmt:param value="${patientName}"/>
+                                <fmt:param value="${patientDob}"/>
+                                <fmt:param value="${patientChartNo}"/>
+                            </fmt:message>
+                        </c:when>
+                        <c:otherwise>
+                            <fmt:message key="ereferral.confirm.revoke" var="confirmRevokeMsg"/>
+                        </c:otherwise>
+                    </c:choose>
                     <form method="post" action="<c:url value='/ereferral/revokeRequest'/>"
                           data-confirm-action="revoke"
                           data-confirm-message="${carlos:forHtmlAttribute(confirmRevokeMsg)}">
