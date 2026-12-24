@@ -31,6 +31,7 @@ import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralCommunic
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralMessageLog;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralOutboundTransport;
+import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralPartnerCredentialService;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
 import java.util.List;
@@ -54,8 +55,6 @@ import org.hl7.fhir.r4.model.Task;
         value = "IMPROPER_UNICODE",
         justification = "ASCII FHIR TaskStatus code normalization using Locale.ROOT")
 public class EReferralOutboundRetryDeliveryHandler implements EReferralRetryWorkerService.RetryDeliveryHandler {
-
-    private static final String DEFAULT_PARTNER_CREDENTIAL_KEY = "ereferral.partner.bearer";
 
     private final EReferralOutboundTransport outboundTransport;
     private final SmartPlatformConfigDao configDao;
@@ -120,7 +119,7 @@ public class EReferralOutboundRetryDeliveryHandler implements EReferralRetryWork
 
         EReferralOutboundTransport.DeliveryResult result = outboundTransport.redeliverViaDirectPartnerWithoutLogging(
                 targetUrl,
-                DEFAULT_PARTNER_CREDENTIAL_KEY,
+                EReferralPartnerCredentialService.CREDENTIAL_KEY,
                 bundle,
                 entry.getCorrelationId());
         return new EReferralRetryWorkerService.RetryAttemptOutcome(

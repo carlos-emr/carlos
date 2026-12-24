@@ -73,6 +73,10 @@
                 <div class="card mb-2">
                     <div class="card-body py-2">
                         <small class="text-muted"><carlos:encode value="${comm.senderRole}"/></small>
+                        <c:set var="deliveryState" value="${ereferralDeliveryStates[comm.fhirCommunicationId]}"/>
+                        <c:if test="${not empty deliveryState}">
+                            <span class="badge ${deliveryState eq 'ereferral.delivery.sent' ? 'text-bg-success' : deliveryState eq 'ereferral.delivery.queued' ? 'text-bg-secondary' : 'text-bg-danger'}"><fmt:message key="${deliveryState}"/></span>
+                        </c:if>
                         <p class="mb-0"><carlos:encode value="${comm.messageText}"/></p>
                     </div>
                 </div>

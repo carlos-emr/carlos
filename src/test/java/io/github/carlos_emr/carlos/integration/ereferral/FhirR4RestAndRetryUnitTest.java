@@ -545,7 +545,8 @@ class FhirR4RestAndRetryUnitTest {
             org.apache.struts2.ServletActionContext.setResponse(saveResp1);
 
             var saveAction = new io.github.carlos_emr.carlos.integration.ereferral.web.SaveEReferralSettings2Action(
-                    sec, onAvail, cfgDao,
+                    sec, onAvail, cfgDao, msgLogDao,
+                    mock(io.github.carlos_emr.carlos.integration.ereferral.service.EReferralPartnerCredentialService.class),
                     new io.github.carlos_emr.carlos.integration.smart.protocol.SmartOriginValidator(),
                     null, fixedClock);
             saveAction.setPccgEndpointUrl("http://insecure.example.test/pccg");

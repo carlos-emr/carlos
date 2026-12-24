@@ -292,6 +292,14 @@
         <property name="demographicDao" ref="demographicDao"/>
     </bean>
 
+    <bean id="eReferralPartnerCredentialService"
+          class="io.github.carlos_emr.carlos.integration.ereferral.service.EReferralPartnerCredentialService"
+          lazy-init="true">
+        <constructor-arg ref="smartCredentialVaultDao"/>
+        <constructor-arg ref="smartKeyEnvelopeService"/>
+        <constructor-arg ref="smartClock"/>
+    </bean>
+
     <bean id="eReferralOutboundTransport"
           class="io.github.carlos_emr.carlos.integration.ereferral.service.EReferralOutboundTransport"
           lazy-init="true">

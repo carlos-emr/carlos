@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.integration.ereferral.web;
 
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralMessageLog;
+import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralPartnerCredentialService;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
@@ -54,24 +55,28 @@ public class ViewEReferralSettings2Action extends ActionSupport {
     private final transient SmartFeatureAvailability availability;
     private final transient SmartPlatformConfigDao configDao;
     private final transient EReferralMessageLogDao messageLogDao;
+    private final transient EReferralPartnerCredentialService credentialService;
 
     public ViewEReferralSettings2Action() {
         this(
                 SpringUtils.getBean(SecurityInfoManager.class),
                 SpringUtils.getBean(SmartFeatureAvailability.class),
                 SpringUtils.getBean(SmartPlatformConfigDao.class),
-                SpringUtils.getBean(EReferralMessageLogDao.class));
+                SpringUtils.getBean(EReferralMessageLogDao.class),
+                SpringUtils.getBean(EReferralPartnerCredentialService.class));
     }
 
     public ViewEReferralSettings2Action(
             SecurityInfoManager securityInfoManager,
             SmartFeatureAvailability availability,
             SmartPlatformConfigDao configDao,
-            EReferralMessageLogDao messageLogDao) {
+            EReferralMessageLogDao messageLogDao,
+            EReferralPartnerCredentialService credentialService) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.availability = Objects.requireNonNull(availability, "availability");
         this.configDao = Objects.requireNonNull(configDao, "configDao");
         this.messageLogDao = Objects.requireNonNull(messageLogDao, "messageLogDao");
+        this.credentialService = Objects.requireNonNull(credentialService, "credentialService");
     }
 
     @Override
@@ -94,13 +99,22 @@ public class ViewEReferralSettings2Action extends ActionSupport {
         }
 
         SmartPlatformConfig config = configDao.findSingleton().orElseGet(SmartPlatformConfig::new);
-        List<EReferralMessageLog> deadLetters = messageLogDao.findDeadLettered(50);
+        boolean canWrite = securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.EREFERRAL_ADMIN, "w", null);
+        fillPage(request, config, messageLogDao.findDeadLettered(50), credentialService.isStored(), canWrite);
+        return SUCCESS;
+    }
 
+    /** What the settings page needs, also when a refused save shows it again. */
+    static void fillPage(
+            HttpServletRequest request,
+            SmartPlatformConfig config,
+            List<EReferralMessageLog> deadLetters,
+            boolean credentialStored,
+            boolean canWrite) {
         request.setAttribute("ereferralLocale", LocaleUtils.resolveBundleLocale(request));
         request.setAttribute("ereferralConfig", config);
+        request.setAttribute("ereferralCredentialStored", credentialStored);
         request.setAttribute("deadLetterMessages", deadLetters);
-        request.setAttribute("canWriteSettings", Boolean.valueOf(
-                securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.EREFERRAL_ADMIN, "w", null)));
-        return SUCCESS;
+        request.setAttribute("canWriteSettings", canWrite);
     }
 }

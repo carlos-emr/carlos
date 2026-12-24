@@ -23,9 +23,11 @@
 package io.github.carlos_emr.carlos.integration.ereferral.web;
 
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicationDao;
+import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralQuestionnaireResponseDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestDao;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralCommunication;
+import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralMessageLog;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralQuestionnaireResponse;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
@@ -37,7 +39,9 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import org.apache.struts2.ActionSupport;
@@ -60,6 +64,7 @@ public class ViewEReferralDetail2Action extends ActionSupport {
     private final transient EReferralRequestDao requestDao;
     private final transient EReferralCommunicationDao communicationDao;
     private final transient EReferralQuestionnaireResponseDao qrDao;
+    private final transient EReferralMessageLogDao messageLogDao;
 
     private String serviceRequestId;
 
@@ -69,7 +74,8 @@ public class ViewEReferralDetail2Action extends ActionSupport {
                 SpringUtils.getBean(SmartFeatureAvailability.class),
                 SpringUtils.getBean(EReferralRequestDao.class),
                 SpringUtils.getBean(EReferralCommunicationDao.class),
-                SpringUtils.getBean(EReferralQuestionnaireResponseDao.class));
+                SpringUtils.getBean(EReferralQuestionnaireResponseDao.class),
+                SpringUtils.getBean(EReferralMessageLogDao.class));
     }
 
     public ViewEReferralDetail2Action(
@@ -77,12 +83,14 @@ public class ViewEReferralDetail2Action extends ActionSupport {
             SmartFeatureAvailability availability,
             EReferralRequestDao requestDao,
             EReferralCommunicationDao communicationDao,
-            EReferralQuestionnaireResponseDao qrDao) {
+            EReferralQuestionnaireResponseDao qrDao,
+            EReferralMessageLogDao messageLogDao) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.availability = Objects.requireNonNull(availability, "availability");
         this.requestDao = Objects.requireNonNull(requestDao, "requestDao");
         this.communicationDao = Objects.requireNonNull(communicationDao, "communicationDao");
         this.qrDao = Objects.requireNonNull(qrDao, "qrDao");
+        this.messageLogDao = Objects.requireNonNull(messageLogDao, "messageLogDao");
     }
 
     public String getServiceRequestId() {
@@ -139,9 +147,37 @@ public class ViewEReferralDetail2Action extends ActionSupport {
         request.setAttribute("ereferralCommunications", comms);
         request.setAttribute("ereferralNeedsToBeSeen", !entity.isRevoked()
                 && !communicationDao.findNeedsToBeSeen(List.of(entity.getId())).isEmpty());
+        request.setAttribute("ereferralDeliveryStates", deliveryStates(comms));
         request.setAttribute("ereferralQuestionnaires", qrs);
         request.setAttribute("ereferralCanWrite",
                 Boolean.valueOf(securityInfoManager.hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.WRITE, null)));
         return SUCCESS;
+    }
+
+    /** Text key of the delivery state of each message this clinic wrote, by the FHIR id of the message. */
+    private Map<String, String> deliveryStates(List<EReferralCommunication> messages) {
+        Map<String, EReferralMessageLog> deliveries = new HashMap<>();
+        for (EReferralMessageLog entry : messageLogDao.findByServiceRequestRef(serviceRequestId)) {
+            deliveries.put(entry.getMessageHeaderId(), entry);
+        }
+        Map<String, String> states = new HashMap<>();
+        for (EReferralCommunication message : messages) {
+            if (EReferralMessageLog.DIRECTION_OUTBOUND.equals(message.getDirection())) {
+                EReferralMessageLog delivery = deliveries.get("mh-" + message.getFhirCommunicationId());
+                // Without an entry the message was saved while CARLOS had nowhere to send it.
+                states.put(message.getFhirCommunicationId(),
+                        "ereferral.delivery." + (delivery == null ? "notSent" : deliveryState(delivery)));
+            }
+        }
+        return states;
+    }
+
+    private static String deliveryState(EReferralMessageLog delivery) {
+        return switch (delivery.getOutcome()) {
+            case EReferralMessageLog.OUTCOME_RETRY_PENDING, EReferralMessageLog.OUTCOME_IN_FLIGHT -> "queued";
+            case EReferralMessageLog.OUTCOME_SENT -> "sent";
+            case EReferralMessageLog.OUTCOME_CANCELLED -> "notSent";
+            default -> "failed";
+        };
     }
 }

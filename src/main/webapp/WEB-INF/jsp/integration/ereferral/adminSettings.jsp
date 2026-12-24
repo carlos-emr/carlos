@@ -39,6 +39,10 @@
 <main class="container py-4">
     <h1 class="h3 mb-3"><fmt:message key="ereferral.admin.settings.title"/></h1>
 
+    <c:if test="${not empty ereferralSettingsErrors}">
+        <div class="alert alert-danger" role="alert"><fmt:message key="ereferral.admin.error.notSaved"/></div>
+    </c:if>
+
     <form method="post" action="<c:url value='/admin/ereferral/saveSettings'/>" class="card card-body mb-4">
         <div class="form-check mb-2">
             <input class="form-check-input" type="checkbox" id="enabled" name="enabled" value="true" <c:if test="${ereferralConfig.enabled}">checked</c:if>>
@@ -67,6 +71,14 @@
         <div class="mb-3">
             <label for="pccgEndpointUrl" class="form-label"><fmt:message key="ereferral.admin.label.pccgEndpointUrl"/></label>
             <input type="text" class="form-control" id="pccgEndpointUrl" name="pccgEndpointUrl" value="${carlos:forHtmlAttribute(ereferralConfig.pccgEndpointUrl)}">
+        </div>
+        <div class="mb-3">
+            <label for="partnerCredential" class="form-label"><fmt:message key="ereferral.admin.label.partnerCredential"/></label>
+            <input type="password" class="form-control${empty ereferralSettingsErrors.partnerCredential ? '' : ' is-invalid'}" id="partnerCredential" name="partnerCredential" maxlength="8192" autocomplete="new-password" aria-invalid="${not empty ereferralSettingsErrors.partnerCredential}" aria-describedby="partnerCredentialHelp partnerCredentialError">
+            <div class="form-text" id="partnerCredentialHelp"><fmt:message key="${ereferralCredentialStored ? 'ereferral.admin.partnerCredential.stored' : 'ereferral.admin.partnerCredential.missing'}"/></div>
+            <c:if test="${not empty ereferralSettingsErrors.partnerCredential}">
+                <div class="invalid-feedback d-block" id="partnerCredentialError"><fmt:message key="${ereferralSettingsErrors.partnerCredential}"/></div>
+            </c:if>
         </div>
         <div class="mb-3">
             <label for="otnhubLaunchUrl" class="form-label"><fmt:message key="ereferral.admin.label.otnhubLaunchUrl"/></label>

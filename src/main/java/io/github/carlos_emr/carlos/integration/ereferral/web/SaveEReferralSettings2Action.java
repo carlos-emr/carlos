@@ -23,6 +23,8 @@
 package io.github.carlos_emr.carlos.integration.ereferral.web;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao;
+import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralPartnerCredentialService;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
@@ -37,6 +39,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.time.Clock;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -57,9 +60,14 @@ public class SaveEReferralSettings2Action extends ActionSupport {
 
     private static final long serialVersionUID = 1L;
 
+    /** Result that shows the settings page again after a refused save. */
+    private static final String INVALID = "invalid";
+
     private final transient SecurityInfoManager securityInfoManager;
     private final transient SmartFeatureAvailability availability;
     private final transient SmartPlatformConfigDao configDao;
+    private final transient EReferralMessageLogDao messageLogDao;
+    private final transient EReferralPartnerCredentialService credentialService;
     private final transient SmartOriginValidator originValidator;
     private final transient SmartAuditService auditService;
     private final transient Clock clock;
@@ -75,17 +83,22 @@ public class SaveEReferralSettings2Action extends ActionSupport {
     private String otnhubLaunchUrl;
     private String allowedPartnerOrigins;
     private int maxRetryAttempts = 5;
+    private String partnerCredential;
 
     public SaveEReferralSettings2Action(
             SecurityInfoManager securityInfoManager,
             SmartFeatureAvailability availability,
             SmartPlatformConfigDao configDao,
+            EReferralMessageLogDao messageLogDao,
+            EReferralPartnerCredentialService credentialService,
             SmartOriginValidator originValidator,
             SmartAuditService auditService,
             @Qualifier("smartClock") Clock clock) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.availability = Objects.requireNonNull(availability, "availability");
         this.configDao = Objects.requireNonNull(configDao, "configDao");
+        this.messageLogDao = Objects.requireNonNull(messageLogDao, "messageLogDao");
+        this.credentialService = Objects.requireNonNull(credentialService, "credentialService");
         this.originValidator = originValidator != null ? originValidator : new SmartOriginValidator();
         this.auditService = auditService;
         this.clock = clock != null ? clock : Clock.systemUTC();
@@ -147,6 +160,11 @@ public class SaveEReferralSettings2Action extends ActionSupport {
         this.maxRetryAttempts = maxRetryAttempts;
     }
 
+    @StrutsParameter
+    public void setPartnerCredential(String partnerCredential) {
+        this.partnerCredential = partnerCredential;
+    }
+
     @Override
     public String execute() throws IOException {
         HttpServletRequest request = ServletActionContext.getRequest();
@@ -178,10 +196,32 @@ public class SaveEReferralSettings2Action extends ActionSupport {
             return NONE;
         }
 
+        String credential = trimToNull(partnerCredential);
+        String sealedCredential = null;
+        if (credential != null) {
+            // The credential travels in an HTTP header, which cannot carry spaces, line breaks or accents.
+            if (!credential.matches("[\\x21-\\x7E]{1,8192}")) {
+                return refuse(request, response, "partnerCredential", "ereferral.admin.error.partnerCredentialInvalid");
+            }
+            try {
+                sealedCredential = credentialService.seal(credential);
+            } catch (IllegalStateException noUsableKey) {
+                return refuse(request, response, "partnerCredential", "ereferral.admin.error.partnerCredentialNotStored");
+            }
+        } else if (directMessagingEnabled && !credentialService.isStored()) {
+            return refuse(request, response, "partnerCredential", "ereferral.admin.error.partnerCredentialRequired");
+        }
+
         String actor = loggedInInfo.getLoggedInProviderNo();
-        persistSettingsAtomically(actor, normalizedPccg, normalizedAllowedOrigins);
+        persistSettingsAtomically(actor, normalizedPccg, normalizedAllowedOrigins, sealedCredential);
 
         if (auditService != null) {
+            if (sealedCredential != null) {
+                auditService.record(
+                        actor, null,
+                        "EREFERRAL_PARTNER_CREDENTIAL_STORED", "ADMIN", null,
+                        "SUCCESS", UUID.randomUUID().toString(), null);
+            }
             auditService.record(
                     actor, null,
                     "EREFERRAL_ADMIN_SETTINGS_SAVED", "ADMIN", null,
@@ -192,8 +232,32 @@ public class SaveEReferralSettings2Action extends ActionSupport {
         return NONE;
     }
 
+    /** Shows the form again with the entries, except the credential, and the reason beside the field. */
+    private String refuse(HttpServletRequest request, HttpServletResponse response, String field, String reason) {
+        SmartPlatformConfig entries = new SmartPlatformConfig();
+        copyEntriesTo(entries);
+        entries.setPccgEndpointUrl(pccgEndpointUrl);
+        entries.setAllowedPartnerOrigins(allowedPartnerOrigins);
+        ViewEReferralSettings2Action.fillPage(
+                request, entries, messageLogDao.findDeadLettered(50), credentialService.isStored(), true);
+        request.setAttribute("ereferralSettingsErrors", Map.of(field, reason));
+        response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+        return INVALID;
+    }
+
+    private void copyEntriesTo(SmartPlatformConfig config) {
+        config.setEnabled(enabled);
+        config.setSmartEnabled(smartEnabled);
+        config.setDirectMessagingEnabled(directMessagingEnabled);
+        config.setContextualLaunchEnabled(contextualLaunchEnabled);
+        config.setCwmAnalyticsEnabled(cwmAnalyticsEnabled);
+        config.setFhirBaseUrl(trimToNull(fhirBaseUrl));
+        config.setOtnhubLaunchUrl(trimToNull(otnhubLaunchUrl));
+        config.setMaxRetryAttempts(Math.max(1, Math.min(maxRetryAttempts, 10)));
+    }
+
     private void persistSettingsAtomically(
-            String actor, String normalizedPccg, String normalizedAllowedOrigins) {
+            String actor, String normalizedPccg, String normalizedAllowedOrigins, String sealedCredential) {
         Runnable saveWork = () -> {
             Optional<SmartPlatformConfig> existing = configDao.findSingletonForUpdate();
             if (existing.isEmpty()) {
@@ -204,19 +268,15 @@ public class SaveEReferralSettings2Action extends ActionSupport {
                 created.setId(SmartPlatformConfig.SINGLETON_ID);
                 return created;
             });
-            config.setEnabled(enabled);
-            config.setSmartEnabled(smartEnabled);
-            config.setDirectMessagingEnabled(directMessagingEnabled);
-            config.setContextualLaunchEnabled(contextualLaunchEnabled);
-            config.setCwmAnalyticsEnabled(cwmAnalyticsEnabled);
-            config.setFhirBaseUrl(trimToNull(fhirBaseUrl));
+            copyEntriesTo(config);
             config.setPccgEndpointUrl(normalizedPccg);
-            config.setOtnhubLaunchUrl(trimToNull(otnhubLaunchUrl));
             config.setAllowedPartnerOrigins(normalizedAllowedOrigins);
-            config.setMaxRetryAttempts(Math.max(1, Math.min(maxRetryAttempts, 10)));
             config.setLastUpdateUser(actor);
             config.setLastUpdateDate(clock.instant());
             configDao.merge(config);
+            if (sealedCredential != null) {
+                credentialService.store(sealedCredential, actor);
+            }
         };
         if (transactionTemplate != null) {
             transactionTemplate.executeWithoutResult(status -> saveWork.run());

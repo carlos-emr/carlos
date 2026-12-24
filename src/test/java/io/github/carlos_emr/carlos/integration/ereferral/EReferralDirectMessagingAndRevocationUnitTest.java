@@ -650,6 +650,47 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         assertThat(requestStore.get(srId).getWorkflowKind()).isEqualTo(EReferralRequest.WORKFLOW_EREFERRAL);
     }
 
+    @Test
+    void shouldShowDeliveryState_ofEachSentMessage() throws Exception {
+        String srId = "cd5278a4-0c4a-11ed-861d-0242ac120002";
+        Long requestId = receiveConsultWithoutEconsultCategory(srId);
+        List<EReferralCommunication> thread = List.of(
+                message("comm-queued", requestId, "OUTBOUND"), message("comm-delivering", requestId, "OUTBOUND"),
+                message("comm-sent", requestId, "OUTBOUND"), message("comm-failed", requestId, "OUTBOUND"),
+                message("comm-never-queued", requestId, "OUTBOUND"), message("comm-received", requestId, "INBOUND"));
+        when(communicationDao.findByEReferralRequestId(requestId)).thenReturn(thread);
+        when(messageLogDao.findByServiceRequestRef(srId)).thenReturn(List.of(
+                delivery("comm-queued", EReferralMessageLog.OUTCOME_RETRY_PENDING),
+                delivery("comm-delivering", EReferralMessageLog.OUTCOME_IN_FLIGHT),
+                delivery("comm-sent", EReferralMessageLog.OUTCOME_SENT),
+                delivery("comm-failed", EReferralMessageLog.OUTCOME_DEAD_LETTER),
+                delivery("comm-received", EReferralMessageLog.OUTCOME_PROCESSED)));
+
+        assertThat(showDetail(srId).getAttribute("ereferralDeliveryStates")).isEqualTo(Map.of(
+                "comm-queued", "ereferral.delivery.queued",
+                "comm-delivering", "ereferral.delivery.queued",
+                "comm-sent", "ereferral.delivery.sent",
+                "comm-failed", "ereferral.delivery.failed",
+                "comm-never-queued", "ereferral.delivery.notSent"));
+        assertThat(jsp("detail.jsp")).contains("ereferralDeliveryStates[comm.fhirCommunicationId]");
+    }
+
+    private static EReferralCommunication message(String id, Long requestId, String direction) {
+        EReferralCommunication message = new EReferralCommunication();
+        message.setFhirCommunicationId(id);
+        message.setEreferralRequestId(requestId);
+        message.setDirection(direction);
+        message.setMessageText("FAKE message");
+        return message;
+    }
+
+    private static EReferralMessageLog delivery(String communicationId, String outcome) {
+        EReferralMessageLog entry = new EReferralMessageLog();
+        entry.setMessageHeaderId("mh-" + communicationId);
+        entry.setOutcome(outcome);
+        return entry;
+    }
+
     /** As in the guide's consult sample, nothing in the request itself says that it is an eConsult. */
     private Long receiveConsultWithoutEconsultCategory(String srId) {
         Bundle add = EReferralMessageBundleBuilder.buildServiceRequestBundle(
@@ -699,7 +740,7 @@ class EReferralDirectMessagingAndRevocationUnitTest {
 
     private MockHttpServletRequest showDetail(String srId) throws Exception {
         var action = new ViewEReferralDetail2Action(
-                securityInfoManager, onAvailability, requestDao, communicationDao, qrDao);
+                securityInfoManager, onAvailability, requestDao, communicationDao, qrDao, messageLogDao);
         action.setServiceRequestId(srId);
         return show(action, "/ereferral/viewDetail");
     }
