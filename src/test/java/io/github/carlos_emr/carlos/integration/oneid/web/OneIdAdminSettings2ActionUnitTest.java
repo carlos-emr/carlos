@@ -632,7 +632,7 @@ class OneIdAdminSettings2ActionUnitTest {
     }
 
     @Test
-    @DisplayName("should save a production draft that passes the gateway checks when only the page's own fields are posted")
+    @DisplayName("should save a production draft that passes the gateway checks once the page's own fields and the shown issuer are confirmed")
     void shouldSaveAValidProductionDraft_whenOnlyThePageFieldsArePosted() throws Exception {
         try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
             java.util.Map<String, String> page = java.util.Map.ofEntries(
@@ -649,7 +649,15 @@ class OneIdAdminSettings2ActionUnitTest {
                             OneIdEnvironment.PST.getDefaultGatewayOrigin().orElseThrow()),
                     java.util.Map.entry("confirmOnboardingFields", "true"));
             page.forEach(scenario.request::setParameter);
+            OneIdRegistrationProfile first = savedDraft(scenario);
+            assertThat(first.getProvisionalFields()).as("the page still showed the test service's issuer")
+                    .containsExactly("issuer");
 
+            // The page now shows the production issuer, and the administrator confirms that one.
+            storeADraft(first);
+            org.mockito.Mockito.clearInvocations(configService);
+            scenario.request.setParameter("issuer", first.getIssuer());
+            scenario.request.setParameter("gatewayBaseOrigin", first.getGatewayBaseOrigin());
             OneIdRegistrationProfile draft = savedDraft(scenario);
 
             java.util.Properties server = new java.util.Properties();

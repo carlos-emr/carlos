@@ -414,7 +414,7 @@ class HrmIngestionPipelineServiceUnitTest {
         laterVersion.setParentReport(90);
         route(91, "FAKE-P2", 1, new Date(0));
         when(documentDao.findChildrenOfParent(90)).thenReturn(List.of(laterVersion));
-        when(practitioners.getProviderByPractitionerNo("12345")).thenReturn(null);
+        when(practitioners.getProvidersByPractitionerNo("12345")).thenReturn(List.of());
 
         ingestCorrectionOf(90, 92);
 
@@ -429,7 +429,7 @@ class HrmIngestionPipelineServiceUnitTest {
         useRealRouting();
         route(90, "FAKE-P2", 1, new Date(0));
         practitioners.getProvider("FAKE-P2").setStatus("0");
-        when(practitioners.getProviderByPractitionerNo("12345")).thenReturn(null);
+        when(practitioners.getProvidersByPractitionerNo("12345")).thenReturn(List.of());
 
         ingestCorrectionOf(90, 91);
 
@@ -440,7 +440,7 @@ class HrmIngestionPipelineServiceUnitTest {
     void shouldLeaveTheOriginalAlone_whenANewVersionIsAlsoSentToAnotherRecipient() throws Exception {
         useRealRouting();
         Provider second = practitioners.getProvider("FAKE-P2");
-        when(practitioners.getProviderByPractitionerNo("54321")).thenReturn(second);
+        when(practitioners.getProvidersByPractitionerNo("54321")).thenReturn(List.of(second));
         HRMDocumentToProvider signed = route(90, "FAKE-P1", 1, new Date(0));
         HRMDocument correction = ingestCorrectionOf(90, 91);
         when(documentDao.findByTransactionFreeHash(correction.getReportLessTransactionInfoHash()))
@@ -470,7 +470,7 @@ class HrmIngestionPipelineServiceUnitTest {
             when(practitioners.getProvider(number)).thenReturn(provider);
         }
         Provider addressed = practitioners.getProvider("FAKE-P1");
-        when(practitioners.getProviderByPractitionerNo("12345")).thenReturn(addressed);
+        when(practitioners.getProvidersByPractitionerNo("12345")).thenReturn(List.of(addressed));
         when(providerDao.findByHrmDocumentId(any())).thenAnswer(inv -> routesOf(inv.getArgument(0)));
         when(providerDao.findByHrmDocumentIdAndProviderNoList(any(), any())).thenAnswer(inv ->
                 routesOf(inv.getArgument(0)).stream()

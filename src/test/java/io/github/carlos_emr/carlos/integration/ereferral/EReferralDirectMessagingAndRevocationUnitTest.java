@@ -807,6 +807,9 @@ class EReferralDirectMessagingAndRevocationUnitTest {
     private MockHttpServletRequest showWorkqueue() throws Exception {
         when(requestDao.findForWorkqueue(isNull(), eq(false), isNull(), isNull(), anyInt()))
                 .thenReturn(List.copyOf(requestStore.values()));
+        when(securityInfoManager.readOnlySnapshot(any(), any())).thenCallRealMethod();
+        when(securityInfoManager.hasPrivilegeReadOnlyOrThrow(any(), eq("_demographic"), eq("r"), any())).thenReturn(true);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(any(), any())).thenReturn(true);
         return show(new ViewEReferralWorkqueue2Action(
                 securityInfoManager, onAvailability, requestDao, communicationDao,
                 mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class)), "/ereferral/viewWorkqueue");

@@ -79,6 +79,8 @@ class HrmUnreadableReportListUnitTest {
         beans.when(() -> SpringUtils.getBean(HRMDocumentDao.class)).thenReturn(documents);
         beans.when(() -> SpringUtils.getBean(HRMCategoryDao.class)).thenReturn(mock(HRMCategoryDao.class));
         beans.when(() -> SpringUtils.getBean(DemographicManager.class)).thenReturn(demographics);
+        beans.when(() -> SpringUtils.getBean(HrmVersionService.class))
+                .thenReturn(new HrmVersionService(documents, patients, security));
         when(user.getLocale()).thenReturn(Locale.ENGLISH);
         when(security.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
         when(security.hasPrivilegeReadOnly(any(), any(), any(), any())).thenReturn(true);
