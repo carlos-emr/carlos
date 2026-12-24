@@ -109,6 +109,11 @@ arrive at `$process-message`.
 - **Messages between clinicians.** When a partner sends a `Communication` again with another text,
   the details page shows the new text and the earlier one. A `Communication` with the id of a
   message written in CARLOS is refused with 409.
+- **Patients without an Ontario health card number.** `add-service-request` may leave the number out
+  when the Patient carries the number of another province or territory, or the extension with the
+  reason for having no number. The name and birth date must then match the chart the application was
+  opened from, or else exactly one chart that holds no other number. Otherwise the referral is
+  refused with 422. Open the application from the patient's chart and send it again.
 
 ## How long a partner can report back
 

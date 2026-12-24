@@ -670,6 +670,54 @@ class EReferralMessageExchangeIntegrationTest {
         assertThat(communicationDao.findByFhirCommunicationId("fake-comm-1").orElseThrow().getEarlierTextsJson()).isNull();
     }
 
+    // ---- patients without an Ontario health card number ------------------------------------------------------------
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "http://ehealthontario.ca/fhir/StructureDefinition/ext-reason-for-no-HCN",
+        "http://fhir.infoway-inforoute.ca/io/CA-eReC/StructureDefinition/CA-eReC-reason-for-no-HCN-EXT",
+        "https://fhir.infoway-inforoute.ca/NamingSystem/ca-qc-patient-healthcare-id",
+        "urn:oid:2.16.840.1.113883.4.50"
+    })
+    void shouldAcceptReferral_whenMessageSaysWhyNoOntarioNumber(String reasonOrSystem) {
+        // The app was opened from the first of the two charts.
+        chart(3003, "FAKE-DOE", "JANE", "1980-02-03", "");
+
+        send(EReferralEventCode.ADD_SERVICE_REQUEST, "mh-1", referral("FAKE first reason"), withoutHcn(reasonOrSystem));
+
+        assertThat(stored().getDemographicNo()).isEqualTo(CHART);
+    }
+
+    @Test
+    void shouldFindChartByNameAndBirthDate_whenNoChartIsNamed() {
+        SmartPrincipal system = new SmartPrincipal(
+                "grant-1", "client-1", null, null, null, null, null, "system/ServiceRequest.cruds", null, "NATIVE_MFA");
+        Bundle message = message(EReferralEventCode.ADD_SERVICE_REQUEST, "mh-1", referral("FAKE first reason"),
+                withoutHcn("urn:oid:2.16.840.1.113883.4.50"));
+        assertThat(refused(message, system).getHttpStatus()).as("the chart holds another number").isEqualTo(422);
+
+        chart(CHART, "FAKE-DOE", "JANE", "1980-02-03", "");
+        chart(3003, "FAKE-DOE", "JANE", "1980-02-03", "FAKE12345678");
+        assertThat(refused(message, system).getHttpStatus()).as("two charts fit").isEqualTo(422);
+
+        charts.remove(3003);
+        receive(message, system);
+        assertThat(stored().getDemographicNo()).isEqualTo(CHART);
+    }
+
+    @Test
+    void shouldRefuseReferral_whenPatientWithoutNumberCannotBeConfirmed() {
+        assertThat(refused(EReferralEventCode.ADD_SERVICE_REQUEST, "mh-1", referral("FAKE first reason"), jane(null))
+                .getHttpStatus()).as("no reason given").isEqualTo(422);
+
+        Patient stranger = withoutHcn("urn:oid:2.16.840.1.113883.4.50");
+        stranger.setId(String.valueOf(CHART));
+        stranger.getNameFirstRep().setFamily("FAKE-STRANGER");
+        assertThat(refused(EReferralEventCode.ADD_SERVICE_REQUEST, "mh-1", referral("FAKE first reason"), stranger)
+                .getHttpStatus()).as("an id that looks like a chart number proves nothing").isEqualTo(422);
+        assertThat(requestDao.findByFhirServiceRequestId(SR)).isEmpty();
+    }
+
     // ---- what the tests are written in -----------------------------------------------------------------------------
 
     private void chart(int demographicNo, String lastName, String firstName, String birthDate, String hcn) {

@@ -66,8 +66,10 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.hl7.fhir.instance.model.api.IIdType;
@@ -123,6 +125,14 @@ public class EReferralDirectMessagingService {
     /** Absolute hard cap on inbound FHIR message bundle payload size (15 MiB, safely within MariaDB MEDIUMTEXT). */
     public static final int HARD_MAX_PAYLOAD_BYTES = 15 * 1024 * 1024;
 
+    /** Why a patient has no Ontario number: the address in the Ontario guide and the pan-Canadian one. */
+    private static final Set<String> REASON_FOR_NO_HCN_URLS = Set.of(
+            "http://ehealthontario.ca/fhir/StructureDefinition/ext-reason-for-no-HCN",
+            "http://fhir.infoway-inforoute.ca/io/CA-eReC/StructureDefinition/CA-eReC-reason-for-no-HCN-EXT");
+    /** The health numbers of the other provinces and territories, under their address or their registered OID. */
+    private static final Pattern OTHER_JURISDICTION_HCN_SYSTEM = Pattern.compile(
+            "https://fhir\\.infoway-inforoute\\.ca/NamingSystem/ca-(ab|bc|mb|nb|nl|ns|nt|nu|pe|qc|sk|yt)-patient-healthcare-id"
+                    + "|urn:oid:2\\.16\\.840\\.1\\.113883\\.4\\.(12|13|20|50|51|52|53|54|55|56|57|58)");
     private static final int MAX_ID_LEN = 128;
     private static final int MAX_STATUS_LEN = 32;
     private static final int MAX_ACTOR_LEN = 64;
@@ -1508,12 +1518,22 @@ public class EReferralDirectMessagingService {
 
     private static String validateAndExtractOntarioPatientHcn(Patient patient) {
         String hcn = findOntarioHcn(patient);
-        if (hcn == null) {
+        if (hcn == null && !explainsMissingOntarioHcn(patient)) {
             throw new EReferralMessageValidationException(
                     422, ISSUE_REQUIRED, "MISSING_ONTARIO_HCN",
-                    "Patient must include an Ontario HCN identifier");
+                    "Patient must include an Ontario HCN identifier, the health number of another province or territory, "
+                            + "or the reason for having none");
         }
         return hcn;
+    }
+
+    /** The Ontario guide lets the number out when the patient is insured elsewhere or the message says why. */
+    private static boolean explainsMissingOntarioHcn(Patient patient) {
+        return patient.getExtension().stream()
+                        .anyMatch(ext -> REASON_FOR_NO_HCN_URLS.contains(ext.getUrl()) && ext.hasValue())
+                || patient.getIdentifier().stream()
+                        .anyMatch(id -> id.hasValue() && id.hasSystem()
+                                && OTHER_JURISDICTION_HCN_SYSTEM.matcher(id.getSystem()).matches());
     }
 
     private static String findOntarioHcn(Patient patient) {
@@ -1699,13 +1719,16 @@ public class EReferralDirectMessagingService {
                     "ServiceRequest.subject does not match bundle Patient");
         }
         String messageHcn = normalizeHcn(ontarioHcn);
-        if (demographicDao == null || messageHcn.isEmpty()) {
+        if (demographicDao == null || ontarioHcn != null && messageHcn.isEmpty()) {
             throw noChartWithHcn();
         }
         Integer namedDemo = chartNoOnThisServer(patient.getIdElement(), launchDemographicNo, localEndpoint);
         if (namedDemo == null && sr.hasSubject() && sr.getSubject().hasReference()) {
             namedDemo = chartNoOnThisServer(
                     new IdType(sr.getSubject().getReference().trim()), launchDemographicNo, localEndpoint);
+        }
+        if (messageHcn.isEmpty()) {
+            return requireChartOfPatientWithoutHcn(patient, namedDemo, launchDemographicNo);
         }
         if (namedDemo != null) {
             return requireChartOfHcn(namedDemo, messageHcn, launchDemographicNo);
@@ -1753,6 +1776,29 @@ public class EReferralDirectMessagingService {
                     "The health card number in the message is not the one in the patient's chart");
         }
         return chartNo;
+    }
+
+    /**
+     * Without an Ontario number the name and birth date must confirm the chart: the one the message names, else the
+     * one the sending app was opened from, else the only one that fits, unless it holds a number the message lacks.
+     */
+    private Integer requireChartOfPatientWithoutHcn(Patient patient, Integer namedDemo, Integer launchDemographicNo) {
+        Integer known = namedDemo != null ? namedDemo : launchDemographicNo;
+        Demographic knownChart = known == null ? null : demographicDao.getDemographicById(known);
+        if (knownChart != null && hasNameAndBirthDateOf(knownChart, patient)) {
+            return known;
+        }
+        List<Integer> charts = namedDemo != null ? List.of() : findChartsByNameAndBirthDate(patient);
+        if (charts.size() == 1) {
+            String chartHcn = normalizeHcn(demographicDao.getDemographicById(charts.getFirst()).getHin());
+            if (chartHcn.isEmpty()
+                    || patient.getIdentifier().stream().anyMatch(id -> chartHcn.equals(normalizeHcn(id.getValue())))) {
+                return charts.getFirst();
+            }
+        }
+        throw new EReferralMessageValidationException(
+                422, ISSUE_NOT_FOUND, "PATIENT_NOT_CONFIRMED",
+                "Without an Ontario health card number, name and birth date must match exactly one patient chart");
     }
 
     private static EReferralMessageValidationException noChartWithHcn() {
