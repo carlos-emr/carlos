@@ -66,7 +66,7 @@ class SigArchitectureUnitTest {
     /** The layers from the lowest to the highest. A class uses the classes of its own layer and of those before it. */
     private static final List<List<String>> LAYERS = Stream.of(
             // values
-            "ExactAmount Spelling SigToken SigTokens DoseUnit DayMoment Course Site Dose Schedule SigPhrase "
+            "ExactAmount Spelling SigToken SigTokens DoseUnit DayMoment Timetable Course Site Dose Schedule SigPhrase "
                     + "PhraseMatch SigDoubt SigClarification NoQuantityReason ParsedSig SigText ProductContext",
             // words
             "SigVocabulary ComplaintWords FrenchWords WrittenNumbers SigLexer MisspeltWords",

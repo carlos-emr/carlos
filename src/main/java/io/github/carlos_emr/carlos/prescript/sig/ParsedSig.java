@@ -67,6 +67,10 @@ public record ParsedSig(ExactAmount minDose, ExactAmount maxDose, String method,
     static final ParsedSig TOO_LONG = new ParsedSig(ExactAmount.ZERO, ExactAmount.ZERO, "", "", "", "0", "", false,
             false, 0, NoQuantityReason.TOO_LONG, "", List.of(), null, 0, "", false);
 
+    /** Directions on which the reading failed unexpectedly. */
+    public static final ParsedSig UNREADABLE = new ParsedSig(ExactAmount.ZERO, ExactAmount.ZERO, "", "", "", "0", "",
+            false, false, 0, NoQuantityReason.UNCLEAR, "", List.of(), null, 0, "", false);
+
     /** Keeps the questions from changing. */
     public ParsedSig {
         clarifications = List.copyOf(clarifications);

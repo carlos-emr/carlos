@@ -128,7 +128,9 @@ final class AmountParser {
         }
         Amount second = between || tokens.is(first.next(), "-", "to", "or", "ou") ? amount(first.next() + 1) : null;
         // "1 OU BID": both eyes. "1 ou 2 co", and "1 ou 2 times daily" of a tablet: French for or.
-        boolean eyes = tokens.is(first.next(), "ou") && second != null && unit(second.next()) == null
+        boolean capitals = tokens.at(first.next()).text().equals("OU")
+                && (product.is(ProductForm.Trait.EYE) || product.is(ProductForm.Trait.DROPS)); // "1 OU 2 drops BID"
+        boolean eyes = tokens.is(first.next(), "ou") && second != null && (capitals || unit(second.next()) == null)
                 && !(product.is(ProductForm.Trait.ORAL_SOLID) && tokens.is(second.next(), "times", "time", "x"));
         if (between && second == null) {
             return null;
@@ -137,7 +139,7 @@ final class AmountParser {
             return new Range(first.value(), first.value(), false, i, first.next());
         }
         return first.value().isAbove(second.value())
-                ? new Range(second.value(), first.value(), true, i, second.next())
+                ? new Range(second.value(), first.value(), !tokens.is(first.next(), "or", "ou"), i, second.next())
                 : new Range(first.value(), second.value(), false, i, second.next());
     }
 

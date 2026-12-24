@@ -96,11 +96,11 @@ enum SigDoubt {
 
     // ---- what is taken can change
     /** Another dose is taken on a condition: {@code 2 tabs if BP is high}. */
-    CONDITIONAL_DOSE(NoQuantityReason.MAY_CHANGE, SigClarification.FREQUENCY),
+    CONDITIONAL_DOSE(NoQuantityReason.MAY_CHANGE),
     /** The dose changes in a way that has no fixed size: {@code increase as tolerated}. */
-    DOSE_CHANGE(NoQuantityReason.MAY_CHANGE, SigClarification.FREQUENCY),
+    DOSE_CHANGE(NoQuantityReason.MAY_CHANGE),
     /** The change names another frequency: {@code increase to BID after 3 days}. */
-    FREQUENCY_CHANGE(NoQuantityReason.MAY_CHANGE, SigClarification.FREQUENCY),
+    FREQUENCY_CHANGE(NoQuantityReason.MAY_CHANGE),
     /** An extra dose may be taken. */
     EXTRA_DOSE(NoQuantityReason.MAY_CHANGE),
     /** An extra dose has a time of its own: {@code an extra tablet at bedtime if needed}. */
@@ -108,11 +108,11 @@ enum SigDoubt {
     /** A dose may be repeated an unknown number of times. */
     MAY_REPEAT(NoQuantityReason.MAY_CHANGE),
     /** The medicine is not taken on all days: {@code no more than 3 nights per week}. */
-    LIMITED_USE(NoQuantityReason.MAY_CHANGE, SigClarification.FREQUENCY),
+    LIMITED_USE(NoQuantityReason.MAY_CHANGE),
     /** One of the doses of the day is left out: {@code TID, skip the evening dose}. */
-    DOSE_LEFT_OUT(NoQuantityReason.MAY_CHANGE, SigClarification.FREQUENCY),
+    DOSE_LEFT_OUT(NoQuantityReason.MAY_CHANGE),
     /** An hourly schedule for a part of the day: {@code every 2 hours while awake}. */
-    HOURLY_WHILE_AWAKE(NoQuantityReason.MAY_CHANGE, SigClarification.FREQUENCY),
+    HOURLY_WHILE_AWAKE(NoQuantityReason.MAY_CHANGE),
 
     // ---- how long
     /** The time between two doses is longer than the course: {@code weekly x 3 days}. */
@@ -125,11 +125,11 @@ enum SigDoubt {
      */
     LENGTH_OPEN(NoQuantityReason.LENGTH_UNCLEAR),
     /** Days without a dose are written and the course cannot be counted. */
-    DAYS_OFF(NoQuantityReason.DAYS_OFF, SigClarification.FREQUENCY),
+    DAYS_OFF(NoQuantityReason.DAYS_OFF),
     /** Doses on certain days of each month or cycle: {@code on days 1 to 14 of each month}. */
-    DAYS_OF_A_PERIOD(NoQuantityReason.DAYS_OFF, SigClarification.FREQUENCY),
+    DAYS_OF_A_PERIOD(NoQuantityReason.DAYS_OFF),
     /** A partial week needs both the days of treatment and the weekday on which the course begins. */
-    CALENDAR_UNRESOLVED(NoQuantityReason.DAYS_OFF, SigClarification.FREQUENCY),
+    CALENDAR_UNRESOLVED(NoQuantityReason.DAYS_OFF),
     /** The course is longer than ten years. */
     COURSE_TOO_LONG(NoQuantityReason.IMPLAUSIBLE),
 
@@ -175,7 +175,7 @@ enum SigDoubt {
     /** One of several steps has no dose, no schedule or no length. */
     STEP_INCOMPLETE(NoQuantityReason.STEP_INCOMPLETE, SigClarification.TAPER),
     /** Only the length of the last step is missing: {@code 1 tab daily x 7 days then 1 tab BID}. */
-    LAST_STEP_OPEN(NoQuantityReason.STEP_INCOMPLETE, SigClarification.TAPER),
+    LAST_STEP_OPEN(NoQuantityReason.STEP_INCOMPLETE),
 
     // ---- the pharmacy count
     /** The count written for the pharmacy differs from the course. */

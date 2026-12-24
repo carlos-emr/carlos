@@ -143,7 +143,7 @@ Write the dose, the frequency and the length of each step. A step takes over wha
 | Take 1 tab after each loose stool, max 6 per day, x 3 days | 18 | the most in 3 days |
 | Take 1 tab prn x 7 days | none | nothing says how many a day |
 | Take 1 tab TID or less often x 7 days | 21 | the most that is taken |
-| Take 1-2 tabs q4h prn, max 8 per day, x 5 days | none | the schedule comes to 12 a day, the maximum is 8 |
+| Take 1-2 tabs q4h prn, max 8 tabs per day, x 5 days | 40 | as-needed use is capped at 8 a day |
 
 #### Eyes, ears and nostrils
 
@@ -349,7 +349,7 @@ The card always says why. None of these messages stops you from saving. Either c
 | “9” was not understood. | Take 1 tab 9 BID x 7 days | tablet | none | Correct or remove the words that the card names. |
 | the instructions can be read in two ways. | Take 1 tab BID, TID x 7 days | tablet | none | Say which one you mean. |
 | the dose may change or be repeated. | Take 1 tab BID, may repeat once x 7 days | tablet | none | Decide how many extra doses to supply and type the quantity. |
-| doses exceed the written maximum. | Take 1 tab q6h prn x 7 days, max 2 per day | tablet | none | Correct the schedule or the maximum. |
+| doses exceed the written maximum. | Take 1 tab q6h x 7 days, max 2 per day | tablet | none | Correct the schedule or the maximum. |
 | the written maximum cannot be compared with the doses. | Take 1 tab BID x 7 days, max 10 mL daily | tablet | none | Write the maximum in the unit of the dose. |
 | length of treatment is not clear. | Take 1 tab daily x 7 days for 2 weeks | tablet | none | Write one length. |
 | the time between doses is longer than the treatment. | Take 1 tab weekly x 3 days | tablet | none | Check the length. |
@@ -404,8 +404,8 @@ For eye directions a wrong eye or a wrong number of drops can do harm. If such d
 | Directions | Product | Quantity | Question |
 | --- | --- | --- | --- |
 | 1 drop OD x 7 days | eye drops | none | OD can mean right eye or once daily. Write the intended site and frequency before calculating the quantity. |
-| 1 drop q2h from 8 am to 8 pm x 7 days | eye drops | none | Write one supported administration frequency for each dosing step. |
-| 1 drop OU QID x 7 days then BID | eye drops | none | Write the dose, frequency and duration for every dosing step before calculating the quantity. |
+| 1 drop OU BID TID x 7 days | eye drops | none | Write one supported administration frequency for each dosing step. |
+| 1 drop OU BID x 7 days for 2 weeks | eye drops | none | Write the dose, frequency and duration for every dosing step before calculating the quantity. |
 | 1 drop OU BID x 7 days (14 drops total) | eye drops | none | Check that the total drop count agrees with the dose and course duration. |
 
 For other products only two things stop the save.
@@ -832,7 +832,7 @@ A class uses the classes of its own layer and of the layers above it in this tab
 
 | Layer | Classes |
 | --- | --- |
-| Values | `ExactAmount`, `Spelling`, `SigToken`, `SigTokens`, `DoseUnit`, `DayMoment`, `Course`, `Site`, `Dose`, `Schedule`, `SigPhrase`, `PhraseMatch`, `SigDoubt`, `SigClarification`, `NoQuantityReason`, `ParsedSig`, `SigText`, `ProductContext` |
+| Values | `ExactAmount`, `Spelling`, `SigToken`, `SigTokens`, `DoseUnit`, `DayMoment`, `Timetable`, `Course`, `Site`, `Dose`, `Schedule`, `SigPhrase`, `PhraseMatch`, `SigDoubt`, `SigClarification`, `NoQuantityReason`, `ParsedSig`, `SigText`, `ProductContext` |
 | Words | `SigVocabulary`, `ComplaintWords`, `FrenchWords`, `WrittenNumbers`, `SigLexer`, `MisspeltWords` |
 | Product | `UnitCount`, `ProductForm`, `ProductStrength`, `ProductNames`, `CombinedStrengths` |
 | Readers | `AmountParser`, `DoseParser`, `DoseSumParser`, `DayTimeParser`, `CourseParser`, `EventLengthParser`, `EventDoseParser`, `CycleParser`, `ScheduleParser`, `SiteParser`, `SupplyParser`, `ConditionParser`, `NoteParser`, `NumberedWeekParser`, `AlternatingDoseParser` |

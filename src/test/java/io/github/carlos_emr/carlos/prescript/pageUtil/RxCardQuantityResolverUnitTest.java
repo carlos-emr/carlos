@@ -60,7 +60,7 @@ class RxCardQuantityResolverUnitTest {
     @CsvSource(delimiter = '|', value = {
             "Take 1 tablet BID x 7 days | 14 | ''",
             "Take 1 tablet BID          | 30 | Default quantity: no length of treatment.",
-            "''                         | 30 | ''",
+            "''                         | '' | ''",
             "Use as discussed           | '' | Quantity not calculated: no clear dose.",
             "Take 1 tablet for 7 days   | '' | Quantity not calculated: no clear frequency.",
             "Take 1 tablet BID x 7 days. Do not take more than 1 tablet per day. | '' | Quantity not calculated: doses exceed the written maximum."})
@@ -69,6 +69,85 @@ class RxCardQuantityResolverUnitTest {
 
         assertThat(card.getDispenseQuantityText()).isEqualTo(quantity);
         assertThat(notice()).isEqualTo(notice);
+    }
+
+    @Test
+    void shouldLeaveQuantityBlank_whenDirectionsAreDeletedOnACalculatedCard() {
+        read(COUNTED);
+        assertThat(card.getDispenseQuantityText()).isEqualTo("14");
+
+        read("");
+
+        assertThat(card.getDispenseQuantityText()).isEmpty();
+        assertThat(notice()).isEmpty();
+    }
+
+    @Test
+    void shouldKeepTypedQuantityWithNotice_whenDirectionsCalculateAnotherCount() {
+        RxUtil.applyQuantityText(card, "45");
+        card.claimQuantity();
+
+        read(COUNTED);
+
+        assertThat(card.getDispenseQuantityText()).isEqualTo("45");
+        assertThat(notice()).isEqualTo("Check the quantity: the directions come to 14.");
+    }
+
+    @Test
+    void shouldKeepContradictingCarriedQuantity_andRecalculateOrEmptyMatchingRenewal() {
+        // Carried inhaler: 1 does not match 120 -> stays with notice (Decision 11 / S11).
+        Prescription inhaler = new Prescription(0, "999998", 1001);
+        inhaler.setDrugForm("METERED DOSE AEROSOL");
+        inhaler.setSpecial("Inhale 2 puffs BID x 30 days");
+        inhaler.setQuantity("1");
+        Prescription beforeInhaler = inhaler.copyForCalculation();
+        inhaler.setSpecial("Inhale 2 puffs TID x 30 days");
+        RxUtil.instrucParser(inhaler);
+        RxCardQuantityResolver.settle(beforeInhaler, inhaler);
+        assertThat(inhaler.getDispenseQuantityText()).isEqualTo("1");
+        assertThat(RxCardQuantityResolver.notice(inhaler, request))
+                .isEqualTo("Check the quantity: the directions come to 180.");
+
+        // Carried renewal matching its own directions: recalculates with "was 14", empties when no count (Decision 11).
+        Prescription renewal = new Prescription(0, "999998", 1001);
+        renewal.setSpecial(COUNTED);
+        renewal.setQuantity("14");
+        Prescription beforeRenewal = renewal.copyForCalculation();
+        renewal.setSpecial("Take 1 tablet BID x 10 days");
+        RxUtil.instrucParser(renewal);
+        RxCardQuantityResolver.settle(beforeRenewal, renewal);
+        assertThat(renewal.getDispenseQuantityText()).isEqualTo("20");
+        assertThat(RxCardQuantityResolver.notice(renewal, request)).isEqualTo("Quantity updated (was 14).");
+
+        Prescription renewalNoCount = new Prescription(0, "999998", 1001);
+        renewalNoCount.setSpecial(COUNTED);
+        renewalNoCount.setQuantity("14");
+        Prescription beforeEmpty = renewalNoCount.copyForCalculation();
+        renewalNoCount.setSpecial(UNREADABLE);
+        RxUtil.instrucParser(renewalNoCount);
+        RxCardQuantityResolver.settle(beforeEmpty, renewalNoCount);
+        assertThat(renewalNoCount.getDispenseQuantityText()).isEmpty();
+        assertThat(RxCardQuantityResolver.notice(renewalNoCount, request))
+                .isEqualTo("Quantity not calculated: no clear dose.");
+    }
+
+    @Test
+    void shouldWarn_whenCountedPrnOrWeighedDrugHasNoLength() {
+        read("1 tab tid prn #45");
+        assertThat(card.getDispenseQuantityText()).isEqualTo("45");
+        assertThat(notice()).isEqualTo("No length of treatment: end date will be today.");
+
+        Prescription cream = new Prescription(0, "999998", 1001);
+        cream.setDrugForm("CREAM");
+        cream.setSpecial("");
+        cream.suggestDefaultQuantity("30");
+        Prescription beforeCream = cream.copyForCalculation();
+        cream.setSpecial("Apply bid, 60 g");
+        RxUtil.instrucParser(cream);
+        RxCardQuantityResolver.settle(beforeCream, cream);
+        assertThat(cream.getDispenseQuantityText()).isEqualTo("60");
+        assertThat(RxCardQuantityResolver.notice(cream, request))
+                .isEqualTo("No length of treatment: end date will be today.");
     }
 
     @Test

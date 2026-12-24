@@ -64,7 +64,6 @@ public class RxUtil {
 
     private static String defaultPattern = "yyyy/MM/dd";
     private static Locale locale = Locale.CANADA;
-    private static String defaultQuantity = "30";
     private static final Logger logger = MiscUtils.getLogger();
     private static final String LOG_UTILITY_FAILURE = "Prescription utility operation failed ({})";
     private static final String FORM_TABLET = "tablet";
@@ -77,14 +76,6 @@ public class RxUtil {
     private static final Pattern PICKUP_DATE_PATTERN = Pattern.compile("\\d{4}-\\d{1,2}-\\d{1,2}");
     private static final Pattern LEADING_LEGACY_VERB = Pattern.compile("^(?:take|apply|rub)\\b", Pattern.CASE_INSENSITIVE);
     private static final List<Pattern> LEGACY_DISPENSING_TOKENS = legacyDispensingTokens();
-
-    public static void setDefaultQuantity(String quantity) {
-        defaultQuantity = quantity;
-    }
-
-    public static String getDefaultQuantity() {
-        return defaultQuantity;
-    }
 
     public static Date StringToDate(String Expression) {
         return StringToDate(Expression, defaultPattern);
@@ -522,7 +513,8 @@ public class RxUtil {
         DispenseQuantity quantity = parseDispenseQuantity(typedQuantity);
         instrucParser(rx);
         boolean hasTypedUnit = hasUnitName(typedUnit);
-        if (quantity.text() != null && (calculatedNoQuantity(rx) || quantity.amount() == null
+        if (quantity.text() != null && ((!suggested && !"0".equals(quantity.text()))
+                || calculatedNoQuantity(rx) || quantity.amount() == null
                 || quantity.unit() != null || hasTypedUnit)) {
             if (hasTypedUnit) {
                 rx.setQuantity(typedQuantity);
@@ -688,7 +680,22 @@ public class RxUtil {
                     .compareTo(suppliedDays.numerator()) != 0 || directionsStateCourse(rx)) {
                 rx.setDurationSpecifiedByUser(true);
             }
+        } else if (recordedDays.signum() > 0) {
+            // The same for a count: one inhaler or a rounded-up pack never said how long the treatment is.
+            String covered = wholeDurationUnits(rx, rx.getDurationUnit());
+            if (directionsStateCourse(rx) || covered != null && !covered.equals(rx.getDuration().strip())) {
+                rx.setDurationSpecifiedByUser(true);
+            }
         }
+    }
+
+    /** Whether the length covers the refills too: 30 tablets with 2 repeats for {@code 1 tab daily x 90 days}. */
+    public static boolean coversAllFills(RxPrescriptionData.Prescription rx) {
+        String covered = rx.getRepeat() > 0 ? wholeDurationUnits(rx, rx.getDurationUnit()) : null;
+        BigDecimal supply = covered == null ? BigDecimal.ZERO : new BigDecimal(covered);
+        return supply.signum() > 0 && isStringToNumber(rx.getDuration())
+                && supply.multiply(BigDecimal.valueOf(1L + rx.getRepeat()))
+                        .compareTo(new BigDecimal(rx.getDuration().strip())) <= 0;
     }
 
     private static boolean directionsStateCourse(RxPrescriptionData.Prescription rx) {
@@ -743,6 +750,7 @@ public class RxUtil {
      * @param durationUnit String duration unit code
      * @return String whole duration, or null when the calculation is unavailable
      */
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of internal duration and frequency codes, not a security decision")
     public static String wholeDurationUnits(String quantity, RxPrescriptionData.Prescription rx, String durationUnit) {
         if (rx == null) return null;
         DispenseQuantity parsedQuantity = parseDispenseQuantity(quantity);
@@ -775,6 +783,31 @@ public class RxUtil {
                 : wholeDurationUnits(quantity, rx.getTakeMax() * sites, rx.getFrequencyCode(), durationUnit);
     }
 
+    /**
+     * How long the quantity on the card lasts. While dose and frequency are those of the directions, the directions
+     * are counted; after an edit of either, the saved fields are.
+     *
+     * @param rx Prescription staged medication
+     * @return SigParser.Length the covered duration and unit, or {@code null} when incalculable
+     */
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of internal frequency codes, not a security decision")
+    public static SigParser.Length lengthCoveredBy(RxPrescriptionData.Prescription rx) {
+        DispenseQuantity quantity = parseDispenseQuantity(rx.getQuantity());
+        if (quantity.unit() != null || quantity.amount() == null) return null;
+        ParsedSig directions = readStoredDirections(rx);
+        RxPrescriptionData.Prescription read = new RxPrescriptionData.Prescription(0, null, 0);
+        read.setTakeMin(directions.minDose().numerator(), directions.minDose().denominator());
+        read.setTakeMax(directions.maxDose().numerator(), directions.maxDose().denominator());
+        boolean asWritten = read.getTakeMin() == rx.getTakeMin() && read.getTakeMax() == rx.getTakeMax()
+                && directions.frequencyCode().equalsIgnoreCase(StringUtils.defaultString(rx.getFrequencyCode()));
+        SigParser.Length length = asWritten
+                ? readLengthCoveredBy(trimSpecial(rx), productContextOf(rx), quantity.amount()) : null;
+        if (length != null || !(rx.getTakeMin() > 0 && rx.getTakeMax() >= rx.getTakeMin())) return length;
+        String unit = StringUtils.defaultIfBlank(directions.durationUnit(), "D");
+        String covered = wholeDurationUnits(rx.getQuantity(), rx, unit);
+        return covered == null ? null : new SigParser.Length(covered, unit);
+    }
+
     /** Compare the proposed number of tablets or capsules with the written dispensing count. */
     static boolean conflictingDispenseCount(String written, String quantity, String unit) {
         if (written == null) return false;
@@ -792,7 +825,7 @@ public class RxUtil {
      * @return ParsedSig the reading, for this prescription's product
      */
     public static ParsedSig readStoredDirections(RxPrescriptionData.Prescription rx) {
-        return SigParser.parse(trimSpecial(rx), productContextOf(rx));
+        return readDirections(trimSpecial(rx), productContextOf(rx));
     }
 
     /**
@@ -822,7 +855,7 @@ public class RxUtil {
      */
     public static String eyeDirectionClarification(String instructions, RxPrescriptionData.Prescription rx) {
         SigClarification question = instructions == null
-                ? null : SigParser.parse(instructions, productContextOf(rx)).saveBlocker();
+                ? null : readDirections(instructions, productContextOf(rx)).saveBlocker();
         return question == null ? null : question.message();
     }
 
@@ -846,7 +879,7 @@ public class RxUtil {
         }
         String written = rx.getSpecial() == null ? "" : rx.getSpecial();
         ProductContext ctx = productContextOf(rx);
-        ParsedSig parsed = SigParser.parse(written, ctx);
+        ParsedSig parsed = readDirections(written, ctx);
 
         setEmptyValues(rx);
         rx.setSpecial(written);
@@ -859,8 +892,9 @@ public class RxUtil {
         rx.setTakeMax(parsed.maxDose().numerator(), parsed.maxDose().denominator());
         rx.setTakeMin(parsed.minDose().numerator(), parsed.minDose().denominator());
         rx.setMethod(parsed.method());
-        if (!parsed.route().isEmpty() && !parsed.route().equalsIgnoreCase(rx.getRoute())) {
-            rx.setRoute(parsed.route());
+        String parsedRoute = parsed.route();
+        if (!parsedRoute.isEmpty() && !parsedRoute.equalsIgnoreCase(rx.getRoute())) {
+            rx.setRoute(parsedRoute);
         }
         rx.setFrequencyCode(parsed.frequencyCode());
         rx.setDuration(parsed.duration());
@@ -885,6 +919,25 @@ public class RxUtil {
      */
     public static boolean hasKnownProductStrength(RxPrescriptionData.Prescription rx) {
         return rx != null && SigParser.hasKnownStrength(productContextOf(rx));
+    }
+
+    /** The only way into the parser: directions that it fails on count as directions that were not understood. */
+    private static ParsedSig readDirections(String written, ProductContext product) {
+        try {
+            return SigParser.parse(written, product);
+        } catch (RuntimeException unreadable) {
+            logger.error("Directions could not be read ({})", unreadable.getClass().getSimpleName());
+            return ParsedSig.UNREADABLE;
+        }
+    }
+
+    private static SigParser.Length readLengthCoveredBy(String written, ProductContext product, BigDecimal quantity) {
+        try {
+            return SigParser.lengthCoveredBy(written, product, quantity);
+        } catch (RuntimeException unreadable) {
+            logger.error("Direction length could not be read ({})", unreadable.getClass().getSimpleName());
+            return null;
+        }
     }
 
     private static ProductContext productContextOf(RxPrescriptionData.Prescription rx) {
@@ -1438,7 +1491,7 @@ public class RxUtil {
         // Deliberate compatibility no-op: staged prescriptions contain clinical information.
     }
 
-    public static void setDefaultSpecialQuantityRepeat(RxPrescriptionData.Prescription rx) {
+    public static void setDefaultSpecialQuantityRepeat(RxPrescriptionData.Prescription rx, String defaultQuantity) {
 
         String defaultRx = RxSettings.get("default_instruction");
         if (defaultRx != null) {
@@ -1450,7 +1503,7 @@ public class RxUtil {
         if (rx.isCustomNote()) {
             rx.setQuantity("0");
         } else {
-            rx.suggestDefaultQuantity(getDefaultQuantity());
+            rx.suggestDefaultQuantity(defaultQuantity);
         }
         rx.setRepeat(0);
 
@@ -1579,7 +1632,7 @@ public class RxUtil {
         return s.trim();
     }
 
-    public static void setSpecialQuantityRepeat(RxPrescriptionData.Prescription rx) {
+    public static void setSpecialQuantityRepeat(RxPrescriptionData.Prescription rx, String defaultQuantity) {
         DrugDao dao = (DrugDao) SpringUtils.getBean(DrugDao.class);
 
         if (rx.getRegionalIdentifier() != null && rx.getRegionalIdentifier().length() > 1) {
@@ -1590,7 +1643,7 @@ public class RxUtil {
 
             List<Drug> drugs = dao.findByRegionBrandDemographicAndProvider(rx.getRegionalIdentifier(), rx.getBrandName(), rx.getDemographicNo(), rx.getProviderNo());
             if (drugs.isEmpty()) {
-                setDefaultSpecialQuantityRepeat(rx);
+                setDefaultSpecialQuantityRepeat(rx, defaultQuantity);
             } else {
                 setResultSpecialQuantityRepeat(rx, drugs.get(0));
             }
@@ -1605,7 +1658,7 @@ public class RxUtil {
                 //if there are multiple, use latest.
                 if (drug == null)
                     //else, set to special to "", quantity to "30", repeat to "0".
-                    setDefaultSpecialQuantityRepeat(rx);
+                    setDefaultSpecialQuantityRepeat(rx, defaultQuantity);
                 else setResultSpecialQuantityRepeat(rx, drug);
             } else {
                 p("if3");
@@ -1618,11 +1671,11 @@ public class RxUtil {
                     if (drug != null) {
                         setResultSpecialQuantityRepeat(rx, drug);
                     } else {
-                        setDefaultSpecialQuantityRepeat(rx);
+                        setDefaultSpecialQuantityRepeat(rx, defaultQuantity);
                     }
                 } else {
                     //else, set to special to "", quantity to "30", repeat to "0".
-                    setDefaultSpecialQuantityRepeat(rx);
+                    setDefaultSpecialQuantityRepeat(rx, defaultQuantity);
                 }
             }
         }

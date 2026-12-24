@@ -254,20 +254,46 @@ class RxWriteScript2ActionCreateNewRxUnitTest extends CarlosUnitTestBase {
     @DisplayName("should apply Mitte default quantity cleanly when staging a new prescription")
     void shouldApplyMitteDefaultQuantity_whenStagingNewRx(String typed, String amount, String unit, String durationUnit)
             throws Exception {
-        io.github.carlos_emr.carlos.prescript.util.RxUtil.setDefaultQuantity(typed);
+        request.getSession().setAttribute("user", "999998");
+        var webCtx = mock(org.springframework.web.context.WebApplicationContext.class);
+        when(webCtx.getBean(UserPropertyDAO.class)).thenReturn(mockUserPropertyDAO);
+        request.getServletContext().setAttribute(
+                org.springframework.web.context.WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, webCtx);
+        var defaultQty = new io.github.carlos_emr.carlos.commn.model.UserProperty();
+        defaultQty.setValue(typed);
+        when(mockUserPropertyDAO.getProp("999998", io.github.carlos_emr.carlos.commn.model.UserProperty.RX_DEFAULT_QUANTITY))
+                .thenReturn(defaultQty);
         request.setParameter("text", "SYNTHETIC SINGLE");
 
-        try {
-            RxPrescriptionData.Prescription staged = stage(combination("CAPSULE",
-                    new String[] {"SYNTHETIC 250MG", "250.0", "MG"}));
+        RxPrescriptionData.Prescription staged = stage(combination("CAPSULE",
+                new String[] {"SYNTHETIC 250MG", "250.0", "MG"}));
 
-            assertThat(staged.getDuration()).isEqualTo(amount);
-            assertThat(staged.getDurationUnit()).isEqualTo(durationUnit);
-            assertThat(staged.getQuantity()).isEqualTo(amount);
-            assertThat(staged.getUnitName()).isEqualTo(unit);
-        } finally {
-            io.github.carlos_emr.carlos.prescript.util.RxUtil.setDefaultQuantity("20");
-        }
+        assertThat(staged.getDuration()).isEqualTo(amount);
+        assertThat(staged.getDurationUnit()).isEqualTo(durationUnit);
+        assertThat(staged.getQuantity()).isEqualTo(amount);
+        assertThat(staged.getUnitName()).isEqualTo(unit);
+    }
+
+    @Test
+    @DisplayName("should fall back to default 30 when stored default quantity property is blank (Decision 18)")
+    void shouldUseDefault30_whenStoredDefaultQuantityIsBlank() throws Exception {
+        request.getSession().setAttribute("user", "999998");
+        var webCtx = mock(org.springframework.web.context.WebApplicationContext.class);
+        when(webCtx.getBean(UserPropertyDAO.class)).thenReturn(mockUserPropertyDAO);
+        request.getServletContext().setAttribute(
+                org.springframework.web.context.WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, webCtx);
+        var blankDefault = new io.github.carlos_emr.carlos.commn.model.UserProperty();
+        blankDefault.setValue("   ");
+        when(mockUserPropertyDAO.getProp("999998", io.github.carlos_emr.carlos.commn.model.UserProperty.RX_DEFAULT_QUANTITY))
+                .thenReturn(blankDefault);
+        request.setParameter("text", "SYNTHETIC SINGLE");
+
+        RxPrescriptionData.Prescription staged = stage(combination("TABLET",
+                new String[] {"SYNTHETIC 250MG", "250.0", "MG"}));
+
+        assertThat(staged.getQuantity()).isEqualTo("30");
+        assertThat(staged.getDefaultQuantity()).isEqualTo("30");
+        assertThat(staged.isQuantitySuggested()).isTrue();
     }
 
     @Test

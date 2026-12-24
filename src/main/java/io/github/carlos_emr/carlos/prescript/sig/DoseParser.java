@@ -411,7 +411,7 @@ final class DoseParser {
 
     // ---- what may follow any amount
 
-    /** {@code 1 tab or 2 tabs}: a range. */
+    /** {@code 1 tab or 2 tabs} or {@code 1 tab or 1/2 tab}: a range in either order when joined by {@code or}. */
     private PhraseMatch<Dose> alternative(Dose dose, int next) {
         AmountParser.Range second = tokens.is(next, "or", "to", "-") ? amounts.range(next + 1) : null;
         AmountParser.Unit unit = second == null ? null : amounts.unit(second.next());
@@ -419,9 +419,10 @@ final class DoseParser {
             return null;
         }
         ExactAmount high = second.max().times(unit.scale());
-        boolean reversed = dose.min().isAbove(high);
+        boolean descending = dose.min().isAbove(high);
+        boolean reversed = descending && !tokens.is(next, "or", "ou");
         return new PhraseMatch<>(
-                Dose.of(reversed ? high : dose.min(), reversed ? dose.min() : high, dose.unit(), reversed),
+                Dose.of(descending ? high : dose.min(), descending ? dose.min() : high, dose.unit(), reversed),
                 unit.next());
     }
 

@@ -131,9 +131,36 @@ final class SigAnswerComposer {
         return new SigAnswerComposer(tokens, reading, product, form).answer();
     }
 
+    /** A length of treatment as the card shows it: {@code 4} and {@code W}. */
+    record Length(String amount, String unit) {
+    }
+
+    /** How long a supply lasts, or {@code null} when anything but the length is in doubt. */
+    static Length lengthCoveredBy(SigTokens tokens, SigReading reading, ProductContext product,
+            ProductForm form, ExactAmount supply) {
+        SigAnswerComposer answer = new SigAnswerComposer(tokens, reading, product, form);
+        if (!answer.doubts.stream().allMatch(doubt -> doubt.why() == SigDoubt.LAST_STEP_OPEN)) {
+            return null;
+        }
+        // "1 tab BID x 4 doses": the course is what the written doses fill.
+        ExactAmount days = new CourseCalculator(reading, answer.resolver, why -> { })
+                .daysCoveredBy(reading.steps().getLast().doseCount() > 0 ? null : supply);
+        if (days == null) {
+            return null;
+        }
+        String unit = reading.steps().size() > 1 ? "D" : answer.unitOfPeriod(answer.frequencyCode());
+        int each = unit.equals("M") ? 30 : unit.equals("W") ? 7 : 1;
+        int whole = days.wholeValue();
+        return whole % each == 0 ? new Length(String.valueOf(whole / each), unit.isEmpty() ? "D" : unit)
+                : new Length(String.valueOf(whole), "D");
+    }
+
     private ParsedSig answer() {
         QuestionResolver questions = new QuestionResolver(tokens, reading, doubts);
-        SigClarification blocker = questions.beforeSaving(form);
+        SigClarification question = questions.beforeSaving(form);
+        // A note has no quantity, so a count of drops written in it contradicts nothing.
+        SigClarification blocker = product.customNote()
+                && (question == SigClarification.COURSE || question == SigClarification.ALLOCATION) ? null : question;
         SigClarification contradiction = blocker != null || product.customNote() ? null : questions.aboutNumbers();
         List<SigClarification> asked = new ArrayList<>();
         if (blocker != null || contradiction != null) {
@@ -272,7 +299,7 @@ final class SigAnswerComposer {
         boolean certain = doubts.stream().noneMatch(doubt -> DOSE_OPEN.contains(doubt.why()));
         Dose dose = certain && firstStep.hasOneAmount() ? reading.firstDose().dose() : null;
         UnitCount units = resolver.resolve(dose);
-        boolean reversed = units != null && dose.reversed() && !dose.isPairOrRange();
+        boolean reversed = units != null && dose.reversed() && !dose.isPairOrRange() && !product.customNote();
         return reversed ? new UnitCount(units.max(), units.min()) : units;
     }
 
@@ -302,6 +329,10 @@ final class SigAnswerComposer {
     }
 
     private String length() {
+        if (doubts.stream().anyMatch(doubt -> doubt.why() == SigDoubt.LAST_STEP_OPEN
+                || doubt.why() == SigDoubt.UNREAD_STEP)) {
+            return "0";                                    // "1 tab BID x 7 days then BID prn": how long is not written
+        }
         Course course = onlyCourse();
         boolean units = course != null && course.counted() == Course.Counted.DAYS_OR_UNITS && !doubts.isEmpty();
         if (units) {

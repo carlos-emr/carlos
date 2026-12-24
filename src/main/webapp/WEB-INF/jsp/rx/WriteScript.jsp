@@ -930,13 +930,45 @@
                             preStr = preStr + frm2.takeOther.value;
                         }
 
-                        preStr = preStr + " " + frm2.unit.options[frm2.unit.selectedIndex].text;
+                        var selectedUnit = frm2.unit.options[frm2.unit.selectedIndex];
+                        var doseUnitText = selectedUnit && selectedUnit.text ? selectedUnit.text : "";
+                        var strengthUnit = (frm2.unit.dataset?.strengthUnit || "").trim();
+                        var drugForm = (frm2.unit.dataset?.drugForm || "").trim().toUpperCase();
+                        // S14: drugs.unit holds DrugRef's strength unit (e.g. MG, mg/5mL), while take holds administration units.
+                        // Never redraw converted counts with a strength or concentration unit.
+                        var unitValue = (selectedUnit && selectedUnit.value ? selectedUnit.value : "").trim();
+                        var isStrengthUnit = Boolean(doseUnitText.trim()) && (
+                            doseUnitText.includes("/") || unitValue.includes("/")
+                            || (strengthUnit && (doseUnitText.trim().toUpperCase() === strengthUnit.toUpperCase()
+                                || unitValue.toUpperCase() === strengthUnit.toUpperCase())
+                                && /^(MG|MCG|UG|\u00B5G|G|GM|%|IU|MEQ|MMOL)(\/.*)?$/i.test(strengthUnit))
+                        );
+                        if (isStrengthUnit) {
+                            var formUnit = null;
+                            if (/TABLET|CAPLET|LOZENGE|WAFER/.test(drugForm)) formUnit = "Tabs";
+                            else if (/CAPSULE/.test(drugForm)) formUnit = "Caps";
+                            else if (/OPHTHALMIC|OTIC|DROPS/.test(drugForm)) formUnit = "Drops";
+                            else if (/SUSPENSION|SYRUP|ELIXIR|ORAL\s+SOLUTION|LIQUID|TINCTURE/.test(drugForm)) formUnit = "mL";
+                            else if (/PATCH/.test(drugForm)) formUnit = "Patch";
+                            else if (/AEROSOL|INHALER|INHALATION/.test(drugForm)) formUnit = "Puffs";
+                            else if (/SPRAY/.test(drugForm)) formUnit = "Squirts";
+                            else if (/SUPPOSITORY/.test(drugForm)) formUnit = "Supp";
+                            else if (/CREAM|OINTMENT|GEL|LOTION|PASTE|POWDER/.test(drugForm)) formUnit = "gm";
+                            if (!formUnit) {
+                                frm._rxUnreconciledSpecial = frm.special.value;
+                                if (typeof addWarning === 'function') addWarning("Select a dose unit (for example Tabs or mL) before redrawing directions.");
+                                if (typeof fillWarnings === 'function') fillWarnings();
+                                return;
+                            }
+                            doseUnitText = formUnit;
+                        }
+                        preStr = preStr + " " + doseUnitText;
 
                         // Keep the allocation when these generated directions are parsed again.
                         const sites = frm2.quantity.dataset?.dispensingSites;
                         let route = frm2.route.options[frm2.route.selectedIndex].text;
                         if (sites === '2') route = 'in each ' + (frm2.quantity.dataset.dispensingPlace || 'eye');
-                        else if (sites === '1' && isBothEyes(route) && /^drops?$/i.test(frm2.unit.value)) {
+                        else if (sites === '1' && isBothEyes(route) && /^drops?$/i.test(doseUnitText)) {
                             route = 'total for both eyes';
                         }
                         preStr += ' ' + route;
@@ -1519,7 +1551,9 @@
                                                    data-minimum-only="${carlos:forHtmlAttribute(minimumOnly)}" data-maximum-only="${carlos:forHtmlAttribute(maximumOnly)}" onInput="takeChg();"/>
                                         </label>
                                         <label class="rx-visually-hidden" for="legacyDoseUnit"><fmt:message key="WriteScript.doseUnit"/></label>
-                                        <select id="legacyDoseUnit" name="unit" style="width:80px" onchange="calcQty();">
+                                        <select id="legacyDoseUnit" name="unit" style="width:80px" onchange="calcQty();"
+                                                data-drug-form="<carlos:encode value='<%= stagedDose != null ? org.apache.commons.lang3.StringUtils.defaultString(stagedDose.getDrugForm()) : "" %>' context="htmlAttribute"/>"
+                                                data-strength-unit="<carlos:encode value='<%= org.apache.commons.lang3.StringUtils.defaultString(thisForm.getUnit()) %>' context="htmlAttribute"/>">
                                         <option value="tab">Tabs</option>
                                         <option value="mL">mL</option>
                                         <option value="sqrt">Squirts</option>

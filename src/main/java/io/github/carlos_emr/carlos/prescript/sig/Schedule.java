@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.prescript.sig;
 
 import java.time.DayOfWeek;
+import java.util.BitSet;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.LinkedHashSet;
@@ -45,11 +46,12 @@ import java.util.Set;
  * @param moments   Set of DayMoment times of day that are named
  * @param weekdays  Set of DayOfWeek days of the week that are named
  * @param parts     Parts what the schedule was combined from, or {@code null} when it was said in one piece
+ * @param numbered  BitSet the days of a cycle that are named by their number, 0 for the first, or {@code null}
  * @param doubt     SigDoubt why the schedule cannot be counted, or {@code null}
  * @since 2026-12-22
  */
 record Schedule(String code, Basis basis, int times, int days, int timesADay, Set<DayMoment> moments,
-        Set<DayOfWeek> weekdays, Parts parts, SigDoubt doubt) implements SigPhrase {
+        Set<DayOfWeek> weekdays, Parts parts, BitSet numbered, SigDoubt doubt) implements SigPhrase {
 
     /** What a schedule says. */
     enum Basis {
@@ -97,7 +99,7 @@ record Schedule(String code, Basis basis, int times, int days, int timesADay, Se
     /** A schedule that is said in one piece. */
     private Schedule(String code, Basis basis, int times, int days, int timesADay, Set<DayMoment> moments,
             Set<DayOfWeek> weekdays, SigDoubt doubt) {
-        this(code, basis, times, days, timesADay, moments, weekdays, null, doubt);
+        this(code, basis, times, days, timesADay, moments, weekdays, null, null, doubt);
     }
 
     // ---- the kinds of schedule
@@ -134,7 +136,7 @@ record Schedule(String code, Basis basis, int times, int days, int timesADay, Se
      */
     static Schedule everyHours(int hours) {
         if (hours == 24) {
-            return rate(1, 1);
+            return new Schedule("OD", Basis.HOURS, 1, 1, 1, Set.of(), Set.of(), null);
         }
         int common = commonDivisor(24, hours);
         int times = 24 / common;
@@ -258,6 +260,16 @@ record Schedule(String code, Basis basis, int times, int days, int timesADay, Se
     }
 
     /**
+     * This cycle with treatment on days that are named by their number: {@code days 1, 8 and 15 of a 28-day cycle}.
+     *
+     * @param which BitSet the days, 0 for the first day of the cycle
+     * @return Schedule the schedule
+     */
+    Schedule onDays(BitSet which) {
+        return new Schedule(code, Basis.CYCLE, times, days, timesADay, moments, weekdays, parts, which, doubt);
+    }
+
+    /**
      * Every second week.
      *
      * @return Schedule the schedule
@@ -320,7 +332,7 @@ record Schedule(String code, Basis basis, int times, int days, int timesADay, Se
      * @return Schedule the doubtful schedule
      */
     Schedule doubted(SigDoubt why) {
-        return new Schedule(code, basis, times, days, timesADay, moments, weekdays, parts, why);
+        return new Schedule(code, basis, times, days, timesADay, moments, weekdays, parts, numbered, why);
     }
 
     /**
@@ -330,7 +342,7 @@ record Schedule(String code, Basis basis, int times, int days, int timesADay, Se
      * @return Schedule the same schedule
      */
     Schedule named(String other) {
-        return new Schedule(other, basis, times, days, timesADay, moments, weekdays, parts, doubt);
+        return new Schedule(other, basis, times, days, timesADay, moments, weekdays, parts, numbered, doubt);
     }
 
     // ---- questions
@@ -526,7 +538,7 @@ record Schedule(String code, Basis basis, int times, int days, int timesADay, Se
      * @return Schedule that part, the schedule itself when it has no days, or {@code null} when it only has days
      */
     Schedule often() {
-        return parts != null ? parts.often : isDayPattern() ? null : this;
+        return parts != null ? parts.often.often() : isDayPattern() ? null : this;
     }
 
     /**
@@ -610,74 +622,82 @@ record Schedule(String code, Basis basis, int times, int days, int timesADay, Se
 
     /** A weekday list or a restriction like {@code 5 days per week}, distinct from a regular interval. */
     boolean calendarDependent() {
-        return !weekdays.isEmpty() || basis == Basis.DAYS && days == WEEK && daysOn() < WEEK;
+        return !weekdays.isEmpty() || timetable().some() > 0;
     }
 
     /**
-     * Counts whole periods, then the named treatment days in the remaining part of a week. Without the starting
-     * weekday, even a single remaining day could add a dose or none. For alternate weeks the weekday alone does
-     * not tell us which week is on.
+     * The day-by-day timetable of this schedule.
      *
-     * @param course ExactAmount length of the course in days
-     * @param start DayOfWeek day one, when known
-     * @return ExactAmount number of administrations, or {@code null} if the calendar is unresolved
+     * @return Timetable its doses on each day
      */
-    ExactAmount calendarAdministrations(ExactAmount course, DayOfWeek start) {
-        int length = course.wholeValue();
-        int rest = length % days;
-        if (length < 0 || rest > 0 && (days != WEEK || start == null || weekdays.isEmpty())) {
+    Timetable timetable() {
+        if (ExactAmount.of(days).isAbove(Timetable.LONGEST)) {
+            return Timetable.one(new int[] {1});                                   // never counted: see doses()
+        }
+        if (parts != null) {
+            Schedule pattern = parts.days;
+            Timetable outer = pattern.basis == Basis.ALTERNATE_WEEKS
+                    ? Timetable.one(Timetable.first(WEEK, days)) : pattern.timetable();
+            return outer.nested(parts.often.timetable());
+        }
+        if (!weekdays.isEmpty()) {
+            return new Timetable(List.of(Timetable.first(WEEK, days)), weekdays, 0, 1);
+        }
+        return switch (basis) {
+            case CYCLE -> Timetable.one(numbered == null ? Timetable.first(times, days)
+                    : numbered.stream().collect(() -> new int[days], (all, day) -> all[day] = 1, (a, b) -> { }));
+            case DAYS_BETWEEN -> Timetable.one(new int[] {0, 1});
+            case DAYS -> days == WEEK ? new Timetable(List.of(), Set.of(), times, WEEK)
+                    : Timetable.one(Timetable.evenly(times, days));
+            default -> Timetable.one(Timetable.evenly(times, days));
+        };
+    }
+
+    /**
+     * How often a dose is taken in a course.
+     *
+     * @param length ExactAmount length of the course in days
+     * @param first  DayOfWeek the first day, or {@code null} when it is not known
+     * @return ExactAmount the number of doses, or {@code null} when the words leave it open
+     */
+    ExactAmount doses(ExactAmount length, DayOfWeek first) {
+        if (isHourly() || days == 1) {
+            return atARate(length);
+        }
+        if (length.isAbove(Timetable.LONGEST) || ExactAmount.of(days).isAbove(Timetable.LONGEST)) {
             return null;
         }
-        long count = (long) (length / days) * times;
-        for (int offset = 0; offset < rest; offset++) {
-            if (weekdays.contains(start.plus(offset))) {
-                count += timesADay;
-            }
-        }
-        return ExactAmount.of(count);
-    }
-
-    /** In a maximum's window, align all doses on the same weekday. Unnamed days can fall together. */
-    ExactAmount mostInWindow(ExactAmount window, DayOfWeek start) {
-        if (!calendarDependent()) {
-            return administrations(window);
-        }
-        int length = window.ceilingUnits();
-        if (days == WEEK && !weekdays.isEmpty()) {
-            return calendarAdministrations(ExactAmount.of(length), start);
-        }
-        long whole = (long) (length / days) * times;
-        return ExactAmount.of(whole + (long) Math.min(length % days, daysOn()) * timesADay);
+        int countDays = length.ceilingUnits();
+        // of "every 2 weeks on Monday x 15 days" or "Mon, Wed and Fri every other week x 3 weeks" the cycle phase is open
+        boolean partOfWeeks = !weekdays.isEmpty() && days > WEEK && countDays % days > 0;
+        boolean partOfDay = !weekdays.isEmpty() && length.wholeValue() < 0;
+        Timetable.Count count = timetable().between(0, countDays, first);
+        return partOfWeeks || partOfDay || count.least() < count.most() ? null : ExactAmount.of(count.least());
     }
 
     /**
-     * Counts administrations without a starting date. An hourly schedule counts whole doses: 36 hours hold 5
-     * doses every 8 hours. A part of a day of a daily rate stays exact, as in the editor on the card.
+     * The most doses in a part of the course, wherever the schedule leaves them open.
      *
-     * @param course ExactAmount length of the course in days
-     * @return ExactAmount number of administrations, or {@code null} for an unresolved calendar
+     * @param length ExactAmount days in the part
+     * @param from   int its first day
+     * @param first  DayOfWeek day 0 of the course
+     * @return ExactAmount the number of doses
      */
-    ExactAmount administrations(ExactAmount course) {
-        if (calendarDependent()) {
-            return calendarAdministrations(course, null);
-        }
-        if (days == 1) {
-            ExactAmount taken = course.times(times);
-            return isHourly() ? ExactAmount.of(taken.ceilingUnits()) : taken;
-        }
-        if (basis == Basis.CYCLE) {
-            int length = course.ceilingUnits();
-            return ExactAmount.of((long) (length / days * daysOn() + Math.min(length % days, daysOn())) * timesADay);
-        }
-        if (basis == Basis.DAYS_BETWEEN) {
-            return ExactAmount.of(course.ceilingUnits() / days);
-        }
-        int taken = course.times(daysOn()).dividedBy(ExactAmount.of(days)).ceilingUnits();
-        return ExactAmount.of((long) taken * (isDayPattern() ? timesADay : 1));
+    ExactAmount mostInWindow(ExactAmount length, int from, DayOfWeek first) {
+        boolean mistake = length.isAbove(Timetable.LONGEST) || ExactAmount.of(days).isAbove(Timetable.LONGEST);
+        return isHourly() || days == 1 || mistake ? atARate(length)
+                : ExactAmount.of(timetable().between(from, from + length.ceilingUnits(), first).most());
     }
 
-    private int daysOn() {
-        return isDayPattern() ? times / timesADay : times;
+    /** Counts administrations without a starting date. */
+    ExactAmount administrations(ExactAmount course) {
+        return doses(course, null);
+    }
+
+    /** Every 8 hours for 36 hours is 5 doses. A part of a day of a daily rate stays exact, as on the card. */
+    private ExactAmount atARate(ExactAmount length) {
+        ExactAmount taken = length.times(times).dividedBy(ExactAmount.of(days));
+        return isHourly() ? ExactAmount.of(taken.ceilingUnits()) : taken;
     }
 
     // ---- the schedules of two doses
@@ -801,16 +821,13 @@ record Schedule(String code, Basis basis, int times, int days, int timesADay, Se
         }
         Set<DayMoment> all = union(moments, named);
         return all == null || all.size() > times && (days == 1 || all.size() > 1) ? null
-                : new Schedule(code, basis, times, days, timesADay, ordered(all), weekdays, parts, doubt);
+                : new Schedule(code, basis, times, days, timesADay, ordered(all), weekdays, parts, numbered, doubt);
     }
 
     /** {@code BID on Mon and Thu}, {@code at bedtime every other day}: the rate applies on the days of this pattern. */
     private Schedule onDaysOf(Schedule rate) {
         if (rate.isOnce()) {
             return null;
-        }
-        if (basis == Basis.ALTERNATE_WEEKS && rate.isRate() && rate.days == WEEK && rate.times > 1) {
-            return rate(rate.code + " alternate weeks", rate.times, days);         // "twice weekly every other week"
         }
         if (rate.days == 1) {
             boolean interval = basis == Basis.DAYS && weekdays.isEmpty() && times == 1 && days != WEEK && rate.isRate();
@@ -823,15 +840,14 @@ record Schedule(String code, Basis basis, int times, int days, int timesADay, Se
             String together = weeks ? rate.code + " alternate weeks"
                     : rate.times == 1 ? code : rate.code + " " + codeAfterRate();
             return new Schedule(together, weeks ? Basis.CYCLE : basis, on * rate.times, days, rate.times,
-                    rate.moments, weekdays, new Parts(this, rate), doubt);
+                    rate.moments, weekdays, new Parts(this, rate), null, doubt);
         }
         if (sameRate(rate)) {
             // "3 times weekly on Mon, Wed, Fri", "every other day (every 48 hours)"
             return this;
         }
-        if (basis == Basis.CYCLE && timesADay == 1 && times % rate.days == 0 && days % rate.days == 0) {
-            // "weekly for 3 weeks, 1 week off"
-            return rate(rate.code + " " + code, times / rate.days * rate.times, days);
+        if (holds(rate)) {
+            return outside(rate);                                                  // "weekly for 3 weeks, 1 week off"
         }
         // "every 2 weeks on Monday", and "every 2 weeks (every 15 days)", as some languages count two weeks
         boolean oneOfSeveralWeeks = rate.days % WEEK == 0 && rate.days > WEEK && rate.times == 1 && times == 1
@@ -842,13 +858,28 @@ record Schedule(String code, Basis basis, int times, int days, int timesADay, Se
         return oneOfSeveralWeeks ? rate : null;
     }
 
+    /** Whether another pattern fits into the days in a row with treatment: a week in {@code 3 weeks on, 1 week off}. */
+    private boolean holds(Schedule shorter) {
+        int inARow = basis == Basis.CYCLE && parts == null && numbered == null ? times
+                : basis == Basis.ALTERNATE_WEEKS && shorter.times + shorter.weekdays.size() > 1 ? WEEK : 0;
+        return shorter.days > 1 && shorter.days <= inARow;
+    }
+
+    /** {@code twice weekly every other week}, {@code every other day, 1 week on, 1 week off}. */
+    private Schedule outside(Schedule shorter) {
+        boolean weeks = basis == Basis.ALTERNATE_WEEKS;
+        String together = weeks && !shorter.weekdays.isEmpty() && shorter.times == 1 ? code      // one Monday in two
+                : shorter.code + (weeks ? " alternate weeks" : " " + code);
+        Schedule both = new Schedule(together, shorter.basis, 1, days, shorter.timesADay, shorter.moments,
+                shorter.weekdays, new Parts(this, shorter), null, doubt == null ? shorter.doubt : doubt);
+        int all = (int) both.timetable().between(0, Math.min(days, Timetable.LONGEST.wholeValue()), null).most();
+        return new Schedule(together, shorter.basis, all, days, shorter.timesADay, shorter.moments, shorter.weekdays,
+                both.parts, null, both.doubt);
+    }
+
     private Schedule withDays(Schedule other) {
-        if (basis == Basis.ALTERNATE_WEEKS && !other.weekdays.isEmpty()) {
-            String together = other.times == 1 ? code : other.code + " alternate weeks";  // one Monday in two
-            return new Schedule(together, Basis.DAYS, other.times, days, 1, Set.of(), other.weekdays, other.doubt);
-        }
-        if (other.basis == Basis.ALTERNATE_WEEKS && !weekdays.isEmpty()) {
-            return other.withDays(this);
+        if (holds(other) || other.holds(this)) {
+            return holds(other) ? outside(other) : other.outside(this);
         }
         boolean sameCount = basis == other.basis && times == other.times && days == other.days;
         if (sameCount && days == WEEK && weekdays.isEmpty() != other.weekdays.isEmpty()) {

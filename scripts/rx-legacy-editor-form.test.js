@@ -1445,3 +1445,61 @@ test('switching between one and both eyes clears a previous single-site or share
     assert.equal(frm.quantity.value, '16');
   }
 });
+
+test('legacy RD redraw maps a DrugRef strength or concentration unit to the form administration unit (#7327)', () => {
+  const unitSelect = jsp.slice(jsp.indexOf('id="legacyDoseUnit"'), jsp.indexOf('</select>', jsp.indexOf('id="legacyDoseUnit"')));
+  assert.match(unitSelect, /data-drug-form=/);
+  assert.match(unitSelect, /data-strength-unit=/);
+  for (const [drugForm, strengthUnit, take, expectedUnit] of [
+    ['TABLET', 'MG', '2', 'Tabs'],
+    ['ORAL SUSPENSION', 'mg/5mL', '5', 'mL'],
+    ['CAPSULE', 'MG', '1', 'Caps'],
+    ['OPHTHALMIC SOLUTION', '%', '1', 'Drops'],
+  ]) {
+    const {frm, context} = legacyEditorForRedraw('');
+    frm.unit = {
+      selectedIndex: 0,
+      value: strengthUnit,
+      dataset: {drugForm, strengthUnit},
+      options: [{text: strengthUnit, value: strengthUnit}],
+    };
+    frm.take.value = frm.takeMin.value = frm.takeMax.value = take;
+    frm.frequencyCode.value = 'BID';
+    frm.cmbDuration.value = '10';
+    frm.duration.value = '10';
+    context.first = false;
+    context.writeScriptDisplay();
+    assert.match(frm.special.value, new RegExp(`Take ${take} ${expectedUnit} PO BID for 10\\s*Days`),
+      `${drugForm} / ${strengthUnit}`);
+    assert.ok(!frm.special.value.includes(`Take ${take} ${strengthUnit}`),
+      `must not print converted dose count with strength unit ${strengthUnit}`);
+  }
+
+  // Unknown drugForm with a DrugRef strength unit refuses unsafe redraw and warns.
+  const warnings = [];
+  const original = 'Test Drug\nTake 20 mg PO BID for 10 Days\nQty:40 Repeats:0';
+  const {frm, context} = legacyEditorForRedraw(original);
+  context.addWarning = msg => warnings.push(msg);
+  frm.unit = {
+    selectedIndex: 0,
+    value: 'MG',
+    dataset: {drugForm: 'CUSTOM COMPOUND', strengthUnit: 'MG'},
+    options: [{text: 'MG', value: 'MG'}],
+  };
+  frm.take.value = frm.takeMin.value = frm.takeMax.value = '2';
+  context.first = false;
+  context.writeScriptDisplay();
+  assert.equal(frm.special.value, original);
+  assert.equal(frm._rxUnreconciledSpecial, original);
+  assert.equal(warnings.length, 1);
+
+  // Explicit user choice of an administration unit still redraws normally.
+  frm.unit = {
+    selectedIndex: 0,
+    value: 'mL',
+    dataset: {drugForm: 'CUSTOM COMPOUND', strengthUnit: 'MG'},
+    options: [{text: 'mL', value: 'mL'}],
+  };
+  context.writeScriptDisplay();
+  assert.match(frm.special.value, /Take 2 mL PO OD for 7\s*Days/);
+});

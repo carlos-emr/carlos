@@ -44,6 +44,37 @@ public final class SigParser {
     }
 
     /**
+     * A length of treatment as the card shows it: {@code 4} and {@code W}.
+     *
+     * @param amount String length number
+     * @param unit   String length unit ({@code D}, {@code W}, or {@code M})
+     */
+    public record Length(String amount, String unit) {
+    }
+
+    /**
+     * How long a quantity lasts at the highest use that the directions allow.
+     *
+     * @param written  String the directions as typed
+     * @param product  ProductContext the product they are for
+     * @param quantity BigDecimal units of the product
+     * @return Length the whole days, weeks or months, or {@code null} when the directions do not tell
+     */
+    public static Length lengthCoveredBy(String written, ProductContext product, java.math.BigDecimal quantity) {
+        SigText text = SigText.of(written);
+        if (text.text().isBlank() || text.tooLong() || quantity == null || quantity.signum() <= 0) {
+            return null;
+        }
+        ProductForm form = ProductForm.of(product.drugForm());
+        SigTokens tokens = MisspeltWords.mended(CombinedStrengths.joined(
+                ProductNames.of(product).removedFrom(SigLexer.tokenize(text.text())), ProductStrength.of(product)));
+        SigAnswerComposer.Length length = SigAnswerComposer.lengthCoveredBy(tokens,
+                SigStepComposer.compose(SigPhraseParser.parse(tokens, form)),
+                product, form, ExactAmount.of(quantity));
+        return length == null ? null : new Length(length.amount(), length.unit());
+    }
+
+    /**
      * Reads directions for a product.
      *
      * @param written String the directions as typed; may be {@code null}

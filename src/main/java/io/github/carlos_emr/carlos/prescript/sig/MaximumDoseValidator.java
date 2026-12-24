@@ -37,6 +37,9 @@ import java.util.stream.IntStream;
  */
 final class MaximumDoseValidator {
 
+    /** More units in a day than this are not written without a unit. */
+    private static final ExactAmount MOST_UNITS = ExactAmount.of(50);
+
     private final ProductDoseResolver product;
 
     /**
@@ -60,11 +63,13 @@ final class MaximumDoseValidator {
     SigDoubt check(SigReading.Step step, List<UnitCount> units, SigPhrase.Maximum maximum, DayOfWeek first) {
         // "max 4 g per day" of tablets with 5 mg and 325 mg: whichever of the two is meant
         int ingredients = maximum.unit().isStrength() ? product.ingredientsIn(maximum.unit()) : 1;
-        int windows = windowsIn(step, maximum, first);
+        // without weekdays, day 0 may as well be a Monday
+        int windows = windowsIn(step, maximum) * (first == null && step.calendarDependent() ? 7 : 1);
         for (int i = 0; i < windows; i++) {
-            DayOfWeek start = first == null ? DayOfWeek.of(i + 1) : first.plus(i);
+            int from = first == null && step.calendarDependent() ? i / 7 : i;
+            DayOfWeek start = first != null ? first : DayOfWeek.of(i % 7 + 1);
             List<SigDoubt> found = IntStream.range(0, ingredients)
-                    .mapToObj(each -> check(step, units, maximum, each, start)).distinct().toList();
+                    .mapToObj(each -> check(step, units, maximum, each, from, start)).distinct().toList();
             if (found.size() != 1 || found.getFirst() != null) {
                 return found.size() == 1 ? found.getFirst() : SigDoubt.MAXIMUM_NOT_COMPARABLE;
             }
@@ -72,24 +77,27 @@ final class MaximumDoseValidator {
         return null;
     }
 
-    /** Slide the maximum's window by one day until the course ends or the pattern repeats. */
-    private static int windowsIn(SigReading.Step step, SigPhrase.Maximum maximum, DayOfWeek first) {
-        if (maximum.days() == SigPhrase.Maximum.ONE_DOSE || !step.calendarDependent()) {
-            return 1;
-        }
-        if (first == null || step.course() == null) {
-            return 7;
-        }
-        int length = step.course().days().ceilingUnits();
-        return Math.clamp(length - Math.max(1, maximum.days()) + 1, 1, 7);
+    /** The maximum's window slides by one day until the course ends or the schedule comes again. */
+    private static int windowsIn(SigReading.Step step, SigPhrase.Maximum maximum) {
+        int period = step.doses().stream().filter(dose -> dose.schedule() != null)
+                .mapToInt(dose -> dose.schedule().days()).max().orElse(1);
+        int length = step.course() == null ? period + maximum.days() : step.course().days().ceilingUnits();
+        return maximum.days() == SigPhrase.Maximum.ONE_DOSE ? 1
+                : Math.clamp(length - Math.max(1, maximum.days()) + 1, 1, Math.min(period, 366));
     }
 
     private SigDoubt check(SigReading.Step step, List<UnitCount> units, SigPhrase.Maximum maximum, int ingredient,
-                           DayOfWeek start) {
+                           int from, DayOfWeek start) {
         if (maximum.days() == SigPhrase.Maximum.ONE_DOSE) {
             return checkEachTime(step, units, maximum, ingredient);
         }
-        SigDoubt excess = compare(step, units, maximum, ingredient, start);
+        if (isStrengthWithoutUnit(maximum)) {
+            return SigDoubt.MAXIMUM_NOT_COMPARABLE;
+        }
+        if (maximum.unit() != DoseUnit.DOSE && isLessThanOneDose(step, units, maximum, ingredient)) {
+            return SigDoubt.OVER_MAXIMUM;
+        }
+        SigDoubt excess = compare(step, units, maximum, ingredient, from, start);
         boolean bare = maximum.unit() == DoseUnit.UNSTATED && !units.contains(null)
                 && step.doses().stream().anyMatch(dose -> dose.dose().unit().isStrength());
         if (!bare) {
@@ -97,7 +105,7 @@ final class MaximumDoseValidator {
         }
         // "100 mg BID, max 2 per day" of a 50 mg tablet: two doses, or two tablets
         SigDoubt counted = compare(step, units,
-                new SigPhrase.Maximum(maximum.amount(), DoseUnit.TABLET, maximum.days()), ingredient, start);
+                new SigPhrase.Maximum(maximum.amount(), DoseUnit.TABLET, maximum.days()), ingredient, from, start);
         return excess == counted ? excess : SigDoubt.MAXIMUM_NOT_COMPARABLE;
     }
 
@@ -130,11 +138,29 @@ final class MaximumDoseValidator {
         if (!open || dose.dose().unit().isStrength()) {
             return null;
         }
-        ExactAmount one = dose.dose().max();
-        boolean units = limit.unit() == dose.dose().unit()
-                || limit.unit() == DoseUnit.UNSTATED && dose.dose().isFixed() && one.sameValue(ExactAmount.ONE);
-        ExactAmount each = units ? limit.amount() : limit.unit() == DoseUnit.DOSE ? limit.amount().times(one) : null;
-        return each == null ? null : each.times(step.course().days()).dividedBy(ExactAmount.of(limit.days()));
+        Dose one = dose.dose();
+        boolean units = limit.unit() == one.unit()
+                || limit.unit() == DoseUnit.UNSTATED && one.isFixed() && one.max().sameValue(ExactAmount.ONE);
+        if (!units && limit.unit() != DoseUnit.DOSE || isStrengthWithoutUnit(limit)) {
+            return null;
+        }
+        // whole doses only: "2 tabs, max 5 tabs per day" is 4, "1-2 tabs, max 5 tabs per day" is 5
+        ExactAmount doses = units ? wholeDoses(limit.amount(), one.min().isZero() ? one.max() : one.min())
+                : limit.amount();
+        ExactAmount each = one.max().times(doses);
+        each = units && each.isAbove(limit.amount()) ? limit.amount() : each;
+        ExactAmount periods = step.course().days().dividedBy(ExactAmount.of(limit.days()));
+        return doses.isZero() ? null : each.times(ExactAmount.of(periods.ceilingUnits()));
+    }
+
+    private static ExactAmount wholeDoses(ExactAmount limit, ExactAmount one) {
+        ExactAmount doses = limit.dividedBy(one);
+        return ExactAmount.of(doses.wholeValue() >= 0 ? doses.wholeValue() : doses.ceilingUnits() - 1);
+    }
+
+    /** {@code max 4000/day}: nobody takes that many units, so it is a strength without its unit. */
+    private static boolean isStrengthWithoutUnit(SigPhrase.Maximum limit) {
+        return limit.unit() == DoseUnit.UNSTATED && limit.amount().isAbove(MOST_UNITS);
     }
 
     /** {@code at bedtime as needed, max 3 nights a week}. */
@@ -143,12 +169,18 @@ final class MaximumDoseValidator {
                 && ExactAmount.of(limit.days()).isAbove(limit.amount());
     }
 
+    /** {@code max 8} is said of a day, {@code max 20 tablets} of the whole direction. */
+    private static int periodOf(SigReading.Step step, SigPhrase.Maximum maximum) {
+        boolean whole = maximum.days() == 0 && maximum.unit() != DoseUnit.UNSTATED && step.course() != null;
+        return whole ? step.course().days().ceilingUnits() : Math.max(1, maximum.days());
+    }
+
     private SigDoubt compare(SigReading.Step step, List<UnitCount> units, SigPhrase.Maximum maximum, int ingredient,
-                             DayOfWeek start) {
+                             int from, DayOfWeek start) {
         ExactAmount taken = ExactAmount.ZERO;
         for (int i = 0; i < step.doses().size(); i++) {
             SigReading.TimedDose dose = step.doses().get(i);
-            ExactAmount times = administrations(step, dose.schedule(), Math.max(1, maximum.days()), start);
+            ExactAmount times = administrations(step, dose.schedule(), periodOf(step, maximum), from, start);
             if (dose.dose() == null || times == null) {
                 return null;
             }
@@ -180,8 +212,25 @@ final class MaximumDoseValidator {
         return null;
     }
 
+    /** {@code 2 tabs prn, max 1 tab per day}. */
+    private boolean isLessThanOneDose(SigReading.Step step, List<UnitCount> units, SigPhrase.Maximum maximum,
+                                      int ingredient) {
+        for (int i = 0; i < step.doses().size(); i++) {
+            Dose dose = step.doses().get(i).dose();
+            ExactAmount one = dose == null || maximum.unit() == DoseUnit.UNSTATED && !dose.unit().isCounted() ? null
+                    : inUnitsOf(maximum, dose, units.get(i), 1, ingredient);
+            // of a range, the smaller amount
+            ExactAmount least = one == null || dose.isFixed() ? one : one.times(dose.min()).dividedBy(dose.max());
+            if (least != null && least.isAbove(maximum.unit().inBaseUnits(maximum.amount()))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** How often a dose is taken in the period of the maximum, or {@code null} when nothing says so. */
-    private static ExactAmount administrations(SigReading.Step step, Schedule schedule, int period, DayOfWeek start) {
+    private static ExactAmount administrations(SigReading.Step step, Schedule schedule, int period, int from,
+                                               DayOfWeek start) {
         if (schedule == null) {
             return step.doseCount() > 0 ? ExactAmount.of(step.doseCount()) : null;
         }
@@ -191,7 +240,7 @@ final class MaximumDoseValidator {
         ExactAmount days = ExactAmount.of(period);
         ExactAmount course = step.course() == null ? days : step.course().days();
         ExactAmount window = days.isAbove(course) ? course : days;
-        ExactAmount times = schedule.mostInWindow(window, start);
+        ExactAmount times = schedule.mostInWindow(window, from, start);
         ExactAmount doses = ExactAmount.of(step.doseCount());
         return step.doseCount() > 0 && times.isAbove(doses) ? doses : times;
     }

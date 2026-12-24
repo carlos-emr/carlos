@@ -93,19 +93,23 @@ record Course(ExactAmount days, ExactAmount amount, int unitDays, Counted counte
 
     /** A weekday schedule uses all the calendar days, including the extra day after 52 full weeks. */
     ExactAmount administrations(Schedule schedule, DayOfWeek start) {
+        return schedule.doses(lengthFor(schedule), start);
+    }
+
+    private ExactAmount lengthFor(Schedule schedule) {
         if (schedule.calendarDependent()) {
-            return schedule.calendarAdministrations(days, start);
+            return days;
         }
         if (unitDays == DAYS_A_YEAR && schedule.days() % DAYS_A_MONTH == 0) {
-            return schedule.administrations(amount.times(MONTHS_A_YEAR * DAYS_A_MONTH));
+            return amount.times(MONTHS_A_YEAR * DAYS_A_MONTH);
         }
         if (unitDays == DAYS_A_YEAR && schedule.days() % DAYS_A_WEEK == 0) {
-            return schedule.administrations(amount.times(WEEKS_A_YEAR * DAYS_A_WEEK));
+            return amount.times(WEEKS_A_YEAR * DAYS_A_WEEK);
         }
         int months = days.wholeValue() / DAYS_A_MONTH;
         boolean calendarMonths = schedule.days() % DAYS_A_MONTH == 0 && months > 0
                 && days.wholeValue() - months * DAYS_A_MONTH <= months;
-        return schedule.administrations(calendarMonths ? ExactAmount.of((long) months * DAYS_A_MONTH) : days);
+        return calendarMonths ? ExactAmount.of((long) months * DAYS_A_MONTH) : days;
     }
 
     /**

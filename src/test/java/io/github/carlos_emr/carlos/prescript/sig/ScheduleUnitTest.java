@@ -70,16 +70,16 @@ class ScheduleUnitTest {
         "5 days per week for 10 days",
         "on Mondays and Tuesdays for 10 days, dispense 12 drops"
     })
-    void shouldAskAboutUnresolvedEyeSchedules_evenWithATypedUnit(String words) {
+    void shouldWithholdUnresolvedEyeSchedules_withoutBlockingSave(String words) {
         String text = "1 drop OU BID " + words;
         ParsedSig answer = SigParser.parse(text, ProductContext.ofForm("OPHTHALMIC SOLUTION"));
 
         assertThat(answer.suggestedQuantity()).isZero();
         assertThat(answer.noQuantityReason()).isEqualTo(NoQuantityReason.DAYS_OFF);
         assertThat(answer.suggestionSites()).isZero();
-        assertThat(answer.saveBlocker()).isEqualTo(SigClarification.FREQUENCY);
+        assertThat(answer.saveBlocker()).isNull();
         ProductContext bottle = new ProductContext("OPHTHALMIC SOLUTION", "", "", "bottles", false, "");
-        assertThat(SigParser.parse(text, bottle).saveBlocker()).isEqualTo(SigClarification.FREQUENCY);
+        assertThat(SigParser.parse(text, bottle).saveBlocker()).isNull();
     }
 
     @Test

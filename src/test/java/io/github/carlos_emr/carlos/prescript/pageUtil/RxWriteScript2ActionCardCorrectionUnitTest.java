@@ -310,7 +310,6 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {"1 drop OD x 7 days | ''",
             "Instill 1 drop OS in the right eye BID for 7 days | BID",
-            "Instill 1 drop in each eye every 2 hours from 8 AM to 8 PM for 7 days | ''",
             "Instill 3 drops split evenly (1 drop in each eye) BID x 7 days | BID",
             "1 drop in each eye BID x 7 days then 1 drop daily x 3 days (3 drops total) | BID"})
     void shouldWithholdAnEarlierSuggestion_whenEyeDirectionsNeedClarification(String directions, String frequency)
@@ -328,6 +327,20 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         assertThat(json.path("clearCalculatedQuantity").asBoolean()).isTrue();
         assertThat(json.path("policyViolations")).isNotEmpty();
         assertThat(card.getFrequencyCode()).isEqualTo(frequency);
+        assertThat(card.getDispenseQuantityText()).isEmpty();
+        assertThat(card.getSpecial()).isEqualTo(directions);
+    }
+
+    @Test
+    void shouldWithholdSuggestionWithoutBlockingSave_whenEyeDirectionsAreClearButUncountable() throws Exception {
+        String directions = "Instill 1 drop in each eye every 2 hours from 8 AM to 8 PM for 7 days";
+        card.suggestQuantity("28");
+        var json = calculate("parseInstructions", "instruction", directions);
+
+        assertThat(json.path("calQuantity").asText()).isEmpty();
+        assertThat(json.path("clearCalculatedQuantity").asBoolean()).isTrue();
+        assertThat(json.path("policyViolations")).isEmpty();
+        assertThat(json.path("quantityNotice").asText()).isNotEmpty();
         assertThat(card.getDispenseQuantityText()).isEmpty();
         assertThat(card.getSpecial()).isEqualTo(directions);
     }
@@ -439,13 +452,13 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             "Take 1 tablet BID x 7 days. BP daily. Take 1 extra tablet QHS x 7 days. | 21 | ''",
             "7 tablets (1 daily) x 7 days | 7 | ''",
             "7 tablets (daily dose: 1 tablet) x 7 days | 7 | ''",
-            "Take 1 tablet every 6 hours as needed for 7 days. Do not take more than 2 tablets per day. | 14 | Q6H",
+            "Take 1 tablet every 6 hours for 7 days. Do not take more than 2 tablets per day. | 14 | Q6H",
             "7 tablets (1 PO OD) x 7 days | 7 | ''",
             "Take 1 tablet PO 2-3 times daily as needed | 12 | TID",
-            "Take 1 tablet every 6 hours as needed for 7 days. Maximum 2 tablets per 24 hours. | 14 | Q6H",
-            "Take 1 tablet every 6 hours as needed for 7 days. Check blood pressure before each dose. Do not exceed 2 tablets per day. | 14 | Q6H",
+            "Take 1 tablet every 6 hours for 7 days. Maximum 2 tablets per 24 hours. | 14 | Q6H",
+            "Take 1 tablet every 6 hours for 7 days. Check blood pressure before each dose. Do not exceed 2 tablets per day. | 14 | Q6H",
             "Take 1 tablet every 6 hours from 8 AM to 8 PM for 7 days | 21 | ''",
-            "Take 1 tablet every 6 hours as needed for 7 days. Do not exceed 2 tablets per day. | 14 | Q6H",
+            "Take 1 tablet every 6 hours for 7 days. Do not exceed 2 tablets per day. | 14 | Q6H",
             "Take 1 tablet daily for 7 days. BP at home >100, take 2 tablets. | 10 | ''"})
     void shouldKeepManualDispensing_whenAnOralScheduleCannotSupplyAQuantity(
             String directions, String quantity, String frequency) throws Exception {
@@ -476,7 +489,11 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             "Take 1 tablet daily for 7 days. Hold for two days. | 7",
             "Take 1 tablet BID x 7 days. Hold if HR < 60 | 14",
             "Take 1 tablet daily for 7 days. Do not take any extra doses. | 7",
-            "Take 1 tablet two (2) times daily for 10 days | 20"})
+            "Take 1 tablet two (2) times daily for 10 days | 20",
+            "Take 1 tablet every 6 hours as needed for 7 days. Do not take more than 2 tablets per day. | 14",
+            "Take 1 tablet every 6 hours as needed for 7 days. Maximum 2 tablets per 24 hours. | 14",
+            "Take 1 tablet every 6 hours as needed for 7 days. Check blood pressure before each dose. Do not exceed 2 tablets per day. | 14",
+            "Take 1 tablet every 6 hours as needed for 7 days. Do not exceed 2 tablets per day. | 14"})
     void shouldSaveTheCalculatedQuantity_whenAdviceOrAHoldFollowsTheCourse(String directions, String quantity) throws Exception {
         request.setParameter("action", "parseInstructions");
         request.setParameter("randomId", "1");
@@ -622,17 +639,22 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             "Instill 3 drops in total (1 in each eye) BID x 7 days",
             "Instill 1 drop in each eye (3 drops total per dose) BID x 7 days",
             "Instill 3 drops: 1 in each eye BID x 7 days",
-            "Instill 1 drop in each eye every 2 hours from 8 AM to 8 PM for 7 days",
-            "Instill 2 drops - 2 in each eye BID x 7 days",
-            "Instill 1 drop in each eye every 2 hours during the day for 7 days"})
+            "Instill 2 drops - 2 in each eye BID x 7 days"})
     void shouldRefuseUnsupportedOphthalmicSchedulesOnSave(String directions) throws Exception {
         // A quantity carried over from an earlier calculation must not override clarification.
         assertOphthalmicSaveRefused(directions, "14");
     }
 
-    @Test
-    void shouldRefuseAnUnresolvedEyeSchedule_evenWithAManuallyEnteredQuantity() throws Exception {
-        assertOphthalmicSaveRefused("1 drop OU BID on Mondays and Tuesdays for 10 days", "16");
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "Instill 1 drop in each eye every 2 hours from 8 AM to 8 PM for 7 days",
+            "Instill 1 drop in each eye every 2 hours during the day for 7 days",
+            "1 drop OU BID on Mondays and Tuesdays for 10 days"})
+    void shouldSaveClearUncountableEyeSchedule_whenAManualQuantityIsProvided(String directions) throws Exception {
+        request.setParameter("instructions_1", directions);
+        saveStagedQuantity("16");
+        assertThat(card.getQuantity()).isEqualTo("16");
+        assertThat(card.getSpecial()).contains(directions);
     }
 
     private void assertOphthalmicSaveRefused(String directions, String quantity) throws Exception {
@@ -856,24 +878,25 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @CsvSource({
-        "'30 tabs', 30, 30",
-        "'30.0 tabs', 30, 30",
-        "'30 days', 30,",
-        "'12.5 tabs', 12.5, 12.5",
-        "'.5 tabs', 0.5, 0.5",
-        "'30 30 tabs', '30 30 tabs',",
-        "'1/2 bottle', '1/2',",
-        "'one bottle', 'one bottle',",
-        "30.0, 30, 30",
-        ".5, 0.5, 0.5",
-        "12.5, 12.5, 12.5",
-        "0, 0,",
-        "'', 0,",
+        "'30 tabs', 30, 30, 30",
+        "'30.0 tabs', 30, 30, 30",
+        "'30 days', 30, 30,",
+        "'12.5 tabs', 12.5, 12.5, 12.5",
+        "'.5 tabs', 0.5, 0.5, 0.5",
+        "'30 30 tabs', '30 30 tabs', '30 30 tabs',",
+        "'1/2 bottle', '1/2', '1/2',",
+        "'one bottle', 'one bottle', 'one bottle',",
+        "30.0, 30, 30, 30",
+        ".5, 0.5, 0.5, 0.5",
+        "12.5, 12.5, 12.5, 12.5",
+        "0, 0, 0,",
+        "'', 0, '',",
         // #6424 preserves authored quantity text on the draft without quoting a price.
-        "'qs', 'qs',",
-        "'as directed', 'as directed',"
+        "'qs', 'qs', 'qs',",
+        "'as directed', 'as directed', 'as directed',"
     })
-    void shouldQuoteTotal_whenDraftAcknowledgesDispenseCount(String entered, String acknowledged, String priceQuantity)
+    void shouldQuoteTotal_whenDraftAcknowledgesDispenseCount(
+            String entered, String acknowledged, String calQuantity, String priceQuantity)
             throws Exception {
         card.setDrugForm("Tablet");
         card.setQuantity("30");
@@ -885,7 +908,7 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         assertThat(response.getStatus()).isEqualTo(200);
         var json = new ObjectMapper().readTree(response.getContentAsString());
         assertThat(card.getQuantity()).isEqualTo(acknowledged);
-        assertThat(json.path("calQuantity").asText()).isEqualTo(acknowledged);
+        assertThat(json.path("calQuantity").asText()).isEqualTo(calQuantity);
         assertThat(json.get("priceQuantity").asText(null)).isEqualTo(priceQuantity);
         verifyNoInteractions(mockRxManager, mockDrugDao, mockPartialDateDao, mockSignatureStampService);
     }
@@ -1716,7 +1739,7 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @CsvSource({"7.50,mL,7.50 mL,7.50,mL", "'1,000',mL,'1,000 mL','1,000',mL", ",,'',,", ",,0,0,", ",,0.0,0,",
-            "7.50,mL,8.50 mL,8.5,mL", "7.50,mL,'',0,",
+            "7.50,mL,8.50 mL,8.5,mL", "7.50,mL,'',,",
             "7.50,'',7.50,7.50,''", "7.50,null,7.50,7.50,null"})
     void shouldRetainRecordedDispenseFields_whenTheStagedFormEchoesTheDisplayedQuantity(
             String quantity, String unit, String submitted, String expectedQuantity, String expectedUnit) throws Exception {
@@ -2752,7 +2775,7 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             "30.0 | Qty:30 Repeats:2", ".5 | Qty:0.5 Repeats:2", "2.5 mL | Qty:2.5 mL Repeats:2",
             "30.0 mL | Qty:30 mL Repeats:2", "30 | Qty:30 Repeats:2",
             "1/2 bottle | Qty:1/2 bottle Repeats:2", "one bottle | Qty:one bottle Repeats:2",
-            "'' | Qty:0 Repeats:2"})
+            "'' | Repeats:2"})
         void shouldWritePlainDecimalQuantityLine_whenSaving(String typed, String quantityLine) throws Exception {
             card.setUnitName("staleUnit");
             request.setParameter("drugName_1", "SYNTHETIC DRUG");
@@ -2764,6 +2787,9 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             assertThat(action.updateSaveAllDrugs()).isEqualTo("refresh");
 
             assertThat(card.getSpecial()).endsWith(quantityLine);
+            if (typed.isEmpty()) {
+                assertThat(card.getSpecial()).doesNotContain("Qty:0");
+            }
         }
 
         @Test
@@ -3292,9 +3318,129 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
 
             Drug saved = saveWithQuantity("28", "0", "Metformin 500 mg");
 
-            assertThat(saved.getBrandName()).isEqualTo("SYNTHETIC DRUG");
+            assertThat(saved.getBrandName()).isEqualTo("Metformin 500 mg");
             assertThat(saved.getQuantity()).isEqualTo("28");
             assertThat(saved.getTakeMax()).isEqualTo(2f);
+        }
+
+        @Test
+        void shouldDeriveDurationFromMitteAndMultiStepQuantity_onParseAndUpdateQty() throws Exception {
+            var mitte = calculate("parseInstructions", "instruction", "Take 1 tablet BID. Mitte 60.");
+            assertThat(mitte.path("calQuantity").asText()).isEqualTo("60");
+            assertThat(mitte.path("duration").asText()).isEqualTo("30");
+            assertThat(mitte.path("durationUnit").asText()).isEqualTo("D");
+
+            var openTail = calculate("parseInstructions", "instruction", "Take 1 tablet daily x 7 days then 1 tablet BID");
+            assertThat(openTail.path("calQuantity").asText()).isEmpty();
+            var derived = calculate("updateQty", "quantity", "21");
+            assertThat(derived.path("duration").asText()).isEqualTo("14");
+            assertThat(derived.path("durationUnit").asText()).isEqualTo("D");
+        }
+
+        @Test
+        void shouldMatchBrandNameWithNewlineAndClearProductChangedFlagAfterSave() throws Exception {
+            card.setBrandName("Metformin\n500 mg");
+            card.setDosage("500 mg");
+            card.setDrugForm("TABLET");
+            calculate("parseInstructions", "instruction", MASS_DIRECTIONS);
+
+            // An HTML text input strips line breaks when echoing the stored brand name.
+            Drug saved = saveWithQuantity("28", "0", "Metformin500 mg");
+
+            assertThat(saved.getBrandName()).isEqualTo("Metformin\n500 mg");
+            assertThat(card.hasChangedProduct()).isFalse();
+        }
+
+        @Test
+        void shouldWithholdQuantityWithoutThrowing_whenProductStrengthIsZero() throws Exception {
+            card.suggestDefaultQuantity("30");
+            card.setBrandName("SYNTHETIC SUSPENSION");
+            card.setDosage("0 mg/5 mL");
+            card.setDrugForm("ORAL SUSPENSION");
+
+            var parsed = calculate("parseInstructions", "instruction", "Take 250 mg BID x 5 days");
+
+            assertThat(parsed.path("calQuantity").asText()).isEmpty();
+            assertThat(parsed.path("clearCalculatedQuantity").asBoolean()).isTrue();
+            assertThat(parsed.path("quantityNotice").asText()).isNotEmpty();
+        }
+
+        @Test
+        void shouldDefaultBlankDurationUnitToDaysAndReturnQuantityNotice_whenInlineDurationChanges() throws Exception {
+            card.setDuration("");
+            card.setDurationUnit("");
+            request.setParameter("elementId", "duration_1");
+            request.setParameter("propertyValue", "14");
+            request.setParameter("durationUnit", "");
+
+            assertThat(action.updateProperty()).isNull();
+            assertThat(response.getStatus()).isEqualTo(200);
+            var json = new ObjectMapper().readTree(response.getContentAsString());
+            assertThat(card.getDuration()).isEqualTo("14");
+            assertThat(json.path("durationUnit").asText()).isEqualTo("D");
+            assertThat(json.path("quantityNotice").asText()).isNotEmpty();
+            assertThat(card.getDurationUnit()).isEqualTo("D");
+        }
+
+        @Test
+        void shouldNotMultiplyEndDateByRefills_whenCourseLengthAlreadyCoversAllFills() throws Exception {
+            card.setRxDate(java.sql.Date.valueOf("2026-11-01"));
+            card.setRepeat(2);
+            calculate("parseInstructions", "instruction", "Take 1 tablet daily for 90 days");
+
+            Drug saved = saveWithQuantity("30", "2", "SYNTHETIC DRUG");
+
+            assertThat(saved.getDuration()).isEqualTo("90");
+            assertThat(saved.getEndDate()).isEqualTo(java.sql.Date.valueOf("2027-01-30"));
+        }
+
+        @Test
+        void shouldAllowUnchangedCarriedEyeRenewal_whileEnforcingInstitutionPolicyOnEditedCards() throws Exception {
+            // S19: an unchanged renewal carrying historical "OD" eye wording must still save without 400.
+            stageRecordedMedication("14", null);
+            card.setSpecial("1 drop OD x 7 days");
+            assertThat(card.hasCarriedDirections()).isTrue();
+            assertThat(card.getCalculationSequence()).isZero();
+            request.setParameter("instructions_1", "1 drop OD x 7 days");
+            saveStagedQuantity("14");
+            assertThat(card.getSpecial()).contains("1 drop OD x 7 days");
+
+            // D9a: server-side save enforces configured institutional instruction policy on edited cards.
+            var props = io.github.carlos_emr.CarlosProperties.getInstance();
+            String previous = props.getProperty("prescript.policy");
+            props.setProperty("prescript.policy", "stjoes");
+            try {
+                card.setSpecial("Take 1 tab QD x 7 days");
+                calculate("parseInstructions", "instruction", "Take 1 tab QD x 7 days");
+                response = new MockHttpServletResponse();
+                servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+                request.setParameter("draftRevision_1", card.getDraftRevision());
+                request.setParameter("drugName_1", "SYNTHETIC DRUG");
+                request.setParameter("instructions_1", "Take 1 tab QD x 7 days");
+                request.setParameter("quantity_1", "7");
+                request.setParameter("calculationAck_1", String.valueOf(card.getCalculationSequence()));
+                action = spy(new RxWriteScript2Action(mockSignatureStampService));
+
+                assertThat(action.updateSaveAllDrugs()).isEqualTo(RxWriteScript2Action.NONE);
+                assertThat(response.getStatus()).isEqualTo(400);
+                assertThat(response.getContentAsString()).contains("AMBIGUOUS_RX_DIRECTIONS");
+            } finally {
+                if (previous == null) props.remove("prescript.policy");
+                else props.setProperty("prescript.policy", previous);
+            }
+        }
+
+        @Test
+        void shouldLeaveQuantityBlank_whenCustomNoteContainsDispenseWording() throws Exception {
+            card.setCustomNote(true);
+            card.setCustomName("Patient note");
+            card.setBrandName(null);
+            card.setSpecial("Take 1 tab BID x 15 days. Dispense 30 tabs");
+
+            Drug saved = saveWithQuantity("", "0", "Patient note");
+
+            assertThat(saved.getQuantity()).isNull();
+            assertThat(saved.getSpecial()).contains("Dispense 30 tabs").doesNotContain("Qty:0");
         }
 
         @ParameterizedTest

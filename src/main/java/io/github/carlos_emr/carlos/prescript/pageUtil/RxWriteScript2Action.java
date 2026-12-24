@@ -52,6 +52,7 @@ import io.github.carlos_emr.carlos.prescript.data.RxDrugData.DrugMonograph.DrugC
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.prescript.util.DrugPriceEstimate;
 import io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter;
+import io.github.carlos_emr.carlos.prescript.util.RxInstructionPolicy;
 import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 import io.github.carlos_emr.carlos.util.StringUtils;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -413,8 +414,18 @@ public final class RxWriteScript2Action extends ActionSupport {
             try {
                 if (!rx.isCustomNote()) {
                     // The legacy form includes the product heading and dispensing footer in the text area.
-                    String clarification = RxUtil.eyeDirectionClarification(RxUtil.trimSpecial(rx), rx);
-                    if (clarification != null) return reportEyeDirectionClarification(clarification);
+                    String trimmed = RxUtil.trimSpecial(rx);
+                    boolean asIssued = current.hasCarriedDirections() && current.getCalculationSequence() == 0
+                            && Objects.equals(RxUtil.trimSpecial(current), trimmed);
+                    if (!asIssued) {
+                        String clarification = RxUtil.eyeDirectionClarification(trimmed, rx);
+                        if (clarification != null) return reportEyeDirectionClarification(clarification);
+                        List<String> policyViolations = RxInstructionPolicy.checkInstructions(
+                                org.apache.commons.lang3.StringUtils.defaultString(trimmed).trim());
+                        if (!policyViolations.isEmpty()) {
+                            return reportEyeDirectionClarification(String.join(" ", policyViolations));
+                        }
+                    }
                     PrescriptionDispensingFooter.requireConsistentDispensing(rx.getSpecial(), rx.getRecordedQuantity(),
                             rx.getRecordedUnitName(), rx.getRecordedRepeat());
                 }
@@ -427,8 +438,16 @@ public final class RxWriteScript2Action extends ActionSupport {
                             if (other.isFavoriteEndDateRequired() && !other.hasValidFavoriteEndDate()) {
                                 return reportLegacyFavoriteEndDate();
                             }
-                            String clarification = RxUtil.eyeDirectionClarification(RxUtil.trimSpecial(other), other);
-                            if (clarification != null) return reportEyeDirectionClarification(clarification);
+                            if (!(other.hasCarriedDirections() && other.getCalculationSequence() == 0)) {
+                                String otherTrimmed = RxUtil.trimSpecial(other);
+                                String clarification = RxUtil.eyeDirectionClarification(otherTrimmed, other);
+                                if (clarification != null) return reportEyeDirectionClarification(clarification);
+                                List<String> policyViolations = RxInstructionPolicy.checkInstructions(
+                                        org.apache.commons.lang3.StringUtils.defaultString(otherTrimmed).trim());
+                                if (!policyViolations.isEmpty()) {
+                                    return reportEyeDirectionClarification(String.join(" ", policyViolations));
+                                }
+                            }
                             other.requireOrderedDose();
                             PrescriptionDispensingFooter.requireConsistentDispensing(other.getSpecial(), other.getRecordedQuantity(),
                                     other.getRecordedUnitName(), other.getRecordedRepeat());
@@ -807,15 +826,21 @@ public final class RxWriteScript2Action extends ActionSupport {
         return changed;
     }
 
+    /** The signed-in provider's own default. One action object serves one request. */
+    private String defaultQuantity = DEFAULT_QUANTITY;
+
     private void setDefaultQuantity(final HttpServletRequest request) {
+        defaultQuantity = DEFAULT_QUANTITY;
         try {
             WebApplicationContext ctx = WebApplicationContextUtils.getRequiredWebApplicationContext(request.getSession().getServletContext());
             String provider = (String) request.getSession().getAttribute("user");
             if (provider != null) {
                 userPropertyDAO = (UserPropertyDAO) ctx.getBean(UserPropertyDAO.class);
                 UserProperty prop = userPropertyDAO.getProp(provider, UserProperty.RX_DEFAULT_QUANTITY);
-                if (prop != null) RxUtil.setDefaultQuantity(prop.getValue());
-                else RxUtil.setDefaultQuantity(DEFAULT_QUANTITY);
+                // Decision 18 (#7483 P2-405): a blank stored default has the same meaning as no stored default (30).
+                if (prop != null && org.apache.commons.lang3.StringUtils.isNotBlank(prop.getValue())) {
+                    defaultQuantity = prop.getValue().trim();
+                }
             } else {
                 logger.error("Provider is null", new NullPointerException());
             }
@@ -826,8 +851,13 @@ public final class RxWriteScript2Action extends ActionSupport {
 
     private RxPrescriptionData.Prescription setCustomRxDurationQuantity(RxPrescriptionData.Prescription rx) {
         RxUtil.normalizeCarriedQuantity(rx, rx.getQuantity(), rx.getUnitName());
+        boolean none = List.of("", "0").contains(Objects.toString(rx.getQuantity(), "").strip());
         if (!RxUtil.applyMitteDuration(rx)) {
             rx.setDuration(RxUtil.findDuration(rx));
+        }
+        if (none && "0".equals(rx.getQuantity())) {                          // the earlier prescription had no quantity
+            rx.leaveQuantityBlank();
+            rx.claimQuantity();
         }
         return rx;
     }
@@ -880,7 +910,7 @@ public final class RxWriteScript2Action extends ActionSupport {
 			rx.setGCN_SEQNO("0");
             rx.setRegionalIdentifier("");
             rx.setAtcCode("");
-            RxUtil.setDefaultSpecialQuantityRepeat(rx);
+            RxUtil.setDefaultSpecialQuantityRepeat(rx, defaultQuantity);
             rx = setCustomRxDurationQuantity(rx);
 
             List<RxPrescriptionData.Prescription> listRxDrugs = new ArrayList();
@@ -1017,7 +1047,7 @@ public final class RxWriteScript2Action extends ActionSupport {
 			rx.setGCN_SEQNO("0");
             rx.setRegionalIdentifier("");
             rx.setAtcCode("");
-            RxUtil.setDefaultSpecialQuantityRepeat(rx); // 1 OD, 20, 0;
+            RxUtil.setDefaultSpecialQuantityRepeat(rx, defaultQuantity); // 1 OD, 20, 0;
             rx = setCustomRxDurationQuantity(rx);
 
             List<RxPrescriptionData.Prescription> listRxDrugs = new ArrayList();
@@ -1294,7 +1324,7 @@ public final class RxWriteScript2Action extends ActionSupport {
             rx.setRegionalIdentifier(dmono.regionalIdentifier);
             String atcCode = dmono.atc;
             rx.setAtcCode(atcCode);
-            RxUtil.setSpecialQuantityRepeat(rx);
+            RxUtil.setSpecialQuantityRepeat(rx, defaultQuantity);
             rx = setCustomRxDurationQuantity(rx);
             List<RxPrescriptionData.Prescription> listRxDrugs = new ArrayList();
             if (RxUtil.isRxUniqueInStash(bean, rx)) {
@@ -1439,7 +1469,6 @@ public final class RxWriteScript2Action extends ActionSupport {
     private void calculateDirections(RxPrescriptionData.Prescription before, RxPrescriptionData.Prescription calculated,
                                      String instructions, boolean productEdit) {
         calculateStagedInstructions(calculated, instructions);
-        boolean counted = calculated.isQuantitySuggested();
         if (!productEdit) calculated.acceptParsedDirections();
         if (productEdit && !before.isQuantitySuggested()) {
             // A product-only edit does not authorize replacing an entered or recorded dispensing amount.
@@ -1450,7 +1479,7 @@ public final class RxWriteScript2Action extends ActionSupport {
         if (productEdit && before.hasStructuredOverrides()) {
             calculated.retainStructuredOverridesFrom(before);
             if (before.isQuantitySuggested()) calculated.leaveQuantityBlank();
-        } else if (!counted && !calculated.isCustomNote() && !calculated.isDurationSpecifiedByUser()) {
+        } else if (!calculated.isCustomNote() && !calculated.isDurationSpecifiedByUser()) {
             deriveDurationFromQuantity(calculated);
         }
     }
@@ -1476,12 +1505,14 @@ public final class RxWriteScript2Action extends ActionSupport {
         boolean normalizeNewCount = !carriedDispensing && org.apache.commons.lang3.StringUtils.isBlank(rx.getUnitName())
                 && RxUtil.isBareQuantity(normalizedQuantity);
         boolean suggested = rx.isQuantitySuggested() && displayedQuantity.equals(normalizedQuantity);
-        if (rx.getNoQuantityReason() != null && !displayedQuantity.isEmpty() && normalizedQuantity.isBlank()) {
-            // The directions gave no quantity either, so an emptied field prints none instead of Qty:0.
+        if (normalizedQuantity.isBlank() && !(carriedDispensing && displayedQuantity.isEmpty())) {
+            // An emptied field is the prescriber's choice of no quantity: nothing is printed and nothing comes back.
             rx.leaveQuantityBlank();
+            rx.claimQuantity();
         } else if (normalizeNewCount || !carriedDispensing && displayedQuantity.isEmpty() || !displayedQuantity.equals(normalizedQuantity)) {
             RxUtil.applyQuantityText(rx, normalizedQuantity);
             if (suggested) rx.suggestQuantity(rx.getQuantity());
+            else rx.claimQuantity();
         }
         if (!rx.isDurationSpecifiedByUser()) deriveDurationKeepingRecordedCourse(rx, carriedDispensing);
     }
@@ -1511,15 +1542,10 @@ public final class RxWriteScript2Action extends ActionSupport {
             }
             return;
         }
-        String resolvedDurationUnit = rx.getDurationUnit();
-        if (resolvedDurationUnit == null || resolvedDurationUnit.isBlank()) {
-            resolvedDurationUnit = "D";
-        }
         boolean counts = !RxUtil.hasUnitName(rx.getUnitName()) && !rx.getDispenseQuantityText().isEmpty();
-        String derivedDuration = rx.getPrn() || !counts || !(rx.getTakeMin() > 0 && rx.getTakeMax() >= rx.getTakeMin()) ? null
-                : RxUtil.wholeDurationUnits(rx.getQuantity(), rx, resolvedDurationUnit);
-        rx.applyEstimatedDuration(derivedDuration);
-        rx.setDurationUnit(derivedDuration == null ? null : resolvedDurationUnit);
+        var length = rx.getPrn() || !counts ? null : RxUtil.lengthCoveredBy(rx);
+        rx.applyEstimatedDuration(length == null ? null : length.amount());
+        rx.setDurationUnit(length == null ? null : length.unit());
     }
 
     private Map<String, Object> calculationResult(RxPrescriptionData.Prescription rx, boolean directions, int sequence) {
@@ -1655,6 +1681,7 @@ public final class RxWriteScript2Action extends ActionSupport {
             RxPrescriptionData.Prescription rx = current.copyForCalculation();
             boolean clinicalFieldUpdated = false;
             boolean maximumUpdated = false;
+            boolean durationUnitDefaulted = false;
             if (elem.equals("method_" + num)) {
                 if (val.isEmpty() || Strings.CI.equals(val, "null")) {
                     writeRestoredPropertyValue(current.getMethod());
@@ -1708,6 +1735,16 @@ public final class RxWriteScript2Action extends ActionSupport {
                     if (!trimmed.matches(UP_TO_NINE_DIGITS)) return reportInvalidDuration();
                     rx.setDuration(trimmed);
                     rx.setDurationSpecifiedByUser(true);
+                    String submittedUnit = org.apache.commons.lang3.StringUtils.trimToNull(request.getParameter("durationUnit"));
+                    if (submittedUnit != null && !Strings.CI.equals(submittedUnit, "null")) {
+                        rx.setDurationUnit(submittedUnit);
+                    }
+                    // S24: A positive numeric duration with a blank unit would compute endDate = startDate; default to Days.
+                    if (Integer.parseInt(trimmed) > 0 && (org.apache.commons.lang3.StringUtils.isBlank(rx.getDurationUnit())
+                            || Strings.CI.equals(rx.getDurationUnit().trim(), "null"))) {
+                        rx.setDurationUnit("D");
+                        durationUnitDefaulted = true;
+                    }
                     clinicalFieldUpdated = true;
                 }
             } else if (elem.equals("durationUnit_" + num)) {
@@ -1750,8 +1787,14 @@ public final class RxWriteScript2Action extends ActionSupport {
                     deriveDurationKeepingRecordedCourse(rx, rx.hasRecordedDispenseFields());
                     payload.put("duration", Objects.toString(rx.getDuration(), ""));
                     payload.put("durationUnit", Objects.toString(rx.getDurationUnit(), ""));
+                } else if (durationUnitDefaulted) {
+                    payload.put("durationUnit", Objects.toString(rx.getDurationUnit(), ""));
                 }
                 if (rx.isFavoriteCourse()) payload.put("favoriteEndDateRequired", rx.isFavoriteEndDateRequired());
+                if (Set.of("frequency", "minimum", "maximum", "duration", "durationUnit", "prnVal").contains(strArr[0])) {
+                    rx.markDosingFieldEdited();
+                }
+                payload.put("quantityNotice", RxCardQuantityResolver.notice(rx, request));
                 if ("minimum".equals(strArr[0])) payload.put("takeMin", DoseText.of(rx.getTakeMin()));
                 if (maximumUpdated || "maximum".equals(strArr[0])) payload.put("takeMax", DoseText.of(rx.getTakeMax()));
                 byte[] body = objectMapper.writeValueAsBytes(payload);
@@ -1880,8 +1923,9 @@ public final class RxWriteScript2Action extends ActionSupport {
     private static boolean matchesCardName(RxPrescriptionData.Prescription card, String name) {
         String rendered = card.usesCustomNameEditor() ? card.getCustomName()
                 : org.apache.commons.lang3.StringUtils.defaultIfEmpty(card.getDrugPrescribed(), card.getPrescribingName());
-        return Objects.equals(org.apache.commons.lang3.StringUtils.trimToNull(rendered),
-                org.apache.commons.lang3.StringUtils.trimToNull(name));
+        // A text field drops the line breaks that names from an older page can hold.
+        return Objects.equals(org.apache.commons.lang3.StringUtils.trimToNull(rendered == null ? null : rendered.replaceAll("\\R", "")),
+                org.apache.commons.lang3.StringUtils.trimToNull(name == null ? null : name.replaceAll("\\R", "")));
     }
 
     private boolean matchesProductCalculation(RxPrescriptionData.Prescription card, String key, String name) {
@@ -1894,7 +1938,9 @@ public final class RxWriteScript2Action extends ActionSupport {
         String instructions = request.getParameter("instructions_" + key);
         if (instructions == null) return true;
         String submitted = instructions.replace("\r\n", "\n").replace('\r', '\n').strip();
-        return submitted.equals(productDirections(card).replace("\r\n", "\n").replace('\r', '\n').strip());
+        return submitted.equals(productDirections(card).replace("\r\n", "\n").replace('\r', '\n').strip())
+                || submitted.equals(org.apache.commons.lang3.StringUtils.defaultString(card.getSpecial())
+                        .replace("\r\n", "\n").replace('\r', '\n').strip());
     }
 
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of internal domain values")
@@ -2017,7 +2063,13 @@ public final class RxWriteScript2Action extends ActionSupport {
                         String submittedValue = request.getParameter(elem);
                         String val = submittedValue.trim();
                         if (elem.equals("drugName_" + num)) {
-                            if (matchesCardName(rx, val)) continue;
+                            if (matchesCardName(rx, val)) {
+                                // S1: The name the prescriber picked and saw is the one that is recorded and printed.
+                                if (!rx.usesCustomNameEditor() && !StringUtils.isNullOrEmpty(rx.getDrugPrescribed())) {
+                                    rx.setBrandName(val);
+                                }
+                                continue;
+                            }
                             rx.clearProductSpecificDetails();
                             if (rx.usesCustomNameEditor()) {
                                 rx.setCustomName(org.apache.commons.lang3.StringUtils.trimToNull(val));
@@ -2203,15 +2255,26 @@ public final class RxWriteScript2Action extends ActionSupport {
 
                     String special;
                     if (rx.isCustomNote()) {
-                        rx.setQuantity(null);
+                        rx.leaveQuantityBlank();                                  // S23: "Dispense 30 tabs" contradicts 0, not nothing
                         rx.setUnitName(null);
                         rx.setRepeat(0);
                         special = customNoteText(rx.getCustomName(), rx.getSpecial(), newline);
                         if (rx.getSpecialInstruction() != null && !rx.getSpecialInstruction().equalsIgnoreCase("null") && !rx.getSpecialInstruction().isBlank())
                             special += newline + rx.getSpecialInstruction();
                     } else {
-                        String clarification = RxUtil.eyeDirectionClarification(rx.getSpecial(), rx);
-                        if (clarification != null) return reportEyeDirectionClarification(clarification);
+                        // S19: An unchanged renewal was checked when it was issued.
+                        boolean asIssued = current.hasCarriedDirections() && current.getCalculationSequence() == 0
+                                && Objects.equals(current.getSpecial(), rx.getSpecial());
+                        if (!asIssued) {
+                            String clarification = RxUtil.eyeDirectionClarification(rx.getSpecial(), rx);
+                            if (clarification != null) return reportEyeDirectionClarification(clarification);
+                            // Decision 9a: Enforce clinic-configured forbidden-abbreviation policy on server save too.
+                            List<String> policyViolations = RxInstructionPolicy.checkInstructions(
+                                    org.apache.commons.lang3.StringUtils.defaultString(rx.getSpecial()).trim());
+                            if (!policyViolations.isEmpty()) {
+                                return reportEyeDirectionClarification(String.join(" ", policyViolations));
+                            }
+                        }
                         String name = rx.getPrescribingName();
                         String dispenseAmount = org.apache.commons.lang3.StringUtils.isBlank(rx.getRecordedQuantity()) ? null : rx.getQuantity();
                         String directions = PrescriptionDispensingFooter.directionsForIssue(rx.getSpecial(), dispenseAmount, rx.getUnitName(), rx.getRecordedRepeat());

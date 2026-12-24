@@ -117,9 +117,13 @@ record ProductStrength(List<Ingredient> ingredients, ExactAmount volume, boolean
                 return perUnitOrVolume(tokens, i + 1, ingredients);
             }
         }
-        return amounts.isEmpty() && !ingredients.isEmpty()
-                && ingredients.stream().noneMatch(each -> each.amount().isZero())
-                ? new ProductStrength(List.copyOf(ingredients), null, false, true) : UNREADABLE;
+        return amounts.isEmpty() ? read(ingredients, null, false) : UNREADABLE;
+    }
+
+    /** What was read, or {@link #UNREADABLE} when it has no amount or an amount of zero. */
+    private static ProductStrength read(List<Ingredient> ingredients, ExactAmount volume, boolean hourly) {
+        boolean known = !ingredients.isEmpty() && ingredients.stream().noneMatch(each -> each.amount().isZero());
+        return known ? new ProductStrength(List.copyOf(ingredients), volume, hourly, true) : UNREADABLE;
     }
 
     /**
@@ -154,9 +158,7 @@ record ProductStrength(List<Ingredient> ingredients, ExactAmount volume, boolean
         if (ingredients.isEmpty()) {
             addNumbers(name, ingredients);
         }
-        boolean none = ingredients.stream().anyMatch(each -> each.amount().isZero());
-        return ingredients.isEmpty() ? NONE
-                : none ? UNREADABLE : new ProductStrength(List.copyOf(ingredients), null, false, true);
+        return ingredients.isEmpty() ? NONE : read(ingredients, null, false);
     }
 
     /** {@code ASA 81}, {@code Advair 250/50}, but not {@code Tylenol No. 3} or {@code x 90}. */
@@ -189,23 +191,26 @@ record ProductStrength(List<Ingredient> ingredients, ExactAmount volume, boolean
     }
 
     private static ProductStrength perUnitOrVolume(SigTokens tokens, int i, List<Ingredient> ingredients) {
+        if (ingredients.stream().anyMatch(each -> each.amount().isZero())) {
+            return UNREADABLE;                                                     // "0 mg/5 mL"
+        }
         boolean number = tokens.isNumber(i);
         ExactAmount per = number ? tokens.at(i).value() : ExactAmount.ONE;
         int at = number ? i + 1 : i;
         DoseUnit.Written unit = DoseUnit.of(tokens.at(at).word());
         boolean last = tokens.isEnd(tokens.skip(at + 1, ")", "dose", "."));
-        ProductStrength whole = new ProductStrength(List.copyOf(ingredients), null, false, true);
+        ProductStrength whole = read(ingredients, null, false);
         if (unit != null && unit.unit() == DoseUnit.GRAM && last && per.sameValue(ExactAmount.ONE) && whole.isPure()) {
             return whole;                                                          // "1 G / G"
         }
         if (unit != null && unit.unit() == DoseUnit.MILLILITRE && last && !per.isZero()) {
-            return new ProductStrength(List.copyOf(ingredients), per.times(unit.scale()), false, true);
+            return read(ingredients, per.times(unit.scale()), false);
         }
         boolean hourly = tokens.in(at, SigVocabulary.HOUR_WORDS);
         boolean oneUnit = unit != null && (unit.unit().isCounted() || unit.unit() == DoseUnit.DOSE)
                 || tokens.is(at, METERED);
         return last && (hourly || oneUnit && per.sameValue(ExactAmount.ONE))
-                ? new ProductStrength(List.copyOf(ingredients), null, hourly, true) : UNREADABLE;
+                ? read(ingredients, null, hourly) : UNREADABLE;
     }
 
     /**

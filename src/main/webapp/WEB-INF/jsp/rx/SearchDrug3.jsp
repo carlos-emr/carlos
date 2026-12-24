@@ -1559,6 +1559,10 @@ function renderRxStage() {
              data = special
                  ? "parameterValue=updateSpecialInstruction&randomId=" + encodeURIComponent(randomId) + "&specialInstruction=" + encodeURIComponent(value)
                  : "elementId=" + elementId + "&propertyValue=" + encodeURIComponent(value);
+             if (propName === 'duration') {
+                 var durationUnitEl = document.getElementById('durationUnit_' + randomId);
+                 if (durationUnitEl) data += "&durationUnit=" + encodeURIComponent(durationUnitEl.value);
+             }
              data += "&draftRevision=" + encodeURIComponent(revision ? revision.value : '')
                  + "&calculationAck=" + encodeURIComponent(ackValue);
              data = data + "&rand="+Math.floor(Math.random()*10001);
@@ -1619,6 +1623,10 @@ function renderRxStage() {
                          const courseEnd = document.getElementById('favoriteCourseEnd_' + randomId);
                          if (courseEnd && typeof parsed.favoriteEndDateRequired === 'boolean') {
                              courseEnd.hidden = !parsed.favoriteEndDateRequired;
+                         }
+                         if (card && typeof parsed.quantityNotice === 'string') {
+                             card._rxQuantityNotice = parsed.quantityNotice;
+                             if (typeof showRxCalculationState === 'function') showRxCalculationState(card, randomId);
                          }
                      }
                      var serverSequence = parsed && Number.isInteger(parsed.calculationSequence) ? parsed.calculationSequence : null;
@@ -1761,6 +1769,15 @@ function renderRxStage() {
             var status = calculating.querySelector('[data-calculation-status]');
             if (status && status.textContent) alert(status.textContent);
             return false;
+        }
+        // S5: Pause once when a calculation just cleared a shown quantity so the prescriber sees the notice before Save.
+        for (const clearedCard of document.querySelectorAll('#drugForm [id^="set_"]')) {
+            if (clearedCard._rxClearedQuantityAt && Date.now() - clearedCard._rxClearedQuantityAt < 1000) {
+                delete clearedCard._rxClearedQuantityAt;
+                var clearedQty = clearedCard.querySelector('input[id^="quantity_"]');
+                if (clearedQty && !clearedQty.value.trim() && typeof clearedQty.focus === 'function') clearedQty.focus();
+                return false;
+            }
         }
         var invalid = document.querySelector('#drugForm [aria-invalid="true"]');
         if (invalid) {
@@ -3308,7 +3325,14 @@ function applyRxCalculation(card, rand, result, {propertyVersions, quantityAtSub
     if (instructions && updateQuantity) {
         if (card._rxCalculationErrors) delete card._rxCalculationErrors.updateQty;
         card._rxQuantityTyped = false;
-        field('quantity').value = [result.calQuantity, field('unitName').textContent].filter(Boolean).join(' ');
+        var previousQty = field('quantity').value;
+        var nextQty = [result.calQuantity, field('unitName').textContent].filter(Boolean).join(' ');
+        field('quantity').value = nextQty;
+        if (result.clearCalculatedQuantity && previousQty && previousQty.trim() && !nextQty) {
+            card._rxClearedQuantityAt = Date.now();
+        } else {
+            delete card._rxClearedQuantityAt;
+        }
     }
     showRxCalculationState(card, rand);
     if (refreshPrice && (!instructions || updateQuantity || rename)) {

@@ -947,6 +947,9 @@ public class RxPrescriptionData {
             copy.knownStrengthRequired = knownStrengthRequired;
             copy.productChanged = productChanged;
             copy.structuredDirectionsEdited = structuredDirectionsEdited;
+            copy.dosingFieldEdited = dosingFieldEdited;
+            copy.directionsCountedQuantity = directionsCountedQuantity;
+            copy.previousCarriedQuantity = previousCarriedQuantity;
             copy.drugReferenceId = drugReferenceId;
             copy.drugReasonCode = drugReasonCode;
             copy.drugReasonCodeSystem = drugReasonCodeSystem;
@@ -982,6 +985,9 @@ public class RxPrescriptionData {
             policyViolations = calculated.policyViolations;
             setNoQuantityReason(calculated.noQuantityReason, calculated.unreadDirections);
             structuredDirectionsEdited = calculated.structuredDirectionsEdited;
+            dosingFieldEdited = calculated.dosingFieldEdited;
+            directionsCountedQuantity = calculated.directionsCountedQuantity;
+            previousCarriedQuantity = calculated.previousCarriedQuantity;
             productChanged = calculated.productChanged;
             calculationSequence = sequence;
             calculationWindow = null;
@@ -997,20 +1003,33 @@ public class RxPrescriptionData {
             unconfirmedDispenseUnit = source.unconfirmedDispenseUnit;
             preserveStoredDispenseFields = source.preserveStoredDispenseFields;
             quantitySuggested = source.quantitySuggested;
+            quantityTyped = source.quantityTyped;
             defaultQuantity = source.defaultQuantity;
         }
 
         // Only a quantity CARLOS filled in may be taken away again when the directions cannot be counted, so every
         // other way of setting one (typed, recorded, carried from a favourite) leaves this false.
         private boolean quantitySuggested;
+        // Typed on this card. A number carried from the chart or a favourite is neither suggested nor typed.
+        private boolean quantityTyped;
         private String defaultQuantity;
         private NoQuantityReason noQuantityReason;
         private String unreadDirections = "";
+        // Staged notice state: what directions counted to when a typed/contradicting quantity stayed, and what a
+        // matching carried quantity was before an edit recalculated it.
+        private String directionsCountedQuantity = "";
+        private String previousCarriedQuantity = "";
 
         // Staged only. A product edit can invalidate both an exact dose and a quantity independently.
         private boolean knownStrengthRequired;
         private boolean productChanged;
         private boolean structuredDirectionsEdited;
+        private boolean dosingFieldEdited;
+
+        /** Whether the dose, frequency or length was changed beside the directions since they were read. */
+        public boolean hasEditedDosingField() { return dosingFieldEdited; }
+
+        public void markDosingFieldEdited() { dosingFieldEdited = true; }
 
         /** Losing a known strength must not turn a dose in mg into a one-tablet default. */
         public boolean isKnownStrengthRequired() { return knownStrengthRequired; }
@@ -1026,6 +1045,9 @@ public class RxPrescriptionData {
         /** A new directions calculation supersedes older edits, but cannot restore a missing strength. */
         public void acceptParsedDirections() {
             structuredDirectionsEdited = false;
+            dosingFieldEdited = false;
+            directionsCountedQuantity = "";
+            previousCarriedQuantity = "";
             productChanged = false;
         }
 
@@ -1082,6 +1104,7 @@ public class RxPrescriptionData {
         public void suggestQuantity(String suggestion) {
             setQuantity(suggestion);
             quantitySuggested = true;
+            quantityTyped = false;
         }
 
         /**
@@ -1095,7 +1118,28 @@ public class RxPrescriptionData {
         }
 
         /** Marks the quantity as the prescriber's own: it was typed, even when that left the number unchanged. */
-        public void claimQuantity() { quantitySuggested = false; }
+        public void claimQuantity() {
+            quantitySuggested = false;
+            quantityTyped = true;
+            previousCarriedQuantity = "";
+        }
+
+        /** Whether the quantity was typed on this card, in contrast to one carried from the chart or a favourite. */
+        public boolean isQuantityTyped() { return quantityTyped; }
+
+        /** What the directions calculated to when a prescriber-owned quantity was kept instead, or empty. */
+        public String getDirectionsCountedQuantity() { return directionsCountedQuantity; }
+
+        public void setDirectionsCountedQuantity(String counted) {
+            directionsCountedQuantity = StringUtils.defaultString(counted);
+        }
+
+        /** The carried quantity replaced when a renewal's directions were edited to a new count, or empty. */
+        public String getPreviousCarriedQuantity() { return previousCarriedQuantity; }
+
+        public void setPreviousCarriedQuantity(String carried) {
+            previousCarriedQuantity = StringUtils.defaultString(carried);
+        }
 
         /**
          * The default quantity this card started with, or {@code null} when it started with a recorded quantity
@@ -1783,7 +1827,7 @@ public class RxPrescriptionData {
                 int daysPerUnit = (int) RxUtil.findNDays(durationUnit);
                 if (amount == null || favoriteCourse && amount.signum() > 0 && daysPerUnit == 0) return null;
                 try {
-                    long fills = 1L + Math.max(0, getRepeat());
+                    long fills = RxUtil.coversAllFills(this) ? 1L : 1L + Math.max(0, getRepeat());
                     days = amount.multiply(BigDecimal.valueOf(daysPerUnit)).multiply(BigDecimal.valueOf(fills))
                             .setScale(0, RoundingMode.CEILING).intValueExact();
                 } catch (ArithmeticException unrepresentable) {
@@ -2469,6 +2513,7 @@ public class RxPrescriptionData {
             drugId = drug.getId();
             sourceRowVersion = drug.getRowVersion();
             savedCreateDate = drug.getCreateDate();
+            productChanged = false;
 
             return true;
         }

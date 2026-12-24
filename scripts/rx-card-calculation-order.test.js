@@ -881,3 +881,65 @@ test('a redrawn card keeps the quantity notice, and a question that blocks Save 
   assert.equal(status.textContent, 'Clarify the dose frequency.');
   assert.equal(card.attributes.get('data-calculation-blocked'), 'true');
 });
+
+test('Save pauses once within one second after a calculation clears the quantity, then allows Save (#7327)', () => {
+  const f = fixture();
+  const card = f.field('set');
+  const quantity = f.field('quantity');
+  let focused = 0;
+  quantity.focus = () => { focused++; };
+  card.querySelector = selector => selector.includes('quantity_') ? quantity : null;
+  f.context.document.querySelector = () => null;
+  f.context.document.querySelectorAll = selector => selector.includes('[id^="set_"]') ? [card] : [];
+  vm.runInNewContext(jsp.slice(jsp.indexOf('function validateCardProperties('),
+    jsp.indexOf('function finishDoseOnEnter(')), f.context);
+
+  quantity.value = f.field('quantityStr').textContent = '30';
+  f.context.parseIntr(f.field('instructions'));
+  f.reply(f.requests[0], {frequency: '', calQuantity: '', priceQuantity: null, clearCalculatedQuantity: true,
+    quantityNotice: 'Quantity not calculated: no clear dose.'});
+
+  assert.equal(quantity.value, '');
+  assert.equal(typeof card._rxClearedQuantityAt, 'number');
+  assert.equal(f.context.validateCardProperties(), false, 'first Save click pauses so the prescriber sees the cleared quantity');
+  assert.equal(focused, 1, 'focus moves to the blank quantity field');
+  assert.equal(card._rxClearedQuantityAt, undefined, 'pause fires only once');
+  assert.equal(f.context.validateCardProperties(), true, 'second Save click proceeds');
+});
+
+test('inline dosing edits send durationUnit on duration changes and show returned quantityNotice (#7327)', () => {
+  const f = fixture();
+  const card = f.field('set');
+  const duration = f.field('duration');
+  const durationUnit = f.field('durationUnit');
+  const status = f.elements.get('rxCalculationStatus_11');
+  duration.value = '14';
+  durationUnit.value = '';
+  card.closest = () => card;
+  duration.closest = () => card;
+  f.context.RxInputValidation = {
+    isDoseAmount: () => true,
+    format: (msg, val) => `${msg}:${val}`,
+    showDoseNotation() {},
+  };
+  vm.runInNewContext(jsp.slice(jsp.indexOf('function updateProperty('),
+    jsp.indexOf('function checkPickupField(')), f.context);
+
+  f.context.updateProperty('duration_11');
+  assert.equal(f.requests.length, 1);
+  const params = new URLSearchParams(f.requests[0].options.parameters);
+  assert.equal(params.get('elementId'), 'duration_11');
+  assert.equal(params.get('propertyValue'), '14');
+  assert.equal(params.get('durationUnit'), '');
+
+  f.requests[0].options.onSuccess({
+    responseText: JSON.stringify({
+      calculationSequence: 1,
+      duration: '14',
+      durationUnit: 'D',
+      quantityNotice: 'Dosing field changed; check the quantity.',
+    }),
+  });
+  assert.equal(durationUnit.value, 'D');
+  assert.equal(status.textContent, 'Dosing field changed; check the quantity.');
+});
