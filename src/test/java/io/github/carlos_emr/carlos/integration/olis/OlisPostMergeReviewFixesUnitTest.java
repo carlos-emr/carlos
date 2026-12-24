@@ -35,9 +35,7 @@ import static org.mockito.Mockito.when;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.dao.LabRoutingLookupDao;
-import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementMapDao;
-import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
@@ -57,6 +55,7 @@ import io.github.carlos_emr.carlos.integration.olis.fhir.OlisFhirQueryResult;
 import io.github.carlos_emr.carlos.integration.olis.hl7.OlisHl7QueryRequest;
 import io.github.carlos_emr.carlos.integration.olis.ingest.OlisInboxIngestionService;
 import io.github.carlos_emr.carlos.integration.olis.ingest.OlisIngestionResult;
+import io.github.carlos_emr.carlos.integration.olis.ingest.RecordedMeasurementFiling;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisConfig;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisPollRun;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisProviderPollState;
@@ -82,6 +81,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
@@ -404,9 +404,8 @@ class OlisPostMergeReviewFixesUnitTest {
                 provDao,
                 patDao,
                 lookupDao,
-                mock(MeasurementDao.class),
-                mock(MeasurementsExtDao.class),
                 mock(MeasurementMapDao.class),
+                RecordedMeasurementFiling.into(new ArrayList<>(), new ArrayList<>()),
                 Clock.fixed(T1, ZoneOffset.UTC));
     }
 

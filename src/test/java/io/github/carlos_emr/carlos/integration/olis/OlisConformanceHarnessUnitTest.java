@@ -36,14 +36,11 @@ import static org.mockito.Mockito.when;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.dao.LabRoutingLookupDao;
-import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementMapDao;
-import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
-import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.MeasurementsExt;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.commn.model.ProviderLabRoutingModel;
@@ -56,6 +53,7 @@ import io.github.carlos_emr.carlos.integration.olis.dao.OlisPollRunDao;
 import io.github.carlos_emr.carlos.integration.olis.dao.OlisProviderPollStateDao;
 import io.github.carlos_emr.carlos.integration.olis.ingest.OlisInboxIngestionService;
 import io.github.carlos_emr.carlos.integration.olis.ingest.OlisIngestionResult;
+import io.github.carlos_emr.carlos.integration.olis.ingest.RecordedMeasurementFiling;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisConfig;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisProviderPollState;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisFhirBundleParser;
@@ -121,12 +119,9 @@ class OlisConformanceHarnessUnitTest {
     private ProviderLabRoutingDao providerLabRoutingDao;
     private PatientLabRoutingDao patientLabRoutingDao;
     private LabRoutingLookupDao labRoutingLookupDao;
-    private MeasurementDao measurementDao;
-    private MeasurementsExtDao measurementsExtDao;
     private MeasurementMapDao measurementMapDao;
 
     private AtomicInteger nextLabId;
-    private AtomicInteger nextMeasurementId;
     private List<Hl7TextMessage> storedMessages;
     private List<Hl7TextInfo> storedInfos;
     private List<ProviderLabRoutingModel> storedProviderRoutings;
@@ -146,12 +141,9 @@ class OlisConformanceHarnessUnitTest {
         providerLabRoutingDao = mock(ProviderLabRoutingDao.class);
         patientLabRoutingDao = mock(PatientLabRoutingDao.class);
         labRoutingLookupDao = mock(LabRoutingLookupDao.class);
-        measurementDao = mock(MeasurementDao.class);
-        measurementsExtDao = mock(MeasurementsExtDao.class);
         measurementMapDao = mock(MeasurementMapDao.class);
 
         nextLabId = new AtomicInteger(1000);
-        nextMeasurementId = new AtomicInteger(5000);
         storedMessages = new ArrayList<>();
         storedInfos = new ArrayList<>();
         storedProviderRoutings = new ArrayList<>();
@@ -222,17 +214,6 @@ class OlisConformanceHarnessUnitTest {
                     .toList();
         });
 
-        doAnswer(inv -> {
-            Measurement m = inv.getArgument(0);
-            setPrivateField(m, "id", nextMeasurementId.incrementAndGet());
-            return null;
-        }).when(measurementDao).persist(any(Measurement.class));
-
-        doAnswer(inv -> {
-            storedMeasurementsExts.add(inv.getArgument(0));
-            return null;
-        }).when(measurementsExtDao).persist(any(MeasurementsExt.class));
-
         when(measurementMapDao.getMapsByIdent(anyString())).thenReturn(List.of());
 
         fhirBundleParser = new OlisFhirBundleParser();
@@ -241,8 +222,8 @@ class OlisConformanceHarnessUnitTest {
         ingestionService = new OlisInboxIngestionService(
                 hl7ResponseParser, fhirBundleParser, fhirToHl7Converter,
                 hl7TextMessageDao, hl7TextInfoDao, providerLabRoutingDao,
-                patientLabRoutingDao, labRoutingLookupDao, measurementDao,
-                measurementsExtDao, measurementMapDao, FIXED_CLOCK);
+                patientLabRoutingDao, labRoutingLookupDao, measurementMapDao,
+                RecordedMeasurementFiling.into(new ArrayList<>(), storedMeasurementsExts), FIXED_CLOCK);
         pdfComposer = new OlisLabPdfComposer();
     }
 

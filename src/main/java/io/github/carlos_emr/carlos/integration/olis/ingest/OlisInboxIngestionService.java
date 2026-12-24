@@ -26,17 +26,11 @@ import ca.uhn.hl7v2.HL7Exception;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.dao.LabRoutingLookupDao;
-import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementMapDao;
-import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
-import io.github.carlos_emr.carlos.commn.model.Measurement;
-import io.github.carlos_emr.carlos.commn.model.MeasurementMap;
-import io.github.carlos_emr.carlos.commn.model.MeasurementType;
-import io.github.carlos_emr.carlos.commn.model.MeasurementsExt;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.commn.model.ProviderLabRoutingModel;
 import io.github.carlos_emr.carlos.commn.model.enumerator.LabType;
@@ -47,16 +41,14 @@ import io.github.carlos_emr.carlos.integration.olis.parser.OlisFhirBundleParser;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisFhirToHl7Converter;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisHl7v251ResponseParser;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport;
-import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.ObservationRecord;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.PatientSnapshot;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.PractitionerInfo;
-import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.TestRequestRecord;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisParseException;
 import io.github.carlos_emr.carlos.integration.olis.service.OlisPollIngestionCallback;
+import io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingService;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.OlisHl7DisplayHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.util.ObservationTime;
-import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -95,7 +87,8 @@ import org.springframework.transaction.annotation.Transactional;
  *       reopen acknowledged labs as unread ({@code status = "N"}) in every routed clinician's
  *       inbox.</li>
  *   <li>Blocked observations without an audited clinician consent override are NEVER written as
- *       raw values into {@code measurements}.</li>
+ *       raw values into {@code measurements}. {@link OlisReportMeasurements} decides which results
+ *       are filed, and {@link LabMeasurementFilingService} replaces the values of earlier copies.</li>
  * </ul>
  *
  * @since 2026-12-20
@@ -116,9 +109,8 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
     private final ProviderLabRoutingDao providerLabRoutingDao;
     private final PatientLabRoutingDao patientLabRoutingDao;
     private final LabRoutingLookupDao labRoutingLookupDao;
-    private final MeasurementDao measurementDao;
-    private final MeasurementsExtDao measurementsExtDao;
     private final MeasurementMapDao measurementMapDao;
+    private final LabMeasurementFilingService measurementFiling;
     private final Clock clock;
 
     /**
@@ -132,9 +124,8 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
      * @param providerLabRoutingDao ProviderLabRoutingDao clinician inbox routing DAO
      * @param patientLabRoutingDao  PatientLabRoutingDao patient chart routing DAO
      * @param labRoutingLookupDao   LabRoutingLookupDao patient/provider matcher DAO
-     * @param measurementDao        MeasurementDao discrete measurement DAO
-     * @param measurementsExtDao    MeasurementsExtDao measurement extension DAO
      * @param measurementMapDao     MeasurementMapDao LOINC-to-flowsheet mapping DAO
+     * @param measurementFiling     LabMeasurementFilingService files a report's measurements after its commit
      * @param clock                 Clock UTC clock
      */
     public OlisInboxIngestionService(
@@ -146,9 +137,8 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
             ProviderLabRoutingDao providerLabRoutingDao,
             PatientLabRoutingDao patientLabRoutingDao,
             LabRoutingLookupDao labRoutingLookupDao,
-            MeasurementDao measurementDao,
-            MeasurementsExtDao measurementsExtDao,
             MeasurementMapDao measurementMapDao,
+            LabMeasurementFilingService measurementFiling,
             Clock clock) {
         this.hl7Parser = Objects.requireNonNull(hl7Parser, "hl7Parser");
         this.fhirParser = Objects.requireNonNull(fhirParser, "fhirParser");
@@ -158,9 +148,8 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
         this.providerLabRoutingDao = Objects.requireNonNull(providerLabRoutingDao, "providerLabRoutingDao");
         this.patientLabRoutingDao = Objects.requireNonNull(patientLabRoutingDao, "patientLabRoutingDao");
         this.labRoutingLookupDao = Objects.requireNonNull(labRoutingLookupDao, "labRoutingLookupDao");
-        this.measurementDao = Objects.requireNonNull(measurementDao, "measurementDao");
-        this.measurementsExtDao = Objects.requireNonNull(measurementsExtDao, "measurementsExtDao");
         this.measurementMapDao = Objects.requireNonNull(measurementMapDao, "measurementMapDao");
+        this.measurementFiling = Objects.requireNonNull(measurementFiling, "measurementFiling");
         this.clock = Objects.requireNonNull(clock, "clock");
     }
 
@@ -367,11 +356,14 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
         ProviderRoutingOutcome routingOutcome = routeToProviders(
                 labNumber, report, explicitProviderNo, matchedPatient.mrpProviderNo(), priorLabNos, now);
 
-        // 5. Persist discrete measurements + measurementsExt (preserving olis_status & blocking isolation)
+        // 5. File the measurements once this import has committed; they replace those of earlier copies
         int measurementsFiled = 0;
         if (matchedPatient.demographicNo() != null && matchedPatient.demographicNo() > 0) {
-            measurementsFiled = persistMeasurements(
-                    labNumber, matchedPatient.demographicNo(), report, handler, now);
+            var filing = OlisReportMeasurements.filing(report, handler, String.valueOf(labNumber),
+                    matchedPatient.demographicNo(), accessionNum, fillerOrderNum, now, measurementMapDao,
+                    measurementFiling::measurementValue);
+            measurementFiling.fileAfterCommit(filing);
+            measurementsFiled = filing.measurements().size();
         }
 
         LabAttachmentReference attachmentRef = LabAttachmentReference.stored(PatientLabRoutingDao.HL7, labNumber);
@@ -670,165 +662,6 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
         }
     }
 
-    private int persistMeasurements(
-            int labNumber,
-            int demographicNo,
-            OlisNormalizedReport report,
-            OlisHl7DisplayHandler handler,
-            Date createDate) {
-
-        int filedCount = 0;
-        String labNoStr = String.valueOf(labNumber);
-        String labName = firstNonBlank(handler.getPatientLocation(),
-                report.reportingLab() != null ? report.reportingLab().displayLabel() : "");
-        String accession = handler.getAccessionNum();
-
-        List<TestRequestRecord> requests = report.testRequests();
-        for (int obrIdx = 0; obrIdx < requests.size(); obrIdx++) {
-            TestRequestRecord req = requests.get(obrIdx);
-            List<ObservationRecord> flatObs = new ArrayList<>();
-            flattenObservations(req.observations(), flatObs);
-
-            for (int obxIdx = 0; obxIdx < flatObs.size(); obxIdx++) {
-                ObservationRecord obs = flatObs.get(obxIdx);
-
-                // Strict blocked-data isolation: never write unoverridden blocked values to measurements
-                if ((obs.blocked() || req.testRequestBlocked() || report.patient().patientLevelBlocked())
-                        && !(obs.sensitiveOverride() || report.overrideApplied())) {
-                    continue;
-                }
-
-                String rawValue = obs.value();
-                String normalizedValue = rawValue == null ? "" : rawValue.trim().toUpperCase(Locale.ROOT);
-                String normalizedStatus = obs.resultStatus().trim().toUpperCase(Locale.ROOT);
-                String normalizedType = obs.valueType().trim().toUpperCase(Locale.ROOT);
-                if (normalizedValue.isEmpty() || "DNR".equals(normalizedValue)
-                        || "DNS".equals(normalizedStatus)
-                        || "ED".equals(normalizedType)) {
-                    continue;
-                }
-
-                String cleanValue = stripBreakMarkers(rawValue).trim();
-                if (cleanValue.isEmpty() || cleanValue.codePointCount(0, cleanValue.length())
-                        > Measurement.DATA_FIELD_MAX_LENGTH) {
-                    continue;
-                }
-
-                // When the specimen was collected, or else the day the report itself carries. Never the
-                // time of the import: an old value filed as observed today would be read as the newest one.
-                String obsTimestamp = "";
-                Date observedDate = null;
-                for (String stated : List.of(obs.observationTimestamp(), req.specimenCollectedAt(),
-                        report.issuedTimestamp())) {
-                    observedDate = OlisObservationTime.read(stated);
-                    if (observedDate != null) {
-                        obsTimestamp = OlisObservationTime.storedText(stated);
-                        break;
-                    }
-                }
-                if (observedDate == null) {
-                    LOGGER.warn("No readable collection time or report date for OLIS lab {}, OBX {}-{}; "
-                            + "the result is not filed as a measurement", LogSafe.sanitize(labNoStr), obrIdx, obxIdx);
-                    continue;
-                }
-
-                String identifier = obs.observationCode().trim();
-                String obsName = !obs.observationName().isEmpty() ? obs.observationName() : identifier;
-                String measType = "";
-                String measInst = "";
-                if (!identifier.isEmpty()) {
-                    List<Object[]> mapped = measurementMapDao.findOntarioFlowsheet(identifier, null, true);
-                    if (mapped != null && !mapped.isEmpty() && mapped.get(0).length >= 2) {
-                        measType = mapped.get(0)[0] == null ? "" : mapped.get(0)[0].toString();
-                        measInst = mapped.get(0)[1] == null ? "" : mapped.get(0)[1].toString();
-                    } else {
-                        List<Object[]> fallback = measurementMapDao.findMeasurements("FLOWSHEET", identifier, "%");
-                        if (fallback != null && !fallback.isEmpty() && fallback.get(0).length >= 3) {
-                            if (fallback.get(0)[1] instanceof MeasurementMap mm) {
-                                measType = mm.getIdentCode() == null ? "" : mm.getIdentCode();
-                            }
-                            if (fallback.get(0)[2] instanceof MeasurementType mt) {
-                                measInst = mt.getMeasuringInstruction() == null ? "" : mt.getMeasuringInstruction();
-                            }
-                        }
-                    }
-                }
-
-                String joinedComments = String.join("\n", obs.observationNotes());
-                String sanitizedComment = truncateCodePoints(stripBreakMarkers(joinedComments),
-                        Measurement.COMMENTS_MAX_LENGTH);
-
-                Measurement measurement = new Measurement();
-                measurement.setType(measType);
-                measurement.setDemographicId(demographicNo);
-                measurement.setProviderNo("0");
-                measurement.setDataField(cleanValue);
-                measurement.setMeasuringInstruction(measInst);
-                measurement.setDateObserved(observedDate);
-                measurement.setCreateDate(createDate);
-                measurement.setAppointmentNo(0);
-                measurement.setComments(sanitizedComment);
-                measurementDao.persist(measurement);
-
-                Integer measurementId = measurement.getId();
-                if (measurementId == null) {
-                    continue;
-                }
-
-                Map<String, String> extensions = new LinkedHashMap<>();
-                extensions.put("lab_no", labNoStr);
-                extensions.put("identifier", identifier);
-                extensions.put("name", obsName);
-                if (!sanitizedComment.isEmpty()) {
-                    extensions.put("comments", sanitizedComment);
-                }
-                extensions.put("abnormal", MessageHandler.measurementFlag(handler, obrIdx, obxIdx, obs.abnormalFlag()));
-                if (!obs.abnormalFlag().isEmpty()) {
-                    extensions.put("abnormal_source", obs.abnormalFlag());
-                }
-                if (!obs.resultStatus().isEmpty()) {
-                    extensions.put("olis_status", obs.resultStatus());
-                }
-                extensions.put("other_id", obrIdx + "-" + obxIdx);
-                if (!labName.isEmpty()) {
-                    extensions.put("labname", labName);
-                }
-                if (!accession.isEmpty()) {
-                    extensions.put("accession", accession);
-                }
-                extensions.put("datetime", obsTimestamp);
-                if (!req.specimenCollectedAt().isEmpty()) {
-                    extensions.put("request_datetime", OlisObservationTime.storedText(req.specimenCollectedAt()));
-                }
-                if (!obs.units().isEmpty()) {
-                    extensions.put("unit", obs.units());
-                }
-                if (!obs.referenceRange().isEmpty()) {
-                    extensions.put("range", obs.referenceRange());
-                }
-                if (obs.sensitiveOverride() || report.overrideApplied()) {
-                    extensions.put("sensitive_override", "true");
-                }
-
-                for (Map.Entry<String, String> extEntry : extensions.entrySet()) {
-                    MeasurementsExt ext = new MeasurementsExt(measurementId);
-                    ext.setKeyVal(extEntry.getKey());
-                    ext.setVal(extEntry.getValue());
-                    measurementsExtDao.persist(ext);
-                }
-                filedCount++;
-            }
-        }
-        return filedCount;
-    }
-
-    private static void flattenObservations(List<ObservationRecord> source, List<ObservationRecord> target) {
-        for (ObservationRecord obs : source) {
-            target.add(obs);
-            flattenObservations(obs.childObservations(), target);
-        }
-    }
-
     private String formatObrDateForStorage(String rawDate) {
         if (rawDate != null && !rawDate.isBlank()) {
             String trimmed = rawDate.trim();
@@ -877,23 +710,6 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
         }
         String joined = joiner.toString();
         return joined.isEmpty() ? "OLIS" : joined;
-    }
-
-    private static String stripBreakMarkers(String text) {
-        if (text == null) {
-            return "";
-        }
-        return text.replaceAll("(?i)<br\\s*/?>", " ");
-    }
-
-    private static String truncateCodePoints(String text, int maxCodePoints) {
-        if (text == null) {
-            return "";
-        }
-        if (text.codePointCount(0, text.length()) <= maxCodePoints) {
-            return text;
-        }
-        return text.substring(0, text.offsetByCodePoints(0, maxCodePoints));
     }
 
     private static String mergeLabLabels(List<Hl7TextInfo> history, String incoming) {

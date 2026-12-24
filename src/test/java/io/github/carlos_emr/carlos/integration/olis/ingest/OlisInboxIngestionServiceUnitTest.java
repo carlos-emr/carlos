@@ -30,16 +30,12 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.dao.LabRoutingLookupDao;
-import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementMapDao;
-import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
@@ -91,13 +87,10 @@ class OlisInboxIngestionServiceUnitTest {
     private ProviderLabRoutingDao providerLabRoutingDao;
     private PatientLabRoutingDao patientLabRoutingDao;
     private LabRoutingLookupDao labRoutingLookupDao;
-    private MeasurementDao measurementDao;
-    private MeasurementsExtDao measurementsExtDao;
     private MeasurementMapDao measurementMapDao;
     private OlisInboxIngestionService service;
 
     private AtomicInteger nextLabId;
-    private AtomicInteger nextMeasurementId;
     private List<Hl7TextMessage> storedMessages;
     private List<Hl7TextInfo> storedInfos;
     private List<ProviderLabRoutingModel> storedProviderRoutings;
@@ -112,12 +105,9 @@ class OlisInboxIngestionServiceUnitTest {
         providerLabRoutingDao = mock(ProviderLabRoutingDao.class);
         patientLabRoutingDao = mock(PatientLabRoutingDao.class);
         labRoutingLookupDao = mock(LabRoutingLookupDao.class);
-        measurementDao = mock(MeasurementDao.class);
-        measurementsExtDao = mock(MeasurementsExtDao.class);
         measurementMapDao = mock(MeasurementMapDao.class);
 
         nextLabId = new AtomicInteger(1000);
-        nextMeasurementId = new AtomicInteger(5000);
         storedMessages = new ArrayList<>();
         storedInfos = new ArrayList<>();
         storedProviderRoutings = new ArrayList<>();
@@ -151,20 +141,6 @@ class OlisInboxIngestionServiceUnitTest {
             storedPatientRoutings.add(row);
             return null;
         }).when(patientLabRoutingDao).persist(any(PatientLabRouting.class));
-
-        doAnswer(inv -> {
-            Measurement m = inv.getArgument(0);
-            int id = nextMeasurementId.incrementAndGet();
-            setField(m, "id", id);
-            storedMeasurements.add(m);
-            return null;
-        }).when(measurementDao).persist(any(Measurement.class));
-
-        doAnswer(inv -> {
-            MeasurementsExt ext = inv.getArgument(0);
-            storedMeasurementsExts.add(ext);
-            return null;
-        }).when(measurementsExtDao).persist(any(MeasurementsExt.class));
 
         when(hl7TextInfoDao.searchByAccessionNumber(anyString())).thenAnswer(inv -> {
             String acc = inv.getArgument(0);
@@ -216,9 +192,8 @@ class OlisInboxIngestionServiceUnitTest {
                 providerLabRoutingDao,
                 patientLabRoutingDao,
                 labRoutingLookupDao,
-                measurementDao,
-                measurementsExtDao,
                 measurementMapDao,
+                RecordedMeasurementFiling.into(storedMeasurements, storedMeasurementsExts),
                 fixedClock);
     }
 
@@ -374,7 +349,7 @@ class OlisInboxIngestionServiceUnitTest {
                 blockedJson, false, 601, "999998", false, "999998");
         assertThat(withoutOverride).hasSize(1);
         assertThat(withoutOverride.get(0).measurementsFiled()).isZero();
-        verify(measurementDao, never()).persist(any(Measurement.class));
+        assertThat(storedMeasurements).isEmpty();
 
         // With clinician consent override on an unblocked value -> sensitive_override = true
         String overriddenJson = """
@@ -543,6 +518,25 @@ class OlisInboxIngestionServiceUnitTest {
         assertThat(result.status()).isEqualTo(OlisIngestionResult.Status.INGESTED);
         assertThat(result.measurementsFiled()).isZero();
         assertThat(storedMeasurements).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"F,1", "C,1", "P,1", "X,0", "W,0", "N,0", "Z,0"})
+    void shouldFileOnlyReadingsTheLaboratoryStandsBehind_byResultStatus(String status, int filed) {
+        String er7 = String.join("\r",
+                "MSH|^~\\&|OLIS|FAKE-LAB|CARLOS|CARLOS|20250305080000||ORU^R01|FAKE-STATUS|P|2.5.1",
+                "PID|1||9999999992^^^ON^JHN||FAKE-STATUS^PATIENT||19800202|M",
+                "ORC|RE||FILL-STATUS|PGN-STATUS",
+                "OBR|1||FILL-STATUS|TR10101-1^Chemistry^LN|||20250304102000||||||||||||||||||F",
+                "OBX|1|NM|4548-4^Hemoglobin A1c^LN|1|9.1|%|4.0-6.0|H|||" + status);
+
+        OlisIngestionResult result = service.ingestNormalizedReport(
+                new OlisHl7v251ResponseParser().parseSingleReport(er7), 601, "999998", "999998");
+
+        // Every result stays in the stored report, whatever its status.
+        assertThat(result.status()).isEqualTo(OlisIngestionResult.Status.INGESTED);
+        assertThat(result.measurementsFiled()).isEqualTo(filed);
+        assertThat(storedMeasurements).hasSize(filed);
     }
 
     /** One A1c as an OLIS patient query returns it: collection, release and report times are separate. */

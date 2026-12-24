@@ -1,0 +1,343 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GNU Affero General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program; if not, see <https://www.gnu.org/licenses/>.
+ *
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.integration.olis.ingest;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
+import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
+import io.github.carlos_emr.carlos.commn.dao.LabRoutingLookupDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementMapDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
+import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
+import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
+import io.github.carlos_emr.carlos.commn.model.Measurement;
+import io.github.carlos_emr.carlos.commn.model.MeasurementsExt;
+import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisFhirBundleParser;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisFhirToHl7Converter;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisHl7v251ResponseParser;
+import io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsData;
+import io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingService;
+import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
+import io.github.carlos_emr.carlos.lab.service.MrpRoutingService;
+import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.Date;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Isolated;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * Which values of an OLIS report stay on the chart when further copies of it arrive, against the real
+ * DAOs, the real version chain and the real filing service. The reports are FHIR search results, as
+ * the OLIS page imports them.
+ */
+@Tag("integration")
+@Tag("lab")
+@Transactional(propagation = Propagation.NOT_SUPPORTED)
+@Isolated("Binds legacy HL7 static DAOs to the real test context")
+@DisplayName("OLIS report versions in measurement filing")
+class OlisMeasurementFilingIntegrationTest extends CarlosTestBase {
+
+    private static final String A1C = "4548-4";
+    private static final String GLUCOSE = "2345-7";
+    private static final String BLOCK =
+            "\"extension\": [{\"url\": \"http://ehealthontario.ca/fhir/StructureDefinition/ca-on-olis-ext-block\", \"valueBoolean\": true}],";
+
+    @Autowired PlatformTransactionManager transactions;
+    @Autowired PatientLabRoutingDao patients;
+    @Autowired ProviderLabRoutingDao providers;
+    @Autowired LabRoutingLookupDao lookups;
+    @Autowired MrpRoutingService matching;
+    @Autowired MeasurementDao measurements;
+    @Autowired MeasurementsExtDao extensions;
+    @Autowired MeasurementMapDao measurementMap;
+    @Autowired Hl7TextMessageDao messages;
+    @Autowired Hl7TextInfoDao infos;
+    @Autowired DemographicDao demographics;
+    @Autowired LabMeasurementFilingService filing;
+    @PersistenceContext(unitName = "entityManagerFactory") EntityManager em;
+
+    private final Map<Field, Object> saved = new LinkedHashMap<>();
+    private final List<Integer> reports = new ArrayList<>();
+    private OlisInboxIngestionService ingestion;
+    private TransactionTemplate tx;
+    private int patient;
+    private String placerGroup;
+    private String oldFilter;
+
+    @BeforeEach
+    void prepareFixtures() throws Exception {
+        tx = new TransactionTemplate(transactions);
+        tx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        // A unit test may have initialised the legacy reader first with mocked Spring beans.
+        for (Field field : Hl7textResultsData.class.getDeclaredFields()) {
+            if (Modifier.isStatic(field.getModifiers()) && field.getName().endsWith("Dao")) {
+                rebind(field, applicationContext.getBean(field.getType()));
+            }
+        }
+        rebind(CommonLabResultData.class.getDeclaredField("patientLabRoutingDao"), patients);
+        rebind(CommonLabResultData.class.getDeclaredField("providerLabRoutingDao"), providers);
+        oldFilter = CarlosProperties.getInstance().getProperty("HL7_LAB_MEASUREMENT_FILTER");
+        CarlosProperties.getInstance().setProperty("HL7_LAB_MEASUREMENT_FILTER", ".*");
+        placerGroup = "FAKE-PGN-" + UUID.randomUUID().toString().substring(0, 12);
+        ingestion = new OlisInboxIngestionService(new OlisHl7v251ResponseParser(), new OlisFhirBundleParser(),
+                new OlisFhirToHl7Converter(), messages, infos, providers, patients, lookups,
+                measurementMap, filing, Clock.systemUTC());
+        tx.executeWithoutResult(status -> {
+            em.createNativeQuery("CREATE TABLE IF NOT EXISTS providerLabRoutingLock (lab_no INT PRIMARY KEY)")
+                    .executeUpdate();
+            var demo = new Demographic();
+            demo.setFirstName("FAKE-OLIS");
+            demo.setLastName(placerGroup);
+            demo.setPrefName("");
+            demo.setYearOfBirth("1980");
+            demo.setMonthOfBirth("01");
+            demo.setDateOfBirth("02");
+            demo.setSex("F");
+            demo.setPatientStatus("AC");
+            demo.setProviderNo("999998");
+            demographics.save(demo);
+            patient = demo.getDemographicNo();
+        });
+    }
+
+    private void rebind(Field field, Object dao) throws IllegalAccessException {
+        field.setAccessible(true);
+        saved.put(field, field.get(null));
+        field.set(null, dao);
+    }
+
+    @AfterEach
+    void removeFixtures() throws Exception {
+        try {
+            tx.executeWithoutResult(status -> {
+                var ids = em.createQuery("select e.measurementId from MeasurementsExt e where e.keyVal='lab_no' and e.val in ?1", Integer.class)
+                        .setParameter(1, reports.stream().map(String::valueOf).toList()).getResultList();
+                if (!ids.isEmpty()) {
+                    em.createQuery("delete from MeasurementsExt e where e.measurementId in ?1").setParameter(1, ids).executeUpdate();
+                    em.createQuery("delete from Measurement m where m.id in ?1").setParameter(1, ids).executeUpdate();
+                }
+                em.createQuery("delete from MeasurementsDeleted d where d.demographicNo=?1").setParameter(1, patient).executeUpdate();
+                if (!reports.isEmpty()) {
+                    em.createQuery("delete from ProviderLabRoutingModel p where p.labType='HL7' and p.labNo in ?1")
+                            .setParameter(1, reports).executeUpdate();
+                    em.createQuery("delete from PatientLabRouting p where p.labType='HL7' and p.labNo in ?1")
+                            .setParameter(1, reports).executeUpdate();
+                    em.createNativeQuery("delete from providerLabRoutingLock where lab_no in (:reports)")
+                            .setParameter("reports", reports).executeUpdate();
+                    em.createQuery("delete from Hl7TextInfo h where h.labNumber in ?1").setParameter(1, reports).executeUpdate();
+                    em.createQuery("delete from PendingLabMeasurementFiling p where p.labNo in ?1")
+                            .setParameter(1, reports).executeUpdate();
+                    em.createQuery("delete from Hl7TextMessage h where h.id in ?1").setParameter(1, reports).executeUpdate();
+                }
+                em.createQuery("delete from Demographic d where d.demographicNo=?1").setParameter(1, patient).executeUpdate();
+            });
+        } finally {
+            if (oldFilter == null) CarlosProperties.getInstance().remove("HL7_LAB_MEASUREMENT_FILTER");
+            else CarlosProperties.getInstance().setProperty("HL7_LAB_MEASUREMENT_FILTER", oldFilter);
+            for (var entry : saved.entrySet()) entry.getKey().set(null, entry.getValue());
+        }
+    }
+
+    /** One result of a report; a blocked one carries the consent marker that OLIS puts in place of a value. */
+    private static String result(String code, String value, String status) {
+        return """
+                {"resourceType": "Observation", "status": "%s", "code": {"coding": [{"system": "http://loinc.org",
+                 "code": "%s", "display": "FAKE %s"}]}, "effectiveDateTime": "2025-03-04T10:20:00-05:00",
+                 "issued": "2025-03-05T08:00:00-05:00", "valueQuantity": {"value": %s, "unit": "mmol/L"}}
+                """.formatted(status, code, code, value);
+    }
+
+    private static String withheld(String code) {
+        return """
+                {"resourceType": "Observation", %s "status": "final", "code": {"coding": [{"system": "http://loinc.org",
+                 "code": "%s", "display": "FAKE %s"}]}, "effectiveDateTime": "2025-03-04T10:20:00-05:00"}
+                """.formatted(BLOCK, code, code);
+    }
+
+    /** A copy of the same report as an OLIS patient query returned it. */
+    private String copy(String status, String issued, String... results) {
+        var entries = new StringBuilder();
+        var references = new ArrayList<String>();
+        for (int i = 0; i < results.length; i++) {
+            entries.append("{\"fullUrl\": \"urn:uuid:obs-").append(i).append("\", \"resource\": ").append(results[i]).append("},");
+            references.add("{\"reference\": \"urn:uuid:obs-" + i + "\"}");
+        }
+        return """
+                {"resourceType": "Bundle", "type": "searchset", "entry": [%s
+                  {"fullUrl": "urn:uuid:dr", "resource": {"resourceType": "DiagnosticReport", "status": "%s", "issued": "%s",
+                   "identifier": [{"type": {"coding": [{"code": "PGN"}]}, "value": "%s"}], "result": [%s]}}]}
+                """.formatted(entries, status, issued, placerGroup, String.join(",", references));
+    }
+
+    private OlisIngestionResult importCopy(Integer chart, String bundle) {
+        var result = tx.execute(status -> ingestion.ingestFhirBundle(bundle, false, chart, "999998", false, "999998")).getFirst();
+        reports.add(result.labNumber());
+        return result;
+    }
+
+    private List<String> onChart() {
+        return tx.execute(status -> measurements.findByDemographicNo(patient).stream()
+                .map(Measurement::getDataField).sorted().toList());
+    }
+
+    private long archived() {
+        return tx.execute(status -> em.createQuery("select count(d) from MeasurementsDeleted d where d.demographicNo=?1", Long.class)
+                .setParameter(1, patient).getSingleResult());
+    }
+
+    @Test
+    void shouldKeepOnlyTheCorrectedValue_whenACorrectedCopyArrives() {
+        importCopy(patient, copy("final", "2025-03-05T08:00:00-05:00", result(A1C, "9.1", "final")));
+        assertThat(onChart()).containsExactly("9.1");
+
+        importCopy(patient, copy("corrected", "2025-03-06T08:00:00-05:00", result(A1C, "5.4", "corrected")));
+
+        assertThat(onChart()).containsExactly("5.4");
+        assertThat(archived()).isEqualTo(1);
+    }
+
+    @Test
+    void shouldRemoveTheValue_whenTheLaboratoryInvalidatesIt() {
+        importCopy(patient, copy("final", "2025-03-05T08:00:00-05:00",
+                result(A1C, "9.1", "final"), result(GLUCOSE, "5.1", "final")));
+
+        importCopy(patient, copy("corrected", "2025-03-06T08:00:00-05:00",
+                result(A1C, "9.1", "entered-in-error"), result(GLUCOSE, "5.1", "final")));
+
+        assertThat(onChart()).containsExactly("5.1");
+    }
+
+    @Test
+    void shouldKeepTheFullerCopysValue_whenOlisWithholdsItsRequest() {
+        importCopy(patient, copy("final", "2025-03-05T08:00:00-05:00",
+                result(A1C, "9.1", "final"), result(GLUCOSE, "5.1", "final")));
+
+        importCopy(patient, copy("corrected", "2025-03-06T08:00:00-05:00",
+                withheld(A1C), result(GLUCOSE, "6.2", "corrected")));
+
+        // The released result is replaced; nothing is known about the withheld one.
+        assertThat(onChart()).containsExactly("6.2", "9.1");
+        assertThat(archived()).isEqualTo(1);
+    }
+
+    @Test
+    void shouldKeepTheCorrectedValue_whenAnOlderCopyIsImportedAfterIt() {
+        importCopy(patient, copy("corrected", "2025-03-06T08:00:00-05:00", result(A1C, "5.4", "corrected")));
+
+        importCopy(patient, copy("final", "2025-03-05T08:00:00-05:00", result(A1C, "9.1", "final")));
+
+        assertThat(onChart()).containsExactly("5.4");
+    }
+
+    @Test
+    void shouldFileOnlyWhatTheClinicsFilterAccepts_forNarrativeResults() {
+        CarlosProperties.getInstance().setProperty("HL7_LAB_MEASUREMENT_FILTER", "^[0-9.]+");
+
+        importCopy(patient, copy("final", "2025-03-05T08:00:00-05:00", result(A1C, "9.1", "final"),
+                result(GLUCOSE, "5.1", "final").replace("\"valueQuantity\": {\"value\": 5.1, \"unit\": \"mmol/L\"}",
+                        "\"valueString\": \"FAKE narrative\"")));
+
+        assertThat(onChart()).containsExactly("9.1");
+    }
+
+    @Test
+    void shouldLeaveTheDirectFeedsReading_whenItsReportHasTheSameNumber() {
+        int direct = tx.execute(status -> {
+            var message = new Hl7TextMessage();
+            message.setType("SYNTHETIC-GENERIC");
+            message.setServiceName("Synthetic");
+            message.setBase64EncodedeMessage(Base64.getEncoder().encodeToString("FAKE".getBytes(StandardCharsets.UTF_8)));
+            messages.persist(message);
+            reports.add(message.getId());
+            var info = new Hl7TextInfo();
+            info.setLabNumber(message.getId());
+            info.setAccessionNumber(placerGroup);
+            info.setFillerOrderNum(placerGroup);
+            info.setObrDate("2025-03-04 10:20:00");
+            info.setReportStatus("F");
+            infos.persist(info);
+            patients.persist(new PatientLabRouting(message.getId(), "HL7", patient));
+            var reading = new Measurement();
+            reading.setType("");
+            reading.setDemographicId(patient);
+            reading.setProviderNo("0");
+            reading.setDataField("7.7");
+            reading.setMeasuringInstruction("");
+            reading.setComments("");
+            reading.setDateObserved(new Date());
+            reading.setAppointmentNo(0);
+            measurements.persist(reading);
+            var source = new MeasurementsExt(reading.getId());
+            source.setKeyVal("lab_no");
+            source.setVal(String.valueOf(message.getId()));
+            extensions.persist(source);
+            return message.getId();
+        });
+        assertThat(direct).isPositive();
+
+        importCopy(patient, copy("final", "2025-03-05T08:00:00-05:00", result(A1C, "9.1", "final")));
+
+        assertThat(onChart()).containsExactly("7.7", "9.1");
+    }
+
+    @Test
+    void shouldFileTheSameResults_whenAStoredUnmatchedReportIsMatchedByHand() {
+        int stored = importCopy(null, copy("final", "2025-03-05T08:00:00-05:00", result(A1C, "9.1", "final"),
+                result("718-7", "88", "entered-in-error"), withheld(GLUCOSE))).labNumber();
+        assertThat(onChart()).isEmpty();
+
+        matching.matchPatientLab(Integer.toString(stored), "HL7", patient, "999998");
+
+        // Neither the invalidated value nor the notice that stands in place of the blocked one.
+        assertThat(onChart()).containsExactly("9.1");
+    }
+}

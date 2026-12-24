@@ -32,19 +32,17 @@ import static org.mockito.Mockito.when;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.dao.LabRoutingLookupDao;
-import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementMapDao;
-import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
-import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.MeasurementsExt;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.commn.model.ProviderLabRoutingModel;
 import io.github.carlos_emr.carlos.documentManager.data.LabAttachmentReference;
 import io.github.carlos_emr.carlos.integration.olis.ingest.OlisInboxIngestionService;
 import io.github.carlos_emr.carlos.integration.olis.ingest.OlisIngestionResult;
+import io.github.carlos_emr.carlos.integration.olis.ingest.RecordedMeasurementFiling;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisFhirBundleParser;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisFhirToHl7Converter;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisHl7v251ResponseParser;
@@ -107,12 +105,9 @@ class OlisOscar19HistoricalCompatibilityUnitTest {
         ProviderLabRoutingDao provDao = mock(ProviderLabRoutingDao.class);
         PatientLabRoutingDao patDao = mock(PatientLabRoutingDao.class);
         LabRoutingLookupDao lookupDao = mock(LabRoutingLookupDao.class);
-        MeasurementDao measDao = mock(MeasurementDao.class);
-        MeasurementsExtDao extDao = mock(MeasurementsExtDao.class);
         MeasurementMapDao mapDao = mock(MeasurementMapDao.class);
 
         AtomicInteger labSeq = new AtomicInteger(9000);
-        AtomicInteger measSeq = new AtomicInteger(3000);
         List<Hl7TextMessage> savedMsgs = new ArrayList<>();
         List<ProviderLabRoutingModel> savedProv = new ArrayList<>();
         List<PatientLabRouting> savedPat = new ArrayList<>();
@@ -137,17 +132,6 @@ class OlisOscar19HistoricalCompatibilityUnitTest {
             savedPat.add(inv.getArgument(0));
             return null;
         }).when(patDao).persist(any(PatientLabRouting.class));
-        doAnswer(inv -> {
-            Measurement m = inv.getArgument(0);
-            Field idField = Measurement.class.getDeclaredField("id");
-            idField.setAccessible(true);
-            idField.set(m, measSeq.incrementAndGet());
-            return null;
-        }).when(measDao).persist(any(Measurement.class));
-        doAnswer(inv -> {
-            savedExt.add(inv.getArgument(0));
-            return null;
-        }).when(extDao).persist(any(MeasurementsExt.class));
         when(mapDao.getMapsByIdent(anyString())).thenReturn(List.of());
 
         OlisHl7v251ResponseParser hl7Parser = new OlisHl7v251ResponseParser();
@@ -157,7 +141,8 @@ class OlisOscar19HistoricalCompatibilityUnitTest {
                 hl7Parser,
                 new OlisFhirBundleParser(),
                 new OlisFhirToHl7Converter(),
-                msgDao, infoDao, provDao, patDao, lookupDao, measDao, extDao, mapDao,
+                msgDao, infoDao, provDao, patDao, lookupDao, mapDao,
+                RecordedMeasurementFiling.into(new ArrayList<>(), savedExt),
                 Clock.fixed(Instant.parse("2026-12-20T18:00:00Z"), ZoneOffset.UTC));
 
         OlisIngestionResult result = ingestion.ingestNormalizedReport(report, 3019, "999998", "999998");

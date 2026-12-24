@@ -37,7 +37,7 @@ import java.util.Objects;
  * @param routedProviderNos                  List&lt;String&gt; provider numbers routed under {@code lab_type = "HL7"}
  * @param priorVersionLabNumbers             List&lt;Integer&gt; prior version lab numbers chained on the same order
  * @param reopenedForAmendmentOrCancellation boolean {@code true} if an acknowledged prior version was reopened unread
- * @param measurementsFiled                  int count of discrete measurements persisted
+ * @param measurementsFiled                  int count of measurements handed over for filing after the commit
  * @param labAttachmentReference             LabAttachmentReference {@code HL7:<labNumber>} attachment reference (#857)
  * @since 2026-12-20
  */

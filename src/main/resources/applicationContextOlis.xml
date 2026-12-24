@@ -186,9 +186,8 @@
         <constructor-arg ref="providerLabRoutingDao"/>
         <constructor-arg ref="patientLabRoutingDaoImpl"/>
         <constructor-arg ref="labRoutingLookupDao"/>
-        <constructor-arg ref="measurementDaoImpl"/>
-        <constructor-arg ref="measurementsExtDaoImpl"/>
         <constructor-arg ref="measurementMapDaoImpl"/>
+        <constructor-arg ref="labMeasurementFilingService"/>
         <constructor-arg ref="olisClock"/>
     </bean>
 

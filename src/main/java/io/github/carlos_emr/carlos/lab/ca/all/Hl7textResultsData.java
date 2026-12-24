@@ -68,6 +68,7 @@ import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.MeasurementMap;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
+import io.github.carlos_emr.carlos.integration.olis.ingest.OlisReportMeasurements;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -76,6 +77,7 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.ExcellerisOntarioHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
+import io.github.carlos_emr.carlos.lab.ca.all.parsers.OlisHl7DisplayHandler;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
@@ -167,6 +169,12 @@ public class Hl7textResultsData {
         if (own == null) {
             throw new IllegalStateException("Lab report is not stored; its measurements were not filed");
         }
+        if (h instanceof OlisHl7DisplayHandler olis) {
+            Integer patient = patientNumber(demographicNo);
+            return OlisReportMeasurements.filing(olis.getNormalizedReport(), olis, labNo, patient == null ? 0 : patient,
+                    own.getAccessionNumber(), own.getFillerOrderNum(), new Date(), currentMeasurementMapDao(),
+                    Hl7textResultsData::projectableValue);
+        }
         // The service validates the chain, archives and files under its row locks after upload.
         // It rereads a Dynacare projection there because the chart ownership of a prior part can change.
         boolean gdml = h instanceof io.github.carlos_emr.carlos.lab.ca.all.parsers.GDMLHandler;
@@ -204,8 +212,8 @@ public class Hl7textResultsData {
     public static void populateCurrentVersionMeasurements(String lab_no, String demographic_no) {
         MessageHandler named = requireMeasurementHandler(lab_no);
         String[] matchingLabs = getMatchingLabs(lab_no).split(",");
-        populateMeasurementsTable(
-                currentVersion(matchingLabs, named instanceof io.github.carlos_emr.carlos.lab.ca.all.parsers.CMLHandler,
+        populateMeasurementsTable(named instanceof OlisHl7DisplayHandler ? currentOlisVersion(matchingLabs)
+                : currentVersion(matchingLabs, named instanceof io.github.carlos_emr.carlos.lab.ca.all.parsers.CMLHandler,
                         usesFirstDelivery(named.getMsgType())),
                 demographic_no);
     }
@@ -213,8 +221,38 @@ public class Hl7textResultsData {
     /** Finds the measurement version of the chain already resolved and locked by patient matching. */
     public static String currentMeasurementVersion(String[] versions) {
         Hl7TextMessage first = versions.length > 1 ? currentMessageDao().find(Integer.parseInt(versions[0])) : null;
+        if (first != null && OlisHl7DisplayHandler.MSG_TYPE.equals(first.getType())) return currentOlisVersion(versions);
         boolean revisionOrdered = first != null && "CML".equals(first.getType());
         return currentVersion(versions, revisionOrdered, first != null && usesFirstDelivery(first.getType()));
+    }
+
+    /** Whether a stored report came from OLIS and not from a laboratory's own feed. */
+    static boolean isOlisReport(int labNo) {
+        Hl7TextMessage report = currentMessageDao().find(labNo);
+        return report != null && OlisHl7DisplayHandler.MSG_TYPE.equals(report.getType());
+    }
+
+    /**
+     * The current copy of an OLIS report. OLIS states when it released each copy, and an older copy can
+     * be stored after a newer one (from a search result that was left open), so the latest release is
+     * current. When a copy states no readable release time, or is not from OLIS, the one received last is.
+     */
+    static String currentOlisVersion(String[] chain) {
+        String current = currentVersion(chain, false);
+        if (chain.length < 2) return current;
+        Date latest = null;
+        String[] deliveries = Arrays.stream(chain).map(Hl7textResultsData::chainLabNumber).sorted()
+                .map(String::valueOf).toArray(String[]::new);
+        for (String delivery : deliveries) {
+            MessageHandler copy = Factory.getHandler(delivery);
+            Date released = copy instanceof OlisHl7DisplayHandler ? parseObservationDate(copy.getMsgDate()) : null;
+            if (released == null) return currentVersion(chain, false);
+            if (latest == null || !released.before(latest)) {
+                latest = released;
+                current = delivery;
+            }
+        }
+        return current;
     }
 
     private static boolean usesFirstDelivery(String feed) {
@@ -520,7 +558,7 @@ public class Hl7textResultsData {
      * lab's own case. {@code null} when the filter does not match the first line or the match is longer
      * than a measurement holds; the full result stays in the report.
      */
-    private static String projectableValue(String result, String lab, int obr, int obx) {
+    static String projectableValue(String result, String lab, int obr, int obx) {
         return projectableValue(result, "lab " + LogSafe.sanitize(lab) + ", OBX " + obr + "-" + obx);
     }
 
