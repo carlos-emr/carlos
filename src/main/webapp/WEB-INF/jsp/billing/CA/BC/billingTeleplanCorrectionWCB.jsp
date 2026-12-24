@@ -137,9 +137,6 @@
                 </td>
             </tr>
         </table>
-        Form Needed
-        <input type="checkbox" value="1" name="formNeeded"
-               onClick="isformNeeded();"/>
         <table width="100%">
             <tr>
                 <td colspan="2" class="SectionHead"><a href=#
@@ -153,11 +150,15 @@
                         value="<carlos:encode value='<%= StringUtils.noNull(form.getDemographicNumber()) %>' context="htmlAttribute"/>"/></td>
             </tr>
             <tr>
+                <%-- The save copies these details from the chart, so typing here would be lost. --%>
+                <td colspan="2" id="chartDetailsNote"><fmt:message key="oscar.billing.CA.BC.billingBC.wcb.correction.chartDetails"/></td>
+            </tr>
+            <tr>
                 <td width="50%" align="left" valign="top">
                     <table width="100%">
                         <tr>
                             <td class="FormLabel">First Name:</td>
-                            <td><input type="text" name="firstName"
+                            <td><input type="text" name="firstName" readonly
                                            value="<carlos:encode value='<%= StringUtils.noNull(form.getFirstName()) %>' context="htmlAttribute"/>"/></td>
                         </tr>
                         <tr>
@@ -167,15 +168,15 @@
                         </tr>
                         <tr>
                             <td class="FormLabel">Last Name:</td>
-                            <td><input type="text" name="lastName"
+                            <td><input type="text" name="lastName" readonly
                                            value="<carlos:encode value='<%= StringUtils.noNull(form.getLastName()) %>' context="htmlAttribute"/>"/></td>
                         </tr>
                         <tr>
                             <td class="FormLabel">Date Of Birth:</td>
-                            <td><input type="text" name="yearOfBirth"
+                            <td><input type="text" name="yearOfBirth" readonly
                                            value="<carlos:encode value='<%= StringUtils.noNull(form.getYearOfBirth()) %>' context="htmlAttribute"/>" maxlength="4" size="4"/>
-                                <input type="text" name="monthOfBirth" value="<carlos:encode value='<%= StringUtils.noNull(form.getMonthOfBirth()) %>' context="htmlAttribute"/>"
-                                    maxlength="2" size="2"/> <input type="text" name="dayOfBirth"
+                                <input type="text" name="monthOfBirth" readonly value="<carlos:encode value='<%= StringUtils.noNull(form.getMonthOfBirth()) %>' context="htmlAttribute"/>"
+                                    maxlength="2" size="2"/> <input type="text" name="dayOfBirth" readonly
                                                                         value="<carlos:encode value='<%= StringUtils.noNull(form.getDayOfBirth()) %>' context="htmlAttribute"/>" maxlength="2"
                                                                         size="2"/> Age:(
                                 <carlos:encode value='<%= StringUtils.noNull(form.getAge()) %>' context="html"/> )
@@ -201,12 +202,12 @@
                         </tr>
                         <tr>
                             <td style="width: 100px;" class="FormLabel">Phone:</td>
-                            <td><input type="text" name="w_phone"
+                            <td><input type="text" name="w_phone" readonly
                                            value="<carlos:encode value='<%= StringUtils.noNull(form.getW_phone()) %>' context="htmlAttribute"/>"/></td>
                         </tr>
                         <tr>
                             <td style="width: 100px;" class="FormLabel">Address:</td>
-                            <td><input type="text" name="address"
+                            <td><input type="text" name="address" readonly
                                            value="<carlos:encode value='<%= StringUtils.noNull(form.getAddress()) %>' context="htmlAttribute"/>"/></td>
                         </tr>
                         <tr>
@@ -216,7 +217,7 @@
                         </tr>
                         <tr>
                             <td class="FormLabel">Province:</td>
-                            <td><input type="text" name="province"
+                            <td><input type="text" name="province" readonly
                                            value="<carlos:encode value='<%= StringUtils.noNull(form.getProvince()) %>' context="htmlAttribute"/>"/></td>
                         </tr>
                         <tr>
@@ -394,8 +395,11 @@
 				</tr>--%>
                         <tr>
                             <td class="FormLabel">Bill Amount:</td>
-                            <td><input type="text" name="billingAmount"
-                                           value="<carlos:encode value='<%= StringUtils.noNull(form.getBillingAmount()) %>' context="htmlAttribute"/>"/></td>
+                            <td><input type="text" name="billingAmount" readonly
+                                           value="<carlos:encode value='<%= StringUtils.noNull(form.getBillingAmount()) %>' context="htmlAttribute"/>"/>
+                                <%-- A correction keeps the billed amount. --%>
+                                <a href="#" id="editBillAmount"
+                                   onclick="popup(700,1000,'${pageContext.request.contextPath}/billing/CA/BC/reprocessBill?billingmaster_no=<carlos:encode value='<%= StringUtils.noNull(form.getId()) %>' context="uriComponent"/>','editBill');return false;"><fmt:message key="oscar.billing.CA.BC.billingBC.wcb.correction.editAmount"/></a></td>
                         </tr>
                         <tr>
                             <td class="FormLabel" title="Internal Adjustment">Int. Adj.</td>
