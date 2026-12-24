@@ -1334,6 +1334,16 @@ class EReferralDirectMessagingAndRevocationUnitTest {
                 appointment("fake-appt-3", Appointment.AppointmentStatus.CANCELLED, MORNING));
 
         assertThat(consultation.getAppointmentDate()).isEqualTo(Date.from(Instant.parse(NEXT_WEEK)));
+
+        Bundle late = appointmentMessage(EReferralEventCode.NOTIFY_ADD_APPOINTMENT, "mh-late",
+                appointment("fake-appt-4", Appointment.AppointmentStatus.BOOKED, MORNING));
+        late.setTimestamp(Date.from(Instant.parse("2026-01-02T08:00:00Z")));
+        receiveMessage(late);
+
+        assertThat(consultation.getAppointmentDate()).as("a message sent before the others arrives last")
+                .isEqualTo(Date.from(Instant.parse(NEXT_WEEK)));
+        assertThat(EReferralAppointments.read(requestStore.get("fake-sr-appt").getAppointmentsJson()))
+                .extracting(EReferralAppointments.Entry::id).contains("fake-appt-4");
     }
 
     @Test

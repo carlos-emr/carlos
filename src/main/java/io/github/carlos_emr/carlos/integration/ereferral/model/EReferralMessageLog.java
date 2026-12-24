@@ -59,7 +59,7 @@ public class EReferralMessageLog extends AbstractModel<Long> {
     public static final String OUTCOME_DEAD_LETTER = "DEAD_LETTER";
     public static final String OUTCOME_REJECTED = "REJECTED";
     public static final String OUTCOME_CANCELLED = "CANCELLED";
-    /** A status report that arrived after a newer one, whose status was not applied. */
+    /** A report on a Task or an appointment that arrived after a newer one and was not applied, or not in full. */
     public static final String OUTCOME_OVERTAKEN = "OVERTAKEN";
     /** The sender withdrew a referral that CARLOS does not hold, or does not hold for that sender. */
     public static final String OUTCOME_WITHDRAWAL_RECORDED = "WITHDRAWAL_RECORDED";

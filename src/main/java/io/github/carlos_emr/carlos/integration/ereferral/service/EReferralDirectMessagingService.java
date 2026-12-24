@@ -149,6 +149,8 @@ public class EReferralDirectMessagingService {
     private static final String ERR_SR_NOT_FOUND = "SERVICE_REQUEST_NOT_FOUND";
     private static final String MSG_SR_NOT_FOUND = "Referenced ServiceRequest not found";
     private static final String ACK_PREFIX = "ack-";
+    private static final String APPOINTMENT_OVERTAKEN =
+            "Appointment recorded, except where a newer report of it is known";
     /** Task.code of an eConsult in the guide's code system {@code https://ehealthontario.ca/fhir/CodeSystem/task-code}. */
     private static final String ECONSULT_TASK_CODE = "process-request-consult";
 
@@ -861,9 +863,7 @@ public class EReferralDirectMessagingService {
         // Messages can overtake each other. An older report still brings what no newer one has answered.
         boolean overtaken = reportedAt != null && entity.getTaskAppliedAt() != null
                 && reportedAt.isBefore(entity.getTaskAppliedAt());
-        if (carriesAppointment) {
-            storeAppointments(bundle, entity, overtaken, () -> caller);
-        }
+        boolean allAppointments = !carriesAppointment || storeAppointments(bundle, entity, now, () -> caller);
 
         Extension answer = findNeedToBeSeenAnswer(task);
         if (overtaken) {
@@ -894,6 +894,9 @@ public class EReferralDirectMessagingService {
 
         emitRedactedAnalytics(entity, eventCode, null, convertedFromEconsult);
 
+        String done = convertedFromEconsult ? "Converted eConsult to eReferral"
+                : overtaken ? "Task recorded; its status was not applied because a newer one is known"
+                : "Task status recorded";
         Bundle response = EReferralMessageBundleBuilder.buildTaskBundle(
                 EReferralEventCode.NOTIFY_UPDATE_PROCESS_REQUEST,
                 ACK_PREFIX + UUID.randomUUID(),
@@ -903,22 +906,30 @@ public class EReferralDirectMessagingService {
                 srId,
                 overtaken ? parseTaskStatusOrDefault(entity.getTaskStatus(), task.getStatus()) : task.getStatus(),
                 entity.getWorkflowKind(),
-                convertedFromEconsult ? "Converted eConsult to eReferral"
-                        : overtaken ? "Task recorded; its status was not applied because a newer one is known"
-                        : "Task status recorded",
+                allAppointments ? done : done + ". " + APPOINTMENT_OVERTAKEN,
                 needToBeSeen ? answer.getUrl() : null);
         return new DispatchOutcome(response, srId, entity.getDemographicNo(),
-                overtaken ? EReferralMessageLog.OUTCOME_OVERTAKEN : EReferralMessageLog.OUTCOME_PROCESSED);
+                overtaken || !allAppointments
+                        ? EReferralMessageLog.OUTCOME_OVERTAKEN : EReferralMessageLog.OUTCOME_PROCESSED);
     }
 
     /**
-     * When the reported state came about: {@code Task.lastModified}, else the time the message was put together. A
-     * sender whose clock is ahead must not keep later reports out, so the time is never after the arrival.
+     * When the reported state came about: {@code Task.lastModified}, else the time the message was put together.
      *
      * @return LocalDateTime UTC time, or {@code null} when the message gives none to the second
      */
     private static LocalDateTime timeOf(Task task, Bundle bundle, LocalDateTime arrival) {
-        Date time = task.getLastModifiedElement().hasTime() ? task.getLastModified() : bundle.getTimestamp();
+        return task.getLastModifiedElement().hasTime()
+                ? notAfter(arrival, task.getLastModified()) : timeOf(bundle, arrival);
+    }
+
+    /** When a message was put together, in UTC, or {@code null} when it does not say. */
+    static LocalDateTime timeOf(Bundle bundle, LocalDateTime arrival) {
+        return notAfter(arrival, bundle.getTimestamp());
+    }
+
+    /** A sender whose clock is ahead must not keep later reports out. */
+    private static LocalDateTime notAfter(LocalDateTime arrival, Date time) {
         if (time == null) {
             return null;
         }
@@ -946,7 +957,7 @@ public class EReferralDirectMessagingService {
         }
         EReferralRequest entity = requirePermittedReferral(requestDao.findByFhirServiceRequestIdForUpdate(srId), caller);
         rejectIfRevoked(entity, "Cannot attach Appointment to a revoked ServiceRequest");
-        storeAppointments(bundle, entity, false, forChanges);
+        boolean allApplied = storeAppointments(bundle, entity, now, forChanges);
 
         // Preserve ServiceRequest.status (e.g. "active") rather than overwriting it with Appointment.status.
         entity.setLastUpdateUser(actor);
@@ -964,21 +975,24 @@ public class EReferralDirectMessagingService {
                 srId,
                 parseTaskStatusOrDefault(entity.getTaskStatus(), Task.TaskStatus.ACCEPTED),
                 entity.getWorkflowKind(),
-                "Appointment recorded",
+                allApplied ? "Appointment recorded" : APPOINTMENT_OVERTAKEN,
                 false);
-        return new DispatchOutcome(response, srId, entity.getDemographicNo());
+        return new DispatchOutcome(response, srId, entity.getDemographicNo(),
+                allApplied ? EReferralMessageLog.OUTCOME_PROCESSED : EReferralMessageLog.OUTCOME_OVERTAKEN);
     }
 
     /**
      * Stores every appointment of a message with its referral, or refuses the message. The caller must hold the
-     * lock on the row: the stored appointments are read, completed and written back. A message that a newer one has
-     * overtaken adds the appointments not known yet and changes none.
+     * lock on the row: the stored appointments are read, completed and written back. They are ordered by the time of
+     * the message, since a Task sent along can be older than the news about its appointment.
      *
      * @param forChanges Supplier what the caller may do to an appointment stored before: a permission to add one is
      *                   not a permission to change it
+     * @return boolean false when a newer report of an appointment was known and has been kept
      */
-    private void storeAppointments(
-            Bundle bundle, EReferralRequest entity, boolean overtaken, Supplier<CallerAuthorization> forChanges) {
+    private boolean storeAppointments(
+            Bundle bundle, EReferralRequest entity, LocalDateTime now, Supplier<CallerAuthorization> forChanges) {
+        LocalDateTime reportedAt = timeOf(bundle, now);
         List<EReferralAppointments.Entry> reported = new ArrayList<>();
         List<Appointment> appointments = bundle.getEntry().stream()
                 .map(Bundle.BundleEntryComponent::getResource)
@@ -997,19 +1011,19 @@ public class EReferralDirectMessagingService {
                         422, "invariant", "APPOINTMENT_REFERRAL_MISMATCH",
                         "Every Appointment must be based on the ServiceRequest of the message");
             }
-            reported.add(EReferralAppointments.describe(appointment, bundle));
+            reported.add(EReferralAppointments.describe(appointment, bundle, reportedAt));
         }
-        if (overtaken) {
-            List<String> known = EReferralAppointments.read(entity.getAppointmentsJson()).stream()
-                    .map(EReferralAppointments.Entry::id).toList();
-            reported.removeIf(entry -> known.contains(entry.id()));
-        } else {
-            if (EReferralAppointments.changesAny(entity.getAppointmentsJson(), reported)) {
-                authorizeCallerForPatient(forChanges.get(), entity.getDemographicNo());
-            }
+        String stored = entity.getAppointmentsJson();
+        boolean allApplied = !reported.removeIf(entry -> EReferralAppointments.isOvertaken(stored, entry));
+        if (EReferralAppointments.changesAny(stored, reported)) {
+            authorizeCallerForPatient(forChanges.get(), entity.getDemographicNo());
+        }
+        // The consultation shows one appointment only: the one of the newest message.
+        if (!EReferralAppointments.holdsNewerThan(stored, reportedAt)) {
             appointments.forEach(appointment -> syncConsultationAppointment(appointment, entity));
         }
-        entity.setAppointmentsJson(EReferralAppointments.merge(entity.getAppointmentsJson(), reported));
+        entity.setAppointmentsJson(EReferralAppointments.merge(stored, reported));
+        return allApplied;
     }
 
     private void syncConsultationAppointment(Appointment appointment, EReferralRequest entity) {

@@ -8,7 +8,9 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -49,7 +51,10 @@ public final class EReferralAppointments {
     private static final DateTimeFormatter DAY_AND_TIME_IN_ZONE =
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm z", Locale.CANADA);
 
-    /** One appointment as the partner last reported it. {@code start} and {@code end} are UTC instants. */
+    /**
+     * One appointment as the partner last reported it. {@code start}, {@code end} and {@code reportedAt}, the time of
+     * the message, are UTC instants.
+     */
     public record Entry(
             String id,
             String status,
@@ -58,7 +63,8 @@ public final class EReferralAppointments {
             String description,
             String place,
             String instructions,
-            String comment) {
+            String comment,
+            String reportedAt) {
 
         /** @return String the time on the clinic's clock, or {@code null} when the partner gave none */
         public String when() {
@@ -72,6 +78,14 @@ public final class EReferralAppointments {
             ZonedDateTime to = Instant.parse(end).atZone(ZoneId.systemDefault());
             boolean sameDay = from.toLocalDate().equals(to.toLocalDate());
             return from.format(DAY_AND_TIME) + " - " + to.format(sameDay ? TIME_IN_ZONE : DAY_AND_TIME_IN_ZONE);
+        }
+
+        private Entry withReportedAt(String time) {
+            return new Entry(id, status, start, end, description, place, instructions, comment, time);
+        }
+
+        private boolean isReportedAfter(Instant time) {
+            return reportedAt != null && Instant.parse(reportedAt).isAfter(time);
         }
 
         /** Leaves the texts out, so that logging this object cannot reveal them. */
@@ -106,13 +120,27 @@ public final class EReferralAppointments {
     static boolean changesAny(String stored, List<Entry> reported) {
         List<Entry> known = read(stored);
         return reported.stream().anyMatch(entry -> known.stream()
-                .anyMatch(last -> last.id().equals(entry.id()) && !last.equals(entry)));
+                .anyMatch(last -> last.id().equals(entry.id()) && !last.equals(entry.withReportedAt(last.reportedAt()))));
     }
 
-    /** Adds what a message reports to the stored content. A newer report of an appointment replaces the older one. */
+    /** Whether a newer report of the same appointment is stored. */
+    static boolean isOvertaken(String stored, Entry reported) {
+        return reported.reportedAt() != null && read(stored).stream().anyMatch(last ->
+                last.id().equals(reported.id()) && last.isReportedAfter(Instant.parse(reported.reportedAt())));
+    }
+
+    /** Whether any stored appointment comes from a message newer than the given UTC time. */
+    static boolean holdsNewerThan(String stored, LocalDateTime time) {
+        return time != null && read(stored).stream()
+                .anyMatch(last -> last.isReportedAfter(time.toInstant(ZoneOffset.UTC)));
+    }
+
+    /** Adds what a message reports to the stored content, in place of the earlier report of the same appointment. */
     static String merge(String stored, List<Entry> reported) {
         Map<String, Entry> newest = new LinkedHashMap<>();
-        Stream.of(read(stored), reported).flatMap(Collection::stream).forEach(entry -> newest.put(entry.id(), entry));
+        // A report without a time does not make the appointment open to older ones again.
+        Stream.of(read(stored), reported).flatMap(Collection::stream).forEach(entry -> newest.merge(entry.id(), entry,
+                (last, next) -> next.reportedAt() == null ? next.withReportedAt(last.reportedAt()) : next));
         try {
             return JSON.writeValueAsString(newest.values());
         } catch (JsonProcessingException unwritable) {
@@ -120,7 +148,7 @@ public final class EReferralAppointments {
         }
     }
 
-    static Entry describe(Appointment appointment, Bundle message) {
+    static Entry describe(Appointment appointment, Bundle message, LocalDateTime reportedAt) {
         String description = EReferralClinicalDetailLoader.trimToNull(appointment.getDescription());
         return new Entry(
                 EReferralDirectMessagingService.extractResourceId(appointment),
@@ -131,7 +159,8 @@ public final class EReferralAppointments {
                         ? description : EReferralClinicalDetailLoader.label(appointment.getAppointmentType()),
                 findPlace(appointment, message),
                 EReferralClinicalDetailLoader.trimToNull(appointment.getPatientInstruction()),
-                EReferralClinicalDetailLoader.trimToNull(appointment.getComment()));
+                EReferralClinicalDetailLoader.trimToNull(appointment.getComment()),
+                reportedAt == null ? null : reportedAt.toInstant(ZoneOffset.UTC).toString());
     }
 
     private static String toInstant(Date time) {

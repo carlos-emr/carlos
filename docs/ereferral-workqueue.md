@@ -72,7 +72,8 @@ page shows the current and the proposed values next to each other.
 
 - **Accept the Change** puts the proposed values and forms into the referral. The status
   changes only when the page shows a new one. A referral that was finished while the change waited
-  stays finished unless the update itself reports another status than the message before it.
+  stays finished unless the update itself reports another status than the message before it, and is
+  newer than the Task that finished the referral.
 - **Keep the Current Values** drops the change.
 
 Neither changes the patient's chart: if the chart is wrong too, correct it there. Neither is
@@ -110,7 +111,8 @@ arrive at `$process-message`.
   who opened the application must also have `_con` write, as on the pages of CARLOS.
 - **Order of status reports.** CARLOS applies Tasks in the order of `Task.lastModified`, or of
   `Bundle.timestamp` when a Task has no time. An older one that arrives late is recorded and its
-  status is not applied.
+  status is not applied. Appointments go by `Bundle.timestamp` alone, also when a Task comes with
+  them: an older report of an appointment does not replace a newer one.
 - **Task and referral status.** A Task with `cancelled`, `failed` or `entered-in-error` is shown as
   the Task status. The status of the referral stays, and nothing is erased. Only
   `revoke-service-request` withdraws a referral.

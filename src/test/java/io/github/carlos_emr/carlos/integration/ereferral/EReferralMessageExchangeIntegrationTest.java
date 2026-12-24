@@ -805,6 +805,51 @@ class EReferralMessageExchangeIntegrationTest {
         assertThat(stored().getTaskStatus()).isEqualTo("completed");
     }
 
+    @Test
+    void shouldStoreCancelledAppointment_whenItsTaskIsOlderThanTheLastOne() {
+        receiveReferral();
+        receive(appointmentMessage("mh-a", Appointment.AppointmentStatus.BOOKED, "2027-01-04T09:00:00Z"));
+        receive(taskOf("mh-b", Task.TaskStatus.COMPLETED, "2027-01-04T11:00:00Z", null));
+
+        Bundle news = taskOf("mh-c", Task.TaskStatus.INPROGRESS, "2027-01-04T10:30:00Z", "2027-01-04T12:00:00Z");
+        news.addEntry().setResource(appointment(Appointment.AppointmentStatus.CANCELLED));
+        receive(news);
+
+        assertThat(appointmentStatus()).as("the message is the newest").isEqualTo("cancelled");
+        assertThat(stored().getTaskStatus()).as("its Task is not").isEqualTo("completed");
+    }
+
+    @Test
+    void shouldKeepNewerAppointment_whenOlderReportArrivesLate() {
+        receiveReferral();
+        receive(appointmentMessage("mh-a", Appointment.AppointmentStatus.CANCELLED, "2027-01-04T12:00:00Z"));
+
+        String late = receive(appointmentMessage("mh-b", Appointment.AppointmentStatus.BOOKED, "2027-01-04T11:00:00Z"));
+
+        assertThat(appointmentStatus()).isEqualTo("cancelled");
+        assertThat(replyOf(late).getStatusReason().getText()).contains("newer");
+
+        receive(appointmentMessage("mh-c", Appointment.AppointmentStatus.BOOKED, "2027-01-04T13:00:00Z"));
+        assertThat(appointmentStatus()).as("a newer message may book it again").isEqualTo("booked");
+    }
+
+    @Test
+    void shouldKeepStatusOfNewerTask_whenAcceptedUpdateIsOlder() throws Exception {
+        receiveReferral();
+        ServiceRequest paused = referral("FAKE second reason");
+        paused.setStatus(ServiceRequest.ServiceRequestStatus.ONHOLD);
+        Bundle update = message(EReferralEventCode.NOTIFY_UPDATE_SERVICE_REQUEST, "mh-2", paused, jane(UNKNOWN_HCN));
+        update.setTimestampElement(new InstantType("2027-01-04T10:00:00Z"));
+        receive(update);
+        receive(taskOf("mh-task", Task.TaskStatus.COMPLETED, "2027-01-04T11:00:00Z", null));
+
+        assertThat(statusShownAsChange()).isEmpty();
+        assertThat(decide("accept", stored().getPendingCorrectionAt()).getStatus()).isEqualTo(303);
+
+        assertThat(stored().getPayloadJson()).contains("FAKE second reason");
+        assertThat(stored().getStatus()).isEqualTo("completed");
+    }
+
     @ParameterizedTest
     @EnumSource(value = Task.TaskStatus.class, names = {"CANCELLED", "FAILED", "ENTEREDINERROR"})
     void shouldLeaveRequestStatus_whenTaskEndsWithoutResult(Task.TaskStatus status) {
