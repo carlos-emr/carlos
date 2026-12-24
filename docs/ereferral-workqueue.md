@@ -90,6 +90,11 @@ arrive at `$process-message`.
 - **Known referral ids.** A second `add-service-request` for a referral CARLOS holds is answered
   "already recorded" only when it asks for the same. With other content it is refused with 409;
   changes go into `notify-update-service-request`.
+- **Unknown referrals.** A referral that does not exist and one the sender may not touch get the
+  same answer, 404.
+- **Withdrawals.** When `revoke-service-request` names such a referral, the withdrawal is recorded
+  and nothing is erased. The answer says so and carries the Task status `received`, not
+  `cancelled`. If the referral arrives later from the same sender, it is refused with 409.
 
 ## How long a partner can report back
 

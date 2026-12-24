@@ -59,6 +59,8 @@ public class EReferralMessageLog extends AbstractModel<Long> {
     public static final String OUTCOME_DEAD_LETTER = "DEAD_LETTER";
     public static final String OUTCOME_REJECTED = "REJECTED";
     public static final String OUTCOME_CANCELLED = "CANCELLED";
+    /** The sender withdrew a referral that CARLOS does not hold, or does not hold for that sender. */
+    public static final String OUTCOME_WITHDRAWAL_RECORDED = "WITHDRAWAL_RECORDED";
 
     /**
      * Start of the message id of the notice that a clinician here turned the eConsult into an eReferral. The entry exists

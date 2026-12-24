@@ -473,6 +473,54 @@ class EReferralMessageExchangeIntegrationTest {
         assertThat(messageLogDao.findRecent(100)).hasSize(2);
     }
 
+    // ---- referrals the sender may not know about -------------------------------------------------------------------
+
+    @ParameterizedTest
+    @EnumSource(value = EReferralEventCode.class, mode = EnumSource.Mode.EXCLUDE,
+            names = {"ADD_SERVICE_REQUEST", "REVOKE_SERVICE_REQUEST"})
+    void shouldAnswerAlike_whenReferralIsUnknownOrNotPermitted(EReferralEventCode event) {
+        receiveReferralOfSam();
+        when(security.isAllowedAccessToPatientRecord(any(), eq(OTHER_CHART))).thenReturn(false);
+
+        var unknown = refused(messageAbout(event, "fake-sr-unknown"), app(EVERY_SCOPE));
+        var notPermitted = refused(messageAbout(event, SAMS_SR), app(EVERY_SCOPE));
+
+        assertThat(notPermitted.getHttpStatus()).isEqualTo(404).isEqualTo(unknown.getHttpStatus());
+        assertThat(notPermitted.getMessage()).isEqualTo(unknown.getMessage());
+        assertThat(notPermitted.getErrorCategory()).isEqualTo(unknown.getErrorCategory());
+    }
+
+    @Test
+    void shouldAnswerWithdrawalAlike_whenReferralIsUnknownOrNotPermitted() {
+        receiveReferralOfSam();
+        when(security.isAllowedAccessToPatientRecord(any(), eq(OTHER_CHART))).thenReturn(false);
+
+        Task unknown = replyOf(receive(messageAbout(EReferralEventCode.REVOKE_SERVICE_REQUEST, "fake-sr-unknown")));
+        Task notPermitted = replyOf(receive(messageAbout(EReferralEventCode.REVOKE_SERVICE_REQUEST, SAMS_SR)));
+
+        assertThat(unknown.getStatus()).as("nothing was cancelled").isNotEqualTo(Task.TaskStatus.CANCELLED);
+        assertThat(unknown.getStatusReason().getText()).contains("recorded", "nothing was erased");
+        assertThat(notPermitted.getStatus()).isEqualTo(unknown.getStatus());
+        assertThat(notPermitted.getStatusReason().getText()).isEqualTo(unknown.getStatusReason().getText());
+        assertThat(requestDao.findByFhirServiceRequestId(SAMS_SR).orElseThrow().isRevoked()).isFalse();
+        verify(audit, never()).record(any(), any(), contains("revoke-service-request"), any(), any(), eq("SUCCESS"), any(), any());
+    }
+
+    @Test
+    void shouldRefuseReferral_whenItsSenderHasWithdrawnIt() {
+        receive(messageAbout(EReferralEventCode.REVOKE_SERVICE_REQUEST, SR));
+
+        assertThat(refused(EReferralEventCode.ADD_SERVICE_REQUEST, "mh-late", referral("FAKE first reason"), jane(HCN))
+                .getHttpStatus()).isEqualTo(409);
+        assertThat(requestDao.findByFhirServiceRequestId(SR)).isEmpty();
+
+        Bundle ofAnother = message(EReferralEventCode.ADD_SERVICE_REQUEST, "mh-late", referral("FAKE first reason"), jane(HCN));
+        ((MessageHeader) ofAnother.getEntryFirstRep().getResource()).getSource()
+                .setEndpoint("https://another-partner.example.test/fhir/r4");
+        receive(ofAnother);
+        assertThat(stored().isRevoked()).as("nobody else can block a referral by its id").isFalse();
+    }
+
     // ---- what the tests are written in -----------------------------------------------------------------------------
 
     private void chart(int demographicNo, String lastName, String firstName, String birthDate, String hcn) {

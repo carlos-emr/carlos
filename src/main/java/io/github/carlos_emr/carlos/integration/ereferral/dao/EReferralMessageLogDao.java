@@ -54,6 +54,21 @@ public class EReferralMessageLogDao extends AbstractDaoImpl<EReferralMessageLog>
         return findInStream(EReferralMessageLog.DIRECTION_INBOUND, clientId, sourceEndpoint, messageHeaderId);
     }
 
+    /** Whether a sender withdrew a referral that this clinic did not hold for it. */
+    public boolean hasWithdrawal(String clientId, String sourceEndpoint, String serviceRequestRef) {
+        return entityManager.createQuery(
+                        "SELECT COUNT(m) FROM EReferralMessageLog m WHERE m.serviceRequestRef = :srRef"
+                                + " AND m.outcome = :outcome AND m.direction = :direction"
+                                + " AND m.clientId = :clientId AND m.sourceEndpoint = :sourceEndpoint",
+                        Long.class)
+                .setParameter("srRef", serviceRequestRef)
+                .setParameter("outcome", EReferralMessageLog.OUTCOME_WITHDRAWAL_RECORDED)
+                .setParameter("direction", EReferralMessageLog.DIRECTION_INBOUND)
+                .setParameter("clientId", clientId)
+                .setParameter("sourceEndpoint", sourceEndpoint)
+                .getSingleResult() > 0;
+    }
+
     private Optional<EReferralMessageLog> findInStream(
             String direction, String clientId, String sourceEndpoint, String messageHeaderId) {
         if (messageHeaderId == null || messageHeaderId.isBlank()) {

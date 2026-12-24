@@ -405,8 +405,10 @@ public class EReferralDirectMessagingService {
                 throw headerIdOfAnotherMessage();
             }
             if (bundleId != null && bundleId.equals(log.getBundleId()) && log.getResponseJson() != null) {
-                requestDao.findByFhirServiceRequestId(log.getServiceRequestRef())
-                        .ifPresent(req -> authorizeCallerForPatient(caller, req.getDemographicNo()));
+                if (!EReferralMessageLog.OUTCOME_WITHDRAWAL_RECORDED.equals(log.getOutcome())) {
+                    requirePermittedReferral(
+                            requestDao.findByFhirServiceRequestId(log.getServiceRequestRef()), caller);
+                }
                 recordAudit(caller.providerNo(), caller.boundDemographicNo(), eventCode.getCode(),
                         eventCode.getReceiverRole(), caller.clientId(), "IDEMPOTENT_REPLAY", corr, null);
                 return new ProcessMessageResult(
@@ -421,7 +423,8 @@ public class EReferralDirectMessagingService {
 
         DispatchOutcome outcome = switch (eventCode) {
             case ADD_SERVICE_REQUEST -> handleAddServiceRequest(
-                    bundle, header, rawJson, localEndpoint, senderEndpoint, actor, caller, now, known);
+                    bundle, header, rawJson, localEndpoint, senderEndpoint, actor, caller, now, known,
+                    clientId, sourceEndpoint);
             case NOTIFY_UPDATE_SERVICE_REQUEST -> handleUpdateServiceRequest(
                     bundle, header, rawJson, localEndpoint, senderEndpoint, actor, caller, now);
             case NOTIFY_DATA_CORRECTION -> handleDataCorrection(
@@ -459,7 +462,7 @@ public class EReferralDirectMessagingService {
         log.setResponseJson(responseJson);
         log.setCorrelationId(corr);
         log.setHttpStatus(200);
-        log.setOutcome(EReferralMessageLog.OUTCOME_PROCESSED);
+        log.setOutcome(outcome.logOutcome());
         log.setLastUpdateUser(actor);
         log.setLastUpdateDate(now);
         if (known) {
@@ -469,7 +472,9 @@ public class EReferralDirectMessagingService {
         }
 
         recordAudit(actor, outcome.demographicNo(), eventCode.getCode(),
-                eventCode.getReceiverRole(), caller.clientId(), "SUCCESS", corr, null);
+                eventCode.getReceiverRole(), caller.clientId(),
+                EReferralMessageLog.OUTCOME_PROCESSED.equals(outcome.logOutcome()) ? "SUCCESS" : outcome.logOutcome(),
+                corr, null);
         LOG.info("Processed inbound FHIR eReferral event [event={}, correlationId={}]", eventCode.getCode(), corr);
 
         return new ProcessMessageResult(
@@ -503,7 +508,12 @@ public class EReferralDirectMessagingService {
         return serviceRequestId == null ? null : "ServiceRequest/" + serviceRequestId;
     }
 
-    private record DispatchOutcome(Bundle responseBundle, String serviceRequestId, Integer demographicNo) {
+    private record DispatchOutcome(
+            Bundle responseBundle, String serviceRequestId, Integer demographicNo, String logOutcome) {
+
+        DispatchOutcome(Bundle responseBundle, String serviceRequestId, Integer demographicNo) {
+            this(responseBundle, serviceRequestId, demographicNo, EReferralMessageLog.OUTCOME_PROCESSED);
+        }
     }
 
     private DispatchOutcome handleAddServiceRequest(
@@ -515,7 +525,9 @@ public class EReferralDirectMessagingService {
             String actor,
             CallerAuthorization caller,
             LocalDateTime now,
-            boolean known) {
+            boolean known,
+            String clientId,
+            String sourceEndpoint) {
         ServiceRequest sr = requireFirstResource(bundle, ServiceRequest.class, ERR_MISSING_SR);
         Patient patient = requireFirstResource(bundle, Patient.class, "MISSING_PATIENT");
         String ontarioHcn = validateAndExtractOntarioPatientHcn(patient);
@@ -560,6 +572,12 @@ public class EReferralDirectMessagingService {
                     "ServiceRequest already recorded",
                     false);
             return new DispatchOutcome(idempotentAck, srId, existing.getDemographicNo());
+        }
+
+        if (messageLogDao.hasWithdrawal(clientId, sourceEndpoint, srId)) {
+            throw new EReferralMessageValidationException(
+                    409, ISSUE_CONFLICT, "SERVICE_REQUEST_REVOKED",
+                    "This ServiceRequest was withdrawn before it arrived; send a new referral with a new id");
         }
 
         EReferralRequest entity = new EReferralRequest();
@@ -620,10 +638,7 @@ public class EReferralDirectMessagingService {
             LocalDateTime now) {
         ServiceRequest sr = requireFirstResource(bundle, ServiceRequest.class, ERR_MISSING_SR);
         String srId = requireBoundedResourceId(sr, ERR_MISSING_SR_ID);
-        EReferralRequest entity = requestDao.findByFhirServiceRequestIdForUpdate(srId).orElseThrow(() ->
-                new EReferralMessageValidationException(
-                        404, ISSUE_NOT_FOUND, ERR_SR_NOT_FOUND, MSG_SR_NOT_FOUND));
-        authorizeCallerForPatient(caller, entity.getDemographicNo());
+        EReferralRequest entity = requirePermittedReferral(requestDao.findByFhirServiceRequestIdForUpdate(srId), caller);
         rejectIfRevoked(entity, "Cannot update a revoked ServiceRequest");
         if (!isAboutPatientOf(entity, bundle, sr, caller.boundDemographicNo(), localEndpoint)) {
             holdForDecision(entity, bundle, rawJson, actor, now);
@@ -679,10 +694,7 @@ public class EReferralDirectMessagingService {
             LocalDateTime now) {
         ServiceRequest sr = requireFirstResource(bundle, ServiceRequest.class, ERR_MISSING_SR);
         String srId = requireBoundedResourceId(sr, ERR_MISSING_SR_ID);
-        EReferralRequest entity = requestDao.findByFhirServiceRequestIdForUpdate(srId).orElseThrow(() ->
-                new EReferralMessageValidationException(
-                        404, ISSUE_NOT_FOUND, ERR_SR_NOT_FOUND, MSG_SR_NOT_FOUND));
-        authorizeCallerForPatient(caller, entity.getDemographicNo());
+        EReferralRequest entity = requirePermittedReferral(requestDao.findByFhirServiceRequestIdForUpdate(srId), caller);
         rejectIfRevoked(entity, "Cannot apply data correction to a revoked ServiceRequest");
 
         // A clinician decides on every correction; only one that names somebody else's chart is refused outright.
@@ -717,14 +729,26 @@ public class EReferralDirectMessagingService {
                     422, ISSUE_REQUIRED, ERR_MISSING_SR,
                     "revoke-service-request requires a ServiceRequest resource or focus reference");
         }
-        Optional<EReferralRequest> before = requestDao.findByFhirServiceRequestId(srId);
-        if (before.isPresent()) {
-            authorizeCallerForPatient(caller, before.get().getDemographicNo());
+        EReferralRequest entity = requestDao.findByFhirServiceRequestIdForUpdate(srId)
+                .filter(found -> isAuthorizedForPatient(caller, found.getDemographicNo()))
+                .orElse(null);
+        if (entity == null) {
+            // The same answer whether the referral is unknown or closed to the caller, so that it cannot be used to
+            // find out which referrals exist. The entry in the message log keeps a late add-service-request out.
+            return new DispatchOutcome(
+                    EReferralMessageBundleBuilder.buildTaskBundle(
+                            EReferralEventCode.NOTIFY_UPDATE_PROCESS_REQUEST,
+                            ACK_PREFIX + UUID.randomUUID(),
+                            extractResourceId(header),
+                            localEndpoint,
+                            senderEndpoint,
+                            srId,
+                            Task.TaskStatus.RECEIVED,
+                            EReferralRequest.WORKFLOW_EREFERRAL,
+                            "Withdrawal recorded. No referral with this id is open to the sender here, so nothing was erased",
+                            false),
+                    srId, null, EReferralMessageLog.OUTCOME_WITHDRAWAL_RECORDED);
         }
-        Integer demographicNo = before.map(EReferralRequest::getDemographicNo).orElse(null);
-        String workflowKind = before.map(EReferralRequest::getWorkflowKind)
-                .orElse(EReferralRequest.WORKFLOW_EREFERRAL);
-
         revocationService.revokeAndErasePhi(srId, actor, caller.clientId(), correlationId);
 
         Bundle response = EReferralMessageBundleBuilder.buildTaskBundle(
@@ -735,10 +759,10 @@ public class EReferralDirectMessagingService {
                 senderEndpoint,
                 srId,
                 Task.TaskStatus.CANCELLED,
-                workflowKind,
+                entity.getWorkflowKind(),
                 "ServiceRequest revoked and PHI erased",
                 false);
-        return new DispatchOutcome(response, srId, demographicNo);
+        return new DispatchOutcome(response, srId, entity.getDemographicNo());
     }
 
     private DispatchOutcome handleServiceRecordRouting(
@@ -754,12 +778,8 @@ public class EReferralDirectMessagingService {
         String routingSrId = requireBoundedResourceId(sr, ERR_MISSING_SR_ID);
         String originSrId = extractOriginServiceRequestId(sr, routingSrId);
 
-        EReferralRequest entity = requestDao.findByFhirServiceRequestId(originSrId)
-                .or(() -> requestDao.findByFhirServiceRequestId(routingSrId))
-                .orElseThrow(() -> new EReferralMessageValidationException(
-                        404, ISSUE_NOT_FOUND, ERR_SR_NOT_FOUND,
-                        "Originating ServiceRequest not found for Central Intake routing"));
-        authorizeCallerForPatient(caller, entity.getDemographicNo());
+        EReferralRequest entity = requirePermittedReferral(requestDao.findByFhirServiceRequestId(originSrId)
+                .or(() -> requestDao.findByFhirServiceRequestId(routingSrId)), caller);
         rejectIfRevoked(entity, "Cannot route a revoked ServiceRequest");
 
         entity.setCentralIntakeRoutingId(truncate(routingSrId, MAX_ID_LEN));
@@ -814,12 +834,9 @@ public class EReferralDirectMessagingService {
                     422, ISSUE_REQUIRED, "MISSING_TASK_FOCUS", "Task.focus must reference a ServiceRequest");
         }
 
-        EReferralRequest entity = (carriesAppointment
+        EReferralRequest entity = requirePermittedReferral(carriesAppointment
                 ? requestDao.findByFhirServiceRequestIdForUpdate(srId)
-                : requestDao.findByFhirServiceRequestId(srId)).orElseThrow(() ->
-                new EReferralMessageValidationException(
-                        404, ISSUE_NOT_FOUND, ERR_SR_NOT_FOUND, MSG_SR_NOT_FOUND));
-        authorizeCallerForPatient(caller, entity.getDemographicNo());
+                : requestDao.findByFhirServiceRequestId(srId), caller);
         rejectIfRevoked(entity, "Cannot update Task for a revoked ServiceRequest");
         if (carriesAppointment) {
             storeAppointments(bundle, entity);
@@ -878,10 +895,7 @@ public class EReferralDirectMessagingService {
                     422, ISSUE_REQUIRED, "MISSING_APPOINTMENT_BASED_ON",
                     "Appointment.basedOn must reference a ServiceRequest");
         }
-        EReferralRequest entity = requestDao.findByFhirServiceRequestIdForUpdate(srId).orElseThrow(() ->
-                new EReferralMessageValidationException(
-                        404, ISSUE_NOT_FOUND, ERR_SR_NOT_FOUND, MSG_SR_NOT_FOUND));
-        authorizeCallerForPatient(caller, entity.getDemographicNo());
+        EReferralRequest entity = requirePermittedReferral(requestDao.findByFhirServiceRequestIdForUpdate(srId), caller);
         rejectIfRevoked(entity, "Cannot attach Appointment to a revoked ServiceRequest");
         storeAppointments(bundle, entity);
 
@@ -982,10 +996,7 @@ public class EReferralDirectMessagingService {
                     422, ISSUE_REQUIRED, "MISSING_COMMUNICATION_BASED_ON",
                     "Communication.basedOn must reference a ServiceRequest");
         }
-        EReferralRequest entity = requestDao.findByFhirServiceRequestId(srId).orElseThrow(() ->
-                new EReferralMessageValidationException(
-                        404, ISSUE_NOT_FOUND, ERR_SR_NOT_FOUND, MSG_SR_NOT_FOUND));
-        authorizeCallerForPatient(caller, entity.getDemographicNo());
+        EReferralRequest entity = requirePermittedReferral(requestDao.findByFhirServiceRequestId(srId), caller);
         rejectIfRevoked(entity, "Cannot attach Communication to revoked ServiceRequest");
 
         StringBuilder msgText = new StringBuilder();
@@ -1074,6 +1085,26 @@ public class EReferralDirectMessagingService {
                 && (s.allows("Bundle", 'c')
                         || s.allows("ServiceRequest", 'c')
                         || s.allows("ServiceRequest", 'u')));
+    }
+
+    /**
+     * Returns the referral a message is about, or refuses the message with one answer for a referral that is unknown
+     * and one the caller may not touch: a different answer would tell anybody which referral ids exist here.
+     */
+    private EReferralRequest requirePermittedReferral(Optional<EReferralRequest> found, CallerAuthorization caller) {
+        return found.filter(entity -> isAuthorizedForPatient(caller, entity.getDemographicNo()))
+                .orElseThrow(() -> new EReferralMessageValidationException(
+                        404, ISSUE_NOT_FOUND, ERR_SR_NOT_FOUND, MSG_SR_NOT_FOUND));
+    }
+
+    private boolean isAuthorizedForPatient(CallerAuthorization caller, Integer demographicNo) {
+        try {
+            authorizeCallerForPatient(caller, demographicNo);
+            return true;
+        } catch (EReferralMessageValidationException refusal) {
+            LOG.warn("eReferral message names a referral its sender may not touch [reason={}]", refusal.getErrorCategory());
+            return false;
+        }
     }
 
     private void authorizeCallerForPatient(CallerAuthorization caller, Integer targetDemographicNo) {
