@@ -22,13 +22,11 @@
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.commn.model.Admission;
 import io.github.carlos_emr.carlos.demographic.data.ProvinceNames;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
 
 import java.util.Collection;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -77,38 +75,6 @@ public final class DemographicEditHelper {
         String val = CarlosProperties.getInstance().getProperty("demographic.edit." + fieldName, "");
         if (val != null && val.equals("disabled")) {
             return " disabled=\"disabled\" ";
-        }
-        return "";
-    }
-
-    /**
-     * Returns an HTML {@code selected="selected"} attribute if the given admission
-     * matches the specified program ID.
-     *
-     * @param admission Admission the admission to check (may be null)
-     * @param programId Integer the program ID to match against
-     * @return String either {@code " selected=\"selected\" "} or {@code ""}
-     */
-    public static String isProgramSelected(Admission admission, Integer programId) {
-        if (admission != null && admission.getProgramId() != null && admission.getProgramId().equals(programId)) {
-            return " selected=\"selected\" ";
-        }
-        return "";
-    }
-
-    /**
-     * Returns an HTML {@code checked="checked"} attribute if any admission in the
-     * list matches the specified program ID.
-     *
-     * @param admissions List&lt;Admission&gt; the admissions to search
-     * @param programId Integer the program ID to match against
-     * @return String either {@code " checked=\"checked\" "} or {@code ""}
-     */
-    public static String isProgramSelected(List<Admission> admissions, Integer programId) {
-        for (Admission admission : admissions) {
-            if (admission.getProgramId() != null && admission.getProgramId().equals(programId)) {
-                return " checked=\"checked\" ";
-            }
         }
         return "";
     }

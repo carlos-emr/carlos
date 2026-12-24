@@ -115,7 +115,7 @@ class DemographicChartScriptletEncodingUnitTest {
     }
 
     @Test
-    @DisplayName("should encode provider, program, status and list names on both chart pages")
+    @DisplayName("should encode provider, status and list names on both chart pages")
     void shouldEncodeNamesAndStatuses_onBothChartPages() throws Exception {
         String form = Files.readString(EDIT_FORM_CLINICAL_JSP);
         String view = Files.readString(EDIT_VIEW_JSP);
@@ -128,7 +128,6 @@ class DemographicChartScriptletEncodingUnitTest {
                 "<%=SafeEncode.forHtmlContent(option.name())%>")).isEqualTo(5);
         assertThat(form).doesNotContain("<%=option.providerNo()%>").doesNotContain("<%=option.name()%>");
         assertThat(StringUtils.countMatches(form, ">><%=SafeEncode.forHtmlContent(status)%>")).isEqualTo(2);
-        assertThat(StringUtils.countMatches(form, "<%=SafeEncode.forHtmlContent(_p.getName())%>")).isEqualTo(2);
         assertThat(form)
                 .contains("value=\"<%=SafeEncode.forHtmlAttribute(rosterStatus)%>\"")
                 .contains("value=\"<%=SafeEncode.forHtmlAttribute(patientStatus)%>\"")
@@ -146,8 +145,7 @@ class DemographicChartScriptletEncodingUnitTest {
                 .doesNotContain("value=\"<%=wlnote%>\"")
                 .contains("value=\"${carlos:forHtmlAttribute(consentClearLabel)}\"")
                 .doesNotContain("value=\"<fmt:message key='demographic.demographiceditdemographic.clear'/>\"")
-                .doesNotContain(">><%=status%>")
-                .doesNotContain("<%=_p.getName()%>");
+                .doesNotContain(">><%=status%>");
 
         assertThat(StringUtils.countMatches(view, "<%=SafeEncode.forHtmlContent(providerBean.getProperty(")).isEqualTo(8);
         assertThat(view)

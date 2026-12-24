@@ -15,6 +15,7 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
+import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.commn.dao.ContactDao;
 import io.github.carlos_emr.carlos.commn.dao.ContactSpecialtyDao;
@@ -248,6 +249,7 @@ class MasterRecordEditPageJspIntegrationTest {
                 .bean(RecycleBinDao.class, mock(RecycleBinDao.class))
                 .bean(ScheduleManager.class, schedules)
                 .bean(PartialDateDao.class, mock(PartialDateDao.class))
+                .bean(ProgramManager.class, servicePrograms())
                 // Contact2Action's nine static fields.
                 .bean(ContactDao.class, contacts)
                 .bean(ProfessionalContactDao.class, mock(ProfessionalContactDao.class))
@@ -503,6 +505,22 @@ class MasterRecordEditPageJspIntegrationTest {
 
         assertThat(html.select("#alert, .record-alert-row, [data-sections=alert]")).isEmpty();
         assertThat(html.select("textarea[name=alert]")).hasSize(1);
+    }
+
+    /** Nothing saves an admission from this page, so it offers no program to choose. */
+    @Test
+    void shouldOfferNoProgramAdmission_whenTheClinicTurnsTheSectionOn() throws Exception {
+        CarlosProperties properties = CarlosProperties.getInstance();
+        try {
+            properties.setProperty("DEMOGRAPHIC_PROGRAM_ADMISSIONS", "true");
+            Document html = openMasterRecord();
+
+            assertThat(html.getElementById("updatedelete").select("[name=sp], [name=rps]")).isEmpty();
+            // The admissions of the past stay readable.
+            assertThat(html.getElementById("programs")).isNotNull();
+        } finally {
+            properties.remove("DEMOGRAPHIC_PROGRAM_ADMISSIONS");
+        }
     }
 
     @Test
@@ -765,6 +783,18 @@ class MasterRecordEditPageJspIntegrationTest {
         request.setAttribute("admissionManager", mock(AdmissionManager.class));
         request.setAttribute("ccDAO", mock(CountryCodeDao.class));
         request.setAttribute("providerDao", mock(ProviderDao.class));
+    }
+
+    /** A clinic with one service program, which PROVIDER may use. */
+    private static ProgramManager servicePrograms() {
+        Program program = new Program();
+        program.setId(5);
+        program.setName("FAKE Program");
+        program.setProgramStatus("active");
+        ProgramManager programs = mock(ProgramManager.class);
+        when(programs.getServicePrograms()).thenReturn(List.of(program));
+        when(programs.getProgramDomain(PROVIDER)).thenReturn(List.of(program));
+        return programs;
     }
 
     private static Demographic patient() {

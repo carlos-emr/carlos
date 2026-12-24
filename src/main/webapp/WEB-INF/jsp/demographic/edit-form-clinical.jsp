@@ -30,7 +30,7 @@
     SPDX-License-Identifier: GPL-3.0-or-later
 
 --%>
-<%-- edit-form-clinical.jsp: Roster, consent, programs, notes, toolbar (extracted from demographiceditdemographic.jsp lines 3856-5018) --%>
+<%-- edit-form-clinical.jsp: Roster, consent, notes, toolbar (extracted from demographiceditdemographic.jsp lines 3856-5018) --%>
 <%@ page import="java.util.*" %>
 
 <%@ page import="java.text.DecimalFormat" %>
@@ -90,9 +90,7 @@
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 
 
-<%@ page import="io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao" %>
 <%@ page import="io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao" %>
-<%@ page import="io.github.carlos_emr.carlos.PMmodule.model.Program" %>
 
 <%@ page import="io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager" %>
 <%@ page import="io.github.carlos_emr.carlos.PMmodule.service.ProgramManager" %>
@@ -115,8 +113,6 @@
     List<DemographicArchive> archives = (List<DemographicArchive>) request.getAttribute("archives");
     List<DemographicExtArchive> extArchives = (List<DemographicExtArchive>) request.getAttribute("extArchives");
     Admission communityAdmission = (Admission) request.getAttribute("communityAdmission");
-    List<Admission> serviceAdmissions = (List<Admission>) request.getAttribute("serviceAdmissions");
-    if (serviceAdmissions == null) serviceAdmissions = new ArrayList<Admission>();
     List<Provider> providers = (List<Provider>) request.getAttribute("providers");
     List<Provider> doctors = (List<Provider>) request.getAttribute("doctors");
     List<Provider> nurses = (List<Provider>) request.getAttribute("nurses");
@@ -155,14 +151,11 @@
     DemographicExtArchiveDao demographicExtArchiveDao = (DemographicExtArchiveDao) request.getAttribute("demographicExtArchiveDao");
     DemographicManager demographicManager = (DemographicManager) request.getAttribute("demographicManager");
     ProgramManager pm = (ProgramManager) request.getAttribute("programManager");
-    ProgramDao programDao = (ProgramDao) request.getAttribute("programDao");
     AdmissionManager admissionManager = (AdmissionManager) request.getAttribute("admissionManager");
     DemographicCustDao demographicCustDao = (DemographicCustDao) request.getAttribute("demographicCustDao");
     LookupListManager lookupListManager = (LookupListManager) request.getAttribute("lookupListManager");
     ProfessionalSpecialistDao professionalSpecialistDao = SpringUtils.getBean(ProfessionalSpecialistDao.class);
     ProviderDao providerDao = (ProviderDao) request.getAttribute("providerDao");
-    // Cross-fragment variables (computed locally since they depend on request context)
-    Admission bedAdmission = null;
 
     String rootContextPath = request.getContextPath();
     String demoPath = rootContextPath + "/demographic/";
@@ -242,12 +235,6 @@
     // Helper methods available in each fragment (delegating to DemographicEditHelper)
     public String getDisabled(String fieldName) {
         return DemographicEditHelper.getDisabled(fieldName);
-    }
-    public String isProgramSelected(Admission admission, Integer programId) {
-        return DemographicEditHelper.isProgramSelected(admission, programId);
-    }
-    public String isProgramSelected(List<Admission> admissions, Integer programId) {
-        return DemographicEditHelper.isProgramSelected(admissions, programId);
     }
 %>
 <%
@@ -1193,88 +1180,6 @@
                                                         </tr>
                                                     </oscar:oscarPropertiesCheck>
                                                         <%-- END AUTHOR DENNIS WARREN O/A COLCAMEX RESOURCES --%>
-
-                                                        <%-- TOGGLED OFF PROGRAM ADMISSIONS --%>
-                                                    <oscar:oscarPropertiesCheck
-                                                            property="DEMOGRAPHIC_PROGRAM_ADMISSIONS" value="true">
-
-                                                        <tr>
-                                                            <td colspan="4">
-                                                                <table role="presentation" style="width:100%;">
-                                                                    <tr class="category_table_heading">
-                                                                        <td colspan="4" class="alignLeft"><h3><i class="fa-solid fa-building" aria-hidden="true"></i> <fmt:message key="demographic.demographicaddrecordhtm.programAdmissions"/></h3></td>
-                                                                    </tr>
-                                                                    <tr>
-                                                                        <td><b>Residential Status:</b></td>
-                                                                        <td>
-                                                                            <select id="rsid" name="rps">
-                                                                                <option value=""></option>
-                                                                                <%
-                                                                                    String _pvid = loggedInInfo.getLoggedInProviderNo();
-                                                                                    ProgramManager tempPm = SpringUtils.getBean(ProgramManager.class);
-
-                                                                                    // Get providers's programs for permission checking - recreating getActiveProviderPrograms logic
-                                                                                    Set<Program> pset = new HashSet<Program>();
-                                                                                    for (Program providerProgram : tempPm.getProgramDomain(_pvid)) {
-                                                                                        if (providerProgram != null && providerProgram.isActive()) {
-                                                                                            pset.add(providerProgram);
-                                                                                        }
-                                                                                    }
-
-                                                                                    Program[] bedP = new Program[0];
-                                                                                    Program oscarp = programDao.getProgramByName("OSCAR");
-
-
-                                                                                    for (Program _p : bedP) {
-                                                                                %>
-                                                                                <option value="<%=_p.getId()%>" <%=isProgramSelected(bedAdmission, _p.getId()) %>><%=SafeEncode.forHtmlContent(_p.getName())%>
-                                                                                </option>
-                                                                                <%
-                                                                                    }
-
-                                                                                %>
-                                                                            </select>
-
-                                                                        </td>
-
-                                        <td><b><fmt:message key="demographic.demographiceditdemographic.servicePrograms"/></b></td>
-
-                                                                        <td>
-                                                                            <ul>
-                                                                                <%
-                                                                                    ProgramManager programManager = SpringUtils.getBean(ProgramManager.class);
-                                                                                    List<Program> servP = programManager.getServicePrograms();
-
-                                                                                    for (Program _p : servP) {
-                                                                                        boolean readOnly = false;
-                                                                                        if (!pset.contains(_p)) {
-                                                                                            readOnly = true;
-                                                                                        }
-                                                                                        String selected = isProgramSelected(serviceAdmissions, _p.getId());
-
-                                                                                        if (readOnly && selected.length() == 0) {
-                                                                                            continue;
-                                                                                        }
-
-                                                                                %>
-                                                                                <li>
-                                                                                    <input type="checkbox" name="sp"
-                                                                                           id="sp"
-                                                                                           value="<%=_p.getId()%>" <%=selected %> <%=(readOnly) ? " disabled=\"disabled\" " : "" %> />
-                                                                                    <label for="sp"><%=SafeEncode.forHtmlContent(_p.getName())%>
-                                                                                    </label>
-                                                                                </li>
-                                                                                <%}%>
-                                                                            </ul>
-                                                                        </td>
-
-                                                                    </tr>
-                                                                </table>
-                                                            </td>
-                                                        </tr>
-
-                                                    </oscar:oscarPropertiesCheck>
-                                                        <%-- END TOGGLE OFF PROGRAM ADMISSIONS --%>
 
                                                     <tr valign="top">
                                                         <td colspan="4">

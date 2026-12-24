@@ -145,6 +145,12 @@ class AddPatientRefusalJspIntegrationTest {
         assertThat(refused(request -> { }).select("#registrationRefusal")).isEmpty();
     }
 
+    @Test
+    void shouldSendNoProgramAdmission_forANewPatient() throws Exception {
+        // Program admissions are retired: nothing on the server would read them.
+        assertThat(refused(request -> { }).select("[name=rps], [name=sp]")).isEmpty();
+    }
+
     private static Element refusal(Document page) {
         Element alert = page.getElementById("registrationRefusal");
         assertThat(alert).as("the reason for the refusal").isNotNull();
