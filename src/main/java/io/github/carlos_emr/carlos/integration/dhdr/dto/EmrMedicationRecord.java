@@ -41,7 +41,7 @@ import java.time.LocalDate;
  * @param repeats         Integer h: the repeats
  * @param refillDuration  Integer i: the refill duration in days
  * @param refillQuantity  String i: the refill quantity with its dispensing unit
- * @param prescriber      String j: the prescriber's name, or the recorded outside prescriber
+ * @param prescriber      String j: the recorded outside prescriber, else the provider's name
  * @param current         boolean whether the prescription is current
  * @param archived        boolean whether the prescription is archived
  * @since 2026-12-08

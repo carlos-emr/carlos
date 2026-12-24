@@ -142,15 +142,17 @@ public class DhdrEmrMedicationLoader {
                 : drug.isCurrent();
     }
 
+    /**
+     * Item j. The Rx module always stores the user who recorded the prescription as its provider,
+     * so an outside prescriber's name, when there is one, is the prescriber's.
+     */
     private String prescriberName(Drug drug, Map<String, String> known) {
-        String providerNo = text(drug.getProviderNo());
-        if (providerNo != null) {
-            String name = known.computeIfAbsent(providerNo, this::providerName);
-            if (!name.isEmpty()) {
-                return name;
-            }
+        String outside = text(drug.getOutsideProviderName());
+        if (outside != null) {
+            return outside;
         }
-        return text(drug.getOutsideProviderName());
+        String providerNo = text(drug.getProviderNo());
+        return providerNo == null ? null : text(known.computeIfAbsent(providerNo, this::providerName));
     }
 
     /** "Last, First", or the one part the record holds; empty when the provider is unknown. */

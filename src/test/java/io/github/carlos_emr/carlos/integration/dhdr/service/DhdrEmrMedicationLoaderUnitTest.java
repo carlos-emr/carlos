@@ -154,6 +154,35 @@ class DhdrEmrMedicationLoaderUnitTest {
     }
 
     @Test
+    @DisplayName("should name the outside prescriber, not the CARLOS provider who recorded the prescription")
+    void shouldNameOutsidePrescriber_whenRecordingProviderIsAlsoStored() {
+        Drug drug = drug("2026-03-04", null);
+        drug.setProviderNo("999998");
+        drug.setOutsideProviderName(" FAKE-Specialist, Sam ");
+        Provider recorder = new Provider();
+        recorder.setLastName("FAKE-Recorder");
+        recorder.setFirstName("Rae");
+        when(providerDao.getProvider("999998")).thenReturn(recorder);
+        when(drugDao.findByDemographicIdOrderByDate(PATIENT, null)).thenReturn(List.of(drug));
+
+        assertThat(loader.load(PATIENT).get(0).prescriber()).isEqualTo("FAKE-Specialist, Sam");
+    }
+
+    @Test
+    @DisplayName("should name the CARLOS provider when the outside prescriber's name is blank")
+    void shouldNameProvider_whenOutsideNameIsBlank() {
+        Drug drug = drug("2026-03-04", null);
+        drug.setProviderNo("999998");
+        drug.setOutsideProviderName("  ");
+        Provider provider = new Provider();
+        provider.setLastName("FAKE-Doctor");
+        when(providerDao.getProvider("999998")).thenReturn(provider);
+        when(drugDao.findByDemographicIdOrderByDate(PATIENT, null)).thenReturn(List.of(drug));
+
+        assertThat(loader.load(PATIENT).get(0).prescriber()).isEqualTo("FAKE-Doctor");
+    }
+
+    @Test
     @DisplayName("should mark archived and expired prescriptions as not current, and long-term ones as current")
     void shouldMarkCurrent_byArchiveExpiryAndLongTerm() {
         Drug archived = drug("2026-01-01", null);
