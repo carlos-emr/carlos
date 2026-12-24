@@ -818,6 +818,63 @@ class FrmCustomedPDFServletUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"PageSize.LETTER", "PageSize.A4", "PageSize.HALFLETTER", "PageSize.A6"})
+    @DisplayName("should start the drugs below a patient heading that is taller than usual")
+    void shouldStartDrugsBelowPatientHeading_whenNoPharmacyIsPrinted(String paper, @TempDir Path tempDir) throws Exception {
+        String previousDocumentDir = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
+        String previousFaxFileLocation = CarlosProperties.getInstance().getProperty("fax_file_location");
+        Path documentDir = Files.createDirectory(tempDir.resolve("documents"));
+        Path faxDir = Files.createDirectory(tempDir.resolve("fax"));
+        MockHttpServletRequest request = createFaxRequest();
+        request.addParameter("rxPageSize", paper);
+        request.addParameter("showPatientDOB", "true");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        stubStoredSignature();
+        stubActiveFaxConfig();
+        stubRecordDemographic();
+        // The heading needs one line more when the address wraps.
+        demographicManager.getDemographic(null, DEMOGRAPHIC_NO)
+                .setAddress("FAKE Unit 1204, Building North, 98765 Long Example Boulevard West");
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+
+        try (MockedStatic<LoggedInInfo> loggedInInfoMock = mockStatic(LoggedInInfo.class);
+             MockedStatic<PrescriptionQrCodeUIBean> qrCodeMock = mockStatic(PrescriptionQrCodeUIBean.class)) {
+            loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
+                    .thenReturn(loggedInInfo);
+            qrCodeMock.when(() -> PrescriptionQrCodeUIBean.isPrescriptionQrCodeEnabledForProvider("999998"))
+                    .thenReturn(false);
+            CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", documentDir.toString());
+            CarlosProperties.getInstance().setProperty("fax_file_location", faxDir.toString());
+
+            FrmCustomedPDFServlet servlet = new FrmCustomedPDFServlet();
+            servlet.init(new MockServletConfig(new MockServletContext()));
+            servlet.service(request, response);
+
+            assertThat(response.getContentAsString()).contains("fax-success");
+            // Each run of text with its top and bottom, measured down from the page top.
+            List<Object[]> runs = new java.util.ArrayList<>();
+            try (org.apache.pdfbox.pdmodel.PDDocument pdf = org.apache.pdfbox.Loader.loadPDF(
+                    documentDir.resolve("prescription_rx-123.pdf").toFile())) {
+                new org.apache.pdfbox.text.PDFTextStripper() {
+                    @Override
+                    protected void writeString(String text, List<org.apache.pdfbox.text.TextPosition> positions) {
+                        var first = positions.get(0);
+                        double top = first.getYDirAdj() - first.getHeightDir();
+                        runs.add(new Object[] {text.strip(), top, (double) first.getYDirAdj()});
+                    }
+                }.getText(pdf);
+            }
+            double hinBottom = bottomOf(runs, "1234567890");
+            assertThat(topOf(runs, "Amoxicillin 500 mg capsule"))
+                    .as("first drug starts below the patient's health number").isGreaterThan(hinBottom);
+        } finally {
+            restoreProperty("DOCUMENT_DIR", previousDocumentDir);
+            restoreProperty("fax_file_location", previousFaxFileLocation);
+        }
+    }
+
     private static double topOf(List<Object[]> runs, String fragment) {
         return runs.stream().filter(run -> ((String) run[0]).contains(fragment))
                 .mapToDouble(run -> (double) run[1]).findFirst()
