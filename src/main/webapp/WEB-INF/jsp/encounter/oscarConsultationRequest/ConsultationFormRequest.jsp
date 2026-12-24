@@ -3140,7 +3140,8 @@ if (userAgent != null) {
                                         <td class="consult-form-label">
                                             <fmt:message key="encounter.oscarConsultationRequest.ConsultationFormRequest.formFax"/>
                                             <c:if test="${ not empty consultUtil.specialistFaxLog.status }">
-                                                <span style="font-size:80%;color:red;">Status: ${carlos:forHtml(consultUtil.specialistFaxLog.status)}</span>
+                                                <span style="font-size:80%;color:red;">Status: ${carlos:forHtml(consultUtil.specialistFaxLog.status)}
+                                                    <fmt:formatDate value="${consultUtil.specialistFaxLog.sent}" pattern="yyyy-MM-dd HH:mm"/></span>
                                             </c:if>
                                         </td>
                                         <td class="consult-form-value">

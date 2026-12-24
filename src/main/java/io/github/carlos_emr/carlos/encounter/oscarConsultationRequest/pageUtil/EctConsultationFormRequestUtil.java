@@ -450,7 +450,8 @@ public class EctConsultationFormRequestUtil {
             recipient.setStatus(faxJob.status());
             recipient.setSent(faxJob.sent());
             if (!specialistFax.isEmpty() && specialistFax.equals(FaxDestination.baseComparisonKey(recipient.getRawFax()))) {
-                setSpecialistFaxLog(recipient);
+                // Newest first: the first match is the latest fax to the specialist.
+                if (getSpecialistFaxLog() == null) setSpecialistFaxLog(recipient);
             } else {
                 getCopyToFaxLog().add(recipient);
             }

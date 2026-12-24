@@ -225,6 +225,32 @@ class EctConsultationFormRequestUtilUnitTest extends CarlosUnitTestBase {
         org.mockito.Mockito.verifyNoInteractions(mockFaxJobDao);
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"ERROR, COMPLETE", "COMPLETE, ERROR"})
+    @DisplayName("should show the status and date of the latest fax when a referral was faxed to the specialist again")
+    void shouldShowTheLatestSpecialistFax_whenTheReferralWasFaxedAgain(
+            io.github.carlos_emr.carlos.commn.model.FaxJob.STATUS latest,
+            io.github.carlos_emr.carlos.commn.model.FaxJob.STATUS earliest) {
+        var specialist = new io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist();
+        specialist.setFaxNumber("416-555-0100");
+        org.springframework.test.util.ReflectionTestUtils.setField(
+                consultationFormRequestUtil, "professionalSpecialist", specialist);
+        var today = new java.util.Date(3000L);
+        when(mockFaxClientLogDao.findConsultationFaxRows(42)).thenReturn(java.util.List.of(
+                new io.github.carlos_emr.carlos.consultation.dto.ConsultationFaxRow(
+                        "4165550100", "FAKE Specialist", latest, today),
+                new io.github.carlos_emr.carlos.consultation.dto.ConsultationFaxRow(
+                        "4165550100", "FAKE Specialist", earliest, new java.util.Date(1000L))));
+
+        org.springframework.test.util.ReflectionTestUtils.invokeMethod(
+                consultationFormRequestUtil, "getFaxLogs", "42");
+
+        assertThat(consultationFormRequestUtil.getSpecialistFaxLog().getStatus()).isEqualTo(latest);
+        assertThat(consultationFormRequestUtil.getSpecialistFaxLog().getSent()).isEqualTo(today);
+        // An earlier fax to the specialist is not a copy: the letter prints this list as its CC line.
+        assertThat(consultationFormRequestUtil.getCopyToFaxLog()).isEmpty();
+    }
+
     /** The consultation request 77 of patient 42, as the chart loads it. */
     private io.github.carlos_emr.carlos.commn.model.ConsultationRequest request(
             io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist specialist,
