@@ -179,4 +179,4 @@ What a clinic has to arrange:
 - The user has five minutes from entering their CARLOS password until the link is finished, and the confirmation has to come within them. Arrange it before starting. A request that has run out is started again.
 - The address for security notices belongs to the account. CARLOS writes to it when a ONE ID is linked or removed. For an account that already has one, the list fills it in.
 
-The confirmation is kept in the encrypted record of that one sign-in and ends with it. It is written to the ONE ID security audit (`ACCOUNT_LINK_CONFIRMED_BY_OPERATOR`, with both people's `security_no`) and to the CARLOS log (`oneid.link.confirm`).
+The confirmation is kept in the encrypted record of that one sign-in and ends with it. It is written to the ONE ID security audit (`ACCOUNT_LINK_CONFIRMED_BY_OPERATOR`, with both people's `security_no`) and to the CARLOS log (`oneid.link.confirm`). A link that is refused when the user finishes it is written to the security audit as `ACCOUNT_LINK_REFUSED` with the reason, and the page that tells the user why shows the support reference of that record.

@@ -123,6 +123,7 @@ class OneIdSupervisedLinkIntegrationTest extends CarlosTestBase {
     private OneIdAccountLinkService linkService;
     private OneIdAuthorizationFlowService flowService;
     private OneIdSupervisedLinkService supervisedLinkService;
+    private OneIdSecurityAuditService auditService;
     private Security clinician;
     private Security operator;
     private Long attemptId;
@@ -143,7 +144,7 @@ class OneIdSupervisedLinkIntegrationTest extends CarlosTestBase {
 
         Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
         cipher = new OneIdEnvelopeCipher(OneIdKeyring.generate(1, new SecureRandom()));
-        OneIdSecurityAuditService auditService = new OneIdSecurityAuditService(auditDao, clock);
+        auditService = new OneIdSecurityAuditService(auditDao, clock);
         OneIdAccountLinkService.StrictLogWriter log = mock(OneIdAccountLinkService.StrictLogWriter.class);
         linkService = new OneIdAccountLinkService(securityDao, epochDao, linkDao, historyDao, grantDao, cleanupDao,
                 auditService, new OneIdNotificationOutboxService(outboxDao, cipher, clock), log, clock);
@@ -213,9 +214,36 @@ class OneIdSupervisedLinkIntegrationTest extends CarlosTestBase {
             token = (String) page.request.getAttribute("oneIdFormSubmissionToken");
         }
 
-        assertThat(pressConfirm(token)).isEqualTo("/carlos/oneId/status?reason=AMBIENT_SSO_VERIFICATION_REQUIRED");
+        String supportRef = refusedWith("AMBIENT_SSO_VERIFICATION_REQUIRED", pressConfirm(token));
 
         assertNotLinked();
+        assertThat(auditDao.findFiltered(
+                OneIdExactBytes.toUtf8Bytes(DEPLOYMENT), clinician.getSecurityNo(), null, supportRef, 0, 10))
+                .singleElement().satisfies(refusal -> {
+                    assertThat(refusal.getEventType()).isEqualTo("ACCOUNT_LINK_REFUSED");
+                    assertThat(refusal.getOutcome()).isEqualTo("DENIED");
+                    assertThat(refusal.getReasonCode()).isEqualTo("AMBIENT_SSO_VERIFICATION_REQUIRED");
+                    assertThat(refusal.getActorSecurityNo()).isEqualTo(clinician.getSecurityNo());
+                });
+    }
+
+    @Test
+    @DisplayName("should still say why the link was refused when the refusal cannot be recorded")
+    void shouldStillNameTheReason_whenTheRefusalCannotBeRecorded() throws Exception {
+        String token;
+        try (OneIdActionScenario page = openConfirmPage()) {
+            token = (String) page.request.getAttribute("oneIdFormSubmissionToken");
+        }
+        auditService = new OneIdSecurityAuditService(auditDao, Clock.systemUTC()) {
+            @Override
+            public String record(String deploymentId, String eventType, String outcome, String reasonCode,
+                    Integer securityNo, Integer actorSecurityNo, Long grantId, String clientIp, String supportRef,
+                    String detailSummary) {
+                throw new IllegalStateException("synthetic audit failure");
+            }
+        };
+
+        assertThat(pressConfirm(token)).isEqualTo("/carlos/oneId/status?reason=AMBIENT_SSO_VERIFICATION_REQUIRED");
     }
 
     @Test
@@ -286,6 +314,12 @@ class OneIdSupervisedLinkIntegrationTest extends CarlosTestBase {
         }
     }
 
+    /** The support reference the refused user was sent to the status page with. */
+    private static String refusedWith(String reason, String location) {
+        assertThat(location).startsWith("/carlos/oneId/status?reason=" + reason + "&ref=ONEID-");
+        return location.substring(location.indexOf("&ref=") + "&ref=".length());
+    }
+
     private void assertNotLinked() {
         entityManager.flush();
         entityManager.clear();
@@ -300,11 +334,16 @@ class OneIdSupervisedLinkIntegrationTest extends CarlosTestBase {
 
     private OneIdActionScenario openConfirmPage() throws Exception {
         OneIdActionScenario page = new OneIdActionScenario("GET");
-        page.signInAs(clinician);
-        page.grantOnly("_oneid.use", "w");
-        page.request.setSession(cliniciansSession);
-        assertThat(confirmAction(page).execute()).isEqualTo(ActionSupport.SUCCESS);
-        return page;
+        try {
+            page.signInAs(clinician);
+            page.grantOnly("_oneid.use", "w");
+            page.request.setSession(cliniciansSession);
+            assertThat(confirmAction(page).execute()).isEqualTo(ActionSupport.SUCCESS);
+            return page;
+        } catch (Exception | AssertionError failure) {
+            page.close();
+            throw failure;
+        }
     }
 
     private String pressConfirm(String token) throws Exception {
@@ -323,7 +362,8 @@ class OneIdSupervisedLinkIntegrationTest extends CarlosTestBase {
 
     private OneIdLinkConfirm2Action confirmAction(OneIdActionScenario page) {
         return new OneIdLinkConfirm2Action(
-                page.securityInfoManager, OneIdActionScenario.ontario(), loader, flowService, linkService);
+                page.securityInfoManager, OneIdActionScenario.ontario(), loader, flowService, linkService,
+                auditService);
     }
 
     private OneIdActionScenario confirmAs(Security user, String checkCode, String address) throws Exception {
@@ -345,12 +385,18 @@ class OneIdSupervisedLinkIntegrationTest extends CarlosTestBase {
     }
 
     private OneIdActionScenario run(OneIdActionScenario page, Security user) throws Exception {
-        page.signInAs(user);
-        page.grantOnly("_admin.oneid.recovery", "w");
-        assertThat(new OneIdAdminRecovery2Action(OneIdActionScenario.ontario(), page.securityInfoManager, loader,
-                linkDao, linkService, mock(OneIdLifecycleInvalidationService.class), supervisedLinkService).execute())
-                .isEqualTo(ActionSupport.SUCCESS);
-        return page;
+        try {
+            page.signInAs(user);
+            page.grantOnly("_admin.oneid.recovery", "w");
+            assertThat(new OneIdAdminRecovery2Action(OneIdActionScenario.ontario(), page.securityInfoManager, loader,
+                    linkDao, linkService, mock(OneIdLifecycleInvalidationService.class), supervisedLinkService)
+                    .execute()).isEqualTo(ActionSupport.SUCCESS);
+            return page;
+        } catch (Exception | AssertionError failure) {
+            // The static mocks left open would fail every later test of the thread.
+            page.close();
+            throw failure;
+        }
     }
 
     private Security persistUser(String providerNo, String lastName, String userName) {

@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
 import io.github.carlos_emr.carlos.commn.model.Security;
+import io.github.carlos_emr.carlos.integration.oneid.audit.OneIdSecurityAuditService;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdPrivileges;
 import io.github.carlos_emr.carlos.integration.oneid.dto.OneIdVerifiedTokens;
@@ -34,9 +35,11 @@ import io.github.carlos_emr.carlos.integration.oneid.session.OneIdReturnDestinat
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
+import org.apache.logging.log4j.Logger;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
 
 import java.util.Date;
@@ -48,19 +51,22 @@ import java.util.Set;
  * Ontario ONE ID account link and commits or cancels the binding on {@code POST} using OWASP
  * CSRFGuard + {@link FormSubmissionGuard} + {@link OneIdAccountLinkService} (§6.1). While the link
  * still needs another person's confirmation (see {@code OneIdSupervisedLinkService}), the view says
- * so instead of offering Confirm.
+ * so instead of offering Confirm. A refused link is recorded in the ONE ID security audit, and the
+ * status page shows the reference of that record.
  *
  * @since 2026-12-05
  */
 public final class OneIdLinkConfirm2Action extends OneIdActionSupport {
 
     private static final long serialVersionUID = 1L;
+    private static final Logger logger = MiscUtils.getLogger();
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient OneIdFeatureAvailability availability;
     private final transient OneIdProfileRuntimeLoader profileLoader;
     private final transient OneIdAuthorizationFlowService authFlowService;
     private final transient OneIdAccountLinkService accountLinkService;
+    private final transient OneIdSecurityAuditService auditService;
 
     private String decision;
 
@@ -68,7 +74,7 @@ public final class OneIdLinkConfirm2Action extends OneIdActionSupport {
      * Default Struts constructor using lazy Spring resolution.
      */
     public OneIdLinkConfirm2Action() {
-        this(null, null, null, null, null);
+        this(null, null, null, null, null, null);
     }
 
     OneIdLinkConfirm2Action(
@@ -76,12 +82,14 @@ public final class OneIdLinkConfirm2Action extends OneIdActionSupport {
             OneIdFeatureAvailability availability,
             OneIdProfileRuntimeLoader profileLoader,
             OneIdAuthorizationFlowService authFlowService,
-            OneIdAccountLinkService accountLinkService) {
+            OneIdAccountLinkService accountLinkService,
+            OneIdSecurityAuditService auditService) {
         this.securityInfoManager = securityInfoManager;
         this.availability = availability;
         this.profileLoader = profileLoader;
         this.authFlowService = authFlowService;
         this.accountLinkService = accountLinkService;
+        this.auditService = auditService;
     }
 
     @StrutsParameter
@@ -228,7 +236,28 @@ public final class OneIdLinkConfirm2Action extends OneIdActionSupport {
             if (linkFailure.getHttpStatus() == HttpServletResponse.SC_CONFLICT) {
                 resp.setStatus(HttpServletResponse.SC_CONFLICT);
             }
-            return redirectToStatus(req, resp, linkFailure.getReason().name(), null);
+            String supportRef = recordRefusal(
+                    req, loadedOpt.get().config().getDeploymentIdAsString(), security.getSecurityNo(), linkFailure);
+            return redirectToStatus(req, resp, linkFailure.getReason().name(), supportRef);
+        }
+    }
+
+    /**
+     * Records the refusal in a transaction of its own, because the link's was rolled back.
+     *
+     * @return String the reference of the record, or {@code null} when it could not be written: the
+     *         user is then still told why the link was refused
+     */
+    private String recordRefusal(
+            HttpServletRequest req, String deploymentId, Integer securityNo, OneIdAccountLinkException refusal) {
+        try {
+            return resolveBean(auditService, OneIdSecurityAuditService.class).record(
+                    deploymentId, "ACCOUNT_LINK_REFUSED", "DENIED", refusal.getReason().name(),
+                    securityNo, securityNo, null, resolveClientIp(req), null,
+                    "The user confirmed the link, and it was refused");
+        } catch (RuntimeException notRecorded) {
+            logger.warn("Refused ONE ID account link not recorded: {}", notRecorded.getClass().getSimpleName());
+            return null;
         }
     }
 
