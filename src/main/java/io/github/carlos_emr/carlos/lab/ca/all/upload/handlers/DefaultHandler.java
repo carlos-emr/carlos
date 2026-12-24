@@ -102,6 +102,11 @@ public class DefaultHandler implements MessageHandler {
                 logger.error("ERROR: {}", LogSafe.exceptionTrace(e));
                 return null;
             }
+            if (msgCount == 0) {
+                // Accepting it would record the file as uploaded although no lab was stored.
+                logger.error("The uploaded XML file holds no lab message");
+                return null;
+            }
         } else {
             int i = 0;
             try {

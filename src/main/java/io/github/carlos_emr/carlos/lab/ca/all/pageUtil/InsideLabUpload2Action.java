@@ -43,17 +43,23 @@ import java.io.File;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.text.MessageFormat;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.ResourceBundle;
 import java.util.UUID;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 
+import io.github.carlos_emr.carlos.commn.model.enumerator.LabType;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import io.github.carlos_emr.carlos.utility.FileValidationException;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -127,16 +133,21 @@ public class InsideLabUpload2Action extends ActionSupport implements UploadedFil
         String reference = UUID.randomUUID().toString();
         response.setHeader(UPLOAD_REFERENCE_HEADER, reference);
         Map<String, FileStatus> filesStatusMap = new HashMap<>();
+        Map<String, String> firstUploadNotes = new HashMap<>();
         try (var _ = CloseableThreadContext.put(UPLOAD_LOG_CONTEXT, reference)) {
             for (int i = 0; i < importFiles.size(); i++) {
                 String fileName = importFilesFileName.get(i);
                 FileStatus status = processUploadedFile(loggedInInfo, importFiles.get(i), fileName,
                         importFilesContentType.get(i));
                 filesStatusMap.put(fileName, status);
+                if (status == FileStatus.EXISTS) {
+                    firstUploadNote(importFiles.get(i)).ifPresent(note -> firstUploadNotes.put(fileName, note));
+                }
             }
         }
         
         ServletActionContext.getRequest().setAttribute("filesStatusMap", filesStatusMap);
+        ServletActionContext.getRequest().setAttribute("firstUploadNotes", firstUploadNotes);
         return SUCCESS;
     }
 
@@ -162,6 +173,30 @@ public class InsideLabUpload2Action extends ActionSupport implements UploadedFil
             // bad saved path; fail just this file (like an IOException) instead of aborting the batch.
             MiscUtils.getLogger().error("Error processing uploaded lab file", e);
             return FileStatus.FAILED;
+        }
+    }
+
+    /** Says when a duplicate was first uploaded, and under which lab type, so staff can tell a wrong choice. */
+    private Optional<String> firstUploadNote(File file) {
+        try (InputStream content = PathValidationUtils.openValidatedUploadInputStream(file)) {
+            return FileUploadCheck.findFirstUpload(content).filter(first -> first.uploadedOn() != null).map(first -> {
+                ResourceBundle messages = ResourceBundle.getBundle("oscarResources",
+                        ServletActionContext.getRequest().getLocale());
+                String date = UtilDateUtilities.DateToString(first.uploadedOn(), "yyyy-MM-dd HH:mm");
+                // For "Other" and for a listed type without a reader of its own an internal name is stored,
+                // not the choice, so no type is named.
+                return Arrays.stream(LabType.values()).map(LabType::name).filter(type -> type.equals(first.labType()))
+                        .findFirst()
+                        .map(type -> MessageFormat.format(
+                                messages.getString("lab.ca.all.testUploader.firstUploadedAsTypeOnDate"), type, date))
+                        .orElseGet(() -> MessageFormat.format(
+                                messages.getString("lab.ca.all.testUploader.firstUploadedOnDate"), date));
+            });
+        } catch (IOException | RuntimeException e) {
+            // The file is a duplicate either way; only this extra line is missing.
+            MiscUtils.getLogger().warn("Could not look up the first upload of a duplicate lab file: {}",
+                    LogSafe.exceptionTrace(e));
+            return Optional.empty();
         }
     }
 

@@ -22,6 +22,9 @@
 package io.github.carlos_emr.carlos.lab.ca.all.pageUtil;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.commn.dao.FileUploadCheckDao;
+import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
+import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
 import io.github.carlos_emr.carlos.lab.FileUploadCheck;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.HandlerClassFactory;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.MessageHandler;
@@ -34,8 +37,10 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import org.apache.logging.log4j.CloseableThreadContext;
@@ -53,6 +58,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -62,6 +69,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -79,6 +87,7 @@ class InsideLabUpload2ActionUnitTest extends CarlosUnitTestBase {
     private LoggedInInfo info;
     private SecurityInfoManager security;
     private RecordingTransactionManager transactions;
+    private Hl7TextMessageDao firstReports;
 
     @BeforeEach
     void setUpAction() {
@@ -265,6 +274,73 @@ class InsideLabUpload2ActionUnitTest extends CarlosUnitTestBase {
             assertThat(transactions.commits).isZero();
             assertNoSavedCopy(documentDir);
         }
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "en | CML                    | First uploaded as CML on 2026-03-10 08:05.",
+            "fr | CML                    | Premier téléchargement sous le type CML le 2026-03-10 08:05.",
+            "es | CML                    | Cargado por primera vez como CML el 2026-03-10 08:05.",
+            "pl | CML                    | Po raz pierwszy przesłano jako CML dnia 2026-03-10 08:05.",
+            "pt-BR | CML                 | Enviado pela primeira vez como CML em 2026-03-10 08:05.",
+            // Stored for "Other" and for every listed type without a reader of its own: the choice is not known.
+            "en | InsideLabUpload2Action | First uploaded on 2026-03-10 08:05.",
+            "en |                        | First uploaded on 2026-03-10 08:05."})
+    void shouldNameTypeAndDateOfTheFirstUpload_whenTheFileIsADuplicate(String language, String storedType, String note,
+            @TempDir Path documentDir) throws Exception {
+        registerFirstUpload(storedType);
+        request.addPreferredLocale(Locale.forLanguageTag(language));
+
+        assertThat(notesAfterDuplicateUpload(documentDir)).isEqualTo(Map.of("duplicate.hl7", note));
+    }
+
+    @Test
+    void shouldStillReportTheDuplicate_whenItsFirstUploadCannotBeRead(@TempDir Path documentDir) throws Exception {
+        registerFirstUpload("CML");
+        when(firstReports.findByFileUploadCheckId(anyInt())).thenThrow(new IllegalStateException("synthetic failure"));
+
+        assertThat(notesAfterDuplicateUpload(documentDir)).isEqualTo(Map.of());
+    }
+
+    @Test
+    void shouldShowTheNoteAsPlainText_onTheUploadPage() throws Exception {
+        String page = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/lab/CA/ALL/testUploader.jsp"));
+        assertThat(page).contains("\"${carlos:forJavaScript(firstUploadNotes[file.key])}\"")
+                .contains("noteText.textContent = note;");
+    }
+
+    /** The file was uploaded twice before; the older upload is the one that keeps later copies out. */
+    private void registerFirstUpload(String storedType) throws Exception {
+        FileUploadCheckDao uploads = mock(FileUploadCheckDao.class);
+        when(uploads.findByMd5Sum(anyString())).thenReturn(List.of(
+                recordedUpload(12, "2026-04-01 09:00"), recordedUpload(11, "2026-03-10 08:05")));
+        registerMock(FileUploadCheckDao.class, uploads);
+        firstReports = mock(Hl7TextMessageDao.class);
+        if (storedType != null) {
+            Hl7TextMessage report = new Hl7TextMessage();
+            report.setType(storedType);
+            when(firstReports.findByFileUploadCheckId(11)).thenReturn(List.of(report, new Hl7TextMessage()));
+        }
+        registerMock(Hl7TextMessageDao.class, firstReports);
+    }
+
+    private static io.github.carlos_emr.carlos.commn.model.FileUploadCheck recordedUpload(int id, String date)
+            throws Exception {
+        var recorded = new io.github.carlos_emr.carlos.commn.model.FileUploadCheck();
+        recorded.setId(id);
+        recorded.setDateTime(new SimpleDateFormat("yyyy-MM-dd HH:mm").parse(date));
+        return recorded;
+    }
+
+    private Object notesAfterDuplicateUpload(Path documentDir) throws Exception {
+        Path source = Files.writeString(root.resolve("duplicate.hl7"), "MSH|duplicate fixture");
+        try (MockedStatic<PathValidationUtils> paths = mockStatic(PathValidationUtils.class, CALLS_REAL_METHODS);
+             MockedStatic<CarlosProperties> configuration = mockStatic(CarlosProperties.class)) {
+            stubSavedUpload(paths, configuration, source, documentDir);
+            assertThat(execute(source)).isEqualTo(ActionSupport.SUCCESS);
+        }
+        assertThat(((Map<?, ?>) request.getAttribute("filesStatusMap")).get("duplicate.hl7")).hasToString("EXISTS");
+        return request.getAttribute("firstUploadNotes");
     }
 
     private static void assertNoSavedCopy(Path documentDir) throws java.io.IOException {

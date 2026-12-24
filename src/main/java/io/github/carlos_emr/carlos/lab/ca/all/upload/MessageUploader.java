@@ -42,6 +42,7 @@ package io.github.carlos_emr.carlos.lab.ca.all.upload;
 
 import java.sql.SQLException;
 import java.util.*;
+import java.util.regex.Pattern;
 import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.commn.model.*;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.*;
@@ -82,6 +83,13 @@ public final class MessageUploader {
     private static FileUploadCheckDao fileUploadCheckDao = SpringUtils.getBean(FileUploadCheckDao.class);
     private static DemographicManager demographicManager = SpringUtils.getBean(DemographicManager.class);
 
+    /**
+     * An OBX segment with a value (OBX-5); a test still pending may be sent without one. HL7 ends a
+     * segment with a carriage return, saved files often with a line feed.
+     */
+    private static final Pattern RESULT_WITH_VALUE =
+            Pattern.compile("(?:^|[\\r\\n])[ \\t]*OBX(?:\\|[^|\\r\\n]*+){4}\\|[ \\t]*+[^|\\s]");
+
     private MessageUploader() {
         // there's no reason to instantiate a class with no fields.
     }
@@ -111,6 +119,7 @@ public final class MessageUploader {
             // New Ontario uploads only; stored reports are read without these checks.
             ontario.requireUploadableReport();
         }
+        requireResultsWereRead(h, hl7Body);
         
         String firstName = h.getFirstName();
         String lastName = h.getLastName();
@@ -249,6 +258,27 @@ public final class MessageUploader {
 
         return (retVal);
 
+    }
+
+    /**
+     * Refuses a message whose results its lab type's reader does not find.
+     *
+     * <p>Stored, it would open as an empty report, and its checksum would keep the same file out when
+     * it is sent again under the right lab type. Thrown before anything is written, so the upload
+     * rolls back as a whole.</p>
+     */
+    private static void requireResultsWereRead(MessageHandler h, String hl7Body) {
+        // The general reader itself, not the readers derived from it: lab types without a reader of
+        // their own arrive here through it, whatever it can make of them.
+        if (h.getClass() == DefaultGenericHandler.class || !RESULT_WITH_VALUE.matcher(hl7Body).find()) {
+            return;
+        }
+        for (int i = 0; i < h.getOBRCount(); i++) {
+            if (h.getOBXCount(i) > 0) {
+                return;
+            }
+        }
+        throw new IllegalArgumentException("The message holds results, but the reader of this lab type finds none");
     }
 
     static String disciplineForStorage(MessageHandler handler) {

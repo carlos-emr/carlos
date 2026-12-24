@@ -128,6 +128,11 @@
             font-weight: bold;
         }
 
+        .file-note {
+            max-width: calc(100% - 170px);
+            font-size: 12px;
+        }
+
         .flex {
             display: flex;
         }
@@ -208,7 +213,7 @@
             }
         }
 
-        function addFileNameWithStatus(name, status) {
+        function addFileNameWithStatus(name, status, note) {
             const fileList = document.getElementById('file-list');
             const fileItem = document.createElement('div');
             fileItem.className = 'file-item';
@@ -245,6 +250,12 @@
 
             fileItem.appendChild(fileName);
             fileItem.appendChild(uploadText);
+            if (note) {
+                const noteText = document.createElement('div');
+                noteText.className = 'file-note';
+                noteText.textContent = note;
+                fileItem.appendChild(noteText);
+            }
             fileList.appendChild(fileItem);
         }
     </script>
@@ -334,7 +345,8 @@
 
         <c:forEach var="file" items="${filesStatusMap}">
             <script>
-                addFileNameWithStatus("${carlos:forJavaScript(file.key)}", "${carlos:forJavaScript(file.value)}");
+                addFileNameWithStatus("${carlos:forJavaScript(file.key)}", "${carlos:forJavaScript(file.value)}",
+                    "${carlos:forJavaScript(firstUploadNotes[file.key])}");
             </script>
         </c:forEach>
     </form>
