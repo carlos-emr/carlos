@@ -1,0 +1,15 @@
+Write a SOAP note (Subjective, Objective, Assessment, Plan) for this family practice visit. The text was written down by a speech program: it has no speaker names and some words, often medicine names, are misheard.
+
+Rules:
+- Use only what was said. Add no advice, dose, finding or result that was not said.
+- List every allergy that was mentioned.
+- For every medicine give the name, strength, how many and how often exactly as said, and whether it is continued, started, stopped, changed or refused.
+- If a medicine name or a number is unclear, write the words as heard followed by [check].
+- If something was corrected aloud, keep only the corrected version.
+- Keep plans that depend on something as "if ... then ...".
+- Say a test or referral is planned, not done, unless it was done.
+- Keep facts about relatives apart from facts about the patient.
+- Record what was refused or put off, and the follow-up.
+
+The visit:
+

@@ -1,0 +1,51 @@
+D|Good morning, Mr. Testpatient. Come on in and have a seat. Before we start, I'm using a tool that records our visit and helps me write the note. The recording is deleted afterwards. Is that okay with you?
+P|Sure, that's fine.
+D|Great. So what brings you in today?
+P|Well, a couple of things. I've had this cough for about three weeks now, and my wife says I should get it checked. And I think I'm due for my diabetes blood work.
+D|Okay. Tell me about the cough. Is it dry, or are you bringing anything up?
+P|Mostly dry. It's worse at night when I lie down. It started maybe a week or so after you put me on that new blood pressure pill.
+D|The ramipril. We started that at the end of November, five milligrams once a day.
+P|Yeah, that's the one.
+D|Any fever, chills, or night sweats?
+P|No, no fever. No sweats.
+D|Any shortness of breath, chest pain, or coughing up blood?
+P|No chest pain. No blood. I get a little winded on the stairs, but that's nothing new.
+D|Any weight loss?
+P|I wish. No, I've put on about two kilos since the summer.
+D|Do you smoke?
+P|I quit eleven years ago. I used to smoke about a pack a day for twenty years.
+D|Okay. Any heartburn or a sour taste in your mouth?
+P|Sometimes, after a big supper. I take Tums for it.
+D|And you're still taking the metformin, five hundred milligrams, two tablets twice a day?
+P|Yes. And the atorvastatin, forty milligrams at bedtime. And a baby aspirin.
+D|I don't have aspirin on your list. Who started you on that?
+P|My brother told me it was good for the heart. I've been taking it since the spring.
+D|All right, we'll talk about that. Any allergies to medications?
+P|Penicillin. I got a rash as a kid.
+D|Any numbness or tingling in your feet?
+P|A bit of tingling in the left foot, mostly at night. The right one's fine.
+D|Okay. Let me have a look at you. Your blood pressure today is one forty eight over ninety two. Heart rate is seventy six and regular. Oxygen is ninety seven percent on room air. Temperature is thirty six point eight. Take a deep breath for me. And again. Your chest is clear on both sides, no wheeze and no crackles. Heart sounds are normal, no murmur. No swelling in the ankles. I'm going to touch your feet with this little filament. Tell me when you feel it.
+P|Yes. Yes. Um, no, I didn't feel that one.
+D|So there's reduced sensation at the left big toe. The right foot is normal. Pulses are good in both feet, and there are no ulcers.
+P|Is that bad?
+D|It's an early sign of nerve damage from the diabetes. It means we want tighter control. Your last A one C in August was seven point nine percent, up from seven point two.
+P|Yeah, I haven't been great with my diet.
+D|So here's what I think. The cough is most likely a side effect of the ramipril. That's common. I'd like you to stop the ramipril today, and start candesartan, eight milligrams once a day, instead. The cough can take up to four weeks to settle.
+P|Okay.
+D|If it isn't gone in four weeks, or if you get fever, blood, or trouble breathing, I want to see you sooner and we'll get a chest x-ray.
+P|Should I get the x-ray now?
+D|With your smoking history I think that's reasonable, actually. Let's do it now. I'll give you the requisition.
+P|Okay, good.
+D|For the diabetes, I'd like to add empagliflozin, ten milligrams in the morning. It protects the heart and the kidneys. Drink enough water, and stop it if you're vomiting or can't eat or drink.
+P|Will it drop my sugars too low?
+D|Not by itself, and not with metformin. The main thing to watch for is a yeast infection.
+P|Okay.
+D|And I'd like you to stop the aspirin. You've never had a heart attack or a stroke, and at your age the bleeding risk is higher than the benefit.
+P|Oh. All right. I'll stop it.
+D|We'll repeat your blood work. A one C, creatinine and electrolytes, a lipid panel, and a urine albumin to creatinine ratio. Do the electrolytes and creatinine in two weeks because of the new pills.
+P|Two weeks. Got it.
+D|And you're due for your flu shot and your eye exam. Do you want the flu shot today?
+P|Not today, I've got a hockey game tonight with my grandson. Maybe next time.
+D|No problem. We'll do it when you come back. Let's book you in six weeks to check your blood pressure and go over the results.
+P|Sounds good. Thanks, doctor.
+D|You're welcome. Take care.

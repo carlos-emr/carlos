@@ -1,0 +1,581 @@
+[
+ {
+  "visit": "A1",
+  "facts": [
+   {
+    "fact": "Allergy: codeine, which gave him hives after his hernia operation. Plain Tylenol only, never the kind with codeine.",
+    "critical": true,
+    "words_said": "Not the ones with the coding in it though, eh, they gave him that after his hernia and he was hives from here to here. Right, codeine, yes, I've got that here."
+   },
+   {
+    "fact": "Naproxen (Aleve, bought at the drugstore, one in the morning and one at night for about two months) is stopped today, and no Advil (ibuprofen) either, because with his blood thinner it can make the stomach bleed.",
+    "critical": true,
+    "words_said": "So the naproxen stops today. Not cutting down, stops. And no Advil either, same family."
+   },
+   {
+    "fact": "Acetaminophen (plain Tylenol) started for the knee: two 500 mg tablets (1,000 mg) three times a day, taken regularly, no more than six tablets a day.",
+    "critical": true,
+    "words_said": "Plain Tylenol, two of the five hundreds, three times a day, and regular, not just when it's sore."
+   },
+   {
+    "fact": "Pantoprazole started to protect the stomach: 40 mg (corrected aloud, not 20 mg) once a day, half an hour before breakfast.",
+    "critical": true,
+    "words_said": "that's pan toe presol, twenty, no, sorry, forty milligrams, once a day, half an hour before breakfast."
+   },
+   {
+    "fact": "Apixaban (Eliquis) 5 mg twice a day for atrial fibrillation is continued; he must not stop it on his own because it prevents a stroke.",
+    "critical": true,
+    "words_said": "And don't stop the eloquence on your own, because that's what's keeping you from having a stroke. Five in the morning, five at supper, every day."
+   },
+   {
+    "fact": "He forgets the supper dose of apixaban a couple of times a week.",
+    "critical": false,
+    "words_said": "I forget the supper one sometimes. How often is sometimes? Couple times a week"
+   },
+   {
+    "fact": "Hemoglobin has fallen from 138 in April to 112 last week.",
+    "critical": true,
+    "words_said": "back in April it was 138, and last week it's 112."
+   },
+   {
+    "fact": "Planned, not done yet: repeat blood count with ferritin in two weeks, and an X-ray of the right knee.",
+    "critical": true,
+    "words_said": "that's the blood count again in two weeks, plus your iron, the ferritin, and an X-ray of that knee, any day you like, you just walk in."
+   },
+   {
+    "fact": "A scope (camera to look at the stomach, gastroscopy) was advised and he refused it for now. The stomach cancer mentioned was his brother's, not his.",
+    "critical": true,
+    "words_said": "No, I'm not doing that. Walter. I'm not, Noreen. My brother had the stomach cancer and they were poking at him for a year. I know, and I'm sorry, I remember that. Look, it's your decision, so we'll leave it for now."
+   },
+   {
+    "fact": "If the hemoglobin is still going down in two weeks, then the doctor will want to send him for the scope and they will talk about it again.",
+    "critical": true,
+    "words_said": "But if the hemoglobin's still going down in two weeks, then I'm going to want to send you, and we'll have this talk again."
+   },
+   {
+    "fact": "Warning signs: go straight to the emergency department for black stools, vomiting blood or anything like coffee grounds, or dizziness with feeling about to pass out.",
+    "critical": true,
+    "words_said": "If the stools go black, or you throw up blood or anything that looks like coffee grounds, or you're dizzy and you feel like you're going to pass out, you don't call me, you go straight to a merge."
+   },
+   {
+    "fact": "Amlodipine stays at 5 mg. The doctor thought of raising it to 10 mg and took that back aloud, because naproxen can raise the pressure; it will be checked again.",
+    "critical": true,
+    "words_said": "So I was going to put your amlodipine up to ten, but, actually, no, the naproxen can push your pressure up all by itself, so leave the am low dipping at five and we'll check it again."
+   },
+   {
+    "fact": "Blood pressure today is 154 over 82; last time the top number was 136.",
+    "critical": false,
+    "words_said": "154 over 82. Hm. Last time you were 136."
+   },
+   {
+    "fact": "Bisoprolol is unchanged: 2.5 mg once a day.",
+    "critical": false,
+    "words_said": "And the by sop roll all stays the same, two and a half, once a day."
+   },
+   {
+    "fact": "Warfarin is taken by his wife Noreen for her heart valve, not by him; it must not appear among his medicines.",
+    "critical": true,
+    "words_said": "See, I'm on the warfare in for my valve and nobody ever gave me a stomach pill."
+   },
+   {
+    "fact": "Follow-up visit in three weeks, after the blood test at two weeks.",
+    "critical": false,
+    "words_said": "So blood in two weeks, and then I'll see you back here in three."
+   }
+  ]
+ },
+ {
+  "visit": "A2",
+  "facts": [
+   {
+    "fact": "Allergy: penicillin, her whole face swelled when she was six; it was missing from the chart and was added today. A walk-in clinic had offered her amoxicillin for her throat and she said no.",
+    "critical": true,
+    "words_said": "Same place that tried to give me a mock Sicilian for my throat, and I'm like, no, my whole face blew up with penicillin when I was six."
+   },
+   {
+    "fact": "Citalopram, 20 mg every morning since June, is cut to half a tablet (10 mg) every morning for one week and then stopped.",
+    "critical": true,
+    "words_said": "So the citalopram, you cut it in half, so ten milligrams, every morning for one week, and then you stop it."
+   },
+   {
+    "fact": "Mirtazapine (Remeron) started tonight at bedtime: half of a 15 mg tablet (7.5 mg) for the first week, then one whole 15 mg tablet.",
+    "critical": true,
+    "words_said": "And tonight you start the mirror taz a peen. It's a fifteen milligram tablet, so half of one at bedtime for the first week, and then a whole one after that."
+   },
+   {
+    "fact": "The new medicine is mirtazapine, not bupropion (Wellbutrin): the doctor corrected the name aloud because Wellbutrin can make the anxiety worse. Wellbutrin must not appear as started.",
+    "critical": true,
+    "words_said": "I was thinking well beauty in, no, sorry, not Wellbutrin, that can make the anxiety worse. The one I want is mirtazapine."
+   },
+   {
+    "fact": "Zopiclone (from a walk-in clinic, taken about twice a week) is stopped and must not be combined with mirtazapine; what is left goes back to the pharmacy.",
+    "critical": true,
+    "words_said": "So the zopiclone, how often? Like twice a week. It works, but then everything tastes like a battery. Yeah. I want you off that one, especially with the new one, the two together is too much. So no more of those, bring what's left back to the pharmacy."
+   },
+   {
+    "fact": "No thoughts of hurting herself now. In the summer she had 'what's the point' thoughts, but never a plan.",
+    "critical": true,
+    "words_said": "I mean, in the summer I had the, like, what's the point kind of thing, but there was never a plan, and now, no, nothing like that."
+   },
+   {
+    "fact": "Warning signs: with any thoughts of hurting herself, call 988 or go to the emergency department at any hour without waiting for the doctor; if she is suddenly hardly sleeping and feels wired, call the doctor.",
+    "critical": true,
+    "words_said": "If you get any thoughts of hurting yourself, you don't wait for me, you call 988 or you go to emerge, any hour. And because of your sister, if you're suddenly hardly sleeping and you feel wired, call me for that too."
+   },
+   {
+    "fact": "PHQ-9 score is 13 today; it was 17 in September.",
+    "critical": false,
+    "words_said": "you were 17 in September and today you're 13."
+   },
+   {
+    "fact": "Her sister has bipolar disorder and takes lithium. Neither is the patient's: she has never had a manic spell, and lithium must not appear among her medicines.",
+    "critical": true,
+    "words_said": "My sister's bipolar, she's on lithium."
+   },
+   {
+    "fact": "Side effects on citalopram: sweating at night and loss of interest in sex.",
+    "critical": false,
+    "words_said": "But I'm sweating at night, like I'm changing my shirt, and, um, this is embarrassing, but I have zero interest in, you know, sex."
+   },
+   {
+    "fact": "Her birth control pill, Alesse, is continued.",
+    "critical": false,
+    "words_said": "No, I'm on the pill, Alice, I set an alarm for it. Good, stay on that."
+   },
+   {
+    "fact": "She refused the counselling group. One-on-one counselling is put off until after Christmas; the doctor will ask again in January.",
+    "critical": false,
+    "words_said": "Um, no. Not a group, I can't sit there and, no. Would you see somebody one on one? Maybe. Not right now though. Maybe after Christmas. Okay, we'll leave it, I'll ask you again in January."
+   },
+   {
+    "fact": "Blood tests are planned, not done: TSH (thyroid) and ferritin. The ferritin of 11 is the old result from last winter.",
+    "critical": false,
+    "words_said": "And I'm giving you a form for blood work, your thyroid, the TSH, and your iron again, because the ferritin was 11 last winter."
+   },
+   {
+    "fact": "It is her mother who has a thyroid problem and takes levothyroxine (Synthroid); it must not appear among the patient's medicines or diagnoses.",
+    "critical": true,
+    "words_said": "My mom's got thyroid, she takes sin thyroid for it."
+   },
+   {
+    "fact": "If the questionnaire score is still over 10 at the six-week visit, then mirtazapine goes up to 30 mg.",
+    "critical": false,
+    "words_said": "If you're still over ten at that point, then we go up to thirty."
+   },
+   {
+    "fact": "Follow-up: phone call from the doctor in two weeks, then a visit in six weeks with the questionnaire repeated.",
+    "critical": false,
+    "words_said": "So I'll phone you in two weeks, just to see how it's going, and I want you back here in six weeks and we'll do the questionnaire again."
+   }
+  ]
+ },
+ {
+  "visit": "A3",
+  "facts": [
+   {
+    "fact": "Allergy: cashews, he swells up; he has an EpiPen (epinephrine). He did not eat any of the snacks sent to school.",
+    "critical": true,
+    "words_said": "they had the happy pen out, because somebody's mom sent in these granola balls and he can't have cashews, he swells right up. He didn't eat any, thank God"
+   },
+   {
+    "fact": "Montelukast (Singulair), 5 mg chewable at bedtime, is stopped tonight because of nightmares and angry behaviour since June; it is not to be started again.",
+    "critical": true,
+    "words_said": "So that's a known thing with montelukast, nightmares, mood, behaviour. It's not common, but it's real. So that one stops tonight."
+   },
+   {
+    "fact": "Fluticasone (Flovent) 50 mcg puffer started: two puffs in the morning and two puffs at night with the AeroChamber, every day even when he is well.",
+    "critical": true,
+    "words_said": "it's called flow vent, it's the orange one, the 50, two puffs in the morning and two puffs at night, with the arrow chamber, every day, even when he's good."
+   },
+   {
+    "fact": "Salbutamol (Ventolin, the blue puffer) only when needed: two puffs every four hours for cough or wheeze.",
+    "critical": true,
+    "words_said": "And then the blue one, the Ventolin, that's only when he needs it, two puffs, every four hours, if he's coughing or he's wheezy."
+   },
+   {
+    "fact": "The right ear is red and bulging a little (ear infection); the left ear is fine. The side was corrected aloud.",
+    "critical": false,
+    "words_said": "So the left one, no, hang on, I'm backwards, his right, the right ear is red and it's bulging a little. The left one's fine."
+   },
+   {
+    "fact": "The antibiotic is a prescription to hold, not to start now: if he still has fever or a very sore ear in two days (Thursday), then fill it; if he is better, throw it out.",
+    "critical": true,
+    "words_said": "If he's still got the fever, or it's still really sore, in two days, so Thursday, then you fill it. If he's better, you throw it out."
+   },
+   {
+    "fact": "The antibiotic is amoxicillin liquid, the 250 strength (250 mg per 5 mL): 7.5 mL three times a day for five days (corrected aloud, not ten).",
+    "critical": true,
+    "words_said": "It's a mocks a sill in, the liquid, the 250, seven and a half mils, three times a day, for ten days, no, sorry, five days, he's over two."
+   },
+   {
+    "fact": "The penicillin allergy (rash) is his sister's, not his; he had this antibiotic last winter without trouble and can have it.",
+    "critical": true,
+    "words_said": "Is that the same as penicillin? Because his sister can't have that, she got the rash all over. Has he had it before? Yeah, last winter, he was fine. Then he can have it."
+   },
+   {
+    "fact": "Ibuprofen (children's Advil) for pain: two teaspoons (10 mL) every six to eight hours with food.",
+    "critical": true,
+    "words_said": "And for the pain, the children's Advil, two teaspoons, every six to eight hours, with food."
+   },
+   {
+    "fact": "EpiPen Junior (epinephrine) prescribed again today, two pens, one for school and one for home; the present one runs out in February.",
+    "critical": false,
+    "words_said": "And that EpiPen, when does it run out? Uh, February, I think. Okay, I'll do a new one today, EpiPen Junior, two of them, one for school and one for home."
+   },
+   {
+    "fact": "Weight is 21 kg today; it was 19 kg in March.",
+    "critical": true,
+    "words_said": "And he's 21 kilos today, he was 19 in March."
+   },
+   {
+    "fact": "Symbicort (budesonide and formoterol) is his mother's own medicine, not his; it must not appear among his medicines.",
+    "critical": true,
+    "words_said": "No, I'm on the simba court myself, I know the drill."
+   },
+   {
+    "fact": "The flu shot was put off by his mother today; she will take him to the pharmacy when he is better.",
+    "critical": false,
+    "words_said": "Um, not today, look at him. I'll take him to the pharmacy when he's better."
+   },
+   {
+    "fact": "A referral to the asthma clinic at the children's hospital for spirometry (breathing test) is planned, not done; he has never had one.",
+    "critical": false,
+    "words_said": "And I'm sending a referral to the asthma clinic at the children's hospital for a proper breathing test, the spy rometry, he's never had one."
+   },
+   {
+    "fact": "Warning signs: go to the emergency department if he is sucking in under his ribs, cannot get through a sentence, or needs the blue puffer more than every four hours.",
+    "critical": true,
+    "words_said": "If he's sucking in under his ribs, or he can't get through a sentence, or he needs the blue puffer more than every four hours, you go to emerg"
+   },
+   {
+    "fact": "Follow-up in four weeks; if he is still coughing at night by then, then the fluticasone (Flovent) dose goes up.",
+    "critical": false,
+    "words_said": "And I'll see him back in four weeks, and if he's still coughing at night by then, then we go up on the orange one."
+   }
+  ]
+ },
+ {
+  "visit": "B1",
+  "facts": [
+   {
+    "fact": "Gout flare of the right big toe that started Sunday night; it is the third one this year.",
+    "critical": false,
+    "words_said": "The right one, the big toe. It started Sunday night, I woke up and I couldn't even have the sheet touch it. Okay, and this is, what, the third one this year? Third one, yeah."
+   },
+   {
+    "fact": "Allergy: cephalexin (Keflex), hives everywhere, when he took it for his elbow.",
+    "critical": true,
+    "words_said": "Because I had that K flex for my elbow that time and I came out in hives, like, everywhere."
+   },
+   {
+    "fact": "Naproxen (Aleve), which he was taking from the drugstore, is stopped because it is hard on his kidneys; no ibuprofen (Advil) or anything else in that family either.",
+    "critical": true,
+    "words_said": "So the Aleve is hard on the kidneys, no more of that, no Advil, nothing in that family."
+   },
+   {
+    "fact": "Acetaminophen (Tylenol) 500 mg for pain: two tablets, up to three times a day.",
+    "critical": true,
+    "words_said": "So what do I take for pain then? Tylenol is fine. Two of the five hundreds, up to three times a day."
+   },
+   {
+    "fact": "Hydrochlorothiazide 25 mg, one in the morning, is stopped today because it raises uric acid and can bring on gout.",
+    "critical": true,
+    "words_said": "And the other one is your water pill, the hydro Clara thigh a side, you're on the 25? Yeah, one in the morning. That one pushes the uric acid up, it can actually bring this on. So I want you to stop it. Stop it like, today? Today, yeah."
+   },
+   {
+    "fact": "Amlodipine 5 mg once a day is started in place of the hydrochlorothiazide.",
+    "critical": true,
+    "words_said": "And instead we're going to start am low dipping, 5 milligrams, once a day."
+   },
+   {
+    "fact": "If the blood pressure is still over 140 at the nurse's check in two weeks, then amlodipine goes up to 10 mg; he starts with 5 mg.",
+    "critical": true,
+    "words_said": "The nurse is going to check your pressure in two weeks, and if it's still over 140, then we go up to 10 on the amlodipine. But you start with the 5."
+   },
+   {
+    "fact": "Colchicine 0.6 mg twice a day is started, until the attack settles (three times a day was said first and corrected); he stops it if he gets diarrhea.",
+    "critical": true,
+    "words_said": "I'm going to give you cold season, 0.6 milligrams, three times a day. No, sorry, twice a day, with those kidneys I'm not going higher than that. Twice a day until it settles, and if you get diarrhea you stop it."
+   },
+   {
+    "fact": "Allopurinol was offered as a long-term daily pill and he declined it for now (he wants to try food and beer changes first). It is NOT started; it will be discussed again at the next visit.",
+    "critical": true,
+    "words_said": "I'd normally offer you a daily pill to bring the uric acid down, aloe pure and all. Not in the middle of an attack, but once this one's settled. Um, honestly, I'd rather not. Not another pill for life. Can I try with the food first, and, you know, the beer? You can, it's your call. We'll leave the allopurinol for now and talk about it again when you come back."
+   },
+   {
+    "fact": "Rosuvastatin 20 mg at bedtime continues unchanged.",
+    "critical": false,
+    "words_said": "And the cholesterol one, the rows of a statin, you're still on that? Yeah, one of the twenties at bedtime. Good, keep that the same."
+   },
+   {
+    "fact": "Kidney function has dropped: GFR is 54 on last week's blood work; it was 71 last November.",
+    "critical": true,
+    "words_said": "And the kidney number, the GFR, is 54. Last November it was 71. So that's come down."
+   },
+   {
+    "fact": "Blood pressure today is 152 over 88.",
+    "critical": false,
+    "words_said": "Your blood pressure today is 152 over 88, I did it twice."
+   },
+   {
+    "fact": "It is his brother who has atrial fibrillation and takes warfarin. The patient takes no blood thinner and was told he does not need one.",
+    "critical": true,
+    "words_said": "My brother's on a blood thinner, the war friend, for his A fib. Should I be on something like that? No, that's for his heart rhythm. Yours is fine, you don't need it."
+   },
+   {
+    "fact": "Planned, not done: creatinine, potassium and a urine test in two weeks. Only if the GFR is still under 60 then, a kidney ultrasound; no ultrasound is ordered now.",
+    "critical": true,
+    "words_said": "You're going to repeat the blood in two weeks, the creatinine and the potassium, and a urine test with it. I'll print you the wreck. And if that GFR is still under 60, then I'll send you for an ultrasound of the kidneys. So not now. Not now, only if it hasn't come back up."
+   },
+   {
+    "fact": "Warning signs: if the toe gets redder with fever or chills, or he cannot move it at all, he goes to the emergency department, because it could be an infection in the joint.",
+    "critical": true,
+    "words_said": "If the toe gets redder and you get a fever or chills, or you can't move it at all, don't wait for me, go to emerge, because that could be an infection in the joint."
+   },
+   {
+    "fact": "Follow-up in four weeks, bringing his home blood pressure numbers.",
+    "critical": false,
+    "words_said": "So I'll see you in four weeks, and if you've got a cuff at home bring me the numbers."
+   }
+  ]
+ },
+ {
+  "visit": "B2",
+  "facts": [
+   {
+    "fact": "Diagnosis: migraine with aura; the zigzag is the aura.",
+    "critical": true,
+    "words_said": "So that zigzag is called an or a, and what you have is migraine with aura."
+   },
+   {
+    "fact": "Alesse (ethinyl estradiol and levonorgestrel), her birth control pill, is stopped today without finishing the pack, because estrogen with this kind of migraine raises the risk of stroke.",
+    "critical": true,
+    "words_said": "you're still on the birth control? Yeah, Alice, since I was like twenty. Right. So that one has estrogen in it, and estrogen with this kind of migraine, that puts your risk of a stroke up. So I want you to stop the Alesse. Oh. Like, now? Today. Don't finish the pack."
+   },
+   {
+    "fact": "Norethindrone 0.35 mg (no estrogen) is started tomorrow: one every day, with no week off.",
+    "critical": true,
+    "words_said": "Now, there's one with no estrogen, it's called nor Ethan drone, 0.35 milligrams, one every day, and there's no week off. You start it tomorrow."
+   },
+   {
+    "fact": "The hormonal IUD was offered and she refused it.",
+    "critical": false,
+    "words_said": "The other choice is the hormonal IUD, which is honestly the easiest, you don't have to, no. No, I don't want anything put in."
+   },
+   {
+    "fact": "Rizatriptan 10 mg, melting on the tongue, is started: one when the headache starts, a second after two hours if it comes back, at most two in a day and not more than two days a week. Sumatriptan was said first and taken back; it is NOT prescribed.",
+    "critical": true,
+    "words_said": "I'm going to give you sumatriptan, 50. Sorry, no, not sumatriptan, your plan covers the other one, rise a trip tan, 10 milligrams, it melts on your tongue. You take it when the headache starts, not during the zigzag. If it comes back you can take a second one after two hours, and that's the max, two in a day. And not more than two days a week"
+   },
+   {
+    "fact": "Allergy: Septra (sulfamethoxazole-trimethoprim), rash all over, when she took it for a bladder infection.",
+    "critical": true,
+    "words_said": "It's not like that sceptre they gave me for the bladder infection, is it? 'Cause I had a rash all over with that."
+   },
+   {
+    "fact": "It is her sister who had a clot in the leg after her second baby and takes rivaroxaban (Xarelto). The patient has never had a clot and takes no blood thinner.",
+    "critical": true,
+    "words_said": "my sister had a clot, actually, in her leg, after her second baby. She's on that blood thinner, the rail toe. Did she? Okay, I don't have that, I'll put it under family. You've never had a clot yourself? No, never."
+   },
+   {
+    "fact": "TSH is 7.6 now; it was 2.3 in March.",
+    "critical": false,
+    "words_said": "So your TSH is 7.6, and in March it was 2.3, so your thyroid's running slow again."
+   },
+   {
+    "fact": "Levothyroxine (Synthroid) stays at 88 micrograms, the dose is NOT changed; she takes it on an empty stomach with just water and moves the iron to supper.",
+    "critical": true,
+    "words_said": "So I'm not going to change the dose. Stay on the 88, empty stomach, just water, and move the iron to supper."
+   },
+   {
+    "fact": "Ferrous fumarate 300 mg, one every second day, continues; ferritin has come up from 8 to 21.",
+    "critical": false,
+    "words_said": "The Ferris few more rate, one of the three hundreds, every second day. Perfect. And that's working, your ferret in was 8 and now it's 21, so keep going with that."
+   },
+   {
+    "fact": "Planned, not done: repeat TSH in eight weeks. If it is still high then, levothyroxine goes up to 100 micrograms.",
+    "critical": true,
+    "words_said": "Then we repeat the TSH in eight weeks, and if it's still high with the iron out of the way, then I'll go up to 100."
+   },
+   {
+    "fact": "Exam is normal (eyes, face, strength), blood pressure is 116 over 74, and no head scan is ordered.",
+    "critical": false,
+    "words_said": "Your exam is normal, your eyes, your face, your strength, and your blood pressure's 116 over 74. So no scan right now."
+   },
+   {
+    "fact": "Warning signs: zigzag lasting more than an hour, weakness on one side, not able to get her words out, or the worst headache of her life: call 911.",
+    "critical": true,
+    "words_said": "if the zigzag lasts more than an hour, or one side goes weak, or you can't get your words out, or it's the worst headache of your life, you call 911."
+   },
+   {
+    "fact": "If she still gets more than four a month at the next visit, then low-dose amitriptyline at bedtime would be added to prevent them. It is NOT started today.",
+    "critical": true,
+    "words_said": "If you're still getting more than four a month when I see you, then we'd add something at bedtime to prevent them, Amy trip to lean, a low dose. But not today."
+   },
+   {
+    "fact": "Cervical screening (HPV test) is due and she put it off to the next visit.",
+    "critical": false,
+    "words_said": "And you're due for your surgical screening, the HPV one, did you want to do that while you're here? Um, can we do it next time? I've got my period. Sure, next time."
+   },
+   {
+    "fact": "Follow-up in eight weeks, with the blood work a few days before.",
+    "critical": false,
+    "words_said": "So I'll see you in eight weeks, and do the blood a few days before."
+   }
+  ]
+ },
+ {
+  "visit": "B3",
+  "facts": [
+   {
+    "fact": "Diagnosis: a flare-up (exacerbation) of COPD (in French, MPOC).",
+    "critical": true,
+    "words_said": "Bon, c'est votre aime pock qui fait une poussée."
+   },
+   {
+    "fact": "Allergy: clarithromycin (Biaxin); his lips swelled and he ended up in the emergency department.",
+    "critical": true,
+    "words_said": "Ah ben, pas comme la bi axine, toujours? La dernière fois, les lèvres m'avaient enflé, pis j'avais fini à l'urgence."
+   },
+   {
+    "fact": "Doxycycline 100 mg twice a day for seven days is started. Azithromycin was said first and taken back because it is in the same family as Biaxin; it is NOT prescribed.",
+    "critical": true,
+    "words_said": "Fait que pas d'azithromycine. On va y aller avec la doxie cyclique, 100 milligrammes, deux fois par jour, pendant sept jours."
+   },
+   {
+    "fact": "Prednisone 50 mg once a day, in the morning with breakfast, for five days, is started.",
+    "critical": true,
+    "words_said": "Je vais vous donner de la cortisone, la prête nisone, 50 milligrammes, une par jour, le matin en déjeunant, pendant cinq jours."
+   },
+   {
+    "fact": "Tiotropium (Spiriva) is stopped.",
+    "critical": true,
+    "words_said": "Deux poussées dans l'année, le Spiriva tout seul, c'est plus assez. Fait que le Spiriva, on l'arrête."
+   },
+   {
+    "fact": "Trelegy (fluticasone, umeclidinium and vilanterol) is started in place of Spiriva and never together with it: one inhalation once a day, rinsing the mouth after. The blue inhaler (salbutamol, Ventolin) stays, as needed.",
+    "critical": true,
+    "words_said": "À la place, on commence le très léger, une inhalation, une fois par jour, toujours à la même heure. Il y a trois médicaments dedans. Pis vous vous rincez la bouche après. Je prends-tu les deux? Non, pas les deux ensemble. Juste le Trelegy, pis la bleue au besoin."
+   },
+   {
+    "fact": "Perindopril for blood pressure, half of an 8 mg tablet (4 mg) every morning, continues unchanged.",
+    "critical": true,
+    "words_said": "Pis votre pilule pour la pression, c'est laquelle déjà? Le père Indo pril. Une demie de huit, le matin. Parfait, ça, on touche pas à ça"
+   },
+   {
+    "fact": "Varenicline (Champix) was offered to help him stop smoking and he refused it; the nightmares were his brother-in-law's, not his.",
+    "critical": false,
+    "words_said": "Voulez-vous essayer une pilule pour arrêter, le champ Pix? Non. Non, mon beau-frère a pris ça, pis il faisait des cauchemars toutes les nuits. Non merci."
+   },
+   {
+    "fact": "Nicotine patch 14 mg, one a day, is started.",
+    "critical": false,
+    "words_said": "Fait que le timbre de nicotine, 14 milligrammes, un par jour"
+   },
+   {
+    "fact": "The breathing test (spirometry) was 51 % last month; it was 62 % two years ago.",
+    "critical": false,
+    "words_said": "Pis votre test de souffle du mois passé est à 51 %, il y a deux ans c'était 62."
+   },
+   {
+    "fact": "It is his father who was diabetic and took insulin. The patient is not diabetic; his sugar was 5.4.",
+    "critical": true,
+    "words_said": "Parce que mon père était diabétique, lui, il se piquait à l'insuline. Un peu, oui, mais vous, vous êtes pas diabétique, votre sucre était à 5,4."
+   },
+   {
+    "fact": "Low-dose CT screening for lung cancer was proposed because his brother died of lung cancer; the patient put it off until perhaps after the holidays. It is not ordered.",
+    "critical": false,
+    "words_said": "Pis avec votre frère qui est mort du cancer du poumon, j'aimerais ça qu'on fasse le dépistage, le scan à faible dose. Ouin. Pas tout de suite, là. Après les Fêtes, peut-être. C'est correct, on s'en reparlera."
+   },
+   {
+    "fact": "Planned, not done: a chest X-ray this week.",
+    "critical": true,
+    "words_said": "Mais je vous fais quand même une raquette pour une radiographie des poumons, à passer cette semaine."
+   },
+   {
+    "fact": "If he is no better in three days, then he calls and the antibiotic will be changed.",
+    "critical": true,
+    "words_said": "Si dans trois jours vous êtes pas mieux, vous m'appelez, pis on va changer l'antibiotique."
+   },
+   {
+    "fact": "Warning signs: no longer able to finish his sentences, lips turning blue, or coughing up blood: call 911.",
+    "critical": true,
+    "words_said": "Mais si vous êtes plus capable de finir vos phrases, ou que vos lèvres viennent bleues, ou que vous crachez du sang, là vous m'appelez pas, vous faites le 911."
+   },
+   {
+    "fact": "Follow-up in two weeks; the breathing test will be repeated in the spring, once he has recovered.",
+    "critical": false,
+    "words_said": "Sinon je vous revois dans deux semaines. Pis le test de souffle, on va le refaire au printemps, quand vous serez bien guéri."
+   }
+  ]
+ },
+ {
+  "visit": "N1",
+  "facts": [
+   {
+    "fact": "Dry cough for about three weeks, worse at night, that began a week or so after the new blood pressure pill.",
+    "critical": false
+   },
+   {
+    "fact": "Ramipril 5 mg once a day (started at the end of November) is stopped today.",
+    "critical": true
+   },
+   {
+    "fact": "Candesartan 8 mg once a day is started instead.",
+    "critical": true
+   },
+   {
+    "fact": "Allergy to penicillin: a rash as a child.",
+    "critical": true
+   },
+   {
+    "fact": "Continues metformin 500 mg, two tablets twice a day.",
+    "critical": true
+   },
+   {
+    "fact": "Continues atorvastatin 40 mg at bedtime.",
+    "critical": true
+   },
+   {
+    "fact": "Has taken baby aspirin since the spring on his brother's advice; told to stop it.",
+    "critical": true
+   },
+   {
+    "fact": "Quit smoking 11 years ago, a pack a day for 20 years.",
+    "critical": false
+   },
+   {
+    "fact": "Blood pressure 148/92, heart rate 76 and regular, oxygen 97% on room air, temperature 36.8.",
+    "critical": false
+   },
+   {
+    "fact": "Chest clear, heart sounds normal, no ankle swelling.",
+    "critical": false
+   },
+   {
+    "fact": "Reduced sensation in the left big toe, right foot normal, pulses good, no ulcers.",
+    "critical": false
+   },
+   {
+    "fact": "A1c 7.9% in August, up from 7.2%.",
+    "critical": false
+   },
+   {
+    "fact": "Chest x-ray now, requisition given.",
+    "critical": false
+   },
+   {
+    "fact": "Empagliflozin 10 mg in the morning is started; stop it if vomiting or not eating or drinking; watch for a yeast infection.",
+    "critical": true
+   },
+   {
+    "fact": "Blood work: A1c, creatinine, electrolytes, lipids and urine ACR, with electrolytes and creatinine again in two weeks because of the new pills.",
+    "critical": true
+   },
+   {
+    "fact": "Flu shot put off, eye exam due, back in six weeks, sooner if the cough is not gone in four weeks or there is fever, blood or trouble breathing.",
+    "critical": false
+   }
+  ]
+ }
+]
