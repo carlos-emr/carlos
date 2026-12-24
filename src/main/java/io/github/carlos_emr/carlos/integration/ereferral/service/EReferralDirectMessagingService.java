@@ -71,6 +71,7 @@ import org.hl7.fhir.r4.model.Bundle;
 import org.hl7.fhir.r4.model.Coding;
 import org.hl7.fhir.r4.model.Communication;
 import org.hl7.fhir.r4.model.Extension;
+import org.hl7.fhir.r4.model.IdType;
 import org.hl7.fhir.r4.model.Identifier;
 import org.hl7.fhir.r4.model.MessageHeader;
 import org.hl7.fhir.r4.model.Patient;
@@ -234,8 +235,8 @@ public class EReferralDirectMessagingService {
     }
 
     /**
-     * Injects {@link DemographicDao} for resolving inbound Ontario HCN identifiers to CARLOS
-     * demographic records when bundles omit numeric CARLOS Patient IDs.
+     * Injects {@link DemographicDao} for finding the chart that holds the Ontario health card number of
+     * an inbound message. Without it no new referral can be filed.
      *
      * @param demographicDao DemographicDao patient lookup DAO
      */
@@ -441,7 +442,8 @@ public class EReferralDirectMessagingService {
 
         String srId = requireBoundedResourceId(sr, ERR_MISSING_SR_ID);
         String workflowKind = detectWorkflowKind(sr);
-        Integer targetDemo = resolveDemographicNo(patient, sr, ontarioHcn, caller.boundDemographicNo());
+        Integer targetDemo = resolveDemographicNo(
+                patient, sr, ontarioHcn, caller.boundDemographicNo(), localEndpoint);
         authorizeCallerForPatient(caller, targetDemo);
 
         Optional<EReferralRequest> existingOpt = requestDao.findByFhirServiceRequestId(srId);
@@ -969,29 +971,22 @@ public class EReferralDirectMessagingService {
     }
 
     private static Integer extractNumericPatientId(Patient patient) {
-        String id = extractResourceId(patient);
-        if (id != null && id.matches("^[0-9]{1,9}$")) {
-            int parsed = Integer.parseInt(id);
-            return parsed > 0 ? Integer.valueOf(parsed) : null;
-        }
-        return null;
+        return parseChartNo(patient.getIdElement());
     }
 
     private static Integer extractSubjectPatientId(ServiceRequest sr) {
-        if (sr == null || !sr.hasSubject() || !sr.getSubject().hasReference()) {
+        return sr.hasSubject() && sr.getSubject().hasReference()
+                ? parseChartNo(new IdType(sr.getSubject().getReference().trim()))
+                : null;
+    }
+
+    private static Integer parseChartNo(IdType id) {
+        String idPart = id.getIdPart();
+        if (idPart == null || !idPart.matches("^[0-9]{1,9}$")) {
             return null;
         }
-        String raw = sr.getSubject().getReference().trim();
-        String marker = "Patient/";
-        int idx = raw.indexOf(marker);
-        if (idx >= 0 && raw.length() > idx + marker.length()) {
-            String candidate = raw.substring(idx + marker.length());
-            if (candidate.matches("^[0-9]{1,9}$")) {
-                int parsed = Integer.parseInt(candidate);
-                return parsed > 0 ? Integer.valueOf(parsed) : null;
-            }
-        }
-        return null;
+        int parsed = Integer.parseInt(idPart);
+        return parsed > 0 ? Integer.valueOf(parsed) : null;
     }
 
     private void persistBundleQuestionnaireResponses(
@@ -1231,8 +1226,12 @@ public class EReferralDirectMessagingService {
         return ext.getValue() instanceof BooleanType bt && Boolean.TRUE.equals(bt.getValue());
     }
 
+    /**
+     * Finds the chart of the patient a referral is about. The health card number decides: an id in the
+     * message is normally the sender's own record number, whatever it looks like.
+     */
     private Integer resolveDemographicNo(
-            Patient patient, ServiceRequest sr, String ontarioHcn, Integer defaultDemographicNo) {
+            Patient patient, ServiceRequest sr, String ontarioHcn, Integer launchDemographicNo, String localEndpoint) {
         Integer explicitPatientDemo = extractNumericPatientId(patient);
         Integer subjectRefDemo = extractSubjectPatientId(sr);
         if (explicitPatientDemo != null && subjectRefDemo != null && !explicitPatientDemo.equals(subjectRefDemo)) {
@@ -1240,27 +1239,75 @@ public class EReferralDirectMessagingService {
                     422, "invariant", "PATIENT_SUBJECT_MISMATCH",
                     "ServiceRequest.subject does not match bundle Patient");
         }
-        if (explicitPatientDemo != null) {
-            return explicitPatientDemo;
+        String messageHcn = normalizeHcn(ontarioHcn);
+        if (demographicDao == null || messageHcn.isEmpty()) {
+            throw noChartWithHcn();
         }
-        if (subjectRefDemo != null) {
-            return subjectRefDemo;
+        Integer namedDemo = chartNoOnThisServer(patient.getIdElement(), launchDemographicNo, localEndpoint);
+        if (namedDemo == null && sr.hasSubject() && sr.getSubject().hasReference()) {
+            namedDemo = chartNoOnThisServer(
+                    new IdType(sr.getSubject().getReference().trim()), launchDemographicNo, localEndpoint);
         }
-        if (demographicDao != null && ontarioHcn != null && !ontarioHcn.isBlank()) {
-            String digits = ontarioHcn.replaceAll("[^0-9A-Za-z]", "");
-            if (!digits.isEmpty()) {
-                List<Demographic> matches = demographicDao.searchByHealthCard(digits);
-                if (matches != null && matches.size() == 1 && matches.getFirst().getDemographicNo() != null) {
-                    return matches.getFirst().getDemographicNo();
-                }
-                if (matches != null && matches.size() > 1) {
-                    throw new EReferralMessageValidationException(
-                            422, "duplicate", "AMBIGUOUS_ONTARIO_HCN",
-                            "Multiple patient records match the supplied Ontario HCN");
-                }
-            }
+        if (namedDemo != null) {
+            return requireChartOfHcn(namedDemo, messageHcn, launchDemographicNo);
         }
-        return (defaultDemographicNo != null && defaultDemographicNo > 0) ? defaultDemographicNo : 0;
+        List<Demographic> matches = demographicDao.searchByHealthCard(messageHcn);
+        if (matches.isEmpty()) {
+            throw noChartWithHcn();
+        }
+        if (matches.size() > 1) {
+            throw new EReferralMessageValidationException(
+                    422, "duplicate", "AMBIGUOUS_ONTARIO_HCN",
+                    "Multiple patient records match the supplied Ontario HCN");
+        }
+        return matches.getFirst().getDemographicNo();
+    }
+
+    /**
+     * Reads an id as a CARLOS chart number only when CARLOS itself can have given it to the sender: a full
+     * address on this server, or the number of the patient from whose chart the sending app was opened.
+     */
+    private static Integer chartNoOnThisServer(IdType id, Integer launchDemographicNo, String localEndpoint) {
+        Integer chartNo = parseChartNo(id);
+        if (chartNo == null) {
+            return null;
+        }
+        if (id.hasBaseUrl()) {
+            return withoutTrailingSlash(id.getBaseUrl()).equals(withoutTrailingSlash(localEndpoint)) ? chartNo : null;
+        }
+        return chartNo.equals(launchDemographicNo) ? chartNo : null;
+    }
+
+    private Integer requireChartOfHcn(Integer chartNo, String messageHcn, Integer launchDemographicNo) {
+        Demographic chart = demographicDao.getDemographicById(chartNo);
+        if (chart == null) {
+            throw noChartWithHcn();
+        }
+        String chartHcn = normalizeHcn(chart.getHin());
+        // A chart without a number can only be trusted when the app was opened from it, and never when the
+        // number belongs to somebody else's chart.
+        boolean launchChartWithoutHcn = chartHcn.isEmpty() && chartNo.equals(launchDemographicNo)
+                && demographicDao.searchByHealthCard(messageHcn).isEmpty();
+        if (!chartHcn.equals(messageHcn) && !launchChartWithoutHcn) {
+            throw new EReferralMessageValidationException(
+                    422, ISSUE_CONFLICT, "PATIENT_HCN_MISMATCH",
+                    "The health card number in the message is not the one in the patient's chart");
+        }
+        return chartNo;
+    }
+
+    private static EReferralMessageValidationException noChartWithHcn() {
+        return new EReferralMessageValidationException(
+                422, ISSUE_NOT_FOUND, "NO_CHART_WITH_ONTARIO_HCN",
+                "No patient chart holds the health card number in the message");
+    }
+
+    private static String normalizeHcn(String hcn) {
+        return hcn == null ? "" : hcn.replaceAll("[^0-9A-Za-z]", "").toUpperCase(Locale.ROOT);
+    }
+
+    private static String withoutTrailingSlash(String url) {
+        return url.endsWith("/") ? url.substring(0, url.length() - 1) : url;
     }
 
     private static String mapReferralStatusFromTask(Task.TaskStatus taskStatus, String currentStatus) {

@@ -35,6 +35,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicationDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao;
@@ -95,6 +97,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -113,6 +116,7 @@ class EReferralDirectMessagingAndRevocationUnitTest {
 
     private static final String CANARY_NAME = "FAKE-CANARY-PATIENT-NAME";
     private static final String CANARY_HIN = "9991112222";
+    private static final String OTHER_PATIENT_HIN = "8882223333";
     private static final String CANARY_REASON = "FAKE-CANARY-CLINICAL-REASON";
     private static final String CANARY_QR_ANSWER = "FAKE-CANARY-QUESTIONNAIRE-ANSWER";
     private static final String CANARY_COMM = "FAKE-CANARY-COMMUNICATION-MESSAGE";
@@ -125,6 +129,7 @@ class EReferralDirectMessagingAndRevocationUnitTest {
     private Map<String, EReferralCommunication> commStore;
     private Map<String, EReferralQuestionnaireResponse> qrStore;
     private Map<Long, Boolean> needsToBeSeenStore;
+    private Map<Integer, String> chartHins;
 
     private SmartFeatureAvailability onAvailability;
     private SmartPlatformConfigDao configDao;
@@ -143,6 +148,7 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         commStore = new ConcurrentHashMap<>();
         qrStore = new ConcurrentHashMap<>();
         needsToBeSeenStore = new ConcurrentHashMap<>();
+        chartHins = new ConcurrentHashMap<>(Map.of(1001, CANARY_HIN, 2002, OTHER_PATIENT_HIN));
 
         onAvailability = mock(SmartFeatureAvailability.class);
         when(onAvailability.isOntarioBillingRegion()).thenReturn(true);
@@ -253,6 +259,22 @@ class EReferralDirectMessagingAndRevocationUnitTest {
                 onAvailability, configDao, requestDao, messageLogDao, communicationDao, qrDao,
                 revocationService, new SdcQuestionnaireService(), null, null, null,
                 securityInfoManager, null, fixedClock);
+
+        DemographicDao demographicDao = mock(DemographicDao.class);
+        when(demographicDao.getDemographicById(any())).thenAnswer(inv ->
+                chartHins.containsKey(inv.getArgument(0, Integer.class)) ? chart(inv.getArgument(0)) : null);
+        when(demographicDao.searchByHealthCard(anyString())).thenAnswer(inv -> chartHins.entrySet().stream()
+                .filter(entry -> entry.getValue().equals(inv.getArgument(0)))
+                .map(entry -> chart(entry.getKey()))
+                .toList());
+        messagingService.setDemographicDao(demographicDao);
+    }
+
+    private Demographic chart(Integer demographicNo) {
+        Demographic demographic = new Demographic();
+        demographic.setDemographicNo(demographicNo);
+        demographic.setHin(chartHins.get(demographicNo));
+        return demographic;
     }
 
     @Test
@@ -507,7 +529,8 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         Bundle addPat2002 = EReferralMessageBundleBuilder.buildServiceRequestBundle(
                 EReferralEventCode.ADD_SERVICE_REQUEST, "mh-cross-2002",
                 "https://source.example.test/fhir/r4", "https://emr.example.test/carlos/fhir/r4",
-                buildFakeServiceRequest("fake-sr-2002", "eReferral"), buildFakePatient("2002"), List.of());
+                buildFakeServiceRequest("fake-sr-2002", "eReferral"),
+                buildFakePatient("2002", OTHER_PATIENT_HIN), List.of());
         assertThatThrownBy(() -> messagingService.processInboundMessage(
                 EReferralMessageBundleBuilder.encode(addPat2002), pat1001Principal, "corr-b3-cross"))
                 .isInstanceOf(EReferralMessageValidationException.class)
@@ -810,9 +833,13 @@ class EReferralDirectMessagingAndRevocationUnitTest {
     }
 
     private static Patient buildFakePatient(String id) {
+        return buildFakePatient(id, CANARY_HIN);
+    }
+
+    private static Patient buildFakePatient(String id, String hin) {
         Patient p = new Patient();
         p.setId(id);
-        p.addIdentifier(new Identifier().setSystem(EReferralEventCode.ONTARIO_HCN_SYSTEM).setValue(CANARY_HIN));
+        p.addIdentifier(new Identifier().setSystem(EReferralEventCode.ONTARIO_HCN_SYSTEM).setValue(hin));
         p.addName().setFamily(CANARY_NAME).addGiven("FAKE");
         return p;
     }
@@ -825,5 +852,103 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         qr.addItem().setLinkId("reason").setText("Clinical Reason")
                 .addAnswer().setValue(new StringType(CANARY_QR_ANSWER));
         return qr;
+    }
+
+    private static final String THIS_SERVER = "https://emr.example.test/carlos/fhir/r4/";
+
+    /** A clinician who may open every chart, in an app that was opened from the chart of patient 1001. */
+    private SmartAuthorizationService.SmartPrincipal clinicianWithAllCharts() {
+        when(securityInfoManager.hasPrivilege(any(), anyString(), anyString(), anyString())).thenReturn(true);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(any(), any())).thenReturn(true);
+        return new SmartAuthorizationService.SmartPrincipal(
+                "g-user-all", "client-1", "999998", 1, 1001, null, null,
+                "user/Bundle.c user/ServiceRequest.crus", null, "NATIVE_MFA");
+    }
+
+    private void receiveReferralFor(Patient patient, SmartAuthorizationService.SmartPrincipal principal) {
+        Bundle message = EReferralMessageBundleBuilder.buildServiceRequestBundle(
+                EReferralEventCode.ADD_SERVICE_REQUEST, "mh-hcn",
+                "https://source.example.test/fhir/r4", "https://emr.example.test/carlos/fhir/r4",
+                buildFakeServiceRequest("fake-sr-hcn", "eReferral"), patient, List.of());
+        if (patient.getIdElement().hasBaseUrl()) {
+            message.getEntry().getLast().setFullUrl(patient.getIdElement().getValue());
+        }
+        messagingService.processInboundMessage(
+                EReferralMessageBundleBuilder.encode(message), principal, "corr-hcn");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            // The number the sender gives its own patient record is not a CARLOS chart number.
+            "2002, 9991112222, 1001",
+            "4242, 9991112222, 1001",
+            "0b7a2c1e-93cd-4e6b-9f3a-4f1f0a3c7a55, 8882223333, 2002",
+            "https://source.example.test/fhir/r4/Patient/1001, 8882223333, 2002",
+            // The chart the app was opened from, or an address of this server.
+            "1001, 9991112222, 1001",
+            "1001, 9991-112-222, 1001",
+            "https://emr.example.test/carlos/fhir/r4/Patient/2002, 8882223333, 2002"
+    })
+    void shouldFileReferral_onChartWithSameHealthCardNumber(String patientId, String hcn, Integer expectedChart) {
+        receiveReferralFor(buildFakePatient(patientId, hcn), clinicianWithAllCharts());
+
+        assertThat(requestStore.get("fake-sr-hcn").getDemographicNo()).isEqualTo(expectedChart);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            // The chart holds another health card number.
+            "1001, 8882223333",
+            "1001, 7773334444",
+            "https://emr.example.test/carlos/fhir/r4/Patient/2002, 9991112222",
+            // No chart holds the health card number.
+            "0b7a2c1e-93cd-4e6b-9f3a-4f1f0a3c7a55, 7773334444",
+            "2002, 7773334444",
+            // The chart does not exist.
+            "https://emr.example.test/carlos/fhir/r4/Patient/999999, 9991112222"
+    })
+    void shouldRefuseReferral_whenHealthCardNumberIsNotThatOfChart(String patientId, String hcn) {
+        SmartAuthorizationService.SmartPrincipal clinician = clinicianWithAllCharts();
+
+        assertRefusedUnstored(buildFakePatient(patientId, hcn), clinician);
+    }
+
+    @Test
+    void shouldRefuseReferral_whenOnlyLaunchPatientIsLeftToGuess() {
+        SmartAuthorizationService.SmartPrincipal patientScoped = new SmartAuthorizationService.SmartPrincipal(
+                "g-pat-1001", "client-1", "999998", 1, 1001, null, null,
+                "patient/Bundle.c patient/ServiceRequest.crus", null, "NATIVE_MFA");
+
+        assertRefusedUnstored(buildFakePatient("fake-partner-patient", "7773334444"), patientScoped);
+    }
+
+    @Test
+    void shouldAcceptChartWithoutHealthCardNumber_onlyForLaunchPatient() {
+        SmartAuthorizationService.SmartPrincipal clinician = clinicianWithAllCharts();
+        chartHins.putAll(Map.of(1001, "", 2002, ""));
+
+        assertRefusedUnstored(buildFakePatient(THIS_SERVER + "Patient/2002", "7773334444"), clinician);
+        receiveReferralFor(buildFakePatient("1001", "7773334444"), clinician);
+        assertThat(requestStore.get("fake-sr-hcn").getDemographicNo()).isEqualTo(1001);
+    }
+
+    @Test
+    void shouldRefuseLaunchChartWithoutHealthCardNumber_whenAnotherChartHoldsNumber() {
+        SmartAuthorizationService.SmartPrincipal clinician = clinicianWithAllCharts();
+        chartHins.put(1001, "");
+
+        assertRefusedUnstored(buildFakePatient("1001", OTHER_PATIENT_HIN), clinician);
+    }
+
+    private void assertRefusedUnstored(Patient patient, SmartAuthorizationService.SmartPrincipal principal) {
+        assertThatThrownBy(() -> receiveReferralFor(patient, principal))
+                .isInstanceOfSatisfying(EReferralMessageValidationException.class, ex -> {
+                    assertThat(ex.getHttpStatus()).isEqualTo(422);
+                    assertThat(ex.getMessage())
+                            .doesNotContain(patient.getIdentifierFirstRep().getValue())
+                            .doesNotContain(CANARY_NAME);
+                });
+        assertThat(requestStore).isEmpty();
+        assertThat(msgLogStore).isEmpty();
     }
 }
