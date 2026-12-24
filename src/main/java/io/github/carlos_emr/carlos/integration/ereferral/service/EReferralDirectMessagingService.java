@@ -70,6 +70,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.hl7.fhir.instance.model.api.IIdType;
@@ -322,13 +323,8 @@ public class EReferralDirectMessagingService {
         String actor = truncate(providerNo, MAX_ACTOR_LEN);
         if (accept) {
             Bundle bundle = EReferralMessageBundleBuilder.parseBundle(entity.getPendingCorrectionJson());
+            entity.setStatus(EReferralCorrectionLoader.statusAfterAccepting(entity));
             entity.setPayloadJson(entity.getPendingCorrectionJson());
-            boolean update = bundle.getEntryFirstRep().getResource() instanceof MessageHeader header
-                    && EReferralEventCode.NOTIFY_UPDATE_SERVICE_REQUEST.getCode().equals(header.getEventCoding().getCode());
-            ServiceRequest sr = requireFirstResource(bundle, ServiceRequest.class, ERR_MISSING_SR);
-            if (update && sr.hasStatus()) {
-                entity.setStatus(truncate(sr.getStatus().toCode(), MAX_STATUS_LEN));
-            }
             persistBundleQuestionnaireResponses(bundle, entity, actor, now);
         }
         entity.setPendingCorrectionJson(null);
@@ -606,6 +602,8 @@ public class EReferralDirectMessagingService {
         entity.setPayloadJson(rawJson);
         entity.setLastUpdateUser(actor);
         entity.setLastUpdateDate(now);
+        // Refuses a message whose form answers are about a patient with another chart.
+        isAboutPatientOf(entity, bundle, sr, caller.boundDemographicNo(), localEndpoint);
         requestDao.persist(entity);
 
         persistBundleQuestionnaireResponses(bundle, entity, actor, now);
@@ -1280,30 +1278,78 @@ public class EReferralDirectMessagingService {
      */
     private boolean isAboutPatientOf(
             EReferralRequest entity, Bundle bundle, ServiceRequest sr, Integer launchDemographicNo, String localEndpoint) {
-        List<Reference> subjects = new ArrayList<>();
-        subjects.add(sr.getSubject());
+        List<Patient> patients = new ArrayList<>(patientsNamedBy(sr.getSubject(), bundle));
+        Patient ofRequest = patientOf(sr, bundle);
+        if (ofRequest != null && !patients.contains(ofRequest)) {
+            patients.add(ofRequest);
+        }
         for (Bundle.BundleEntryComponent entry : bundle.getEntry()) {
             if (entry.getResource() instanceof QuestionnaireResponse qr) {
-                subjects.add(qr.getSubject());
+                patients.addAll(patientsNamedBy(qr.getSubject(), bundle));
             }
-        }
-        List<Patient> patients = new ArrayList<>();
-        for (Reference subject : subjects) {
-            if (subject.getResource() instanceof Patient patient) {
-                patients.add(patient);
-            } else if (subject.hasReference()) {
-                requireChart(entity.getDemographicNo(), chartNoOnThisServer(
-                        new IdType(subject.getReference().trim()), launchDemographicNo, localEndpoint));
-            }
-        }
-        if (patients.isEmpty() && hasResource(bundle, Patient.class)) {
-            patients.add(requireFirstResource(bundle, Patient.class, "MISSING_PATIENT"));
         }
         boolean certain = true;
         for (Patient patient : patients) {
             certain &= isPatientOf(entity, patient, launchDemographicNo, localEndpoint);
         }
         return certain;
+    }
+
+    /**
+     * Everybody a subject names: the Patient of the message it points to, and what the reference itself says when the
+     * message holds no such Patient or the reference carries a health card number of its own.
+     */
+    private static List<Patient> patientsNamedBy(Reference subject, Bundle bundle) {
+        List<Patient> named = new ArrayList<>();
+        Patient inMessage = findPatient(subject, bundle);
+        if (inMessage != null) {
+            named.add(inMessage);
+        }
+        Patient byReference = new Patient();
+        IdType id = patientIdIn(subject);
+        if (id != null) {
+            byReference.setId(id);
+        }
+        if (subject.hasIdentifier()) {
+            byReference.addIdentifier(subject.getIdentifier());
+        }
+        if (inMessage == null ? !subject.isEmpty() : findOntarioHcn(byReference) != null) {
+            named.add(byReference);
+        }
+        return named;
+    }
+
+    /** The Patient a request is about: the one its subject points to, else the first of the message, or {@code null}. */
+    static Patient patientOf(ServiceRequest sr, Bundle bundle) {
+        Patient subject = findPatient(sr.getSubject(), bundle);
+        return subject != null ? subject : patientsIn(bundle).findFirst().orElse(null);
+    }
+
+    /**
+     * The Patient of the message a reference points to, or {@code null}. As in the examples of the guide, the id counts
+     * whatever the fullUrl of the entry, and a UUID may be written in upper or lower case.
+     */
+    static Patient findPatient(Reference reference, Bundle bundle) {
+        if (reference.getResource() instanceof Patient patient) {
+            return patient;
+        }
+        IdType id = patientIdIn(reference);
+        return id == null || id.hasBaseUrl() ? null : patientsIn(bundle)
+                .filter(patient -> extractIdPart(id).equalsIgnoreCase(extractResourceId(patient)))
+                .findFirst().orElse(null);
+    }
+
+    private static Stream<Patient> patientsIn(Bundle bundle) {
+        return bundle.getEntry().stream()
+                .map(Bundle.BundleEntryComponent::getResource)
+                .filter(Patient.class::isInstance)
+                .map(Patient.class::cast);
+    }
+
+    /** The id a reference gives, or {@code null} when it gives none or names another kind of resource. */
+    private static IdType patientIdIn(Reference reference) {
+        IdType id = reference.hasReference() ? new IdType(reference.getReference().trim()) : null;
+        return id != null && (id.getResourceType() == null || "Patient".equals(id.getResourceType())) ? id : null;
     }
 
     private boolean isPatientOf(
@@ -1330,19 +1376,35 @@ public class EReferralDirectMessagingService {
             }
         }
         Patient known = findStoredPatient(entity);
-        if (known != null && (messageHcn.isEmpty()
-                ? extractResourceId(patient) != null && extractResourceId(patient).equals(extractResourceId(known))
-                : messageHcn.equals(normalizeHcn(findOntarioHcn(known))))) {
+        if (!messageHcn.isEmpty() && known != null && messageHcn.equals(normalizeHcn(findOntarioHcn(known)))) {
             return true;
         }
         if (hasNameAndBirthDateOf(chart, patient)) {
             return messageHcn.isEmpty();
         }
+        // The same record number, here or at the partner, proves nothing when the name or birth date is another.
+        boolean sameRecord = namedChartNo != null || known != null && extractResourceId(patient) != null
+                && extractResourceId(patient).equals(extractResourceId(known));
+        if (messageHcn.isEmpty() && sameRecord && namesNobodyElse(patient, chart, known)) {
+            return true;
+        }
         List<Integer> namesakes = findChartsByNameAndBirthDate(patient);
         if (namesakes.size() == 1 && !namesakes.contains(chartNo)) {
             throw patientOfAnotherChart();
         }
-        return messageHcn.isEmpty() && chartNo.equals(namedChartNo);
+        return false;
+    }
+
+    /** Whether the name and birth date a message gives, if any, are those of the chart or of the message before it. */
+    private static boolean namesNobodyElse(Patient patient, Demographic chart, Patient known) {
+        String birthDate = patient.getBirthDateElement().getValueAsString();
+        boolean sameBirthDate = birthDate == null || isBornOnDateOf(chart, patient)
+                || known != null && birthDate.equals(known.getBirthDateElement().getValueAsString());
+        boolean sameName = !patient.hasName() || isNamed(patient, chart.getLastName(), chart.getFirstName())
+                || known != null && known.getName().stream().anyMatch(name ->
+                        isNamed(patient, name.getFamily(), name.getGivenAsSingleString())
+                                || patient.getName().stream().anyMatch(name::equalsDeep));
+        return sameBirthDate && sameName;
     }
 
     private static void requireChart(Integer chartNo, Integer namedChartNo) {
@@ -1362,23 +1424,32 @@ public class EReferralDirectMessagingService {
         if (entity.getPayloadJson() == null) {
             return null;
         }
-        return EReferralMessageBundleBuilder.parseBundle(entity.getPayloadJson()).getEntry().stream()
+        Bundle stored = EReferralMessageBundleBuilder.parseBundle(entity.getPayloadJson());
+        ServiceRequest request = stored.getEntry().stream()
                 .map(Bundle.BundleEntryComponent::getResource)
-                .filter(Patient.class::isInstance)
-                .map(Patient.class::cast)
+                .filter(ServiceRequest.class::isInstance)
+                .map(ServiceRequest.class::cast)
                 .findFirst()
-                .orElse(null);
+                .orElseGet(ServiceRequest::new);
+        return patientOf(request, stored);
     }
 
     private static boolean hasNameAndBirthDateOf(Demographic chart, Patient patient) {
+        return isBornOnDateOf(chart, patient) && isNamed(patient, chart.getLastName(), chart.getFirstName());
+    }
+
+    private static boolean isBornOnDateOf(Demographic chart, Patient patient) {
         String[] birthDate = splitBirthDate(patient);
         return birthDate != null
                 && birthDate[0].equals(chart.getYearOfBirth())
                 && birthDate[1].equals(chart.getMonthOfBirth())
-                && birthDate[2].equals(chart.getDateOfBirth())
-                && patient.getName().stream().anyMatch(name -> name.hasFamily()
-                        && normalizeName(name.getFamily()).equals(normalizeName(chart.getLastName()))
-                        && isSameGivenName(name.getGivenAsSingleString(), chart.getFirstName()));
+                && birthDate[2].equals(chart.getDateOfBirth());
+    }
+
+    private static boolean isNamed(Patient patient, String lastName, String firstName) {
+        return patient.getName().stream().anyMatch(name -> name.hasFamily()
+                && normalizeName(name.getFamily()).equals(normalizeName(lastName))
+                && isSameGivenName(name.getGivenAsSingleString(), firstName));
     }
 
     /** One side may leave the middle names out. */

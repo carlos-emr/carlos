@@ -8,6 +8,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralEventCode;
 import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralMessageBundleBuilder;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralQuestionnaireResponse;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
@@ -37,8 +38,10 @@ import org.hl7.fhir.r4.model.ContactPoint;
 import org.hl7.fhir.r4.model.Extension;
 import org.hl7.fhir.r4.model.HumanName;
 import org.hl7.fhir.r4.model.Identifier;
+import org.hl7.fhir.r4.model.MessageHeader;
 import org.hl7.fhir.r4.model.Patient;
 import org.hl7.fhir.r4.model.QuestionnaireResponse;
+import org.hl7.fhir.r4.model.Reference;
 import org.hl7.fhir.r4.model.Resource;
 import org.hl7.fhir.r4.model.ServiceRequest;
 import org.hl7.fhir.r4.model.StringType;
@@ -60,8 +63,8 @@ public final class EReferralCorrectionLoader {
     /** The parts of a message that have a row of their own, or say nothing about the patient or the request. */
     private static final Set<String> SHOWN_OR_TECHNICAL = Set.of(
             "Patient.identifier", "Patient.name", "Patient.birthDate", "Patient.gender", "Patient.telecom",
-            "Patient.address", "ServiceRequest.code", "ServiceRequest.reasonCode", "ServiceRequest.priority",
-            "ServiceRequest.note");
+            "Patient.address", "ServiceRequest.subject", "ServiceRequest.status", "ServiceRequest.code",
+            "ServiceRequest.reasonCode", "ServiceRequest.priority", "ServiceRequest.note");
     /** They differ between two messages with the same content. */
     private static final Set<String> TECHNICAL_FIELDS = Set.of("id", "meta", "text", "resourceType");
 
@@ -104,6 +107,10 @@ public final class EReferralCorrectionLoader {
                 changes.add(new ChangedValue(labelKey, null, before.get(labelKey), after));
             }
         });
+        String status = statusAfterAccepting(referral);
+        if (!Objects.equals(referral.getStatus(), status)) {
+            changes.add(new ChangedValue("ereferral.col.status", null, referral.getStatus(), status));
+        }
         addChangedAnswers(changes, proposed, answers);
         String otherParts = otherParts(current, proposed);
         if (!otherParts.isEmpty()) {
@@ -112,6 +119,20 @@ public final class EReferralCorrectionLoader {
         return new WaitingCorrection(
                 received.atZone(ZoneOffset.UTC).withZoneSameInstant(ZoneId.systemDefault()).format(DAY_AND_TIME),
                 List.copyOf(changes));
+    }
+
+    /**
+     * The status of the referral once the waiting message is accepted. Only an update reports one, and only one that
+     * differs from the message before it counts: the referral can have been finished while the message waited.
+     */
+    static String statusAfterAccepting(EReferralRequest referral) {
+        Bundle proposed = read(referral.getPendingCorrectionJson());
+        boolean update = proposed.getEntryFirstRep().getResource() instanceof MessageHeader header
+                && EReferralEventCode.NOTIFY_UPDATE_SERVICE_REQUEST.getCode().equals(header.getEventCoding().getCode());
+        ServiceRequest.ServiceRequestStatus status = requestIn(proposed, referral.getFhirServiceRequestId()).getStatus();
+        boolean reported = update && status != null
+                && status != requestIn(read(referral.getPayloadJson()), referral.getFhirServiceRequestId()).getStatus();
+        return reported ? status.toCode() : referral.getStatus();
     }
 
     private static Bundle read(String message) {
@@ -128,12 +149,16 @@ public final class EReferralCorrectionLoader {
 
     /** Every key is present, with {@code null} for a value the message does not give. */
     private static Map<String, String> describe(Bundle message, String serviceRequestId) {
-        ServiceRequest request = resources(message, ServiceRequest.class)
-                .filter(sr -> serviceRequestId.equals(EReferralDirectMessagingService.extractResourceId(sr)))
-                .findFirst().orElseGet(ServiceRequest::new);
-        Patient patient = request.getSubject().getResource() instanceof Patient subject
-                ? subject : resources(message, Patient.class).findFirst().orElseGet(Patient::new);
+        ServiceRequest request = requestIn(message, serviceRequestId);
+        Patient patient = Objects.requireNonNullElseGet(
+                EReferralDirectMessagingService.patientOf(request, message), Patient::new);
         Map<String, String> values = new LinkedHashMap<>();
+        values.put("ereferral.correction.unknownPatient", join(Stream.concat(
+                        Stream.of(request.getSubject()),
+                        resources(message, QuestionnaireResponse.class).map(QuestionnaireResponse::getSubject))
+                .filter(subject -> EReferralDirectMessagingService.findPatient(subject, message) == null)
+                .map(EReferralCorrectionLoader::subject)
+                .distinct()));
         values.put("ereferral.correction.healthCard", join(patient.getIdentifier().stream()
                 .map(EReferralCorrectionLoader::number)));
         values.put("ereferral.correction.name", join(patient.getName().stream().map(EReferralCorrectionLoader::name)));
@@ -149,6 +174,19 @@ public final class EReferralCorrectionLoader {
                 request.getPriority() == null ? null : request.getPriority().toCode());
         values.put("ereferral.detail.notes", join(request.getNote().stream().map(Annotation::getText)));
         return values;
+    }
+
+    private static ServiceRequest requestIn(Bundle message, String serviceRequestId) {
+        return resources(message, ServiceRequest.class)
+                .filter(sr -> serviceRequestId.equals(EReferralDirectMessagingService.extractResourceId(sr)))
+                .findFirst().orElseGet(ServiceRequest::new);
+    }
+
+    /** What a reference says about its patient. */
+    private static String subject(Reference subject) {
+        return Stream.of(subject.getDisplay(), subject.getIdentifier().getValue(), subject.getReference())
+                .map(EReferralClinicalDetailLoader::trimToNull).filter(Objects::nonNull)
+                .collect(Collectors.joining(", "));
     }
 
     private static <T> Stream<T> resources(Bundle message, Class<T> type) {

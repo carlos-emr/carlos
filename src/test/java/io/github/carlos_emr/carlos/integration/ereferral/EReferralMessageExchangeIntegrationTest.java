@@ -56,6 +56,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
+import java.util.stream.Stream;
 import org.apache.struts2.ActionContext;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
@@ -68,6 +69,7 @@ import org.hl7.fhir.r4.model.CodeableConcept;
 import org.hl7.fhir.r4.model.Communication;
 import org.hl7.fhir.r4.model.DateTimeType;
 import org.hl7.fhir.r4.model.DateType;
+import org.hl7.fhir.r4.model.Identifier;
 import org.hl7.fhir.r4.model.InstantType;
 import org.hl7.fhir.r4.model.MessageHeader;
 import org.hl7.fhir.r4.model.Patient;
@@ -83,8 +85,10 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -206,12 +210,18 @@ class EReferralMessageExchangeIntegrationTest {
     // ---- a later message about the referral, and whose it is -------------------------------------------------------
 
     @ParameterizedTest
-    @EnumSource(value = EReferralEventCode.class, names = {"NOTIFY_UPDATE_SERVICE_REQUEST", "NOTIFY_DATA_CORRECTION"})
-    void shouldRefuseMessage_whenPatientHasAnotherChart(EReferralEventCode event) {
+    @CsvSource({
+        "NOTIFY_UPDATE_SERVICE_REQUEST, " + OTHER_HCN,
+        "NOTIFY_DATA_CORRECTION, " + OTHER_HCN,
+        // Known by name and birth date only, under the record number the partner gave for the first patient.
+        "NOTIFY_UPDATE_SERVICE_REQUEST, ",
+        "NOTIFY_DATA_CORRECTION, "
+    })
+    void shouldRefuseMessage_whenPatientHasAnotherChart(EReferralEventCode event, String hcn) {
         receiveReferral();
 
         var refusal = refused(event, "mh-2", referral("FAKE other reason"),
-                patient("FAKE-ROE", "SAM", "1975-11-30", OTHER_HCN), answers("fake-qr-roe", "FAKE answer of Sam Roe"));
+                patient("FAKE-ROE", "SAM", "1975-11-30", hcn), answers("fake-qr-roe", "FAKE answer of Sam Roe"));
 
         assertThat(refusal.getHttpStatus()).isEqualTo(409);
         assertThat(stored().getPayloadJson()).contains("FAKE first reason").doesNotContain("FAKE other reason");
@@ -221,17 +231,42 @@ class EReferralMessageExchangeIntegrationTest {
                 .extracting(EReferralQuestionnaireResponse::getFhirQrId).containsExactly("fake-qr-1");
     }
 
-    @Test
-    void shouldRefuseAnswers_whenTheyAreAboutAnotherPatientOfThisClinic() {
-        receiveReferral();
+    @ParameterizedTest
+    @MethodSource("referencesToSam")
+    void shouldRefuseAnswers_whenTheyAreAboutAnotherPatientOfThisClinic(Reference sam) {
         QuestionnaireResponse answers = answers("fake-qr-roe", "FAKE answer of Sam Roe");
-        answers.setSubject(new Reference(CARLOS + "/Patient/" + OTHER_CHART));
+        answers.setSubject(sam);
+        assertThat(refused(EReferralEventCode.ADD_SERVICE_REQUEST, "mh-0", referral("FAKE first reason"), jane(HCN), answers)
+                .getHttpStatus()).isEqualTo(409);
+        assertThat(requestDao.findByFhirServiceRequestId(SR)).isEmpty();
+        receiveReferral();
 
         var refusal = refused(EReferralEventCode.NOTIFY_UPDATE_SERVICE_REQUEST, "mh-2",
                 referral("FAKE second reason"), jane(HCN), answers);
 
         assertThat(refusal.getHttpStatus()).isEqualTo(409);
         assertThat(qrDao.findByFhirQrId("fake-qr-roe")).isEmpty();
+    }
+
+    @ParameterizedTest
+    @MethodSource("referencesToSam")
+    void shouldRefuseUpdate_whenItsSubjectIsAnotherPatientOfThisClinic(Reference sam) {
+        receiveReferral();
+        ServiceRequest referral = referral("FAKE second reason");
+        referral.setSubject(sam);
+
+        assertThat(refused(EReferralEventCode.NOTIFY_UPDATE_SERVICE_REQUEST, "mh-2", referral, null).getHttpStatus())
+                .isEqualTo(409);
+        assertThat(refused(EReferralEventCode.NOTIFY_UPDATE_SERVICE_REQUEST, "mh-3", referral, jane(HCN)).getHttpStatus())
+                .as("whatever other patient the message holds").isEqualTo(409);
+    }
+
+    /** Ways to name a patient of this clinic without a Patient in the message. */
+    static Stream<Reference> referencesToSam() {
+        return Stream.of(
+                new Reference(CARLOS + "/Patient/" + OTHER_CHART),
+                new Reference().setIdentifier(
+                        new Identifier().setSystem(EReferralEventCode.ONTARIO_HCN_SYSTEM).setValue(OTHER_HCN)));
     }
 
     @Test
@@ -250,6 +285,47 @@ class EReferralMessageExchangeIntegrationTest {
     }
 
     @Test
+    void shouldApplyUpdate_whenSubjectIsWrittenInAnotherCase() {
+        receiveReferral();
+        ServiceRequest update = referral("FAKE second reason");
+        update.setSubject(new Reference("urn:uuid:7f7ad826-f47b-4c18-9d4a-bd3d0988ad3b"));
+        Patient jane = jane(HCN);
+        jane.setId("7F7AD826-F47B-4C18-9D4A-BD3D0988AD3B");
+
+        send(EReferralEventCode.NOTIFY_UPDATE_SERVICE_REQUEST, "mh-2", update, jane);
+
+        assertThat(stored().getPayloadJson()).contains("FAKE second reason");
+    }
+
+    @Test
+    void shouldApplyUpdate_whenItReferencesTheSamePatient() {
+        // The chart was found by the number; the partner spells the name in its own way.
+        send(EReferralEventCode.ADD_SERVICE_REQUEST, "mh-1", referral("FAKE first reason"),
+                patient("FAKE-DOE-SMITH", "JANE", "1980-02-03", HCN));
+
+        send(EReferralEventCode.NOTIFY_UPDATE_SERVICE_REQUEST, "mh-2", referral("FAKE second reason"),
+                patient("FAKE-DOE-SMITH", "JANE", "1980-02-03", null));
+        assertThat(stored().getPayloadJson()).as("the record known, with the same name").contains("FAKE second reason");
+
+        ServiceRequest byRecord = referral("FAKE third reason");
+        byRecord.setSubject(new Reference("Patient/fake-partner-record"));
+        send(EReferralEventCode.NOTIFY_UPDATE_SERVICE_REQUEST, "mh-3", byRecord,
+                patient("FAKE-DOE-SMITH", "JANE", "1980-02-03", HCN));
+        assertThat(stored().getPayloadJson()).as("a Patient of the message").contains("FAKE third reason");
+
+        ServiceRequest withoutPatient = referral("FAKE fourth reason");
+        withoutPatient.setSubject(new Reference("Patient/fake-partner-record"));
+        send(EReferralEventCode.NOTIFY_UPDATE_SERVICE_REQUEST, "mh-4", withoutPatient, null);
+        assertThat(stored().getPayloadJson()).as("only the record known").contains("FAKE fourth reason");
+
+        ServiceRequest byNumber = referral("FAKE fifth reason");
+        byNumber.getSubject().getIdentifier().setSystem(EReferralEventCode.ONTARIO_HCN_SYSTEM).setValue(HCN);
+        send(EReferralEventCode.NOTIFY_UPDATE_SERVICE_REQUEST, "mh-5", byNumber, null);
+        assertThat(stored().getPayloadJson()).as("the number of the chart").contains("FAKE fifth reason");
+        assertThat(stored().getPendingCorrectionAt()).isNull();
+    }
+
+    @Test
     void shouldLetUpdateWait_whenPatientCannotBeConfirmed() {
         receiveReferral();
 
@@ -260,6 +336,55 @@ class EReferralMessageExchangeIntegrationTest {
         assertThat(stored().getPendingCorrectionJson()).contains("FAKE second reason", UNKNOWN_HCN);
         assertThat(qrDao.findByFhirQrId("fake-qr-2")).isEmpty();
         assertThat(reply).contains("clinician").doesNotContain("ServiceRequest updated");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("patientsNobodyKnows")
+    void shouldLetUpdateWait_whenItsPatientIsNotTheOneKnown(
+            String what, Reference subject, Patient patient, Reference subjectOfAnswers) {
+        receiveReferral();
+        ServiceRequest referral = referral("FAKE second reason");
+        referral.setSubject(subject);
+        QuestionnaireResponse answers = answers("fake-qr-2", "FAKE second answer");
+        answers.setSubject(subjectOfAnswers);
+
+        String reply = send(EReferralEventCode.NOTIFY_UPDATE_SERVICE_REQUEST, "mh-2", referral, patient, answers);
+
+        assertThat(stored().getPayloadJson()).contains("FAKE first reason").doesNotContain("FAKE second reason");
+        assertThat(stored().getPendingCorrectionJson()).contains("FAKE second reason");
+        assertThat(qrDao.findByFhirQrId("fake-qr-2")).isEmpty();
+        assertThat(reply).contains("clinician");
+    }
+
+    @Test
+    void shouldShowWhoMessageNames_whenItsPatientIsNotInIt() throws Exception {
+        receiveReferral();
+        QuestionnaireResponse answers = answers("fake-qr-2", "FAKE second answer");
+        answers.setSubject(new Reference("Patient/someone-else").setDisplay("FAKE-ROE, SAM"));
+
+        send(EReferralEventCode.NOTIFY_UPDATE_SERVICE_REQUEST, "mh-2", referral("FAKE first reason"), jane(HCN), answers);
+
+        WaitingCorrection shown = (WaitingCorrection) openDetails().getAttribute("ereferralCorrection");
+        assertThat(shown.changes()).anySatisfy(change -> assertThat(change.proposed())
+                .contains("FAKE-ROE, SAM", "Patient/someone-else"));
+    }
+
+    static Stream<Arguments> patientsNobodyKnows() {
+        Patient ofThisServer = patient("FAKE-STRANGER", "JANE", "1980-02-03", null);
+        ofThisServer.setId(CARLOS + "/Patient/" + CHART);
+        Reference stranger = new Reference("Patient/someone-else").setDisplay("FAKE-ROE, SAM");
+        return Stream.of(
+                Arguments.of("the record known, with another name",
+                        null, patient("FAKE-STRANGER", "JANE", "1980-02-03", null), null),
+                Arguments.of("the record known, with another birth date",
+                        null, patient("FAKE-DOE", "JANE", "1981-02-03", null), null),
+                Arguments.of("the address of the chart, with another name", null, ofThisServer, null),
+                Arguments.of("a reference to a record that is not in the message",
+                        new Reference("Patient/" + OTHER_CHART), null, new Reference("Patient/" + OTHER_CHART)),
+                Arguments.of("a number that no chart holds", new Reference().setIdentifier(
+                        new Identifier().setSystem(EReferralEventCode.ONTARIO_HCN_SYSTEM).setValue(UNKNOWN_HCN)), null, null),
+                Arguments.of("only a name", new Reference().setDisplay("FAKE-ROE, SAM"), null, null),
+                Arguments.of("answers of somebody who is not in the message", null, jane(HCN), stranger));
     }
 
     @Test
@@ -298,6 +423,34 @@ class EReferralMessageExchangeIntegrationTest {
         assertThat(messageLogDao.findRecent(100))
                 .as("the partner's own message is not sent back to the partner").hasSize((int) messages);
         assertThat(openDetails().getAttribute("ereferralCorrection")).isNull();
+    }
+
+    @Test
+    void shouldKeepStatus_whenAcceptedUpdateReportsNoOther() throws Exception {
+        receiveReferral();
+        send(EReferralEventCode.NOTIFY_UPDATE_SERVICE_REQUEST, "mh-2", referral("FAKE second reason"), jane(UNKNOWN_HCN));
+        report("mh-task", Task.TaskStatus.COMPLETED);
+
+        assertThat(statusShownAsChange()).isEmpty();
+        assertThat(decide("accept", stored().getPendingCorrectionAt()).getStatus()).isEqualTo(303);
+
+        assertThat(stored().getPayloadJson()).contains("FAKE second reason");
+        assertThat(stored().getTaskStatus()).isEqualTo("completed");
+        assertThat(stored().getStatus()).as("the finished referral is not reopened").isEqualTo("completed");
+    }
+
+    @Test
+    void shouldShowNewStatus_beforeClinicianAcceptsIt() throws Exception {
+        receiveReferral();
+        ServiceRequest paused = referral("FAKE second reason");
+        paused.setStatus(ServiceRequest.ServiceRequestStatus.ONHOLD);
+        send(EReferralEventCode.NOTIFY_UPDATE_SERVICE_REQUEST, "mh-2", paused, jane(UNKNOWN_HCN));
+
+        assertThat(statusShownAsChange()).extracting(ChangedValue::current, ChangedValue::proposed)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("active", "on-hold"));
+        assertThat(decide("accept", stored().getPendingCorrectionAt()).getStatus()).isEqualTo(303);
+
+        assertThat(stored().getStatus()).isEqualTo("on-hold");
     }
 
     @Test
@@ -923,6 +1076,14 @@ class EReferralMessageExchangeIntegrationTest {
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/ereferral/viewDetail");
         assertThat(run(action, request, new MockHttpServletResponse())).isEqualTo("success");
         return request;
+    }
+
+    /** What the page says about the status when a message waits. */
+    private List<ChangedValue> statusShownAsChange() throws Exception {
+        return ((WaitingCorrection) openDetails().getAttribute("ereferralCorrection")).changes().stream()
+                .filter(change -> "ereferral.col.status".equals(change.labelKey())
+                        || change.proposed() != null && change.proposed().contains("ServiceRequest.status"))
+                .toList();
     }
 
     private static String run(ActionSupport action, MockHttpServletRequest request, MockHttpServletResponse response)

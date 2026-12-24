@@ -64,12 +64,15 @@ for a clinician instead:
 
 - every data correction (`notify-data-correction`);
 - an update whose patient CARLOS cannot confirm, for example because the message carries a health
-  card number that no chart here holds.
+  card number that no chart here holds, gives another name or birth date than before, or names the
+  patient only by a reference to a record that is not in it.
 
 Until the decision the referral, its forms and the PDF packet keep the values they had. The details
 page shows the current and the proposed values next to each other.
 
-- **Accept the Change** puts the proposed values and forms into the referral.
+- **Accept the Change** puts the proposed values and forms into the referral. The status
+  changes only when the page shows a new one. A referral that was finished while the change waited
+  stays finished unless the update itself reports another status than the message before it.
 - **Keep the Current Values** drops the change.
 
 Neither changes the patient's chart: if the chart is wrong too, correct it there. Neither is
@@ -77,7 +80,8 @@ reported to the partner. A newer change replaces the one that waits. If that hap
 is open, CARLOS refuses the decision with 409; open the page again to see the newer one. Nothing
 else ends the wait, except revoking the referral, which erases the waiting change as well.
 
-A message about a patient who has another chart here is refused with 409 and changes nothing.
+A message about a patient who has another chart here is refused with 409 and changes nothing. The
+same holds when only a form in the message is about that patient.
 
 ## What a partner system can rely on
 
