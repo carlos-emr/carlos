@@ -45,6 +45,7 @@ function setupDemoAutoCompletion(docId, contextPath) {
         : ['save', 'saveNext', 'msgBtn_', 'mainTickler_', 'mainEchart_', 'mainMaster_', 'mainApptHistory_'];
     const buttons = buttonPrefixes.map(prefix => document.getElementById(prefix + docId)).filter(Boolean);
     const initialDisabled = buttons.map(button => button.disabled);
+    const providers = document.getElementById('providerList' + docId);
     let search = null;
     input.setAttribute('autocomplete', 'off');
 
@@ -74,6 +75,8 @@ function setupDemoAutoCompletion(docId, contextPath) {
         hideChoices();
         target.value = '';
         if (!filedPatient) form.elements.demofindName.value = '';
+        // The MRP on the list belongs to the patient who is no longer chosen; providers picked by hand stay.
+        providers?.querySelectorAll('[data-mrp]').forEach(line => line.remove());
         setSelectionReady(false);
         const term = input.value.trim();
         if (term.length < 2) return;
@@ -102,6 +105,7 @@ function setupDemoAutoCompletion(docId, contextPath) {
                         form.elements.demofindName.value = patient.formattedName;
                         if (patient.providerNo != null && patient.providerNo !== '' && patient.providerNo !== 'null') {
                             addDocToList(patient.providerNo, patient.provider + ' (MRP)', docId);
+                            if (providers) providers.lastElementChild.dataset.mrp = 'true';
                         }
                     }
                     setSelectionReady(true);
