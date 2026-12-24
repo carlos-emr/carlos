@@ -1,4 +1,7 @@
 #!/usr/bin/make -f
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 CARLOS Contributors
+#
 # debian/rules — CARLOS EMR single-host package.
 #
 # Build inputs (all optional; each has a sane default):
@@ -355,6 +358,10 @@ override_dh_auto_install:
 	# SMART-on-FHIR v2.0 & FHIR R4 declarations (updated CSP map + split SMART zones).
 	install -m 0644 debian/assets/nginx/conf.d/carlos-emr-smart-http.conf \
 	    $(STAGE)/etc/nginx/conf.d/carlos-emr-smart-http.conf
+	# Static-asset cache-control/pragma maps for the front door (new conffile so
+	# kept copies of earlier conf.d files cannot leave the variables undeclared).
+	install -m 0644 debian/assets/nginx/conf.d/carlos-emr-static-http.conf \
+	    $(STAGE)/etc/nginx/conf.d/carlos-emr-static-http.conf
 	install -d $(STAGE)/etc/carlos-emr/modsecurity
 	install -m 0644 debian/assets/modsecurity/main.conf $(STAGE)/etc/carlos-emr/modsecurity/main.conf
 	install -m 0644 debian/assets/modsecurity/crs-overrides.conf $(STAGE)/etc/carlos-emr/modsecurity/crs-overrides.conf

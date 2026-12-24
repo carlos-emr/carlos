@@ -1,4 +1,6 @@
 /**
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
  * Copyright (c) 2024. Magenta Health. All Rights Reserved.
  * <p>
  * Copyright (c) 2005-2012. Centre for Research on Inner City Health, St. Michael's Hospital, Toronto. All Rights Reserved.
@@ -32,6 +34,7 @@
 package io.github.carlos_emr.carlos.commn.dao;
 
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
+import jakarta.persistence.LockModeType;
 import org.springframework.stereotype.Repository;
 
 @Repository
@@ -39,5 +42,15 @@ public class ProviderPreferenceDaoImpl extends AbstractDaoImpl<ProviderPreferenc
 
     public ProviderPreferenceDaoImpl() {
         super(ProviderPreference.class);
+    }
+
+    @Override
+    public ProviderPreference findForUpdate(String providerNo) {
+        ProviderPreference preference = entityManager.find(ProviderPreference.class, providerNo, LockModeType.PESSIMISTIC_WRITE);
+        if (preference != null) {
+            // A row this transaction has read before is still the copy from then: the lock alone does not read it again.
+            entityManager.refresh(preference, LockModeType.PESSIMISTIC_WRITE);
+        }
+        return preference;
     }
 }

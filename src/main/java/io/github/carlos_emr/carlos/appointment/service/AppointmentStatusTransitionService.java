@@ -1,4 +1,6 @@
 /**
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
  *
  * This software is published under the GPL GNU General Public License.
@@ -17,6 +19,8 @@ import io.github.carlos_emr.carlos.managers.AppointmentPatientAccess;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import java.util.function.Predicate;
+
 import org.apache.logging.log4j.Logger;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -71,6 +75,41 @@ public class AppointmentStatusTransitionService {
             String requestedStatus,
             String updatedBy,
             LoggedInInfo actor) {
+        return transition(appointmentNo, submittedProviderNo, submittedCurrentStatus, requestedStatus, updatedBy,
+                actor, null, appointment -> true);
+    }
+
+    /**
+     * The same transition, for a caller whose page draws only part of the schedule: {@code inScope}
+     * is asked about the locked row, before anything else is checked or changed, so an appointment
+     * moved out of the caller's view since the page drew it cannot be changed from there. Such a page
+     * also sends the version it drew: a visit moved to another time keeps its provider and status, and
+     * the click was meant for the time shown.
+     *
+     * @param appointmentNo appointment primary key
+     * @param submittedProviderNo provider rendered into the schedule link
+     * @param submittedCurrentStatus status rendered into the schedule link
+     * @param requestedStatus requested next status
+     * @param updatedBy authenticated provider applying the transition
+     * @param actor the authenticated operator whose chart access is checked under lock
+     * @param submittedVersion the {@link Appointment#getEditVersion() version} the page drew, or
+     *                         {@code null} for a page that does not send it, which is not checked
+     * @param inScope whether the caller's schedule draws the locked appointment (its provider and
+     *                site, for example)
+     * @return authoritative provider and updated status
+     * @throws SecurityException when {@code inScope} refuses the locked appointment
+     * @throws AppointmentStatusTransitionException when a precondition fails
+     */
+    @Transactional
+    public TransitionResult transition(
+            int appointmentNo,
+            String submittedProviderNo,
+            String submittedCurrentStatus,
+            String requestedStatus,
+            String updatedBy,
+            LoggedInInfo actor,
+            String submittedVersion,
+            Predicate<Appointment> inScope) {
         if (actor == null || updatedBy == null || !updatedBy.equals(actor.getLoggedInProviderNo())
                 || !security.hasPrivilege(actor, "_appointment", "w", null)) {
             throw new SecurityException("Missing appointment write privilege");
@@ -81,8 +120,16 @@ public class AppointmentStatusTransitionService {
                     AppointmentStatusTransitionException.Reason.APPOINTMENT_NOT_FOUND,
                     "Appointment " + appointmentNo + " does not exist");
         }
+        if (!inScope.test(appointment)) {
+            throw new SecurityException("Appointment outside the caller's schedule");
+        }
 
         AppointmentPatientAccess.require(actor, security, appointment.getDemographicNo(), "w");
+        if (submittedVersion != null && !submittedVersion.equals(appointment.getEditVersion())) {
+            throw failure(
+                    AppointmentStatusTransitionException.Reason.STALE_VERSION,
+                    "Appointment " + appointmentNo + " changed before this transition");
+        }
         if (!ProviderAddStatusValidator.matchesCurrentStatus(
                 appointment.getStatus(), submittedCurrentStatus)) {
             throw failure(

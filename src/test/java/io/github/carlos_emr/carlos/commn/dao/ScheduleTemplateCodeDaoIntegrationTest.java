@@ -1,4 +1,6 @@
 /**
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
  *
  * This software is published under the GPL GNU General Public License.
@@ -31,7 +33,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.*;
 
@@ -101,6 +105,22 @@ public class ScheduleTemplateCodeDaoIntegrationTest extends CarlosTestBase {
             assertThat(result).hasSizeGreaterThanOrEqualTo(3);
             assertThat(result).extracting(ScheduleTemplateCode::getId)
                     .contains(code1.getId(), code2.getId(), code3.getId());
+        }
+
+        @Test
+        @Tag("read")
+        @DisplayName("should list codes in id order, so that a page's map keeps the row getByCode answers")
+        void shouldListLastRowLast_whenLetterHasTwoRows() throws Exception {
+            createCode('Q');
+            createCode('B');
+            ScheduleTemplateCode last = createCode('Q');
+
+            List<ScheduleTemplateCode> result = dao.findAll();
+
+            assertThat(result).extracting(ScheduleTemplateCode::getId).isSorted();
+            Map<Character, ScheduleTemplateCode> byLetter = new HashMap<>();
+            result.forEach(code -> byLetter.put(code.getCode(), code));
+            assertThat(byLetter.get('Q').getId()).isEqualTo(last.getId()).isEqualTo(dao.getByCode('Q').getId());
         }
     }
 

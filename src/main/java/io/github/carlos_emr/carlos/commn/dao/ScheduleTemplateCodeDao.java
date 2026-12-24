@@ -1,4 +1,6 @@
 /**
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
  * Copyright (c) 2024. Magenta Health. All Rights Reserved.
  * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
  * This software is published under the GPL GNU General Public License.
@@ -38,9 +40,39 @@ import io.github.carlos_emr.carlos.commn.model.ScheduleTemplateCode;
 public interface ScheduleTemplateCodeDao extends AbstractDao<ScheduleTemplateCode> {
     List<ScheduleTemplateCode> findAll();
 
+    /**
+     * The code with this letter, through the shared cache. The letter is matched with its case, and
+     * when it has more than one row the one with the highest id is returned, as
+     * {@link #findByCodeUncached} returns it: the row in force on the schedule sheets, so an edit of
+     * a letter changes the row they use and never the other case's.
+     *
+     * @param code the code letter
+     * @return a detached copy of the code, or {@code null} when no code has that letter
+     */
     ScheduleTemplateCode getByCode(char code);
 
     List<ScheduleTemplateCode> findTemplateCodes();
 
     ScheduleTemplateCode findByCode(String code);
+
+    /**
+     * The code with this letter as the database holds it, read past the shared cache and not added
+     * to it.
+     *
+     * <p>For a rule decided inside a longer transaction. The cache is transaction-aware: a
+     * {@code put} waits until the reading transaction commits, so a definition read there through
+     * {@link #getByCode} or {@link #findAll} could be cached after a later save had already evicted
+     * the entry, and then served to every reader until the entry expires. A save made through
+     * another application server on the same database never evicts this server's copy at all.</p>
+     *
+     * <p>The letter is matched with its case, and when the letter has more than one row the one
+     * with the highest id is returned: the row a schedule sheet's map, filled from
+     * {@link #findAll} in id order, keeps. MariaDB's {@code code} column compares without case, so
+     * a plain {@code code = ?} would also match the other case and return the first row.</p>
+     *
+     * @param code the code letter
+     * @return a detached copy of the code, or {@code null} when no code has that letter
+     * @since 2026-12-21
+     */
+    ScheduleTemplateCode findByCodeUncached(char code);
 }

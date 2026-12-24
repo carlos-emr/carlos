@@ -21,6 +21,8 @@ def main():
                         help='Emit kind=remove tombstones for deleted seed-covered Java sources')
     parser.add_argument('--allow-cleanroom-rebaseline', action='store_true',
                         help='With --import-from or --measure-jacoco, establish fresh floors/refusals for clean-room rewrites without legacy carry-over')
+    parser.add_argument('--correct-rounded-floors', action='store_true',
+                        help='With --import-from or --measure-jacoco, let the exact share replace a floor that is only its two-decimal rounding; first check that the source has no new gap')
     parser.add_argument('--jacoco', type=Path, default=None,
                         help='Optional JaCoCo XML report to cross-verify metrics during --import-from --allow-cleanroom-rebaseline')
     parser.add_argument('--lane', default='focused JaCoCo measurement',
@@ -29,12 +31,12 @@ def main():
                         help='Java path to update or remove; repeat for multiple paths')
     args = parser.parse_args()
     if args.migrate:
-        if args.source or args.allow_cleanroom_rebaseline or args.jacoco:
-            parser.error('--source, --jacoco, and --allow-cleanroom-rebaseline are not valid with --migrate')
+        if args.source or args.allow_cleanroom_rebaseline or args.correct_rounded_floors or args.jacoco:
+            parser.error('--source, --jacoco, --correct-rounded-floors, and --allow-cleanroom-rebaseline are not valid with --migrate')
         migrate_policy(args.floors)
     elif args.remove:
-        if args.allow_cleanroom_rebaseline or args.jacoco:
-            parser.error('--allow-cleanroom-rebaseline and --jacoco are not valid with --remove')
+        if args.allow_cleanroom_rebaseline or args.correct_rounded_floors or args.jacoco:
+            parser.error('--allow-cleanroom-rebaseline, --correct-rounded-floors, and --jacoco are not valid with --remove')
         remove_sources(args.floors, args.source)
     elif args.measure_jacoco:
         measure_from_jacoco(
@@ -43,6 +45,7 @@ def main():
             args.source,
             args.lane,
             allow_cleanroom_rebaseline=args.allow_cleanroom_rebaseline,
+            correct_rounded_floors=args.correct_rounded_floors,
         )
     else:
         import_sources(
@@ -50,6 +53,7 @@ def main():
             args.incoming,
             args.source,
             allow_cleanroom_rebaseline=args.allow_cleanroom_rebaseline,
+            correct_rounded_floors=args.correct_rounded_floors,
             jacoco_xml=args.jacoco,
         )
 

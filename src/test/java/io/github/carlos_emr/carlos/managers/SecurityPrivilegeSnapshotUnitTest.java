@@ -106,7 +106,8 @@ class SecurityPrivilegeSnapshotUnitTest extends CarlosUnitTestBase {
                 for (String target : targets)
                     assertThat(snapshot.hasPrivilege(object, right, target))
                             .as("%s %s %s", object, right, target)
-                            .isEqualTo(security.hasPrivilegeReadOnly(info, object, right, target));
+                            .isEqualTo(security.hasPrivilegeReadOnly(info, object, right, target))
+                            .isEqualTo(snapshot.hasPrivilegeOrThrow(object, right, target));
         for (String patient : patients)
             assertThat(snapshot.isAllowedAccessToPatientRecord(Integer.valueOf(patient)))
                     .as("record %s", patient)
@@ -210,6 +211,55 @@ class SecurityPrivilegeSnapshotUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should throw a failed read to a caller that asked to be told, and read again for the next question")
+    void shouldThrowAndReadAgain_whenTheCallerAskedToBeTold() {
+        grant("_lab", "doctor", "r", 0);
+        var outage = new IllegalStateException("synthetic outage");
+        when(roles.findActiveByProviderNo("900001"))
+                .thenThrow(outage)
+                .thenReturn(List.of(role("doctor")));
+        var snapshot = security.readOnlySnapshot(info, names());
+
+        assertThatThrownBy(() -> snapshot.hasPrivilegeOrThrow("_lab", "r", null)).isSameAs(outage);
+        assertThat(snapshot.hasPrivilegeOrThrow("_lab", "r", null)).isTrue();
+        assertThat(snapshot.hasPrivilegeOrThrow("_lab", "w", null)).isFalse();
+    }
+
+    @Test
+    @DisplayName("should throw a failed read of the grants as it does one of the roles, and read again")
+    void shouldThrowAndReadAgain_whenTheGrantsCannotBeRead() {
+        grant("_lab", "doctor", "r", 0);
+        var outage = new IllegalStateException("synthetic outage");
+        var rows = privileges.findByObjectNames(names());
+        doThrow(outage).doReturn(rows).when(privileges).findByObjectNames(any());
+        var snapshot = security.readOnlySnapshot(info, names());
+
+        assertThatThrownBy(() -> snapshot.hasPrivilegeOrThrow("_lab", "r", null)).isSameAs(outage);
+        assertThat(snapshot.hasPrivilegeOrThrow("_lab", "r", null)).isTrue();
+    }
+
+    @Test
+    @DisplayName("should answer as hasPrivilege does when an implementation cannot tell a failure from a refusal")
+    void shouldAnswerAsHasPrivilege_forAnImplementationWithoutTheDistinction() {
+        var snapshot = new SecurityInfoManager.PrivilegeSnapshot() {
+            /** {@inheritDoc} */
+            @Override
+            public boolean hasPrivilege(String objectName, String privilege, String demographicNo) {
+                return "_lab".equals(objectName);
+            }
+
+            /** {@inheritDoc} */
+            @Override
+            public boolean isAllowedAccessToPatientRecord(Integer demographicNo) {
+                return false;
+            }
+        };
+
+        assertThat(snapshot.hasPrivilegeOrThrow("_lab", "r", null)).isTrue();
+        assertThat(snapshot.hasPrivilegeOrThrow("_rx", "r", null)).isFalse();
+    }
+
+    @Test
     @DisplayName("should refuse while the security objects cannot be read, without reading them one by one")
     void shouldRefuseWithoutSingleReads_whenTheObjectReadFails() {
         grant("_lab", "doctor", "r", 0);
@@ -306,6 +356,9 @@ class SecurityPrivilegeSnapshotUnitTest extends CarlosUnitTestBase {
         assertThat(snapshot.hasPrivilege("_lab", "r", "10")).isTrue();
         assertThat(snapshot.hasPrivilege("_lab", "r", "10")).isTrue();
         assertThat(snapshot.hasPrivilege("_lab", "w", "10")).isFalse();
+        when(plain.hasPrivilegeReadOnlyOrThrow(info, "_lab", "r", "10")).thenReturn(true);
+        assertThat(snapshot.hasPrivilegeOrThrow("_lab", "r", "10")).isTrue();
+        assertThat(snapshot.hasPrivilegeOrThrow("_lab", "w", "10")).isFalse();
         assertThat(snapshot.isAllowedAccessToPatientRecord(10)).isTrue();
 
         verify(plain, times(2)).hasPrivilegeReadOnly(info, "_lab", "r", "10");

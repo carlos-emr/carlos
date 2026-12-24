@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/appt/ApptStatusData.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 124,
-    "lines": 62.9,
-    "instructions": 80.08,
-    "branches": 51.19,
-    "sourceBlob": "5349c2a5dfa3c90f28b05f7b86f0b0191c9537d3"
+    "executableLines": 120,
+    "lines": 98.33333333333333,
+    "instructions": 99.18032786885246,
+    "branches": 93.61702127659575,
+    "sourceBlob": "4bc4f267b3732c7c5c94b9c6c418b7dc4958ef8e"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "e8479fd3acd1811cddd00d9bc903c4fb91e1595c239406651bfc7a19e6b5ab7d"
 }
