@@ -108,6 +108,11 @@ window.popup = function (height, width, url, name) {
         } else {
             selected = Array.prototype.slice.call(nodes);
         }
+        var toggles = document.querySelectorAll("#carlos-split-workspace .carlos-split-page-select");
+        for (var i = 0; i < toggles.length; i++) {
+            var chosen = toggles[i].parentNode.parentNode.classList.contains("selected");
+            toggles[i].setAttribute("aria-pressed", chosen ? "true" : "false");
+        }
     }
 
     function clearSelection() {
@@ -238,7 +243,8 @@ window.popup = function (height, width, url, name) {
         }
         var parent = li.parentNode;
         if (direction < 0 && li.previousElementSibling) {
-            parent.insertBefore(li, li.previousElementSibling);
+            // The neighbour moves, so the keyboard focus stays in the page being moved.
+            parent.insertBefore(li.previousElementSibling, li.nextElementSibling);
         } else if (direction > 0 && li.nextElementSibling) {
             parent.insertBefore(li.nextElementSibling, li);
         }
@@ -264,7 +270,7 @@ window.popup = function (height, width, url, name) {
     }
 
     function setToolbarDisabled(locked) {
-        var items = document.querySelectorAll("#carlos-split-toolbar-list li:not(#carlos-split-close)");
+        var items = document.querySelectorAll("#carlos-split-toolbar-list button:not(#carlos-split-close)");
         for (var i = 0; i < items.length; i++) {
             if (locked) {
                 items[i].setAttribute("aria-disabled", "true");
@@ -297,6 +303,8 @@ window.popup = function (height, width, url, name) {
             ? workspace.dataset.queueId.trim()
             : "1";
         var patientName = (workspace.dataset && workspace.dataset.patientName) ? workspace.dataset.patientName : "";
+
+        var selectPageLabel = (workspace.dataset && workspace.dataset.selectPageLabel) || "Select page {0}";
 
         // Append mutation status and cancel-waiting button inside #carlos-split-toolbar
         var statusEl = document.getElementById("split-save-status");
@@ -337,7 +345,16 @@ window.popup = function (height, width, url, name) {
             var controls = document.createElement("div");
             controls.className = "carlos-split-page-controls";
 
-            (function (targetWrapper, targetLi) {
+            (function (targetWrapper, targetLi, pageNumber) {
+                // The page picture answers only to the mouse; this button selects the page from the keyboard.
+                var selectBtn = createControlButton(
+                    selectPageLabel.replace("{0}", String(pageNumber)),
+                    "M6.5 11.56 3.22 8.28a.75.75 0 0 1 1.06-1.06L6.5 9.44l5.22-5.22a.75.75 0 1 1 1.06 1.06L6.5 11.56z",
+                    function () { selectWrapper(targetWrapper, true); }
+                );
+                selectBtn.classList.add("carlos-split-page-select");
+                selectBtn.setAttribute("aria-pressed", "false");
+                controls.appendChild(selectBtn);
                 controls.appendChild(createControlButton(
                     "Move page earlier",
                     "M10.28 3.22a.75.75 0 0 1 0 1.06L6.56 8l3.72 3.72a.75.75 0 1 1-1.06 1.06l-4.25-4.25a.75.75 0 0 1 0-1.06l4.25-4.25a.75.75 0 0 1 1.06 0z",
@@ -363,7 +380,7 @@ window.popup = function (height, width, url, name) {
                 targetWrapper.addEventListener("dblclick", function () {
                     openZoomDialog(targetWrapper);
                 });
-            })(wrapper, li);
+            })(wrapper, li, i + 1);
 
             li.replaceChild(wrapper, img);
             wrapper.appendChild(img);

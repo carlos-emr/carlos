@@ -202,8 +202,9 @@ class FakeElement {
     }
     if (s === 'input[type="hidden"]') return this.tagName === 'INPUT' && this.type === 'hidden';
     if (s === '.carlos-split-page-btn') return this.classList.contains('carlos-split-page-btn');
+    if (s === '.carlos-split-page-select') return this.classList.contains('carlos-split-page-select');
     if (s === '.carlos-split-page-controls') return this.classList.contains('carlos-split-page-controls');
-    if (s === 'li:not(#carlos-split-close)') return this.tagName === 'LI' && this.id !== 'carlos-split-close';
+    if (s === 'button:not(#carlos-split-close)') return this.tagName === 'BUTTON' && this.id !== 'carlos-split-close';
     return false;
   }
   querySelectorAll(selector) {
@@ -278,9 +279,11 @@ function setupWorkspace({ revision = VALID_REV, queueId = '3', patientName = 'FA
   const buttons = {};
   for (const id of ['tool_add', 'tool_remove', 'tool_rotate', 'tool_savecontinue', 'carlos-split-close']) {
     const li = new FakeElement('li');
-    li.id = id;
+    const button = new FakeElement('button');
+    button.id = id;
+    li.appendChild(button);
     toolbarList.appendChild(li);
-    buttons[id] = li;
+    buttons[id] = button;
   }
 
   const picker = new FakeElement('ul');
@@ -441,12 +444,16 @@ test('sorter wraps picker images with semantic controls, updates selected global
   assert.equal(pickerWrappers.length, 2);
   assert.equal(pickerWrappers[0].querySelector('span.num').textContent, '1');
   assert.equal(pickerWrappers[1].querySelector('span.num').textContent, '2');
-  assert.equal(pickerWrappers[0].querySelectorAll('.carlos-split-page-btn').length, 3);
+  assert.equal(pickerWrappers[0].querySelectorAll('.carlos-split-page-btn').length, 4);
+  const selectBtn = pickerWrappers[0].querySelector('.carlos-split-page-select');
+  assert.equal(selectBtn.getAttribute('aria-label'), 'Select page 1');
+  assert.equal(selectBtn.getAttribute('aria-pressed'), 'false');
 
   // Single-click and Shift-click selection updates global `selected`
   pickerWrappers[0].dispatch('click', { shiftKey: false });
   assert.equal(env.context.selected.length, 1);
   assert.equal(env.context.selected[0].querySelector('span.num').textContent, '1');
+  assert.equal(selectBtn.getAttribute('aria-pressed'), 'true');
 
   pickerWrappers[1].dispatch('click', { shiftKey: true });
   assert.equal(env.context.selected.length, 2);
@@ -457,7 +464,8 @@ test('sorter wraps picker images with semantic controls, updates selected global
   assert.equal(env.picker.children.length, 0);
 
   const secondBuilderWrap = env.builder.children[1].querySelector('div[rotate]');
-  const moveEarlierBtn = secondBuilderWrap.querySelectorAll('.carlos-split-page-btn')[0];
+  const moveEarlierBtn = secondBuilderWrap.querySelectorAll('.carlos-split-page-btn')
+    .find((button) => button.getAttribute('aria-label') === 'Move page earlier');
   moveEarlierBtn.dispatch('click');
   assert.equal(env.builder.children[0].querySelector('span.num').textContent, '2');
   assert.equal(env.builder.children[1].querySelector('span.num').textContent, '1');
