@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.integration.dhdr.dto.EmrMedicationRecord;
+import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
@@ -42,15 +43,18 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Collectors;
 
 /**
  * The patient's prescriptions in CARLOS for the EMR side of the DHDR comparative views
  * (DHDR05.02), current and past, most recent first.
  *
  * <p>Archived prescriptions are included and marked, because a comparison with a dispensing
- * history needs them; the page can limit the list to current ones. Free-text notes kept in the
- * medication list are not prescriptions and are left out. A prescription is current when it is
- * not archived and is long-term or has not passed its end date.</p>
+ * history needs them; the page can limit the list to current ones. A deleted prescription, one
+ * entered in error for example, is no part of the patient's medication history and is left out,
+ * as it is from CARLOS's other medication summaries. Free-text notes kept in the medication list
+ * are not prescriptions and are left out too. A prescription is current when it is not archived
+ * and is long-term or has not passed its end date.</p>
  *
  * @since 2026-12-08
  */
@@ -93,7 +97,7 @@ public class DhdrEmrMedicationLoader {
         }
         Map<String, String> prescribers = new HashMap<>();
         for (Drug drug : drugs) {
-            if (drug == null || Boolean.TRUE.equals(drug.isCustomNote())) {
+            if (drug == null || drug.isDeleted() || Boolean.TRUE.equals(drug.isCustomNote())) {
                 continue;
             }
             records.add(toRecord(drug, prescriberName(drug, prescribers)));
@@ -177,15 +181,28 @@ public class DhdrEmrMedicationLoader {
         return date.toInstant().atZone(zone).toLocalDate();
     }
 
-    /** Item e: "1 to 2 TAB", "1 TAB", or nothing when no amount is recorded. */
+    /**
+     * Item e: "1 to 2 TAB" or "1 TAB". A prescription with no numeric dose shows the dose text its
+     * CDS file gave, else the directions as written, else nothing.
+     */
     private static String dose(Drug drug) {
         float min = drug.getTakeMin();
         float max = drug.getTakeMax();
         if (min <= 0 && max <= 0) {
-            return null;
+            String imported = text(drug.getCdsDoseText());
+            return imported != null
+                    ? RxUtil.recordedDoseText(imported, RxUtil.recordedDoseUnit(drug.getUnit(), drug.getDrugForm(),
+                            drug.getDosage(), imported))
+                    : writtenDirections(drug);
         }
         String amount = min > 0 && max > min ? number(min) + " to " + number(max) : number(Math.max(min, max));
         return joined(amount, drug.getDrugForm());
+    }
+
+    /** The directions on one line, without the drug name and quantity lines stored around them. */
+    private static String writtenDirections(Drug drug) {
+        return text(RxUtil.renewalDirections(drug).lines().map(String::strip).filter(line -> !line.isEmpty())
+                .collect(Collectors.joining("; ")));
     }
 
     /** Item f: the frequency code, with PRN when the prescription is taken as needed. */

@@ -98,6 +98,70 @@ class DhdrEmrMedicationLoaderUnitTest {
     }
 
     @Test
+    @DisplayName("should leave out deleted prescriptions, and keep those archived for another reason")
+    void shouldSkipDeleted_whenArchivedAsDeleted() {
+        Drug deleted = drug("2026-01-01", null);
+        deleted.setArchived(true);
+        deleted.setArchivedReason(Drug.DELETED);
+        Drug discontinued = drug("2026-01-02", null);
+        discontinued.setGenericName("FAKESTOPPED");
+        discontinued.setArchived(true);
+        discontinued.setArchivedReason(Drug.ADVERSE_REACTION);
+        when(drugDao.findByDemographicIdOrderByDate(PATIENT, null)).thenReturn(List.of(deleted, discontinued));
+
+        assertThat(loader.load(PATIENT)).extracting(EmrMedicationRecord::genericName).containsExactly("FAKESTOPPED");
+    }
+
+    @Test
+    @DisplayName("should show the imported dose text when an imported drug has no numeric dose")
+    void shouldShowImportedDoseText_whenNoNumericDose() {
+        Drug imported = drug("2026-01-01", null);
+        imported.setCdsDoseText(" one and a half tablets ");
+        imported.setSpecial("take at bedtime");
+        Drug bareAmount = drug("2025-01-01", null);
+        bareAmount.setCdsDoseText("up to 2");
+        bareAmount.setUnit("TAB");
+        when(drugDao.findByDemographicIdOrderByDate(PATIENT, null)).thenReturn(List.of(imported, bareAmount));
+
+        assertThat(loader.load(PATIENT)).extracting(EmrMedicationRecord::dose)
+                .containsExactly("one and a half tablets", "up to 2 TAB");
+    }
+
+    @Test
+    @DisplayName("should show the written instructions, without the drug and quantity lines, when they are the only dose")
+    void shouldShowWrittenInstructions_whenNoDoseIsRecorded() {
+        Drug custom = drug("2026-01-01", null);
+        custom.setCustomName("FAKECREAM");
+        custom.setGenericName(null);
+        custom.setCustomInstructions(true);
+        custom.setQuantity("30");
+        custom.setRepeat(0);
+        custom.setSpecial("FAKECREAM\napply thinly to rash twice a day\nfor 7 days\nQty:30 Repeats:0");
+        Drug nothing = drug("2025-01-01", null);
+        nothing.setSpecial("FAKEGENERIC\nQty:30 Repeats:0");
+        nothing.setQuantity("30");
+        nothing.setRepeat(0);
+        when(drugDao.findByDemographicIdOrderByDate(PATIENT, null)).thenReturn(List.of(custom, nothing));
+
+        assertThat(loader.load(PATIENT)).extracting(EmrMedicationRecord::dose)
+                .containsExactly("apply thinly to rash twice a day; for 7 days", null);
+    }
+
+    @Test
+    @DisplayName("should keep the numeric dose when the prescription also has written text")
+    void shouldKeepNumericDose_whenTextIsAlsoRecorded() {
+        Drug drug = drug("2026-01-01", null);
+        drug.setTakeMin(1f);
+        drug.setTakeMax(1f);
+        drug.setDrugForm("TAB");
+        drug.setCdsDoseText("1");
+        drug.setSpecial("1 TAB once daily");
+        when(drugDao.findByDemographicIdOrderByDate(PATIENT, null)).thenReturn(List.of(drug));
+
+        assertThat(loader.load(PATIENT).get(0).dose()).isEqualTo("1 TAB");
+    }
+
+    @Test
     @DisplayName("should word each item as the comparative view lists it")
     void shouldWordItems_forOnePrescription() {
         Drug drug = drug("2026-03-04", "2026-03-05");

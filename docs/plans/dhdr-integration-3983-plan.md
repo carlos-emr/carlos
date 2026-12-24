@@ -841,12 +841,14 @@ missing and marked.
 **EMR medications** (DHDR05.02 a to j), from the patient's current and past prescriptions
 (`Drug`), most recent first: a written date, else start date; b DIN (`regionalIdentifier`);
 c brand name, else generic name, else custom name; d strength (`dosage` with `unit`); e dose
-(`takeMin` to `takeMax`, with the dosage form as what is taken); f frequency (`freqCode`, with
+(`takeMin` to `takeMax`, with the dosage form as what is taken; with no numeric amount, the
+imported dose text, else the written directions); f frequency (`freqCode`, with
 PRN); g duration (`duration` with `durUnit`) and quantity (`quantity` with its dispensing unit,
 `unitName`); h repeats; i refill duration (`refillDuration`, in days) and refill quantity
 (`refillQuantity`, with the same dispensing unit); j the recorded outside
 prescriber, else the provider's name. Archived prescriptions are included and labelled, because a comparison
-against a dispensing history needs them; a switch limits the list to current prescriptions.
+against a dispensing history needs them; deleted ones are left out; a switch limits the list to
+current prescriptions.
 Where the views sort by "dispensed date", an EMR record sorts by the date in item a; where
 they sort by generic name, it sorts by its generic name when it has one, else by the name
 shown in item c.
