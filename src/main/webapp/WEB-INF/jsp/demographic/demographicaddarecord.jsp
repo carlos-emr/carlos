@@ -19,13 +19,13 @@
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
 
-    View template for DemographicAddRecord2Action results.
+    View template for a registration that DemographicAddRecord2Action saved. A refused one comes
+    back as the Add Patient form (add.jsp).
     All business logic is in DemographicAddRecord2Action; this JSP only renders output
     using request attributes set by that action.
 
     Request attributes consumed:
       demographicNo      - newly created demographic number (String)
-      hinDuplicateDemo   - Demographic object when a HIN duplicate was found (duplicate result only)
       startTime          - appointment start_time param (may be null)
       providerNo         - appointment provider_no param
       bFirstDisp         - appointment bFirstDisp param
@@ -52,7 +52,6 @@
     <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js" integrity="sha384-h817gA2qqzZn0X4k+9mCnwEHyMZV1+vd4xYqH1xAfYTWsp7dFcg+RtSTf0wA/aYC"></script>
     <link rel="stylesheet" href="<%= request.getContextPath() %>/web.css"/>
     <script src="${pageContext.request.contextPath}/js/demographic/registration-result.js" integrity="sha384-d5Bc/Xakdh2YiSwq2reuzyx5mMRvlCTa8a5RkvtoRRKCJvG69bNslu5sX18f30P8"></script>
-    <script defer src="${pageContext.request.contextPath}/js/demographic/record-actions.js" integrity="sha384-Mr2o2Hdke8nRzZ7jbXmOhCly/9mDUuhu3W/dJVb3s8kwEkkkA7z9UXLxks1AM5b1"></script>
 </head>
 <body data-record-load="start" bgproperties="fixed" topmargin="0" leftmargin="0" rightmargin="0">
 <div class="container">
@@ -65,8 +64,6 @@
 
     <%-- Read request attributes set by DemographicAddRecord2Action --%>
     <%
-        java.util.List<String> fieldLengthValidationErrors =
-            (java.util.List<String>) request.getAttribute("fieldLengthValidationErrors");
         String dem = (String) request.getAttribute("demographicNo");
         String fromAppt = (String) request.getAttribute("fromAppt");
         String start_time2 = (String) request.getAttribute("startTime");
@@ -94,9 +91,6 @@
         String createdatetime = (String) request.getAttribute("createdatetime");
         String remarks = (String) request.getAttribute("remarks");
 
-        io.github.carlos_emr.carlos.commn.model.Demographic hinDuplicateDemo =
-            (io.github.carlos_emr.carlos.commn.model.Demographic) request.getAttribute("hinDuplicateDemo");
-
         boolean appointmentReturn = ("1".equals(fromAppt) || "true".equalsIgnoreCase(String.valueOf(fromAppt)))
             && start_time2 != null && start_time2.trim().length() > 0 && !"null".equalsIgnoreCase(start_time2.trim())
             && provider_no2 != null && provider_no2.trim().length() > 0
@@ -104,29 +98,6 @@
             && month2 != null && month2.trim().length() > 0
             && day2 != null && day2.trim().length() > 0;
     %>
-
-    <%-- HIN duplicate result --%>
-    <% if (Boolean.TRUE.equals(request.getAttribute("invalidConsent"))) { %>
-        <p role="alert"><fmt:message key="demographic.consent.invalidChoice"/></p>
-        <button type="button" data-record-click="back"><fmt:message key="global.btnBack"/></button>
-    <% } else if (fieldLengthValidationErrors != null && !fieldLengthValidationErrors.isEmpty()) { %>
-    <span style="color:red;">One or more demographic fields exceed the maximum allowed length.</span><br><br>
-    <ul>
-        <% for (String validationError : fieldLengthValidationErrors) { %>
-        <li><carlos:encode value='<%= validationError %>'/></li>
-        <% } %>
-    </ul>
-    <a href="#" data-record-click="back"><b>&lt;-
-        <fmt:message key="global.btnBack"/></b></a>
-    <% } else if (hinDuplicateDemo != null) { %>
-    <span style="color:red;">
-        <fmt:message key="demographic.demographicaddarecord.msgDuplicatedHINError"/></span><br>
-    <fmt:message key="demographic.msgDuplicatedHINDetail"/>
-    <a href="DemographicEdit?demographic_no=<carlos:encode value='<%= hinDuplicateDemo.getDemographicNo().toString() %>' context="uriComponent"/>">
-        <carlos:encode value='<%= hinDuplicateDemo.getLastName() + ", " + hinDuplicateDemo.getFirstName() %>' context="html"/></a><br><br>
-    <a href="#" data-record-click="back"><b>&lt;-
-        <fmt:message key="global.btnBack"/></b></a>
-    <% } else { %>
 
     <%-- Appointment return form (JS-driven redirect back to appointment booking) --%>
     <% if (appointmentReturn) { %>
@@ -149,7 +120,6 @@
 
 
     </p>
-    <% } %>
 
     <%@ include file="/WEB-INF/jsp/demographic/footer.jsp" %>
 </div>

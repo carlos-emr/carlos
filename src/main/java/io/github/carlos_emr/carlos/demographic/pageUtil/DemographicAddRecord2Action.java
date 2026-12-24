@@ -73,7 +73,9 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * then sets request attributes for the view template.</p>
  *
  * <p>Only POST requests are accepted. Returns {@code "duplicate"} when a HIN
- * duplicate is detected, {@code "methodNotAllowed"} for non-POST requests, and
+ * duplicate is detected and {@code "validationError"} for an entry that cannot be
+ * stored, both shown above the form with its entries kept,
+ * {@code "methodNotAllowed"} for non-POST requests, and
  * {@code "success"} on normal completion. A repeat of an already-saved form
  * ({@link FormSubmissionGuard}) returns {@code "success"} for the patient the
  * first submission registered, or {@code "submissionRefused"} (HTTP 409) when
@@ -148,7 +150,7 @@ public class DemographicAddRecord2Action extends ActionSupport {
         } catch (DemographicConsentInput.InvalidChoiceException _) {
             request.setAttribute("invalidConsent", Boolean.TRUE);
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            return "validationError";
+            return refuse("validationError");
         } catch (RuntimeException e) {
             // The patient row is already committed and the form is spent, so a reload shows the
             // registered patient rather than adding another; record that the rest may be missing.
@@ -159,6 +161,15 @@ public class DemographicAddRecord2Action extends ActionSupport {
             }
             throw e;
         }
+    }
+
+    /**
+     * Answers a refusal with the form and everything the user entered, as a refused phone number is
+     * answered. The form is {@code autocomplete="off"}, so the browser's Back would bring it back empty.
+     */
+    private String refuse(String result) {
+        request.setAttribute("phoneMessagesByInput", Map.of());
+        return result;
     }
 
     /**
@@ -315,7 +326,7 @@ public class DemographicAddRecord2Action extends ActionSupport {
                     LogSafe.sanitize(String.join("; ", fieldLengthValidationErrors)));
             request.setAttribute("fieldLengthValidationErrors", fieldLengthValidationErrors);
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            return "validationError";
+            return refuse("validationError");
         }
 
         // --- HIN duplicate check ---
@@ -332,7 +343,7 @@ public class DemographicAddRecord2Action extends ActionSupport {
             if (!demographics.isEmpty()) {
                 Demographic dupDemo = demographics.get(0);
                 request.setAttribute("hinDuplicateDemo", dupDemo);
-                return "duplicate";
+                return refuse("duplicate");
             }
         }
 

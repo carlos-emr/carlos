@@ -187,6 +187,32 @@
 
                 <jsp:include page="/demographic/ViewZdemographicFullTitleSearch" />
 
+                <%-- Why the last submission was refused; the form below still holds its entries. --%>
+                <c:if test="${invalidConsent or not empty hinDuplicateDemo or not empty fieldLengthValidationErrors}">
+                <div id="registrationRefusal" class="alert alert-danger m-2" role="alert">
+                    <c:choose>
+                        <c:when test="${invalidConsent}">
+                            <fmt:message key="demographic.consent.invalidChoice"/>
+                        </c:when>
+                        <c:when test="${not empty hinDuplicateDemo}">
+                            <strong><fmt:message key="demographic.demographicaddarecord.msgDuplicatedHINError"/></strong><br>
+                            <fmt:message key="demographic.msgDuplicatedHINDetail"/>
+                            <%-- In its own window: following it here would leave the entries behind. --%>
+                            <a href="${ctx}/demographic/DemographicEdit?demographic_no=${carlos:forUriComponent(hinDuplicateDemo.demographicNo)}"
+                               target="_blank" rel="noopener"><carlos:encode value="${hinDuplicateDemo.lastName}, ${hinDuplicateDemo.firstName}"/></a>
+                        </c:when>
+                        <c:otherwise>
+                            <strong><fmt:message key="demographic.demographicaddarecord.msgFieldsTooLong"/></strong>
+                            <ul class="mb-0">
+                                <c:forEach items="${fieldLengthValidationErrors}" var="fieldError">
+                                    <li><carlos:encode value="${fieldError}"/></li>
+                                </c:forEach>
+                            </ul>
+                        </c:otherwise>
+                    </c:choose>
+                </div>
+                </c:if>
+
                 <form method="post" id="adddemographic" name="adddemographic" action="${ctx}/demographic/DemographicAddRecord" novalidate class="needs-validation" data-record-submit="a-submit" autocomplete="off">
                     <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
                     <%-- One patient per rendering (issue #4225): a reload of the result page or a repeated
