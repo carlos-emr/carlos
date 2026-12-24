@@ -255,13 +255,6 @@ final class CdsExportNativeLaboratoryMapper {
                         32000);
                 put(text, "NotesFromLab", notes.toString(), 32000);
                 put(text, "TestResultStatus", scalar(obx, 11, 0, 1), 20);
-                // The laboratory's "do not disclose" marking travels as BlockedTestResult, using
-                // the rules CARLOS's own handlers apply: OBX-13 "BLOCKED" (CMLHandler,
-                // GDMLHandler) or the message-level MDS ZPD-3 "Y" (MDSHandler). A blocked result
-                // is never presented to a receiver as an ordinary unrestricted one.
-                boolean blocked =
-                        source.parsed().blockedMessage()
-                                || "BLOCKED".equals(scalar(obx, 13, 0, 1));
                 result.add(
                         new Value(
                                 observation.ordinal(),
@@ -269,7 +262,7 @@ final class CdsExportNativeLaboratoryMapper {
                                 dates,
                                 flag,
                                 enumFlag,
-                                blocked,
+                                blocked(source, observation),
                                 reviews.reviewers()));
             }
             return List.copyOf(result);
@@ -277,6 +270,21 @@ final class CdsExportNativeLaboratoryMapper {
             review("CDS_EXPORT_NATIVE_LAB_FIELDS_REQUIRES_REVIEW");
             return List.of();
         }
+    }
+
+    /**
+     * Whether a result carries the "do not disclose" marking, by the rules CARLOS's own handlers
+     * apply: OBX-13 "BLOCKED" (CMLHandler, GDMLHandler), the message-level ZPD-3 "Y" (MDSHandler,
+     * OLIS) or the block of one OLIS test request. A blocked result is never presented to a receiver
+     * as an ordinary unrestricted one, whether or not an override released it here: a result value
+     * travels with BlockedTestResult, an embedded document says so in its Notes.
+     */
+    static boolean blocked(
+            CdsExportLaboratoryOccurrenceService.NativeSource source,
+            CdsExportNativeLaboratoryParser.Observation observation)
+            throws HL7Exception {
+        return source.parsed().blocked(observation)
+                || "BLOCKED".equals(scalar(observation.result(), 13, 0, 1));
     }
 
     static Map<CdsExportNativeFieldKeyDto, CdsExportFieldAssessmentDto> assessments(

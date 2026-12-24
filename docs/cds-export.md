@@ -5522,10 +5522,12 @@ OBX-5.1 payload when ED.5 is empty, decoded by ED.4 (A, Base64, Hex) or, undecla
 base64 when it decodes to a known signature or document length; raw RTF is a binary `.rtf`;
 anything else, including a declared encoding the payload does not satisfy, is a Text report.
 Bytes are staged as `REPORT_ATTACHMENT` at `Reports/<hash>.<ext>`, declared by their own
-signature; Notes carry the stored accession number and the observation's identification, and the
-report's acknowledgements are its ReportReviewed; its EventDateTime is the first of OBX-14 and
-OBR-7 that is a calendar time, and a sent time passed over or written without its offset is
-listed in the Notes JSON as `collectionTimesSent`. The inventory expects one Reports identity per
+signature; Notes carry the stored accession number and the observation's identification, and,
+because Reports has no counterpart of `BlockedTestResult`, say when the document is blocked (a
+`Blocked:` line and `"blocked":true` in the JSON); the report's acknowledgements are its
+ReportReviewed; its EventDateTime is the first of OBX-14 and OBR-7 that is a calendar time, and a
+sent time passed over or written without its offset is listed in the Notes JSON as
+`collectionTimesSent`. The inventory expects one Reports identity per
 document (`hl7TextMessage` + `lab:ordinal`) and names the document as not exported when Reports
 is not selected. A time is written at the precision the laboratory sent
 (`CdsExportNativeLaboratoryMapper.read`): a year, a month or a date as such, and one with hour or

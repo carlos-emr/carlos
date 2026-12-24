@@ -415,7 +415,8 @@ display reads it; before this release every such report held its patient with
 for eGFR, or a titre "1:20") is the result text with its unit. An embedded document (the PDF
 pathology, cytology and histology reports LifeLabs sends through Excelleris) is a Lab Report
 under Reports, attached as the decoded file, with the report's accession number in its Notes
-and the report's inbox acknowledgements as its reviewers; without Reports the chart is still
+and the report's inbox acknowledgements as its reviewers; a document the patient or the
+laboratory blocked says so in its Notes; without Reports the chart is still
 exported and the document is listed in the ReadMe as not exported. A time the laboratory sent
 only to the minute or hour is exported as its date (CDS requires seconds, which are never
 invented); the exact time is in the NewCategory record. An ordered test with no result yet (a
