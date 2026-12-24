@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/OscarAppointmentDaoImpl.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 554,
+    "executableLines": 555,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "fddd18852d707b297f3e0e5c77258eb37b2c00c1"
+    "sourceBlob": "19bf190bf311e1c8c480e4468ca9a2980c35ca11"
   },
-  "evidenceSha256": "ba5f8fa2c4a397ad749324b946bce41711b33b4f3f7c3b0f1879a9820bdfb55e"
+  "evidenceSha256": "89f7853211640f6e767cf200741e92ad4337bbef6782a1da03df42c6a97f1792"
 }
