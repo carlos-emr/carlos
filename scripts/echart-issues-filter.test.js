@@ -496,6 +496,18 @@ test('explicit Reset still clears provider, role, sort and both issue controls',
   assert.equal(h.requests.length, 1);
 });
 
+for (const reset of [false, true]) {
+  test(`${reset ? 'Reset' : 'Filter'} works in a chart that offers no role to filter by`, () => {
+    const h = headingFilterHarness();
+    delete h.fields.editor;
+    delete h.view.filter_roles;
+    h.view.elements = h.view.elements.filter(field => field.name !== 'filter_roles');
+    h.context.filter(reset);
+    assert.equal(h.requests.length, 1);
+    assert.deepEqual(h.view.filter_providers.map(field => field.checked), [!reset, false]);
+  });
+}
+
 for (const mode of ['apply', 'heading', 'reset']) {
   test(`${mode} restores its resulting selections and legacy issue value after replacing the form`, () => {
     const h = headingFilterHarness();

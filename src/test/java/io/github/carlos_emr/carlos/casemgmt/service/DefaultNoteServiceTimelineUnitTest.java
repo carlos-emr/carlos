@@ -341,6 +341,7 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldApplyProviderRoleIssueAndOpenDateBounds_beforeSlicing() {
+        programs = true;
         addLocal(1, "a", new Date(1000), PROVIDER, 1);
         addLocal(2, "b", new Date(2000), PROVIDER, 1);
         addLocal(3, "c", new Date(3000), PROVIDER, 1);
@@ -357,6 +358,26 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
         assertThat(select().getNotes()).extracting(NoteDisplay::getNoteId).containsExactly(2);
         when(issues.getNoteIdsWhichHaveIssues(new String[]{"7"})).thenReturn(List.of(4));
         assertThat(select().getNotes()).isEmpty();
+    }
+
+    /**
+     * While programs are off the note editor records no role (role 0), so choosing one would hide
+     * every note typed since. With programs on the chosen role still selects the notes.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldFilterByRole_onlyWhileProgramsAreOn(boolean programsOn) {
+        programs = programsOn;
+        addLocal(1, "written-with-a-role", new Date(1000), PROVIDER, 1);
+        addLocal(2, "written-while-programs-are-off", new Date(2000), PROVIDER, 1);
+        metadata.get(1).put("reporter_caisi_role", "0");
+        criteria.setRoles(new ArrayList<>(List.of("1")));
+
+        for (boolean chart : List.of(true, false)) {
+            criteria.setSliceFromEndOfList(chart);
+            assertThat(select().getNotes()).extracting(NoteDisplay::getNoteId)
+                    .containsExactly(programsOn ? new Integer[]{1} : new Integer[]{1, 2});
+        }
     }
 
     @Test

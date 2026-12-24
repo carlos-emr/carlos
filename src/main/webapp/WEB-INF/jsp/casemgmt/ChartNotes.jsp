@@ -261,7 +261,7 @@
                 </fieldset>
             </c:if>
         
-            <c:if test="${not empty caseManagementViewForm.filter_roles}">
+            <c:if test="${not empty roles and not empty caseManagementViewForm.filter_roles}">
                 <fieldset class="filterresult">
                     <legend><fmt:message key="encounter.roles.title"/></legend>
                     <c:forEach var="filter_role" items="${caseManagementViewForm.filter_roles}" varStatus="status">
@@ -350,9 +350,12 @@
                     <th>
                         <fmt:message key="encounter.providers.title"/>
                     </th>
+                    <%-- No roles are published while programs are off: notes then carry no role to filter by. --%>
+                    <c:if test="${not empty roles}">
                     <th>
                         Role
                     </th>
+                    </c:if>
                     <th>
                         <fmt:message key="encounter.sort.title"/>
                     </th>
@@ -391,6 +394,7 @@
                             </ul>
                         </div>
                     </td>
+                    <c:if test="${not empty roles}">
                     <td style="border-left:solid #ddddff 3px">
                         <div style="height:150px;overflow:auto">
                             <ul style="padding:0;margin:0;list-style:none inside none">
@@ -416,6 +420,7 @@
                             </ul>
                         </div>
                     </td>
+                    </c:if>
                     <td style="border-left:solid #ddddff 3px">
                         <div style="height:150px;overflow:auto">
                             <ul style="padding:0;margin:0;list-style:none inside none">

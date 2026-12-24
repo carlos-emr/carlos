@@ -557,7 +557,9 @@ public class DefaultNoteService implements NoteService {
     }
 
     private List<EChartNoteEntry> applyRoleFilter1(List<EChartNoteEntry> notes, List<String> roleId) {
-        if (roleId.isEmpty() || roleId.contains("a")) {
+        // While programs are off a note is saved without a role (role 0), so any chosen role would
+        // hide the notes written since. The choice can still arrive from an open page or the REST API.
+        if (roleId.isEmpty() || roleId.contains("a") || !CarlosProperties.getInstance().isProgramsEnabled()) {
             return notes;
         }
         Collections.sort(roleId);

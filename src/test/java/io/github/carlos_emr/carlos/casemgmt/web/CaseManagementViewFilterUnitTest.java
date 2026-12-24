@@ -2,19 +2,31 @@
 package io.github.carlos_emr.carlos.casemgmt.web;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
+import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 import io.github.carlos_emr.carlos.casemgmt.common.ChartSessionKeys;
+import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
 import io.github.carlos_emr.carlos.casemgmt.dao.IssueDAO;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
+import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
+import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementSearchBean;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.casemgmt.service.ClientImageManager;
 import io.github.carlos_emr.carlos.casemgmt.service.NoteSelectionCriteria;
 import io.github.carlos_emr.carlos.casemgmt.service.NoteSelectionResult;
 import io.github.carlos_emr.carlos.casemgmt.service.NoteService;
+import io.github.carlos_emr.carlos.commn.dao.CaseManagementIssueNotesDao;
+import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsTemporalReadService;
+import io.github.carlos_emr.carlos.model.security.Secrole;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
+import io.github.carlos_emr.carlos.services.security.RolesManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import org.junit.jupiter.api.BeforeEach;
@@ -22,6 +34,8 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.api.parallel.Resources;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -238,6 +252,98 @@ class CaseManagementViewFilterUnitTest extends CarlosUnitTestBase {
         // helpers that nothing called (issue #4673); no copy is kept, keyed or not.
         assertThat(java.util.Collections.list(request.getSession().getAttributeNames()))
                 .noneMatch(name -> name.startsWith("CaseManagementViewAction_filter_"));
+    }
+
+    private static CaseManagementNote note(long id, String role, String roleName) {
+        CaseManagementNote note = new CaseManagementNote();
+        note.setId(id);
+        note.setDemographic_no("101");
+        note.setProviderNo("4249");
+        note.setNote("FAKE note " + id);
+        note.setReporter_caisi_role(role);
+        note.setRoleName(roleName);
+        return note;
+    }
+
+    /**
+     * While programs are off the note editor records no role, so a chosen role must not hide the
+     * notes typed since. With programs on the older lists and the search filter as before.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldFilterTheOlderListsByRole_onlyWhileProgramsAreOn(boolean programs) throws Exception {
+        List<CaseManagementNote> stored = List.of(note(11, "2", "doctor"), note(12, "0", ""));
+        CaseManagementManager manager = action.caseManagementMgr;
+        CaseManagementNoteDAO noteDao = mock(CaseManagementNoteDAO.class);
+        ReflectionTestUtils.setField(action, "caseManagementNoteDao", noteDao);
+        RolesManager roles = mock(RolesManager.class);
+        when(roles.getRoles()).thenReturn(List.of(new Secrole()));
+        ReflectionTestUtils.setField(action, "roleMgr", roles);
+        ReflectionTestUtils.setField(action, "secUserRoleDao", mock(SecUserRoleDao.class));
+        createAndRegisterMock(CaseManagementIssueNotesDao.class);
+        createAndRegisterMock(SystemPreferencesDao.class);
+        when(manager.getNotesWithLimit("101", 20, 20)).thenReturn(stored);
+        when(noteDao.findNotesByDemographicAndIssueCode(eq(101), any())).thenReturn(stored);
+        when(manager.filterNotes(eq(user), eq("4249"), any(), any()))
+                .thenAnswer(call -> new ArrayList<>(call.<java.util.Collection<CaseManagementNote>>getArgument(2)));
+        doReturn("the chart").when(action).view();
+        CarlosProperties properties = mock(CarlosProperties.class);
+        when(properties.getProperty(any(), any())).thenAnswer(call -> call.getArgument(1));
+        when(properties.isProgramsEnabled()).thenReturn(programs);
+        Integer[] listed = programs ? new Integer[]{11} : new Integer[]{11, 12};
+
+        try (var config = mockStatic(CarlosProperties.class)) {
+            config.when(CarlosProperties::getInstance).thenReturn(properties);
+
+            request.setParameter("offset", "20");
+            request.setParameter("numToReturn", "20");
+            action.setFilter_roles(new String[]{"2"});
+            assertThat(action.viewNotes()).isEqualTo("ajaxDisplayNotes");
+            assertThat((List<NoteDisplay>) request.getAttribute("notesToDisplay"))
+                    .extracting(NoteDisplay::getNoteId).containsExactlyInAnyOrder(listed);
+
+            action.setFilter_roles(new String[]{"doctor"}); // this list compares the role's name
+            action.viewCurrentIssuesTab_oldCme(user, "101", "0");
+            assertThat((List<NoteDisplay>) request.getAttribute("Notes"))
+                    .extracting(NoteDisplay::getNoteId).containsExactlyInAnyOrder(listed);
+            // The pages offer the filter only when the action hands them roles to choose from.
+            assertThat(request.getAttribute("roles") != null).isEqualTo(programs);
+            request.removeAttribute("roles");
+            action.viewCurrentIssuesTab_newCme(user, "101", "0");
+            assertThat(request.getAttribute("roles") != null).isEqualTo(programs);
+
+            action.setSearchRoleId(2);
+            assertThat(action.search()).isEqualTo("the chart");
+            ArgumentCaptor<CaseManagementSearchBean> search = ArgumentCaptor.forClass(CaseManagementSearchBean.class);
+            verify(manager).search(search.capture());
+            assertThat(search.getValue().getSearchRoleId()).isEqualTo(programs ? 2 : 0);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldOfferRolesOnTheSearchTab_onlyWhileProgramsAreOn(boolean programs) throws Exception {
+        RolesManager roles = mock(RolesManager.class);
+        when(roles.getRoles()).thenReturn(List.of(new Secrole()));
+        ReflectionTestUtils.setField(action, "roleMgr", roles);
+        ReflectionTestUtils.setField(action, "programMgr", mock(ProgramManager.class));
+        ReflectionTestUtils.setField(action, "clientImageMgr", mock(ClientImageManager.class));
+        createAndRegisterMock(CdsTemporalReadService.class);
+        doReturn("FAKE patient").when(action).getDemoName("101");
+        doReturn("46").when(action).getDemoAge("101");
+        doReturn("1980-01-02").when(action).getDemoDOB("101");
+        request.setParameter("tab", "Search");
+        CarlosProperties properties = mock(CarlosProperties.class);
+        when(properties.getProperty(any(), any())).thenAnswer(call -> call.getArgument(1));
+        when(properties.isProgramsEnabled()).thenReturn(programs);
+
+        try (var config = mockStatic(CarlosProperties.class)) {
+            config.when(CarlosProperties::getInstance).thenReturn(properties);
+            action.view();
+        }
+
+        assertThat(request.getAttribute("program_domain")).as("the Search tab was prepared").isNotNull();
+        assertThat(request.getAttribute("roles") != null).isEqualTo(programs);
     }
 
     @Test

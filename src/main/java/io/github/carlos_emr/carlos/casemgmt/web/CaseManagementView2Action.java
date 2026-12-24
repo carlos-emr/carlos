@@ -522,7 +522,7 @@ public class CaseManagementView2Action extends ActionSupport {
         }
 
         if (tab != null && tab.equalsIgnoreCase("Search")) {
-            request.setAttribute("roles", roleMgr.getRoles());
+            publishRoleChoices();
             request.setAttribute("program_domain", CarlosProperties.getInstance().isProgramsEnabled()
                     ? programMgr.getProgramDomain(getProviderNo(request)) : List.of());
         }
@@ -660,10 +660,8 @@ public class CaseManagementView2Action extends ActionSupport {
         // apply if we are filtering on role
         logger.debug("Filter on Role");
         startTime = System.currentTimeMillis();
-        List<Secrole> roles = roleMgr.getRoles();
-        request.setAttribute("roles", roles);
-        String[] roleId = this.getFilter_roles();
-        notesToDisplay = applyRoleFilter(notesToDisplay, roleId);
+        publishRoleChoices();
+        notesToDisplay = applyRoleFilter(notesToDisplay, chosenRoles());
         logger.debug("Filter on Role {}", System.currentTimeMillis() - startTime);
 
         // filter providers
@@ -777,7 +775,7 @@ public class CaseManagementView2Action extends ActionSupport {
         // apply if we are filtering on role
         logger.debug("Filter on Role");
         startTime = System.currentTimeMillis();
-        String[] roleId = this.getFilter_roles();
+        String[] roleId = chosenRoles();
         if (roleId != null && roleId.length > 0) notes = applyRoleFilter(notes, roleId);
         logger.debug("Filter on Role {}", System.currentTimeMillis() - startTime);
 
@@ -859,8 +857,26 @@ public class CaseManagementView2Action extends ActionSupport {
         Set<Provider> providers = new HashSet<Provider>(caseManagementMgr.getAllEditors(demoNo));
         request.setAttribute("providers", providers);
 
-        List<Secrole> roles = roleMgr.getRoles();
-        request.setAttribute("roles", roles);
+        publishRoleChoices();
+    }
+
+    /**
+     * Notes are filtered by role only while programs are on. Without programs the note editor saves
+     * no role (role 0), so every choice of a role would hide the notes written since.
+     */
+    private static boolean filtersNotesByRole() {
+        return CarlosProperties.getInstance().isProgramsEnabled();
+    }
+
+    /** Hands the pages the roles to choose from; they offer no role filter without them. */
+    private void publishRoleChoices() {
+        if (filtersNotesByRole()) {
+            request.setAttribute("roles", roleMgr.getRoles());
+        }
+    }
+
+    private String[] chosenRoles() {
+        return filtersNotesByRole() ? this.getFilter_roles() : null;
     }
 
     private void fetchInvoices(ArrayList<NoteDisplay> notes, String demographicNo) {
@@ -1380,7 +1396,9 @@ public class CaseManagementView2Action extends ActionSupport {
         searchBean.setSearchEndDate(this.getSearchEndDate());
         searchBean.setSearchProgramId(this.getSearchProgramId());
         searchBean.setSearchProviderNo(this.getSearchProviderNo());
-        searchBean.setSearchRoleId(this.getSearchRoleId());
+        if (filtersNotesByRole()) {
+            searchBean.setSearchRoleId(this.getSearchRoleId());
+        }
         searchBean.setSearchStartDate(this.getSearchStartDate());
         searchBean.setSearchText(this.getSearchText());
         List<CaseManagementNote> results = caseManagementMgr.search(searchBean);

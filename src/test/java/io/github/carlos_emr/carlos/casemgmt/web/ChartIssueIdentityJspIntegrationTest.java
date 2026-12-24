@@ -13,6 +13,7 @@ import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.web.CaseManagementViewAction.IssueDisplay;
 import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean;
+import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementViewFormBean;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsSourceFieldPresenceResolver;
@@ -21,6 +22,7 @@ import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceReso
 import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferences;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
+import io.github.carlos_emr.carlos.model.security.Secrole;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
@@ -37,6 +39,8 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.web.context.WebApplicationContext;
 
 /**
@@ -77,6 +81,7 @@ class ChartIssueIdentityJspIntegrationTest {
     private static final String CLASSIC_EDITOR = "/WEB-INF/jsp/casemgmt/CaseManagementEntry.jsp";
     private static final String CHART_NOTES = "/WEB-INF/jsp/casemgmt/ChartNotes.jsp";
     private static final String ISSUE_SEARCH = "/WEB-INF/jsp/casemgmt/IssueSearch.jsp";
+    private static final String NOTE_SEARCH = "/WEB-INF/jsp/casemgmt/search.jsp";
     private static final String PATIENT = "1001";
     private static final String PROVIDER = "999998";
     /** {@code ChartProgramContext.formKey} for {@link #PATIENT} without a chart-context token. */
@@ -92,7 +97,7 @@ class ChartIssueIdentityJspIntegrationTest {
         EchartDisplayPreferenceResolver preferences = mock(EchartDisplayPreferenceResolver.class);
         when(preferences.resolve(PROVIDER)).thenReturn(EchartDisplayPreferences.defaults());
         server = JspRenderServer.builder(directory)
-                .jsp(CLASSIC_EDITOR, CHART_NOTES, ISSUE_SEARCH)
+                .jsp(CLASSIC_EDITOR, CHART_NOTES, ISSUE_SEARCH, NOTE_SEARCH)
                 .grantRole("doctor", "x")
                 .bean(DemographicManager.class, mock(DemographicManager.class))
                 .bean(ProgramManager2.class, mock(ProgramManager2.class))
@@ -182,6 +187,64 @@ class ChartIssueIdentityJspIntegrationTest {
         assertThat(form.select("input[name=newIssueId]")).hasSize(1);
         assertThat(html.select("input[name=deleteId], input[name=lineId], input[name=change_diagnosis_id]")).isEmpty();
         assertThat(page.body()).doesNotContain("value=\"null\"");
+    }
+
+    /**
+     * CaseManagementView publishes the roles only while programs are on. Without them the filter has
+     * no role column at all: "All" alone would be a filter with nothing to choose.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldOfferTheRoleFilter_onlyWhenRolesArePublished(boolean published) throws Exception {
+        Document html = server.request(CHART_NOTES)
+                .parameter("demographicNo", PATIENT)
+                .render(request -> {
+                    signInToChart(request);
+                    if (published) {
+                        request.setAttribute("roles", List.of(doctorRole()));
+                    }
+                    CaseManagementViewFormBean chosen = new CaseManagementViewFormBean();
+                    chosen.setFilter_roles(new String[]{"2"});
+                    request.setAttribute("caseManagementViewForm", chosen);
+                })
+                .assertOk().document();
+
+        Element filter = html.selectFirst("form[name=caseManagementViewForm] #filter table");
+        assertThat(filter.select("input[name=filter_roles]").eachAttr("value"))
+                .isEqualTo(published ? List.of("a", "2") : List.of());
+        assertThat(filter.select("th").eachText().contains("Role")).isEqualTo(published);
+        assertThat(html.select("legend").eachText().contains("Roles")).isEqualTo(published);
+        // Headings and choices stay in step, and the other filters are untouched.
+        Elements rows = filter.select("> tbody > tr");
+        assertThat(rows.get(0).select("> th")).hasSize(published ? 4 : 3);
+        assertThat(rows.get(1).select("> td")).hasSize(published ? 4 : 3);
+        assertThat(filter.select("input[name=filter_providers][value=a], input[name=issues][value=a]")).hasSize(2);
+        assertThat(html.select("button[data-note-action=collapse]")).as("the whole panel rendered").hasSize(1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldOfferTheRoleOfTheNoteSearch_onlyWhenRolesArePublished(boolean published) throws Exception {
+        Document html = server.request(NOTE_SEARCH)
+                .render(request -> {
+                    signIn(request);
+                    if (published) {
+                        request.setAttribute("roles", List.of(doctorRole()));
+                    }
+                })
+                .assertOk().document();
+
+        assertThat(html.select("select[name=searchRoleId] option").eachAttr("value"))
+                .isEqualTo(published ? List.of("0", "2") : List.of());
+        assertThat(html.text().contains("Role:")).isEqualTo(published);
+        assertThat(html.select("select[name=searchProgramId], input[type=submit]")).hasSize(2);
+    }
+
+    private static Secrole doctorRole() {
+        Secrole doctor = new Secrole();
+        doctor.setId(2L);
+        doctor.setRoleName("doctor");
+        return doctor;
     }
 
     @Test

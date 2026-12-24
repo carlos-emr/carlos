@@ -270,12 +270,18 @@ async function workflow(s) {
       const [provider, role] = sql.rows(`SELECT provider_no, reporter_caisi_role FROM casemgmt_note WHERE note_id=${notes.a}`)[0];
       h.assert(/^\d+$/.test(provider) && /^\d+$/.test(role), 'The note fixture has no provider/role filter values');
       await chart.locator('#notesFilterToggle').click();
-      // With programs forced off (#7199) the note editor stores reporter_caisi_role "0", which names no secRole,
-      // so the role list offers no box for it; the always-present "All" box is then the role selection to retain.
-      const allRoles = chart.locator('#filter input[name="filter_roles"][value="a"]');
-      await allRoles.waitFor({ state: 'attached', timeout: TIMEOUT });
-      const roleBoxes = await chart.locator(`#filter input[name="filter_roles"][value="${role}"]`).count();
-      const retained = { filter_providers: provider, filter_roles: roleBoxes ? role : 'a', note_sort: 'observation_date_asc' };
+      const retained = { filter_providers: provider, note_sort: 'observation_date_asc' };
+      await chart.locator('#filter input[name="filter_providers"][value="a"]').waitFor({ state: 'attached', timeout: TIMEOUT });
+      const roleChoices = await chart.locator('#filter input[name="filter_roles"]')
+        .evaluateAll(inputs => inputs.map(input => input.value));
+      if (role === '0') {
+        // Programs are off (#7199): the note was written under no role, so no role may be offered to
+        // filter by. Every choice but "All" would hide it.
+        h.assert(roleChoices.length === 0, 'The notes filter offers roles although notes are written without one');
+      } else {
+        h.assert(roleChoices.includes(role), 'The notes filter does not offer the role the note was written under');
+        retained.filter_roles = role;
+      }
       for (const [name, value] of Object.entries(retained)) {
         await chart.locator(`#filter input[name="${name}"][value="${value}"]`).check();
       }
