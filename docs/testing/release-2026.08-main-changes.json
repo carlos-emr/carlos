@@ -42,7 +42,7 @@
       "id": "ontario-moh-report-view",
       "source": "#7455",
       "behaviour": "Ontario ES and OU reports are transformed on the server, because current Chrome has no XSLTProcessor.",
-      "status": "missing",
+      "status": "restored",
       "paths": [
         "scripts/billing-moh-report.test.js",
         "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/viewmodel/BillingLegacyReportViewModel.java",
@@ -50,6 +50,10 @@
         "src/main/webapp/WEB-INF/jsp/billing/CA/ON/billingLreport.jsp",
         "src/main/webapp/js/billing-moh-report.js",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingLegacyReport2ActionUnitTest.java"
+      ],
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingMohReportHtmlComposerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/web/OnMohLReportJspIntegrationTest.java"
       ]
     },
     {
@@ -130,9 +134,12 @@
       "id": "alpha-repeated-flags",
       "source": "#7228",
       "behaviour": "An Alpha lab result sent with repeated abnormal flags such as N~HH stays abnormal.",
-      "status": "missing",
+      "status": "restored",
       "paths": [
         "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/AlphaHandler.java",
+        "src/test/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/RepeatedAbnormalFlagsUnitTest.java"
+      ],
+      "tests": [
         "src/test/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/RepeatedAbnormalFlagsUnitTest.java"
       ]
     },

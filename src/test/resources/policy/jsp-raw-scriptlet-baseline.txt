@@ -337,7 +337,7 @@
 26	0	src/main/webapp/WEB-INF/jsp/form/form2minwalk.jsp
 22	6	src/main/webapp/WEB-INF/jsp/form/formBCAR2020Attachments.jsp
 172	0	src/main/webapp/WEB-INF/jsp/form/formBCAR2020pg1.jsp
-91	0	src/main/webapp/WEB-INF/jsp/form/formBCAR2020pg2.jsp
+90	0	src/main/webapp/WEB-INF/jsp/form/formBCAR2020pg2.jsp
 60	0	src/main/webapp/WEB-INF/jsp/form/formBCAR2020pg3.jsp
 8	0	src/main/webapp/WEB-INF/jsp/form/formBCAR2020pg4.jsp
 8	0	src/main/webapp/WEB-INF/jsp/form/formBCAR2020pg5.jsp
