@@ -10,5 +10,17 @@
     "from_contract_sha256": "a5438cc9634b67f12c7f532a78661e0c3d115254e50d3e902b1f20d6d9b74087",
     "from_migrations_sha256": "0968ccc83d52bd44949c70eb6dad02b110ad8b655945834e590963f100a69147",
     "to_contract_sha256": "6076b31432b0c3780ec313ff929c3967165450bed8929077619186bf7ff033a6"
+  },
+  {
+    "province": "on",
+    "from_contract_sha256": "9b7ba27106b7512b529858014672a38fa81eb9e73781bb3713274e7cae2f139c",
+    "from_migrations_sha256": "e36cc24fcb991c671b5e9ee0a2518f9c7c959028a7a6fb067d697e144655e20c",
+    "to_contract_sha256": "a4aec1ed860cfd90f522034ac504a0cadb16704d3e862edf477da448a04e267c"
+  },
+  {
+    "province": "bc",
+    "from_contract_sha256": "1f2a2aae557bd2f31cfba7e10e1b11e934a26e658c5e02efe013bf93f7f6657d",
+    "from_migrations_sha256": "d11c3bb609d8591ccbae16a9cc55b76b4f7d86970edd8ada71113b94f05db583",
+    "to_contract_sha256": "6076b31432b0c3780ec313ff929c3967165450bed8929077619186bf7ff033a6"
   }
 ]
