@@ -487,11 +487,41 @@
         }
     }
 
+    /** A prescription, group note or form window opened from this chart may still use its editor. */
+    function chartWindowIsOpen() {
+        return Object.keys(openWindows).some(function (name) {
+            return openWindows[name] && !openWindows[name].closed;
+        });
+    }
+
+    /**
+     * Tells the server to let go of the editor it keeps for this window. Nothing is sent for an editor
+     * with unsaved changes, and the server refuses for one that has a stored draft.
+     */
+    function releaseEditorForm(event) {
+        var form = document.forms['caseManagementEntryForm'];
+        var editorName = form && form.elements && form.elements.encounterDraftEditor;
+        var editor = $(caseNote);
+        var observationDate = $("observationDate");
+        // needToReleaseLock is false while Sign & Save leaves the chart: that save releases the editor.
+        // A page in the browser's back/forward cache can come back with its editor.
+        if ((event && event.persisted) || !needToReleaseLock || !editorName || !editorName.value || !editor
+                || origCaseNote !== editor.value || noteIssuesChanged
+                || (observationDate && origObservationDate !== observationDate.value) || chartWindowIsOpen()) return;
+        navigator.sendBeacon(chartActionUrl("/CaseManagementEntry"), new URLSearchParams({
+            method: "cleanup",
+            demographicNo: demographicNo,
+            encounterDraftEditor: editorName.value,
+            "CSRF-TOKEN": CarlosAjax.getCsrfToken()
+        }));
+    }
+
     // Use pagehide for lock release on actual page unload (navigation, tab close, window close).
     // Do NOT use visibilitychange here — it fires on tab switch and minimize, which would
     // prematurely release the note lock while the user is still editing.
-    window.addEventListener('pagehide', function() {
+    window.addEventListener('pagehide', function(event) {
         onClosing();
+        releaseEditorForm(event);
     });
 
     var numMenus = 3;
@@ -3935,6 +3965,8 @@ function updateCPPNote() {
 
         if (method == "saveAndExit") {
             needToReleaseLock = false;
+            var releaseEditor = caseMgtEntryfrm.elements && caseMgtEntryfrm.elements.releaseEditor;
+            if (releaseEditor) releaseEditor.value = String(!chartWindowIsOpen());
         } else {
             needToReleaseLock = true;
         }

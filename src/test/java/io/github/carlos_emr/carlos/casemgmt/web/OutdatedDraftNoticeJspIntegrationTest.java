@@ -48,6 +48,7 @@ class OutdatedDraftNoticeJspIntegrationTest {
     private static final String CHART_NOTES = "/WEB-INF/jsp/casemgmt/ChartNotes.jsp";
     private static final String PATIENT = "1001";
     private static final String PROVIDER = "999998";
+    private static final String PAGE = "6f0c7e1a-1111-4222-8333-00000000000a";
     private static final String DRAFT = "FAKE typed text\n</textarea><b id=injected>FAKE</b> & co";
 
     @TempDir
@@ -110,6 +111,17 @@ class OutdatedDraftNoticeJspIntegrationTest {
         assertThat(html.select("[data-outdated-draft], [data-note-action=discardDraft]")).isEmpty();
     }
 
+    /** The page names its editor when it autosaves and when it closes; the server knows it by that name. */
+    @Test
+    void shouldNameTheEditorTheServerKeeps_inTheChart() throws Exception {
+        Document html = render(CHART_NOTES, false);
+
+        assertThat(html.select("form[name=caseManagementEntryForm] input[name=encounterDraftEditor]"))
+                .extracting(Element::val).containsExactly(PAGE);
+        assertThat(html.select("form[name=caseManagementEntryForm] input[name=releaseEditor]"))
+                .extracting(Element::val).containsExactly("false");
+    }
+
     private static Element assertTextShown(Document html) {
         assertThat(html.select("[data-outdated-draft]")).hasSize(1);
         Element notice = html.selectFirst("[data-outdated-draft]");
@@ -144,6 +156,7 @@ class OutdatedDraftNoticeJspIntegrationTest {
         LoggedInInfo.setLoggedInInfoIntoSession(session, login);
         CaseManagementEntryFormBean form = new CaseManagementEntryFormBean();
         form.setIssueCheckList(new ArrayList<>());
+        form.setPageId(PAGE);
         session.setAttribute("caseManagementEntryForm" + PATIENT, form);
         request.setAttribute("change_flag", "false");
         request.setAttribute("from", "casemgmt");

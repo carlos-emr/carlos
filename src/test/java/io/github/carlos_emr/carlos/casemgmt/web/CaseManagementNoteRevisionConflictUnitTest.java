@@ -1357,6 +1357,28 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         verify(locks, never()).pointAtRevision(any(), any(), any(), any());
     }
 
+    /** The page asks for this only when no window opened from the chart can still use its editor. */
+    @ParameterizedTest
+    @CsvSource({"true,stored,false", "false,stored,true", ",stored,true", "true,other page,true", "true,refused,true"})
+    void shouldReleaseTheEditor_whenTheNoteIsSavedAndTheChartIsLeft(String asked, String outcome, boolean kept) throws Exception {
+        String page = "6f0c7e1a-1111-4222-8333-00000000000a";
+        form.setPageId(page);
+        if (asked != null) request.setParameter("releaseEditor", asked);
+        request.setParameter("encounterDraftEditor", "other page".equals(outcome) ? UUID.randomUUID().toString() : page + ".2");
+        var save = when(manager.saveCaseManagementNote(any(), any(), any(), any(), any(), anyBoolean(),
+                any(), any(), any(), any(), any(), any(), any()));
+        if ("refused".equals(outcome)) save.thenThrow(snapshotConflict());
+        else save.thenAnswer(call -> {
+            CaseManagementNote saved = ((CaseManagementNote) call.getArgument(1)).copyForRevision();
+            saved.setId(600L);
+            return saved;
+        });
+
+        assertThat(action.saveAndExit()).isEqualTo("refused".equals(outcome) ? "windowCloseError" : "windowClose");
+
+        assertThat(request.getSession().getAttribute(ChartProgramContext.formKey(request, "101"))).isSameAs(kept ? form : null);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"save", "saveAndExit"})
     void shouldKeepAnotherProgramsCachedLock_whenSavingTheOwnedSelectedNote(String operation) throws Exception {

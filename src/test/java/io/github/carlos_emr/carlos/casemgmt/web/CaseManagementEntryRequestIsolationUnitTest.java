@@ -362,6 +362,91 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
         assertThat(remaining.appointmentNo).isEqualTo("9002");
     }
 
+    private static final String PAGE = "6f0c7e1a-1111-4222-8333-00000000000a";
+
+    /** The editor a chart page rendered, after the page moved it on to its second note. */
+    private CaseManagementEntryFormBean chartWindow(String patient) throws Exception {
+        var request = request(patient);
+        request.setParameter("encounterDraftEditor", PAGE + ".1");
+        try (var props = mockStatic(CarlosProperties.class);
+             var _ = mockConstruction(CaseManagementView2Action.class)) {
+            props.when(CarlosProperties::getInstance).thenReturn(properties);
+            assertThat(action(request).edit()).isEqualTo("view");
+        }
+        var form = (CaseManagementEntryFormBean) forms.get("caseManagementEntryForm" + patient);
+        session.setAttribute("caseManagementEntryForm" + patient, form);
+        return form;
+    }
+
+    private void closeWindow(String patient, String editor) {
+        var request = request(patient);
+        request.setParameter("encounterDraftEditor", editor);
+        assertThat(action(request).cleanup()).isEqualTo(org.apache.struts2.ActionSupport.NONE);
+        // The other windows of this login may still show the chart.
+        assertThat(EncounterPatientContext.findEncounter(request, patient)).isNotNull();
+    }
+
+    /** A window's farewell can arrive after the same window has loaded its chart again. */
+    @ParameterizedTest
+    @CsvSource({PAGE + ",true", PAGE + ".1,true", PAGE + ".7,true",
+            "6f0c7e1a-1111-4222-8333-00000000000b,false", "6f0c7e1a,false", "'',false"})
+    void shouldReleaseOnlyTheClosedPagesOwnEditor_whenItsWindowCloses(String editor, boolean released) throws Exception {
+        var form = chartWindow("101");
+
+        closeWindow("101", editor);
+
+        assertThat(session.getAttribute("caseManagementEntryForm101")).isSameAs(released ? null : form);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"draft", "restored draft", "text of a refused save"})
+    void shouldKeepTheEditor_whenItsWindowClosesWithUnsavedWork(String work) throws Exception {
+        var form = chartWindow("101");
+        switch (work) {
+            case "draft" -> form.trackDraft(41);
+            case "restored draft" -> form.setRestoredDraftPending(true);
+            default -> form.retainFailedSaveText(form.getCaseNote(), null, "FAKE words that were not saved");
+        }
+
+        closeWindow("101", PAGE + ".1");
+
+        assertThat(session.getAttribute("caseManagementEntryForm101")).isSameAs(form);
+    }
+
+    @Test
+    void shouldNameEachRenderedPageAnew_whenTheChartIsLoadedAgain() throws Exception {
+        edit("101", false, null);
+        String first = ((CaseManagementEntryFormBean) forms.get("caseManagementEntryForm101")).getPageId();
+        edit("101", false, null);
+        String second = ((CaseManagementEntryFormBean) forms.get("caseManagementEntryForm101")).getPageId();
+
+        assertThat(first).matches("[0-9a-f-]{36}");
+        assertThat(second).matches("[0-9a-f-]{36}").isNotEqualTo(first);
+        assertThat(chartWindow("101").getPageId()).as("another note in the same page").isEqualTo(PAGE);
+    }
+
+    /** A crashed browser says no farewell. Only an editor that never held anything can be let go of then. */
+    @Test
+    void shouldForgetLongUnusedEditorsWithNothingInThem_whenAnotherChartIsOpened() throws Exception {
+        session.setMaxInactiveInterval(7200);
+        long idle = System.currentTimeMillis() - 7_260_000L;
+        List<String> names = List.of("Idle", "Used", "SavedNote", "Draft", "Text", "Group");
+        for (String name : names) {
+            var form = new CaseManagementEntryFormBean();
+            ReflectionTestUtils.setField(form, "lastUsed", "Used".equals(name) ? idle + 120_000 : idle);
+            if ("SavedNote".equals(name)) form.getCaseNote().setId(501L);
+            if ("Draft".equals(name)) form.trackDraft(41);
+            if ("Text".equals(name)) form.setCaseNote_note("FAKE words that were not saved");
+            if ("Group".equals(name)) form.setGroupNote(true);
+            session.setAttribute("caseManagementEntryForm303." + name, form);
+        }
+
+        edit("101", false, null);
+
+        assertThat(names).filteredOn(name -> session.getAttribute("caseManagementEntryForm303." + name) != null)
+                .containsExactly("Used", "SavedNote", "Draft", "Text", "Group");
+    }
+
     @Test
     void shouldReleaseNeitherPatientsSession_whenCleanupNamesConflictingPatients() {
         Object formA = new Object();

@@ -605,6 +605,8 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
 
         CaseManagementEntryFormBean cform = new CaseManagementEntryFormBean();
         cform.setChain("");
+        // A page that opens another note names itself; a page that is only now being rendered is given its name.
+        cform.setPageId(StringUtils.defaultIfEmpty(EncounterEditorDraft.page(request), UUID.randomUUID().toString()));
         request.setAttribute("change_flag", "false");
         request.setAttribute("from", "casemgmt");
 
@@ -906,6 +908,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         request.setAttribute("noteId", note.getId() == null || note.getId() <= 0 ? "0" : note.getId().toString());
 
         String frmName = ChartProgramContext.formKey(request, demono);
+        ClosedChartEditors.releaseUnused(session);
         logger.debug("Stored note form id={} noteLength={}",
                 LogSafe.sanitize(String.valueOf(note.getId())),
                 cform.getCaseNote_note() == null ? 0 : cform.getCaseNote_note().length());
@@ -1293,6 +1296,8 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         String demoNo = EncounterPatientContext.requireDemographicNo(request);
         Long noteId = compactNoteReference(request.getParameter("noteId"));
         if (noteId == null) return NONE;
+        if (request.getSession().getAttribute(ChartProgramContext.formKey(request, demoNo)) // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- own-session editor selected by authenticated chart context
+                instanceof CaseManagementEntryFormBean form) form.touch();
         // Finding the lock this session holds renews its lease, as it does for a save.
         boolean renewed = ownedNoteLock(demoNo, noteId, true) != null;
         response.setStatus(renewed ? HttpServletResponse.SC_NO_CONTENT : HttpServletResponse.SC_OK);
@@ -3118,6 +3123,10 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         if (error != null) {
             return "windowCloseError";
         }
+        // Every answer below leaves the chart. The page asks only when no window it opened still needs its editor.
+        if ("true".equals(request.getParameter("releaseEditor"))) {
+            ClosedChartEditors.release(session, ChartProgramContext.formKey(request, demoNo), EncounterEditorDraft.page(request));
+        }
 
         String toBill = request.getParameter("toBill");
 
@@ -4216,8 +4225,11 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
     /**
      * Releases what one patient's chart keeps in the session ({@code method=cleanup}): its entry
      * form, its encounter entry, the text its last save wrote into the legacy eChart record and a
-     * pending draft restore. No page sends this method at present. A request that names no patient
-     * (or names two) releases nothing.
+     * pending draft restore. A request that names no patient (or names two) releases nothing.
+     *
+     * <p>A closing chart window names its editor ({@code encounterDraftEditor}) and releases only that
+     * editor's form, unless it holds unsaved work or the window has loaded its chart again since. The
+     * rest is kept per patient, and another window can still be showing the chart.</p>
      *
      * @return NONE: cleanup does not render a view
      */
@@ -4239,6 +4251,10 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         String sessionFrmName = ChartProgramContext.formKey(request, demoNo);
 
         HttpSession session = request.getSession();
+        if (request.getParameter("encounterDraftEditor") != null) {
+            ClosedChartEditors.release(session, sessionFrmName, EncounterEditorDraft.page(request));
+            return;
+        }
         synchronized (org.springframework.web.util.WebUtils.getSessionMutex(session)) {
             session.removeAttribute(sessionFrmName);
         }

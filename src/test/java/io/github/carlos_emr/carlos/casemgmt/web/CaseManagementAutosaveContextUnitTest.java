@@ -284,6 +284,22 @@ class CaseManagementAutosaveContextUnitTest extends CarlosUnitTestBase {
         assertThat(response.getStatus()).isEqualTo(200);
     }
 
+    /** An open editor reports about once a minute; only a window that is gone falls silent. */
+    @Test
+    void shouldCountTheEditorAsInUse_whenItReportsThatItIsStillOpen() {
+        var form = new CaseManagementEntryFormBean();
+        form.setCaseNote(note);
+        org.springframework.test.util.ReflectionTestUtils.setField(form, "lastUsed", 1L);
+        when(manager.isClientInProgramDomain("999998", "101")).thenReturn(true);
+        request.getSession().setAttribute(ChartProgramContext.formKey(request, "101"), form);
+        request.setParameter("noteId", "501");
+
+        assertThat(action.renewNoteLock()).isEqualTo("none");
+
+        assertThat((long) org.springframework.test.util.ReflectionTestUtils.getField(form, "lastUsed"))
+                .isGreaterThan(System.currentTimeMillis() - 60_000);
+    }
+
     @Test
     void shouldKeepAutosaveRetryable_whenTheLockLookupTemporarilyFails() {
         var cached = (CasemgmtNoteLock) request.getSession().getAttribute("casemgmtNoteLock101");

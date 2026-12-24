@@ -57,10 +57,10 @@ final class EncounterEditorDraft implements Serializable {
 
     /** This request's editor; one that is remembered nowhere when the request names no editor. */
     static EncounterEditorDraft of(HttpServletRequest request, String patient) {
-        String[] editors = request.getParameterValues("encounterDraftEditor");
+        String editor = named(request);
         EncounterEditorDraft draft = new EncounterEditorDraft();
-        if (editors == null || editors.length != 1 || !EDITOR.matcher(editors[0]).matches()) return draft;
-        String key = CATEGORY + "." + ChartProgramContext.formKey(request, patient) + "." + editors[0];
+        if (editor == null) return draft;
+        String key = CATEGORY + "." + ChartProgramContext.formKey(request, patient) + "." + editor;
         HttpSession session = request.getSession();
         synchronized (WebUtils.getSessionMutex(session)) {
             if (session.getAttribute(key) instanceof EncounterEditorDraft known) draft = known;
@@ -68,6 +68,17 @@ final class EncounterEditorDraft implements Serializable {
             BoundedSessionAttributes.put(session, CATEGORY, key, draft);
         }
         return draft;
+    }
+
+    private static String named(HttpServletRequest request) {
+        String[] editors = request.getParameterValues("encounterDraftEditor");
+        return editors != null && editors.length == 1 && EDITOR.matcher(editors[0]).matches() ? editors[0] : null;
+    }
+
+    /** The page this request's editor was rendered on; its editors count up behind a dot. Null when none is named. */
+    static String page(HttpServletRequest request) {
+        String editor = named(request);
+        return editor == null ? null : editor.split("\\.", 2)[0];
     }
 
     /**

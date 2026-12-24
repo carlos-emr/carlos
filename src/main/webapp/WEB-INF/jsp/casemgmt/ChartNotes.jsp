@@ -598,8 +598,11 @@
     <input type="hidden" name="caseNote.program_no" value="<%=pId%>">
     <input type="hidden" name="noteId" value="0">
     <input type="hidden" name="encounterDraftId" value="${carlos:forHtmlAttribute(encounterDraftId)}">
+    <%-- The server knows this page's editor by this name: which draft it stored last, and which form
+         to release when the window closes. --%>
     <input type="hidden" name="encounterDraftEditor"
-           value="<carlos:encode value='<%= java.util.UUID.randomUUID().toString() %>' context="htmlAttribute"/>">
+           value="<carlos:encode value='<%= cform == null || cform.getPageId() == null ? java.util.UUID.randomUUID().toString() : cform.getPageId() %>' context="htmlAttribute"/>">
+    <input type="hidden" name="releaseEditor" value="false">
     <input type="hidden" name="note_edit" value="">
     <input type="hidden" name="sign" value="off">
     <input type="hidden" name="verify" value="off">
