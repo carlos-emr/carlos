@@ -1980,9 +1980,16 @@
               dateName(date, {weekday: 'short', month: 'numeric', day: 'numeric'})))] : headingNodes(provider, date),
             scheduled: !unscheduled(provider, date),
             templates: range.templates.filter(inColumn),
-            visits: visits.filter(inColumn).map(function (event) {
-              return {start: event.start, end: event.end, colour: event.color, name: event.title,
-                nodes: visitNodes(event.extendedProps.sw)};
+            visits: visits.filter(function (event) {
+              return inColumn(event) || goesOn(event);
+            }).map(function (event) {
+              return {start: inColumn(event) ? event.start : key + 'T00:00:00', end: event.end,
+                colour: event.color, name: event.title, nodes: visitNodes(event.extendedProps.sw)};
+          // A visit of the night before is on this day from midnight, if it goes on into its hours.
+          function goesOn(event) {
+            return event.resourceId === provider.id && String(event.start).slice(0, 10) < key
+              && String(event.end) > key + 'T' + range.slotMinTime;
+          }
             })
           });
         });

@@ -2448,6 +2448,25 @@ test('an accepted move updates the tooltip and spoken time even when the range r
   const dto = appointment({
     tooltip: [
       {kind: 'name', text: 'FAKE-PATIENT, Whole Name'},
+test('a visit of the night before is on paper up to its end, and only while it goes on into the hours', async () => {
+  const night = appointment({id: '1', start: '2026-12-20T22:00:00', end: '2026-12-21T09:30:00', name: 'FAKE night'});
+  const answer = rangeAnswer({slotMinTime: '08:00:00', slotMaxTime: '19:00:00', appointments: [night]});
+  const page = startCalendar();
+  await page.answer(answer);
+  assert.deepEqual(onPaper(page).rows, ['08:00', '08:15', '08:30', '08:45', '09:00', '09:15']);
+  page.windowEvent('beforeprint');
+  assert.match(page.byId('sw-print-day').textContent, /00:00\u201309:30/);
+  page.windowEvent('afterprint');
+  page.controller.refresh();
+  await page.answer(rangeAnswer({slotMinTime: '08:00:00', slotMaxTime: '19:00:00',
+    appointments: [appointment({id: '1', start: '2026-12-20T22:00:00', end: '2026-12-21T08:00:00'})]}));
+  assert.deepEqual(onPaper(page).rows, [], 'over before the first hour of this day');
+  page.controller.refresh();
+  await page.answer(rangeAnswer({slotMinTime: '08:00:00', slotMaxTime: '24:00:00',
+    appointments: [appointment({id: '1', start: '2026-12-21T23:30:00', end: '2026-12-22T01:00:00'})]}));
+  assert.deepEqual(onPaper(page).rows, ['23:30', '23:45'], 'its own day has it to midnight');
+});
+
       {kind: 'time', text: '9:00-9:14'}
     ]
   });
