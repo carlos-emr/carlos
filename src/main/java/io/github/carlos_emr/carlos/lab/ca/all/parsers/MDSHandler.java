@@ -59,6 +59,8 @@ import ca.uhn.hl7v2.HL7Exception;
 import ca.uhn.hl7v2.model.Message;
 import ca.uhn.hl7v2.model.Segment;
 import ca.uhn.hl7v2.model.Structure;
+import ca.uhn.hl7v2.parser.EncodingCharacters;
+import ca.uhn.hl7v2.parser.Escape;
 import ca.uhn.hl7v2.parser.PipeParser;
 import ca.uhn.hl7v2.util.Terser;
 import ca.uhn.hl7v2.validation.impl.NoValidation;
@@ -1128,7 +1130,8 @@ public class MDSHandler implements MessageHandler {
                 if (line.startsWith("ZMN|")) {
                     String[] fields = line.split("\\|", -1);
                     if (fields.length > 10) {
-                        String zmnLoinc = fields[8];  // LOINC code
+                        // The raw line still holds HL7 escape sequences; the terser's OBX-4 does not.
+                        String zmnLoinc = Escape.unescape(fields[8], EncodingCharacters.defaultInstance());  // LOINC code
                         String groupNum = fields[10]; // Group number
 
                         if (zmnLoinc.equals(obxNum)) {

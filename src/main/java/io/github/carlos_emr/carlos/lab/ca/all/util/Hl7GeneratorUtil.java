@@ -62,6 +62,29 @@ private Hl7GeneratorUtil() {}
     }
 
     /**
+     * Makes entered text safe to place in one HL7 field: the separator characters are written as
+     * their HL7 escape sequences, which the parsers turn back into the same characters. A line break
+     * would end the segment, so it becomes a space.
+     *
+     * <p>Apply it last, to the finished text: upper-casing, splitting or shortening escaped text
+     * could break an escape sequence.</p>
+     *
+     * @param value the text as entered; may be null
+     * @return the escaped text, or an empty string if {@code value} is null
+     */
+    public static String escapeText(String value) {
+        // The delimiters declared in the MSH segment of every generated message. HAPI's own Escape.escape
+        // takes a typed backslash before ., C, M, X or Z for a formatting command and leaves the text up to
+        // the next backslash as it is, separators included. The backslash goes first: the others add more.
+        return safe(value).replaceAll("\\R", " ")
+                .replace("\\", "\\E\\")
+                .replace("|", "\\F\\")
+                .replace("^", "\\S\\")
+                .replace("~", "\\R\\")
+                .replace("&", "\\T\\");
+    }
+
+    /**
      * Convert the input string to upper case, or return an empty string when the input is null.
      *
      * @param value the string to convert; may be null
@@ -122,7 +145,7 @@ private Hl7GeneratorUtil() {}
      * Converts a semicolon-delimited list of doctor entries into an HL7-style name component string.
      *
      * Each doctor entry is expected as comma-separated components (id, given name, family name). Components are trimmed,
-     * joined with carets (`^`) and multiple doctors are separated with a tilde (`~`). If the input is null or empty,
+     * escaped, joined with carets (`^`) and multiple doctors are separated with a tilde (`~`). If the input is null or empty,
      * an empty StringBuilder is returned.
      *
      * @param cc semicolon-separated doctor entries where each entry is "id[,givenName[,familyName]]"
@@ -136,9 +159,9 @@ private Hl7GeneratorUtil() {}
                 String[] idName = ccs[x].split(",");
                 if (x > 0) ccString.append("~");
                 // Trim CC doctor components when building HL7 string
-                ccString.append(idName[0].trim()).append("^")
-                        .append(idName.length > 1 ? idName[1].trim() : "").append("^")
-                        .append(idName.length > 2 ? idName[2].trim() : "");
+                ccString.append(escapeText(idName[0].trim())).append("^")
+                        .append(idName.length > 1 ? escapeText(idName[1].trim()) : "").append("^")
+                        .append(idName.length > 2 ? escapeText(idName[2].trim()) : "");
             }
         }
         return ccString;

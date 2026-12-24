@@ -1,0 +1,167 @@
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
+package io.github.carlos_emr.carlos.lab.ca.all.util;
+
+import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
+import io.github.carlos_emr.carlos.commn.model.Lab;
+import io.github.carlos_emr.carlos.commn.model.LabTest;
+import io.github.carlos_emr.carlos.lab.ca.all.parsers.CMLHandler;
+import io.github.carlos_emr.carlos.lab.ca.all.parsers.GDMLHandler;
+import io.github.carlos_emr.carlos.lab.ca.all.parsers.MDSHandler;
+import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import java.util.Date;
+import java.util.Locale;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * What staff type into the Create Lab form is written as an HL7 message and read back by the parser of
+ * that lab type for the report, the inbox and the measurements. Text must survive that round trip.
+ */
+@Tag("unit")
+@Tag("lab")
+@DisplayName("Manually entered labs, read back by their own parser")
+class ManualLabRoundTripUnitTest extends CarlosUnitTestBase {
+
+    private static final String SEPARATORS = "a|b~c&d^e\\f";
+
+    @BeforeEach
+    void registerDynacareHistoryLookup() {
+        // The GDML parser merges earlier deliveries of the accession; there are none here.
+        createAndRegisterMock(Hl7TextInfoDao.class);
+    }
+
+    @ParameterizedTest
+    @CsvSource(quoteCharacter = '"', textBlock = """
+            CML,  "10^5 CFU",      "x10^9/L",  "BP 120/80 | repeat in 1 week"
+            GDML, "10^5 CFU",      "x10^9/L",  "BP 120/80 | repeat in 1 week"
+            MDS,  "10^5 CFU",      "x10^9/L",  "BP 120/80 | repeat in 1 week"
+            CML,  "5 ~ 10",        "10^9/L",   "Sample ~3 h after meal & rest"
+            GDML, "5 ~ 10",        "10^9/L",   "Sample ~3 h after meal & rest"
+            MDS,  "5 ~ 10",        "10^9/L",   "Sample ~3 h after meal & rest"
+            CML,  "1:320 & 1:640", "a|b~c&d",  "C:\\F\\S and \\.br\\x"
+            MDS,  "1:320 & 1:640", "a|b~c&d",  "C:\\F\\S and \\.br\\x"
+            CML,  "a|b~c&d",       "a\\b",     "a|b~c&d^e\\f"
+            GDML, "a|b~c&d",       "a\\b",     "a|b~c&d^e\\f"
+            MDS,  "a|b~c&d",       "a\\b",     "a|b~c&d^e\\f"
+            CML,  "\\Xray|2^3\\",   "\\Z~1\\",   "Scan on \\\\srv\\Cardio | repeat ECG, then see \\scan"
+            GDML, "\\Xray|2^3\\",   "\\Z~1\\",   "Scan on \\\\srv\\Cardio | repeat ECG, then see \\scan"
+            MDS,  "\\Xray|2^3\\",   "\\Z~1\\",   "Scan on \\\\srv\\Cardio | repeat ECG, then see \\scan"
+            """)
+    void shouldKeepValueUnitAndNote_withHl7SeparatorCharacters(String type, String value, String unit, String note)
+            throws Exception {
+        LabTest test = labTest("Urine culture", value, unit, "A", note);
+
+        MessageHandler report = readBack(lab(type, test, labTest("Sodium", "140", "mmol/L", "N", null)));
+
+        assertThat(resultCount(report)).isEqualTo(2);
+        assertThat(report.getOBXResult(0, 0)).isEqualTo(value);
+        assertThat(report.getOBXUnits(0, 0)).isEqualTo(unit);
+        assertThat(report.getOBXAbnormalFlag(0, 0)).isEqualTo("A");
+        assertThat(report.getOBXCommentCount(0, 0)).isEqualTo(1);
+        assertThat(report.getOBXComment(0, 0, 0)).isEqualTo("CML".equals(type) ? "NOTE: " + note : note);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"CML", "GDML", "MDS"})
+    void shouldKeepNamesCodesAndIdentifiers_withHl7SeparatorCharacters(String type) throws Exception {
+        LabTest test = labTest("Gram " + SEPARATORS, "seen", "", "A", null);
+        test.setCode("C" + SEPARATORS);
+        test.setDescription("Stain " + SEPARATORS);
+        test.setRefRangeText("< " + SEPARATORS);
+        Lab lab = lab(type, test);
+        lab.setLastName("FAKE-" + SEPARATORS);
+        lab.setFirstName("Pat " + SEPARATORS);
+        lab.setAccession("ACC" + SEPARATORS);
+        lab.setPhone("555-0100 | 2");
+        lab.setBillingNo("B" + SEPARATORS);
+        lab.setProviderLastName("FAKE-DOC " + SEPARATORS);
+        lab.setCc("123|4,Fay & Co,FAKE^COPY");
+
+        MessageHandler report = readBack(lab);
+
+        assertThat(resultCount(report)).isEqualTo(1);
+        assertThat(report.getOBXName(0, 0)).isEqualToIgnoringCase("Gram " + SEPARATORS);
+        assertThat(report.getOBXIdentifier(0, 0)).contains("C" + SEPARATORS);
+        assertThat(report.getOBXReferenceRange(0, 0)).contains("< " + SEPARATORS);
+        assertThat(report.getLastName()).isEqualToIgnoringCase("FAKE-" + SEPARATORS);
+        assertThat(report.getFirstName()).isEqualToIgnoringCase("Pat " + SEPARATORS);
+        assertThat(report.getSex()).isEqualTo("F");
+        assertThat(report.getHealthNum()).isEqualTo("9999999999");
+        assertThat(report.getHomePhone()).isEqualTo("555-0100 | 2");
+        assertThat(report.getAccessionNum()).isEqualTo("ACC" + SEPARATORS);
+        assertThat(report.getDocNums()).contains("B" + SEPARATORS);
+        assertThat(report.getDocName().toUpperCase(Locale.ROOT))
+                .contains("FAKE-DOC " + SEPARATORS.toUpperCase(Locale.ROOT));
+        assertThat(report.getCCDocs().toUpperCase(Locale.ROOT)).contains("FAKE^COPY");
+        // The report lists a result under its heading only when both name the same section.
+        assertThat(report.getHeaders()).contains(report.getObservationHeader(0, 0));
+    }
+
+    private static Lab lab(String type, LabTest... tests) {
+        Lab lab = new Lab();
+        lab.setLabName(type);
+        lab.setAccession("ACC77");
+        lab.setLabReqDate(new Date(1_790_000_000_000L));
+        lab.setLastName("FAKE-ROUNDTRIP");
+        lab.setFirstName("Pat");
+        lab.setHin("9999999999");
+        lab.setSex("F");
+        lab.setDob(new Date(315_600_000_000L));
+        lab.setPhone("555-0100");
+        lab.setBillingNo("99999");
+        lab.setProviderLastName("FAKE-DOC");
+        lab.setProviderFirstName("Fay");
+        lab.setTests(new java.util.ArrayList<>(java.util.List.of(tests)));
+        return lab;
+    }
+
+    private static LabTest labTest(String name, String value, String unit, String flag, String notes) {
+        LabTest test = new LabTest();
+        test.setDate(new Date(1_790_000_000_000L));
+        test.setName(name);
+        test.setCodeType("ST");
+        test.setCode("TC" + name.length());
+        test.setCodeValue(value);
+        test.setCodeUnit(unit);
+        test.setFlag(flag);
+        test.setStat("F");
+        test.setNotes(notes);
+        return test;
+    }
+
+    private static MessageHandler readBack(Lab lab) throws Exception {
+        MessageHandler parser;
+        String message;
+        switch (lab.getLabName()) {
+            case "GDML" -> {
+                parser = new GDMLHandler();
+                message = GDMLLabHL7Generator.generate(lab);
+            }
+            case "MDS" -> {
+                parser = new MDSHandler();
+                message = MDSLabHL7Generator.generate(lab);
+            }
+            default -> {
+                parser = new CMLHandler();
+                message = CMLLabHL7Generator.generate(lab);
+            }
+        }
+        parser.init(message);
+        return parser;
+    }
+
+    private static int resultCount(MessageHandler report) {
+        int count = 0;
+        for (int i = 0; i < report.getOBRCount(); i++) {
+            count += report.getOBXCount(i);
+        }
+        return count;
+    }
+}

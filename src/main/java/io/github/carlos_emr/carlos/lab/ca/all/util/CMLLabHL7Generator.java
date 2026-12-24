@@ -98,11 +98,11 @@ public class CMLLabHL7Generator {
 	 * @param lab the Lab containing patient demographic fields used to populate the PID segment
 	 */
 	private static void buildPID(StringBuilder sb, Lab lab) {
-		String hin = safe(lab.getHin());
+		String hin = escapeText(lab.getHin());
 		sb.append("PID||||").append(hin)
-			.append("|").append(safe(lab.getLastName())).append("^").append(safe(lab.getFirstName()))
-			.append("||").append(formatDate(lab.getDob())).append("|").append(safe(lab.getSex()))
-			.append("|||||").append(safe(lab.getPhone()))
+			.append("|").append(escapeText(lab.getLastName())).append("^").append(escapeText(lab.getFirstName()))
+			.append("||").append(formatDate(lab.getDob())).append("|").append(escapeText(lab.getSex()))
+			.append("|||||").append(escapeText(lab.getPhone()))
 			.append("||||||X").append(hin).append("\n");
 	}
 
@@ -118,10 +118,10 @@ public class CMLLabHL7Generator {
 	 */
 	private static void buildORC(StringBuilder sb, Lab lab) {
 		String firstTestDate = formatDateTime(lab.getTests().get(0).getDate());
-		sb.append("ORC|RE|").append(safe(lab.getAccession()))
-			.append("|||F|||||||").append(safe(lab.getBillingNo()))
-			.append("^").append(safe(lab.getProviderLastName()))
-			.append("^").append(safe(lab.getProviderFirstName()))
+		sb.append("ORC|RE|").append(escapeText(lab.getAccession()))
+			.append("|||F|||||||").append(escapeText(lab.getBillingNo()))
+			.append("^").append(escapeText(lab.getProviderLastName()))
+			.append("^").append(escapeText(lab.getProviderFirstName()))
 			.append("|||").append(firstTestDate).append("\n");
 	}
 
@@ -145,9 +145,9 @@ public class CMLLabHL7Generator {
 			.append(labReqDate).append("|")
 			.append(firstTestDate).append("|||||||")
 			.append(labReqDate).append("||")
-			.append(safe(lab.getBillingNo())).append("^")
-			.append(safe(lab.getProviderLastName())).append("^")
-			.append(safe(lab.getProviderFirstName()))
+			.append(escapeText(lab.getBillingNo())).append("^")
+			.append(escapeText(lab.getProviderLastName())).append("^")
+			.append(escapeText(lab.getProviderFirstName()))
 			.append("||||||").append(firstTestDate)
 			.append("||LAB|F|||").append(ccString).append("\n");
 	}
@@ -180,16 +180,16 @@ public class CMLLabHL7Generator {
 	private static void appendObxSegment(StringBuilder sb, LabTest test, int testNo) {
 		String refRange = buildReferenceRange(test);
 		sb.append("OBX|").append(testNo).append("|")
-		.append(safeWithDefault(test.getCodeType(), "FT")).append("|")
-		.append(safe(test.getCode())).append("^")
-		.append(safe(test.getName())).append("^")
-		.append(safe(test.getDescription()))
+		.append(escapeText(safeWithDefault(test.getCodeType(), "FT"))).append("|")
+		.append(escapeText(test.getCode())).append("^")
+		.append(escapeText(test.getName())).append("^")
+		.append(escapeText(test.getDescription()))
 		.append("|GENERAL|")
-		.append(safe(test.getCodeValue())).append("|")
-		.append(safe(test.getCodeUnit())).append("|")
-		.append(refRange).append("|")
-		.append(safe(test.getFlag())).append("|||")
-		.append(safeWithDefault(test.getStat(), "F")).append("||")
+		.append(escapeText(test.getCodeValue())).append("|")
+		.append(escapeText(test.getCodeUnit())).append("|")
+		.append(escapeText(refRange)).append("|")
+		.append(escapeText(test.getFlag())).append("|||")
+		.append(escapeText(safeWithDefault(test.getStat(), "F"))).append("||")
 		.append(getBlockedStatus(test))
 		.append("|").append(formatDateTime(test.getDate())).append("\n");
 	}
@@ -204,7 +204,7 @@ public class CMLLabHL7Generator {
 	 */
 	private static void appendNteIfPresent(StringBuilder sb, LabTest test) {
 		if (test.getNotes() != null && !test.getNotes().isEmpty()) {
-			sb.append("NTE|1|L|NOTE: ").append(test.getNotes()).append("\n");
+			sb.append("NTE|1|L|NOTE: ").append(escapeText(test.getNotes())).append("\n");
 		}
 	}
 }
