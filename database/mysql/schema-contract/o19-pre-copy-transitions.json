@@ -15,7 +15,7 @@
     "province": "on",
     "from_contract_sha256": "9b7ba27106b7512b529858014672a38fa81eb9e73781bb3713274e7cae2f139c",
     "from_migrations_sha256": "e36cc24fcb991c671b5e9ee0a2518f9c7c959028a7a6fb067d697e144655e20c",
-    "to_contract_sha256": "a4aec1ed860cfd90f522034ac504a0cadb16704d3e862edf477da448a04e267c"
+    "to_contract_sha256": "11bdd9044b3ad552262f817bce9c76e12e51cd72c1847e2d388112fab70bedd1"
   },
   {
     "province": "bc",
