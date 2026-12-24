@@ -210,11 +210,12 @@ A growth button posts the whole form with a `__template` (a PDF), `__cfgfile` va
 (where to print text) and `__cfgGraphicFile` values (where to plot), all file names
 in the eForm image library. `EFormPDFServlet` reads them from that directory only.
 
-- A blank `__cfgGraphicFile` slot plots nothing. The Rourke form posts its unused
-  slots empty.
+- A blank `__cfgGraphicFile` slot plots nothing, and a blank `__cfgfile` slot prints no
+  text on its page. The Rourke form posts its unused slots empty.
 - A named layout or template that is not in the library is reported by name on the
   notice page, with advice to upload it (Administration > Forms/eForms > Upload an
-  Image accepts `.pdf` and `.txt`).
+  Image accepts `.pdf` and `.txt`). A `__cfgfile` layout that is in the library but has no
+  entries is taken as meant: its page prints without text.
 - `EFormPDFServlet.BUNDLED_TEMPLATES` is a closed list of chart PDFs CARLOS supplies
   when the library has no file of that name. A file in the library always wins.
   It holds the two charts the Rourke form's first button asks for,
