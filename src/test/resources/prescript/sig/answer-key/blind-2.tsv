@@ -103,7 +103,7 @@ Take 1 tab at the same time each day x 90 days. If more than 12 hours late, skip
 Gravol 1 tab q6h for nausea if needed (limit 3 a day) x 10 days	TABLET	50 mg		30		1	q6h	10 D		30	30	Owner decision 3: PRN capped at written maximum in whole doses.	none (-, q6h, 10 D)	up-to-the-maximum	
 for vertigo take 1 tab every 8 hrs only when needed, 1 week supply	TABLET	16 mg		21		1	Q8H	1 W		21	same		same		
 1 tab for breakthrough pain prn, max 4 in a day	TABLET	30 mg		none	NO_FREQUENCY	1					same		same		
-1 mg SL q4h PRN agitation, max 4 mg/day x 3 days	TABLET	2 mg		none	OVER_MAXIMUM	0.5	q4h	3 D			6		same		
+1 mg SL q4h PRN agitation, max 4 mg/day x 3 days	TABLET	2 mg		6		0.5	q4h	3 D		4/2*3	6	Owner decision 3: PRN strength cap converted through product strength in whole doses.	none (0.5, q4h, 3 D)	up-to-the-maximum	
 2 tabs po q6h prn fever, not more than 4 doses in 24 hrs, x 3 days	TABLET (CHEWABLE)	160 mg		24		2	q6h	3 D		24	same		none (2, q6h, 3 D)	up-to-the-maximum	
 1 tab po 1 hr before MRI, may repeat x1 if needed	TABLET	0.25 mg		none	MAY_CHANGE	1					2, unsure		same		
 1 cap q6h as needed for diarrhea x 5 days. Do not take more than 8 in 24 hours.	CAPSULE	2 mg		20		1	q6h	5 D		20	same		same		

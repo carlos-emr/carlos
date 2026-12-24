@@ -142,11 +142,20 @@ public final class SigParser {
     public static String durationCoveredBy(String quantity, ExactAmount dose, String frequency, String durationUnit) {
         Schedule schedule = scheduleOf(frequency);
         int unitDays = Timetable.daysInUnit(durationUnit);
-        if (quantity == null || dose == null || schedule == null || dose.compareValueTo(ExactAmount.ZERO) <= 0
-                || unitDays == 0) {
+        if (quantity == null || quantity.isBlank() || dose == null || schedule == null
+                || dose.compareValueTo(ExactAmount.ZERO) <= 0 || unitDays == 0) {
             return null;
         }
-        java.math.BigDecimal administrations = new java.math.BigDecimal(quantity).multiply(dose.denominator())
+        java.math.BigDecimal parsed;
+        try {
+            parsed = new java.math.BigDecimal(quantity.strip());
+        } catch (NumberFormatException _) {
+            return null;
+        }
+        if (parsed.signum() < 0) {
+            return null;
+        }
+        java.math.BigDecimal administrations = parsed.multiply(dose.denominator())
                 .divide(dose.numerator(), 0, java.math.RoundingMode.FLOOR);
         return lengthOf(administrations, schedule, unitDays).toPlainString();
     }
@@ -164,7 +173,8 @@ public final class SigParser {
             String durationUnit) {
         Schedule schedule = scheduleOf(frequency);
         int unitDays = Timetable.daysInUnit(durationUnit);
-        if (quantity == null || dose == null || schedule == null || dose.signum() <= 0 || unitDays == 0) {
+        if (quantity == null || quantity.signum() < 0 || dose == null || schedule == null
+                || dose.signum() <= 0 || unitDays == 0) {
             return null;
         }
         java.math.BigDecimal administrations = wholeWhenNearly(quantity.divide(dose, java.math.MathContext.DECIMAL64));

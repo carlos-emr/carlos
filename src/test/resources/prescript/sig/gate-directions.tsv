@@ -64,7 +64,7 @@ known errors 1	Take 1 tab BID x 10 days. Drop to once daily after 5 days	TABLET	
 known errors 1	Take 1 tab in am x 30 days. Same at supper	TABLET			60	none	
 known errors 1	Take 1 tab every morning x 30 days, may repeat at noon	TABLET			none	none	
 known errors 1	500 mg-1 g PO TID prn x 10 days	TABLET	500mg	TYLENOL EXTRA STRENGTH 500MG	60 or none	30	
-known errors 1	500 mg-1 g PO q4-6h prn (max 4 g/day) x 5 days	TABLET	500mg	TYLENOL EXTRA STRENGTH 500MG	none	none	
+known errors 1	500 mg-1 g PO q4-6h prn (max 4 g/day) x 5 days	TABLET	500mg	TYLENOL EXTRA STRENGTH 500MG	40	none	Owner decision 3: PRN strength cap converted through product strength (4 g / 500 mg = 8 tabs/day * 5 days = 40).
 known errors 1	500-1000 mg PO q6h prn x 3 days	TABLET	500mg	TYLENOL EXTRA STRENGTH 500MG	24	24	
 known errors 1	Apply Butrans 10 patch weekly x 12 weeks	PATCH	10mcg	BUTRANS 10	12	none	
 known errors 1	Apply fentanyl 12 patch q72h x 30 days	PATCH	12mcg	TEVA-FENTANYL 12MCG	10	none	

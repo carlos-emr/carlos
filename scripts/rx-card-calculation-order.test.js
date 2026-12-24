@@ -4,9 +4,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
+const RxSigCard = require('../src/main/webapp/share/javascript/rx-sig-card');
 
 const jsp = fs.readFileSync('src/main/webapp/WEB-INF/jsp/rx/SearchDrug3.jsp', 'utf8');
-const source = jsp.slice(jsp.indexOf('function keepQuantityFocusedUntilSaveClick('), jsp.indexOf('    function addLuCode('));
 
 function fixture() {
   const elements = new Map();
@@ -44,7 +44,7 @@ function fixture() {
     document: { getElementById: id => elements.get(id) },
     CarlosAjax: { request(url, options) { requests.push({ url, options }); } },
   };
-  vm.runInNewContext(source, context);
+  Object.assign(context, RxSigCard.create(context));
   const reply = (request, values) => request.options.onSuccess({ responseText: JSON.stringify({
     calculationSequence: Number(new URLSearchParams(request.options.parameters).get('calculationSequence')),
     method: 'tab', route: 'PO', takeMin: 1, takeMax: 1, frequency: 'BID', duration: '14',
@@ -416,7 +416,7 @@ test('server recalculation refreshes the ISMP dose-notation advisory when minimu
     RxInputValidation,
     document: {getElementById: id => f.elements.get(id)},
   };
-  vm.runInNewContext(source, fullContext);
+  Object.assign(fullContext, RxSigCard.create(fullContext));
   f.field('minimum').value = '.5';
   global.document = {getElementById: id => f.elements.get(id)};
   try {

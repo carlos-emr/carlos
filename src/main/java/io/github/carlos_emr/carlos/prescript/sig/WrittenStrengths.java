@@ -72,6 +72,7 @@ final class WrittenStrengths {
 
     private boolean isOfAnother(int i) {
         List<ExactAmount> amounts = new ArrayList<>();                             // in the common unit
+        List<DoseUnit> units = new ArrayList<>();
         DoseUnit unit = null;
         int next = i;
         for (int at = i; !numbersAt(at).isEmpty(); at = next + 1) {
@@ -82,6 +83,7 @@ final class WrittenStrengths {
             unit = own.unit();
             for (ExactAmount number : numbersAt(at)) {
                 amounts.add(own.unit().inBaseUnits(number));
+                units.add(own.unit());
             }
             next = at + 2;
             if (!tokens.is(next, "/")) {
@@ -89,15 +91,16 @@ final class WrittenStrengths {
             }
         }
         if (unit != null && tokens.is(next, "/", "per")) {
-            return isOtherConcentration(amounts, next + 1);
+            return isOtherConcentration(amounts, units, next + 1);
         }
         boolean label = unit != null && tokens.is(tokens.is(i - 1, ":") ? i - 2 : i - 1, "strength");
         if (label && amounts.size() == 1) {
-            return !isHeld(amounts.getFirst(), ExactAmount.ONE);
+            return !isHeld(amounts.getFirst(), units.getFirst(), ExactAmount.ONE);
         }
         boolean bare = unit == null && tokens.at(i).kind() == SigToken.Kind.RATIO;
         List<ExactAmount> pair = bare ? inUnitOfTheProduct(tokens.at(i).ratioParts()) : amounts;
-        return pair.size() == 2 && strength.ingredients().size() > 1 && isOtherPair(pair, i, bare ? i + 1 : next, label);
+        return pair.size() == 2 && strength.ingredients().size() > 1
+                && isOtherPair(pair, bare ? null : units, i, bare ? i + 1 : next, label);
     }
 
     private List<ExactAmount> numbersAt(int i) {
@@ -111,22 +114,34 @@ final class WrittenStrengths {
     }
 
     /** {@code 250 mg/5 mL} of a product with 125 mg in 5 mL. */
-    private boolean isOtherConcentration(List<ExactAmount> amounts, int i) {
+    private boolean isOtherConcentration(List<ExactAmount> amounts, List<DoseUnit> units, int i) {
         boolean number = tokens.isNumber(i);
         DoseUnit.Written per = DoseUnit.of(tokens.at(number ? i + 1 : i).word());
         if (!poured || per == null || per.unit() != DoseUnit.MILLILITRE || number && tokens.at(i).value().isZero()) {
             return false;
         }
         ExactAmount volume = (number ? tokens.at(i).value() : ExactAmount.ONE).times(per.scale());
-        if (amounts.getFirst().isZero()) {
-            return true;
+        for (int k = 0; k < amounts.size(); k++) {
+            ExactAmount written = amounts.get(k);
+            DoseUnit writtenUnit = units.get(k);
+            if (written.isZero()) {
+                return true;
+            }
+            boolean matches = strength.ingredients().stream()
+                    .filter(each -> each.unit().measuresSameAs(writtenUnit))
+                    .anyMatch(each -> {
+                        ExactAmount own = each.unit().inBaseUnits(each.amount());
+                        // so many mL hold what the card says
+                        ExactAmount held = volume.times(own.dividedBy(written));
+                        return strength.volume() != null ? isAbout(held, strength.volume())
+                                : isAbout(held, volume)
+                                || USUAL_VOLUMES.stream().anyMatch(usual -> isAbout(held, usual));
+                    });
+            if (!matches) {
+                return true;
+            }
         }
-        return strength.ingredients().stream().noneMatch(each -> {
-            ExactAmount own = each.unit().inBaseUnits(each.amount());
-            ExactAmount held = volume.times(own.dividedBy(amounts.getFirst()));     // so many mL hold what the card says
-            return strength.volume() != null ? isAbout(held, strength.volume())
-                    : isAbout(held, volume) || USUAL_VOLUMES.stream().anyMatch(usual -> isAbout(held, usual));
-        });
+        return false;
     }
 
     private static boolean isAbout(ExactAmount amount, ExactAmount other) {
@@ -141,16 +156,22 @@ final class WrittenStrengths {
      * {@code 1 tab (500/125)} of an 875 mg/125 mg tablet. {@code 1000/250 mg} of a 500 mg/125 mg tablet is a dose of
      * two. Elsewhere two numbers without a unit are a blood pressure or a date.
      */
-    private boolean isOtherPair(List<ExactAmount> pair, int i, int next, boolean label) {
+    private boolean isOtherPair(List<ExactAmount> pair, List<DoseUnit> pairUnits, int i, int next, boolean label) {
         ExactAmount count = countBefore(tokens.is(i - 1, "(", "of") ? i - 1 : i);
         boolean beside = label || count != null || isCount(tokens.skip(next, ":", ",", "-")) || isCounted(next);
         boolean bare = next == i + 1;
         if (bare && (!beside || Course.daysInPart(pair.get(1).wholeValue()) > 0 && strength.volume() == null
-                && !isHeld(pair.get(0), ExactAmount.ONE))) {
+                && !isHeld(pair.get(0), pairUnits == null ? null : pairUnits.get(0), ExactAmount.ONE))) {
             return false;                                                          // "1 tab 5/7": five days
         }
         for (ProductStrength.Ingredient first : strength.ingredients()) {
+            if (pairUnits != null && !first.unit().measuresSameAs(pairUnits.get(0))) {
+                continue;
+            }
             for (ProductStrength.Ingredient second : strength.ingredients()) {
+                if (pairUnits != null && !second.unit().measuresSameAs(pairUnits.get(1))) {
+                    continue;
+                }
                 ExactAmount units = pair.get(0).dividedBy(first.unit().inBaseUnits(first.amount()));
                 boolean both = first != second                                      // 24/26 is 24.3 mg/25.7 mg
                         && isAbout(pair.get(1).dividedBy(second.unit().inBaseUnits(second.amount())), units);
@@ -162,8 +183,9 @@ final class WrittenStrengths {
         return true;
     }
 
-    private boolean isHeld(ExactAmount amount, ExactAmount units) {
+    private boolean isHeld(ExactAmount amount, DoseUnit unit, ExactAmount units) {
         return strength.ingredients().stream()
+                .filter(each -> unit == null || each.unit().measuresSameAs(unit))
                 .anyMatch(each -> each.unit().inBaseUnits(each.amount()).times(units).sameValue(amount));
     }
 

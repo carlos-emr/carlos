@@ -943,15 +943,7 @@ public class RxPrescriptionData {
             copy.datesReprinted = datesReprinted;
             copy.dispenseInternal = dispenseInternal;
             copy.policyViolations = policyViolations == null ? new ArrayList<>() : new ArrayList<>(policyViolations);
-            copy.clarifications = clarifications == null ? new ArrayList<>() : new ArrayList<>(clarifications);
-            copy.setNoQuantityReason(noQuantityReason, unreadDirections);
-            copy.setCalculationDetails(calculatedQuantityUnit, quantityAtMost, skippedDirections);
-            copy.knownStrengthRequired = knownStrengthRequired;
-            copy.productChanged = productChanged;
-            copy.structuredDirectionsEdited = structuredDirectionsEdited;
-            copy.dosingFieldEdited = dosingFieldEdited;
-            copy.directionsCountedQuantity = directionsCountedQuantity;
-            copy.previousCarriedQuantity = previousCarriedQuantity;
+            copy.stagedSig = stagedSig;
             copy.drugReferenceId = drugReferenceId;
             copy.drugReasonCode = drugReasonCode;
             copy.drugReasonCodeSystem = drugReasonCodeSystem;
@@ -985,15 +977,7 @@ public class RxPrescriptionData {
             prn = calculated.prn;
             copyDispenseFieldsFrom(calculated);
             policyViolations = calculated.policyViolations;
-            clarifications = calculated.clarifications;
-            setNoQuantityReason(calculated.noQuantityReason, calculated.unreadDirections);
-            setCalculationDetails(calculated.calculatedQuantityUnit, calculated.quantityAtMost,
-                    calculated.skippedDirections);
-            structuredDirectionsEdited = calculated.structuredDirectionsEdited;
-            dosingFieldEdited = calculated.dosingFieldEdited;
-            directionsCountedQuantity = calculated.directionsCountedQuantity;
-            previousCarriedQuantity = calculated.previousCarriedQuantity;
-            productChanged = calculated.productChanged;
+            stagedSig = calculated.stagedSig.withKnownStrengthRequired(stagedSig.knownStrengthRequired());
             calculationSequence = sequence;
             calculationWindow = null;
         }
@@ -1007,62 +991,53 @@ public class RxPrescriptionData {
             carriedPackageUnit = source.carriedPackageUnit;
             unconfirmedDispenseUnit = source.unconfirmedDispenseUnit;
             preserveStoredDispenseFields = source.preserveStoredDispenseFields;
-            quantitySuggested = source.quantitySuggested;
-            quantityTyped = source.quantityTyped;
-            defaultQuantity = source.defaultQuantity;
+            stagedSig = stagedSig.withDispenseOwnershipFrom(source.stagedSig);
         }
 
-        // Only a quantity CARLOS filled in may be taken away again when the directions cannot be counted, so every
-        // other way of setting one (typed, recorded, carried from a favourite) leaves this false.
-        private boolean quantitySuggested;
-        // Typed on this card. A number carried from the chart or a favourite is neither suggested nor typed.
-        private boolean quantityTyped;
-        private String defaultQuantity;
-        private NoQuantityReason noQuantityReason;
-        private String unreadDirections = "";
-        private String calculatedQuantityUnit = "";
-        private boolean quantityAtMost;
-        private String skippedDirections = "";
-        private List<io.github.carlos_emr.carlos.prescript.sig.SigClarification> clarifications = new ArrayList<>();
-        // Staged notice state: what directions counted to when a typed/contradicting quantity stayed, and what a
-        // matching carried quantity was before an edit recalculated it.
-        private String directionsCountedQuantity = "";
-        private String previousCarriedQuantity = "";
+        // Immutable value object holding staged quantity-ownership, parser feedback, and card-edit flags.
+        private StagedSig stagedSig = StagedSig.EMPTY;
 
-        // Staged only. A product edit can invalidate both an exact dose and a quantity independently.
-        private boolean knownStrengthRequired;
-        private boolean productChanged;
-        private boolean structuredDirectionsEdited;
-        private boolean dosingFieldEdited;
+        /**
+         * Returns the immutable staged-calculation state snapshot for this prescribing card.
+         *
+         * @return StagedSig current staged state, never {@code null}
+         */
+        public StagedSig getStagedSig() {
+            return stagedSig;
+        }
+
+        /**
+         * Replaces the staged-calculation state snapshot atomically.
+         *
+         * @param state StagedSig new staged state; {@code null} resets to {@link StagedSig#EMPTY}
+         */
+        public void setStagedSig(StagedSig state) {
+            stagedSig = state == null ? StagedSig.EMPTY : state;
+        }
 
         /** Whether the dose, frequency or length was changed beside the directions since they were read. */
-        public boolean hasEditedDosingField() { return dosingFieldEdited; }
+        public boolean hasEditedDosingField() { return stagedSig.dosingFieldEdited(); }
 
-        public void markDosingFieldEdited() { dosingFieldEdited = true; }
+        public void markDosingFieldEdited() { stagedSig = stagedSig.withDosingFieldEdited(); }
 
         /** Losing a known strength must not turn a dose in mg into a one-tablet default. */
-        public boolean isKnownStrengthRequired() { return knownStrengthRequired; }
+        public boolean isKnownStrengthRequired() { return stagedSig.knownStrengthRequired(); }
 
         /** Whether the card has had its product changed since the last directions edit. */
-        public boolean hasChangedProduct() { return productChanged; }
+        public boolean hasChangedProduct() { return stagedSig.productChanged(); }
 
         public void recordProductChange(boolean missingStrength) {
-            productChanged = true;
-            knownStrengthRequired = missingStrength;
+            stagedSig = stagedSig.withProductChange(missingStrength);
         }
 
         /** A new directions calculation supersedes older edits, but cannot restore a missing strength. */
         public void acceptParsedDirections() {
-            structuredDirectionsEdited = false;
-            dosingFieldEdited = false;
-            directionsCountedQuantity = "";
-            previousCarriedQuantity = "";
-            productChanged = false;
+            stagedSig = stagedSig.withAcceptedParsedDirections();
         }
 
         /** A structured edit takes precedence over any future re-reading of the same text for a renamed product. */
         public void markStructuredDirectionsEdited() {
-            structuredDirectionsEdited = true;
+            stagedSig = stagedSig.withStructuredDirectionsEdited();
             retainStructuredDirections();
         }
 
@@ -1072,12 +1047,13 @@ public class RxPrescriptionData {
         }
 
         public boolean hasStructuredOverrides() {
-            return structuredDirectionsEdited || (carriedDirections && (exactTakeMin == null || takeMaxNumerator == null));
+            return stagedSig.structuredDirectionsEdited()
+                    || (carriedDirections && (exactTakeMin == null || takeMaxNumerator == null));
         }
 
         /** Preserve each recorded or edited field independently of a recalculated bound on the same dose. */
         public void retainStructuredOverridesFrom(Prescription source) {
-            structuredDirectionsEdited = true;
+            stagedSig = stagedSig.withStructuredDirectionsEdited();
             if (source.exactTakeMin == null) setTakeMin(source.takeMin);
             if (source.takeMaxNumerator == null) setTakeMax(source.takeMax);
             // A generated bound conflicting with the manual one must be reviewed. Keep its parsed origin
@@ -1103,7 +1079,7 @@ public class RxPrescriptionData {
          *
          * @return boolean {@code false} for a typed or recorded quantity
          */
-        public boolean isQuantitySuggested() { return quantitySuggested; }
+        public boolean isQuantitySuggested() { return stagedSig.isQuantitySuggested(); }
 
         /**
          * Fills in a quantity that CARLOS chose. {@link #setQuantity} is for every other source.
@@ -1112,8 +1088,7 @@ public class RxPrescriptionData {
          */
         public void suggestQuantity(String suggestion) {
             setQuantity(suggestion);
-            quantitySuggested = true;
-            quantityTyped = false;
+            stagedSig = stagedSig.withSuggestedQuantity();
         }
 
         /**
@@ -1122,83 +1097,79 @@ public class RxPrescriptionData {
          * @param quantityText String the default quantity setting
          */
         public void suggestDefaultQuantity(String quantityText) {
-            defaultQuantity = StringUtils.trimToNull(quantityText);
-            suggestQuantity(quantityText);
+            setQuantity(quantityText);
+            stagedSig = stagedSig.withDefaultQuantity(quantityText);
         }
 
         /** Marks the quantity as the prescriber's own: it was typed, even when that left the number unchanged. */
         public void claimQuantity() {
-            quantitySuggested = false;
-            quantityTyped = true;
-            previousCarriedQuantity = "";
+            stagedSig = stagedSig.withClaimedQuantity();
         }
 
         /** Whether the quantity was typed on this card, in contrast to one carried from the chart or a favourite. */
-        public boolean isQuantityTyped() { return quantityTyped; }
+        public boolean isQuantityTyped() { return stagedSig.isQuantityTyped(); }
 
         /** What the directions calculated to when a prescriber-owned quantity was kept instead, or empty. */
-        public String getDirectionsCountedQuantity() { return directionsCountedQuantity; }
+        public String getDirectionsCountedQuantity() { return stagedSig.directionsCountedQuantity(); }
 
         public void setDirectionsCountedQuantity(String counted) {
-            directionsCountedQuantity = StringUtils.defaultString(counted);
+            stagedSig = stagedSig.withDirectionsCountedQuantity(counted);
         }
 
         /** The carried quantity replaced when a renewal's directions were edited to a new count, or empty. */
-        public String getPreviousCarriedQuantity() { return previousCarriedQuantity; }
+        public String getPreviousCarriedQuantity() { return stagedSig.previousCarriedQuantity(); }
 
         public void setPreviousCarriedQuantity(String carried) {
-            previousCarriedQuantity = StringUtils.defaultString(carried);
+            stagedSig = stagedSig.withPreviousCarriedQuantity(carried);
         }
 
         /**
          * The default quantity this card started with, or {@code null} when it started with a recorded quantity
          * or the prescriber's setting is empty.
          */
-        public String getDefaultQuantity() { return defaultQuantity; }
+        public String getDefaultQuantity() { return stagedSig.defaultQuantity(); }
 
         /**
          * Leaves the quantity blank: none is displayed, stored or printed until one is entered. Zero would be
          * printed on the prescription as {@code Qty:0}.
          */
         public void leaveQuantityBlank() {
-            suggestQuantity("0");
+            setQuantity("0");
+            stagedSig = stagedSig.withClearedQuantity();
             unitName = null;
             recordStoredQuantity(null, null);
         }
 
         /** Why the directions last read suggest no quantity, or {@code null} when there is nothing to explain. */
-        public NoQuantityReason getNoQuantityReason() { return noQuantityReason; }
+        public NoQuantityReason getNoQuantityReason() { return stagedSig.noQuantityReason(); }
 
         /** The words of the directions that were not understood, as typed; empty when that is not the reason. */
-        public String getUnreadDirections() { return unreadDirections; }
+        public String getUnreadDirections() { return stagedSig.unreadDirections(); }
 
         public void setNoQuantityReason(NoQuantityReason reason, String unread) {
-            noQuantityReason = reason;
-            unreadDirections = StringUtils.defaultString(unread);
+            stagedSig = stagedSig.withNoQuantityReason(reason, unread);
         }
 
         /** Informational unit ({@code mL} or {@code g}) for a calculated measured quantity, never written to {@code unitName}. */
-        public String getCalculatedQuantityUnit() { return calculatedQuantityUnit; }
+        public String getCalculatedQuantityUnit() { return stagedSig.calculatedQuantityUnit(); }
 
         /** Whether the calculated quantity is an upper bound for an as-needed direction (Decision 3). */
-        public boolean isQuantityAtMost() { return quantityAtMost; }
+        public boolean isQuantityAtMost() { return stagedSig.quantityAtMost(); }
 
         /** Dosing or numeric words set aside while reading the directions (S17, D2). */
-        public String getSkippedDirections() { return skippedDirections; }
+        public String getSkippedDirections() { return stagedSig.skippedDirections(); }
 
         public void setCalculationDetails(String unit, boolean atMost, String skipped) {
-            calculatedQuantityUnit = StringUtils.defaultString(unit);
-            quantityAtMost = atMost;
-            skippedDirections = StringUtils.defaultString(skipped);
+            stagedSig = stagedSig.withCalculationDetails(unit, atMost, skipped);
         }
 
         /** Structured clarification codes raised while reading the directions, for localized display (S22). */
         public List<io.github.carlos_emr.carlos.prescript.sig.SigClarification> getClarifications() {
-            return clarifications;
+            return stagedSig.clarifications();
         }
 
         public void setClarifications(List<io.github.carlos_emr.carlos.prescript.sig.SigClarification> clarifications) {
-            this.clarifications = clarifications == null ? new ArrayList<>() : new ArrayList<>(clarifications);
+            stagedSig = stagedSig.withClarifications(clarifications);
         }
 
         // Verified package wording from the issued prescription, kept only on the staged card.
@@ -2083,7 +2054,7 @@ public class RxPrescriptionData {
         }
 
         public void setQuantity(String RHS) {
-            quantitySuggested = false;
+            stagedSig = stagedSig.withQuantitySetDirectly();
             if (!Objects.equals(this.quantity, RHS)
                     || preserveStoredDispenseFields && storedQuantity == null && "0".equals(RHS)) {
                 preserveStoredDispenseFields = false;
@@ -2537,7 +2508,7 @@ public class RxPrescriptionData {
         /** An absent historical upper bound may be zero. Two recorded bounds must agree on their order. */
         public void requireOrderedDose() {
             // Only historical rows may carry a one-sided dose without reconciling a product edit.
-            if (productChanged && ((takeMin > 0 && takeMax == 0 && takeMaxNumerator != null && exactTakeMin == null)
+            if (stagedSig.productChanged() && ((takeMin > 0 && takeMax == 0 && takeMaxNumerator != null && exactTakeMin == null)
                     || (takeMax > 0 && takeMin == 0 && exactTakeMin != null && takeMaxNumerator == null))) {
                 throw new Drug.InvalidDoseRangeException();
             }
@@ -2571,7 +2542,7 @@ public class RxPrescriptionData {
             drugId = drug.getId();
             sourceRowVersion = drug.getRowVersion();
             savedCreateDate = drug.getCreateDate();
-            productChanged = false;
+            stagedSig = stagedSig.withProductChanged(false);
 
             return true;
         }

@@ -826,6 +826,70 @@ class SigParserUnitTest {
                 ProductContext.EMPTY).noQuantityReason()).isEqualTo(NoQuantityReason.MAY_CHANGE);
     }
 
+    @Test
+    void shouldCapPrnStrengthAndDispensingUnitsSafely_withoutRawDoseMultiplication() {
+        ProductContext tab500 = new ProductContext("TABLET", "500 mg", "", "", false, "");
+        ProductContext tab2 = new ProductContext("TABLET", "2 mg", "", "", false, "");
+        ProductContext cap200 = new ProductContext("CAPSULE", "200 mg", "", "", false, "");
+        ProductContext combo = new ProductContext("TABLET", "325 mg / 5 mg", "", "", false, "");
+        ProductContext pumpGel = new ProductContext("GEL", "12.5 mg", "", "", false, "");
+
+        // Bare-number cap on a 1-tablet strength dose uses resolved 1 tab (never raw 500 * 4 * 5 = 10,000);
+        // multi-tablet or range strength doses with bare-number caps are ambiguous and must withhold.
+        assertThat(SigParser.parse("Take 500 mg q4h prn, max 4/day x 5 days", tab500).suggestedQuantity())
+                .isEqualTo(20);
+        assertThat(SigParser.parse("Take 1000 mg q4h prn, max 4/day x 5 days", tab500).suggestedQuantity()).isZero();
+        assertThat(SigParser.parse("Take 500-1000 mg q4h prn, max 4/day x 5 days", tab500).suggestedQuantity())
+                .isZero();
+        // Strength-written PRN dose and mass cap convert through product strength in whole doses.
+        ParsedSig tylenol = SigParser.parse("Take 500 mg-1 g PO q4-6h prn, max 3 g/day x 10 days", tab500);
+        assertThat(tylenol.suggestedQuantity()).isEqualTo(60);
+        assertThat(tylenol.atMost()).isTrue();
+        ParsedSig halfTab = SigParser.parse("1 mg SL q4h prn, max 4 mg/day x 3 days", tab2);
+        assertThat(halfTab.suggestedQuantity()).isEqualTo(6);
+        assertThat(halfTab.atMost()).isTrue();
+        // Weighed non-strength unit (pump) with mass cap resolves through product strength.
+        assertThat(SigParser.parse("1 pump q4h prn, max 50 mg/day x 7 days", pumpGel).suggestedQuantity())
+                .isEqualTo(28);
+        // Non-splittable capsule floors fractional per-period cap to whole capsules (250/200 -> 1 cap/day * 4 = 4).
+        assertThat(SigParser.parse("1 cap q4h prn, max 250 mg/day x 4 days", cap200).suggestedQuantity()).isEqualTo(4);
+        // Safety withholds: unknown strength, multi-ingredient mass cap, non-PRN over-maximum, bilateral bare-number cap.
+        assertThat(SigParser.parse("Take 500 mg q4h prn, max 4 g/day x 5 days", ProductContext.ofForm("TABLET"))
+                .noQuantityReason()).isEqualTo(NoQuantityReason.STRENGTH_UNKNOWN);
+        assertThat(SigParser.parse("Take 1 tab q4h prn, max 4 g/day x 5 days", combo).suggestedQuantity())
+                .isEqualTo(30);
+        assertThat(SigParser.parse("Take 1-2 tabs q4h prn, max 3 g/day x 5 days", combo).noQuantityReason())
+                .isEqualTo(NoQuantityReason.OVER_MAXIMUM);
+        assertThat(SigParser.parse("Take 1 tab q4h x 5 days, max 4 tabs/day", tab500).noQuantityReason())
+                .isEqualTo(NoQuantityReason.OVER_MAXIMUM);
+        assertThat(SigParser.parse("1 drop OU q4h prn, max 4/day x 5 days",
+                ProductContext.ofForm("OPHTHALMIC SOLUTION")).suggestedQuantity()).isZero();
+    }
+
+    @Test
+    void shouldIntersectMultiplePrnCaps_independentOfOrder() {
+        assertThat(tablets("Take 1 tab q4h prn, max 4 tabs/day, max 10 tabs/week x 14 days").suggestedQuantity())
+                .isEqualTo(20);
+        assertThat(tablets("Take 1 tab q4h prn, max 10 tabs/week, max 4 tabs/day x 14 days").suggestedQuantity())
+                .isEqualTo(20);
+        assertThat(tablets("Take 1 tab q4h prn, max 4 tabs/day, max 12 tabs in 7 days x 7 days").suggestedQuantity())
+                .isEqualTo(12);
+        assertThat(tablets("Take 1 tab q4h prn, max 12 tabs in 7 days, max 4 tabs/day x 7 days").suggestedQuantity())
+                .isEqualTo(12);
+    }
+
+    @Test
+    void shouldBoundPartialTrailingPeriods_forScheduledPrnAndWithholdUnscheduledPrn() {
+        assertThat(tablets("Take 1 tab daily prn, max 4 tabs/week x 10 days").suggestedQuantity()).isEqualTo(7);
+        assertThat(tablets("Take 1 tab q12h prn, max 4 tabs/week x 10 days").suggestedQuantity()).isEqualTo(8);
+        assertThat(tablets("Take 1 tab q48h prn, max 4 tabs/week x 10 days").suggestedQuantity()).isEqualTo(5);
+        assertThat(tablets("Take 1 tab q48h prn, max 2 tabs/week x 10 days").suggestedQuantity()).isEqualTo(4);
+        assertThat(tablets("Take 1 tab prn, max 4 tabs/week x 14 days").suggestedQuantity()).isEqualTo(8);
+        ParsedSig unscheduledPartial = tablets("Take 1 tab prn, max 4 tabs/week x 10 days");
+        assertThat(unscheduledPartial.suggestedQuantity()).isZero();
+        assertThat(unscheduledPartial.noQuantityReason()).isEqualTo(NoQuantityReason.NO_FREQUENCY);
+    }
+
     private static ParsedSig tablets(String directions) {
         return SigParser.parse(directions, ProductContext.ofForm("TABLET"));
     }

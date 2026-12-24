@@ -41,7 +41,10 @@ public record ProductContext(String drugForm, String dosage, String unit, String
     /** Directions without a product. */
     public static final ProductContext EMPTY = new ProductContext("", "", "", "", false, "");
 
-    /** A product for which the legacy one-unit default still applies when the strength is missing. */
+    /**
+     * A product for which a bare-numbered typed name ({@code Lipitor 20} with {@code 20 mg}) may still count as one
+     * unit; bare strength doses with no product strength withhold with {@link NoQuantityReason#STRENGTH_UNKNOWN} (D5).
+     */
     public ProductContext(String drugForm, String dosage, String unit, String unitName, boolean customNote,
             String names) {
         this(drugForm, dosage, unit, unitName, customNote, names, false);

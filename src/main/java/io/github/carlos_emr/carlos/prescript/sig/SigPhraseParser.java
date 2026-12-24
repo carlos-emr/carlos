@@ -26,6 +26,7 @@ import io.github.carlos_emr.carlos.prescript.sig.SigPhraseScan.Mode;
 
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Stream;
 
 /**
  * Turns the tokens of a direction into phrases.
@@ -54,7 +55,8 @@ final class SigPhraseParser {
             Course.class, SigPhrase.StepDown.class, SigPhrase.Stop.class, SigPhrase.Doubtful.class,
             SigPhrase.Cycles.class, SigPhrase.Again.class, SigPhrase.DaysOff.class, SigPhrase.DoseCount.class);
 
-    private static final List<Rule> IN_A_DIRECTION = List.of(
+    /** Phase 1: sentence/list boundaries, non-dosing remarks, structural separators, and pharmacy dispense clauses. */
+    private static final List<Rule> DIRECTION_BOUNDARIES_AND_REMARKS = List.of(
             SeparatorRules::sentenceEnd, SeparatorRules::listNumber, PharmacyRules::registrationNumber,
             ChangeRules::onAndOff, SeparatorRules::listInRemark, BesideDoseRules::otherIntake,
             BesideDoseRules::withAnotherProduct, RemarkRules::fact, RemarkRules::strengthLabel,
@@ -65,22 +67,29 @@ final class SigPhraseParser {
             SeparatorRules::dailyTotal, SeparatorRules::sumOfDose, SeparatorRules::openingBracket,
             SeparatorRules::closingBracket, SeparatorRules::slashBetweenDoses, SeparatorRules::straySymbol,
             PharmacyRules::dispensed, PharmacyRules::containersAtTheEnd, PharmacyRules::amountAtTheEnd,
-            PharmacyRules::amountOnly, PharmacyRules::packing,
-            // Phrases that would otherwise be taken for a dose, a schedule or a length.
+            PharmacyRules::amountOnly, PharmacyRules::packing);
+
+    /** Phase 2: phrases that would otherwise be misread as a dose, schedule, or course length. */
+    private static final List<Rule> DIRECTION_DISAMBIGUATING_CLAUSES = List.of(
             CourseRules::cycles, CourseRules::longerCourse, CourseRules::again, CourseRules::daysOff,
             ScheduleRules::meals, OccasionRules::withOrWithoutFood, MixtureRules::diluent, PlaceRules::wornEveryDay,
             ChangeRules::startingDose, ChangeRules::firstDaysOfCourse, PlaceRules::betweenTwoTimes,
             OccasionRules::startingDay, OccasionRules::aside, ChangeRules::conditionOnDose, ScheduleRules::wakingHours,
             CourseRules::cycle, ScheduleRules::limitedUse, ScheduleRules::longestCourse, CourseRules::dosesOf,
-            ChangeRules::goingUpTo, ScheduleRules::maximum, SeparatorRules::or, ScheduleRules::wholeDose,
-            // Clauses that hold, change or advise.
+            ChangeRules::goingUpTo, ScheduleRules::maximum, SeparatorRules::or, ScheduleRules::wholeDose);
+
+    /** Phase 3: clauses that hold, modify, condition, repeat, or advise around the dose. */
+    private static final List<Rule> DIRECTION_MODIFIERS_AND_CONDITIONS = List.of(
             PlaceRules::patchChanged, PlaceRules::onePatch, CourseRules::stepDown, NoteRules::purpose,
             NoteRules::restBetweenDoses, NoteRules::technique, RepeatRules::adviceOnExtraDoses,
-            ChangeRules::skippedDays, ChangeRules::nextDose, ChangeRules::hold, ChangeRules::moreOrLess, ChangeRules::change,
-            ScheduleRules::asNeeded, NoteRules::prohibition, NoteRules::conditionOpens, RepeatRules::extraDose,
-            NoteRules::otherInstruction, BesideDoseRules::withAnotherDrug, RepeatRules::moreAllowed,
-            NoteRules::evenThough, BesideDoseRules::givenWith, OccasionRules::adverbOfTime, NoteRules::handling,
-            // The dose itself.
+            ChangeRules::skippedDays, ChangeRules::nextDose, ChangeRules::hold, ChangeRules::moreOrLess,
+            ChangeRules::change, ScheduleRules::asNeeded, NoteRules::prohibition, NoteRules::conditionOpens,
+            RepeatRules::extraDose, NoteRules::otherInstruction, BesideDoseRules::withAnotherDrug,
+            RepeatRules::moreAllowed, NoteRules::evenThough, BesideDoseRules::givenWith, OccasionRules::adverbOfTime,
+            NoteRules::handling);
+
+    /** Phase 4: core dosing phrases (method, step markers, days, events, course length, site/route, schedule, dose). */
+    private static final List<Rule> DIRECTION_CORE_DOSING = List.of(
             PlaceRules::method, RepeatRules::numberedUnit, CourseRules::stepNumber, CourseRules::stepName,
             CourseRules::daysOfMonth, CourseRules::firstDay, CourseRules::listedDays, CourseRules::uncountedDays,
             CourseRules::numberedDays, PlaceRules::preparation, BesideDoseRules::testing, CourseRules::lengthToLast,
@@ -94,17 +103,27 @@ final class SigPhraseParser {
             BesideDoseRules::checksBesideDose, ScheduleRules::mealInPartOfDay, ScheduleRules::schedule,
             PlaceRules::placeOfComplaint, PlaceRules::site, PlaceRules::otherSide, PlaceRules::bodyPart,
             PlaceRules::route, BesideDoseRules::testStripsBesideDrug, DoseRules::doseAfterTime,
-            DoseRules::countBesideStrength, DoseRules::dose,
-            // What is left over.
+            DoseRules::countBesideStrength, DoseRules::dose);
+
+    /** Phase 5: trailing product names and leftover numbers, ratios, or scheduling words. */
+    private static final List<Rule> DIRECTION_LEFTOVERS = List.of(
             DoseRules::productName, LeftoverRules::leftoverNumber, LeftoverRules::extraWithoutAmount,
             BesideDoseRules::monitoring, LeftoverRules::leftoverRatio, LeftoverRules::leftoverSchedulingWord,
             LeftoverRules::unknownTime);
+
+    private static final List<Rule> IN_A_DIRECTION = concat(
+            DIRECTION_BOUNDARIES_AND_REMARKS,
+            DIRECTION_DISAMBIGUATING_CLAUSES,
+            DIRECTION_MODIFIERS_AND_CONDITIONS,
+            DIRECTION_CORE_DOSING,
+            DIRECTION_LEFTOVERS);
 
     /** These pass over a word without reading it. {@link PassedText} looks at it again. */
     private static final List<Rule> PASSED_IN_A_DIRECTION = List.of(OccasionRules::preposition,
             LeftoverRules::linkingWord, LeftoverRules::anyOtherWord);
 
-    private static final List<Rule> IN_A_NOTE = List.of(
+    /** Note phase 1: sentence boundaries, embedded doses/changes/sites inside notes, and separators. */
+    private static final List<Rule> NOTE_BOUNDARIES_AND_EMBEDDED = List.of(
             SeparatorRules::sentenceEnd, RemarkRules::strengthLabel, CourseRules::stepNumber,
             RemarkRules::previousDose, NoteRules::doseAfterCondition, NoteRules::doseInsideNote,
             NoteRules::changeInsideNote, RepeatRules::repeatInsideNote, RemarkRules::changedDose,
@@ -112,14 +131,31 @@ final class SigPhraseParser {
             PharmacyRules::registrationNumber, ChangeRules::onAndOff, SeparatorRules::then, PharmacyRules::totalCount,
             SeparatorRules::comma, SeparatorRules::and, SeparatorRules::countAfterStrength,
             SeparatorRules::openingBracket, SeparatorRules::closingBracket, SeparatorRules::slashBetweenDoses,
-            SeparatorRules::straySymbol, PharmacyRules::dispensed, PharmacyRules::amountAtTheEnd,
-            PharmacyRules::amountOnly, PharmacyRules::packing, CourseRules::cycles, CourseRules::longerCourse,
-            CourseRules::again, CourseRules::cycle, ScheduleRules::limitedUse, ScheduleRules::longestCourse,
-            ChangeRules::goingUpTo, ScheduleRules::maximum, SeparatorRules::or, NoteRules::lengthOfState,
-            NoteRules::lateLength, NoteRules::lengthInCondition, NoteRules::instructionAfterNote,
-            NoteRules::doseAfterNote, RepeatRules::numberedUnit, NoteRules::firstDoseAfterNote,
-            NoteRules::scheduleAfterName);
+            SeparatorRules::straySymbol);
+
+    /** Note phase 2: pharmacy counts, cycles, course limits, and maximum clauses inside notes. */
+    private static final List<Rule> NOTE_PHARMACY_AND_LIMITS = List.of(
+            PharmacyRules::dispensed, PharmacyRules::amountAtTheEnd, PharmacyRules::amountOnly,
+            PharmacyRules::packing, CourseRules::cycles, CourseRules::longerCourse, CourseRules::again,
+            CourseRules::cycle, ScheduleRules::limitedUse, ScheduleRules::longestCourse, ChangeRules::goingUpTo,
+            ScheduleRules::maximum, SeparatorRules::or);
+
+    /** Note phase 3: lengths and dosing phrases that resume after a note clause. */
+    private static final List<Rule> NOTE_POST_RESUMPTION = List.of(
+            NoteRules::lengthOfState, NoteRules::lateLength, NoteRules::lengthInCondition,
+            NoteRules::instructionAfterNote, NoteRules::doseAfterNote, RepeatRules::numberedUnit,
+            NoteRules::firstDoseAfterNote, NoteRules::scheduleAfterName);
+
+    private static final List<Rule> IN_A_NOTE = concat(
+            NOTE_BOUNDARIES_AND_EMBEDDED,
+            NOTE_PHARMACY_AND_LIMITS,
+            NOTE_POST_RESUMPTION);
     private static final List<Rule> PASSED_IN_A_NOTE = List.of(NoteRules::restOfNote);
+
+    @SafeVarargs
+    private static List<Rule> concat(List<Rule>... phases) {
+        return Stream.of(phases).flatMap(List::stream).toList();
+    }
 
     /** Words after {@code then} that refer to a dose without stating it: {@code then as before}. */
     private static final String[] REFERS_TO_A_DOSE = {"directed", "discussed", "before", "usual", "needed",

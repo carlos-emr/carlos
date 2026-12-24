@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.prescript.sig;
 
 import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.math.RoundingMode;
 import java.util.Objects;
 
@@ -134,6 +135,15 @@ public record ExactAmount(BigDecimal numerator, BigDecimal denominator) {
     }
 
     /**
+     * Returns {@code true} when this amount is represented as an explicit fraction with a denominator other than one.
+     *
+     * @return boolean {@code true} when represented as {@code numerator / denominator} with {@code denominator != 1}
+     */
+    boolean isFraction() {
+        return denominator.compareTo(BigDecimal.ONE) != 0;
+    }
+
+    /**
      * Compares the numeric value of this amount against {@code other} without division loss.
      *
      * @param other ExactAmount amount to compare against
@@ -150,7 +160,7 @@ public record ExactAmount(BigDecimal numerator, BigDecimal denominator) {
      * @return ExactAmount scaled exact amount
      */
     public ExactAmount times(int factor) {
-        return factor == 1 ? this : new ExactAmount(numerator.multiply(BigDecimal.valueOf(factor)), denominator);
+        return factor == 1 ? this : reduced(numerator.multiply(BigDecimal.valueOf(factor)), denominator);
     }
 
     /**
@@ -160,7 +170,7 @@ public record ExactAmount(BigDecimal numerator, BigDecimal denominator) {
      * @return ExactAmount scaled exact amount
      */
     public ExactAmount times(BigDecimal factor) {
-        return new ExactAmount(numerator.multiply(factor), denominator);
+        return reduced(numerator.multiply(factor), denominator);
     }
 
     /**
@@ -171,10 +181,25 @@ public record ExactAmount(BigDecimal numerator, BigDecimal denominator) {
      */
     public ExactAmount plus(ExactAmount other) {
         if (denominator.compareTo(other.denominator) == 0) {
-            return new ExactAmount(numerator.add(other.numerator), denominator);
+            return reduced(numerator.add(other.numerator), denominator);
         }
-        return new ExactAmount(
+        return reduced(
                 numerator.multiply(other.denominator).add(other.numerator.multiply(denominator)),
+                denominator.multiply(other.denominator));
+    }
+
+    /**
+     * Returns the exact rational difference {@code this - other}.
+     *
+     * @param other ExactAmount subtrahend
+     * @return ExactAmount exact difference
+     */
+    ExactAmount minus(ExactAmount other) {
+        if (denominator.compareTo(other.denominator) == 0) {
+            return reduced(numerator.subtract(other.numerator), denominator);
+        }
+        return reduced(
+                numerator.multiply(other.denominator).subtract(other.numerator.multiply(denominator)),
                 denominator.multiply(other.denominator));
     }
 
@@ -185,7 +210,7 @@ public record ExactAmount(BigDecimal numerator, BigDecimal denominator) {
      * @return ExactAmount exact product
      */
     public ExactAmount times(ExactAmount other) {
-        return new ExactAmount(numerator.multiply(other.numerator), denominator.multiply(other.denominator));
+        return reduced(numerator.multiply(other.numerator), denominator.multiply(other.denominator));
     }
 
     /**
@@ -196,7 +221,7 @@ public record ExactAmount(BigDecimal numerator, BigDecimal denominator) {
      * @throws IllegalArgumentException if {@code other} is zero or negative
      */
     public ExactAmount dividedBy(ExactAmount other) {
-        return new ExactAmount(numerator.multiply(other.denominator), denominator.multiply(other.numerator));
+        return reduced(numerator.multiply(other.denominator), denominator.multiply(other.numerator));
     }
 
     /**
@@ -237,6 +262,18 @@ public record ExactAmount(BigDecimal numerator, BigDecimal denominator) {
     }
 
     /**
+     * Returns the greatest whole number not exceeding this amount, clamped to {@code [0, Integer.MAX_VALUE]}.
+     *
+     * @return int downward-rounded whole unit count
+     */
+    int floorUnits() {
+        return numerator.divide(denominator, 0, RoundingMode.FLOOR)
+                .max(BigDecimal.ZERO)
+                .min(MAX_INT)
+                .intValue();
+    }
+
+    /**
      * Returns the whole dispensable units covering this amount, rounded upward once at this final
      * division and capped at {@link Integer#MAX_VALUE}. A negative amount covers nothing and
      * returns {@code 0}: a supply is never negative, and narrowing an out-of-range negative value
@@ -249,6 +286,39 @@ public record ExactAmount(BigDecimal numerator, BigDecimal denominator) {
                 .max(BigDecimal.ZERO)
                 .min(MAX_INT)
                 .intValue();
+    }
+
+    private static final int REDUCE_PRECISION_LIMIT = 12;
+
+    /**
+     * Reduces integer fractions and high-precision intermediate fractions to lowest integer terms so
+     * multi-step sums keep denominators bounded while preserving readable decimal ratios such as
+     * {@code 0.25/0.68}.
+     */
+    private static ExactAmount reduced(BigDecimal num, BigDecimal den) {
+        if (den.signum() <= 0) {
+            throw new IllegalArgumentException("denominator must be strictly positive");
+        }
+        if (num.signum() == 0) {
+            return ZERO;
+        }
+        if (den.compareTo(BigDecimal.ONE) == 0) {
+            return new ExactAmount(num, BigDecimal.ONE);
+        }
+        boolean decimalFraction = num.scale() > 0 || den.scale() > 0;
+        if (decimalFraction && num.precision() <= REDUCE_PRECISION_LIMIT
+                && den.precision() <= REDUCE_PRECISION_LIMIT) {
+            return new ExactAmount(num, den);
+        }
+        int scale = Math.max(Math.max(num.scale(), den.scale()), 0);
+        BigInteger n = num.movePointRight(scale).toBigIntegerExact();
+        BigInteger d = den.movePointRight(scale).toBigIntegerExact();
+        BigInteger gcd = n.gcd(d);
+        if (gcd.compareTo(BigInteger.ONE) > 0) {
+            n = n.divide(gcd);
+            d = d.divide(gcd);
+        }
+        return new ExactAmount(new BigDecimal(n), new BigDecimal(d));
     }
 
     /**

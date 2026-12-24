@@ -10,6 +10,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const RxSigCard = require('../src/main/webapp/share/javascript/rx-sig-card');
 
 const root = path.join(__dirname, '..');
 const jsp = fs.readFileSync(path.join(root, 'src/main/webapp/WEB-INF/jsp/rx/SearchDrug3.jsp'), 'utf8');
@@ -22,7 +23,7 @@ function slice(startMarker, endMarker) {
     return jsp.slice(start, end);
 }
 
-const helpers = slice('function removeDrugFromReRxList(', 'function updateQty(');
+const helpers = slice('function removeDrugFromReRxList(', '    function addLuCode(');
 
 function card(id, drugRefId, revision = 'draft-' + id) {
     return {
@@ -228,7 +229,7 @@ for (const helper of ['updateQty', 'parseIntr']) {
                 throw new Error('removed card fields must not be read');
             } },
         };
-        vm.runInNewContext(slice('function updateQty(', '    function addLuCode('), context);
+        Object.assign(context, RxSigCard.create(context));
         context[helper]({id: helper === 'updateQty' ? 'quantity_901' : 'instructions_901', value: '30'});
         present = false;
         assert.doesNotThrow(() => request.onSuccess({responseText: '{"policyViolations":["retired card"]}'}));

@@ -13,6 +13,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const RxInputValidation = require('../src/main/webapp/share/javascript/rx-input-validation');
+const RxSigCard = require('../src/main/webapp/share/javascript/rx-sig-card');
 
 const searchDrug = fs.readFileSync('src/main/webapp/WEB-INF/jsp/rx/SearchDrug3.jsp', 'utf8');
 const prescribe = fs.readFileSync('src/main/webapp/WEB-INF/jsp/rx/prescribe.jsp', 'utf8');
@@ -130,7 +131,13 @@ function cardFields() {
     document: { getElementById: id => elements[id], querySelectorAll: () => [] },
     CarlosAjax: { request(url, options) { requests.push({ url, options }); } },
   };
-  vm.runInNewContext(slice(searchDrug, 'function isStaleRxCalculationConflict(', 'function requestRxCalculation('), context);
+  const sigCard = RxSigCard.create(context);
+  Object.assign(context, {
+    isStaleRxCalculationConflict: RxSigCard.isStaleRxCalculationConflict,
+    markRxDoseInput: sigCard.markRxDoseInput,
+    markRxQuantityInput: sigCard.markRxQuantityInput,
+    markRxTextInput: sigCard.markRxTextInput,
+  });
   vm.runInNewContext(source, context);
   const element = (id, props) => (elements[id] = {
     id, className: '', ownerDocument: context.document, dataset: {}, attributes: {},

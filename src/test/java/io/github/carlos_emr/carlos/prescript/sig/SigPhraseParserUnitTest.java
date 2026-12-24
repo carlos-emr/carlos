@@ -222,4 +222,14 @@ class SigPhraseParserUnitTest {
         assertThat(SigPhraseText.of("1 OD x 7 days", "TABLET")).isEqualTo("1; OD; 7 days");
         assertThat(SigPhraseText.of("1 drop OD BID x 7 days", "")).isEqualTo("1 drop; right eye x1; BID; 7 days");
     }
+
+    @Test
+    void shouldPreservePhasePrecedence_forTotalsLimitsAndRemarksBeforeDoses() {
+        assertThat(SigPhraseText.of("1 tab BID (2 tabs total)", "TABLET"))
+                .contains("2 tablet").doesNotContain("bracket; 2 tablet");
+        assertThat(SigPhraseText.of("1 tab q4h prn max 4 tabs/day", "TABLET"))
+                .isEqualTo("1 tablet; q4h; as needed; max 4 tablet a day");
+        assertThat(SigPhraseText.of("1 tab daily. Check BP twice weekly.", "TABLET"))
+                .isEqualTo("1 tablet; OD; stop");
+    }
 }

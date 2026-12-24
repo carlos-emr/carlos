@@ -107,4 +107,26 @@ class ExactAmountUnitTest {
         assertThatThrownBy(() -> new ExactAmount(null, BigDecimal.ONE)).isInstanceOf(NullPointerException.class);
         assertThat(ExactAmount.of((BigDecimal) null)).isEqualTo(ExactAmount.ZERO);
     }
+
+    @Test
+    void shouldDistinguishFractions_subtractAndFloorCleanly() {
+        assertThat(ExactAmount.fraction(5, 6).isFraction()).isTrue();
+        assertThat(ExactAmount.parse("0.5").isFraction()).isFalse();
+        assertThat(ExactAmount.of(2).isFraction()).isFalse();
+        assertThat(ExactAmount.fraction(5, 6).minus(ExactAmount.fraction(1, 6))
+                .sameValue(ExactAmount.fraction(2, 3))).isTrue();
+        assertThat(ExactAmount.fraction(7, 2).floorUnits()).isEqualTo(3);
+        assertThat(ExactAmount.of(-2).floorUnits()).isEqualTo(0);
+    }
+
+    @Test
+    void shouldKeepDenominatorsBounded_whilePreservingReadableDecimalRatios() {
+        ExactAmount sum = ExactAmount.ZERO;
+        for (int i = 0; i < 30; i++) {
+            sum = sum.plus(ExactAmount.fraction(1, 6));
+        }
+        assertThat(sum.wholeValue()).isEqualTo(5);
+        assertThat(sum.denominator()).isEqualByComparingTo(BigDecimal.ONE);
+        assertThat(ExactAmount.parse("0.25").dividedBy(ExactAmount.parse("0.68"))).hasToString("0.25/0.68");
+    }
 }

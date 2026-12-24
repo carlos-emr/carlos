@@ -30,8 +30,9 @@ import java.util.stream.IntStream;
 /**
  * Compares what a step comes to with the most that may be taken: {@code 1-2 tabs q4h, max 8 per day}.
  *
- * <p>A maximum is never used to cut a quantity down. When the schedule can go above it, the direction
- * contradicts itself and the prescriber decides.
+ * <p>For scheduled (regular) directions, a schedule that exceeds the written maximum contradicts itself and
+ * withholds the quantity ({@link SigDoubt#OVER_MAXIMUM}). For as-needed (PRN) directions, the quantity is capped
+ * at achievable whole doses within the written maximum (Owner Decision 3) and marked as an upper bound.
  *
  * @since 2026-12-22
  */
@@ -113,52 +114,116 @@ final class MaximumDoseValidator {
      * What a step comes to when only its maximum says how often: {@code 1 tab prn, max 4 per day x 10 days}. Like a
      * range, it is counted at the highest use.
      *
-     * @param step    SigReading.Step the step
-     * @param maximum List of SigPhrase.Maximum the maxima of the direction
+     * @param step     SigReading.Step the step
+     * @param resolved UnitCount resolved dispensing units for the step's single dose
+     * @param maximum  List of SigPhrase.Maximum the maxima of the direction
+     * @param first    DayOfWeek first day of the step, or {@code null} when unknown
      * @return ExactAmount the most units of the product, or {@code null} when the maximum does not say it
      */
-    ExactAmount most(SigReading.Step step, List<SigPhrase.Maximum> maximum) {
+    ExactAmount most(SigReading.Step step, UnitCount resolved, List<SigPhrase.Maximum> maximum, DayOfWeek first) {
         SigReading.TimedDose dose = step.doses().getFirst();
         boolean open = maximum.size() == 1
                 && (dose.schedule() == null || isOfDaysWithADose(dose, maximum.getFirst()));
-        return open ? upTo(step, maximum.getFirst()) : null;
+        return open ? upTo(step, resolved, maximum.getFirst(), first) : null;
     }
 
     /**
-     * What a step comes to when no more is taken than the maximum allows.
+     * What a step comes to when no more is taken than the maximum allows, expressed in resolved dispensing units.
      *
-     * @param step  Step a step
-     * @param limit Maximum a written maximum
-     * @return ExactAmount the largest amount in units of the dose, or {@code null} when it cannot be said
+     * @param step     Step a step
+     * @param resolved UnitCount resolved dispensing units for the step's single dose
+     * @param limit    Maximum a written maximum
+     * @param first    DayOfWeek first day of the step, or {@code null} when unknown
+     * @return ExactAmount the largest amount in resolved units of the product, or {@code null} when it cannot be said
      */
-    ExactAmount upTo(SigReading.Step step, SigPhrase.Maximum limit) {
+    ExactAmount upTo(SigReading.Step step, UnitCount resolved, SigPhrase.Maximum limit, DayOfWeek first) {
         SigReading.TimedDose dose = step.doses().getFirst();
-        boolean open = step.doses().size() == 1 && dose.dose() != null && step.course() != null
-                && step.doseCount() == 0 && limit.days() > 0 && (dose.site() == null || dose.site().places() == 1);
-        if (!open || dose.dose().unit().isStrength()) {
+        boolean open = step.doses().size() == 1 && dose.dose() != null && resolved != null && !resolved.max().isZero()
+                && step.course() != null && step.doseCount() == 0 && limit.days() > 0
+                && (dose.site() == null || dose.site().places() == 1);
+        if (!open || isStrengthWithoutUnit(limit)) {
             return null;
         }
-        Dose one = dose.dose();
-        boolean units = limit.unit() == one.unit()
-                || limit.unit() == DoseUnit.UNSTATED && one.isFixed() && one.max().sameValue(ExactAmount.ONE);
-        if (!units && limit.unit() != DoseUnit.DOSE || isStrengthWithoutUnit(limit)) {
+        ExactAmount each = perPeriodCap(dose.dose(), resolved, limit);
+        if (each == null || each.isZero()) {
             return null;
+        }
+        return acrossCourse(step, dose, resolved, limit, each, first);
+    }
+
+    /** Achievable dispensing units allowed within one period of {@code limit}, or {@code null} when unclear. */
+    private ExactAmount perPeriodCap(Dose one, UnitCount resolved, SigPhrase.Maximum limit) {
+        if (limit.unit() == DoseUnit.DOSE) {
+            return limit.amount().wholeValue() > 0 ? resolved.max().times(limit.amount()) : null;
+        }
+        ExactAmount effectiveLimit = product.capInResolvedUnits(one, resolved, limit);
+        if (effectiveLimit == null) {
+            return null;
+        }
+        boolean counted = product.quantityUnit(one).isEmpty();
+        if (counted && !resolved.isFixed()
+                && (!product.isSplittable() || resolved.min().wholeValue() > 0 && resolved.max().wholeValue() > 0)) {
+            effectiveLimit = ExactAmount.of(effectiveLimit.floorUnits());
         }
         // whole doses only: "2 tabs, max 5 tabs per day" is 4, "1-2 tabs, max 5 tabs per day" is 5
-        ExactAmount doses = units ? wholeDoses(limit.amount(), one.min().isZero() ? one.max() : one.min())
-                : limit.amount();
-        ExactAmount each = one.max().times(doses);
-        each = units && each.isAbove(limit.amount()) ? limit.amount() : each;
-        ExactAmount periods = step.course().days().dividedBy(ExactAmount.of(limit.days()));
-        return doses.isZero() ? null : each.times(ExactAmount.of(periods.ceilingUnits()));
+        if (resolved.isFixed()) {
+            ExactAmount doses = wholeDoses(effectiveLimit, resolved.max());
+            return doses.isZero() ? null : resolved.max().times(doses);
+        }
+        ExactAmount minDose = resolved.min().isZero() ? resolved.max() : resolved.min();
+        ExactAmount doses = wholeDoses(effectiveLimit, minDose);
+        if (doses.isZero()) {
+            return null;
+        }
+        ExactAmount each = resolved.max().times(doses);
+        return each.isAbove(effectiveLimit) ? effectiveLimit : each;
+    }
+
+    /**
+     * Multiplies the per-period cap across full periods and bounds any partial trailing period. Scheduled PRN courses
+     * take the exact schedule-bounded remainder; unscheduled PRN courses with a partial trailing period withhold
+     * because neither rolling-window doubling nor pro-rating is safe without a dosing interval.
+     */
+    private static ExactAmount acrossCourse(SigReading.Step step, SigReading.TimedDose dose, UnitCount resolved,
+                                            SigPhrase.Maximum limit, ExactAmount each, DayOfWeek first) {
+        ExactAmount courseDays = step.course().days();
+        ExactAmount periodDays = ExactAmount.of(limit.days());
+        ExactAmount fullPeriods = wholeDoses(courseDays, periodDays);
+        ExactAmount remDays = courseDays.minus(periodDays.times(fullPeriods));
+        ExactAmount base = each.times(fullPeriods);
+        if (remDays.isZero()) {
+            return base;
+        }
+        if (dose.schedule() == null) {
+            return null;
+        }
+        ExactAmount remTimes = maxWindowDoses(dose.schedule(), remDays, first);
+        ExactAmount remBySchedule = resolved.max().times(remTimes);
+        ExactAmount remCapped = remBySchedule.isAbove(each) ? each : remBySchedule;
+        return base.plus(remCapped);
+    }
+
+    /** Tightest achievable administration count for {@code schedule} over any window of {@code remDays}. */
+    private static ExactAmount maxWindowDoses(Schedule schedule, ExactAmount remDays, DayOfWeek first) {
+        if (schedule.isHourly() || schedule.days() <= 1) {
+            return schedule.mostInWindow(remDays, 0, first);
+        }
+        int offsets = Math.min(schedule.days(), 366);
+        ExactAmount best = ExactAmount.ZERO;
+        for (int from = 0; from < offsets; from++) {
+            ExactAmount candidate = schedule.mostInWindow(remDays, from, first);
+            if (candidate.isAbove(best)) {
+                best = candidate;
+            }
+        }
+        return best;
     }
 
     private static ExactAmount wholeDoses(ExactAmount limit, ExactAmount one) {
         if (one.isZero()) {
             return ExactAmount.ZERO;
         }
-        ExactAmount doses = limit.dividedBy(one);
-        return ExactAmount.of(doses.wholeValue() >= 0 ? doses.wholeValue() : doses.ceilingUnits() - 1);
+        return ExactAmount.of(limit.dividedBy(one).floorUnits());
     }
 
     /** {@code max 4000/day}: nobody takes that many units, so it is a strength without its unit. */
@@ -257,11 +322,11 @@ final class MaximumDoseValidator {
             return ExactAmount.ONE;
         }
         if (unit.isStrength()) {
-            ExactAmount drug = product.drugIn(dose, unit, ingredient);
+            ExactAmount drug = product.drugIn(dose, units, unit, ingredient);
             return drug == null ? null : drug.times(places);
         }
         boolean sameUnit = unit == dose.unit() || unit == DoseUnit.UNSTATED || dose.unit() == DoseUnit.UNSTATED;
-        boolean tablets = strength && (unit == DoseUnit.TABLET || unit == DoseUnit.CAPSULE);
-        return units == null || !sameUnit && !tablets ? null : units.max().times(places);
+        boolean counted = strength && product.isCountedIn(dose, unit);
+        return units == null || !sameUnit && !counted ? null : units.max().times(places);
     }
 }

@@ -293,23 +293,6 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
         <input tabindex="-1" type="text" id="drugName_<%=rand%>"  name="drugName_<%=rand%>"  size="30" <%if(customDrug){%> data-custom-note="<%=rx.isCustomNote()%>" oninput="validateCustomName(this);" onchange="saveCustomName(this);" value="<carlos:encode value='<%= drugName %>' context="htmlAttribute"/>"<%} else{%> value="<carlos:encode value='<%= drugName %>' context="htmlAttribute"/>"  onchange="changeDrugName('<%=rand%>','<carlos:encode value='<%= drugName %>' context="javaScriptAttribute"/>');" <%}%> TITLE="<carlos:encode value='<%= drugName %>' context="htmlAttribute"/>"/>&nbsp;<span id="inactive_<%=rand%>" style="color:red;"></span>
     </div>
 
-    <%-- The status line always reserves one line: it fills ("calculating...") when the quantity or
-         instructions field loses focus, and an empty div growing by a line moved every control below
-         it (LU code links, Save buttons) between mousedown and click, so the first click was lost. --%>
-    <div class="rx-calculation-line" style="min-height:1lh">
-        <span id="rxDoseNotation_<%=rand%>" data-message="${carlos:forHtmlAttribute(doseNotation)}" role="status"></span>
-        <span id="rxCalculationStatus_<%=rand%>" data-calculation-status role="status"
-              data-pending="${carlos:forHtmlAttribute(calculationPending)}"
-              data-failure="${carlos:forHtmlAttribute(calculationFailed)}"
-              data-conflict="${carlos:forHtmlAttribute(calculationConflict)}"
-              data-policy="<carlos:encode value='<%= policyNotice %>' context="htmlAttribute"/>"
-              data-quantity-notice="<carlos:encode value='<%= quantityNotice %>' context="htmlAttribute"/>"><carlos:encode value='<%= quantityNotice %>'/></span>
-        <button type="button" class="btn btn-sm btn-outline-secondary" id="rxCalculationRetry_<%=rand%>"
-                hidden onclick="retryRxCalculation(this)"><fmt:message key="WriteScript.calculationRetry"/></button>
-        <button type="button" class="btn btn-sm btn-primary" id="rxCalculationReopen_<%=rand%>"
-                hidden onclick="reopenRxPage()"><fmt:message key="SearchDrug.recovery.btnReopen"/></button>
-    </div>
-
 	<!-- Allergy Alert Table-->
 
 	<table style="margin-top:5px; margin-bottom:5px; border-collapse: collapse; display: none; width:100%;" id="alleg_tbl_<%=rand%>">
@@ -389,9 +372,10 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
         <br>
     </div>
 		<div>
-        <label id="labelQuantity_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>" style="float:left;width:80px;">${i18nQtyMitte}:</label><input
+        <label id="labelQuantity_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>" for="quantity_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>" style="float:left;width:80px;">${i18nQtyMitte}:</label><input
             size="8" <%if (rx.isCustomNote()) {%> disabled <%}%> type="text" id="quantity_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>"
             name="quantity_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>" value="<carlos:encode value='<%= quantityText %>' context="htmlAttribute"/>"
+            aria-describedby="rxCalculationStatus_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>"
             oninput="markRxQuantityInput(this)"
             onblur="updateQty(this, event.relatedTarget)">
         <span id="cost_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>" role="status" style="margin-left:4px;"
@@ -402,6 +386,23 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
                                                onInput="updateLongTerm('<carlos:encode value='<%= rand %>' context="javaScriptAttribute"/>',this)"
                                                onblur="updateProperty(this.id)"/>
 		</div>
+    <%-- The status line sits beside the quantity field and always reserves one line: it fills
+         ("calculating...") when the quantity or instructions field loses focus, and an empty div
+         growing by a line moved every control below it (LU code links, Save buttons) between
+         mousedown and click, so the first click was lost. --%>
+    <div class="rx-calculation-line" style="min-height:1lh">
+        <span id="rxDoseNotation_<%=rand%>" data-message="${carlos:forHtmlAttribute(doseNotation)}" role="status"></span>
+        <span id="rxCalculationStatus_<%=rand%>" data-calculation-status role="status"
+              data-pending="${carlos:forHtmlAttribute(calculationPending)}"
+              data-failure="${carlos:forHtmlAttribute(calculationFailed)}"
+              data-conflict="${carlos:forHtmlAttribute(calculationConflict)}"
+              data-policy="<carlos:encode value='<%= policyNotice %>' context="htmlAttribute"/>"
+              data-quantity-notice="<carlos:encode value='<%= quantityNotice %>' context="htmlAttribute"/>"><carlos:encode value='<%= quantityNotice %>'/></span>
+        <button type="button" class="btn btn-sm btn-outline-secondary" id="rxCalculationRetry_<%=rand%>"
+                hidden onclick="retryRxCalculation(this)"><fmt:message key="WriteScript.calculationRetry"/></button>
+        <button type="button" class="btn btn-sm btn-primary" id="rxCalculationReopen_<%=rand%>"
+                hidden onclick="reopenRxPage()"><fmt:message key="SearchDrug.recovery.btnReopen"/></button>
+    </div>
     <div id="medTerm_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>">
         <label><fmt:message key="WriteScript.msgLongTermMedication"/>: </label>
 			<span>

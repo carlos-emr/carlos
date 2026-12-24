@@ -855,7 +855,7 @@ A direction of ordinary length takes a fraction of a millisecond. The time grows
 
 ### Known limits
 
-- A product name alone cannot establish a conversion between IU and mass. For insulin and other injections, specify the dispensing quantity separately (issue #7335). The historical one-unit assumption for a new fixed oral dose without a strength is disabled when a product edit removes a known strength.
+- A product name alone cannot establish a conversion between IU and mass. For insulin and other injections, specify the dispensing quantity separately (issue #7335). Per Decision D5, a strength-written dose with no known product strength is withheld (`STRENGTH_UNKNOWN`); only a bare-numbered typed name matching the dose (`Lipitor 20` with `20 mg`) counts as one unit, and a product edit that removes a known strength disables that fallback as well.
 - Doses by body weight, dates, tube feeding and pump rates are not calculated.
 - Only English and French are read.
 - The quantity counts units, not packages.

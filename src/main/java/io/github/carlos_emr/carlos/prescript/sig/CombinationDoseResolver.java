@@ -44,7 +44,6 @@ final class CombinationDoseResolver {
     /** Millilitres that a dose of one ingredient may come to. */
     private static final ExactAmount MOST_MILLILITRES = ExactAmount.of(20);
     private static final ExactAmount LEAST_MILLILITRES = ExactAmount.fraction(1, 2);
-    private static final ExactAmount SPOONFUL = ExactAmount.of(5);
 
     private final ProductStrength strength;
     private final boolean splittable;
@@ -72,7 +71,7 @@ final class CombinationDoseResolver {
      */
     UnitCount resolve(Dose dose) {
         List<ProductStrength> parts = strength.parts(dose.unit());
-        parts = parts.stream().sorted((a, b) -> b.held().compareValueTo(a.held())).toList();
+        parts = parts.stream().sorted((a, b) -> concentrationOf(b).compareValueTo(concentrationOf(a))).toList();
         List<UnitCount> found = new ArrayList<>();
         for (int i = 0; i < parts.size(); i++) {
             UnitCount units = new UnitCount(parts.get(i).holding(dose.min(), dose.unit()),
@@ -86,12 +85,18 @@ final class CombinationDoseResolver {
                 return null;                              // 500 mg of 875 mg/125 mg: the dose of a smaller tablet
             }
         }
-        // The largest ingredient comes first: 8 mg of an 8 mg/2 mg tablet is that tablet, not four of them. What one
-        // millilitre holds is no dose, though: 40 mg of 40 mg/8 mg per mL may be five of them
-        boolean label = strength.volume() == null || !SPOONFUL.isAbove(strength.volume());
-        boolean named = !found.isEmpty() && (label && found.getFirst().isSameAs(new UnitCount(whole, whole))
+        // For solid single-unit products, the largest ingredient names the tablet: 8 mg of an 8 mg/2 mg tablet is that
+        // tablet, not four. Liquids must be invariant to how the concentration volume is written (/1 mL, /5 mL, /10 mL),
+        // so liquids resolve only when every plausible ingredient yields the same volume.
+        boolean solidUnitLabel = strength.volume() == null;
+        boolean named = !found.isEmpty()
+                && (solidUnitLabel && found.getFirst().isSameAs(new UnitCount(whole, whole))
                 || found.stream().allMatch(found.getFirst()::isSameAs));
         return named ? found.getFirst() : null;
+    }
+
+    private ExactAmount concentrationOf(ProductStrength part) {
+        return strength.volume() == null ? part.held() : part.held().dividedBy(strength.volume());
     }
 
     /** Whether the direction may name this ingredient, even if the amount does not come out in whole tablets. */
@@ -104,7 +109,8 @@ final class CombinationDoseResolver {
 
     /** 49 mg of 49 mg/51 mg is that tablet by the first ingredient, and not the dose of a smaller one by the second. */
     private boolean isAboutOne(UnitCount units) {
-        return units.max().isAbove(whole.times(ExactAmount.fraction(9, 10)))
+        return strength.volume() == null
+                && units.max().isAbove(whole.times(ExactAmount.fraction(9, 10)))
                 && whole.times(ExactAmount.fraction(11, 10)).isAbove(units.max());
     }
 

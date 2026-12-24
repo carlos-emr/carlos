@@ -52,6 +52,15 @@ record UnitCount(ExactAmount min, ExactAmount max) {
     }
 
     /**
+     * Whether the smallest and largest unit counts are equal.
+     *
+     * @return boolean {@code true} when not a range
+     */
+    boolean isFixed() {
+        return min.sameValue(max);
+    }
+
+    /**
      * Whether an amount of drug that comes to so many units is a usual dose.
      *
      * @param units      ExactAmount how many units hold the amount

@@ -8,9 +8,9 @@ A dash (`—`) means the parser withholds a suggested quantity so the prescriber
 
 | Comparison against release 2026.08 | Rows | Share |
 | --- | ---: | ---: |
-| Identical answer (quantity, fields and question unchanged) | 3,596 | 41.5% |
-| Same quantity, updated structured fields or save question | 892 | 10.3% |
-| Quantity changed — `2026.08` gave none, PR #7327 now counts | 2,753 | 31.8% |
+| Identical answer (quantity, fields and question unchanged) | 3,592 | 41.5% |
+| Same quantity, updated structured fields or save question | 891 | 10.3% |
+| Quantity changed — `2026.08` gave none, PR #7327 now counts | 2,758 | 31.9% |
 | Quantity changed — `2026.08` guessed a quantity, PR #7327 now withholds (`—`) | 1,058 | 12.2% |
 | Quantity changed — both return a number, PR #7327 corrects it (or gives exact decimal volume/weight) | 358 | 4.1% |
 | **Total rows in answer key** (across 15 TSV sets) | **8,657** | **100.0%** |
@@ -145,7 +145,7 @@ Showing 25 of 107 quantity-changing rows (`num → num`: 19, `num → —`: 3, `
 
 Three product-level policy decisions are reflected across the parser and answer key:
 
-1. **As-needed (PRN) doses with a written maximum (Decision 3, `up-to-the-maximum`):** When an as-needed direction states a daily or course maximum (for example, `Take 1-2 tabs q4-6h prn, max 8 tabs daily x 5 days`), the parser counts up to that maximum in whole doses (`40`) and marks the answer `atMost=true` (`At most 40` in the card notice). When no maximum is written and the interval range implies an upper bound, `range-at-the-highest` applies; when doses cannot be bounded, quantity is withheld.
+1. **As-needed (PRN) doses with a written maximum (Decision 3, `up-to-the-maximum`):** When an as-needed direction states a daily, weekly, monthly, or course maximum (for example, `Take 1-2 tabs q4-6h prn, max 8 tabs daily x 5 days` or `1-2 tabs po q4-6h prn, do not exceed 3 g/day, x 10 days` on a `500 mg` tablet), the parser converts both strength-written doses and mass/strength caps through the single-ingredient product strength into dispensing units, intersects multiple written caps to the tightest bound independent of order, bounds partial trailing periods on weekly/monthly caps using the written schedule (while withholding unscheduled partial periods), counts in whole doses (`40`, `60`), and marks the answer `atMost=true` (`At most N` in the card notice). When no maximum is written and the interval range implies an upper bound, `range-at-the-highest` applies; when doses or caps cannot be bounded unambiguously, quantity is withheld.
 2. **Unknown product strength withholds quantity (Decision 5, `strength-not-known`):** A strength dose (`Take 500 mg BID x 7 days`) with no known product strength no longer silently assumes one unit per dose (`STRENGTH_UNKNOWN` → `—`). Explicit counts (`Take 2 x 500 mg BID x 7 days` → `28`) and products whose typed name carries a bare number (`Lipitor 20` with `Take 20 mg daily x 30 days` → `30`) continue to count.
 3. **Exact fractional volumes and weights (Decision 7, `exact-volume`):** Liquid volumes (`mL`) and weights (`g`) keep their exact terminating decimal (`37.5`, `3.5`, `7.5`, `1.5`) instead of rounding up to whole integers. Counted dosage forms (tablets, capsules, drops, puffs, patches, suppositories) still round up to whole units.
 
@@ -273,7 +273,7 @@ Every row in the 8,657-row answer key whose answer differs from release `2026.08
 | `name-is-no-dose` | 117 | The product's own name and strength, written in the directions, are not the dose. | 2026.08 took them for the dose (`81 1 tab orally twice a day x 30 days` came to 4,860) or gave no quantity. |
 | `length-wording` | 115 | Other wordings of a length are read, such as `x 2 wk`, `x 1 year`, `days 1 to 28` or `dispense 90 day's supply`. | 2026.08 gave no quantity. |
 | `different-doses` | 95 | Doses of different size are added: `1 tab in the morning and 2 at bedtime x 28 days` is 84. Dose and frequency stay empty, because one field cannot hold two doses. | 2026.08 saved the first dose and gave no quantity. |
-| `up-to-the-maximum` | 95 | As-needed doses with a written daily or course maximum count up to the maximum in whole doses (at most), even when the written frequency allows more (`1-2 tabs q4-6h prn, max 8 tabs/day x 5 days` is 40). Regular doses above the maximum stay blank. | Owner decision 3: the patient may take up to the written cap, shown as an upper bound. |
+| `up-to-the-maximum` | 100 | As-needed doses with a written daily or course maximum count up to the maximum in whole doses (at most), converting strength doses and mass caps through single-ingredient product strength (`1-2 tabs q4-6h prn, max 8 tabs/day x 5 days` is 40; `1-2 tabs q4-6h prn, do not exceed 3 g/day, x 10 days` of 500 mg tablet is 60). Regular doses above the maximum stay blank. | Owner decision 3: the patient may take up to the written cap, shown as an upper bound. |
 | `both-places` | 65 | A dose for each of two places counts twice, and different doses for the two sides are added. A dose "in total" counts once. | 2026.08 knew only some wordings, so that `1 drop in the eyes BID x 7 days` came to 14. |
 | `interval-of-days` | 65 | The first dose is on day 1: `every 3 days x 7 days` is three doses. | 2026.08 gave no quantity. |
 | `range-at-the-highest` | 57 | `1-2 tabs q4-6h` is two tablets six times a day. | The same rule as in 2026.08, for more wordings. |
@@ -339,7 +339,7 @@ Every row in the 8,657-row answer key whose answer differs from release `2026.08
 
 | Rule ID | Rows | Rule | Why |
 | --- | ---: | --- | --- |
-| `fields-filled` | 472 | The quantity is the same, or there is none, and the card shows a dose, frequency or length that 2026.08 left empty. | The directions say it. |
+| `fields-filled` | 471 | The quantity is the same, or there is none, and the card shows a dose, frequency or length that 2026.08 left empty. | The directions say it. |
 | `fields-emptied` | 177 | The quantity is the same, or there is none, and a field stays empty that 2026.08 filled. | The value was wrong, or one of two that differ. |
 | `fields-changed` | 97 | The quantity is the same, or there is none, and the card shows another dose, frequency or length. | The value in 2026.08 did not agree with the directions. |
 | `question-gone` | 28 | Directions that are not for the eyes, or that can be counted now, no longer ask. The card still says why it has no quantity. | The question stopped the save without need. |

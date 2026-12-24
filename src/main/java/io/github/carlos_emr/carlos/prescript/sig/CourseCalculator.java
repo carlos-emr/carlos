@@ -263,10 +263,8 @@ final class CourseCalculator {
     /** What a step comes to, or {@code null} when a part of it is missing. */
     private ExactAmount amountOf(SigReading.Step step, DayOfWeek first) {
         List<UnitCount> units = new ArrayList<>();
-        ExactAmount sum = ExactAmount.ZERO;
+        List<ExactAmount> counts = new ArrayList<>();
         boolean complete = !step.doses().isEmpty();
-        boolean limited = reading.asNeeded() || reading.onOccasion();
-        ExactAmount most = complete && limited ? maximums.most(step, reading.maxima()) : null;
         for (SigReading.TimedDose dose : step.doses()) {
             UnitCount one = product.resolve(dose.dose());
             ExactAmount times = administrations(step, dose.schedule(), first);
@@ -277,30 +275,52 @@ final class CourseCalculator {
                     || step.doseCount() > 0 && !times.sameValue(ExactAmount.of(step.doseCount()))))) {
                 doubts.accept(SigDoubt.CALENDAR_UNRESOLVED);
             }
-            // a written count is what the prescriber wants handed out, so nothing is worked out from the maximum
-            boolean open = most != null && reading.dispensed() != null;
             units.add(one);
-            if (one == null || open || most == null && times == null) {
-                complete = false;
-            } else {
-                sum = most != null ? most : sum.plus(one.max().times(placesOf(dose)).times(times));
-            }
+            counts.add(times);
             if (one != null && isUnclearNumber(step, dose, one)) {
                 doubts.accept(SigDoubt.LENGTH_OPEN);                               // "2 tabs daily x 30"
+            }
+        }
+        boolean limited = reading.asNeeded() || reading.onOccasion();
+        UnitCount firstUnit = units.isEmpty() ? null : units.getFirst();
+        ExactAmount most = complete && limited && firstUnit != null
+                ? maximums.most(step, firstUnit, reading.maxima(), first) : null;
+        ExactAmount sum = ExactAmount.ZERO;
+        if (most != null) {
+            // a written count is what the prescriber wants handed out, so nothing is worked out from the maximum
+            if (reading.dispensed() != null) {
+                complete = false;
+            } else {
+                sum = most;
+            }
+        } else {
+            for (int i = 0; i < step.doses().size(); i++) {
+                UnitCount one = units.get(i);
+                ExactAmount times = counts.get(i);
+                if (one == null || times == null) {
+                    complete = false;
+                } else {
+                    sum = sum.plus(one.max().times(placesOf(step.doses().get(i))).times(times));
+                }
             }
         }
         if (step.doseCount() > 0 && step.doses().size() > 1) {
             doubts.accept(SigDoubt.TWO_DOSES);
         }
-        for (SigPhrase.Maximum maximum : most == null ? reading.maxima() : List.<SigPhrase.Maximum>of()) {
-            SigDoubt excess = maximums.check(step, units, maximum, first);
-            ExactAmount allowed = excess == SigDoubt.OVER_MAXIMUM && complete && reading.asNeeded()
-                    ? maximums.upTo(step, maximum) : null;
-            // For as-needed directions, cap at whole doses allowed by the written maximum (Decision 3).
-            if (excess != null && allowed == null) {
-                doubts.accept(excess);
+        if (most == null) {
+            ExactAmount capped = sum;
+            for (SigPhrase.Maximum maximum : reading.maxima()) {
+                SigDoubt excess = maximums.check(step, units, maximum, first);
+                ExactAmount allowed = excess == SigDoubt.OVER_MAXIMUM && complete && reading.asNeeded()
+                        ? maximums.upTo(step, firstUnit, maximum, first) : null;
+                // For as-needed directions, cap at whole doses allowed by the written maximum (Decision 3).
+                if (excess != null && allowed == null) {
+                    doubts.accept(excess);
+                } else if (allowed != null && capped.isAbove(allowed)) {
+                    capped = allowed;
+                }
             }
-            sum = allowed == null ? sum : allowed;
+            sum = capped;
         }
         return complete ? sum : null;
     }

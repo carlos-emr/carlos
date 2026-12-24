@@ -255,4 +255,24 @@ class ProductUnitTest {
         assertThat(ProductStrength.of("500mg").isComparableWith(DoseUnit.INTERNATIONAL_UNIT)).isFalse();
         assertThat(ProductStrength.of("0.5%").isComparableWith(DoseUnit.MILLIGRAM)).isFalse();
     }
+
+    @Test
+    void shouldResolveCombinationLiquidEquivalently_regardlessOfConcentrationDenominator() {
+        ProductContext per5ml = new ProductContext("SUSPENSION", "200mg/28.5mg per 5 mL", "", "", false, "AMOX-CLAV");
+        ProductContext per1ml = new ProductContext("SUSPENSION", "40mg/5.7mg per 1 mL", "", "", false, "AMOX-CLAV");
+        ProductContext per10ml = new ProductContext("SUSPENSION", "400mg/57mg per 10 mL", "", "", false, "AMOX-CLAV");
+        String sig = "Give 400 mg by mouth BID x 10 days";
+
+        assertThat(SigParser.parse(sig, per5ml).suggestedQuantity()).isEqualTo(200);
+        assertThat(SigParser.parse(sig, per1ml).suggestedQuantity()).isEqualTo(200);
+        assertThat(SigParser.parse(sig, per10ml).suggestedQuantity()).isEqualTo(200);
+    }
+
+    @Test
+    void shouldWithhold_whenWrittenStrengthUnitDimensionDisagreesWithMultiIngredientProduct() {
+        ProductContext combo = new ProductContext("TABLET", "500 mg / 400 IU", "", "", false, "CALCIUM VITAMIN D");
+        ParsedSig result = SigParser.parse("Take 1000 IU (1000 mg) daily x 30 days", combo);
+
+        assertThat(result.suggestedQuantity()).isZero();
+    }
 }

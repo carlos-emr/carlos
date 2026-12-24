@@ -131,7 +131,7 @@ final class CombinedStrengths {
     }
 
     private boolean isPlainNumber(int i) {
-        return tokens.isNumber(i) && tokens.at(i).value().toString().indexOf('/') < 0;
+        return tokens.isNumber(i) && !tokens.at(i).value().isFraction();
     }
 
     private static List<ExactAmount> partsOf(SigToken token) {

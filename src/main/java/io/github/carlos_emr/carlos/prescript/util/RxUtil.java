@@ -754,7 +754,12 @@ public class RxUtil {
         if (rx == null) return null;
         DispenseQuantity parsedQuantity = parseDispenseQuantity(quantity);
         if (parsedQuantity.unit() != null || parsedQuantity.amount() == null) return null;
-        ParsedSig directions = readStoredDirections(rx);
+        return wholeDurationUnits(quantity, parsedQuantity, rx, durationUnit, readStoredDirections(rx));
+    }
+
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of internal duration and frequency codes, not a security decision")
+    private static String wholeDurationUnits(String quantity, DispenseQuantity parsedQuantity,
+            RxPrescriptionData.Prescription rx, String durationUnit, ParsedSig directions) {
         int sites = directions.suggestionSites();
         if (sites == 0) return null;
         if (directions.calendarDependent() && (!"W".equalsIgnoreCase(durationUnit)
@@ -803,7 +808,7 @@ public class RxUtil {
                 ? readLengthCoveredBy(trimSpecial(rx), productContextOf(rx), quantity.amount()) : null;
         if (length != null || !(rx.getTakeMin() > 0 && rx.getTakeMax() >= rx.getTakeMin())) return length;
         String unit = StringUtils.defaultIfBlank(directions.durationUnit(), "D");
-        String covered = wholeDurationUnits(rx.getQuantity(), rx, unit);
+        String covered = wholeDurationUnits(rx.getQuantity(), quantity, rx, unit, directions);
         return covered == null ? null : new SigParser.Length(covered, unit);
     }
 

@@ -255,7 +255,7 @@ public final class RxViewScript2Action extends ActionSupport {
             // The same persistence as updateSaveAllDrugs / updateAndPrint: it also archives the
             // re-prescribed sources, which this fallback used to leave active (#3908).
             RxWriteScript2Action writer = new RxWriteScript2Action();
-            if (!writer.validateRenderedStash(bean)) {
+            if (!writer.validateStashForDirectPersist(bean)) {
                 return NONE;
             }
             try {

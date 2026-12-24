@@ -34,9 +34,10 @@ import java.util.function.Consumer;
  * tablets, and {@code 250 mg} of a liquid with 250 mg in 5 mL is 5 mL.
  *
  * <p>A dose that does not fit the product gives no number and a {@link SigDoubt}. A drug typed in by hand
- * has no strength on record, but its name often says it: {@code Prednisone 5 mg}. One guess is kept from
- * the release before. When the name also omits the strength, a single amount of drug may count as one unit
- * if a unit could hold it. A product edit that loses a known strength disables this default.
+ * has no strength on record, but its name often says it: {@code Prednisone 5 mg}. Per Decision D5, a bare strength
+ * dose with no recorded or named strength is withheld ({@link SigDoubt#STRENGTH_UNKNOWN}); only a bare-numbered
+ * typed name matching the dose ({@code Lipitor 20} with {@code 20 mg}) may count as one unit, and a product edit
+ * that loses a known strength disables that fallback as well.
  *
  * @since 2026-12-22
  */
@@ -467,7 +468,7 @@ final class ProductDoseResolver {
             return number.isAbove(MOST_NAMED_UNITS) && !number.isAbove(MOST_UNITS) && mayBeMilligrams(number);
         }
         boolean part = number.times(4).wholeValue() > 0 || number.times(3).wholeValue() > 0;
-        boolean decimal = number.toString().indexOf('/') < 0;
+        boolean decimal = !number.isFraction();
         return !part || number.isAbove(MOST_NAMED_UNITS)
                 || decimal && strength.ingredients().stream().anyMatch(each -> isDose(number, each));
     }
@@ -557,6 +558,74 @@ final class ProductDoseResolver {
     }
 
     /**
+     * Whether the product may be split into parts (such as an immediate-release tablet).
+     *
+     * @return boolean {@code true} when fractional units are physically achievable
+     */
+    boolean isSplittable() {
+        return form.is(Trait.SPLITTABLE);
+    }
+
+    /**
+     * Whether a strength-written dose resolves to counted units compatible with {@code unit}.
+     *
+     * @param dose Dose the dose
+     * @param unit DoseUnit unit of a written maximum
+     * @return boolean {@code true} when the resolved units are counted and match the product form
+     */
+    boolean isCountedIn(Dose dose, DoseUnit unit) {
+        return quantityUnit(dose).isEmpty() && unit.isCounted() && form.isTakenIn(unit);
+    }
+
+    /**
+     * Converts a written maximum's per-period allowance into the dispensing unit produced by {@link #resolve(Dose)},
+     * or returns {@code null} when the limit cannot be converted unambiguously.
+     *
+     * @param dose     Dose the written dose
+     * @param resolved UnitCount the resolved dispensing units for one administration
+     * @param limit    SigPhrase.Maximum the written maximum
+     * @return ExactAmount per-period allowance in resolved dispensing units, or {@code null}
+     */
+    ExactAmount capInResolvedUnits(Dose dose, UnitCount resolved, SigPhrase.Maximum limit) {
+        String dispenseUnit = quantityUnit(dose);
+        DoseUnit limitUnit = limit.unit();
+        if (limitUnit == DoseUnit.GRAM && dispenseUnit.equals("g")) {
+            return limit.amount();
+        }
+        if (limitUnit.isStrength()) {
+            if (dispenseUnit.equals("g") || strength.isNumberOnly() || isVolumeMissing()
+                    || rectal && strength.volume() != null
+                    || !strength.isComparableWith(limitUnit) || ingredientsIn(limitUnit) != 1) {
+                return null;
+            }
+            return strength.parts(limitUnit).getFirst().holding(limit.amount(), limitUnit);
+        }
+        if (limitUnit == DoseUnit.MILLILITRE) {
+            return dispenseUnit.equals("mL") ? limit.amount() : null;
+        }
+        if (limitUnit.isCounted()) {
+            if (dispenseUnit.equals("g")) {
+                return limitUnit == dose.unit() && dose.isFixed() && !dose.max().isZero()
+                        ? limit.amount().times(resolved.max()).dividedBy(dose.max()) : null;
+            }
+            if (!dispenseUnit.isEmpty()) {
+                return null;
+            }
+            boolean sameCounted = limitUnit == dose.unit()
+                    || dose.unit().isCounted() && dose.unit().addsUpWith(limitUnit);
+            boolean converted = (dose.unit().isStrength() || dose.unit() == DoseUnit.UNSTATED)
+                    && form.isTakenIn(limitUnit);
+            return sameCounted || converted ? limit.amount() : null;
+        }
+        if (limitUnit == DoseUnit.UNSTATED) {
+            boolean oneUnit = dispenseUnit.isEmpty() && dose.isFixed() && resolved.isFixed()
+                    && resolved.max().sameValue(ExactAmount.ONE);
+            return oneUnit ? limit.amount() : null;
+        }
+        return null;
+    }
+
+    /**
      * How many ingredients an amount of drug can be of: {@code max 4 g per day} of 5 mg/325 mg tablets.
      *
      * @param unit DoseUnit unit of the amount
@@ -570,17 +639,19 @@ final class ProductDoseResolver {
      * How much drug one dose holds, to compare it with a written maximum.
      *
      * @param dose       Dose the dose
+     * @param units      UnitCount resolved dispensing units for the dose, or {@code null} when not known
      * @param unit       DoseUnit unit of the maximum, an amount of drug
      * @param ingredient int which of the {@link #ingredientsIn(DoseUnit) ingredients}, from 0
      * @return ExactAmount the largest amount in the common unit of its measure, or {@code null} when it is not known
      */
-    ExactAmount drugIn(Dose dose, DoseUnit unit, int ingredient) {
+    ExactAmount drugIn(Dose dose, UnitCount units, DoseUnit unit, int ingredient) {
         if (dose.unit().isStrength()) {
             return dose.unit().measuresSameAs(unit) ? dose.unit().inBaseUnits(dose.max()) : null;
         }
         if (strength.isComparableWith(unit)) {
             ProductStrength.Ingredient part = strength.parts(unit).get(ingredient).ingredients().getFirst();
-            ExactAmount held = part.unit().inBaseUnits(part.amount()).times(dose.max());
+            ExactAmount amount = units != null ? units.max() : dose.max();
+            ExactAmount held = part.unit().inBaseUnits(part.amount()).times(amount);
             return strength.volume() == null ? held : held.dividedBy(strength.volume());
         }
         Dose.Strength beside = dose.strength();

@@ -47,7 +47,7 @@ QID x 14 days 1 tab, 15-30 min before meals and at hs	TABLET	5 MG	METOCLOPRAMIDE
 17 g in 250 mL water or juice daily x 30 days	POWDER FOR SOLUTION		PEG 3350	510		17	OD	30 D		17*1*30	same		none (-, OD, 30 D)	grams-as-written	
 1 supp BID and after each BM x 7 days	SUPPOSITORY		PROCTOSEDYL	none	MAY_CHANGE	1	BID	7 D			same		14 (1, BID, 7 D)	dose-may-change	
 2 tabs stat then 1 tab after each loose BM, max 8 tabs/day, for 2 days	TABLET	2 MG	LOPERAMIDE	none	STEP_INCOMPLETE	2		3 D			8*2		none (-, -, -)	fields-filled	
-50-100 mg q4-6h prn vertigo, max 400 mg/day, x 2 days	TABLET	50 MG	DIMENHYDRINATE	none	OVER_MAXIMUM	1-2	q4-6h	2 D			same, unsure		same		
+50-100 mg q4-6h prn vertigo, max 400 mg/day, x 2 days	TABLET	50 MG	DIMENHYDRINATE	16		1-2	q4-6h	2 D		400/50*2	same, unsure	Owner decision 3: PRN strength cap converted through product strength in whole doses.	none (1-2, q4-6h, 2 D)	up-to-the-maximum	
 2 tabs now then 1 tab 1 hour later	TABLET	0.6 MG	COLCHICINE	3		2		2 D		2+1	same		none (-, -, -)	steps	
 1 tab BID until the flare settles, stop if diarrhea	TABLET	0.6 MG	COLCHICINE	none	NO_LENGTH	1	BID				same		same		
 100 mg daily, increase by 100 mg every 2 weeks to 300 mg daily and stay there. 8 weeks in total	TABLET	100 MG	ALLOPURINOL	none	MAY_CHANGE	1	OD				1*14+2*14+3*28		none (1, -, 8 W)	fields-emptied	

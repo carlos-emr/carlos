@@ -154,6 +154,10 @@ class SigDispenseDurationUnitTest {
         assertThat(SigParser.durationCoveredBy(null, ExactAmount.ONE, "OD", "D")).isNull();
         assertThat(SigParser.durationCoveredBy((BigDecimal) null, BigDecimal.ONE, "OD", "D")).isNull();
         assertThat(SigParser.durationCoveredBy(BigDecimal.TEN, BigDecimal.ZERO, "OD", "D")).isNull();
+        assertThat(SigParser.durationCoveredBy("30 tabs", ExactAmount.ONE, "OD", "D")).isNull();
+        assertThat(SigParser.durationCoveredBy("-30", ExactAmount.ONE, "OD", "D")).isNull();
+        assertThat(SigParser.durationCoveredBy(new BigDecimal("-10"), BigDecimal.ONE, "OD", "D")).isNull();
+        assertThat(SigParser.durationCoveredBy("0", ExactAmount.ONE, "OD", "D")).isEqualTo("0");
     }
 
     @Test
