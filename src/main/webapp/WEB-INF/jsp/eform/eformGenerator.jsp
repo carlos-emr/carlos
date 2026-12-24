@@ -2000,7 +2000,8 @@ and other liscences (MIT, LGPL etc) as indicated
                         // Populate the dropdown options
                         for (int i = 0; i < fileINames.length; i++) {
                     %>
-                    <option value="<%= fileINames[i] %>"><%= fileINames[i] %>
+                    <%-- An imported eForm package may bring any file name, markup included. --%>
+                    <option value="<carlos:encode value='<%= fileINames[i] %>' context="htmlAttribute"/>"><carlos:encode value='<%= fileINames[i] %>'/>
                     </option>
                     <%
                         }
