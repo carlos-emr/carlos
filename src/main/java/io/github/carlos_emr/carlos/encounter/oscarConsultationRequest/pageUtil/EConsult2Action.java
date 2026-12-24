@@ -56,6 +56,7 @@ public class EConsult2Action extends ActionSupport {
 
     private static final long serialVersionUID = 1L;
     private static final String RESULT_STEP_UP = "stepUp";
+    private static final String RESULT_NOT_LAUNCHED = "notLaunched";
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient ContextualLaunchService contextualLaunchService;
@@ -166,7 +167,17 @@ public class EConsult2Action extends ActionSupport {
             }
             case DENIED -> response.sendError(HttpServletResponse.SC_FORBIDDEN);
             case DISABLED -> response.sendError(HttpServletResponse.SC_NOT_FOUND);
-            default -> response.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+            default -> {
+                if (result.isPatientContextProblem()) {
+                    // The user must learn why eConsult did not open and what to do (CM08.01, CM08.02).
+                    request.setAttribute("econsultResumeLocale", LocaleUtils.resolveBundleLocale(request));
+                    request.setAttribute("econsultResumeStatus", result.status().name());
+                    request.setAttribute("econsultErrorCategory", result.errorCategory());
+                    request.setAttribute("econsultMissingItems", result.missingItems());
+                    return RESULT_NOT_LAUNCHED;
+                }
+                response.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+            }
         }
         return NONE;
     }

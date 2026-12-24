@@ -26,7 +26,6 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
-import io.github.carlos_emr.carlos.integration.cms.dto.CmsAttempts;
 import io.github.carlos_emr.carlos.integration.cms.dto.CmsCallScope;
 import io.github.carlos_emr.carlos.integration.cms.dto.CmsEndpoint;
 import io.github.carlos_emr.carlos.integration.cms.dto.CmsEventResult;
@@ -94,7 +93,8 @@ import org.springframework.transaction.annotation.Transactional;
  *       {@code 2.16.840.1.113883.4.59}) and practitioner CPSO/CNO/MINC identifiers flow exclusively
  *       over server-to-server CMS and FHIR channels, never in query parameters.</li>
  *   <li><strong>Step-up recovery:</strong> when no active ONE ID gateway grant exists, stages only
- *       non-PHI resume state in the session and returns {@link OneIdReturnDestination#ECONSULT_RESUME}.</li>
+ *       non-PHI resume state in the session and returns {@link OneIdReturnDestination#ECONSULT_RESUME}.
+ *       The same state is staged when the patient was not confirmed, for the reconnect that page offers.</li>
  * </ul>
  *
  * @since 2026-12-21
@@ -324,8 +324,16 @@ public class ContextualLaunchService {
         OneIdLaunchContext oneIdContext = launchContextOpt.get();
 
         // Synchronize OntarioMD CMS user + patient context when CMS toolbar endpoint is available.
-        String cmsHubTopic = synchronizeCmsContext(
-                httpRequest, providerNo, demographicNo, verified, oneIdContext, launchRequest.correlationId());
+        CmsContextOutcome cmsContext = synchronizeCmsContext(
+                httpRequest, loggedInInfo, demographicNo, verified, oneIdContext, launchRequest.correlationId());
+        if (cmsContext.refusal() != null) {
+            if (ContextualLaunchResult.PATIENT_CONTEXT_NOT_CONFIRMED.equals(cmsContext.refusal().errorCategory())) {
+                // The page offers to connect ONE ID again, and that return must be to this patient.
+                stageNonPhiResumeNote(httpRequest, launchRequest);
+            }
+            return cmsContext.refusal();
+        }
+        String cmsHubTopic = cmsContext.hubTopic();
 
         // Mint short-lived opaque SMART EHR launch token bound to clinician, patient, and Direct
         // ONE ID primary browser grant whenever the primary session is Direct ONE ID (including
@@ -488,21 +496,41 @@ public class ContextualLaunchService {
                 birthDate);
     }
 
-    private String synchronizeCmsContext(
+    /**
+     * What the context service knows before the launch.
+     *
+     * @param hubTopic String the topic that holds this patient, or {@code null} to launch without one
+     * @param refusal  ContextualLaunchResult why the launch must stop, or {@code null} when it may go on
+     */
+    private record CmsContextOutcome(String hubTopic, ContextualLaunchResult refusal) {
+
+        private static final CmsContextOutcome WITHOUT_TOPIC = new CmsContextOutcome(null, null);
+    }
+
+    /**
+     * Sends the user and the patient to the context service. Once a topic exists the launched
+     * application shows the patient it holds, which may be the one of an earlier launch, so the
+     * topic is handed over only when the service has confirmed this patient on it.
+     */
+    private CmsContextOutcome synchronizeCmsContext(
             HttpServletRequest httpRequest,
-            String providerNo,
+            LoggedInInfo loggedInInfo,
             int demographicNo,
             OneIdGrantEnforcementService.VerifiedGatewayGrant verified,
             OneIdLaunchContext oneIdContext,
             String correlationId) {
         if (httpRequest == null || cmsEndpointResolver == null
                 || contextManagementService == null || cmsUserContextLoader == null) {
-            return null;
+            return CmsContextOutcome.WITHOUT_TOPIC;
         }
         CmsEndpoint endpoint = cmsEndpointResolver.resolve(DEFAULT_CMS_TOOLBAR_KEY, oneIdContext.parameters());
         if (!endpoint.isUsable()) {
-            return null;
+            return CmsContextOutcome.WITHOUT_TOPIC;
         }
+        String providerNo = loggedInInfo.getLoggedInProviderNo();
+        // The gateway checks one right for every call: the one this user is launching under.
+        String clinicalObject = securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.EREFERRAL, "r", null)
+                ? SmartPrivileges.EREFERRAL : "_con";
         Instant now = clock.instant();
         CmsCallScope scope = new CmsCallScope(
                 httpRequest,
@@ -510,7 +538,7 @@ public class ContextualLaunchService {
                 verified.profile().getGatewayClientId(),
                 CMS_WHOLE_CALL,
                 providerNo,
-                SmartPrivileges.EREFERRAL,
+                clinicalObject,
                 "r",
                 endpoint,
                 now.plus(CMS_REQUEST_BUDGET),
@@ -521,25 +549,33 @@ public class ContextualLaunchService {
         if (!userResult.isAcknowledged() || userResult.hubTopic() == null) {
             recordAudit(providerNo, demographicNo, "CMS_ESTABLISH_USER", "DEGRADED",
                     correlationId, userResult.outcome().name());
-            return null;
+            return CmsContextOutcome.WITHOUT_TOPIC;
         }
         String hubTopic = userResult.hubTopic();
         Demographic demographic = demographicDao.getDemographicById(demographicNo);
-        if (demographic != null) {
-            CmsPatientContext patientCtx = buildCmsPatientContext(demographic);
-            if (patientCtx.missingItems().isEmpty()) {
-                CmsEventResult openResult = contextManagementService.patientOpen(
-                        scope, hubTopic, patientCtx, demographicNo, CmsAttempts.STANDARD);
-                if (!openResult.isAcknowledged()) {
-                    recordAudit(providerNo, demographicNo, "CMS_PATIENT_OPEN", "DEGRADED",
-                            correlationId, openResult.outcome().name());
-                }
-            }
+        if (demographic == null) {
+            recordAudit(providerNo, demographicNo, "CONTEXTUAL_LAUNCH", "FAILED",
+                    correlationId, "INVALID_PATIENT_CONTEXT");
+            return new CmsContextOutcome(null, ContextualLaunchResult.unavailable("INVALID_PATIENT_CONTEXT"));
+        }
+        CmsPatientContext patientCtx = buildCmsPatientContext(demographic);
+        if (!patientCtx.missingItems().isEmpty()) {
+            recordAudit(providerNo, demographicNo, "CONTEXTUAL_LAUNCH", "FAILED",
+                    correlationId, ContextualLaunchResult.PATIENT_CONTEXT_INCOMPLETE);
+            return new CmsContextOutcome(null, ContextualLaunchResult.patientContextIncomplete(
+                    patientCtx.missingItems().stream().map(Enum::name).toList()));
+        }
+        CmsEventResult openResult = contextManagementService.switchPatient(scope, hubTopic, patientCtx, demographicNo);
+        if (!openResult.isAcknowledged()) {
+            recordAudit(providerNo, demographicNo, "CMS_PATIENT_OPEN", "FAILED",
+                    correlationId, openResult.outcome().name());
+            return new CmsContextOutcome(null,
+                    ContextualLaunchResult.unavailable(ContextualLaunchResult.PATIENT_CONTEXT_NOT_CONFIRMED));
         }
         // Touch provider lookup only for non-PHI verification if needed by CMS user context.
         Provider provider = providerDao.getProvider(providerNo);
         resolvePractitionerIdentifierSystem(provider);
-        return hubTopic;
+        return new CmsContextOutcome(hubTopic, null);
     }
 
     private String resolveRawTargetUrl(SmartPlatformConfig config, ContextualLaunchRequest req) {

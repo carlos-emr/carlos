@@ -321,7 +321,7 @@ class OlisPollingOrchestratorAndNomenclatureUnitTest {
 
         CmsEventResult ack = CmsEventResult.notNeeded("OH.userLogin", "FAKE-CMS-TOPIC-77");
         when(cms.establishUserContext(scope, userCtx)).thenReturn(ack);
-        when(cms.patientOpen(eq(scope), eq("FAKE-CMS-TOPIC-77"), eq(patientCtx), eq(42), any())).thenReturn(ack);
+        when(cms.switchPatient(scope, "FAKE-CMS-TOPIC-77", patientCtx, 42)).thenReturn(ack);
         when(cms.consentTargetChange(eq(scope), eq("FAKE-CMS-TOPIC-77"),
                 eq(PcoiConsentCodes.OLIS_CONSENT_TARGET), eq(42))).thenReturn(ack);
 
@@ -350,6 +350,7 @@ class OlisPollingOrchestratorAndNomenclatureUnitTest {
         assertThat(res.auditRow().getCmsHubTopicHash()).isEqualTo(res.hubTopicHash());
         assertThat(res.frameOrigins()).containsExactly("https://pcoi.pst.ehealthontario.ca");
         verify(cms, never()).patientClose(any(), any(), any(), anyInt(), any());
+        verify(cms, never()).closeOpenPatient(any(), any(), any());
     }
 
     @Test

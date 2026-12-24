@@ -23,7 +23,9 @@
 <%--
   Handles OneIdReturnDestination.ECONSULT_RESUME (/econsult/resume) after ONE ID step-up.
   EConsultResume2Action supplies econsultResumeLocale, econsultResumeStatus, and validated
-  econsultLaunchUrl (when READY).
+  econsultLaunchUrl (when READY). Also the page EConsult2Action (/econsult) shows when the patient
+  could not be set in Ontario Health's context service: econsultErrorCategory says why, and
+  econsultMissingItems names what the chart lacks.
   @since 2026-12-21
 --%>
 <%@ page contentType="text/html; charset=UTF-8" session="false" %>
@@ -70,6 +72,29 @@
             <div class="alert alert-success" role="status">
                 <fmt:message key="smart.launch.resume.connected"/>
             </div>
+        </c:when>
+        <c:when test="${econsultErrorCategory eq 'PATIENT_CONTEXT_INCOMPLETE'}">
+            <div class="alert alert-warning" role="alert">
+                <p><fmt:message key="smart.launch.patient.incomplete"/></p>
+                <ul>
+                    <c:forEach var="item" items="${econsultMissingItems}">
+                        <li><fmt:message key="smart.launch.patient.item.${item}"/></li>
+                    </c:forEach>
+                </ul>
+                <p class="mb-0"><fmt:message key="smart.launch.patient.incomplete.action"/></p>
+            </div>
+        </c:when>
+        <c:when test="${econsultErrorCategory eq 'PATIENT_CONTEXT_NOT_CONFIRMED'}">
+            <div class="alert alert-warning" role="alert">
+                <fmt:message key="smart.launch.patient.notConfirmed"/>
+            </div>
+            <%-- A new ONE ID connection has its own context, which holds no other patient. --%>
+            <form id="econsult-reconnect-form" method="post" action="<c:url value='/oneId/connect'/>">
+                <input type="hidden" name="returnDestination" value="ECONSULT_RESUME">
+                <button type="submit" class="btn btn-outline-primary">
+                    <fmt:message key="smart.launch.stepup.btn"/>
+                </button>
+            </form>
         </c:when>
         <c:otherwise>
             <div class="alert alert-warning" role="alert">

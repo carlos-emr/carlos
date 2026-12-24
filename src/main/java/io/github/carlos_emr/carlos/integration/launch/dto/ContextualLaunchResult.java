@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.integration.launch.dto;
 
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdReturnDestination;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -40,6 +41,8 @@ import java.util.Objects;
  * @param uaoUpi                String active ONE ID UAO UPI when verified, else {@code null}
  * @param returnDestination     OneIdReturnDestination resume target when step-up/picker is needed
  * @param errorCategory         String fixed non-PHI refusal category when not ready
+ * @param missingItems          List&lt;String&gt; names of the chart items the context service needs and the
+ *                              chart lacks, for {@link #PATIENT_CONTEXT_INCOMPLETE}; never their values
  * @since 2026-12-21
  */
 public record ContextualLaunchResult(
@@ -50,7 +53,14 @@ public record ContextualLaunchResult(
         String cmsHubTopic,
         String uaoUpi,
         OneIdReturnDestination returnDestination,
-        String errorCategory) {
+        String errorCategory,
+        List<String> missingItems) {
+
+    /** The chart lacks an item the context service requires, so nothing was sent (CM08.01). */
+    public static final String PATIENT_CONTEXT_INCOMPLETE = "PATIENT_CONTEXT_INCOMPLETE";
+
+    /** The context service did not confirm that it now holds this patient (CM05.01, CM08.02). */
+    public static final String PATIENT_CONTEXT_NOT_CONFIRMED = "PATIENT_CONTEXT_NOT_CONFIRMED";
 
     /** High-level contextual launch outcomes. */
     public enum Status {
@@ -70,6 +80,7 @@ public record ContextualLaunchResult(
 
     public ContextualLaunchResult {
         Objects.requireNonNull(status, "status");
+        missingItems = missingItems == null ? List.of() : List.copyOf(missingItems);
     }
 
     public static ContextualLaunchResult ready(
@@ -79,30 +90,47 @@ public record ContextualLaunchResult(
             String cmsHubTopic,
             String uaoUpi) {
         return new ContextualLaunchResult(
-                Status.READY, launchUrl, launchToken, launchExpiresAt, cmsHubTopic, uaoUpi, null, null);
+                Status.READY, launchUrl, launchToken, launchExpiresAt, cmsHubTopic, uaoUpi, null, null, List.of());
     }
 
     public static ContextualLaunchResult stepUpRequired(OneIdReturnDestination destination, String reason) {
         return new ContextualLaunchResult(
-                Status.STEP_UP_REQUIRED, null, null, null, null, null, destination, reason);
+                Status.STEP_UP_REQUIRED, null, null, null, null, null, destination, reason, List.of());
     }
 
     public static ContextualLaunchResult authorityPending(String reason) {
         return new ContextualLaunchResult(
                 Status.AUTHORITY_PENDING, null, null, null, null, null,
-                OneIdReturnDestination.ONEID_UAO_SELECT, reason);
+                OneIdReturnDestination.ONEID_UAO_SELECT, reason, List.of());
     }
 
     public static ContextualLaunchResult disabled(String reason) {
-        return new ContextualLaunchResult(Status.DISABLED, null, null, null, null, null, null, reason);
+        return new ContextualLaunchResult(Status.DISABLED, null, null, null, null, null, null, reason, List.of());
     }
 
     public static ContextualLaunchResult denied(String reason) {
-        return new ContextualLaunchResult(Status.DENIED, null, null, null, null, null, null, reason);
+        return new ContextualLaunchResult(Status.DENIED, null, null, null, null, null, null, reason, List.of());
     }
 
     public static ContextualLaunchResult unavailable(String reason) {
-        return new ContextualLaunchResult(Status.UNAVAILABLE, null, null, null, null, null, null, reason);
+        return new ContextualLaunchResult(
+                Status.UNAVAILABLE, null, null, null, null, null, null, reason, List.of());
+    }
+
+    /**
+     * @param missingItems List&lt;String&gt; the names of what the chart lacks
+     * @return ContextualLaunchResult a launch refused because the patient could not be sent
+     */
+    public static ContextualLaunchResult patientContextIncomplete(List<String> missingItems) {
+        return new ContextualLaunchResult(
+                Status.UNAVAILABLE, null, null, null, null, null, null, PATIENT_CONTEXT_INCOMPLETE, missingItems);
+    }
+
+    /**
+     * @return boolean whether the launch stopped at the patient context, which the user is told in words
+     */
+    public boolean isPatientContextProblem() {
+        return PATIENT_CONTEXT_INCOMPLETE.equals(errorCategory) || PATIENT_CONTEXT_NOT_CONFIRMED.equals(errorCategory);
     }
 
     @Override

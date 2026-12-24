@@ -122,6 +122,7 @@ public class EConsultResume2Action extends ActionSupport {
                 request.setAttribute("econsultErrorCategory", result.errorCategory());
             } else {
                 request.setAttribute("econsultErrorCategory", result.errorCategory());
+                request.setAttribute("econsultMissingItems", result.missingItems());
             }
         } else {
             request.setAttribute("econsultResumeStatus", "CONNECTED");

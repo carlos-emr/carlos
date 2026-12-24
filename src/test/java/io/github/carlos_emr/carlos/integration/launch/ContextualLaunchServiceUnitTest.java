@@ -164,7 +164,7 @@ class ContextualLaunchServiceUnitTest {
         when(cmsUserContextLoader.load(eq("999998"), eq(oneIdCtx), any())).thenReturn(userCtx);
         when(cmsService.establishUserContext(any(), eq(userCtx)))
                 .thenReturn(CmsEventResult.notNeeded("OH.userLogin", "fake-topic-99"));
-        when(cmsService.patientOpen(any(), eq("fake-topic-99"), any(CmsPatientContext.class), eq(1001), any()))
+        when(cmsService.switchPatient(any(), eq("fake-topic-99"), any(CmsPatientContext.class), eq(1001)))
                 .thenReturn(CmsEventResult.notNeeded("Patient-open", "fake-topic-99"));
 
         Demographic demo = fakeDemographic(1001, "9876543210");
@@ -190,7 +190,7 @@ class ContextualLaunchServiceUnitTest {
                 .doesNotContain("9876543210")
                 .doesNotContain("FAKE-Patient");
         assertThat(result.toString()).doesNotContain("FAKE-opaque-launch-handle");
-        verify(cmsService).patientOpen(any(), eq("fake-topic-99"), any(CmsPatientContext.class), eq(1001), any());
+        verify(cmsService).switchPatient(any(), eq("fake-topic-99"), any(CmsPatientContext.class), eq(1001));
     }
 
     @Test
@@ -300,7 +300,7 @@ class ContextualLaunchServiceUnitTest {
         when(cmsUserContextLoader.load(eq("999998"), eq(oneIdCtx), any())).thenReturn(userCtx);
         when(cmsService.establishUserContext(any(), eq(userCtx)))
                 .thenReturn(CmsEventResult.notNeeded("OH.userLogin", "fake-topic-hybrid"));
-        when(cmsService.patientOpen(any(), eq("fake-topic-hybrid"), any(CmsPatientContext.class), eq(1001), any()))
+        when(cmsService.switchPatient(any(), eq("fake-topic-hybrid"), any(CmsPatientContext.class), eq(1001)))
                 .thenReturn(CmsEventResult.notNeeded("Patient-open", "fake-topic-hybrid"));
         when(demographicDao.getDemographicById(1001)).thenReturn(fakeDemographic(1001, "9876543210"));
         when(providerDao.getProvider("999998")).thenReturn(fakeProvider("999998", "CPSO", "12345"));

@@ -434,6 +434,13 @@ public class DhdrConsentOverrideService {
         }
         String topic = userContext.hubTopic();
 
+        // This service closes the patients of its own sessions; one that eConsult or OLIS left on
+        // the shared topic would otherwise stay there, or have this Patient-open refused.
+        CmsEventResult othersClosed = contextManagement.closePatientOfAnotherModule(scope, topic);
+        if (!othersClosed.isAcknowledged()) {
+            return contextFailed(scope, row, identity, othersClosed, supersededClose, providerNo);
+        }
+
         // The session is open from the write before the first Patient-open, acknowledged or not.
         Optional<DhdrConsentOverride> opened;
         try {
@@ -1149,10 +1156,12 @@ public class DhdrConsentOverrideService {
 
     /**
      * @param result CmsEventResult a {@code Patient-close}
-     * @return DhdrConsentCodes.CloseStatus acknowledged; sent and not acknowledged; or not sent
+     * @return DhdrConsentCodes.CloseStatus acknowledged, which includes a close that is no longer
+     *         needed because the topic has since moved on to another patient; sent and not
+     *         acknowledged; or not sent
      */
     static DhdrConsentCodes.CloseStatus closeStatusOf(CmsEventResult result) {
-        if (result.outcome() == CmsEventResult.Outcome.ACKNOWLEDGED) {
+        if (result.isAcknowledged()) {
             return DhdrConsentCodes.CloseStatus.ACKNOWLEDGED;
         }
         return result.attempts() > 0 ? DhdrConsentCodes.CloseStatus.FAILED : DhdrConsentCodes.CloseStatus.NOT_SENT;

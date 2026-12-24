@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.integration.cms.service;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import io.github.carlos_emr.carlos.integration.cms.dto.CmsAttempts;
 import io.github.carlos_emr.carlos.integration.cms.dto.CmsCallScope;
 import io.github.carlos_emr.carlos.integration.cms.dto.CmsEventResult;
@@ -43,6 +45,7 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -62,6 +65,15 @@ import java.util.regex.Pattern;
  * once per topic, because CMS ignores a second one; {@code OH.languageChange} only when the user's
  * language differs from the one last acknowledged on the topic. {@code Patient-open},
  * {@code OH.consentTargetChange} and {@code Patient-close} are sent as the caller asks.</p>
+ *
+ * <p><b>One patient on a topic.</b> Contextual launch, OLIS and DHDR share the grant's topic, and
+ * the provincial applications show whichever patient it holds. The service therefore remembers
+ * which patient was last opened on each topic and not yet closed, whichever module opened it. A
+ * module that opens another one closes that patient first ({@link #switchPatient},
+ * {@link #closePatientOfAnotherModule}), and a late {@code Patient-close} for a patient who has
+ * been replaced is not sent, since it would clear the patient the user sees now. The memory is
+ * this server's only: a grant is usable only in the browser session it was given to, which does
+ * not outlive the server either.</p>
  *
  * <p><b>Repeats.</b> An event that receives no acknowledgement (a timeout, a transport failure or
  * any HTTP 5xx) is sent again, up to {@link CmsAttempts#maxAttempts()} attempts in total, with a
@@ -93,6 +105,11 @@ public class ContextManagementService {
 
     private static final String JSON = "application/json";
 
+    /** Ontario Health clears a topic's context after eight hours, with the ONE ID session. */
+    private static final Duration TOPIC_LIFE = Duration.ofHours(8);
+
+    private static final int MOST_TOPICS = 10_000;
+
     /** Refusals that mean the grant this action began under is no longer the session's. */
     private static final Set<String> GRANT_CHANGED = Set.of(
             OneAccessGatewayClient.REASON_GATEWAY_GRANT_CHANGED,
@@ -117,6 +134,33 @@ public class ContextManagementService {
     private final CmsContextSessionPersister sessionPersister;
     private final CmsContextLogPersister logPersister;
     private final Clock clock;
+
+    /** The patient each topic may still hold, by topic. Kept in memory only and never logged. */
+    private final Cache<String, OpenPatient> openPatients = Caffeine.newBuilder()
+            .maximumSize(MOST_TOPICS)
+            .expireAfterWrite(TOPIC_LIFE)
+            .build();
+
+    /**
+     * A patient opened on a topic and not known to be closed. The close must carry the same
+     * patient as the open (CM06.03), so the patient is kept as it was sent.
+     *
+     * @param clinicalObject String the clinical security object of the module that opened the patient
+     * @param patient        CmsPatientContext the patient
+     * @param demographicNo  int the patient's number
+     * @param confirmed      boolean whether CMS acknowledged the {@code Patient-open}
+     */
+    private record OpenPatient(String clinicalObject, CmsPatientContext patient, int demographicNo,
+                               boolean confirmed) {
+
+        boolean isFor(CmsPatientContext other) {
+            return patient.resourceId().equals(other.resourceId());
+        }
+
+        OpenPatient acknowledged() {
+            return new OpenPatient(clinicalObject, patient, demographicNo, true);
+        }
+    }
 
     /** Builds the body of an event from its id and timestamp, which every attempt repeats. */
     @FunctionalInterface
@@ -278,8 +322,103 @@ public class ContextManagementService {
      */
     public CmsEventResult patientOpen(CmsCallScope scope, String hubTopic, CmsPatientContext patient,
                                       int demographicNo, CmsAttempts attempts) {
-        return patientEvent(scope, CmsEvents.PATIENT_OPEN, "cms-patient-open", hubTopic, patient, demographicNo,
-                attempts);
+        Objects.requireNonNull(hubTopic, "hubTopic");
+        // Remembered before it is sent: the event may reach CMS even when no answer comes back.
+        OpenPatient opening = new OpenPatient(scope.clinicalObject(), Objects.requireNonNull(patient, "patient"),
+                demographicNo, false);
+        OpenPatient before = openPatients.asMap().put(hubTopic, opening);
+        CmsEventResult result = patientEvent(scope, CmsEvents.PATIENT_OPEN, "cms-patient-open", hubTopic, patient,
+                demographicNo, attempts);
+        if (result.outcome() == CmsEventResult.Outcome.ACKNOWLEDGED) {
+            openPatients.asMap().replace(hubTopic, opening, opening.acknowledged());
+        } else if (certainlyNotOpened(result)) {
+            if (before == null) {
+                openPatients.asMap().remove(hubTopic, opening);
+            } else {
+                openPatients.asMap().replace(hubTopic, opening, before);
+            }
+        }
+        return result;
+    }
+
+    /**
+     * {@code Patient-open} for a module whose patient takes the place of any other on the topic:
+     * a different patient still open there is closed first, whichever module opened it (the
+     * viewlet guide's section 10.2). When that close gets no answer the new patient is not
+     * opened, and the close's result is returned. When CMS refuses the close, or the user may not
+     * send it, trying again would not help: the {@code Patient-open} goes ahead, and its own
+     * acknowledgement decides.
+     *
+     * @param scope         CmsCallScope the request's calls
+     * @param hubTopic      String the topic
+     * @param patient       CmsPatientContext the patient to open
+     * @param demographicNo int the patient's number, for the gateway's privilege check and the log
+     * @return CmsEventResult how the {@code Patient-open} ended, or the {@code Patient-close} that stopped it
+     */
+    public CmsEventResult switchPatient(CmsCallScope scope, String hubTopic, CmsPatientContext patient,
+                                        int demographicNo) {
+        Objects.requireNonNull(patient, "patient");
+        OpenPatient open = openPatients.getIfPresent(hubTopic);
+        if (open != null && !open.isFor(patient)) {
+            CmsEventResult closed = close(scope, hubTopic, open, CmsAttempts.BEFORE_SEARCH);
+            if (stopsNextOpen(closed)) {
+                return closed;
+            }
+        }
+        return patientOpen(scope, hubTopic, patient, demographicNo, CmsAttempts.STANDARD);
+    }
+
+    /**
+     * Closes the patient another module left open on the topic, for a module that keeps its own
+     * record of the patients it opened and closes those itself.
+     *
+     * @param scope    CmsCallScope the request's calls; its clinical object tells the modules apart
+     * @param hubTopic String the topic
+     * @return CmsEventResult {@code NOT_NEEDED} when no other module's patient stands in the way of
+     *         a {@code Patient-open}, else how the {@code Patient-close} ended
+     */
+    public CmsEventResult closePatientOfAnotherModule(CmsCallScope scope, String hubTopic) {
+        OpenPatient open = openPatients.getIfPresent(hubTopic);
+        if (open == null || open.clinicalObject().equals(scope.clinicalObject())) {
+            return CmsEventResult.notNeeded(CmsEvents.PATIENT_CLOSE, hubTopic);
+        }
+        CmsEventResult closed = close(scope, hubTopic, open, CmsAttempts.BEFORE_SEARCH);
+        return stopsNextOpen(closed) ? closed : CmsEventResult.notNeeded(CmsEvents.PATIENT_CLOSE, hubTopic);
+    }
+
+    /**
+     * Closes whichever patient the topic may still hold, for a sequence that stopped after its
+     * {@code Patient-open} was sent.
+     *
+     * @param scope    CmsCallScope the request's calls
+     * @param hubTopic String the topic
+     * @param attempts CmsAttempts how often it may be sent
+     * @return CmsEventResult how the {@code Patient-close} ended, or {@code NOT_NEEDED} when no patient is open
+     */
+    public CmsEventResult closeOpenPatient(CmsCallScope scope, String hubTopic, CmsAttempts attempts) {
+        OpenPatient open = openPatients.getIfPresent(hubTopic);
+        return open == null ? CmsEventResult.notNeeded(CmsEvents.PATIENT_CLOSE, hubTopic)
+                : close(scope, hubTopic, open, attempts);
+    }
+
+    private CmsEventResult close(CmsCallScope scope, String hubTopic, OpenPatient open, CmsAttempts attempts) {
+        return patientClose(scope, hubTopic, open.patient(), open.demographicNo(), attempts);
+    }
+
+    /** Whether a failed {@code Patient-close} leaves it unknown whom the topic holds, so that nothing may follow. */
+    private static boolean stopsNextOpen(CmsEventResult closed) {
+        return !closed.isAcknowledged() && closed.outcome() != CmsEventResult.Outcome.REFUSED
+                && closed.outcome() != CmsEventResult.Outcome.REFUSED_LOCALLY;
+    }
+
+    /**
+     * Whether a {@code Patient-open} cannot have taken effect: nothing was sent, or the only
+     * attempt was refused. A refusal after an unanswered attempt proves nothing, because CMS may
+     * have acted on the first.
+     */
+    private static boolean certainlyNotOpened(CmsEventResult open) {
+        return !open.wasSent() || (open.attempts() == 1 && (open.outcome() == CmsEventResult.Outcome.REFUSED
+                || open.outcome() == CmsEventResult.Outcome.UNAUTHORIZED));
     }
 
     /**
@@ -304,7 +443,8 @@ public class ContextManagementService {
     }
 
     /**
-     * {@code Patient-close}, carrying the same patient as the open (CM06.03).
+     * {@code Patient-close}, carrying the same patient as the open (CM06.03). Nothing is sent when
+     * CMS has acknowledged another patient on the topic since: the close is then no longer needed.
      *
      * @param scope         CmsCallScope the request's calls
      * @param hubTopic      String the topic the patient was opened on
@@ -315,8 +455,18 @@ public class ContextManagementService {
      */
     public CmsEventResult patientClose(CmsCallScope scope, String hubTopic, CmsPatientContext patient,
                                        int demographicNo, CmsAttempts attempts) {
-        return patientEvent(scope, CmsEvents.PATIENT_CLOSE, "cms-patient-close", hubTopic, patient, demographicNo,
-                attempts);
+        Objects.requireNonNull(hubTopic, "hubTopic");
+        OpenPatient open = openPatients.getIfPresent(hubTopic);
+        boolean recorded = open != null && open.isFor(Objects.requireNonNull(patient, "patient"));
+        if (open != null && open.confirmed() && !recorded) {
+            return CmsEventResult.notNeeded(CmsEvents.PATIENT_CLOSE, hubTopic);
+        }
+        CmsEventResult result = patientEvent(scope, CmsEvents.PATIENT_CLOSE, "cms-patient-close", hubTopic, patient,
+                demographicNo, attempts);
+        if (recorded && result.outcome() == CmsEventResult.Outcome.ACKNOWLEDGED) {
+            openPatients.asMap().remove(hubTopic, open);
+        }
+        return result;
     }
 
     private CmsEventResult patientEvent(CmsCallScope scope, String event, String operation, String hubTopic,

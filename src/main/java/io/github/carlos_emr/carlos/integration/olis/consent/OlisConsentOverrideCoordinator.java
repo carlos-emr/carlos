@@ -133,6 +133,8 @@ public class OlisConsentOverrideCoordinator {
     /**
      * Establishes CMS user context, opens the patient context, sets the OLIS consent target, and
      * builds the PCOI viewlet launch URL for a FHIR R4 {@code 320}/{@code 920} consent override.
+     * Another patient still open on the topic is closed first. When the viewlet cannot be opened
+     * after all, this patient is closed again, because no viewlet window will report its ending.
      *
      * @param scope            CmsCallScope grant-bound CMS call scope
      * @param userContext      CmsUserContext clinician context
@@ -174,10 +176,34 @@ public class OlisConsentOverrideCoordinator {
             return new PcoiSessionLaunchResult(false, null, null, null, origins, userResult, null);
         }
         String hubTopic = userResult.hubTopic();
+        PcoiSessionLaunchResult result = null;
+        try {
+            result = openViewletForPatient(scope, hubTopic, patientContext, demographicNo, blockType, consentBasis,
+                    validatedReason, viewletSettings, launchParameters, transactionLogId, origins);
+            return result;
+        } finally {
+            if (result == null || !result.ready()) {
+                contextManagementService.closeOpenPatient(scope, hubTopic, CmsAttempts.once(0));
+            }
+        }
+    }
+
+    private PcoiSessionLaunchResult openViewletForPatient(
+            CmsCallScope scope,
+            String hubTopic,
+            CmsPatientContext patientContext,
+            int demographicNo,
+            PcoiConsentCodes.BlockType blockType,
+            PcoiConsentCodes.ConsentBasis consentBasis,
+            String validatedReason,
+            PcoiViewletSettings viewletSettings,
+            OneIdLaunchParameters launchParameters,
+            Long transactionLogId,
+            List<String> origins) {
         String topicHash = sha256Hex(hubTopic);
 
-        CmsEventResult openResult = contextManagementService.patientOpen(
-                scope, hubTopic, patientContext, demographicNo, CmsAttempts.STANDARD);
+        CmsEventResult openResult = contextManagementService.switchPatient(
+                scope, hubTopic, patientContext, demographicNo);
         if (!openResult.isAcknowledged()) {
             return new PcoiSessionLaunchResult(false, hubTopic, topicHash, null, origins, openResult, null);
         }

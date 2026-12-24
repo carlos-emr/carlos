@@ -1028,6 +1028,11 @@ sequenceDiagram
   `Patient-open` is refused too, or there is no such earlier session, the page shows the
   service's code and reason with two buttons: Try again, and Connect ONE ID. The second
   does not depend on CMS: a new grant has a new topic, which holds no patient.
+- **A patient opened by eConsult or OLIS** on the same topic is no DHDR session, so none of
+  the rules above finds it. `ContextManagementService` remembers the patient each topic
+  holds, and the sequence closes one that another module opened before its own
+  `Patient-open`. When that close gets no answer, no patient is opened and the page offers
+  Try again.
 - **The other window closes.** The page announces a take-over on a `BroadcastChannel`, as
   the logout broadcast does, so another window in the same browser closes its viewlet at
   once. A window in another browser cannot hear that. Every page with a consent step open,
@@ -1140,7 +1145,8 @@ sequenceDiagram
   another window, where it continues. In each case the decision is
   finished, so the page that remains offers **Search again** and no prompt.
 - `Patient-close` is sent for every consent session whose `Patient-open` was sent, whatever
-  the outcome and whether or not the viewlet was opened (CM06.03). The guide requires it to
+  the outcome and whether or not the viewlet was opened (CM06.03), unless eConsult or OLIS has
+  since opened another patient on the topic, whom it would clear. The guide requires it to
   carry the Patient resource of the chart being closed, so it is rebuilt from the patient
   number on the decision row; this also covers a take-over and a close that
   happens later. It can only be sent on one of the user's own requests, and only under the

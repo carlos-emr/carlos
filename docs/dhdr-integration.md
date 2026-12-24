@@ -257,6 +257,11 @@ Page rules the browser check found and now pins:
 - **Patient context left open.** If the window crashes or the ONE ID token ends while the
   viewlet is open, `Patient-close` cannot be sent; the context lapses at Ontario Health within
   eight hours, and the user is offered to close it at their next override. Both are recorded.
+- **eConsult and OLIS share the topic.** Ontario Health keeps one patient per ONE ID connection.
+  `ContextManagementService` remembers which patient eConsult, OLIS or DHDR opened last, and each
+  closes another module's patient before it opens its own. A viewlet that was still open for the
+  earlier patient stays on the screen; its late `Patient-close` is not sent, because it would clear
+  the new patient, and is recorded as acknowledged. This memory is lost when CARLOS restarts.
 - **The viewlet's report is a hint.** What the viewlet posts back is recorded, but the search
   that follows decides what the user sees.
 - **Location.** Not sent for a user who works at several sites, as the specifications allow

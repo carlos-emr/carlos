@@ -40,7 +40,9 @@
         lastBlockType: '',
         lastTransport: 'FHIR_R4',
         lastTransactionLogId: '',
-        pcoiOrigin: ''
+        pcoiOrigin: '',
+        viewletPatient: '',
+        contextAttempt: 0
     };
 
     function el(id) {
@@ -72,7 +74,7 @@
                 && url.charAt(0) === '/' && url.indexOf('//') !== 0;
     }
 
-    function postForm(url, params) {
+    function postForm(url, params, keepalive) {
         var body = new URLSearchParams();
         Object.keys(params).forEach(function (k) {
             var val = params[k];
@@ -98,7 +100,8 @@
             method: 'POST',
             credentials: 'same-origin',
             headers: headers,
-            body: body.toString()
+            body: body.toString(),
+            keepalive: !!keepalive
         }).then(function (resp) {
             return resp.json().catch(function () {
                 return { ok: false, errorCode: 'HTTP_' + resp.status, message: 'HTTP ' + resp.status };
@@ -344,6 +347,36 @@
         var pcoiFrame = el('olisPcoiFrame');
         var transportSelect = el('olisTransport');
 
+        /** Tells the server how the consent step ended, which is what has it close the patient. */
+        function reportEnding(patient, ending, keepalive) {
+            return postForm(root.getAttribute('data-viewlet-outcome-url'), {
+                demographicNo: patient,
+                ending: ending
+            }, keepalive).catch(function () {
+                // Nothing to tell the user: the server closes this patient before it opens another.
+            });
+        }
+
+        /** Ends the consent step when the user leaves it without an answer from the viewlet. */
+        function endViewlet(ending, keepalive) {
+            state.contextAttempt += 1;
+            if (!state.pcoiOrigin) {
+                return;
+            }
+            state.pcoiOrigin = '';
+            if (pcoiFrame) {
+                pcoiFrame.src = 'about:blank';
+            }
+            if (pcoiContainer) {
+                pcoiContainer.classList.add('d-none');
+            }
+            reportEnding(state.viewletPatient, ending, keepalive);
+        }
+
+        window.addEventListener('pagehide', function () {
+            endViewlet('WINDOW_LEFT', true);
+        });
+
         function syncTransportControls() {
             var isHl7 = transportSelect && transportSelect.value === 'HL7_SOAP';
             ['olisDateAxis', 'olisStatus', 'olisAbnormalFlag', 'olisBirthDate'].forEach(function (id) {
@@ -447,6 +480,7 @@
         if (form) {
             form.addEventListener('submit', function (evt) {
                 evt.preventDefault();
+                endViewlet('CONTEXT_ABANDONED');
                 executeQuery(false);
             });
         }
@@ -488,8 +522,14 @@
                     executeQuery(true);
                     return;
                 }
+                // The field can change before the step ends; the server knows it by this patient.
+                var patient = el('olisDemographicNo') ? el('olisDemographicNo').value : '';
+                state.contextAttempt += 1;
+                var attempt = state.contextAttempt;
+                // One request at a time: ending an earlier one late would close the patient of a later one.
+                continueBtn.disabled = true;
                 postForm(root.getAttribute('data-consent-context-url'), {
-                    demographicNo: el('olisDemographicNo') ? el('olisDemographicNo').value : '',
+                    demographicNo: patient,
                     blockType: state.lastBlockType || 'TEST_REQUEST_320',
                     consentBasis: el('olisConsentBasis') ? el('olisConsentBasis').value : 'PATIENT_EXPRESS',
                     reason: el('olisConsentReason') ? el('olisConsentReason').value : '',
@@ -501,21 +541,30 @@
                         }
                         return;
                     }
+                    if (ctxResp.ok && attempt !== state.contextAttempt) {
+                        return reportEnding(patient, 'CONTEXT_ABANDONED');
+                    }
                     var validatedUrl = ctxResp.ok
                             ? validateViewletUrl(ctxResp.viewletUrl, ctxResp.viewletOrigin, ctxResp.frameOrigins)
                             : null;
                     if (validatedUrl && pcoiContainer && pcoiFrame) {
                         state.pcoiOrigin = validatedUrl.origin;
+                        state.viewletPatient = patient;
                         pcoiContainer.classList.remove('d-none');
                         pcoiFrame.src = validatedUrl.href;
                         postForm(root.getAttribute('data-viewlet-attempt-url'), {
-                            demographicNo: el('olisDemographicNo') ? el('olisDemographicNo').value : '',
+                            demographicNo: patient,
                             status: 'LOADED'
                         });
                     } else {
                         showStatus('danger', ctxResp.message || ctxResp.errorCode
                                 || 'Unable to launch the Ontario Health PCOI consent viewlet.');
+                        if (ctxResp.ok) {
+                            return reportEnding(patient, 'NOT_LOADED');
+                        }
                     }
+                }).finally(function () {
+                    continueBtn.disabled = false;
                 });
             });
         }
@@ -523,6 +572,7 @@
         var refuseBtn = el('olisConsentRefuseBtn');
         if (refuseBtn) {
             refuseBtn.addEventListener('click', function () {
+                endViewlet('CONTEXT_ABANDONED');
                 recordDecision('REFUSE').then(function (resp) {
                     if (!resp || !resp.ok) {
                         showStatus('danger', (resp && (resp.message || resp.errorCode))
@@ -540,6 +590,7 @@
         var cancelBtn = el('olisConsentCancelBtn');
         if (cancelBtn) {
             cancelBtn.addEventListener('click', function () {
+                endViewlet('CONTEXT_ABANDONED');
                 recordDecision('CANCEL').then(function (resp) {
                     if (!resp || !resp.ok) {
                         showStatus('danger', (resp && (resp.message || resp.errorCode))
@@ -559,7 +610,7 @@
             }
             var parsedCodes = extractViewletCodes(evt.data);
             postForm(root.getAttribute('data-viewlet-outcome-url'), {
-                demographicNo: el('olisDemographicNo') ? el('olisDemographicNo').value : '',
+                demographicNo: state.viewletPatient,
                 ending: 'MESSAGE',
                 success: parsedCodes.success,
                 error: parsedCodes.error,
