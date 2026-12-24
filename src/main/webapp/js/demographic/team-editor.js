@@ -11,12 +11,17 @@ function popUpData(data, onRendered, onError) {
         var target = '#listHealthCareTeam';
         var json = JSON.parse(data);
 
-        var role = json.contactRole.toUpperCase(); // type of doctor - user determined
+        var role = json.contactRole; // type of doctor - user determined
         var type = json.contactType.trim(); // type of contact - pre-determined as 0 = internal | 3 = external
         var contactId = json.contactId; // id number of any contact.
         var contactName = json.contactName.trim(); // name of the contact being added.
         var method = json.method.trim();
         var id = json.demographicContactId;
+
+        // An edited member keeps its stored role: the eChart's doctor panels look for the exact text.
+        if (String(id) === '0') {
+            role = role.toUpperCase();
+        }
 
         // Hoping for Action servlets that consume JSON in the future.
         var demographic_no = teamEditorData.patient;
