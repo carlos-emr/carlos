@@ -31,12 +31,15 @@ import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralMess
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralCommunication;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralQuestionnaireResponse;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
+import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralAppointments;
 import io.github.carlos_emr.carlos.integration.launch.service.ContextualLaunchService;
 import java.time.ZoneOffset;
 import java.util.Date;
 import java.util.Locale;
 import java.util.Optional;
 import org.hl7.fhir.r4.model.Address;
+import org.hl7.fhir.r4.model.Appointment;
+import org.hl7.fhir.r4.model.CodeType;
 import org.hl7.fhir.r4.model.CodeableConcept;
 import org.hl7.fhir.r4.model.Coding;
 import org.hl7.fhir.r4.model.Communication;
@@ -44,6 +47,7 @@ import org.hl7.fhir.r4.model.DocumentReference;
 import org.hl7.fhir.r4.model.Enumerations;
 import org.hl7.fhir.r4.model.HealthcareService;
 import org.hl7.fhir.r4.model.Identifier;
+import org.hl7.fhir.r4.model.InstantType;
 import org.hl7.fhir.r4.model.Location;
 import org.hl7.fhir.r4.model.Organization;
 import org.hl7.fhir.r4.model.Patient;
@@ -81,6 +85,8 @@ public final class FhirR4RestResourceMapper {
 
     /** Canonical FHIR HealthcareService id for the local CARLOS eReferral service. */
     public static final String LOCAL_HEALTHCARE_SERVICE_ID = "hs-carlos-ereferral";
+
+    private static final String DATA_ABSENT_REASON = "http://hl7.org/fhir/StructureDefinition/data-absent-reason";
 
     private FhirR4RestResourceMapper() {
     }
@@ -188,6 +194,39 @@ public final class FhirR4RestResourceMapper {
             task.setLastModified(Date.from(req.getLastUpdateDate().toInstant(ZoneOffset.UTC)));
         }
         return task;
+    }
+
+    /**
+     * Gives an appointment as the partner reported it. What the partner left out stays out.
+     *
+     * @param stored Entry an appointment stored with the referral
+     * @param req EReferralRequest that referral
+     * @return Appointment with an id of this server, because two partners may use the same id
+     */
+    public static Appointment toFhirAppointment(EReferralAppointments.Entry stored, EReferralRequest req) {
+        if (req.isRevoked()) {
+            throw new IllegalStateException("Appointment of a revoked referral must not be projected");
+        }
+        Appointment appt = new Appointment();
+        appt.setId("appt-" + req.getId() + "-" + stored.id());
+        appt.setStatus(Appointment.AppointmentStatus.fromCode(stored.status()));
+        appt.setStartElement(stored.start() == null ? null : new InstantType(stored.start()));
+        appt.setEndElement(stored.end() == null ? null : new InstantType(stored.end()));
+        appt.setDescription(stored.description());
+        appt.setPatientInstruction(stored.instructions());
+        appt.setComment(stored.comment());
+        appt.addBasedOn(new Reference("ServiceRequest/" + req.getFhirServiceRequestId()));
+        addParticipant(appt, new Reference("Patient/" + req.getDemographicNo()));
+        if (stored.place() != null) {
+            addParticipant(appt, new Reference().setType("Location").setDisplay(stored.place()));
+        }
+        return appt;
+    }
+
+    /** FHIR requires a participation status. It is not stored, so it is marked as unknown and never "accepted". */
+    private static void addParticipant(Appointment appt, Reference actor) {
+        appt.addParticipant().setActor(actor).getStatusElement()
+                .addExtension(DATA_ABSENT_REASON, new CodeType("unknown"));
     }
 
     public static Communication toFhirCommunication(EReferralCommunication comm, EReferralRequest parent) {

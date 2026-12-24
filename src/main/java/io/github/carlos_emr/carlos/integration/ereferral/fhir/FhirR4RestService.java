@@ -39,6 +39,7 @@ import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralActo
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralCommunication;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralQuestionnaireResponse;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
+import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralAppointments;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
@@ -57,8 +58,13 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
+import org.hl7.fhir.r4.model.Appointment;
 import org.hl7.fhir.r4.model.Bundle;
 import org.hl7.fhir.r4.model.DocumentReference;
 import org.hl7.fhir.r4.model.OperationOutcome;
@@ -108,6 +114,9 @@ public class FhirR4RestService {
     private static final String PARAM_FAMILY = "family";
     private static final String PARAM_FOCUS = "focus";
     private static final String TYPE_PATIENT = "Patient";
+
+    /** The record number of the referral, then the id the partner gave the appointment. */
+    private static final Pattern APPOINTMENT_ID = Pattern.compile("appt-([1-9][0-9]{0,17})-.+");
 
     /**
      * The search parameters each type supports. Every name here must be applied by the search of
@@ -214,8 +223,7 @@ public class FhirR4RestService {
             case "PractitionerRole" -> readPractitionerRole(resourceId);
             case "ServiceRequest" -> readServiceRequest(principal, scopeCtx, resourceId);
             case "Task" -> readTask(principal, scopeCtx, resourceId);
-            // No appointments are offered: a referral does not say that a visit is arranged.
-            case "Appointment" -> throw new SmartProtocolException(404, ERR_NOT_FOUND, "Appointment not found");
+            case "Appointment" -> readAppointment(principal, scopeCtx, resourceId);
             case "Communication" -> readCommunication(principal, scopeCtx, resourceId);
             case "Questionnaire" -> readQuestionnaire(resourceId);
             case "QuestionnaireResponse" -> readQuestionnaireResponse(principal, scopeCtx, resourceId);
@@ -297,9 +305,8 @@ public class FhirR4RestService {
             case "ServiceRequest" ->
                     searchServiceRequestsPage(principal, scopeCtx, targetDemo, criteria, count, offset);
             case "Task" -> searchTasksPage(principal, scopeCtx, targetDemo, criteria, count, offset);
-            // No appointments are offered: a referral, whatever its status, does not say that a visit
-            // is arranged. Nothing can match.
-            case "Appointment" -> new SearchPage(List.of(), 0);
+            case "Appointment" ->
+                    slicePage(searchAppointments(principal, scopeCtx, targetDemo, criteria), offset, count);
             case "Communication" ->
                     slicePage(searchCommunications(principal, scopeCtx, targetDemo, criteria), offset, count);
             case "Questionnaire" -> slicePage(searchQuestionnaires(criteria), offset, count);
@@ -541,6 +548,28 @@ public class FhirR4RestService {
             throw new SmartProtocolException(410, ERR_GONE, "Task refers to a revoked ServiceRequest");
         }
         return FhirR4RestResourceMapper.toFhirTask(req);
+    }
+
+    private Resource readAppointment(
+            SmartAuthorizationService.SmartPrincipal principal, ScopeContext scopeCtx, String id) {
+        EReferralRequest req = findReferralOfAppointment(id)
+                .orElseThrow(() -> new SmartProtocolException(404, ERR_NOT_FOUND, "Appointment not found"));
+        Resource found = appointmentsOf(req).filter(appt -> id.equals(appt.getIdElement().getIdPart())).findFirst()
+                .orElseThrow(() -> new SmartProtocolException(404, ERR_NOT_FOUND, "Appointment not found"));
+        enforcePatientAccess(principal, scopeCtx, req.getDemographicNo());
+        return found;
+    }
+
+    /** Reads the referral from an id that {@link FhirR4RestResourceMapper#toFhirAppointment} gave. */
+    private Optional<EReferralRequest> findReferralOfAppointment(String appointmentId) {
+        Matcher id = APPOINTMENT_ID.matcher(appointmentId);
+        return id.matches() ? Optional.ofNullable(requestDao.find(Long.valueOf(id.group(1)))) : Optional.empty();
+    }
+
+    /** The appointments a partner reported for this referral. The status of a referral never stands for one. */
+    private static Stream<Appointment> appointmentsOf(EReferralRequest req) {
+        return req.isRevoked() ? Stream.empty() : EReferralAppointments.read(req.getAppointmentsJson()).stream()
+                .map(stored -> FhirR4RestResourceMapper.toFhirAppointment(stored, req));
     }
 
     private Resource readCommunication(
@@ -873,6 +902,39 @@ public class FhirR4RestService {
             }
         }
         return new SearchPage(out, total);
+    }
+
+    private List<Resource> searchAppointments(
+            SmartAuthorizationService.SmartPrincipal principal,
+            ScopeContext scopeCtx,
+            Integer targetDemo,
+            Map<String, String> params) {
+        String id = params.get(PARAM_ID);
+        String basedOn = params.get(PARAM_BASED_ON);
+        List<EReferralRequest> referrals = new ArrayList<>();
+        if (basedOn != null) {
+            referrals.addAll(findNamedReferral(
+                    basedOn.substring(basedOn.lastIndexOf('/') + 1), principal, scopeCtx, targetDemo));
+        } else if (id != null) {
+            findReferralOfAppointment(id).ifPresent(referrals::add);
+        } else {
+            List<EReferralRequest> batch;
+            do {
+                batch = requestDao.searchActive(
+                        targetDemo, null, null, null, null, referrals.size(), SCAN_BATCH_SIZE);
+                referrals.addAll(batch);
+            } while (batch.size() == SCAN_BATCH_SIZE && referrals.size() < MAX_UNSCOPED_SCAN);
+        }
+        String filterStatus = normalize(params.get(PARAM_STATUS));
+        return referrals.stream()
+                .filter(req -> req.getAppointmentsJson() != null)
+                .filter(req -> targetDemo == null || targetDemo.equals(req.getDemographicNo()))
+                .filter(req -> isPatientAllowed(principal, scopeCtx, req.getDemographicNo()))
+                .flatMap(FhirR4RestService::appointmentsOf)
+                .filter(appt -> id == null || id.equals(appt.getIdElement().getIdPart()))
+                .filter(appt -> matchesCode(filterStatus, appt.getStatus().toCode()))
+                .map(Resource.class::cast)
+                .toList();
     }
 
     private List<Resource> searchCommunications(
