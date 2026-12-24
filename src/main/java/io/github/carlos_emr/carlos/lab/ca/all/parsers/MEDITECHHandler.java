@@ -1055,10 +1055,8 @@ public class MEDITECHHandler implements MessageHandler {
             return "";
         }
 
-        // remove the timezone syntax.
-        if (plain.contains("-")) {
-            plain = plain.split("-")[0].trim();
-        }
+        // remove the timezone syntax and a fraction of a second.
+        plain = plain.split("[-+.]", 2)[0].trim();
 
         String dateFormat = DATE_FORMAT.substring(0, plain.length());
         String stringFormat = DATE_STRING_FORMAT.substring(0, DATE_STRING_FORMAT.lastIndexOf(dateFormat.charAt(dateFormat.length() - 1)) + 1);

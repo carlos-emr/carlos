@@ -1,0 +1,110 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+package io.github.carlos_emr.carlos.lab.ca.all.parsers;
+
+import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
+import io.github.carlos_emr.carlos.lab.ca.all.util.ObservationTime;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * A time with an offset or a fraction of a second is read like the same time without them, on the clock of the server.
+ *
+ * <p>The expected times follow the time zone of the JVM. A test that set another one would leave it behind in the
+ * formatters that {@code CachedDateFormats} keeps for the life of the thread, and so change later test classes.
+ */
+@Tag("unit")
+@Tag("lab")
+@DisplayName("Times with an offset or a fraction in laboratory reports")
+class LaboratoryTimesUnitTest extends CarlosUnitTestBase {
+
+    @BeforeEach
+    void storeNoEarlierReport() {
+        // BioTest looks up earlier versions of the report; with none stored it parses this one.
+        createAndRegisterMock(Hl7TextInfoDao.class);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"BIOTEST", "CLS", "CML", "HHSEMR", "HL7", "MDS", "PATHL7", "Spire", "TRUENORTH"})
+    void shouldShowTheMomentOnTheServersClock_whenAnOffsetIsSent(String feed) {
+        // Half past nine in the evening here. A laboratory with the first offset writes the next day.
+        LocalDateTime shown = LocalDateTime.of(2026, 3, 10, 21, 30);
+        for (String offset : List.of("+1400", "+0000", "-0400", "-0700", "-1200")) {
+            var there = shown.atZone(ZoneId.systemDefault()).withZoneSameInstant(ZoneOffset.of(offset));
+            for (String form : List.of("yyyyMMddHHmmss", "yyyyMMddHHmmss'.25'")) {
+                String sent = there.format(DateTimeFormatter.ofPattern(form)) + offset;
+                assertThat(times(report(feed, sent, "19800102"))).as(sent)
+                        .isEqualTo(times(report(feed, "20260310213000", "19800102"))).contains("2026-03-10 21:30:00");
+            }
+            String minutes = there.format(DateTimeFormatter.ofPattern("yyyyMMddHHmm")) + offset;
+            assertThat(times(report(feed, minutes, "19800102"))).as(minutes)
+                    .isEqualTo(times(report(feed, "202603102130", "19800102")));
+            // A date stays the date that was sent.
+            assertThat(times(report(feed, "20260310" + offset, "19800102"))).as(offset)
+                    .isEqualTo(times(report(feed, "20260310", "19800102")));
+        }
+        assertThat(times(report(feed, "20260310213000.5", "19800102")))
+                .isEqualTo(times(report(feed, "20260310213000", "19800102")));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"ALPHA", "CDL", "EPSILON", "IHAPOI", "MEDITECH"})
+    void shouldReadTheLaboratorysClock_whenTheReaderPassesOverTheOffset(String feed) {
+        for (String sent : List.of("20260310213000-0400", "20260310213000.5", "20260310213000.123-0400",
+                "202603102130-0400", "202603102130+0000")) {
+            assertThat(ObservationTime.parse(report(feed, sent, "19800102").getTimeStamp(0, 0))).as(sent)
+                    .isEqualTo(ObservationTime.parse("2026-03-10 21:30:00"));
+        }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"ALPHA", "BIOTEST", "CDL", "CLS", "CML", "EPSILON", "HL7", "IHAPOI", "MDS", "MEDITECH", "Spire", "TRUENORTH"})
+    void shouldKeepTheBirthDate_whateverOffsetIsSentWithIt(String feed) {
+        // On the clock of the server the first three are the day before and the last one is the day after.
+        for (String sent : List.of("19800102000000+1400", "19800102000000.000+1400", "198001020000+1400", "19800102235959-1200")) {
+            assertThat(report(feed, "20260310213000", sent).getDOB()).as(sent).startsWith("1980-01-02");
+        }
+    }
+
+    @Test
+    void shouldReadTheHour_whenCmlSendsNoMinutes() {
+        for (String sent : List.of("2026031021", "2026031021" + ZoneId.systemDefault().getRules()
+                .getOffset(LocalDateTime.of(2026, 3, 10, 21, 0)).getId().replace("Z", "+0000").replace(":", ""))) {
+            assertThat(times(report("CML", sent, "19800102"))).as(sent).containsOnly("2026-03-10 21");
+        }
+        // An hour that no day has is not a time.
+        assertThat(times(report("CML", "2026031025", "19800102"))).containsOnly("");
+    }
+
+    /** What the lab page, the chart's list of reports and the filed measurements take from a report. */
+    private static List<String> times(MessageHandler report) {
+        return List.of(report.getTimeStamp(0, 0), report.getServiceDate(), report.getMsgDate(), report.getRequestDate(0));
+    }
+
+    private static MessageHandler report(String feed, String time, String born) {
+        MessageHandler report = Factory.getHandler(feed, String.join("\r",
+                "MSH|^~\\&|SYNTHETIC|QALAB|CARLOS|TEST|" + time + "||ORU^R01|TIMES-1-1|P|2.3|||ER|AL",
+                "PID|1|9999999999|9999999999||FAKE^RESULT||" + born + "|F",
+                "ORC|RE||TEST1||||||||||||" + time,
+                "OBR|1|TEST1|TEST1|CHEM^Synthetic panel||" + time + "|" + time + "|||||||" + time
+                        + "||99999^FAKE-DOCTOR||||||" + time + "||LAB|F",
+                "OBX|1|NM|K^Potassium||6.9|mmol/L|3.5-5.0|HH|||F|||" + time) + "\r");
+        assertThat(report).as(feed).isNotNull();
+        return report;
+    }
+}

@@ -43,6 +43,7 @@ import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import ca.uhn.hl7v2.HL7Exception;
 import io.github.carlos_emr.carlos.lab.ca.all.util.Hl7Utils;
+import io.github.carlos_emr.carlos.lab.ca.all.util.ObservationTime;
 import ca.uhn.hl7v2.model.Segment;
 import ca.uhn.hl7v2.model.v23.datatype.FT;
 import ca.uhn.hl7v2.model.v23.datatype.XCN;
@@ -449,7 +450,7 @@ public class CLSHandler implements MessageHandler {
 
     public String getDOB() {
         try {
-            return (formatDateTime(getString(msg.getRESPONSE().getPATIENT().getPID().getDateOfBirth().getTimeOfAnEvent().getValue())));
+            return (formatDateTime(ObservationTime.dateDigits(getString(msg.getRESPONSE().getPATIENT().getPID().getDateOfBirth().getTimeOfAnEvent().getValue()))));
         } catch (Exception e) {
             return ("");
         }
@@ -638,6 +639,7 @@ public class CLSHandler implements MessageHandler {
 
     protected String formatDateTime(String plain) {
         if (plain == null || plain.trim().equals("")) return "";
+        plain = ObservationTime.serverDigits(plain);
 
         String dateFormat = "yyyyMMddHHmmss";
         dateFormat = dateFormat.substring(0, plain.length());

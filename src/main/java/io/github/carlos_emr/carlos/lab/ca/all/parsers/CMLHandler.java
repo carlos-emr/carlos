@@ -55,6 +55,7 @@ import java.util.stream.IntStream;
 import org.apache.logging.log4j.Logger;
 
 import io.github.carlos_emr.carlos.lab.ca.all.util.Hl7Utils;
+import io.github.carlos_emr.carlos.lab.ca.all.util.ObservationTime;
 import io.github.carlos_emr.carlos.util.StringUtils;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -401,7 +402,7 @@ public class CMLHandler implements MessageHandler {
     @Override
     public String getDOB(){
         try{
-            return(formatDateTime(getString(msg.getRESPONSE().getPATIENT().getPID().getDateOfBirth().getTimeOfAnEvent().getValue())));
+            return(formatDateTime(ObservationTime.dateDigits(getString(msg.getRESPONSE().getPATIENT().getPID().getDateOfBirth().getTimeOfAnEvent().getValue()))));
         }catch(Exception e){
             return("");
         }
@@ -602,9 +603,9 @@ public class CMLHandler implements MessageHandler {
 
     protected String formatDateTime(String plain){
         if (plain == null || plain.trim().isEmpty()) return "";
-        String trimmed = plain.trim();
-        // Acceptable lengths: 8 (yyyyMMdd), 12 (yyyyMMddHHmm), 14 (yyyyMMddHHmmss)
-        if (!(trimmed.matches("\\d{8}") || trimmed.matches("\\d{12}") || trimmed.matches("\\d{14}"))) {
+        String trimmed = ObservationTime.serverDigits(plain.trim());
+        // Acceptable lengths: 8 (yyyyMMdd), 10 (yyyyMMddHH), 12 (yyyyMMddHHmm), 14 (yyyyMMddHHmmss)
+        if (!(trimmed.matches("\\d{8}") || trimmed.matches("\\d{10}") || trimmed.matches("\\d{12}") || trimmed.matches("\\d{14}"))) {
             // Unexpected format, return empty string or handle as needed
             return "";
         }
@@ -614,6 +615,10 @@ public class CMLHandler implements MessageHandler {
             case 8:
                 dateFormat = "yyyyMMdd";
                 stringFormat = "yyyy-MM-dd";
+                break;
+            case 10:
+                dateFormat = "yyyyMMddHH";
+                stringFormat = "yyyy-MM-dd HH";
                 break;
             case 12:
                 dateFormat = "yyyyMMddHHmm";

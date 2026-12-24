@@ -49,6 +49,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.logging.log4j.Logger;
 
 import io.github.carlos_emr.carlos.lab.ca.all.spireHapiExt.v23.message.ORU_R01;
+import io.github.carlos_emr.carlos.lab.ca.all.util.ObservationTime;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import ca.uhn.hl7v2.HL7Exception;
 import ca.uhn.hl7v2.model.Segment;
@@ -737,7 +738,7 @@ public class SpireHandler implements MessageHandler {
 
     public String getDOB() {
         try {
-            return (formatDateTime(getString(msg.getRESPONSE().getPATIENT().getPID().getDateOfBirth().getTimeOfAnEvent().getValue())));
+            return (formatDateTime(ObservationTime.dateDigits(getString(msg.getRESPONSE().getPATIENT().getPID().getDateOfBirth().getTimeOfAnEvent().getValue()))));
         } catch (Exception e) {
             return ("");
         }
@@ -1017,6 +1018,7 @@ public class SpireHandler implements MessageHandler {
 
     protected String formatDateTime(String plain) {
         if (plain == null || plain.trim().equals("")) return "";
+        plain = ObservationTime.serverDigits(plain);
 
         String dateFormat = "yyyyMMddHHmmss";
         dateFormat = dateFormat.substring(0, plain.length());

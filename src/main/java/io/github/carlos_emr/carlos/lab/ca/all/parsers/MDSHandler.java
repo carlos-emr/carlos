@@ -53,6 +53,7 @@ import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import io.github.carlos_emr.carlos.lab.ca.all.util.HL7VersionFixer;
+import io.github.carlos_emr.carlos.lab.ca.all.util.ObservationTime;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import ca.uhn.hl7v2.HL7Exception;
 import ca.uhn.hl7v2.model.Message;
@@ -776,7 +777,7 @@ public class MDSHandler implements MessageHandler {
 
     public String getDOB() {
         try {
-            return (formatDateTime(getString(terser.get("/.PID-7-1"))).substring(0, 10));
+            return (formatDateTime(ObservationTime.dateDigits(getString(terser.get("/.PID-7-1")))).substring(0, 10));
         } catch (Exception e) {
             logger.error("Error retrieving date of birth: {}", LogSafe.exceptionTrace(e));
             return ("");
@@ -1181,6 +1182,7 @@ public class MDSHandler implements MessageHandler {
 
     private String formatDateTime(String plain) {
         if (plain == null || plain.trim().equals("")) return "";
+        plain = ObservationTime.serverDigits(plain);
 
         String dateFormat = "yyyyMMddHHmmss";
         dateFormat = dateFormat.substring(0, plain.length());

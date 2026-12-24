@@ -51,6 +51,7 @@ import java.util.function.UnaryOperator;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.logging.log4j.Logger;
 
+import io.github.carlos_emr.carlos.lab.ca.all.util.ObservationTime;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import ca.uhn.hl7v2.HL7Exception;
 import ca.uhn.hl7v2.model.Message;
@@ -536,7 +537,7 @@ public class DefaultGenericHandler implements MessageHandler {
 
     public String getDOB() {
         try {
-            return (formatDateTime(getString(terser.get("/.PID-7-1"))).substring(0, 10));
+            return (formatDateTime(ObservationTime.dateDigits(getString(terser.get("/.PID-7-1")))).substring(0, 10));
         } catch (Exception e) {
             return ("");
         }
@@ -769,6 +770,7 @@ public class DefaultGenericHandler implements MessageHandler {
 
     protected String formatDateTime(String plain) {
         if (plain == null || plain.trim().equals("")) return "";
+        plain = ObservationTime.serverDigits(plain);
 
         String dateFormat = "yyyyMMddHHmmss";
         dateFormat = dateFormat.substring(0, plain.length());

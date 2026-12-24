@@ -73,6 +73,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.lab.ca.all.parsers.ExcellerisOntarioHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
@@ -321,6 +322,28 @@ public class Hl7textResultsData {
     }
 
     /**
+     * When a result was observed: its own time or, when it has none that can be read (Epsilon's
+     * general results have no time at all), the date that the chart lists for the whole report.
+     *
+     * <p>Never the date the report was received: an old value filed as observed today would look like
+     * the newest one on flowsheets and graphs and in decision support.</p>
+     *
+     * @return {@code null} when the report gives no date that can be read; the result is then not
+     *         filed as a measurement and stays readable in the report itself
+     */
+    private static Date dateObserved(MessageHandler h, String observationDate, String lab_no, int i, int j) {
+        Date observed = parseObservationDate(observationDate);
+        if (observed == null) {
+            observed = parseObservationDate(h.getServiceDate());
+        }
+        if (observed == null) {
+            logger.warn("No readable observation time or report date for lab " + LogSafe.sanitize(lab_no)
+                    + ", OBX " + i + "-" + j + "; the result is not filed as a measurement");
+        }
+        return observed;
+    }
+
+    /**
      * Builds every viewable result of one report as a measurement to file, with its extension
      * values. Reads the report and the measurement map only; nothing is stored here.
      */
@@ -375,10 +398,16 @@ public class Hl7textResultsData {
                 String req_datetime = h.getRequestDate(i);
                 String observationDate = h.getTimeStamp(i, j);
 
-                // temporary for Excelleris labs. This method be added to the MessageHandler interface if
-                // it is useful for other HL7 labs
-                if (h instanceof PATHL7Handler) {
-                    observationDate = ((PATHL7Handler) h).getObservationDate(i);
+                // Excelleris sends in OBR-7 when the specimen was collected and in OBX-14 when the result
+                // was completed, which can be days later. The other parsers choose in getTimeStamp.
+                String collected = "";
+                if (h instanceof PATHL7Handler bc) {
+                    collected = bc.getObservationDate(i);
+                } else if (h instanceof ExcellerisOntarioHandler on) {
+                    collected = on.getObservationDate(i);
+                }
+                if (parseObservationDate(collected) != null) {
+                    observationDate = collected;
                 }
 
                 String olis_status = h.getOBXResultStatus(i, j);
@@ -397,7 +426,7 @@ public class Hl7textResultsData {
                 name = StringUtils.trimToEmpty(name);
 
                 if (!identifier.isEmpty() && ontario) {
-                    boolean shared = h instanceof io.github.carlos_emr.carlos.lab.ca.all.parsers.ExcellerisOntarioHandler on
+                    boolean shared = h instanceof ExcellerisOntarioHandler on
                             && on.permitsSharedLoinc(i, j);
                     List<Object[]> target = currentMeasurementMapDao().findOntarioFlowsheet(identifier, isSearchName ? name : null, shared);
                     if (!target.isEmpty()) {
@@ -413,7 +442,8 @@ public class Hl7textResultsData {
                 }
 
                 String value = projectableValue(result, lab_no, i, j);
-                if (value != null) {
+                Date observed = value == null ? null : dateObserved(h, observationDate, lab_no, i, j);
+                if (observed != null) {
                     Measurement m = new Measurement();
                     m.setType(measType);
                     m.setDemographicId(Integer.parseInt(demographic_no));
@@ -426,15 +456,6 @@ public class Hl7textResultsData {
                         m.setCreateDate(new Date());
                     }
 
-                    /*
-                     * This should be the OBR date - not the date the lab or measurement was received.
-                     */
-                    Date observed = parseObservationDate(observationDate);
-                    if (observed == null) {
-                        logger.warn("Unparseable HL7 observation time for lab " + LogSafe.sanitize(lab_no)
-                                + "; filing the measurement as observed now");
-                        observed = new Date();
-                    }
                     m.setDateObserved(observed);
 
                     m.setAppointmentNo(0);

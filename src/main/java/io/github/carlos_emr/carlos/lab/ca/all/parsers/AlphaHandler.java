@@ -696,7 +696,8 @@ public class AlphaHandler extends DefaultGenericHandler {
         if (raw == null || raw.isBlank()) {
             return "";
         }
-        String digits = raw.trim();
+        // Hours and minutes with an offset are longer than whole seconds: the offset goes first.
+        String digits = raw.trim().replaceFirst("[-+]\\d{4}$", "");
         if (digits.length() > 14) {
             digits = digits.substring(0, 14);
         }

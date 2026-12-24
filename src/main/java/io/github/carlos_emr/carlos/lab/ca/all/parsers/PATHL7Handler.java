@@ -42,6 +42,7 @@ package io.github.carlos_emr.carlos.lab.ca.all.parsers;
 
 import ca.uhn.hl7v2.HL7Exception;
 import io.github.carlos_emr.carlos.lab.ca.all.util.Hl7Utils;
+import io.github.carlos_emr.carlos.lab.ca.all.util.ObservationTime;
 import ca.uhn.hl7v2.model.Type;
 import ca.uhn.hl7v2.model.Varies;
 import ca.uhn.hl7v2.model.v23.datatype.ED;
@@ -858,7 +859,7 @@ public class PATHL7Handler implements MessageHandler {
             return "";
         }
 
-        plain = plain.trim();
+        plain = ObservationTime.serverDigits(plain.trim());
 
         try {
             SimpleDateFormat outputFormat = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
