@@ -976,8 +976,7 @@ public class CaseManagementView2Action extends ActionSupport {
 
                 // filter on issues to display
                 // filter on role based access
-                String roleName = this.roleMgr.getRole(note.getReporter_caisi_role()).getRoleName();
-                if (hasRole(roles, roleName)) {
+                if (mayReadGroupNote(roles, note)) {
                     String originaldemo = groupNoteOwnerLocation(note.getDemographic_no());
                     if (originaldemo == null) continue;
 
@@ -1157,9 +1156,20 @@ public class CaseManagementView2Action extends ActionSupport {
             }
         }
         if (!linked) return false;
-        Secrole reporter = roleMgr.getRole(note.getReporter_caisi_role());
-        return reporter != null && reporter.getRoleName() != null
-                && hasRole(secUserRoleDao.getUserRoles(login.getLoggedInProviderNo()), reporter.getRoleName());
+        return mayReadGroupNote(secUserRoleDao.getUserRoles(login.getLoggedInProviderNo()), note);
+    }
+
+    /**
+     * With programs on, the reader needs an active assignment of the reporter's role. While programs are off a
+     * note carries no reporter role, so whoever may open the chart reads its group notes, as DefaultNoteService does.
+     */
+    private boolean mayReadGroupNote(List<SecUserRole> heldRoles, CaseManagementNote note) {
+        if (!CarlosProperties.getInstance().isProgramsEnabled()) return true;
+        String reporterRole = note.getReporter_caisi_role();
+        // 0 means that no role was recorded, and the lookup throws for it.
+        if (reporterRole == null || !reporterRole.matches("[1-9][0-9]{0,8}")) return false;
+        Secrole reporter = roleMgr.getRole(reporterRole);
+        return reporter != null && reporter.getRoleName() != null && hasRole(heldRoles, reporter.getRoleName());
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md

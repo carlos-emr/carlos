@@ -28,6 +28,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -74,6 +75,7 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
     private final ArrayList<HashMap<String, ? extends Object>> eforms = new ArrayList<>();
     private final List<PatientForm> forms = new ArrayList<>();
     private String province = "BC";
+    private boolean programs;
 
     @BeforeEach
     void configureSelector() {
@@ -102,7 +104,12 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(user, "_form", "r", "101")).thenReturn(true);
         when(security.hasPrivilege(user, "_eform", "r", "101")).thenReturn(true);
         when(security.hasPrivilege(user, "_billing", "r", "101")).thenReturn(true);
-        var roles = mock(io.github.carlos_emr.carlos.services.security.RolesManager.class);
+        // The real lookup, because it refuses a number that is not positive.
+        var storedRoles = mock(jakarta.persistence.EntityManager.class);
+        var roleDao = new io.github.carlos_emr.carlos.daos.security.SecroleDaoImpl();
+        ReflectionTestUtils.setField(roleDao, "entityManager", storedRoles);
+        var roles = new io.github.carlos_emr.carlos.services.security.RolesManagerImpl();
+        roles.setSecroleDao(roleDao);
         var reader = mock(io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao.class);
         ReflectionTestUtils.setField(service, "rolesManager", roles);
         ReflectionTestUtils.setField(service, "secUserRoleDao", reader);
@@ -110,7 +117,7 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
         readerRole.setActive(true);
         var reporter = new io.github.carlos_emr.carlos.model.security.Secrole();
         reporter.setRoleName("doctor");
-        when(roles.getRole("1")).thenReturn(reporter);
+        when(storedRoles.find(io.github.carlos_emr.carlos.model.security.Secrole.class, 1L)).thenReturn(reporter);
         when(reader.getUserRoles(PROVIDER)).thenReturn(List.of(readerRole));
         when(manager.filterNotes(eq(user), eq(PROVIDER), anyCollection(), eq("1")))
                 .thenAnswer(call -> new ArrayList<>(call.<Collection<CaseManagementNote>>getArgument(2)));
@@ -125,6 +132,7 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
     private NoteSelectionResult select() {
         var config = mock(CarlosProperties.class);
         when(config.getProperty("billregion", "")).thenReturn(province);
+        when(config.isProgramsEnabled()).thenReturn(programs);
         try (var settings = mockStatic(CarlosProperties.class); var patientForms = mockStatic(EctFormData.class);
                 var eformData = mockStatic(EFormUtil.class)) {
             settings.when(CarlosProperties::getInstance).thenReturn(config);
@@ -256,6 +264,7 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRecheckGroupAccessAndKeepTheSharedNoteReadOnly_onEveryRequest() {
+        programs = true;
         var local = addLocal(11, "shared", TIE, PROVIDER, 1);
         metadata.clear();
         local.setDemographic_no("707");
@@ -277,6 +286,57 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
         readerRole.setActive(true);
         when(sysPrefs.isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes)).thenReturn(false);
         assertThat(select().getNotes()).isEmpty();
+    }
+
+    /** Links notes of patient 707 to the chart under test and switches the clinic's group notes on. */
+    private void shareIntoTheChart(int... noteIds) {
+        var sysPrefs = createAndRegisterMock(SystemPreferencesDao.class);
+        when(sysPrefs.isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes)).thenReturn(true);
+        var links = new ArrayList<GroupNoteLink>();
+        for (int noteId : noteIds) {
+            bodies.get((long) noteId).setDemographic_no("707");
+            metadata.removeIf(row -> row.get("id").equals((long) noteId));
+            var link = new GroupNoteLink();
+            link.setNoteId(noteId);
+            link.setDemographicNo(PATIENT);
+            link.setActive(true);
+            link.setCreated(TIE);
+            links.add(link);
+        }
+        when(groups.findLinksByDemographic(PATIENT)).thenReturn(links);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "0", "1", "9"})
+    void shouldListTheGroupNoteWithThePatientsOwnNotes_whateverItsReporterRoleWhileProgramsAreOff(String reporterRole) {
+        addLocal(5, "own", new Date(TIE.getTime() - 1000), PROVIDER, 1);
+        addLocal(11, "shared", TIE, PROVIDER, 1).setReporter_caisi_role(reporterRole);
+        shareIntoTheChart(11);
+        readerRole.setRoleName("nurse");
+
+        var page = select().getNotes();
+
+        assertThat(page).extracting(NoteDisplay::getNoteId).containsExactly(5, 11);
+        assertThat(page).extracting(NoteDisplay::isGroupNote).containsExactly(false, true);
+        assertThat(page.get(1).isReadOnly()).isTrue();
+        assertThat(page.get(1).getLocation()).isEqualTo("707");
+    }
+
+    @Test
+    void shouldLeaveOutOnlyTheUnreadableGroupNotes_whenProgramsAreOn() {
+        programs = true;
+        addLocal(5, "own", new Date(TIE.getTime() - 1000), PROVIDER, 1);
+        addLocal(11, "shared", TIE, PROVIDER, 1);
+        addLocal(12, "no-role", TIE, PROVIDER, 1).setReporter_caisi_role("0");
+        addLocal(13, "missing-role", TIE, PROVIDER, 1).setReporter_caisi_role(null);
+        addLocal(14, "invalid-role", TIE, PROVIDER, 1).setReporter_caisi_role("-1");
+        addLocal(15, "text-role", TIE, PROVIDER, 1).setReporter_caisi_role("doctor");
+        addLocal(16, "oversized-role", TIE, PROVIDER, 1).setReporter_caisi_role("99999999999");
+        addLocal(17, "deleted-role", TIE, PROVIDER, 1).setReporter_caisi_role("9");
+        shareIntoTheChart(12, 13, 14, 15, 16, 17, 11);
+
+        assertThat(select().getNotes()).extracting(NoteDisplay::getNoteId).containsExactly(5, 11);
     }
 
     @Test

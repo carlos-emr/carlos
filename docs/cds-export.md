@@ -893,8 +893,9 @@ note, a discontinued prescription or a shared group note was held (the ON demo d
 - `GroupNoteLink` is `OPERATIONAL` (rule `GROUP_NOTE_RECIPIENT_LINK`; its patient scope is
   removed). A group note is written in one chart and shown read-only in each recipient chart
   a row names (`GroupNoteAction`, `GroupNoteSelect2Action`; `CaseManagementView2Action`
-  shows it only when the facility enables group notes and to a provider with the note's
-  reporter role). The row carries only that linkage (note, recipient, created time,
+  shows it only when the facility enables group notes, to every provider who may open the
+  recipient chart; with programs on, only to one with the note's reporter role). The row
+  carries only that linkage (note, recipient, created time,
   anonymous placeholder client, active). The note is exported once with the chart that
   wrote it, under its own authorization. Copying it into a recipient's package would
   disclose another chart's note (group notes often name the other members) without that

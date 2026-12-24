@@ -33,12 +33,14 @@ import io.github.carlos_emr.carlos.commn.dao.GroupNoteDao;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
 import io.github.carlos_emr.carlos.commn.model.GroupNoteLink;
+import io.github.carlos_emr.carlos.daos.security.SecroleDaoImpl;
 import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.model.security.Secrole;
-import io.github.carlos_emr.carlos.services.security.RolesManager;
+import io.github.carlos_emr.carlos.services.security.RolesManagerImpl;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -47,6 +49,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
@@ -60,7 +63,9 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -89,6 +94,20 @@ class CaseManagementViewNoteAccessUnitTest extends CarlosUnitTestBase {
     private SystemPreferencesDao sysPrefs;
     private GroupNoteLink groupLink;
     private SecUserRole reporterAssignment;
+    private MockedStatic<CarlosProperties> programsOn;
+
+    /** The released configuration keeps programs off; the role rules stay covered for a clinic that has them on. */
+    private void turnProgramsOn() {
+        CarlosProperties settings = spy(CarlosProperties.getInstance());
+        when(settings.isProgramsEnabled()).thenReturn(true);
+        programsOn = mockStatic(CarlosProperties.class);
+        programsOn.when(CarlosProperties::getInstance).thenReturn(settings);
+    }
+
+    @AfterEach
+    void releasePrograms() {
+        if (programsOn != null) programsOn.close();
+    }
 
     @BeforeEach
     void prepare() {
@@ -344,10 +363,15 @@ class CaseManagementViewNoteAccessUnitTest extends CarlosUnitTestBase {
         reporterAssignment.setActive(true);
         reporterAssignment.setRoleName("doctor");
         when(heldRoles.getUserRoles("4249")).thenReturn(List.of(reporterAssignment));
-        RolesManager reporters = mock(RolesManager.class);
         Secrole reporter = new Secrole();
         reporter.setRoleName("doctor");
-        when(reporters.getRole("3")).thenReturn(reporter);
+        EntityManager storedRoles = mock(EntityManager.class);
+        when(storedRoles.find(Secrole.class, 3L)).thenReturn(reporter);
+        // The real lookup, because it refuses a number that is not positive.
+        SecroleDaoImpl roleDao = new SecroleDaoImpl();
+        ReflectionTestUtils.setField(roleDao, "entityManager", storedRoles);
+        RolesManagerImpl reporters = new RolesManagerImpl();
+        reporters.setSecroleDao(roleDao);
         ReflectionTestUtils.setField(action, "groupNoteDao", groupNotes);
         ReflectionTestUtils.setField(action, "secUserRoleDao", heldRoles);
         ReflectionTestUtils.setField(action, "roleMgr", reporters);
@@ -355,6 +379,7 @@ class CaseManagementViewNoteAccessUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldExpandTheVisibleGroupNote_underItsRecipientReadOnlyPolicy() throws Exception {
+        turnProgramsOn();
         prepareGroupRecipient();
         note.setHistory("Owner history stays private to its original object");
 
@@ -370,6 +395,20 @@ class CaseManagementViewNoteAccessUnitTest extends CarlosUnitTestBase {
         verify(heldRoles).getUserRoles("4249");
         verify(manager, never()).filterNotes(eq(user), anyString(), org.mockito.ArgumentMatchers.anyList(), anyString());
         verify(security, never()).hasPrivilege(eq(user), anyString(), anyString(), eq("202"));
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "0", "3", "9"})
+    void shouldExpandTheGroupNote_whateverItsReporterRoleWhileProgramsAreOff(String reporterRole) throws Exception {
+        prepareGroupRecipient();
+        reporterAssignment.setRoleName("nurse");
+        note.setReporter_caisi_role(reporterRole);
+
+        assertThat(action.execute()).isEqualTo("displayNote");
+
+        assertThat(request.getAttribute("noteStr")).isEqualTo(note.getNote());
+        assertThat(request.getAttribute("raw")).isEqualTo(false);
     }
 
     @ParameterizedTest
@@ -391,8 +430,10 @@ class CaseManagementViewNoteAccessUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {"inactive-link", "wrong-recipient", "wrong-note", "disabled-facility", "inactive-role",
-            "wrong-role", "raw-editor", "missing-raw", "mixed-raw", "malformed-owner"})
+            "wrong-role", "no-role", "invalid-role", "raw-editor", "missing-raw", "mixed-raw", "malformed-owner"})
     void shouldRefuseForeignNoteExpansion_whenTheExactGroupDisplayPolicyIsMissing(String boundary) {
+        // Roles decide only with programs on; every other boundary also holds while programs are off.
+        if (boundary.endsWith("-role")) turnProgramsOn();
         prepareGroupRecipient();
         switch (boundary) {
             case "inactive-link" -> groupLink.setActive(false);
@@ -401,6 +442,8 @@ class CaseManagementViewNoteAccessUnitTest extends CarlosUnitTestBase {
             case "disabled-facility" -> when(sysPrefs.isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes)).thenReturn(false);
             case "inactive-role" -> reporterAssignment.setActive(false);
             case "wrong-role" -> reporterAssignment.setRoleName("nurse");
+            case "no-role" -> note.setReporter_caisi_role("0");
+            case "invalid-role" -> note.setReporter_caisi_role("-1");
             case "raw-editor" -> request.setParameter("raw", "true");
             case "missing-raw" -> request.removeParameter("raw");
             case "mixed-raw" -> request.setParameter("raw", "false", "true");
