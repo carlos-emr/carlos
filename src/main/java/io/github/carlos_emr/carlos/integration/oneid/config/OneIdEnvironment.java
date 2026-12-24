@@ -92,6 +92,8 @@ public enum OneIdEnvironment {
             null
     );
 
+    private static final String ACCESS_TOKEN_PATH = "/access_token";
+
     private final boolean defaultAllowed;
     private final String oidcOrigin;
     private final String defaultAuthorizeUrl;
@@ -139,6 +141,42 @@ public enum OneIdEnvironment {
      */
     public String getOidcOrigin() {
         return oidcOrigin;
+    }
+
+    /**
+     * Returns the issuer the broker publishes for this environment and puts into {@code iss}. It
+     * carries the realm path, so it is not the origin; Appendix F builds the assertion audience
+     * from it by adding {@code /access_token}.
+     *
+     * @return String published issuer URI, without a trailing slash
+     */
+    public String getPublishedIssuer() {
+        return canonicalAssertionAudience.substring(
+                0, canonicalAssertionAudience.length() - ACCESS_TOKEN_PATH.length());
+    }
+
+    /**
+     * Returns the address of the metadata document the broker publishes for this environment (§5.2).
+     *
+     * @return String discovery document URL
+     */
+    public String getDefaultDiscoveryUrl() {
+        return oidcOrigin + "/oidc/.well-known/openid-configuration";
+    }
+
+    /**
+     * Returns whether a value is the bare origin of one of the brokers, which is never an issuer.
+     *
+     * @param issuer String issuer to look at, may be {@code null}
+     * @return boolean {@code true} for a broker origin without a path
+     */
+    public static boolean isBareBrokerOrigin(String issuer) {
+        for (OneIdEnvironment environment : values()) {
+            if (environment.oidcOrigin.equals(issuer) || (environment.oidcOrigin + "/").equals(issuer)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

@@ -26,6 +26,7 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="jakarta.tags.functions" prefix="fn" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 <!DOCTYPE html>
@@ -52,7 +53,10 @@
         <div class="alert alert-danger" role="alert">
             <ul class="mb-0">
                 <c:forEach var="err" items="${oneIdErrors}">
-                    <li><carlos:encode value="${err}" context="html"/></li>
+                    <li><c:choose>
+                        <c:when test="${fn:startsWith(err, 'oneid.admin.settings.error.')}"><fmt:message key="${err}"/></c:when>
+                        <c:otherwise><carlos:encode value="${err}" context="html"/></c:otherwise>
+                    </c:choose></li>
                 </c:forEach>
             </ul>
         </div>
@@ -89,6 +93,12 @@
                         <label class="form-label" for="clientId"><fmt:message key="oneid.admin.settings.clientId"/></label>
                         <input id="clientId" name="clientId" type="text" class="form-control"
                                value="<carlos:encode value='${oneIdDraft.clientId}' context='htmlAttribute'/>"/>
+                    </div>
+                    <div class="col-md-12">
+                        <label class="form-label" for="issuer"><fmt:message key="oneid.admin.settings.issuer"/></label>
+                        <input id="issuer" name="issuer" type="url" class="form-control" aria-describedby="issuerHelp"
+                               value="<carlos:encode value='${oneIdDraft.issuer}' context='htmlAttribute'/>"/>
+                        <div id="issuerHelp" class="form-text"><fmt:message key="oneid.admin.settings.issuerHelp"/></div>
                     </div>
                     <div class="col-md-6">
                         <label class="form-label" for="callbackUri"><fmt:message key="oneid.admin.settings.callbackUri"/></label>

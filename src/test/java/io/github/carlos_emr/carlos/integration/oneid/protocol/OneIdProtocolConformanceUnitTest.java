@@ -427,6 +427,51 @@ class OneIdProtocolConformanceUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should compare the registered issuer with the published one including its realm path")
+    void shouldTellAnIssuerMismatchApart_whenDiscoveryPublishesARealmPath() {
+        OneIdRegistrationProfile profile = simulatorProfile(OneIdJweMode.NONE);
+        String realmIssuer = baseOrigin() + "/sso/oauth2/realms/root/realms/idaaspstoidc";
+        nextDiscoveryBody.set("{"
+                + "\"issuer\":\"" + realmIssuer + "\","
+                + "\"authorization_endpoint\":\"" + baseOrigin() + "/oidc/authorize\","
+                + "\"token_endpoint\":\"" + baseOrigin() + "/oidc/access_token\","
+                + "\"jwks_uri\":\"" + baseOrigin() + "/oidc/connect/jwk_uri\""
+                + "}");
+
+        try (OneIdPinnedHttpsTransport transport = simulatorTransport(Duration.ofSeconds(5), Duration.ofSeconds(8))) {
+            OneIdDiscoveryClient client = new OneIdDiscoveryClient(transport, simulatorTrustRoots());
+
+            // The bare origin is not the issuer.
+            assertThatThrownBy(() -> client.fetchAndValidate(profile, null))
+                    .isInstanceOf(OneIdDiscoveryClient.IssuerMismatchException.class);
+
+            profile.setIssuer(realmIssuer);
+            assertThat(client.fetchAndValidate(profile, null).issuer()).isEqualTo(realmIssuer);
+        }
+    }
+
+    @Test
+    @DisplayName("should read the environment's published metadata when the profile names no discovery address")
+    void shouldUseTheEnvironmentsDiscoveryAddress_whenTheProfileNamesNone() {
+        OneIdPinnedHttpsTransport transport = mock(OneIdPinnedHttpsTransport.class);
+        String published = "https://login.pst.oneidfederation.ehealthontario.ca/oidc/.well-known/openid-configuration";
+        String issuer = "https://login.pst.oneidfederation.ehealthontario.ca/sso/oauth2/realms/root/realms/idaaspstoidc";
+        when(transport.get(published, OneIdPinnedHttpsTransport.Lane.JWKS, null, null)).thenReturn(
+                new OneIdPinnedHttpsTransport.HttpResponseData(200, "application/json;charset=UTF-8", ("{"
+                        + "\"issuer\":\"" + issuer + "\","
+                        + "\"authorization_endpoint\":\"https://login.pst.oneidfederation.ehealthontario.ca/oidc/authorize\","
+                        + "\"token_endpoint\":\"https://login.pst.oneidfederation.ehealthontario.ca/oidc/access_token\","
+                        + "\"jwks_uri\":\"https://login.pst.oneidfederation.ehealthontario.ca/oidc/connect/jwk_uri\"}")
+                        .getBytes(StandardCharsets.UTF_8), Map.of()));
+        OneIdRegistrationProfile profile = OneIdRegistrationProfile.defaultDraft("clinic-on-1", OneIdEnvironment.PST);
+
+        OneIdDiscoveryClient client = new OneIdDiscoveryClient(transport,
+                OneIdDeploymentTrustRoots.fromProperties(new java.util.Properties()));
+
+        assertThat(client.fetchAndValidate(profile, null).issuer()).isEqualTo(profile.getIssuer());
+    }
+
+    @Test
     @DisplayName("should keep the toolbar, authzid, rid and the access token's organisation of a validated token response, and never fail over them")
     void shouldCaptureLaunchParametersAndTokenOrganisation_whenTokenResponseCarriesThem() throws Exception {
         Instant fixedNow = Instant.parse("2026-12-05T12:00:00Z");

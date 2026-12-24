@@ -35,9 +35,12 @@ import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdProfileConfigDao;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdTokenCleanupQueueDao;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdExactBytes;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdProfileConfig;
+import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdDiscoveryClient;
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdKeystoreAccess;
 import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
+import org.apache.logging.log4j.Logger;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.io.File;
@@ -85,6 +88,14 @@ public class OneIdProfileConfigService {
     public interface StrictAuditWriter {
         void writeStrict(String providerNo, String action, String content, String contentId, String ip, String data);
     }
+
+    /** Message key: the broker publishes another issuer than the draft holds. */
+    static final String ERROR_ISSUER_MISMATCH = "oneid.admin.settings.error.issuerMismatch";
+
+    /** Message key: the broker's published metadata could not be read, so nothing was compared. */
+    static final String ERROR_ISSUER_UNCHECKED = "oneid.admin.settings.error.issuerUnchecked";
+
+    private static final Logger logger = MiscUtils.getLogger();
 
     private final OneIdProfileConfigDao configDao;
     private final OneIdBrowserGrantDao browserGrantDao;
@@ -152,6 +163,18 @@ public class OneIdProfileConfigService {
     public void setSmartGrantRevocation(
             org.springframework.beans.factory.ObjectProvider<io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator> provider) {
         this.smartRevocationProvider = provider;
+    }
+
+    private OneIdDiscoveryClient discoveryClient;
+
+    /**
+     * Sets the client {@link #validateDraft} compares the draft's issuer with. Optional: without it
+     * only the draft itself is checked.
+     *
+     * @param discoveryClient OneIdDiscoveryClient reader of the broker's published metadata
+     */
+    public void setDiscoveryClient(OneIdDiscoveryClient discoveryClient) {
+        this.discoveryClient = discoveryClient;
     }
 
     private void revokeAllOneIdSmartGrants(String reason) {
@@ -289,7 +312,7 @@ public class OneIdProfileConfigService {
             errors.add("Database schema is not ready; missing: " + String.join(", ", schemaReport.missingArtifacts()));
         }
 
-        OneIdRegistrationProfile draft = OneIdProfileRuntimeLoader.parseProfileJson(cfg.getDraftProfileJson());
+        OneIdRegistrationProfile draft = OneIdProfileRuntimeLoader.parseDraftProfileJson(cfg.getDraftProfileJson());
         OneIdDeploymentTrustRoots trustRoots = runtimeLoader.getTrustRoots();
         OneIdProfileRuntimeLoader.ProfileSecrets secrets = runtimeLoader.decryptDraftSecrets(cfg);
         boolean gtwySecretPresent = secrets.gatewayClientSecret() != null && !secrets.gatewayClientSecret().isBlank();
@@ -298,6 +321,9 @@ public class OneIdProfileConfigService {
                 ? validator.validateForGatewayActivation(draft, trustRoots, gtwySecretPresent)
                 : validator.validateForIdentityActivation(draft, trustRoots);
         errors.addAll(result.errors());
+        if (errors.isEmpty()) {
+            compareWithPublishedIssuer(draft, errors);
+        }
 
         if (!errors.isEmpty()) {
             String ref = auditService.record(
@@ -318,6 +344,26 @@ public class OneIdProfileConfigService {
                 deploymentId, "ONEID_CONFIG_VALIDATED", "SUCCESS", "VALIDATED",
                 actorSecurityNo, null, null, remoteIp, null, "configVersion=" + cfg.getConfigVersion());
         return new ConfigActionOutcome(true, List.of(), cfg, ref);
+    }
+
+    /**
+     * Compares the draft's issuer with the one the broker publishes. The draft keeps its own value
+     * either way: the issuer comes from the clinic's registration, and what is read over the network
+     * only shows that the two disagree.
+     */
+    private void compareWithPublishedIssuer(OneIdRegistrationProfile draft, List<String> errors) {
+        if (discoveryClient == null) {
+            return;
+        }
+        try {
+            discoveryClient.fetchAndValidate(draft, null);
+        } catch (OneIdDiscoveryClient.IssuerMismatchException e) {
+            errors.add(ERROR_ISSUER_MISMATCH);
+        } catch (RuntimeException e) {
+            logger.warn("ONE ID published metadata could not be read or used while validating a draft: {}",
+                    e.getClass().getSimpleName());
+            errors.add(ERROR_ISSUER_UNCHECKED);
+        }
     }
 
     /**
@@ -355,7 +401,7 @@ public class OneIdProfileConfigService {
                     null);
         }
 
-        OneIdRegistrationProfile draft = OneIdProfileRuntimeLoader.parseProfileJson(cfg.getDraftProfileJson());
+        OneIdRegistrationProfile draft = OneIdProfileRuntimeLoader.parseDraftProfileJson(cfg.getDraftProfileJson());
         OneIdRegistrationProfileValidator.ValidationResult vr;
         if (cfg.isGatewayEnabled()) {
             // The gateway is on, so this draft becomes the profile every gateway call is built

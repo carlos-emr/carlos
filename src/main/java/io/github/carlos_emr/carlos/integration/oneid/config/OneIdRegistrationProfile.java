@@ -131,7 +131,7 @@ public class OneIdRegistrationProfile {
         OneIdRegistrationProfile profile = new OneIdRegistrationProfile();
         profile.setDeploymentId(deploymentId);
         profile.setEnvironment(env);
-        profile.setIssuer(env.getOidcOrigin());
+        profile.setIssuer(env.getPublishedIssuer());
         profile.setAuthorizeUrl(env.getDefaultAuthorizeUrl());
         profile.setTokenUrl(env.getDefaultTokenUrl());
         profile.setCanonicalAssertionAudience(env.getCanonicalAssertionAudience());

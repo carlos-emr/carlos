@@ -22,12 +22,15 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.config;
 
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import org.apache.logging.log4j.Level;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -66,6 +69,63 @@ class OneIdTrustAndProfileValidatorUnitTest {
         profile.setActiveSigningKeyAlias("oneid-sign-2026");
         profile.setProvisionalFields(Set.of());
         return profile;
+    }
+
+    @ParameterizedTest(name = "{0} publishes {1}")
+    @CsvSource({
+            "PROD, https://login.oneidfederation.ehealthontario.ca/sso/oauth2/realms/root/realms/idaasoidc",
+            "PST, https://login.pst.oneidfederation.ehealthontario.ca/sso/oauth2/realms/root/realms/idaaspstoidc",
+            "PPE, https://login.ppe.oneidfederation.ehealthontario.ca:3443/sso/oauth2/realms/root/realms/idaasppeoidc",
+            "QA, https://login.qa.oneidfederation.ehealthontario.ca:2443/sso/oauth2/realms/root/realms/idaasqaoidc",
+            "DEV, https://login.dev.oneidfederation.ehealthontario.ca:1443/sso/oauth2/realms/root/realms/idaasdevoidc"})
+    @DisplayName("should start a draft with the issuer its environment publishes")
+    void shouldStartWithThePublishedIssuer_forEachEnvironment(OneIdEnvironment environment, String issuer) {
+        assertThat(environment.getPublishedIssuer()).isEqualTo(issuer);
+
+        OneIdRegistrationProfile draft = OneIdRegistrationProfile.defaultDraft("clinic-on-1", environment);
+
+        assertThat(draft.getIssuer()).isEqualTo(issuer);
+        // A built-in value is still one the clinic confirms against its registration.
+        assertThat(draft.getProvisionalFields()).contains("issuer");
+    }
+
+    @ParameterizedTest(name = "a {0} draft holding {1}")
+    @CsvSource({
+            "PST, https://login.pst.oneidfederation.ehealthontario.ca",
+            "PST, https://login.pst.oneidfederation.ehealthontario.ca/",
+            "PROD, https://login.oneidfederation.ehealthontario.ca",
+            // The test service's host in a draft for the production service.
+            "PROD, https://login.pst.oneidfederation.ehealthontario.ca"})
+    @DisplayName("should correct a stored draft that holds a bare host as issuer, and ask for its confirmation again")
+    void shouldCorrectTheIssuer_whenAStoredDraftHoldsABareHost(OneIdEnvironment environment, String storedIssuer) {
+        OneIdRegistrationProfile stored = validPstProfile();
+        stored.setEnvironment(environment);
+        stored.setIssuer(storedIssuer);
+
+        OneIdRegistrationProfile draft = OneIdProfileRuntimeLoader.parseDraftProfileJson(
+                OneIdProfileRuntimeLoader.serializeProfileJson(stored));
+
+        assertThat(draft.getIssuer()).isEqualTo(environment.getPublishedIssuer()).contains("/realms/");
+        assertThat(draft.getProvisionalFields()).containsExactly("issuer");
+        assertThat(validator.validateForIdentityActivation(draft, defaultPstTrustRoots()).errors())
+                .anyMatch(error -> error.contains("provisional") && error.contains("issuer"));
+    }
+
+    @Test
+    @DisplayName("should leave an issuer with a path, a missing one and the confirmations alone when a stored draft is read")
+    void shouldKeepTheIssuer_whenAStoredDraftHoldsAnotherValue() {
+        OneIdRegistrationProfile stored = validPstProfile();
+        for (String issuer : new String[] {
+                "https://login.pst.oneidfederation.ehealthontario.ca/sso/oauth2/realms/root/realms/idaaspstoidc",
+                "https://login.pst.oneidfederation.ehealthontario.ca/fake/registered", null}) {
+            stored.setIssuer(issuer);
+
+            OneIdRegistrationProfile draft = OneIdProfileRuntimeLoader.parseDraftProfileJson(
+                    OneIdProfileRuntimeLoader.serializeProfileJson(stored));
+
+            assertThat(draft.getIssuer()).isEqualTo(issuer);
+            assertThat(draft.getProvisionalFields()).isEmpty();
+        }
     }
 
     @Test

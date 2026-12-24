@@ -58,6 +58,8 @@ Per RFC 6265 §8.5, browser cookies treat the **entire web origin (`scheme://hos
 
 Default RFC 7009 revocation and §5.4 RP-initiated end-session paths on the broker origin are `/oidc/oauth2/token/revoke` and `/oidc/connect/endSession`.
 
+The issuer (`iss`) of each environment is its Appendix F audience without the final `/access_token`, for example `https://login.pst.oneidfederation.ehealthontario.ca/sso/oauth2/realms/root/realms/idaaspstoidc` for `PST`. It carries the realm path: the bare host is not an issuer, and CARLOS refuses a sign-in whose `iss` differs from the profile's by a single character.
+
 ---
 
 ## 3. Simulator-Verified vs. Ontario Health Onboarding `provisionalFields`
@@ -77,7 +79,7 @@ A draft profile cannot transition to `VALIDATED` or `ACTIVE` while any required 
 Must be confirmed against the clinic's Ontario Health onboarding packet and cleared from `provisionalFields` before Identity activation:
 
 - `clientId`: Unique per-clinic/per-instance OIDC client identifier (`DC_GR_4`)
-- `issuer`: Exact byte-for-byte broker `iss` URI
+- `issuer`: Exact byte-for-byte broker `iss` URI. The settings page shows it: CARLOS fills in the one Ontario Health publishes for the environment, and fills it in again, to be confirmed again, when the environment changes. A draft an earlier release saved with the bare host as issuer is corrected the same way; an active profile keeps its value until the corrected draft is confirmed and activated. **Validate Draft** compares the issuer with the environment's published metadata (`/oidc/.well-known/openid-configuration`) and refuses a draft that differs or could not be compared. The value itself always comes from the registration, never from that document
 - `callbackUri` & `postLogoutRedirectUri`: Exact registered redirect URIs matching `oneid.public.baseUrl`
 - `revocationAssertionAudience`: Confirmed RFC 7523 `aud` expected by the broker revocation endpoint
 - `activeSigningKeyAlias`: Deployed private signing key alias registered via `/oneId/jwks` or static JWK upload

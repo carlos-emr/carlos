@@ -337,6 +337,7 @@
         <constructor-arg ref="oneIdKeystoreAccess"/>
         <constructor-arg ref="oneIdSecurityAuditService"/>
         <constructor-arg ref="oneIdClock"/>
+        <property name="discoveryClient" ref="oneIdDiscoveryClient"/>
     </bean>
 
     <bean id="oneIdCleanupScheduler"

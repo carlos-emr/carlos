@@ -132,7 +132,7 @@ public class OneIdAdminSettings2Action extends OneIdActionSupport {
                 OneIdRegistrationProfile baseDraft = (existingCfg != null
                         && existingCfg.getDraftProfileJson() != null
                         && !existingCfg.getDraftProfileJson().isBlank())
-                        ? OneIdProfileRuntimeLoader.parseProfileJson(existingCfg.getDraftProfileJson())
+                        ? OneIdProfileRuntimeLoader.parseDraftProfileJson(existingCfg.getDraftProfileJson())
                         : OneIdRegistrationProfile.defaultDraft(deploymentId, OneIdEnvironment.PST);
                 List<String> bindErrors = new ArrayList<>();
                 OneIdRegistrationProfile draft = bindDraftProfile(req, baseDraft, deploymentId, bindErrors);
@@ -161,7 +161,7 @@ public class OneIdAdminSettings2Action extends OneIdActionSupport {
 
         OneIdProfileConfig cfg = svc.loadOrDefaultConfig();
         OneIdRegistrationProfile draft = cfg.getDraftProfileJson() != null
-                ? OneIdProfileRuntimeLoader.parseProfileJson(cfg.getDraftProfileJson())
+                ? OneIdProfileRuntimeLoader.parseDraftProfileJson(cfg.getDraftProfileJson())
                 : OneIdRegistrationProfile.defaultDraft(loader.getTrustRoots().getDeploymentId(), OneIdEnvironment.PST);
 
         req.setAttribute("oneIdConfig", cfg);
@@ -188,12 +188,23 @@ public class OneIdAdminSettings2Action extends OneIdActionSupport {
                 : OneIdRegistrationProfile.defaultDraft(deploymentId, OneIdEnvironment.PST);
         p.setDeploymentId(deploymentId);
 
+        OneIdEnvironment previousEnvironment = p.getEnvironment();
         String envRaw = req.getParameter("environment");
         if (envRaw != null && !envRaw.isBlank()) {
             p.setEnvironment(parseEnum(envRaw, OneIdEnvironment.class, p.getEnvironment()));
         }
 
-        setIfNonBlank(req.getParameter("issuer"), p::setIssuer);
+        // Every environment has its own issuer. The one posted with a new environment is still the
+        // old environment's, unless the administrator typed another over it.
+        String postedIssuer = req.getParameter("issuer");
+        boolean issuerFollowsEnvironment = p.getEnvironment() != previousEnvironment
+                && (postedIssuer == null || postedIssuer.isBlank() || postedIssuer.trim().equals(p.getIssuer())
+                || OneIdEnvironment.isBareBrokerOrigin(postedIssuer.trim()));
+        if (issuerFollowsEnvironment) {
+            p.setIssuer(p.getEnvironment().getPublishedIssuer());
+        } else {
+            setIfNonBlank(postedIssuer, p::setIssuer);
+        }
         setIfNonBlank(req.getParameter("authorizeUrl"), p::setAuthorizeUrl);
         setIfNonBlank(req.getParameter("tokenUrl"), p::setTokenUrl);
         setIfNonBlank(req.getParameter("tokenAssertionAudience"), p::setCanonicalAssertionAudience);
@@ -271,6 +282,13 @@ public class OneIdAdminSettings2Action extends OneIdActionSupport {
             clearIfPopulated(remaining, "gatewayMtlsKeystorePath", p.getGatewayMtlsKeystorePath());
             clearIfPopulated(remaining, "gatewayMtlsKeyAlias", p.getGatewayMtlsKeyAlias());
             p.setProvisionalFields(remaining);
+        }
+
+        if (issuerFollowsEnvironment) {
+            // The page showed the old environment's issuer, so a tick beside it did not confirm this one.
+            Set<String> provisional = new LinkedHashSet<>(p.getProvisionalFields());
+            provisional.add("issuer");
+            p.setProvisionalFields(provisional);
         }
 
         String rawScopes = req.getParameter("registeredGatewayScopes");

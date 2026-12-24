@@ -82,6 +82,10 @@ class OneIdAdminSettings2ActionUnitTest {
 
     private static final String CONFIG = "_admin.oneid.config";
     private static final String DEPLOYMENT = "fake-deployment";
+    private static final String PST_ISSUER =
+            "https://login.pst.oneidfederation.ehealthontario.ca/sso/oauth2/realms/root/realms/idaaspstoidc";
+    private static final String PROD_ISSUER =
+            "https://login.oneidfederation.ehealthontario.ca/sso/oauth2/realms/root/realms/idaasoidc";
 
     private final OneIdProfileConfigService configService = mock(OneIdProfileConfigService.class);
     private final OneIdProfileRuntimeLoader runtimeLoader = mock(OneIdProfileRuntimeLoader.class);
@@ -464,7 +468,7 @@ class OneIdAdminSettings2ActionUnitTest {
 
             assertThat(draft.getDeploymentId()).isEqualTo(DEPLOYMENT);
             assertThat(draft.getEnvironment()).isEqualTo(OneIdEnvironment.PST);
-            assertThat(draft.getIssuer()).isEqualTo(OneIdEnvironment.PST.getOidcOrigin());
+            assertThat(draft.getIssuer()).isEqualTo(PST_ISSUER);
         }
     }
 
@@ -479,6 +483,95 @@ class OneIdAdminSettings2ActionUnitTest {
 
             assertThat(draft.getIssuer()).isEqualTo("https://fake.example/issuer");
             assertThat(draft.getClientId()).isNull();
+        }
+    }
+
+    @Test
+    @DisplayName("should hand the page the published issuer when the stored draft holds the bare host")
+    void shouldShowThePublishedIssuer_whenTheStoredDraftHoldsTheBareHost() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("GET")) {
+            scenario.grantOnly(CONFIG, "r");
+            OneIdRegistrationProfile stored = OneIdRegistrationProfile.defaultDraft(DEPLOYMENT, OneIdEnvironment.PST);
+            stored.setIssuer("https://login.pst.oneidfederation.ehealthontario.ca");
+            stored.setProvisionalFields(java.util.Set.of());
+            when(storedConfig.getDraftProfileJson()).thenReturn(
+                    OneIdProfileRuntimeLoader.serializeProfileJson(stored));
+
+            action(scenario).execute();
+
+            OneIdRegistrationProfile shown =
+                    (OneIdRegistrationProfile) scenario.request.getAttribute("oneIdDraft");
+            assertThat(shown.getIssuer()).isEqualTo(PST_ISSUER);
+            assertThat(shown.getProvisionalFields()).containsExactly("issuer");
+        }
+    }
+
+    @Test
+    @DisplayName("should show the issuer on the page in a field of its own that is saved with the draft")
+    void shouldOfferTheIssuerAsAField_onTheSettingsPage() throws Exception {
+        String page = java.nio.file.Files.readString(
+                java.nio.file.Path.of("src/main/webapp/WEB-INF/jsp/admin/oneid/settings.jsp"));
+        String draftForm = page.substring(page.indexOf("value=\"saveDraft\""), page.indexOf("oneid.admin.settings.saveDraftButton"));
+
+        assertThat(draftForm).containsPattern("<input id=\"issuer\" name=\"issuer\"[^>]*>?")
+                .contains("<carlos:encode value='${oneIdDraft.issuer}' context='htmlAttribute'/>")
+                .contains("<label class=\"form-label\" for=\"issuer\">");
+    }
+
+    @ParameterizedTest(name = "issuer posted as {0}")
+    @CsvSource(value = {"NULL", "' '", PST_ISSUER, "https://login.pst.oneidfederation.ehealthontario.ca"},
+            nullValues = "NULL")
+    @DisplayName("should take the new environment's issuer, unconfirmed, when the environment changes and the issuer was not")
+    void shouldResetTheIssuer_whenTheEnvironmentChanges(String postedIssuer) throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            OneIdRegistrationProfile stored = OneIdRegistrationProfile.defaultDraft(DEPLOYMENT, OneIdEnvironment.PST);
+            stored.setIssuer(PST_ISSUER);
+            stored.setClientId("fake-client");
+            stored.setProvisionalFields(java.util.Set.of());
+            when(storedConfig.getDraftProfileJson()).thenReturn(
+                    OneIdProfileRuntimeLoader.serializeProfileJson(stored));
+            scenario.request.setParameter("environment", "PROD");
+            if (postedIssuer != null) {
+                scenario.request.setParameter("issuer", postedIssuer);
+            }
+            // The page this came from still showed the test service's issuer beside the tick.
+            scenario.request.setParameter("confirmOnboardingFields", "true");
+
+            OneIdRegistrationProfile draft = savedDraft(scenario);
+
+            assertThat(draft.getEnvironment()).isEqualTo(OneIdEnvironment.PROD);
+            assertThat(draft.getIssuer()).isEqualTo(PROD_ISSUER);
+            assertThat(draft.getProvisionalFields()).contains("issuer");
+        }
+    }
+
+    @Test
+    @DisplayName("should keep an issuer typed together with a new environment, and confirm it with the tick")
+    void shouldKeepATypedIssuer_whenTheEnvironmentChanges() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.request.setParameter("environment", "PROD");
+            scenario.request.setParameter("issuer", "https://login.oneidfederation.ehealthontario.ca/fake/registered");
+            scenario.request.setParameter("confirmOnboardingFields", "true");
+
+            OneIdRegistrationProfile draft = savedDraft(scenario);
+
+            assertThat(draft.getIssuer()).isEqualTo("https://login.oneidfederation.ehealthontario.ca/fake/registered");
+            assertThat(draft.getProvisionalFields()).doesNotContain("issuer");
+        }
+    }
+
+    @Test
+    @DisplayName("should keep and confirm the shown issuer when the environment stays the same")
+    void shouldConfirmTheIssuer_whenTheEnvironmentStaysTheSame() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.request.setParameter("environment", "PST");
+            scenario.request.setParameter("issuer", PST_ISSUER);
+            scenario.request.setParameter("confirmOnboardingFields", "true");
+
+            OneIdRegistrationProfile draft = savedDraft(scenario);
+
+            assertThat(draft.getIssuer()).isEqualTo(PST_ISSUER);
+            assertThat(draft.getProvisionalFields()).doesNotContain("issuer");
         }
     }
 
@@ -1037,7 +1130,7 @@ class OneIdAdminSettings2ActionUnitTest {
             OneIdRegistrationProfile draft = savedDraft(scenario);
 
             assertThat(draft.getEnvironment()).isEqualTo(OneIdEnvironment.PST);
-            assertThat(draft.getIssuer()).isEqualTo(OneIdEnvironment.PST.getOidcOrigin());
+            assertThat(draft.getIssuer()).isEqualTo(PST_ISSUER);
         }
     }
 }

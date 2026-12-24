@@ -671,7 +671,8 @@ class OneIdAuthorizationAndSessionFlowsUnitTest extends CarlosUnitTestBase {
         req.addHeader("Sec-Fetch-Dest", "document");
         req.setContentType("application/x-www-form-urlencoded");
         req.setContent(("code=authcode99&state=" + state
-                + "&iss=https%3A%2F%2Flogin.pst.oneidfederation.ehealthontario.ca&client_id=carlos-pst-client")
+                + "&iss=https%3A%2F%2Flogin.pst.oneidfederation.ehealthontario.ca"
+                + "%2Fsso%2Foauth2%2Frealms%2Froot%2Frealms%2Fidaaspstoidc&client_id=carlos-pst-client")
                 .getBytes(StandardCharsets.UTF_8));
         req.setCookies(new Cookie(OneIdCorrelationCookie.cookieName(DEPLOY_ID, attemptHex8), corrVal));
 

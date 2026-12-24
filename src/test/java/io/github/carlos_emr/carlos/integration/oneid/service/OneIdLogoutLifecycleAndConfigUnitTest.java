@@ -54,6 +54,7 @@ import io.github.carlos_emr.carlos.integration.oneid.model.OneIdExactBytes;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdProfileConfig;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdSecurityEpoch;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdTokenCleanupQueue;
+import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdDiscoveryClient;
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdKeystoreAccess;
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdRevocationClient;
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdTokenValidator;
@@ -628,6 +629,118 @@ class OneIdLogoutLifecycleAndConfigUnitTest extends CarlosUnitTestBase {
         assertThat(realLoader.decryptSecrets(existing).signingKeystorePassword()).isEqualTo("new-draft-sign-pw");
         verify(grantDao).revokeAllNonRevokedByDeployment(eq(OneIdExactBytes.toUtf8Bytes(DEPLOY_ID)), eq(NOW));
         verify(cleanupQueueDao).transitionHeldToPendingByDeployment(eq(OneIdExactBytes.toUtf8Bytes(DEPLOY_ID)), eq(NOW));
+    }
+
+    /** A configuration service over one stored draft, with the published metadata read through {@code discovery}. */
+    private OneIdProfileConfigService configServiceOver(OneIdProfileConfig stored, OneIdDiscoveryClient discovery) {
+        OneIdDeploymentTrustRoots trustRoots = new OneIdDeploymentTrustRoots(
+                DEPLOY_ID,
+                Set.of("https://login.pst.oneidfederation.ehealthontario.ca"),
+                Set.of("https://provider.pst.ehealthontario.ca"),
+                Path.of("/tmp/oneid-keystores"),
+                null,
+                null,
+                "https://emr.example/carlos",
+                true);
+        OneIdProfileConfigDao cfgDao = mock(OneIdProfileConfigDao.class);
+        when(cfgDao.findByDeploymentIdForUpdate(any())).thenReturn(Optional.of(stored));
+        OneIdSchemaReadinessVerifier schemaVerifier = mock(OneIdSchemaReadinessVerifier.class);
+        when(schemaVerifier.verify()).thenReturn(new OneIdSchemaReadinessVerifier.ReadinessReport(true, List.of()));
+        OneIdProfileConfigService configService = new OneIdProfileConfigService(
+                cfgDao, grantDao, cleanupQueueDao, mock(OneIdAccountLinkDao.class),
+                new OneIdProfileRuntimeLoader(cfgDao, trustRoots, mock(OneIdFeatureAvailability.class), null, null),
+                new OneIdRegistrationProfileValidator(), schemaVerifier,
+                keystoreAccess, auditService, (p, a, c, cid, ip, d) -> { }, CLOCK);
+        configService.setDiscoveryClient(discovery);
+        return configService;
+    }
+
+    private static OneIdRegistrationProfile confirmedPstDraft() {
+        OneIdRegistrationProfile draft = OneIdRegistrationProfile.defaultDraft(DEPLOY_ID, OneIdEnvironment.PST);
+        draft.setClientId("carlos-pst-client");
+        draft.setCallbackUri("https://emr.example/carlos/oneId/callback");
+        draft.setPostLogoutRedirectUri("https://emr.example/carlos/oneId/logoutReturn");
+        draft.setSigningKeystorePath("/tmp/oneid-keystores/sign.p12");
+        draft.setActiveSigningKeyAlias("sign-2026");
+        draft.setProvisionalFields(Set.of());
+        return draft;
+    }
+
+    private static OneIdProfileConfig storedDraft(OneIdRegistrationProfile draft) {
+        OneIdProfileConfig stored = new OneIdProfileConfig();
+        stored.setDeploymentIdFromString(DEPLOY_ID);
+        stored.setProfileStatus(OneIdProfileStatus.DRAFT.name());
+        stored.setConfigVersion(1L);
+        stored.setDraftProfileJson(OneIdProfileRuntimeLoader.serializeProfileJson(draft));
+        return stored;
+    }
+
+    @Test
+    @DisplayName("should compare the draft's issuer with the published one when a draft is validated, and never take it over")
+    void shouldCompareTheIssuer_whenADraftIsValidated() {
+        OneIdDiscoveryClient discovery = mock(OneIdDiscoveryClient.class);
+        OneIdRegistrationProfile draft = confirmedPstDraft();
+
+        // The published issuer is another one.
+        OneIdProfileConfig stored = storedDraft(draft);
+        String before = stored.getDraftProfileJson();
+        OneIdDiscoveryClient.IssuerMismatchException mismatch = mock(OneIdDiscoveryClient.IssuerMismatchException.class);
+        when(discovery.fetchAndValidate(any(), any())).thenThrow(mismatch);
+        OneIdProfileConfigService.ConfigActionOutcome refused =
+                configServiceOver(stored, discovery).validateDraft(false, 1, "127.0.0.1");
+        assertThat(refused.success()).isFalse();
+        assertThat(refused.errors()).containsExactly("oneid.admin.settings.error.issuerMismatch");
+        assertThat(stored.getProfileStatus()).isEqualTo(OneIdProfileStatus.DRAFT.name());
+        assertThat(stored.getDraftProfileJson()).isEqualTo(before);
+
+        // The published settings cannot be read: that is said, and is not called a mismatch.
+        org.mockito.Mockito.reset(discovery);
+        when(discovery.fetchAndValidate(any(), any())).thenThrow(new IllegalStateException("HTTP 503"));
+        OneIdProfileConfigService.ConfigActionOutcome unchecked =
+                configServiceOver(stored, discovery).validateDraft(false, 1, "127.0.0.1");
+        assertThat(unchecked.success()).isFalse();
+        assertThat(unchecked.errors()).containsExactly("oneid.admin.settings.error.issuerUnchecked");
+
+        // The published issuer is the draft's.
+        org.mockito.Mockito.reset(discovery);
+        OneIdProfileConfigService.ConfigActionOutcome valid =
+                configServiceOver(stored, discovery).validateDraft(false, 1, "127.0.0.1");
+        assertThat(valid.success()).isTrue();
+        verify(discovery).fetchAndValidate(any(), any());
+        assertThat(stored.getProfileStatus()).isEqualTo(OneIdProfileStatus.VALIDATED.name());
+
+        // A draft that has other faults is not worth a call to the broker.
+        org.mockito.Mockito.reset(discovery);
+        draft.setClientId(null);
+        assertThat(configServiceOver(storedDraft(draft), discovery).validateDraft(false, 1, "127.0.0.1").success())
+                .isFalse();
+        verify(discovery, never()).fetchAndValidate(any(), any());
+    }
+
+    @Test
+    @DisplayName("should not activate a stored draft with a bare host as issuer until the corrected issuer is confirmed")
+    void shouldAskForTheCorrectedIssuer_whenAStoredDraftHoldsTheBareHost() {
+        OneIdRegistrationProfile draft = confirmedPstDraft();
+        draft.setIssuer("https://login.pst.oneidfederation.ehealthontario.ca");
+        OneIdProfileConfig stored = storedDraft(draft);
+        OneIdProfileConfigService configService = configServiceOver(stored, mock(OneIdDiscoveryClient.class));
+
+        for (OneIdProfileConfigService.ConfigActionOutcome outcome : List.of(
+                configService.validateDraft(false, 1, "127.0.0.1"),
+                configService.activateDraft(true, 1, "admin", "127.0.0.1"))) {
+            assertThat(outcome.success()).isFalse();
+            assertThat(outcome.errors()).singleElement().asString().contains("provisional").contains("issuer");
+        }
+        assertThat(stored.getActiveProfileJson()).isNull();
+
+        // Saved from the page with the confirmation, the published issuer goes into force.
+        OneIdRegistrationProfile confirmed =
+                OneIdProfileRuntimeLoader.parseDraftProfileJson(stored.getDraftProfileJson());
+        confirmed.setProvisionalFields(Set.of());
+        stored.setDraftProfileJson(OneIdProfileRuntimeLoader.serializeProfileJson(confirmed));
+        assertThat(configService.activateDraft(true, 1, "admin", "127.0.0.1").success()).isTrue();
+        assertThat(OneIdProfileRuntimeLoader.parseProfileJson(stored.getActiveProfileJson()).getIssuer())
+                .isEqualTo("https://login.pst.oneidfederation.ehealthontario.ca/sso/oauth2/realms/root/realms/idaaspstoidc");
     }
 
     @Test
