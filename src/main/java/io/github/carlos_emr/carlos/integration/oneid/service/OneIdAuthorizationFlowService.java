@@ -1491,7 +1491,7 @@ public class OneIdAuthorizationFlowService {
     private static CallbackOutcome statusRedirectOutcome(
             HttpServletRequest request, String reasonCode, String supportRef) {
         String base = OneIdReturnDestination.ONEID_STATUS.resolvePath(request.getContextPath());
-        StringBuilder sb = new StringBuilder(base).append("?code=")
+        StringBuilder sb = new StringBuilder(base).append("?reason=")
                 .append(URLEncoder.encode(reasonCode != null ? reasonCode : "ONEID_ERROR", StandardCharsets.UTF_8));
         if (supportRef != null && !supportRef.isBlank()) {
             sb.append("&ref=").append(URLEncoder.encode(supportRef, StandardCharsets.UTF_8));

@@ -35,7 +35,7 @@ import java.util.regex.Pattern;
  * {@code GET /oneId/status} — Localized read-only failure and recovery view (mapped with
  * {@code carlosBasicStack} in {@code struts-integration.xml}, zero third-party subresources).
  *
- * <p>Never reflects arbitrary query text: {@code code} is mapped strictly against CARLOS's closed
+ * <p>Never reflects arbitrary query text: {@code reason} is mapped strictly against CARLOS's closed
  * internal/Ontario allowlist to an i18n message key, and {@code ref} is accepted only when
  * matching {@code ^ONEID-[0-9A-F]{16}$}.</p>
  *
@@ -75,6 +75,7 @@ public final class OneIdStatus2Action extends OneIdActionSupport {
             Map.entry("RECENT_LOCAL_REAUTH_REQUIRED", "oneid.status.linkExpired"),
             Map.entry("AMBIENT_SSO_VERIFICATION_REQUIRED", "oneid.status.linkNeedsOperator"),
             Map.entry("VERIFIED_CONTACT_REQUIRED", "oneid.status.linkNeedsOperator"),
+            Map.entry("SECURITY_ACCOUNT_INELIGIBLE", "oneid.status.linkNotPossible"),
             Map.entry("RATE_LIMITED", "oneid.status.rateLimited"),
             Map.entry("ALREADY_AUTHENTICATED", "oneid.status.alreadyAuthenticated"),
             Map.entry("SESSION_NOT_READY", "oneid.status.sessionNotReady")
@@ -82,7 +83,7 @@ public final class OneIdStatus2Action extends OneIdActionSupport {
 
     private final transient OneIdFeatureAvailability availability;
 
-    private String code;
+    private String reason;
     private String ref;
 
     /**
@@ -97,8 +98,8 @@ public final class OneIdStatus2Action extends OneIdActionSupport {
     }
 
     @StrutsParameter
-    public void setCode(String code) {
-        this.code = code;
+    public void setReason(String reason) {
+        this.reason = reason;
     }
 
     @StrutsParameter
@@ -122,7 +123,7 @@ public final class OneIdStatus2Action extends OneIdActionSupport {
         }
         applySensitiveHeaders(resp);
 
-        String effectiveCode = (code != null && !code.isBlank()) ? code.trim() : req.getParameter("code");
+        String effectiveCode = (reason != null && !reason.isBlank()) ? reason.trim() : req.getParameter("reason");
         String effectiveRef = (ref != null && !ref.isBlank()) ? ref.trim() : req.getParameter("ref");
 
         String messageKey = resolveMessageKey(effectiveCode);

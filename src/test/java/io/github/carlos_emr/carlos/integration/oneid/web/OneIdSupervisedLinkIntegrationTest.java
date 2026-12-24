@@ -213,7 +213,7 @@ class OneIdSupervisedLinkIntegrationTest extends CarlosTestBase {
             token = (String) page.request.getAttribute("oneIdFormSubmissionToken");
         }
 
-        assertThat(pressConfirm(token)).isEqualTo("/carlos/oneId/status?code=AMBIENT_SSO_VERIFICATION_REQUIRED");
+        assertThat(pressConfirm(token)).isEqualTo("/carlos/oneId/status?reason=AMBIENT_SSO_VERIFICATION_REQUIRED");
 
         assertNotLinked();
     }

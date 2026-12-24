@@ -244,7 +244,7 @@ class OneIdUaoSelect2ActionUnitTest {
             action(scenario).execute();
 
             assertThat(scenario.response.getHeader("Location"))
-                    .isEqualTo("/carlos/oneId/status?code=UAO_NOT_AUTHORIZED");
+                    .isEqualTo("/carlos/oneId/status?reason=UAO_NOT_AUTHORIZED");
             assertThat(kept(session)).isNull();
             verify(grantDao, never()).transitionStatusConditionally(anyLong(), anyString(), anyString(), any());
         }
@@ -263,7 +263,7 @@ class OneIdUaoSelect2ActionUnitTest {
             action(scenario).execute();
 
             assertThat(scenario.response.getHeader("Location"))
-                    .isEqualTo("/carlos/oneId/status?code=CONCURRENT_GRANT_TRANSITION");
+                    .isEqualTo("/carlos/oneId/status?reason=CONCURRENT_GRANT_TRANSITION");
             assertThat(kept(session)).isNull();
         }
     }
@@ -296,7 +296,7 @@ class OneIdUaoSelect2ActionUnitTest {
             action(scenario).execute();
 
             assertThat(scenario.response.getHeader("Location"))
-                    .isEqualTo("/carlos/oneId/status?code=NO_ACTIVE_ONEID_GRANT");
+                    .isEqualTo("/carlos/oneId/status?reason=NO_ACTIVE_ONEID_GRANT");
             assertThat(kept(session)).isNull();
         }
     }
@@ -427,7 +427,7 @@ class OneIdUaoSelect2ActionUnitTest {
             action(scenario).execute();
 
             assertThat(scenario.response.getHeader("Location"))
-                    .isEqualTo("/carlos/oneId/status?code=RATE_LIMITED&ref=ONEID-FAKE0001");
+                    .isEqualTo("/carlos/oneId/status?reason=RATE_LIMITED&ref=ONEID-FAKE0001");
             // The choice stands: a later connect names it.
             assertThat(grant.getStatus()).isEqualTo(PrimarySessionCompletionService.GRANT_STATUS_ACTIVE);
             assertThat(grant.getSelectedUaoUpi()).isEqualTo(ORG_A);
@@ -493,7 +493,7 @@ class OneIdUaoSelect2ActionUnitTest {
             action.execute();
 
             assertThat(scenario.response.getHeader("Location"))
-                    .isEqualTo("/carlos/oneId/status?code=UAO_NOT_AUTHORIZED");
+                    .isEqualTo("/carlos/oneId/status?reason=UAO_NOT_AUTHORIZED");
             // A launch without an organisation would be treated as a connect, not a switch.
             verify(flowService, never()).launchAuthorization(any(), any(), any(), any(), any(), any(), any(), any());
         }
@@ -560,7 +560,7 @@ class OneIdUaoSelect2ActionUnitTest {
             action(scenario).execute();
 
             assertThat(scenario.response.getHeader("Location"))
-                    .isEqualTo("/carlos/oneId/status?code=NO_ACTIVE_ONEID_GRANT");
+                    .isEqualTo("/carlos/oneId/status?reason=NO_ACTIVE_ONEID_GRANT");
         }
     }
 

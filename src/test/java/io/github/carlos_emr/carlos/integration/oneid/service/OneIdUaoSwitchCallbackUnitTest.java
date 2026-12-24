@@ -366,7 +366,7 @@ class OneIdUaoSwitchCallbackUnitTest extends CarlosUnitTestBase {
 
         assertThat(outcome.success()).isFalse();
         assertThat(outcome.reasonCode()).isEqualTo("UAO_NOT_AUTHORIZED");
-        assertThat(outcome.redirectPath()).startsWith("/carlos/oneId/status?code=UAO_NOT_AUTHORIZED");
+        assertThat(outcome.redirectPath()).startsWith("/carlos/oneId/status?reason=UAO_NOT_AUTHORIZED");
         verify(authAttemptDao, never()).persist(any());
     }
 
