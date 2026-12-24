@@ -23,6 +23,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
@@ -213,7 +214,8 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
         when(institutions.find(Integer.valueOf(42))).thenReturn(saved);
         EctConAddInstitution2Action action = new EctConAddInstitution2Action();
         action.setWhichType(2); action.setId("42"); action.setName("After");
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        // The list, not the emptied form: a second Update on that form stored its empty boxes.
+        assertThat(action.execute()).isEqualTo("edited");
         verify(institutions).find(Integer.valueOf(42)); verify(institutions).merge(saved);
         assertThat(saved.getName()).isEqualTo("After"); verifyNoMoreInteractions(institutions);
     }
@@ -235,9 +237,52 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
         when(departments.find(Integer.valueOf(43))).thenReturn(saved);
         EctConAddDepartment2Action action = new EctConAddDepartment2Action();
         action.setWhichType(2); action.setId("43"); action.setName("After");
-        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.execute()).isEqualTo("edited");
         verify(departments).find(Integer.valueOf(43)); verify(departments).merge(saved);
         assertThat(saved.getName()).isEqualTo("After"); verifyNoMoreInteractions(departments);
+    }
+
+    @ParameterizedTest(name = "type {0}, name [{1}]")
+    @CsvSource({"1,", "1,'  '", "2,", "2,'  '"})
+    void shouldKeepWhatWasTyped_whenDepartmentHasNoName(int whichType, String name) throws Exception {
+        Department saved = new Department(); saved.setName("Before");
+        when(departments.find(Integer.valueOf(43))).thenReturn(saved);
+        EctConAddDepartment2Action action = new EctConAddDepartment2Action();
+        action.setWhichType(whichType); action.setId("43"); action.setName(name); action.setAnnotation("Second floor");
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.getActionErrors()).containsExactly("Please enter a name. Nothing was saved.");
+        assertThat(action.getAnnotation()).isEqualTo("Second floor");
+        assertThat(action.getId()).isEqualTo("43");
+        assertThat(request.getAttribute("upd")).isEqualTo(whichType == 2 ? true : null);
+        assertThat(request.getAttribute("Added")).isNull();
+        assertThat(saved.getName()).isEqualTo("Before");
+        verify(departments, never()).persist(any()); verify(departments, never()).merge(any());
+    }
+
+    @ParameterizedTest(name = "type {0}, name [{1}]")
+    @CsvSource({"1,", "1,'  '", "2,", "2,'  '"})
+    void shouldKeepWhatWasTyped_whenInstitutionHasNoName(int whichType, String name) throws Exception {
+        Institution saved = new Institution(); saved.setName("Before"); saved.setCity("Test City");
+        when(institutions.find(Integer.valueOf(42))).thenReturn(saved);
+        EctConAddInstitution2Action action = new EctConAddInstitution2Action();
+        action.setWhichType(whichType); action.setId("42"); action.setName(name); action.setAddress("123 Synthetic Street");
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(action.getActionErrors()).containsExactly("Please enter a name. Nothing was saved.");
+        assertThat(action.getAddress()).isEqualTo("123 Synthetic Street");
+        assertThat(action.getId()).isEqualTo("42");
+        assertThat(request.getAttribute("upd")).isEqualTo(whichType == 2 ? true : null);
+        assertThat(request.getAttribute("Added")).isNull();
+        assertThat(saved.getName()).isEqualTo("Before"); assertThat(saved.getCity()).isEqualTo("Test City");
+        verify(institutions, never()).persist(any()); verify(institutions, never()).merge(any());
+    }
+
+    @Test
+    void shouldAnswerNotFound_whenDepartmentToEditIsGone() throws Exception {
+        EctConAddDepartment2Action action = new EctConAddDepartment2Action();
+        action.setWhichType(2); action.setId("43"); action.setName("After");
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(404);
+        verify(departments, never()).merge(any());
     }
 
     @Test
