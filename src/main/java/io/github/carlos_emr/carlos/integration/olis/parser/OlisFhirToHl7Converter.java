@@ -28,12 +28,14 @@ import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.ParentResult;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.PatientSnapshot;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.PractitionerInfo;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.ReportStatus;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.TestRequestRecord;
 import io.github.carlos_emr.carlos.integration.pcoi.PcoiConsentCodes;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
@@ -60,7 +62,28 @@ import java.util.Objects;
 public class OlisFhirToHl7Converter {
 
     private static final DateTimeFormatter HL7_DATETIME = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
+    private static final DateTimeFormatter HL7_DATETIME_WITH_OFFSET = DateTimeFormatter.ofPattern("yyyyMMddHHmmssxx");
     private static final DateTimeFormatter HL7_DATE = DateTimeFormatter.ofPattern("yyyyMMdd");
+
+    private final ZoneId zone;
+    private final DateTimeFormatter zonedTime;
+    private final boolean statesReportStatus;
+
+    /** Writes times in the time zone of the server, which is the clinic's. */
+    public OlisFhirToHl7Converter() {
+        this(ZoneId.systemDefault());
+    }
+
+    /** @param clinicZone ZoneId the time zone the clinic's charts are read in */
+    public OlisFhirToHl7Converter(ZoneId clinicZone) {
+        this(clinicZone, HL7_DATETIME_WITH_OFFSET, true);
+    }
+
+    private OlisFhirToHl7Converter(ZoneId zone, DateTimeFormatter zonedTime, boolean statesReportStatus) {
+        this.zone = Objects.requireNonNull(zone, "zone");
+        this.zonedTime = zonedTime;
+        this.statesReportStatus = statesReportStatus;
+    }
 
     /**
      * Serializes a normalized OLIS report into a deterministic HL7 v2.5.1 {@code ORU^R01} ER7
@@ -75,7 +98,7 @@ public class OlisFhirToHl7Converter {
         StringBuilder er7 = new StringBuilder(1024);
         String msgTimestamp = formatHl7Timestamp(firstNonBlank(
                 report.issuedTimestamp(), report.lastUpdatedTimestamp(), firstSpecimenTime(report)));
-        String controlId = "OLIS-" + report.contentFingerprint().substring(0, 16);
+        String controlId = controlId(report.contentFingerprint());
         String reportingLabField = formatOrganizationField(report.reportingLab());
 
         // MSH
@@ -185,6 +208,14 @@ public class OlisFhirToHl7Converter {
                     .append(copiedToField)
                     .append('\r');
             return er7.toString();
+        }
+
+        // OBR-25 is the status of one request: what OLIS returned can be final while the report still waits.
+        // CANCELLED is left out, because it also stands for a final report in which no result could be obtained.
+        if (statesReportStatus && report.reportStatus() != ReportStatus.CANCELLED && !report.reportStatus().toHl7Code()
+                .equals(OlisHl7v251ResponseParser.statusReadFrom(requests).toHl7Code())) {
+            er7.append(OlisHl7v251ResponseParser.REPORT_STATUS_SEGMENT).append("|1|")
+                    .append(report.reportStatus().name()).append('\r');
         }
 
         for (int reqIdx = 0; reqIdx < requests.size(); reqIdx++) {
@@ -329,6 +360,22 @@ public class OlisFhirToHl7Converter {
                 .append(override ? "|Y" : "|N").append('\r');
     }
 
+    /**
+     * Serializes a report with the times and the report status as earlier CARLOS builds wrote them: in UTC
+     * without an offset, and without a status of the whole report. Only for recognising a stored copy from
+     * such a build after both were read back: the chart would show these times late.
+     *
+     * @param report OlisNormalizedReport report to look for among the stored ones
+     * @return String an ER7 message that reads back like the copy an earlier build stored
+     */
+    public String toHl7v251OruR01AsEarlierBuilds(OlisNormalizedReport report) {
+        return new OlisFhirToHl7Converter(ZoneOffset.UTC, HL7_DATETIME, false).toHl7v251OruR01(report);
+    }
+
+    private static String controlId(String fingerprint) {
+        return "OLIS-" + fingerprint.substring(0, 16);
+    }
+
     private record FlatObservation(ObservationRecord observation, String subId) {
     }
 
@@ -445,7 +492,11 @@ public class OlisFhirToHl7Converter {
         return "";
     }
 
-    private static String formatHl7Timestamp(String raw) {
+    /**
+     * The lab viewer and the inbox show the digits as they are and ignore the offset behind them, so a
+     * time that states its zone is moved to the clinic's. One that states none is already local.
+     */
+    private String formatHl7Timestamp(String raw) {
         if (raw == null || raw.isBlank()) {
             return "";
         }
@@ -454,12 +505,12 @@ public class OlisFhirToHl7Converter {
             return trimmed;
         }
         try {
-            return HL7_DATETIME.format(OffsetDateTime.parse(trimmed).withOffsetSameInstant(ZoneOffset.UTC));
+            return zonedTime.format(OffsetDateTime.parse(trimmed).atZoneSameInstant(zone));
         } catch (DateTimeParseException ignored) {
             // Fall through to Instant / LocalDateTime / LocalDate
         }
         try {
-            return HL7_DATETIME.format(Instant.parse(trimmed).atOffset(ZoneOffset.UTC));
+            return zonedTime.format(Instant.parse(trimmed).atZone(zone));
         } catch (DateTimeParseException ignored) {
             // Fall through
         }

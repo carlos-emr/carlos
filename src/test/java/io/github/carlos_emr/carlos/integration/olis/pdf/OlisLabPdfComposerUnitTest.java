@@ -40,6 +40,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.Base64;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -185,6 +186,54 @@ class OlisLabPdfComposerUnitTest {
                         .doesNotContain("FAKE-LEAK-CHILD-VAL");
             }
         }
+    }
+
+    @Test
+    void shouldLeaveOutAnAttachedPdf_whenTheResultIsBlocked() throws Exception {
+        byte[] printed = composer.compose(
+                attachmentReport(true, composer.compose(buildRichSyntheticReport(true), Instant.now())), Instant.now());
+
+        try (PdfReader reader = new PdfReader(printed)) {
+            assertThat(reader.getNumberOfPages()).isEqualTo(1);
+            assertThat(new PdfTextExtractor(reader).getTextFromPage(1).replaceAll("\\s+", " "))
+                    .contains(OlisNormalizedReport.BLOCKED_RESULT_PLACEHOLDER)
+                    .doesNotContain("appended", "FAKE-TREMBLAY");
+        }
+    }
+
+    @Test
+    void shouldPrintTheReportAndSayWhatIsMissing_whenAnAttachmentCannotBePrinted() throws Exception {
+        for (byte[] content : List.of(
+                "%PDF-1.7 FAKE damaged file".getBytes(StandardCharsets.US_ASCII),
+                "FAKE image bytes".getBytes(StandardCharsets.US_ASCII))) {
+            byte[] printed = composer.compose(attachmentReport(false, content), Instant.now());
+
+            try (PdfReader reader = new PdfReader(printed)) {
+                assertThat(reader.getNumberOfPages()).isEqualTo(1);
+                assertThat(new PdfTextExtractor(reader).getTextFromPage(1).replaceAll("\\s+", " "))
+                        .contains("FAKE-PATHOLOGY", "attached document could not be printed")
+                        .doesNotContain("appended");
+            }
+        }
+    }
+
+    private static OlisNormalizedReport attachmentReport(boolean blocked, byte[] content) {
+        ObservationRecord attached = new ObservationRecord(
+                "60567-5", "FAKE-PATHOLOGY", "LN", "1", "ED",
+                "^TEXT^PDF^Base64^" + Base64.getEncoder().encodeToString(content), "", "", "", "F",
+                "2026-12-20T09:00:00Z", "FAKE-LAB", blocked, false, List.of(), List.of());
+        TestRequestRecord request = new TestRequestRecord(
+                "TR10003-1", "FAKE Pathology", "HL79901", "FAKE-F-ED", "FAKE-P-ED",
+                "2026-12-20T08:00:00Z", "2026-12-20T09:00:00Z", "Tissue", "", "F", "R",
+                false, "FAKE-LAB", "FAKE-LAB", List.of(attached), List.of());
+        PatientSnapshot patient = new PatientSnapshot(
+                "9999999904", "ON", "FAKE-MRN-4", "FAKE-HOSP",
+                "FAKE-ATTACHED", "FAKE-PT", "", "1986-04-12", "F", false, List.of());
+        return new OlisNormalizedReport(
+                "FAKE-PGN-ED", "FAKE-F-ED", "FAKE-PGN-ED", ReportStatus.FINAL,
+                "2026-12-20T10:00:00Z", "2026-12-20T10:00:00Z", SourceTransport.FHIR_R4, "SP",
+                patient, null, null, null, List.of(), null, null, null, null, null,
+                List.of(request), List.of(), blocked, false, null);
     }
 
     private static OlisNormalizedReport buildRichSyntheticReport(boolean overrideApplied) {

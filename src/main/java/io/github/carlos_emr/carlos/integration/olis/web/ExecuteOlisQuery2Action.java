@@ -485,6 +485,8 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
             } else {
                 dto.put("reportingLab", null);
             }
+            dto.put("reportNotes", r.patient().patientLevelBlocked() && !r.overrideApplied()
+                    ? List.of() : r.patient().patientNotes());
             List<Map<String, Object>> reqDtos = new ArrayList<>(r.testRequests().size());
             for (TestRequestRecord req : r.testRequests()) {
                 boolean parentBlocked = req.testRequestBlocked() || r.patient().patientLevelBlocked();

@@ -2169,7 +2169,7 @@ input[id^='acklabel_']{
                                         </td>
                                         <td>
                                             <div class="FieldData">
-                                                <carlos:encode value='<%= comment %>' context="html"/>
+                                                <carlos:encode value='<%= comment %>' context="htmlWithBreakMarkers"/>
                                             </div>
                                         </td>
                                     </tr>

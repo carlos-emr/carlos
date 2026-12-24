@@ -71,6 +71,13 @@ public class OlisHl7v251ResponseParser {
     /** Strict maximum HL7 ER7 message payload size (10 MiB). */
     public static final int MAX_HL7_PAYLOAD_BYTES = 10 * 1024 * 1024;
 
+    /**
+     * CARLOS-only segment {@code ZRS|1|status} with the {@link ReportStatus} of the whole report. A copy that
+     * CARLOS wrote has it when the requests and results alone would be read as another status. OLIS has no
+     * segment of this name.
+     */
+    static final String REPORT_STATUS_SEGMENT = "ZRS";
+
     private static final int MAX_SEGMENTS = 100_000;
     private static final Pattern SAFE_CODE_TOKEN = Pattern.compile("^[A-Za-z0-9._-]{1,32}$");
 
@@ -255,6 +262,11 @@ public class OlisHl7v251ResponseParser {
                         } else {
                             mshSendingFacility = reporting;
                         }
+                    }
+                }
+                case REPORT_STATUS_SEGMENT -> {
+                    if (currentPatient != null) {
+                        currentPatient.reportStatus = ReportStatus.fromFhirStatus(field(fields, 2));
                     }
                 }
                 case "ORC" -> {
@@ -1149,6 +1161,11 @@ public class OlisHl7v251ResponseParser {
         }
     }
 
+    /** The report status that a message with these requests is read with when it does not state one. */
+    static ReportStatus statusReadFrom(List<TestRequestRecord> requests) {
+        return PatientBuilder.deriveReportStatus(requests);
+    }
+
     private static final class PatientBuilder {
         String hin = "";
         String hinVersion = "";
@@ -1181,6 +1198,9 @@ public class OlisHl7v251ResponseParser {
         OrganizationInfo collectingLab;
         OrganizationInfo destinationLab;
         OrganizationInfo orderingFacility;
+
+        /** Status of the whole report as a CARLOS copy states it; {@code null} when its requests tell it. */
+        ReportStatus reportStatus;
 
         List<OrderBuilder> orders = new ArrayList<>();
 
@@ -1327,7 +1347,7 @@ public class OlisHl7v251ResponseParser {
             if (effectivePlacerGroup.isEmpty()) {
                 effectivePlacerGroup = accession;
             }
-            ReportStatus status = deriveReportStatus(requests);
+            ReportStatus status = reportStatus != null ? reportStatus : deriveReportStatus(requests);
             PatientSnapshot snapshot = new PatientSnapshot(
                     hin, hinVersion, mrn, mrnAuth, lastName, firstName, middleName, dob, sex,
                     effectivePatientBlocked, patientNotes);

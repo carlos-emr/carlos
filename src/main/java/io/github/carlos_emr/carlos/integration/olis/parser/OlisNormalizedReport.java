@@ -827,6 +827,23 @@ public record OlisNormalizedReport(
     }
 
     /**
+     * Whether this report has results and every one of them, nested ones included, was cancelled or
+     * entered in error. A report can say so and still be partial, while other requests wait.
+     *
+     * @return boolean {@code true} when no result of this report stands
+     */
+    public boolean hasOnlyCancelledResults() {
+        boolean anyResult = false;
+        for (TestRequestRecord request : testRequests) {
+            anyResult = anyResult || !request.observations().isEmpty();
+            if (hasStandingResult(request.observations())) {
+                return false;
+            }
+        }
+        return anyResult;
+    }
+
+    /**
      * Counts all final or amended/corrected observations (including nested microbiology children),
      * excluding preliminary ({@code P}), pending ({@code I}), and cancelled ({@code X}) results.
      *
@@ -1018,6 +1035,15 @@ public record OlisNormalizedReport(
                 return true;
             }
             if (hasCriticalInList(obs.childObservations())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasStandingResult(List<ObservationRecord> obsList) {
+        for (ObservationRecord obs : obsList) {
+            if (!obs.isCancelled() || hasStandingResult(obs.childObservations())) {
                 return true;
             }
         }

@@ -52,13 +52,17 @@ import io.github.carlos_emr.carlos.integration.olis.parser.OlisFhirToHl7Converte
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisHl7v251ResponseParser;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport;
 import io.github.carlos_emr.carlos.integration.olis.service.OlisPollIngestionCallback;
+import io.github.carlos_emr.carlos.lab.ca.all.parsers.OlisHl7DisplayHandler;
 import io.github.carlos_emr.carlos.log.LogAction;
 import java.lang.reflect.Field;
+import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
@@ -198,7 +202,7 @@ class OlisInboxIngestionServiceUnitTest {
         service = new OlisInboxIngestionService(
                 new OlisHl7v251ResponseParser(),
                 new OlisFhirBundleParser(),
-                new OlisFhirToHl7Converter(),
+                new OlisFhirToHl7Converter(ZoneId.of("America/Toronto")),
                 hl7TextMessageDao,
                 hl7TextInfoDao,
                 providerLabRoutingDao,
@@ -270,6 +274,28 @@ class OlisInboxIngestionServiceUnitTest {
     }
 
     @Test
+    void shouldReopenAnAcknowledgedPartialReport_whenAllItsResultsAreWithdrawn() {
+        String partial = """
+                {"resourceType": "Bundle", "type": "searchset", "entry": [{"resource": {
+                  "resourceType": "DiagnosticReport", "id": "fake-withdrawn", "status": "partial",
+                  "identifier": [{"value": "FAKE-WITHDRAWN-1"}],
+                  "contained": [{"resourceType": "Observation", "id": "result", "status": "preliminary",
+                    "code": {"coding": [{"code": "90001-1", "display": "FAKE Result"}]}, "valueString": "FAKE-VALUE"}],
+                  "result": [{"reference": "#result"}]}}]}
+                """;
+        service.ingestFhirBundle(partial, false, 501, "999997", false, "999997");
+        storedProviderRoutings.getFirst().setStatus("A");
+
+        OlisIngestionResult withdrawn = service.ingestFhirBundle(
+                partial.replace("\"status\": \"preliminary\"", "\"status\": \"entered-in-error\""),
+                false, 501, null, false, "999998").getFirst();
+
+        assertThat(withdrawn.reopenedForAmendmentOrCancellation()).isTrue();
+        assertThat(withdrawn.routedProviderNos()).contains("999997");
+        assertThat(storedInfos.getLast().getReportStatus()).isEqualTo("P");
+    }
+
+    @Test
     void shouldChainVersionsAndReopenAcknowledgedProviderUnread_whenAmendmentOrCancellationArrives() {
         when(labRoutingLookupDao.findProviders(eq("practitionerno"), eq("55555"), eq(true), any(), eq(false)))
                 .thenReturn(List.of("999998"));
@@ -320,6 +346,120 @@ class OlisInboxIngestionServiceUnitTest {
         assertThat(v2Routing.getLabType()).isEqualTo("HL7");
         assertThat(v2Routing.getStatus()).isEqualTo("N");
         assertThat(v2Routing.getProviderNo()).isEqualTo("999998");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "2026-12-17T21:15:00-05:00, 20261217211500-0500, 2026-12-17 21:15:00",
+            "2026-12-18T02:15:00Z, 20261217211500-0500, 2026-12-17 21:15:00",
+            "2026-12-18T02:15:00.250Z, 20261217211500-0500, 2026-12-17 21:15:00",
+            "2026-07-15T03:10:00Z, 20260714231000-0400, 2026-07-14 23:10:00",
+            "2026-12-17, 20261217000000, 2026-12-17 00:00:00"})
+    void shouldStoreAndShowTheClinicsTime_whenAFhirReportStatesItsTimeZone(
+            String collected, String stored, String shown) throws Exception {
+        service.ingestFhirBundle(glucoseBundle(collected, "11.8"), false, 501, null, false, "999998");
+
+        String er7 = storedText(storedMessages.getFirst());
+        assertThat(er7).contains("|" + stored + "|");
+        OlisHl7DisplayHandler chart = new OlisHl7DisplayHandler();
+        chart.init(er7);
+        assertThat(chart.getServiceDate()).isEqualTo(shown);
+        assertThat(chart.getTimeStamp(0, 0)).isEqualTo(shown);
+        assertThat(storedInfos.getFirst().getObrDate()).isEqualTo(shown);
+    }
+
+    @Test
+    void shouldNotFileAReportAgain_whenItsStoredCopyHasUtcTimes() {
+        String bundle = glucoseBundle("2026-12-17T21:15:00-05:00", "11.8");
+        int lab = service.ingestFhirBundle(bundle, false, 501, null, false, "999998").getFirst().labNumber();
+        // The form in which such a report was stored before its times followed the clinic's zone.
+        String utcCopy = storedText(storedMessages.getFirst())
+                .replace("20261217211500-0500", "20261218021500")
+                .replace("20261217223000-0500", "20261218033000");
+        assertThat(utcCopy).doesNotContain("-0500").contains("|20261218021500|").contains("|20261218033000|");
+        storedMessages.getFirst().setBase64EncodedeMessage(
+                Base64.getEncoder().encodeToString(utcCopy.getBytes(StandardCharsets.UTF_8)));
+
+        OlisIngestionResult again = service.ingestFhirBundle(bundle, false, 501, null, false, "999998").getFirst();
+
+        assertThat(again.status()).isEqualTo(OlisIngestionResult.Status.DUPLICATE_SKIPPED);
+        assertThat(again.labNumber()).isEqualTo(lab);
+        assertThat(storedMessages).hasSize(1);
+
+        // A corrected value is still a new version of that report.
+        OlisIngestionResult corrected = service.ingestFhirBundle(
+                glucoseBundle("2026-12-17T21:15:00-05:00", "5.2"), false, 501, null, false, "999998").getFirst();
+        assertThat(corrected.status()).isEqualTo(OlisIngestionResult.Status.INGESTED);
+        assertThat(corrected.priorVersionLabNumbers()).containsExactly(lab);
+    }
+
+    @Test
+    void shouldNotFileAPartialReportAgain_whenItsStoredCopyCountedAsCancelled() {
+        String bundle = glucoseBundle("2026-12-17T21:15:00-05:00", "11.8")
+                .replaceFirst("\"status\": \"final\"", "\"status\": \"cancelled\"")
+                .replace("\"status\": \"final\"", "\"status\": \"partial\"");
+        int lab = service.ingestFhirBundle(bundle, false, 501, null, false, "999998").getFirst().labNumber();
+        // An earlier build stored exactly this text: UTC times, and the number it gave a cancelled report.
+        String earlierCopy = """
+                MSH|^~\\&|OLIS||CARLOS|CARLOS|20261218033000||ORU^R01^ORU_R01|OLIS-379418d2824a533f|P|2.5.1
+                PID|1||||^^||||||||||||||
+                ORC|RE||PGN-TORONTO-1|PGN-TORONTO-1||||||||
+                OBR|1||PGN-TORONTO-1|^^LN|||20261218021500||||||||^||||||||||P|||
+                OBX|1|NM|2345-7^Glucose^LN|1|11.8|mmol/L|||||X|||20261218021500|
+                """.replace('\n', '\r');
+        storedMessages.getFirst().setBase64EncodedeMessage(
+                Base64.getEncoder().encodeToString(earlierCopy.getBytes(StandardCharsets.UTF_8)));
+
+        OlisIngestionResult again = service.ingestFhirBundle(bundle, false, 501, null, false, "999998").getFirst();
+
+        assertThat(again.status()).isEqualTo(OlisIngestionResult.Status.DUPLICATE_SKIPPED);
+        assertThat(again.labNumber()).isEqualTo(lab);
+    }
+
+    private static String storedText(Hl7TextMessage message) {
+        return new String(Base64.getDecoder().decode(message.getBase64EncodedeMessage()), StandardCharsets.UTF_8);
+    }
+
+    private static String glucoseBundle(String collected, String value) {
+        return """
+                {
+                  "resourceType": "Bundle",
+                  "type": "searchset",
+                  "entry": [
+                    {
+                      "fullUrl": "urn:uuid:obs-time",
+                      "resource": {
+                        "resourceType": "Observation",
+                        "id": "obs-time",
+                        "status": "final",
+                        "code": {"coding": [{"system": "http://loinc.org", "code": "2345-7", "display": "Glucose"}]},
+                        "effectiveDateTime": "%s",
+                        "valueQuantity": {"value": %s, "unit": "mmol/L"}
+                      }
+                    },
+                    {
+                      "fullUrl": "urn:uuid:sp-time",
+                      "resource": {
+                        "resourceType": "Specimen",
+                        "id": "sp-time",
+                        "collection": {"collectedDateTime": "%s"}
+                      }
+                    },
+                    {
+                      "fullUrl": "urn:uuid:dr-time",
+                      "resource": {
+                        "resourceType": "DiagnosticReport",
+                        "id": "dr-time",
+                        "status": "final",
+                        "identifier": [{"type": {"coding": [{"code": "PGN"}]}, "value": "PGN-TORONTO-1"}],
+                        "issued": "2026-12-17T22:30:00-05:00",
+                        "specimen": [{"reference": "urn:uuid:sp-time"}],
+                        "result": [{"reference": "urn:uuid:obs-time"}]
+                      }
+                    }
+                  ]
+                }
+                """.formatted(collected, value, collected);
     }
 
     @Test

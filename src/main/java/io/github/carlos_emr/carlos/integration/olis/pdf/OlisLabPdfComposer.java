@@ -30,12 +30,17 @@ import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.PatientSnapshot;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.PractitionerInfo;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.TestRequestRecord;
+import io.github.carlos_emr.carlos.lab.ca.all.pageUtil.EmbeddedLabDocumentLoader;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.OlisHl7DisplayHandler;
+import io.github.carlos_emr.carlos.util.ConcatPDF;
 import java.awt.Color;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 import java.util.Objects;
 import org.openpdf.text.Document;
@@ -61,7 +66,8 @@ import org.openpdf.text.pdf.PdfWriter;
  * clinicians and laboratories, specimen &amp; test request blocks, observation tables with
  * distinct Abnormal and Critically Abnormal highlighting, indented microbiology
  * organism/susceptibility hierarchies, blocked-result confidentiality placeholders (never leaking
- * raw blocked values), and {@code NTE} comments.</p>
+ * raw blocked values), and {@code NTE} comments. PDF documents attached to a result follow the
+ * report's own pages.</p>
  *
  * @since 2026-12-20
  */
@@ -118,6 +124,7 @@ public class OlisLabPdfComposer {
         Font criticalFont = PdfFonts.getFont(BaseFont.HELVETICA_BOLD, 8.5f, Font.BOLD, CRITICAL_FG);
         Font overrideFont = PdfFonts.getFont(BaseFont.HELVETICA_BOLD, 9f, Font.BOLD, OVERRIDE_FG);
 
+        List<Object> attachedPdfs = new ArrayList<>();
         ByteArrayOutputStream out = new ByteArrayOutputStream(8192);
         Document doc = new Document(PageSize.LETTER, 32f, 32f, 32f, 32f);
         try {
@@ -149,7 +156,7 @@ public class OlisLabPdfComposer {
             }
 
             for (TestRequestRecord req : report.testRequests()) {
-                addTestRequestSection(doc, report, req, sectionFont, labelFont, bodyFont,
+                addTestRequestSection(doc, report, req, attachedPdfs, sectionFont, labelFont, bodyFont,
                         mutedFont, abnormalFont, criticalFont);
             }
 
@@ -162,7 +169,13 @@ public class OlisLabPdfComposer {
             doc.add(footer);
 
             doc.close();
-            return out.toByteArray();
+            if (attachedPdfs.isEmpty()) {
+                return out.toByteArray();
+            }
+            attachedPdfs.add(0, new ByteArrayInputStream(out.toByteArray()));
+            ByteArrayOutputStream withAttachments = new ByteArrayOutputStream(out.size());
+            ConcatPDF.concatRequired(attachedPdfs, withAttachments);
+            return withAttachments.toByteArray();
         } catch (DocumentException e) {
             throw new IllegalStateException("Could not compose OLIS laboratory PDF report", e);
         } finally {
@@ -274,6 +287,7 @@ public class OlisLabPdfComposer {
             Document doc,
             OlisNormalizedReport report,
             TestRequestRecord req,
+            List<Object> attachedPdfs,
             Font sectionFont,
             Font labelFont,
             Font bodyFont,
@@ -331,7 +345,7 @@ public class OlisLabPdfComposer {
 
         boolean parentBlocked = req.testRequestBlocked() || report.patient().patientLevelBlocked();
         for (ObservationRecord obs : req.observations()) {
-            addObservationRows(obsTable, obs, 0, parentBlocked, report.overrideApplied(),
+            addObservationRows(obsTable, obs, 0, parentBlocked, report.overrideApplied(), attachedPdfs,
                     bodyFont, mutedFont, abnormalFont, criticalFont);
         }
 
@@ -344,6 +358,7 @@ public class OlisLabPdfComposer {
             int depth,
             boolean parentBlocked,
             boolean reportOverrideApplied,
+            List<Object> attachedPdfs,
             Font bodyFont,
             Font mutedFont,
             Font abnormalFont,
@@ -367,7 +382,7 @@ public class OlisLabPdfComposer {
         if (blockedWithoutOverride) {
             valueText = OlisNormalizedReport.BLOCKED_RESULT_PLACEHOLDER;
         } else if ("ED".equalsIgnoreCase(obs.valueType())) {
-            valueText = "[Embedded Binary Document — View in OLIS Viewer]";
+            valueText = attachDocument(obs.value(), attachedPdfs);
         } else {
             valueText = normalizeLineBreaks(obs.value());
         }
@@ -396,9 +411,31 @@ public class OlisLabPdfComposer {
         }
 
         for (ObservationRecord child : obs.childObservations()) {
-            addObservationRows(table, child, depth + 1, effectiveBlocked, effectiveOverride,
+            addObservationRows(table, child, depth + 1, effectiveBlocked, effectiveOverride, attachedPdfs,
                     bodyFont, mutedFont, abnormalFont, criticalFont);
         }
+    }
+
+    /**
+     * Keeps the document of an {@code ED} value ({@code ^TEXT^PDF^Base64^<data>}) for the end of the
+     * report, and returns the text printed in place of the value.
+     */
+    private static String attachDocument(String value, List<Object> attachedPdfs) {
+        String[] components = value.split("\\^", 5);
+        try {
+            byte[] document = components.length == 5
+                    ? Base64.getMimeDecoder().decode(components[4]) : new byte[0];
+            if (EmbeddedLabDocumentLoader.isPdf(document)) {
+                // Read here on its own: a damaged document must not stop the results from printing.
+                ByteArrayOutputStream readable = new ByteArrayOutputStream(document.length);
+                ConcatPDF.concatRequired(List.of(new ByteArrayInputStream(document)), readable);
+                attachedPdfs.add(new ByteArrayInputStream(readable.toByteArray()));
+                return "PDF document (appended to the end of this report)";
+            }
+        } catch (RuntimeException unreadable) {
+            // The text below tells the reader; ConcatPDF has logged the kind of failure.
+        }
+        return "The attached document could not be printed. Check the result in OLIS or with the laboratory.";
     }
 
     private static void addNotesSection(

@@ -111,6 +111,9 @@ import org.apache.struts2.ActionContext;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.dispatcher.multipart.UploadedFile;
+import org.hl7.fhir.r4.model.Annotation;
+import org.hl7.fhir.r4.model.Bundle;
+import org.hl7.fhir.r4.model.DiagnosticReport;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -486,6 +489,45 @@ class OlisWebActionsUnitTest {
                 securityInfoManager, availability, configDao, demographicDao, gateway,
                 new OlisFhirBundleParser(), new OlisHl7v251ResponseParser(),
                 mock(OlisConsentOverrideCoordinator.class));
+    }
+
+    @Test
+    void shouldSendTheNotesOnTheWholeReport_whenExecutingFhirQuery() throws Exception {
+        when(securityInfoManager.hasPrivilege(any(), eq("_lab"), eq("r"), eq("1001"))).thenReturn(true);
+        Demographic demo = new Demographic();
+        demo.setDemographicNo(1001);
+        demo.setHin("9999999901");
+        demo.setYearOfBirth("1984");
+        demo.setMonthOfBirth("05");
+        demo.setDateOfBirth("14");
+        when(demographicDao.getDemographicById(1001)).thenReturn(demo);
+
+        DiagnosticReport report = new DiagnosticReport();
+        report.setId("fake-report");
+        report.setStatus(DiagnosticReport.DiagnosticReportStatus.FINAL);
+        report.addExtension().setUrl("http://ehealthontario.ca/fhir/StructureDefinition/ca-on-lab-ext-note")
+                .addExtension("annotation", new Annotation().setText("FAKE specimen partly spilled"));
+        Bundle bundle = new Bundle().setType(Bundle.BundleType.SEARCHSET);
+        bundle.addEntry().setResource(report);
+        OlisQueryGateway gateway = mock(OlisQueryGateway.class);
+        when(gateway.executeFhirPatientQuery(any(), any(), any(), isNull())).thenReturn(new OlisFhirQueryResult(
+                OlisTransactionLog.Outcome.SUCCESS, 200, List.of(report), List.of(bundle),
+                new OlisFhirConsentDetector.ConsentDetectionResult(false, false, List.of(), List.of()),
+                "FAKE-REQ-001", "FAKE-CORR-001", "FAKE-GTWY-001", "FAKE-LOB-001", "FAKE-SUP-001",
+                false, null, "", 1, 0, 12L, 88L));
+
+        request.setMethod("POST");
+        request.setParameter("demographicNo", "1001");
+        request.setParameter("transport", "FHIR_R4");
+        request.setParameter("startDate", "2026-01-01");
+
+        ExecuteOlisQuery2Action action = new ExecuteOlisQuery2Action(
+                securityInfoManager, featureAvailability, configDao, demographicDao, gateway,
+                new OlisFhirBundleParser(), new OlisHl7v251ResponseParser(), mock(OlisConsentOverrideCoordinator.class));
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        JsonNode sent = new ObjectMapper().readTree(response.getContentAsString()).get("reports").get(0);
+        assertThat(sent.path("reportNotes").path(0).asText()).isEqualTo("FAKE specimen partly spilled");
     }
 
     @Test

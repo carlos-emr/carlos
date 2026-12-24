@@ -240,6 +240,10 @@
                 body.appendChild(createTextNodeElement('div', 'small text-body-secondary mb-2', 'Reporting Lab: ' + labName));
             }
 
+            (report.reportNotes || []).forEach(function (note) {
+                body.appendChild(createTextNodeElement('div', 'small text-body-secondary fst-italic mb-1', 'Report Note: ' + String(note)));
+            });
+
             (report.testRequests || []).forEach(function (req) {
                 var reqLabel = ((req.requestCode || '') + ' ' + (req.requestName || '')).trim();
                 var reqHeader = createTextNodeElement('h3', 'h6 mt-2 mb-1', reqLabel || 'Test Request');

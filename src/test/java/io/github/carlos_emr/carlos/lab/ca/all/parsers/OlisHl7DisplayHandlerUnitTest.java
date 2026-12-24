@@ -32,13 +32,18 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.integration.olis.nomenclature.OlisNomenclatureLoaderService;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
+import io.github.carlos_emr.carlos.utility.tld.CarlosEncodeTag;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockPageContext;
 
 /**
  * Unit tests for {@link OlisHl7DisplayHandler}, {@code message_config.xml} registration,
@@ -103,6 +108,28 @@ class OlisHl7DisplayHandlerUnitTest {
         assertThat(olis.isTestResultBlocked(0, 3)).isTrue();
         assertThat(olis.getOBXResult(0, 3)).isEqualTo(OlisNormalizedReport.BLOCKED_RESULT_PLACEHOLDER);
         assertThat(olis.getOBXResult(0, 3)).doesNotContain("FAKE-SECRET-RESULT");
+    }
+
+    /** Prints the notes with the encoder that the page names for its "Remarks" field. */
+    @Test
+    void shouldStartANewLineForEachReportNote_onTheLabPage() throws Exception {
+        Matcher remarks = Pattern.compile(
+                        "comment = handler\\.getNteForPID\\(\\);.*?<carlos:encode value='<%= comment %>' context=\"(\\w+)\"/>",
+                        Pattern.DOTALL)
+                .matcher(Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/lab/CA/ALL/labDisplay.jsp")));
+        assertThat(remarks.find()).isTrue();
+        MessageHandler handler = Factory.getHandler("OLIS_HL7", FAKE_OLIS_HL7_REPORT.replace(
+                "Second line", "Second line\rNTE|2|L|Repeat if < 5 & fasting"));
+        MockHttpServletResponse page = new MockHttpServletResponse();
+        CarlosEncodeTag encode = new CarlosEncodeTag();
+        encode.setPageContext(new MockPageContext(null, null, page));
+        encode.setContext(remarks.group(1));
+        encode.setValue(handler.getNteForPID());
+
+        encode.doStartTag();
+
+        assertThat(page.getContentAsString()).startsWith(
+                "Patient fasting confirmed<br/>Second line<br/>Repeat if &lt; 5 &amp; fasting<br/>[OLIS 320]");
     }
 
     @Test

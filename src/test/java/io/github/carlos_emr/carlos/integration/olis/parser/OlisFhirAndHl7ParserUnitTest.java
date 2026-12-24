@@ -35,14 +35,19 @@ import io.github.carlos_emr.carlos.integration.olis.fhir.OlisFhirConsentDetector
 import io.github.carlos_emr.carlos.integration.olis.nomenclature.OlisNomenclatureLoaderService;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.ObservationRecord;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.PatientSnapshot;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.PractitionerInfo;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.ReportStatus;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.SourceTransport;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.TestRequestRecord;
 import io.github.carlos_emr.carlos.integration.olis.pdf.OlisLabPdfComposer;
+import io.github.carlos_emr.carlos.lab.ca.all.pageUtil.EmbeddedLabDocumentLoader;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.OlisHl7DisplayHandler;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.IntStream;
@@ -51,7 +56,11 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.openpdf.text.Document;
+import org.openpdf.text.Paragraph;
 import org.openpdf.text.pdf.PdfReader;
+import org.openpdf.text.pdf.PdfWriter;
 import org.openpdf.text.pdf.parser.PdfTextExtractor;
 
 /**
@@ -681,6 +690,397 @@ class OlisFhirAndHl7ParserUnitTest {
                 assertThat(obs.abnormalFlag()).isEmpty();
             }
         }
+    }
+
+    /**
+     * A report in the layout Ontario Health publishes: every resource is contained in the report, only
+     * the results name their test request, and OLIS marks two of the requests as restricted.
+     */
+    private static final String FAKE_CONTAINED_CULTURE_JSON = """
+            {
+              "resourceType": "Bundle",
+              "type": "searchset",
+              "entry": [
+                {
+                  "fullUrl": "https://olis.fake.invalid/fhir/DiagnosticReport/fake-culture",
+                  "resource": {
+                    "resourceType": "DiagnosticReport",
+                    "contained": [
+                      {"resourceType": "Patient", "id": "patient",
+                       "identifier": [{"type": {"coding": [{"code": "JHN"}]}, "value": "9999999999"}],
+                       "name": [{"family": "FAKE-PATIENT", "given": ["FAKE-GIVEN"]}]},
+                      {"resourceType": "Organization", "id": "lab",
+                       "identifier": [{"value": "9001"}], "name": "FAKE-REPORTING-LAB"},
+                      {"resourceType": "Practitioner", "id": "orderer",
+                       "identifier": [{"value": "900100"}],
+                       "name": [{"family": "FAKE-ORDERING", "given": ["FAKE-DOC"]}]},
+                      {"resourceType": "Practitioner", "id": "pathologist",
+                       "identifier": [{"value": "900200"}],
+                       "name": [{"family": "FAKE-PATHOLOGIST", "given": ["FAKE-LABDOC"]}]},
+                      {"resourceType": "PractitionerRole", "id": "orderer-role",
+                       "practitioner": {"reference": "#orderer"}},
+                      {"resourceType": "ServiceRequest", "id": "culture",
+                       "extension": [{"url": "http://ehealthontario.ca/fhir/StructureDefinition/ca-on-lab-ext-record-block", "valueBoolean": true}],
+                       "identifier": [{"type": {"coding": [{"code": "PLAC"}]}, "value": "FAKE-ORDER-1"}],
+                       "requisition": {"value": "FAKE-REQUISITION"},
+                       "status": "unknown", "intent": "order", "priority": "stat",
+                       "code": {"coding": [{"code": "TR90001-1", "display": "FAKE Culture"}]},
+                       "requester": {"reference": "#orderer-role"}},
+                      {"resourceType": "ServiceRequest", "id": "panel-1",
+                       "extension": [{"url": "http://ehealthontario.ca/fhir/StructureDefinition/ca-on-lab-ext-record-block", "valueBoolean": true}],
+                       "identifier": [{"type": {"coding": [{"code": "PLAC"}]}, "value": "FAKE-ORDER-2"}],
+                       "requisition": {"value": "FAKE-REQUISITION"},
+                       "status": "unknown", "intent": "order", "priority": "routine",
+                       "code": {"coding": [{"code": "TR90002-2", "display": "FAKE Sensitivity"}]},
+                       "requester": {"reference": "#orderer-role"}},
+                      {"resourceType": "ServiceRequest", "id": "panel-2",
+                       "identifier": [{"type": {"coding": [{"code": "PLAC"}]}, "value": "FAKE-ORDER-3"}],
+                       "requisition": {"value": "FAKE-REQUISITION"},
+                       "status": "unknown", "intent": "order", "priority": "routine",
+                       "code": {"coding": [{"code": "TR90002-2", "display": "FAKE Sensitivity"}]},
+                       "requester": {"reference": "#orderer-role"}},
+                      {"resourceType": "ServiceRequest", "id": "waiting",
+                       "identifier": [{"type": {"coding": [{"code": "PLAC"}]}, "value": "FAKE-ORDER-4"}],
+                       "requisition": {"value": "FAKE-REQUISITION"},
+                       "status": "unknown",
+                       "_status": {"extension": [{"url": "http://ehealthontario.ca/fhir/StructureDefinition/ca-on-ext-lab-request-status", "valueCoding": {"code": "I"}}]},
+                       "intent": "order", "priority": "routine",
+                       "code": {"coding": [{"code": "TR90003-3", "display": "FAKE Fungal Culture"}]},
+                       "requester": {"reference": "#orderer-role"}},
+                      {"resourceType": "Observation", "id": "organism", "status": "final",
+                       "basedOn": [{"reference": "#culture"}],
+                       "code": {"coding": [{"code": "90001-1", "display": "FAKE Organism"}]},
+                       "valueString": "FAKE-ORGANISM"},
+                      {"resourceType": "Observation", "id": "drug-1", "status": "final",
+                       "basedOn": [{"reference": "#panel-1"}],
+                       "code": {"coding": [{"code": "90002-2", "display": "FAKE Antibiotic"}]},
+                       "valueString": "RESISTANT"},
+                      {"resourceType": "Observation", "id": "drug-2", "status": "final",
+                       "basedOn": [{"reference": "#panel-2"}],
+                       "code": {"coding": [{"code": "90002-2", "display": "FAKE Antibiotic"}]},
+                       "valueString": "SUSCEPTIBLE"}
+                    ],
+                    "id": "fake-culture",
+                    "identifier": [{"type": {"coding": [{"code": "ACSN"}]}, "value": "FAKE-ACCESSION"}],
+                    "status": "final",
+                    "code": {"coding": [{"system": "http://loinc.org", "code": "11502-2", "display": "Laboratory Report"}]},
+                    "subject": {"reference": "#patient"},
+                    "issued": "2026-12-17T22:30:00-05:00",
+                    "performer": [{"reference": "#lab"}],
+                    "result": [{"reference": "#organism"}, {"reference": "#drug-1"}, {"reference": "#drug-2"}]
+                  }
+                }
+              ]
+            }
+            """;
+
+    @Test
+    void shouldKeepEveryTestRequestAndTheOrderingDoctor_whenOnlyTheResultsNameTheirRequest() throws Exception {
+        OlisNormalizedReport report = new OlisFhirBundleParser()
+                .parseJson(FAKE_CONTAINED_CULTURE_JSON).reports().get(0);
+
+        assertThat(report.testRequests()).extracting(TestRequestRecord::requestName)
+                .containsExactly("FAKE Culture", "FAKE Sensitivity", "FAKE Sensitivity", "FAKE Fungal Culture");
+        assertThat(report.testRequests()).extracting(req -> req.observations().stream()
+                        .map(ObservationRecord::value).toList())
+                .containsExactly(List.of("FAKE-ORGANISM"), List.of("RESISTANT"), List.of("SUSCEPTIBLE"), List.of());
+        assertThat(report.testRequests()).extracting(TestRequestRecord::resultStatus)
+                .as("a request still waiting for results is not final").containsExactly("F", "F", "F", "I");
+        assertThat(report.testRequests().get(0).priority()).isEqualTo("stat");
+        assertThat(report.orderingProvider().formattedName()).isEqualTo("FAKE-DOC FAKE-ORDERING");
+        assertThat(report.reportingLab().name()).isEqualTo("FAKE-REPORTING-LAB");
+        assertThat(report.accessionNumber()).isEqualTo("FAKE-ACCESSION");
+
+        OlisHl7DisplayHandler chart = new OlisHl7DisplayHandler();
+        chart.init(new OlisFhirToHl7Converter().toHl7v251OruR01(report));
+        assertThat(chart.getHeaders()).containsExactly("FAKE Culture", "FAKE Sensitivity", "FAKE Fungal Culture");
+        assertThat(chart.getOBRCount()).isEqualTo(4);
+        assertThat(chart.getOBXResult(1, 0)).isEqualTo("RESISTANT");
+        assertThat(chart.getOBXResult(2, 0)).isEqualTo("SUSCEPTIBLE");
+        assertThat(chart.getDocName()).isEqualTo("FAKE-DOC FAKE-ORDERING");
+    }
+
+    @Test
+    void shouldFileEachResultUnderItsOwnRequest_whenTheReportNamesOnlyOneRequest() {
+        String oneNamed = FAKE_CONTAINED_CULTURE_JSON.replace("\"subject\": {",
+                "\"basedOn\": [{\"reference\": \"#panel-2\"}], \"subject\": {");
+
+        OlisNormalizedReport report = new OlisFhirBundleParser().parseJson(oneNamed).reports().get(0);
+
+        assertThat(report.testRequests()).extracting(req -> req.requestName() + "=" + req.observations().stream()
+                        .map(ObservationRecord::value).toList())
+                .containsExactlyInAnyOrder("FAKE Culture=[FAKE-ORGANISM]", "FAKE Sensitivity=[RESISTANT]",
+                        "FAKE Sensitivity=[SUSCEPTIBLE]", "FAKE Fungal Culture=[]");
+    }
+
+    @Test
+    void shouldNotGuessTheRequest_whenAResultNamesNoneOfSeveral() {
+        String unlinked = FAKE_CONTAINED_CULTURE_JSON.replace("\"basedOn\": [{\"reference\": \"#panel-2\"}],", "");
+
+        OlisNormalizedReport report = new OlisFhirBundleParser().parseJson(unlinked).reports().get(0);
+
+        assertThat(report.testRequests()).extracting(req -> req.requestName() + "=" + req.observations().stream()
+                        .map(ObservationRecord::value).toList())
+                .containsExactly("FAKE Culture=[FAKE-ORGANISM]", "FAKE Sensitivity=[RESISTANT]",
+                        "FAKE Sensitivity=[]", "FAKE Fungal Culture=[]", "Laboratory Report=[SUSCEPTIBLE]");
+    }
+
+    @Test
+    void shouldShowReleasedResultsAndSayTheyAreSensitive_whenOlisMarksTheRequestRestricted() throws Exception {
+        OlisFhirBundleParser.OlisFhirBundleParseResult parsed =
+                new OlisFhirBundleParser().parseJson(FAKE_CONTAINED_CULTURE_JSON);
+
+        assertThat(parsed.consentDetection().blocked320()).isFalse();
+        OlisNormalizedReport report = parsed.reports().get(0);
+        assertThat(report.containsBlockedData()).isFalse();
+        assertThat(report.testRequests()).noneMatch(TestRequestRecord::testRequestBlocked);
+        assertThat(report.testRequests().get(0).observations().get(0).displayValue()).isEqualTo("FAKE-ORGANISM");
+        assertThat(report.testRequests().get(0).requestNotes()).singleElement().asString().startsWith("SENSITIVE RESULT");
+        assertThat(report.testRequests().get(2).requestNotes()).isEmpty();
+
+        OlisHl7DisplayHandler chart = new OlisHl7DisplayHandler();
+        chart.init(new OlisFhirToHl7Converter().toHl7v251OruR01(report));
+        assertThat(chart.isTestResultBlocked(0, 0)).isFalse();
+        assertThat(chart.getOBXResult(0, 0)).isEqualTo("FAKE-ORGANISM");
+        assertThat(chart.getOBRComment(0, 0)).startsWith("SENSITIVE RESULT");
+    }
+
+    @Test
+    void shouldTakeTheOrderingDoctorFromTheRequest_whenAPersonPerformedTheReport() {
+        String performedByPerson = FAKE_CONTAINED_CULTURE_JSON.replace("\"performer\": [{\"reference\": \"#lab\"}]",
+                "\"performer\": [{\"reference\": \"#lab\"}, {\"reference\": \"#pathologist\"}]");
+        String noRequester = performedByPerson.replace("\"requester\": {\"reference\": \"#orderer-role\"}",
+                "\"doNotPerform\": false");
+
+        OlisNormalizedReport report = new OlisFhirBundleParser().parseJson(performedByPerson).reports().get(0);
+        assertThat(report.orderingProvider().identifier()).isEqualTo("900100");
+        assertThat(report.reportingLab().name()).isEqualTo("FAKE-REPORTING-LAB");
+        assertThat(new OlisFhirBundleParser().parseJson(noRequester).reports().get(0).orderingProvider())
+                .as("nobody is named as the ordering doctor when the request names nobody").isNull();
+    }
+
+    @Test
+    void shouldKeepTheStatusOfTheReport_whenItsRequestsHaveTheirOwn() throws Exception {
+        assertThat(chartStatus("partial", "final", "I", "final")).isEqualTo("P [F, I]");
+        assertThat(chartStatus("partial", "final", "O", "final")).isEqualTo("P [F, O]");
+        assertThat(chartStatus("partial", "cancelled", "I", "")).isEqualTo("P [X, I]");
+        assertThat(chartStatus("partial", "final", "final", "final")).isEqualTo("P [F, F]");
+        assertThat(chartStatus("partial", "final", "I", "cancelled"))
+                .as("the only result so far could not be obtained, the other request still waits").isEqualTo("P [F, I]");
+        assertThat(chartStatus("preliminary", "final", "O", "cancelled")).isEqualTo("P [F, O]");
+        assertThat(chartStatus("registered", "cancelled", "I", "")).isEqualTo("I [X, I]");
+        assertThat(chartStatus("corrected", "final", "final", "final")).isEqualTo("C [F, F]");
+        assertThat(chartStatus("corrected", "final", "final", "entered-in-error"))
+                .as("the correction withdrew the only result").isEqualTo("C [F, F]");
+        assertThat(chartStatus("final", "final", "I", "final")).isEqualTo("F [F, I]");
+        assertThat(chartStatus("final", "final", "final", "final")).isEqualTo("F [F, F]");
+        assertThat(chartStatus("final", "final", "final", "cancelled"))
+                .as("no result could be obtained, in a final report").isEqualTo("F [F, F]");
+    }
+
+    /**
+     * The status the chart reads from the stored copy, then those of its two requests. The first request
+     * has a result with the given status, or none when that is empty.
+     */
+    private static String chartStatus(String report, String first, String second, String result) throws Exception {
+        String request = """
+                {"resourceType": "ServiceRequest", "id": "%1$s", "status": "unknown",
+                 "_status": {"extension": [{
+                   "url": "http://ehealthontario.ca/fhir/StructureDefinition/ca-on-ext-lab-request-status",
+                   "valueCoding": {"code": "%2$s"}}]},
+                 "intent": "order", "code": {"coding": [{"code": "FAKE-%1$s", "display": "FAKE Test %1$s"}]}}
+                """;
+        String observation = result.isEmpty() ? "" : """
+                , {"resourceType": "Observation", "id": "result", "status": "%s",
+                 "basedOn": [{"reference": "#first"}],
+                 "code": {"coding": [{"code": "90001-1", "display": "FAKE Result"}]}, "valueString": "FAKE-VALUE"}
+                """.formatted(result);
+        String bundle = """
+                {"resourceType": "Bundle", "type": "searchset", "entry": [{"resource": {
+                  "resourceType": "DiagnosticReport", "id": "fake-status", "status": "%s",
+                  "identifier": [{"value": "FAKE-STATUS-ACC"}],
+                  "contained": [%s, %s %s],
+                  "result": [%s]}}]}
+                """.formatted(report, request.formatted("first", first), request.formatted("second", second),
+                observation, result.isEmpty() ? "" : "{\"reference\": \"#result\"}");
+        OlisHl7DisplayHandler chart = new OlisHl7DisplayHandler();
+        chart.init(new OlisFhirToHl7Converter().toHl7v251OruR01(
+                new OlisFhirBundleParser().parseJson(bundle).reports().get(0)));
+        return chart.getOrderStatus() + " " + chart.getNormalizedReport().testRequests().stream()
+                .map(TestRequestRecord::resultStatus).toList();
+    }
+
+    /** One contained request with the given results, with report notes, copied doctors and a coded reason. */
+    private static String attachmentReport(String... observations) {
+        StringBuilder contained = new StringBuilder();
+        StringBuilder results = new StringBuilder();
+        for (int i = 0; i < observations.length; i++) {
+            contained.append(", {\"resourceType\": \"Observation\", \"id\": \"result-").append(i)
+                    .append("\", \"basedOn\": [{\"reference\": \"#request\"}], \"code\": {\"coding\": [{\"code\": \"9000")
+                    .append(i).append("-1\", \"display\": \"FAKE Result ").append(i).append("\"}]}, ")
+                    .append(observations[i]).append("}");
+            results.append(i == 0 ? "" : ", ").append("{\"reference\": \"#result-").append(i).append("\"}");
+        }
+        return """
+                {
+                  "resourceType": "Bundle",
+                  "type": "searchset",
+                  "entry": [{"resource": {
+                    "resourceType": "DiagnosticReport",
+                    "id": "fake-attachment",
+                    "extension": [
+                      {"url": "http://ehealthontario.ca/fhir/StructureDefinition/ca-on-lab-ext-note",
+                       "extension": [
+                         {"url": "source", "valueCodeableConcept": {"coding": [{"code": "L"}]}},
+                         {"url": "annotation", "valueAnnotation": {"text": "FAKE specimen partly spilled\\\\.br\\\\FAKE repeat advised"}}]},
+                      {"url": "http://ehealthontario.ca/fhir/StructureDefinition/ca-on-lab-ext-note",
+                       "extension": [{"url": "annotation", "valueAnnotation": {"text": "FAKE second report note"}}]}
+                    ],
+                    "contained": [
+                      {"resourceType": "Practitioner", "id": "copied-1",
+                       "identifier": [{"value": "900301"}],
+                       "name": [{"family": "FAKE-COPIED", "given": ["FAKE-ONE"]}]},
+                      {"resourceType": "Practitioner", "id": "copied-2",
+                       "identifier": [{"value": "900302"}],
+                       "name": [{"family": "FAKE-COPIED", "given": ["FAKE-TWO"]}]},
+                      {"resourceType": "ServiceRequest", "id": "request",
+                       "extension": [
+                         {"url": "http://ehealthontario.ca/fhir/StructureDefinition/ca-on-lab-ext-cc-list", "valueReference": {"reference": "#copied-1"}},
+                         {"url": "http://ehealthontario.ca/fhir/StructureDefinition/ca-on-lab-ext-cc-list", "valueReference": {"reference": "#copied-2"}},
+                         {"url": "http://ehealthontario.ca/fhir/StructureDefinition/ca-on-lab-ext-cc-list", "valueReference": {"reference": "#copied-1"}}
+                       ],
+                       "status": "unknown", "intent": "order",
+                       "code": {"coding": [{"code": "TR90004-4", "display": "FAKE Pathology"}]},
+                       "reasonCode": [{"coding": [{"code": "Z99.9", "display": "FAKE reason"}]}]}
+                      %s
+                    ],
+                    "identifier": [{"value": "FAKE-ATTACHMENT-ACC"}],
+                    "status": "final",
+                    "code": {"coding": [{"code": "11502-2", "display": "Laboratory Report"}]},
+                    "result": [%s]
+                  }}]
+                }
+                """.formatted(contained, results);
+    }
+
+    private static String attachedResult(String url, String contentType, byte[] content) {
+        return "\"status\": \"final\", \"extension\": [{\"url\": \"" + url + "\", \"valueAttachment\": {\"contentType\": \""
+                + contentType + "\", \"data\": \"" + Base64.getEncoder().encodeToString(content) + "\"}}]";
+    }
+
+    private static byte[] fakePdf(String text) throws Exception {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try (Document document = new Document()) {
+            PdfWriter.getInstance(document, out);
+            document.open();
+            document.add(new Paragraph(text));
+        }
+        return out.toByteArray();
+    }
+
+    private static String pdfText(byte[] pdf) throws Exception {
+        StringBuilder text = new StringBuilder();
+        try (PdfReader reader = new PdfReader(pdf)) {
+            PdfTextExtractor extractor = new PdfTextExtractor(reader);
+            for (int page = 1; page <= reader.getNumberOfPages(); page++) {
+                text.append(extractor.getTextFromPage(page)).append(' ');
+            }
+        }
+        return text.toString().replaceAll("\\s+", " ");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "http://hl7.org/fhir/3.0/StructureDefinition/extension-Observation.value",
+            "http://hl7.org/fhir/3.0/StructureDefinition/extension-Observation.value[x]"})
+    void shouldKeepAnAttachedPdf_inTheChartAndThePrintedReport(String extensionUrl) throws Exception {
+        byte[] attached = fakePdf("FAKE FINDINGS INSIDE");
+
+        OlisNormalizedReport report = new OlisFhirBundleParser().parseJson(attachmentReport(
+                attachedResult(extensionUrl, "application/pdf", attached))).reports().get(0);
+
+        ObservationRecord result = report.testRequests().get(0).observations().get(0);
+        assertThat(result.valueType()).isEqualTo("ED");
+        assertThat(result.value()).startsWith("^TEXT^PDF^Base64^");
+        assertThat(result.observationNotes()).isEmpty();
+
+        OlisHl7DisplayHandler chart = new OlisHl7DisplayHandler();
+        chart.init(new OlisFhirToHl7Converter().toHl7v251OruR01(report));
+        assertThat(chart.isOBXEmbeddedDocument(0, 0)).isTrue();
+        EmbeddedLabDocumentLoader.Document opened = EmbeddedLabDocumentLoader.load(chart, 0, 0, 0);
+        assertThat(opened.status()).isEqualTo(EmbeddedLabDocumentLoader.Status.PDF);
+        assertThat(opened.bytes()).isEqualTo(attached);
+
+        Instant printedAt = Instant.parse("2026-12-20T15:30:00Z");
+        for (byte[] printed : List.of(new OlisLabPdfComposer().compose(report, printedAt),
+                new OlisLabPdfComposer().composeFromHandler(chart, printedAt))) {
+            assertThat(pdfText(printed)).contains("FAKE Pathology", "FAKE FINDINGS INSIDE", "appended");
+        }
+    }
+
+    @Test
+    void shouldKeepReportNotesReasonAndCopiedDoctors_forPublishedExtensions() throws Exception {
+        OlisNormalizedReport report = new OlisFhirBundleParser().parseJson(attachmentReport(
+                "\"status\": \"final\", \"valueString\": \"FAKE-VALUE\"")).reports().get(0);
+
+        assertThat(report.patient().patientNotes())
+                .containsExactly("FAKE specimen partly spilled\nFAKE repeat advised", "FAKE second report note");
+        assertThat(report.copiedToProviders()).extracting(PractitionerInfo::identifier)
+                .containsExactly("900301", "900302");
+        assertThat(report.testRequests().get(0).requestNotes()).containsExactly("Reason for test: Z99.9 FAKE reason");
+
+        OlisHl7DisplayHandler chart = new OlisHl7DisplayHandler();
+        chart.init(new OlisFhirToHl7Converter().toHl7v251OruR01(report));
+        assertThat(chart.getNteForPID())
+                .contains("FAKE specimen partly spilled<br />FAKE repeat advised", "FAKE second report note");
+        assertThat(chart.getCCDocs()).contains("FAKE-ONE FAKE-COPIED", "FAKE-TWO FAKE-COPIED");
+        assertThat(chart.getOBRComment(0, 0)).isEqualTo("Reason for test: Z99.9 FAKE reason");
+        assertThat(pdfText(new OlisLabPdfComposer().compose(report, Instant.parse("2026-12-20T15:30:00Z"))))
+                .contains("FAKE repeat advised", "FAKE second report note", "FAKE-ONE FAKE-COPIED", "Z99.9 FAKE reason");
+    }
+
+    @Test
+    void shouldSayContentIsNotDisplayed_whenAResultHasNoReadableValue() throws Exception {
+        String url = "http://hl7.org/fhir/3.0/StructureDefinition/extension-Observation.value";
+        OlisNormalizedReport report = new OlisFhirBundleParser().parseJson(attachmentReport(
+                "\"status\": \"final\"",
+                "\"status\": \"final\", \"valueSampledData\": {\"origin\": {\"value\": 0}, \"period\": 1, \"dimensions\": 1, \"data\": \"1 2\"}",
+                attachedResult(url, "image/tiff", "FAKE-IMAGE".getBytes(StandardCharsets.US_ASCII)),
+                "\"status\": \"final\", \"extension\": [{\"url\": \"" + url + "\", \"valueAttachment\": {\"contentType\": \"application/pdf\"}}]",
+                "\"status\": \"final\", \"valueTime\": \"21:15:00\"",
+                "\"status\": \"cancelled\"",
+                "\"status\": \"final\", \"valueString\": \"FAKE-VALUE\"")).reports().get(0);
+
+        List<ObservationRecord> results = report.testRequests().get(0).observations();
+        assertThat(results).extracting(ObservationRecord::value).element(4).isEqualTo("21:15:00");
+        assertThat(results).extracting(ObservationRecord::valueType).element(2).isEqualTo("ED");
+
+        OlisHl7DisplayHandler chart = new OlisHl7DisplayHandler();
+        chart.init(new OlisFhirToHl7Converter().toHl7v251OruR01(report));
+        String printed = pdfText(new OlisLabPdfComposer().compose(report, Instant.parse("2026-12-20T15:30:00Z")));
+        assertThat(printed.split("CONTENT NOT DISPLAYED", -1)).hasSize(5);
+        for (int i = 0; i < results.size(); i++) {
+            if (i < 4) {
+                assertThat(results.get(i).observationNotes()).singleElement().asString()
+                        .startsWith("CONTENT NOT DISPLAYED");
+                assertThat(chart.getOBXComment(0, i, 0)).startsWith("CONTENT NOT DISPLAYED");
+            } else {
+                assertThat(results.get(i).observationNotes()).isEmpty();
+            }
+        }
+    }
+
+    @Test
+    void shouldNotMarkAPanelHeadingAsUnreadable_whenItsMembersCarryTheValues() {
+        String panel = attachmentReport(
+                "\"status\": \"final\", \"hasMember\": [{\"reference\": \"#result-1\"}]",
+                "\"status\": \"final\", \"valueString\": \"FAKE-VALUE\"");
+
+        ObservationRecord heading = new OlisFhirBundleParser().parseJson(panel).reports().get(0)
+                .testRequests().get(0).observations().get(0);
+
+        assertThat(heading.observationNotes()).isEmpty();
+        assertThat(heading.childObservations()).extracting(ObservationRecord::value).containsExactly("FAKE-VALUE");
     }
 
     @Test

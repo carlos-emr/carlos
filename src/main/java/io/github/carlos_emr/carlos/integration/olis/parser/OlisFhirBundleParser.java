@@ -37,10 +37,12 @@ import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.SourceTransport;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.TestRequestRecord;
 import io.github.carlos_emr.carlos.integration.pcoi.PcoiConsentCodes;
+import io.github.carlos_emr.carlos.lab.ca.all.pageUtil.EmbeddedLabDocumentLoader;
 import java.io.IOException;
 import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -58,6 +60,7 @@ import javax.xml.parsers.ParserConfigurationException;
 import javax.xml.parsers.SAXParser;
 import javax.xml.parsers.SAXParserFactory;
 import org.hl7.fhir.r4.model.Annotation;
+import org.hl7.fhir.r4.model.Attachment;
 import org.hl7.fhir.r4.model.BooleanType;
 import org.hl7.fhir.r4.model.Bundle;
 import org.hl7.fhir.r4.model.CodeableConcept;
@@ -114,6 +117,29 @@ public class OlisFhirBundleParser {
 
     /** Naming system of the licence numbers of the College of Physicians and Surgeons of Ontario, without its host. */
     private static final String ONTARIO_PHYSICIAN_LICENCE = "/ca-on-license-physician";
+
+    private static final String REQUEST_STATUS_EXTENSION =
+            "http://ehealthontario.ca/fhir/StructureDefinition/ca-on-ext-lab-request-status";
+
+    /** Matched by its name: Ontario Health's own examples write the address in two ways. */
+    private static final String RESTRICTED_REQUEST_EXTENSION = "/ca-on-lab-ext-record-block";
+
+    private static final String RESTRICTED_REQUEST_NOTICE = "SENSITIVE RESULT: In OLIS, access to this test request "
+            + "and its results is restricted to the practitioners named on the order.";
+
+    private static final String REPORT_NOTE_EXTENSION =
+            "http://ehealthontario.ca/fhir/StructureDefinition/ca-on-lab-ext-note";
+
+    private static final String COPIED_TO_EXTENSION =
+            "http://ehealthontario.ca/fhir/StructureDefinition/ca-on-lab-ext-cc-list";
+
+    /** The profile gives the first address, Ontario Health's example report uses the second. */
+    private static final List<String> VALUE_ATTACHMENT_EXTENSIONS = List.of(
+            "http://hl7.org/fhir/3.0/StructureDefinition/extension-Observation.value",
+            "http://hl7.org/fhir/3.0/StructureDefinition/extension-Observation.value[x]");
+
+    private static final String CONTENT_NOT_DISPLAYED_NOTICE = "CONTENT NOT DISPLAYED: OLIS sent no value for this "
+            + "result, or one that CARLOS cannot show. Check the result in OLIS or with the laboratory.";
 
     private final FhirContext fhirContext;
     private final OlisFhirConsentDetector consentDetector;
@@ -356,16 +382,10 @@ public class OlisFhirBundleParser {
         Map<String, Resource> localIndex = buildLocalIndex(report, bundleIndex);
 
         Patient patientRes = resolve(report.getSubject(), Patient.class, localIndex);
-        PatientSnapshot patientSnapshot = buildPatientSnapshot(patientRes, bundleConsent.blocked920());
+        PatientSnapshot patientSnapshot = buildPatientSnapshot(
+                patientRes, bundleConsent.blocked920(), extractReportNotes(report));
 
-        // Resolve ServiceRequests (basedOn)
-        List<ServiceRequest> serviceRequests = new ArrayList<>();
-        for (Reference ref : report.getBasedOn()) {
-            ServiceRequest sr = resolve(ref, ServiceRequest.class, localIndex);
-            if (sr != null) {
-                serviceRequests.add(sr);
-            }
-        }
+        List<ServiceRequest> serviceRequests = collectServiceRequests(report, localIndex);
 
         // Resolve Specimens
         List<Specimen> reportSpecimens = new ArrayList<>();
@@ -400,15 +420,8 @@ public class OlisFhirBundleParser {
                 if (org != null && reportingLab == null) {
                     reportingLab = toOrgInfo(org, "REPORTING");
                 }
-                Practitioner prac = resolve(role.getPractitioner(), Practitioner.class, localIndex);
-                if (prac != null && orderingProvider == null) {
-                    orderingProvider = toPractitionerInfo(prac);
-                }
-            } else if (res instanceof Practitioner prac) {
-                if (orderingProvider == null) {
-                    orderingProvider = toPractitionerInfo(prac);
-                }
-            } else if (perfRef != null && perfRef.hasDisplay() && reportingLab == null) {
+            } else if (perfRef != null && perfRef.hasDisplay() && reportingLab == null
+                    && !(res instanceof Practitioner)) {
                 reportingLab = new OrganizationInfo("", perfRef.getDisplay(), "REPORTING");
             }
         }
@@ -421,6 +434,18 @@ public class OlisFhirBundleParser {
                 Practitioner prac = resolve(role.getPractitioner(), Practitioner.class, localIndex);
                 if (prac != null) {
                     copiedToProviders.add(toPractitionerInfo(prac));
+                }
+            }
+        }
+
+        for (ServiceRequest sr : serviceRequests) {
+            for (Extension copiedTo : sr.getExtensionsByUrl(COPIED_TO_EXTENSION)) {
+                if (copiedTo.getValue() instanceof Reference ref
+                        && resolvePractitionerFromRef(ref, localIndex) instanceof Practitioner prac) {
+                    PractitionerInfo copied = toPractitionerInfo(prac);
+                    if (!copiedToProviders.contains(copied)) {
+                        copiedToProviders.add(copied);
+                    }
                 }
             }
         }
@@ -513,6 +538,8 @@ public class OlisFhirBundleParser {
             }
         }
 
+        // Results that no request claims; they keep the general heading of the report.
+        List<ObservationRecord> unassignedObservations = serviceRequests.isEmpty() ? allObservations : new ArrayList<>();
         if (!serviceRequests.isEmpty()) {
             Map<ServiceRequest, Integer> srIndexByIdentity = new IdentityHashMap<>();
             Map<String, Integer> srIndexById = new HashMap<>();
@@ -552,7 +579,8 @@ public class OlisFhirBundleParser {
                     }
                 }
                 if (matchedBuckets.isEmpty()) {
-                    obsBuckets.get(0).add(rec);
+                    // With several requests, picking one would put the result under the wrong test name.
+                    (serviceRequests.size() == 1 ? obsBuckets.get(0) : unassignedObservations).add(rec);
                 } else {
                     for (Integer bucketIdx : matchedBuckets) {
                         obsBuckets.get(bucketIdx).add(rec);
@@ -608,6 +636,17 @@ public class OlisFhirBundleParser {
                 String reqSystem = extractCodingSystem(sr.getCode());
                 String reqName = enrichRequestName(reqCode, extractConceptDisplay(sr.getCode()));
                 List<String> reqNotes = collectorComments(srSpecimen);
+                if (isRestrictedInOlis(sr)) {
+                    reqNotes.add(RESTRICTED_REQUEST_NOTICE);
+                }
+                for (CodeableConcept reason : sr.getReasonCode()) {
+                    String reasonCode = extractCodingCode(reason);
+                    String reasonName = extractConceptDisplay(reason);
+                    if (!reasonName.isEmpty()) {
+                        reqNotes.add("Reason for test: "
+                                + (reasonCode.equals(reasonName) ? reasonName : (reasonCode + " " + reasonName).trim()));
+                    }
+                }
                 reqNotes.addAll(extractAnnotations(sr.getNote()));
                 List<ObservationRecord> assignedObs = arrangeResults(
                         obsBuckets.get(idx), observationsBySubId, localIndex);
@@ -624,7 +663,7 @@ public class OlisFhirBundleParser {
                         extractSpecimenReceived(srSpecimen),
                         extractSpecimenType(srSpecimen),
                         extractSpecimenBodySite(srSpecimen),
-                        ReportStatus.fromFhirStatus(report.hasStatus() ? report.getStatus().toCode() : null).toHl7Code(),
+                        extractRequestStatus(sr, report),
                         sr.hasPriority() ? sr.getPriority().toCode() : "",
                         srBlocked,
                         performingLab != null ? performingLab.displayLabel() : "",
@@ -641,12 +680,13 @@ public class OlisFhirBundleParser {
             }
             testRequests = OlisLaboratoryOrder.arrange(testRequests,
                     serviceRequests.stream().map(OlisFhirBundleParser::extractSortKey).toList());
-        } else {
+        }
+        if (serviceRequests.isEmpty() || !unassignedObservations.isEmpty()) {
             String reqCode = extractCodingCode(report.getCode());
             String reqSystem = extractCodingSystem(report.getCode());
             String reqName = enrichRequestName(reqCode, extractConceptDisplay(report.getCode()));
             boolean reqBlocked = bundleConsent.blocked320();
-            List<ObservationRecord> obsList = arrangeResults(allObservations, observationsBySubId, localIndex);
+            List<ObservationRecord> obsList = arrangeResults(unassignedObservations, observationsBySubId, localIndex);
             if (reqBlocked || patientSnapshot.patientLevelBlocked()) {
                 obsList = markBlockedRecursive(obsList, overrideApplied);
             }
@@ -792,6 +832,46 @@ public class OlisFhirBundleParser {
         return false;
     }
 
+    /**
+     * Every test request of a report, once each. OLIS always names the request on the result; the link
+     * on the report itself is optional, and a request that has no result yet is only contained.
+     */
+    private static List<ServiceRequest> collectServiceRequests(
+            DiagnosticReport report, Map<String, Resource> localIndex) {
+        List<Reference> references = new ArrayList<>(report.getBasedOn());
+        for (Reference resultRef : report.getResult()) {
+            Observation result = resolve(resultRef, Observation.class, localIndex);
+            if (result != null) {
+                references.addAll(result.getBasedOn());
+            }
+        }
+        List<Resource> candidates = new ArrayList<>();
+        for (Reference ref : references) {
+            candidates.add(resolve(ref, ServiceRequest.class, localIndex));
+        }
+        candidates.addAll(report.getContained());
+
+        Map<Object, ServiceRequest> requests = new LinkedHashMap<>();
+        for (Resource candidate : candidates) {
+            if (candidate instanceof ServiceRequest sr) {
+                String id = safeId(sr);
+                requests.putIfAbsent(id.isEmpty() ? sr : id, sr);
+            }
+        }
+        return new ArrayList<>(requests.values());
+    }
+
+    /** The request's own OLIS status, so an order still waiting for results is not filed as final. */
+    private static String extractRequestStatus(ServiceRequest sr, DiagnosticReport report) {
+        Extension own = sr.getStatusElement().getExtensionByUrl(REQUEST_STATUS_EXTENSION);
+        if (own != null && own.getValue() instanceof Coding coding && coding.hasCode()) {
+            String code = coding.getCode().trim();
+            // O and I are HL7 codes already: ordered, and collected without results.
+            return "O".equals(code) || "I".equals(code) ? code : ReportStatus.fromFhirStatus(code).toHl7Code();
+        }
+        return ReportStatus.fromFhirStatus(report.hasStatus() ? report.getStatus().toCode() : null).toHl7Code();
+    }
+
     private ObservationRecord parseObservation(
             Observation obs,
             Map<String, Resource> localIndex,
@@ -859,6 +939,9 @@ public class OlisFhirBundleParser {
         } else if (obs.hasValueDateTimeType()) {
             valueType = "ST";
             value = obs.getValueDateTimeType().getValueAsString();
+        } else if (obs.hasValueTimeType()) {
+            valueType = "ST";
+            value = obs.getValueTimeType().getValue();
         } else if (obs.hasValuePeriod()) {
             valueType = "ST";
             Period p = obs.getValuePeriod();
@@ -889,6 +972,22 @@ public class OlisFhirBundleParser {
             notes.addAll(OlisNormalizedReport.observationMethod(extractConceptDisplay(obs.getMethod())));
             notes.addAll(extractAnnotations(obs.getNote()));
         }
+        boolean readable = value != null && !value.isBlank();
+
+        Attachment attachment = redacted ? null : extractValueAttachment(obs);
+        if (attachment != null) {
+            if (attachment.hasData()) {
+                if (readable) {
+                    notes.add(0, (value + " " + units).trim());
+                    units = "";
+                }
+                valueType = "ED";
+                value = "^TEXT^" + toHl7DataSubtype(attachment.getContentType()) + "^Base64^"
+                        + Base64.getEncoder().encodeToString(attachment.getData());
+            }
+            // The chart and the printed report can only open a PDF.
+            readable = EmbeddedLabDocumentLoader.isPdf(attachment.getData());
+        }
 
         List<ObservationRecord> children = new ArrayList<>();
         Map<String, Observation> childrenBySubId = new HashMap<>();
@@ -911,6 +1010,11 @@ public class OlisFhirBundleParser {
             }
         }
 
+        boolean resultExpected = !"X".equals(status) && !"W".equals(status) && !"I".equals(status);
+        if (!redacted && !readable && children.isEmpty() && resultExpected) {
+            notes.add(CONTENT_NOT_DISPLAYED_NOTICE);
+        }
+
         return new ObservationRecord(
                 code,
                 name,
@@ -930,9 +1034,40 @@ public class OlisFhirBundleParser {
                 notes);
     }
 
-    private PatientSnapshot buildPatientSnapshot(Patient patient, boolean patientLevelBlocked) {
+    private static Attachment extractValueAttachment(Observation obs) {
+        for (Extension ext : obs.getExtension()) {
+            if (VALUE_ATTACHMENT_EXTENSIONS.contains(ext.getUrl()) && ext.getValue() instanceof Attachment attachment) {
+                return attachment;
+            }
+        }
+        return null;
+    }
+
+    /** The OBX-5.3 data subtype (PDF, TIFF, DOC, ...) of a MIME type. */
+    private static String toHl7DataSubtype(String contentType) {
+        String mime = contentType == null ? "" : contentType.toLowerCase(Locale.ROOT).replaceFirst(";.*", "");
+        String subtype = mime.substring(mime.lastIndexOf('/') + 1).replaceAll("[^a-z0-9]", "");
+        return "msword".equals(subtype) ? "DOC" : subtype.toUpperCase(Locale.ROOT);
+    }
+
+    /** The laboratory's notes on the whole report; OLIS leaves HL7 line break codes in their text. */
+    private static List<String> extractReportNotes(DiagnosticReport report) {
+        List<Annotation> annotations = new ArrayList<>();
+        for (Extension note : report.getExtensionsByUrl(REPORT_NOTE_EXTENSION)) {
+            for (Extension part : note.getExtensionsByUrl("annotation")) {
+                if (part.getValue() instanceof Annotation annotation) {
+                    annotations.add(annotation);
+                }
+            }
+        }
+        return extractAnnotations(annotations).stream()
+                .map(text -> OlisHl7EscapeCodec.unescape(text, false).trim()).toList();
+    }
+
+    private PatientSnapshot buildPatientSnapshot(
+            Patient patient, boolean patientLevelBlocked, List<String> reportNotes) {
         if (patient == null) {
-            return new PatientSnapshot("", "", "", "", "", "", "", "", "", patientLevelBlocked, List.of());
+            return new PatientSnapshot("", "", "", "", "", "", "", "", "", patientLevelBlocked, reportNotes);
         }
         String hin = "";
         String hinVersion = "";
@@ -983,7 +1118,7 @@ public class OlisFhirBundleParser {
 
         return new PatientSnapshot(
                 hin, hinVersion, mrn, mrnAuth, lastName, firstName, middleName, dob, sex,
-                patientLevelBlocked, List.of());
+                patientLevelBlocked, reportNotes);
     }
 
     private static String mapFhirGender(String code) {
@@ -1039,7 +1174,9 @@ public class OlisFhirBundleParser {
         if (declared == ReportStatus.CANCELLED) {
             return ReportStatus.CANCELLED;
         }
-        if (totalObs > 0 && anyCancelled && !anyFinal && !anyCorrected && !anyPreliminary) {
+        // While OLIS calls the report partial, preliminary or corrected, that stands: other results may still come.
+        if (totalObs > 0 && anyCancelled && !anyFinal && !anyCorrected && !anyPreliminary
+                && (declared == ReportStatus.FINAL || declared == ReportStatus.REGISTERED)) {
             return ReportStatus.CANCELLED;
         }
         if (declared == ReportStatus.PRELIMINARY || declared == ReportStatus.PARTIAL || anyPreliminary) {
@@ -1114,9 +1251,24 @@ public class OlisFhirBundleParser {
         for (Extension ext : sr.getExtension()) {
             if (ext != null && ext.hasUrl()) {
                 String url = ext.getUrl().toLowerCase(Locale.ROOT);
-                if (url.contains("block") && ext.getValue() instanceof BooleanType bt && bt.booleanValue()) {
+                if (url.contains("block") && !url.endsWith(RESTRICTED_REQUEST_EXTENSION)
+                        && ext.getValue() instanceof BooleanType bt && bt.booleanValue()) {
                     return true;
                 }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Whether OLIS restricts access to the request to the practitioners named on it. OLIS withholds what
+     * the caller may not see, so results that arrive with this mark are shown, and marked as sensitive.
+     */
+    private static boolean isRestrictedInOlis(ServiceRequest sr) {
+        for (Extension ext : sr.getExtension()) {
+            if (ext.hasUrl() && ext.getUrl().toLowerCase(Locale.ROOT).endsWith(RESTRICTED_REQUEST_EXTENSION)
+                    && ext.getValue() instanceof BooleanType bt && bt.booleanValue()) {
+                return true;
             }
         }
         return false;

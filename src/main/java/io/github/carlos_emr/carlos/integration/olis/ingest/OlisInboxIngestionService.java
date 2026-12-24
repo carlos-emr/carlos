@@ -62,6 +62,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -272,7 +273,7 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
         String canonicalEr7 = (!mustRedactStorage && report.rawHl7Message() != null && !report.rawHl7Message().isBlank())
                 ? report.rawHl7Message()
                 : fhirToHl7Converter.toHl7v251OruR01(report);
-        String encodedBase64 = Base64.getEncoder().encodeToString(canonicalEr7.getBytes(StandardCharsets.UTF_8));
+        String encodedBase64 = encodeForStorage(canonicalEr7);
         String fingerprint = report.contentFingerprint();
 
         // Parse canonical ER7 through OlisHl7DisplayHandler so stored metadata matches display rendering 100%
@@ -292,10 +293,8 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
         List<Integer> priorLabNos = extractSortedLabNumbers(existingVersions);
 
         // Idempotent deduplication across the version chain
-        // The second fingerprint is the report as it reads back from its stored copy. It recognises a
-        // report whose stored copy uses other field positions (see OlisHl7Layout) than a new copy.
-        Integer duplicateLabNo = findDuplicateLabNumber(existingVersions, encodedBase64,
-                List.of(fingerprint, handler.getNormalizedReport().contentFingerprint()));
+        Integer duplicateLabNo = findDuplicateLabNumber(
+                existingVersions, encodedBase64, report, handler.getNormalizedReport());
         if (duplicateLabNo != null) {
             LOGGER.info("Skipping duplicate OLIS report already stored as lab {}", duplicateLabNo);
             return deliverStoredReport(report, duplicateLabNo, fingerprint, priorLabNos,
@@ -619,10 +618,30 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
         return new ArrayList<>(sorted);
     }
 
+    private static String encodeForStorage(String er7) {
+        return Base64.getEncoder().encodeToString(er7.getBytes(StandardCharsets.UTF_8));
+    }
+
     private Integer findDuplicateLabNumber(
-            List<Hl7TextInfo> existingVersions, String incomingBase64, List<String> incomingFingerprints) {
+            List<Hl7TextInfo> existingVersions,
+            String incomingBase64,
+            OlisNormalizedReport incoming,
+            OlisNormalizedReport readBack) {
         if (existingVersions.isEmpty()) {
             return null;
+        }
+        // A stored copy is compared as it reads now. Copies from earlier builds use other field positions
+        // (see OlisHl7Layout), times in UTC and no status of the whole report, so their text differs.
+        Set<String> incomingFingerprints = new HashSet<>();
+        incomingFingerprints.add(incoming.contentFingerprint());
+        incomingFingerprints.add(readBack.contentFingerprint());
+        try {
+            for (OlisNormalizedReport earlier : hl7Parser.parse(
+                    fhirToHl7Converter.toHl7v251OruR01AsEarlierBuilds(incoming)).reports()) {
+                incomingFingerprints.add(earlier.contentFingerprint());
+            }
+        } catch (IllegalArgumentException | OlisParseException ignored) {
+            // The other two fingerprints still recognise the copies of this build
         }
         for (Hl7TextInfo existing : existingVersions) {
             Hl7TextMessage stored = hl7TextMessageDao.find(existing.getLabNumber());
@@ -716,7 +735,8 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
         }
 
         // Inspect prior versions in the Placer Group / Filler Order chain for acknowledged routings
-        boolean amendmentOrCancellation = report.reportStatus().isAmendmentOrCancellation();
+        boolean amendmentOrCancellation = report.reportStatus().isAmendmentOrCancellation()
+                || report.hasOnlyCancelledResults();
         boolean reopened = false;
         Set<String> priorProviders = new LinkedHashSet<>();
         for (Integer priorLabNo : priorLabNos) {
