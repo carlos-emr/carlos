@@ -26,7 +26,9 @@ import ca.uhn.hl7v2.HL7Exception;
 import ca.uhn.hl7v2.model.Segment;
 import io.github.carlos_emr.carlos.integration.olis.nomenclature.OlisNomenclatureLoaderService;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisHl7EscapeCodec;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisHl7Layout;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisHl7v251ResponseParser;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisLaboratoryOrder;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.ConsentWarning;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.ObservationRecord;
@@ -794,13 +796,24 @@ public class OlisHl7DisplayHandler implements MessageHandler {
         return null;
     }
 
-    private record RawObxRef(String code, String subId, int wireIndex) {
+    private static final class RawObxRef {
+        final String code;
+        final String subId;
+        final int wireIndex;
+        String sortKey = "";
+
+        RawObxRef(String code, String subId, int wireIndex) {
+            this.code = code;
+            this.subId = subId;
+            this.wireIndex = wireIndex;
+        }
     }
 
     private static final class RawObrSlice {
         String placerOrder = "";
         String fillerOrder = "";
         String requestCode = "";
+        String requestDate = "";
         final List<RawObxRef> obxRefs = new ArrayList<>();
     }
 
@@ -811,7 +824,7 @@ public class OlisHl7DisplayHandler implements MessageHandler {
         this.patientCity = "";
         this.patientProvince = "";
         this.patientPostal = "";
-        List<String> reqDates = new ArrayList<>();
+        OlisHl7Layout layout = OlisHl7Layout.PUBLISHED;
         List<RawObrSlice> rawObrSlices = new ArrayList<>();
         RawObrSlice currentSlice = null;
         int obxWireIndex = 0;
@@ -824,7 +837,10 @@ public class OlisHl7DisplayHandler implements MessageHandler {
             }
             String[] fields = line.split("\\|", -1);
             String seg = fields[0].trim().toUpperCase(Locale.ROOT);
-            if ("PID".equals(seg)) {
+            if ("MSH".equals(seg)) {
+                layout = OlisHl7Layout.of(fields.length > 8 ? fields[8] : "",
+                        fields.length > 11 ? fields[11] : "", fields.length > 20 ? fields[20] : "");
+            } else if ("PID".equals(seg)) {
                 if (fields.length > 11 && !fields[11].isEmpty()) {
                     String[] addr = fields[11].split("~", -1)[0].split("\\^", -1);
                     this.patientAddress = unescapeComponent(addr, 0);
@@ -864,7 +880,7 @@ public class OlisHl7DisplayHandler implements MessageHandler {
                     currentSlice.requestCode = unescapeFirstComp(fields[4]);
                 }
                 String rawReqDate = fields.length > 6 ? fields[6].trim() : "";
-                reqDates.add(formatOptionalDate(rawReqDate));
+                currentSlice.requestDate = formatOptionalDate(rawReqDate);
             } else if ("OBX".equals(seg)) {
                 if (currentSlice == null) {
                     currentSlice = new RawObrSlice();
@@ -875,9 +891,11 @@ public class OlisHl7DisplayHandler implements MessageHandler {
                         ? OlisHl7EscapeCodec.unescape(fields[4], false).trim() : "";
                 currentSlice.obxRefs.add(new RawObxRef(code, subId, obxWireIndex));
                 obxWireIndex++;
+            } else if ("ZBX".equals(seg) && layout != OlisHl7Layout.EARLIER_CARLOS_COPY
+                    && fields.length > 2 && currentSlice != null && !currentSlice.obxRefs.isEmpty()) {
+                currentSlice.obxRefs.getLast().sortKey = OlisHl7EscapeCodec.unescape(fields[2], false);
             }
         }
-        this.obrRequestDates = reqDates;
         return rawObrSlices;
     }
 
@@ -887,24 +905,29 @@ public class OlisHl7DisplayHandler implements MessageHandler {
             List<RawObrSlice> rawObrSlices) {
         boolean[] usedSlice = new boolean[rawObrSlices.size()];
         List<List<Segment>> aligned = new ArrayList<>(orders.size());
+        List<String> requestDates = new ArrayList<>(orders.size());
         for (int i = 0; i < orders.size(); i++) {
             TestRequestRecord req = orders.get(i);
             List<ObservationRecord> orderObs = flattened.get(i);
             RawObrSlice slice = matchObrSlice(req, rawObrSlices, usedSlice, i);
+            requestDates.add(slice == null ? "" : slice.requestDate);
             List<Segment> orderSegs = new ArrayList<>(orderObs.size());
             if (slice == null) {
                 for (int j = 0; j < orderObs.size(); j++) {
                     orderSegs.add(null);
                 }
             } else {
-                boolean[] usedRef = new boolean[slice.obxRefs.size()];
+                // Results that share code and sub-id are told apart by their order alone.
+                List<RawObxRef> obxRefs = OlisLaboratoryOrder.arrange(
+                        slice.obxRefs, slice.obxRefs.stream().map(ref -> ref.sortKey).toList());
+                boolean[] usedRef = new boolean[obxRefs.size()];
                 for (int j = 0; j < orderObs.size(); j++) {
                     ObservationRecord obs = orderObs.get(j);
-                    int refIdx = matchObxRef(obs, slice.obxRefs, usedRef, j);
+                    int refIdx = matchObxRef(obs, obxRefs, usedRef, j);
                     Segment seg = null;
                     if (refIdx >= 0) {
                         usedRef[refIdx] = true;
-                        int wireIdx = slice.obxRefs.get(refIdx).wireIndex();
+                        int wireIdx = obxRefs.get(refIdx).wireIndex;
                         if (wireIdx >= 0 && wireIdx < rawObxSegments.size()) {
                             seg = rawObxSegments.get(wireIdx);
                         }
@@ -914,11 +937,21 @@ public class OlisHl7DisplayHandler implements MessageHandler {
             }
             aligned.add(orderSegs);
         }
+        this.obrRequestDates = requestDates;
         return aligned;
     }
 
     private static RawObrSlice matchObrSlice(
             TestRequestRecord req, List<RawObrSlice> slices, boolean[] used, int fallbackIdx) {
+        for (int s = 0; s < slices.size(); s++) {
+            RawObrSlice cand = slices.get(s);
+            if (!used[s] && !cand.placerOrder.isEmpty() && req.placerOrderNumber().equals(cand.placerOrder)
+                    && req.fillerOrderNumber().equals(cand.fillerOrder)
+                    && req.requestCode().equals(cand.requestCode)) {
+                used[s] = true;
+                return cand;
+            }
+        }
         for (int s = 0; s < slices.size(); s++) {
             if (used[s]) {
                 continue;
@@ -956,13 +989,13 @@ public class OlisHl7DisplayHandler implements MessageHandler {
     private static int matchObxRef(
             ObservationRecord obs, List<RawObxRef> refs, boolean[] used, int fallbackIdx) {
         for (int r = 0; r < refs.size(); r++) {
-            if (!used[r] && obs.observationCode().equals(refs.get(r).code())
-                    && obs.subId().equals(refs.get(r).subId())) {
+            if (!used[r] && obs.observationCode().equals(refs.get(r).code)
+                    && obs.subId().equals(refs.get(r).subId)) {
                 return r;
             }
         }
         for (int r = 0; r < refs.size(); r++) {
-            if (!used[r] && obs.observationCode().equals(refs.get(r).code())) {
+            if (!used[r] && obs.observationCode().equals(refs.get(r).code)) {
                 return r;
             }
         }

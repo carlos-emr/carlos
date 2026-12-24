@@ -45,6 +45,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -787,6 +788,126 @@ class OlisFhirAndHl7ParserUnitTest {
         String copy = new OlisFhirToHl7Converter().toHl7v251OruR01(report);
         assertThat(new OlisHl7v251ResponseParser().parseSingleReport(copy).testRequests().get(1).heading())
                 .isEqualTo("Antibiotic Sensitivity" + (blocked ? UNKNOWN_ORGANISM : " - " + organism));
+    }
+
+    @Test
+    void shouldShowCommentMethodAndLaboratoryOrder_forPublishedHl7() throws Exception {
+        OlisHl7DisplayHandler page = new OlisHl7DisplayHandler();
+        page.init(readFixture("hl7-published-comment-method-order.hl7"));
+
+        assertCommentMethodAndLaboratoryOrder(page);
+        assertCommentMethodAndLaboratoryOrder(pdfText(new OlisLabPdfComposer().composeFromHandler(page, null)));
+        // What the page reads from the message itself has to follow the new order too.
+        assertThat(List.of(page.getRequestDate(0), page.getRequestDate(1))).containsExactly("2026-12-16", "2026-12-17");
+        for (int j = 0; j < page.getOBXCount(1); j++) {
+            assertThat(page.getOBXSegment(1, j).encode()).contains("|" + page.getOBXResult(1, j) + "|");
+        }
+    }
+
+    @Test
+    void shouldShowCommentMethodAndLaboratoryOrder_forFhirAndItsStoredCopy() throws Exception {
+        OlisNormalizedReport report = new OlisFhirBundleParser()
+                .parseJson(readFixture("fhir-comment-method-order.json")).reports().getFirst();
+        assertCommentMethodAndLaboratoryOrder(pdfText(new OlisLabPdfComposer().compose(report, null)));
+
+        String copy = new OlisFhirToHl7Converter().toHl7v251OruR01(report);
+        assertThat(copy).contains("|&Urine^^^^&Catheter Urine|").contains("|&Cervix|");
+        OlisHl7DisplayHandler page = new OlisHl7DisplayHandler();
+        page.init(copy);
+        assertCommentMethodAndLaboratoryOrder(page);
+        assertCommentMethodAndLaboratoryOrder(pdfText(new OlisLabPdfComposer().composeFromHandler(page, null)));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false,false", "true,false", "false,true"})
+    void shouldKeepAntibioticsBelowTheirOrganism_whenResultsOfSeveralRequestsShareHeading(
+            boolean cultureRequestInAnswer, boolean grouped) throws Exception {
+        ObjectNode bundle = bundleWithResults(
+                "cult K000 ESCHERICHIA", "sens1 K010 AMPICILLIN-S", "sens1 K020 CIPROFLOXACIN-R",
+                "cult K030 STAPHYLOCOCCUS", "sens2 K010 AMPICILLIN-R", "sens2 K020 CIPROFLOXACIN-S");
+        ArrayNode entries = (ArrayNode) bundle.get("entry");
+        ObjectNode report = (ObjectNode) entries.get(0).get("resource");
+        if (cultureRequestInAnswer) {
+            report.putArray("basedOn").addObject().put("reference", "ServiceRequest/cult");
+            entries.addObject().putObject("resource").put("resourceType", "ServiceRequest").put("id", "cult")
+                    .putObject("code").put("text", "Culture");
+        }
+        if (grouped) {
+            ObjectNode group = entries.addObject().putObject("resource").put("resourceType", "Observation")
+                    .put("id", "group").put("status", "final");
+            group.putObject("code").put("text", "Culture and Sensitivity");
+            group.set("hasMember", report.get("result"));
+            report.putArray("result").addObject().put("reference", "Observation/group");
+        }
+
+        assertResultOrder(bundle,
+                "ESCHERICHIA", "AMPICILLIN-S", "CIPROFLOXACIN-R", "STAPHYLOCOCCUS", "AMPICILLIN-R", "CIPROFLOXACIN-S");
+    }
+
+    @Test
+    void shouldSortResults_whenAllNameTheSameRequest() throws Exception {
+        assertResultOrder(bundleWithResults("cult K020 SECOND", "cult K010 FIRST"), "FIRST", "SECOND");
+        // Without the name of its request, a result cannot be placed among the others.
+        assertResultOrder(bundleWithResults("cult K020 SECOND", "- K010 UNNAMED"), "SECOND", "UNNAMED");
+        assertResultOrder(bundleWithResults("- K020 UNNAMED", "- K010 ALSO"), "UNNAMED", "ALSO");
+    }
+
+    /** Builds a report with one result for each "request sort-key value"; the requests are not in the answer. */
+    private static ObjectNode bundleWithResults(String... results) {
+        ObjectNode bundle = new ObjectMapper().createObjectNode().put("resourceType", "Bundle").put("type", "searchset");
+        ArrayNode entries = bundle.putArray("entry");
+        ObjectNode report = entries.addObject().putObject("resource")
+                .put("resourceType", "DiagnosticReport").put("id", "dr").put("status", "final");
+        report.putObject("code").put("text", "Laboratory Report");
+        ArrayNode references = report.putArray("result");
+        for (String result : results) {
+            String[] parts = result.split(" ");
+            String id = "o" + references.size();
+            references.addObject().put("reference", "Observation/" + id);
+            ObjectNode observation = entries.addObject().putObject("resource")
+                    .put("resourceType", "Observation").put("id", id).put("status", "final").put("valueString", parts[2]);
+            observation.putObject("code").put("text", "FAKE Test");
+            observation.putArray("extension").addObject()
+                    .put("url", "http://ehealthontario.ca/fhir/StructureDefinition/ca-on-lab-ext-sort-key")
+                    .put("valueString", parts[1]);
+            if (!"-".equals(parts[0])) {
+                observation.putArray("basedOn").addObject().put("reference", "ServiceRequest/" + parts[0]);
+            }
+        }
+        return bundle;
+    }
+
+    /** Checks the PDF of the search result, and the lab page of the copy that CARLOS stores. */
+    private static void assertResultOrder(ObjectNode bundle, String... values) throws Exception {
+        OlisNormalizedReport report = new OlisFhirBundleParser().parseJson(bundle.toString()).reports().getFirst();
+        assertThat(report.testRequests()).hasSize(1);
+        assertThat(pdfText(new OlisLabPdfComposer().compose(report, null))).containsSubsequence(values);
+
+        OlisHl7DisplayHandler page = new OlisHl7DisplayHandler();
+        page.init(new OlisFhirToHl7Converter().toHl7v251OruR01(report));
+        assertThat(IntStream.range(0, page.getOBXCount(0)).mapToObj(j -> page.getOBXResult(0, j))
+                .filter(value -> !value.isBlank())).containsExactly(values);
+    }
+
+    private static void assertCommentMethodAndLaboratoryOrder(OlisHl7DisplayHandler page) {
+        assertThat(page.getHeaders()).containsExactly("Chlamydia", "Urinalysis");
+        assertThat(page.getOBRCommentCount(0)).isEqualTo(1);
+        assertThat(page.getOBRComment(0, 0)).isEqualTo("Collector's comment: Patient may not have fasted for test");
+        assertThat(page.getOBRCommentCount(1)).isZero();
+        assertThat(page.getOBXCommentCount(0, 0)).isEqualTo(1);
+        assertThat(page.getOBXComment(0, 0, 0)).isEqualTo("Method: PCR");
+        // A result without a sort key keeps its place in the message.
+        assertThat(IntStream.range(0, page.getOBXCount(1)).mapToObj(j -> page.getOBXResult(1, j)))
+                .containsExactly("FIRST", "UNKEYED", "SECOND", "THIRD");
+    }
+
+    private static void assertCommentMethodAndLaboratoryOrder(String pdf) {
+        assertThat(pdf).containsSubsequence(
+                squeeze("Test Request: Chlamydia"), squeeze("Specimen: Cervix"),
+                squeeze("Collector's comment: Patient may not have fasted for test"),
+                "NEGATIVE", squeeze("Method: PCR"),
+                squeeze("Test Request: Urinalysis"), squeeze("Specimen: Urine (Catheter Urine)"),
+                "FIRST", "UNKEYED", "SECOND", "THIRD");
     }
 
     private static void assertPanelHeadings(OlisHl7DisplayHandler page, int firstPanel) throws Exception {

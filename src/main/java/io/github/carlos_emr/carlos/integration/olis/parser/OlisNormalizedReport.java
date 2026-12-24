@@ -524,6 +524,30 @@ public record OlisNormalizedReport(
     }
 
     /**
+     * Labels the collector's comment ({@code OBR-39}, FHIR {@code Specimen.note}) for the request comments.
+     *
+     * @param comment String comment text (nullable)
+     * @return List the labelled comment, empty when there is none
+     */
+    static List<String> collectorComment(String comment) {
+        return labelled("Collector's comment: ", comment);
+    }
+
+    /**
+     * Labels the observation method ({@code OBX-17}, FHIR {@code Observation.method}) for the result comments.
+     *
+     * @param method String method text (nullable)
+     * @return List the labelled method, empty when there is none
+     */
+    static List<String> observationMethod(String method) {
+        return labelled("Method: ", method);
+    }
+
+    private static List<String> labelled(String label, String text) {
+        return text == null || text.isBlank() ? List.of() : List.of(label + text.trim());
+    }
+
+    /**
      * The result of another request that a test request was ordered on ({@code OBR-26} and
      * {@code OBR-29}, FHIR {@code ServiceRequest.reasonReference}): for a sensitivity panel, the
      * organism its culture found.

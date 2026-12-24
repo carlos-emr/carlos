@@ -270,7 +270,7 @@ public class OlisHl7v251ResponseParser {
                         currentOrder = new OrderBuilder();
                         currentPatient.orders.add(currentOrder);
                     }
-                    applyObr(currentPatient, currentOrder, fields);
+                    applyObr(layout, currentPatient, currentOrder, fields);
                     currentObs = null;
                     currentContext = "OBR";
                 }
@@ -298,6 +298,8 @@ public class OlisHl7v251ResponseParser {
                     if (layout == OlisHl7Layout.EARLIER_CARLOS_COPY) {
                         applyEarlierZbx(fields, currentPatient, currentOrder, currentObs,
                                 consentWarningCodes, envelopeWarnings);
+                    } else if (currentObs != null) {
+                        currentObs.sortKey = OlisHl7EscapeCodec.unescape(field(fields, 2), false);
                     }
                 }
                 case OlisHl7Layout.CONSENT_STATE_SEGMENT -> {
@@ -575,7 +577,7 @@ public class OlisHl7v251ResponseParser {
         }
     }
 
-    private void applyObr(PatientBuilder pb, OrderBuilder order, String[] fields) {
+    private void applyObr(OlisHl7Layout layout, PatientBuilder pb, OrderBuilder order, String[] fields) {
         order.obrPopulated = true;
         String placerOrder = firstComponent(field(fields, 2));
         String fillerOrder = firstComponent(field(fields, 3));
@@ -609,9 +611,12 @@ public class OlisHl7v251ResponseParser {
         String obr15 = field(fields, 15);
         if (!obr15.isEmpty()) {
             String[] c = obr15.split("\\^", -1);
-            order.specimenType = OlisHl7EscapeCodec.unescape(component(c, 0), false).trim();
-            order.specimenSourceSite = OlisHl7EscapeCodec.unescape(component(c, 1), false).trim();
+            order.specimenType = codedText(component(c, 0), "&");
+            // The site modifier is component 5; the earlier copies kept the site in component 2.
+            order.specimenSourceSite = codedText(
+                    component(c, layout == OlisHl7Layout.EARLIER_CARLOS_COPY ? 1 : 4), "&");
         }
+        order.notes.addAll(OlisNormalizedReport.collectorComment(codedText(field(fields, 39), "\\^")));
 
         PractitionerInfo obrOrdering = parseXcn(field(fields, 16));
         if (obrOrdering != null) {
@@ -649,6 +654,7 @@ public class OlisHl7v251ResponseParser {
         boolean earlier = layout == OlisHl7Layout.EARLIER_CARLOS_COPY;
         // ZBR-1 is the Test Request Blocking Indicator; the earlier copies kept a set id there.
         order.blockMarked = !earlier && "Y".equals(field(fields, 1).trim());
+        order.sortKey = earlier ? "" : OlisHl7EscapeCodec.unescape(field(fields, 11), false);
         OrganizationInfo collecting = parseOrgField(field(fields, earlier ? 2 : 3), "", "COLLECTING");
         OrganizationInfo performing = parseOrgField(field(fields, earlier ? 3 : 6), "", "PERFORMING");
         OrganizationInfo reporting = parseOrgField(field(fields, 4), "", "REPORTING");
@@ -716,6 +722,7 @@ public class OlisHl7v251ResponseParser {
         obs.abnormalFlag = OlisHl7EscapeCodec.unescape(field(fields, 8), false).trim();
         obs.resultStatus = OlisHl7EscapeCodec.unescape(field(fields, 11), false).trim().toUpperCase(Locale.ROOT);
         obs.observationTimestamp = normalizeHl7Timestamp(field(fields, 14));
+        obs.notes.addAll(OlisNormalizedReport.observationMethod(codedText(field(fields, 17), "\\^")));
 
         // Performing org OBX-15 or OBX-23
         OrganizationInfo perfOrg = parseOrgField(field(fields, 23), "", "PERFORMING");
@@ -1051,6 +1058,13 @@ public class OlisHl7v251ResponseParser {
         return index >= 0 && index < components.length ? components[index] : "";
     }
 
+    /** Returns the text of a coded element, or its code when it has no text. */
+    private static String codedText(String raw, String separatorRegex) {
+        String[] parts = raw.split(separatorRegex, -1);
+        String text = OlisHl7EscapeCodec.unescape(component(parts, 1), false).trim();
+        return !text.isEmpty() ? text : OlisHl7EscapeCodec.unescape(component(parts, 0), false).trim();
+    }
+
     private static String firstComponent(String rawField) {
         if (rawField == null || rawField.isEmpty()) {
             return "";
@@ -1276,6 +1290,7 @@ public class OlisHl7v251ResponseParser {
                     requests.set(i, requests.get(i).withParentResult(link.resolve(groupOrders, requests)));
                 }
             }
+            requests = OlisLaboratoryOrder.arrange(requests, groupOrders.stream().map(o -> o.sortKey).toList());
             if (groupFillerOrderNumber.isEmpty()) {
                 groupFillerOrderNumber = fillerOrderNumber;
             }
@@ -1426,6 +1441,7 @@ public class OlisHl7v251ResponseParser {
         EntityId placerEntity = EntityId.NONE;
         EntityId fillerEntity = EntityId.NONE;
         ParentLink parentLink;
+        String sortKey = "";
         String specimenCollectedAt = "";
         String specimenReceivedAt = "";
         String specimenType = "";
@@ -1507,7 +1523,7 @@ public class OlisHl7v251ResponseParser {
 
             Set<ObsBuilder> visited = Collections.newSetFromMap(new IdentityHashMap<>());
             List<ObservationRecord> result = new ArrayList<>(roots.size());
-            for (ObsBuilder root : roots) {
+            for (ObsBuilder root : OlisLaboratoryOrder.arrange(roots, roots.stream().map(o -> o.sortKey).toList())) {
                 if (!visited.contains(root)) {
                     result.add(root.build(orderBlocked, overrideApplied, visited, 0, MAX_HIERARCHY_DEPTH));
                 }
@@ -1538,6 +1554,7 @@ public class OlisHl7v251ResponseParser {
         String observationName = "";
         String codingSystem = "";
         String subId = "";
+        String sortKey = "";
         String parentSubId = "";
         String valueType = "ST";
         String value = "";
@@ -1563,7 +1580,8 @@ public class OlisHl7v251ResponseParser {
             boolean effOverride = sensitiveOverride || inheritedOverride;
             List<ObservationRecord> childRecords = new ArrayList<>(children.size());
             if (depth < maxDepth) {
-                for (ObsBuilder child : children) {
+                for (ObsBuilder child : OlisLaboratoryOrder.arrange(
+                        children, children.stream().map(o -> o.sortKey).toList())) {
                     if (!visited.contains(child)) {
                         childRecords.add(child.build(effBlocked, effOverride, visited, depth + 1, maxDepth));
                     }

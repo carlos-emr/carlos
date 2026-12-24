@@ -48,7 +48,8 @@ import java.util.Objects;
  *
  * <p>Preserves Placer Group Number ({@code ORC-4}), Filler Order Number ({@code OBR-3}),
  * LOINC/TR nomenclature codes, abnormal/critical flags, microbiology {@code OBX-4} sub-ID
- * hierarchies, {@code NTE} comments, specimen collection/received timestamps, reporting and
+ * hierarchies, {@code NTE} comments (the collector's comment and the method of a result among them),
+ * the laboratory's order of requests and results, specimen collection/received timestamps, reporting and
  * performing laboratories ({@code ZBR}/{@code ZRP}), and the patient's consent blocks
  * ({@code ZPD-3}, {@code ZBR-1}) so FHIR-imported reports persist and render identically to
  * HL7-polled and historical OSCAR 19 {@code OLIS_HL7} records. The segments use the positions of
@@ -217,8 +218,7 @@ public class OlisFhirToHl7Converter {
                     .append(OlisHl7EscapeCodec.escapeComponent(req.priority())).append("||")
                     .append(collected).append("|||||||")
                     .append(received).append('|')
-                    .append(OlisHl7EscapeCodec.escapeComponent(req.specimenType())).append('^')
-                    .append(OlisHl7EscapeCodec.escapeComponent(req.specimenSourceSite())).append('|')
+                    .append(formatSpecimenSource(req)).append('|')
                     .append(orderingXcn).append("||||||||")
                     .append(OlisHl7EscapeCodec.escapeComponent(report.discipline())).append('|')
                     .append(OlisHl7EscapeCodec.escapeComponent(obrStatus)).append('|')
@@ -344,6 +344,13 @@ public class OlisFhirToHl7Converter {
             }
             flattenWithSubIds(child, childSubId, target);
         }
+    }
+
+    /** Formats {@code OBR-15}: the text of the specimen source, and of the site modifier in component 5. */
+    private static String formatSpecimenSource(TestRequestRecord req) {
+        String type = OlisHl7EscapeCodec.escapeComponent(req.specimenType());
+        String site = OlisHl7EscapeCodec.escapeComponent(req.specimenSourceSite());
+        return (type.isEmpty() ? "" : "&" + type) + (site.isEmpty() ? "" : "^^^^&" + site);
     }
 
     /**

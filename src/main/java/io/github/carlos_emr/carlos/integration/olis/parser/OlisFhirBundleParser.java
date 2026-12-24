@@ -480,6 +480,7 @@ public class OlisFhirBundleParser {
         List<ObservationRecord> allObservations = new ArrayList<>();
         List<Observation> resolvedObservations = new ArrayList<>();
         Map<Observation, String> subIds = new IdentityHashMap<>();
+        Map<String, Observation> observationsBySubId = new HashMap<>();
         int obsSeq = 0;
         for (Reference obsRef : report.getResult()) {
             Observation obs = resolve(obsRef, Observation.class, localIndex);
@@ -493,6 +494,7 @@ public class OlisFhirBundleParser {
                     bundleConsent.blocked920(), overrideApplied, subIds);
             allObservations.add(rec);
             resolvedObservations.add(obs);
+            observationsBySubId.put(rec.subId(), obs);
             if (rec.blocked() || hasBlockedChild(rec.childObservations())) {
                 anyBlocked = true;
             }
@@ -605,8 +607,10 @@ public class OlisFhirBundleParser {
                 String reqCode = extractCodingCode(sr.getCode());
                 String reqSystem = extractCodingSystem(sr.getCode());
                 String reqName = enrichRequestName(reqCode, extractConceptDisplay(sr.getCode()));
-                List<String> reqNotes = extractAnnotations(sr.getNote());
-                List<ObservationRecord> assignedObs = obsBuckets.get(idx);
+                List<String> reqNotes = collectorComments(srSpecimen);
+                reqNotes.addAll(extractAnnotations(sr.getNote()));
+                List<ObservationRecord> assignedObs = arrangeResults(
+                        obsBuckets.get(idx), observationsBySubId, localIndex);
                 if ((srBlocked || patientSnapshot.patientLevelBlocked()) && !assignedObs.isEmpty()) {
                     assignedObs = markBlockedRecursive(assignedObs, overrideApplied);
                 }
@@ -635,13 +639,17 @@ public class OlisFhirBundleParser {
                     testRequests.set(idx, testRequests.get(idx).withParentResult(parent));
                 }
             }
+            testRequests = OlisLaboratoryOrder.arrange(testRequests,
+                    serviceRequests.stream().map(OlisFhirBundleParser::extractSortKey).toList());
         } else {
             String reqCode = extractCodingCode(report.getCode());
             String reqSystem = extractCodingSystem(report.getCode());
             String reqName = enrichRequestName(reqCode, extractConceptDisplay(report.getCode()));
             boolean reqBlocked = bundleConsent.blocked320();
-            List<ObservationRecord> obsList = (reqBlocked || patientSnapshot.patientLevelBlocked())
-                    ? markBlockedRecursive(allObservations, overrideApplied) : allObservations;
+            List<ObservationRecord> obsList = arrangeResults(allObservations, observationsBySubId, localIndex);
+            if (reqBlocked || patientSnapshot.patientLevelBlocked()) {
+                obsList = markBlockedRecursive(obsList, overrideApplied);
+            }
             testRequests.add(new TestRequestRecord(
                     reqCode,
                     reqName,
@@ -658,7 +666,7 @@ public class OlisFhirBundleParser {
                     performingLab != null ? performingLab.displayLabel() : "",
                     collectingLab != null ? collectingLab.displayLabel() : "",
                     obsList,
-                    List.of()));
+                    collectorComments(primarySpecimen)));
         }
 
         if (accessionNumber.isEmpty()) {
@@ -876,9 +884,14 @@ public class OlisFhirBundleParser {
         }
         String obsTime = extractObservationTimestamp(obs);
         String perfLab = extractObservationPerformerName(obs, localIndex);
-        List<String> notes = redacted ? List.of() : extractAnnotations(obs.getNote());
+        List<String> notes = new ArrayList<>();
+        if (!redacted) {
+            notes.addAll(OlisNormalizedReport.observationMethod(extractConceptDisplay(obs.getMethod())));
+            notes.addAll(extractAnnotations(obs.getNote()));
+        }
 
         List<ObservationRecord> children = new ArrayList<>();
+        Map<String, Observation> childrenBySubId = new HashMap<>();
         if (depth < MAX_HAS_MEMBER_DEPTH && obs.hasHasMember()) {
             int childIdx = 0;
             for (Reference memberRef : obs.getHasMember()) {
@@ -891,9 +904,10 @@ public class OlisFhirBundleParser {
                     continue;
                 }
                 childIdx++;
+                String childSubId = subId + "." + childIdx;
                 children.add(parseObservation(
-                        child, localIndex, subId + "." + childIdx, visited, depth + 1, blocked, overrideApplied,
-                        subIds));
+                        child, localIndex, childSubId, visited, depth + 1, blocked, overrideApplied, subIds));
+                childrenBySubId.put(childSubId, child);
             }
         }
 
@@ -912,7 +926,7 @@ public class OlisFhirBundleParser {
                 perfLab,
                 blocked,
                 blocked && overrideApplied,
-                children,
+                arrangeResults(children, childrenBySubId, localIndex),
                 notes);
     }
 
@@ -1394,6 +1408,61 @@ public class OlisFhirBundleParser {
     private static String extractSpecimenBodySite(Specimen sp) {
         return sp != null && sp.hasCollection() && sp.getCollection().hasBodySite()
                 ? extractConceptDisplay(sp.getCollection().getBodySite()) : "";
+    }
+
+    private static List<String> collectorComments(Specimen sp) {
+        List<String> comments = new ArrayList<>();
+        if (sp != null) {
+            for (String note : extractAnnotations(sp.getNote())) {
+                comments.addAll(OlisNormalizedReport.collectorComment(note));
+            }
+        }
+        return comments;
+    }
+
+    /**
+     * Returns the laboratory's sort key. The profile names one extension for requests and results, but
+     * its own examples also use one of their own for each; they all end the same way.
+     */
+    private static String extractSortKey(DomainResource resource) {
+        for (Extension ext : resource.getExtension()) {
+            if (ext.hasUrl() && ext.getUrl().endsWith("sort-key") && ext.getValue() instanceof StringType key
+                    && key.hasValue()) {
+                return key.getValue();
+            }
+        }
+        return "";
+    }
+
+    /**
+     * Puts results in the laboratory's order when they all name the same test request. A sort key counts
+     * only within its request, and a laboratory starts again for each one. Results of several requests, or
+     * of one that is not named, stay in message order: otherwise the antibiotics of two organisms mix.
+     */
+    private static List<ObservationRecord> arrangeResults(
+            List<ObservationRecord> results,
+            Map<String, Observation> observationsBySubId,
+            Map<String, Resource> localIndex) {
+        List<Observation> observations =
+                results.stream().map(result -> observationsBySubId.get(result.subId())).toList();
+        Set<Object> requests = new HashSet<>();
+        for (Observation obs : observations) {
+            requests.add(requestOf(obs, localIndex));
+        }
+        if (requests.size() != 1 || requests.contains(null)) {
+            return results;
+        }
+        return OlisLaboratoryOrder.arrange(
+                results, observations.stream().map(OlisFhirBundleParser::extractSortKey).toList());
+    }
+
+    /** Returns the one test request that a result names, or its address when it is not in the answer, or null. */
+    private static Object requestOf(Observation obs, Map<String, Resource> localIndex) {
+        if (obs.getBasedOn().size() != 1) {
+            return null;
+        }
+        Resource request = resolveAny(obs.getBasedOnFirstRep(), localIndex);
+        return request != null ? request : obs.getBasedOnFirstRep().getReference();
     }
 
     private static List<String> extractAnnotations(List<Annotation> annotations) {
