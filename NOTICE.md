@@ -53,6 +53,11 @@ or OpenO, or that another contributor wrote part of under the GPL, stays under
 GPL-3.0-or-later with its original notice. Three Schedule Workspace files hold both:
 their headers name the part that comes from the older day sheet.
 
+Some tests, scripts and documentation pages with work by outside authors were moved to a
+new licence in December 2026.
+[`outside-authors-2026-12-24.md`](docs/legal/relicensing/outside-authors-2026-12-24.md)
+records what the project owner confirmed about them, and which files were put back.
+
 ## Database Files
 
 Most files under `database/mysql/` carry no notice of their own. Flyway
@@ -66,8 +71,8 @@ texts are in [`LICENSES/`](LICENSES/).
 
 Files added to `scripts/` since February 2026 are under AGPL-3.0-or-later,
 copyright CARLOS Contributors, unless the file or its directory names someone
-else. [`scripts/REUSE.toml`](scripts/REUSE.toml) records this for files that
-cannot hold a notice of their own.
+else or another licence. [`scripts/REUSE.toml`](scripts/REUSE.toml) records this
+for files that cannot hold a notice of their own.
 
 ## Images
 
@@ -87,7 +92,8 @@ A file that is not listed keeps its original terms.
 
 Pages, screenshots and result tables added to `docs/` since February 2026 are
 under [CC BY 4.0](LICENSES/CC-BY-4.0.txt), copyright CARLOS Contributors.
-[`docs/REUSE.toml`](docs/REUSE.toml) lists them. The clean-room evidence in
+[`docs/REUSE.toml`](docs/REUSE.toml) lists them; a page that is not listed and has
+no notice of its own keeps its original terms. The clean-room evidence in
 `docs/security/cleanroom/` is under AGPL-3.0-or-later instead, recorded in the
 same file. This replaces the GPL-2.0-or-later statement in that folder's
 `oneid-6440/README.md`, which cannot be edited because the clean-room check

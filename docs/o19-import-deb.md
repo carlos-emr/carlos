@@ -1,5 +1,8 @@
 # Migrating a clinic from OSCAR 19 (experimental)
 
+<!-- Nine lines on carried OAuth credentials, by José Martínez Ríos (#5395), are not under CC BY 4.0.
+They keep the terms they came with: legal/relicensing/outside-authors-2026-12-24.md. -->
+
 `carlos-ctl import-o19` imports an OSCAR 19 clinic backup into a **stock
 initial deploy** of the CARLOS Debian package. The feature is
 **(experimental)**: every migration's output should receive a technical

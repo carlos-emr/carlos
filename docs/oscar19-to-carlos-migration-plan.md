@@ -1,5 +1,8 @@
 # OSCAR 19 → CARLOS Clinic Migration Plan (Turnkey Import)
 
+<!-- Nine lines on carried OAuth credentials, by José Martínez Ríos (#5395), are not under CC BY 4.0.
+They keep the terms they came with: legal/relicensing/outside-authors-2026-12-24.md. -->
+
 **Status:** Plan / design document (implementation tracked separately)
 **Scope:** Migrating a live clinic from OSCAR 19 (oscaremr) to CARLOS EMR using two
 artifacts produced on the old server: a full `mysqldump` of the OSCAR database and a

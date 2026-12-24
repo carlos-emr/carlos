@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 CARLOS Contributors
+# The loop over SOURCE_OPTIONAL_COLUMNS, by José Martínez Ríos (#5395), was contributed under
+# AGPL-3.0-only and stays under it. See docs/legal/relicensing/outside-authors-2026-12-24.md.
 """generate_manifests.py — regenerate the OSCAR 19 import manifests.
 
 Parses the OSCAR 19 schema sources (a Bitbucket oscaremr/oscar checkout) and

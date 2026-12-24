@@ -140,7 +140,8 @@ For questions about documentation:
 
 Documentation added since February 2026 is under [CC BY 4.0](../LICENSES/CC-BY-4.0.txt), copyright
 CARLOS Contributors. Code samples keep the licence of the code they come from. Older documents and
-material from other organizations keep their own terms. [`REUSE.toml`](REUSE.toml) lists what is covered.
+material from other organizations keep their own terms. [`REUSE.toml`](REUSE.toml) lists what is covered;
+a page that is not listed and has no notice of its own keeps its original terms.
 
 ---
 

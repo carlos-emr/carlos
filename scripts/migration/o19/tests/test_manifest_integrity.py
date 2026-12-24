@@ -1,5 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 CARLOS Contributors
+# test_oauth_access_tokens_remain_live_with_their_original_credentials, by José Martínez Ríos
+# (#5395), was contributed under AGPL-3.0-only and stays under it.
+# See docs/legal/relicensing/outside-authors-2026-12-24.md.
 """Integrity contract for the generated OSCAR 19 import manifests.
 
 These tests gate what the manifest is allowed to ship: every table

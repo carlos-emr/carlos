@@ -4,6 +4,8 @@ version = 1
 # Code, JSON and older documents under docs/ are not listed, nor is material from other
 # organizations, such as the Ministry of Health manuals in billing/. A new page can carry its
 # own notice instead of being added here; see copyright-header-carlos.md.
+# oauth-o19-compatibility.md is left out on purpose, so do not add a pattern that matches it: CARLOS
+# has no agreement of its author to CC BY 4.0. See legal/relicensing/outside-authors-2026-12-24.md.
 [[annotations]]
 path = [
   "account-access-revocation.md",
@@ -67,8 +69,8 @@ path = [
   "migration/ebs-without-jasypt.md",
   "mobile-oauth.md",
   "modern-chart-cutover.md",
-  "o*.md",
-  "oauth-*.md",
+  "o19-*.md",
+  "oauth-configuration-contracts.md",
   "oneid-identity-profile.md",
   "opencode-workflow.md",
   "oscar*.md",
