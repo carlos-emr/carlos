@@ -124,4 +124,77 @@ class Frm2ActionLabCoverageUnitTest extends CarlosUnitTestBase {
         verify(formRecord).saveFormRecord(eq(actor), any(Properties.class));
         assertThat(response.getStatus()).isEqualTo(200);
     }
+
+    @Test
+    void shouldKeep422Status_whenSendErrorThrowsIOException() throws Exception {
+        var request = new MockHttpServletRequest("POST", "/form/formname");
+        request.setParameter("form_class", "LabReq07");
+        request.setParameter("demographic_no", "1");
+        request.setParameter("formId", "7");
+        request.setParameter("submit", "save");
+        request.setParameter("psa_insured", "on");
+        request.setParameter("psa_uninsured", "on");
+        var response = org.mockito.Mockito.spy(new MockHttpServletResponse());
+        org.mockito.Mockito.doThrow(new java.io.IOException("broken pipe"))
+                .when(response).sendError(eq(422), org.mockito.ArgumentMatchers.anyString());
+        var actor = mock(LoggedInInfo.class);
+        var security = createAndRegisterMock(SecurityInfoManager.class);
+        when(security.hasPrivilege(actor, "_form", "w", null)).thenReturn(true);
+        when(security.hasPrivilege(actor, "_form", "w", "1")).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(actor, 1)).thenReturn(true);
+        var formRecord = mock(FrmRecord.class);
+        try (var servlet = mockStatic(ServletActionContext.class);
+             var login = mockStatic(LoggedInInfo.class);
+             var factory = mockConstruction(FrmRecordFactory.class,
+                     (created, context) -> when(created.factory("LabReq07")).thenReturn(formRecord))) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(actor);
+            assertThat(new Frm2Action().execute()).isEqualTo(ActionSupport.NONE);
+            assertThat(factory.constructed()).hasSize(1);
+        }
+        assertThat(response.getStatus()).isEqualTo(422);
+    }
+
+    @Test
+    void shouldLogUnsavedAndHandleSaveFormLetter_forNonRetiredForms() throws Exception {
+        var actor = mock(LoggedInInfo.class);
+        when(actor.getLoggedInProviderNo()).thenReturn("999998");
+        var security = createAndRegisterMock(SecurityInfoManager.class);
+        when(security.hasPrivilege(actor, "_form", "w", null)).thenReturn(true);
+        when(security.hasPrivilege(actor, "_form", "w", "1")).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(actor, 1)).thenReturn(true);
+        var formRecord = mock(FrmRecord.class);
+        when(formRecord.saveFormRecord(eq(actor), any(Properties.class))).thenReturn(0);
+        when(formRecord.findActionValue("exit")).thenReturn("exit");
+        when(formRecord.createActionURL("exit", "exit", "1", "0")).thenReturn("exit");
+
+        var zeroSaveReq = new MockHttpServletRequest("POST", "/form/formname");
+        zeroSaveReq.setParameter("form_class", "LabReq10");
+        zeroSaveReq.setParameter("demographic_no", "1");
+        zeroSaveReq.setParameter("formId", "7");
+        zeroSaveReq.setParameter("submit", "exit");
+        var letterReq = new MockHttpServletRequest("POST", "/form/formname");
+        letterReq.setParameter("form_class", "LabReq10");
+        letterReq.setParameter("demographic_no", "1");
+        letterReq.setParameter("formId", "7");
+        letterReq.setParameter("submit", "saveFormLetter");
+
+        try (var servlet = mockStatic(ServletActionContext.class);
+             var login = mockStatic(LoggedInInfo.class);
+             var factory = mockConstruction(FrmRecordFactory.class,
+                     (created, context) -> when(created.factory("LabReq10")).thenReturn(formRecord))) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(zeroSaveReq);
+            servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+            login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(zeroSaveReq)).thenReturn(actor);
+            assertThat(new Frm2Action().execute()).isEqualTo("exit");
+            assertThat(zeroSaveReq.getAttribute("saveSuccess")).isEqualTo(Boolean.FALSE);
+
+            servlet.when(ServletActionContext::getRequest).thenReturn(letterReq);
+            servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+            login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(letterReq)).thenReturn(actor);
+            assertThat(new Frm2Action().execute()).isNull();
+            assertThat(factory.constructed()).hasSize(2);
+        }
+    }
 }

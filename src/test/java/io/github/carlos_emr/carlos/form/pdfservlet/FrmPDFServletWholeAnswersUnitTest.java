@@ -578,4 +578,10 @@ class FrmPDFServletWholeAnswersUnitTest {
         }
         assertThat(saved).hasSize(4);
     }
+
+    @Test
+    void shouldPrintPropertyValue_whenDoubleUnderscoreEntryHasNoFixedTextColumn() throws Exception {
+        place("__customNote", "left, 50, 100, 0, " + BIG, "FAKE-double-underscore");
+        assertThat(print()).extracting(Word::text).containsExactly("FAKE-double-underscore");
+    }
 }

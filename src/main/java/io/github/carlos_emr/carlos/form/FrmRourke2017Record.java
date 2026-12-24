@@ -86,9 +86,9 @@ public class FrmRourke2017Record extends FrmRecord implements JasperReportPdfPri
                 // Set form defaults
                 props.setProperty("demographic_no", String.valueOf(demographicNo));
                 props.setProperty("c_pName", demo.getFormattedName());
-                props.setProperty("formCreated", UtilDateUtilities.DateToString(new Date(), DISPLAY_DATE));
+                props.setProperty("formCreated", UtilDateUtilities.DateToString(new Date(), "dd/MM/yyyy"));
                 dob = UtilDateUtilities.calcDate(demo.getYearOfBirth(), demo.getMonthOfBirth(), demo.getDateOfBirth());
-                props.setProperty("c_birthDate", UtilDateUtilities.DateToString(dob, DISPLAY_DATE));
+                props.setProperty("c_birthDate", UtilDateUtilities.DateToString(dob, "dd/MM/yyyy"));
                 String postal = demo.getPostal();
                 if (postal != null && postal.length() >= 6) {
                     postal = postal.replaceAll("\\s+", "");
@@ -114,7 +114,7 @@ public class FrmRourke2017Record extends FrmRecord implements JasperReportPdfPri
 
                 rourkeVal = props.getProperty("c_birthDate", "");
                 dob = UtilDateUtilities.calcDate(demo.getYearOfBirth(), demo.getMonthOfBirth(), demo.getDateOfBirth());
-                demoVal = UtilDateUtilities.DateToString(dob, DISPLAY_DATE);
+                demoVal = UtilDateUtilities.DateToString(dob, "dd/MM/yyyy");
 
                 if (!rourkeVal.equals(demoVal)) {
                     props.setProperty("c_birthDate", demoVal);
@@ -122,7 +122,7 @@ public class FrmRourke2017Record extends FrmRecord implements JasperReportPdfPri
                 }
 
                 String gestationalAge = "";
-                if (form.getStartOfGestation() != null && dob != null) {
+                if (form.getStartOfGestation() != null) {
                     gestationalAge = calculateGestationalAgeInWeeks(form.getStartOfGestation(), dob) + " weeks";
                 }
                 props.setProperty("c_gestationalAge", gestationalAge);
@@ -146,7 +146,7 @@ public class FrmRourke2017Record extends FrmRecord implements JasperReportPdfPri
             Calendar cal = Calendar.getInstance();
             cal.setTime(dob);
             cal.add(Calendar.YEAR, 2);
-            props.setProperty("__startDate", UtilDateUtilities.DateToString(cal.getTime(), DISPLAY_DATE));
+            props.setProperty("__startDate", UtilDateUtilities.DateToString(cal.getTime(), "dd/MM/yyyy"));
         }
 
         //don't forget to set the xAxis scale for the 2 pages
@@ -158,7 +158,7 @@ public class FrmRourke2017Record extends FrmRecord implements JasperReportPdfPri
 
     public int saveFormRecord(Properties props) throws SQLException {
         FrmRecordHelp frmRec = new FrmRecordHelp();
-        frmRec.setDateFormat(DISPLAY_DATE);
+        frmRec.setDateFormat("dd/MM/yyyy");
 
         FormRourke2017 newForm = new FormRourke2017(props);
         newForm.createBooleanValueMapFromFormProperties(props);

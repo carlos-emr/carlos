@@ -268,4 +268,71 @@ class RourkeGrowthHistoryUnitTest extends CarlosUnitTestBase {
         assertThat(graph.getProperty("c_birthDate")).isEqualTo("10/06/2021");
         assertThat(graph.getProperty("__startDate")).isEqualTo("10/06/2023");
     }
+
+    @Test
+    void shouldCoverAllGraphModesAndMeasurementDateFallbacks_forRourke2017And2020() {
+        var record2017 = new FrmRourke2017Record();
+        assertThat(record2017.getGraph(null, 7, 0)).isEmpty();
+        var record2020 = new FrmRourke2020Record();
+        assertThat(record2020.getGraph(null, 7, 0)).isEmpty();
+        record2020.setGraphType("UNKNOWN");
+        assertThatThrownBy(() -> record2020.getGraph(null, 7, 99))
+                .isInstanceOf(IllegalArgumentException.class);
+        when(dao2017.find(404)).thenReturn(null);
+        record2017.setGraphType("HEAD_CIRC");
+        assertThatThrownBy(() -> record2017.getGraph(null, 7, 404))
+                .isInstanceOf(SecurityException.class);
+        var other2020 = new FormRourke2020();
+        other2020.setDemographicNo(999);
+        when(dao2020.find(404)).thenReturn(other2020);
+        record2020.setGraphType("LENGTH");
+        assertThatThrownBy(() -> record2020.getGraph(null, 7, 404))
+                .isInstanceOf(SecurityException.class);
+
+        var row2017 = new FormRourke2017();
+        row2017.setDemographicNo(7);
+        row2017.setC_birthDate(Date.valueOf("2020-01-15"));
+        when(dao2017.find(42)).thenReturn(row2017);
+
+        var row2020 = new FormRourke2020();
+        row2020.setDemographicNo(7);
+        row2020.setC_birthDate(Date.valueOf("2020-01-15"));
+        when(dao2020.find(99)).thenReturn(row2020);
+
+        var htCreateOnly = new Measurement();
+        htCreateOnly.setCreateDate(Date.valueOf("2021-01-15"));
+        htCreateOnly.setDataField("75");
+        var htOutOfRange = measurement("2019-01-01", "50");
+        var wtDifferentDate = measurement("2021-02-15", "9.5");
+        var wtCreateOnly = new Measurement();
+        wtCreateOnly.setCreateDate(Date.valueOf("2021-01-15"));
+        wtCreateOnly.setDataField("9.0");
+        var wtOutOfRange = measurement("2045-01-01", "70");
+
+        when(measurements.findByType(7, "Ht")).thenReturn(List.of(htOutOfRange, htCreateOnly));
+        when(measurements.findByType(7, "Wt")).thenReturn(List.of(wtOutOfRange, wtDifferentDate, wtCreateOnly));
+
+        Properties headCirc2017;
+        Properties length2020;
+        Properties headCirc2020;
+        try (var ectForms = mockStatic(EctFormData.class)) {
+            ectForms.when(() -> EctFormData.getPatientFormsFromLocalAndRemote(null, "7", EctFormData.GROWTH_FORM_TABLE))
+                    .thenReturn(new EctFormData.PatientForm[0]);
+            headCirc2017 = record2017.getGraph(null, 7, 42);
+            length2020 = record2020.getGraph(null, 7, 99);
+            record2020.setGraphType("HEAD_CIRC");
+            headCirc2020 = record2020.getGraph(null, 7, 99);
+        }
+
+        assertThat(headCirc2017.getProperty("xVal_0_1_0")).isEqualTo("75");
+        assertThat(headCirc2017.getProperty("yVal_0_1_0")).isEqualTo("9.0");
+        assertThat(headCirc2020.getProperty("xVal_0_1_0")).isEqualTo("75");
+        assertThat(headCirc2020.getProperty("yVal_0_1_0")).isEqualTo("9.0");
+        assertThat(length2020.getProperty("xVal_0_1_0")).isEqualTo("15/01/2021");
+        assertThat(length2020.getProperty("yVal_0_1_0")).isEqualTo("75");
+        assertThat(length2020.getProperty("xVal_1_0_0")).isEqualTo("15/02/2021");
+        assertThat(length2020.getProperty("yVal_1_0_0")).isEqualTo("9.5");
+        assertThat(length2020.getProperty("xVal_2_0_0")).isEqualTo("15/01/2021");
+        assertThat(length2020.getProperty("yVal_2_0_0")).isEqualTo("9.0");
+    }
 }

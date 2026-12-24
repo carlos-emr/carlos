@@ -95,6 +95,10 @@ class WcbContactPhoneUnitTest {
         assertThat(problem.substring(186).stripTrailing()).isEqualTo("FAKE lifting bending");
         assertThat(clinical.substring(26)).isEqualTo("a " + "b".repeat(398));
         assertThat(rest.substring(26).stripTrailing()).isEqualTo("SECOND PART");
+
+        report.setW_clinicinfo("FAKE short\r\nnote");
+        assertThat(submission.Line8("1", new Billingmaster(), report).substring(26).stripTrailing())
+                .isEqualTo("Clinical Information Complete");
     }
 
     @Test
