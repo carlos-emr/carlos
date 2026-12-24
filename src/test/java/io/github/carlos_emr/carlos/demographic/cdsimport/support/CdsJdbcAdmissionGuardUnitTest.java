@@ -720,8 +720,9 @@ class CdsJdbcAdmissionGuardUnitTest {
                         + " practitionerNo=? and CAST(practitionerNoType AS BINARY)=CAST('CPSO' AS"
                         + " BINARY) and CAST(practitionerNo AS BINARY)=CAST(? AS BINARY) order by"
                         + " provider_no limit ?",
-                    "select provider_no from provider where first_name=CONVERT(? USING latin1) and"
-                        + " last_name=CONVERT(? USING latin1) and CAST(CONVERT(first_name USING"
+                    "select provider_no from provider where first_name=CONVERT(? USING utf8mb4)"
+                        + " COLLATE utf8mb4_uca1400_ai_ci and last_name=CONVERT(? USING latin1)"
+                        + " COLLATE latin1_general_ci and CAST(CONVERT(first_name USING"
                         + " utf8mb4) AS BINARY)=CAST(CONVERT(? USING utf8mb4) AS BINARY) and"
                         + " CAST(CONVERT(last_name USING utf8mb4) AS BINARY)=CAST(CONVERT(? USING"
                         + " utf8mb4) AS BINARY) order by provider_no limit ?"

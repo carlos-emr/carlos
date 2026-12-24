@@ -968,20 +968,22 @@ class CdsClinicalStorageMariaDbIntegrationTest {
                 var dao = new io.github.carlos_emr.carlos.PMmodule.dao.ProviderDaoImpl();
                 ReflectionTestUtils.setField(dao, "entityManager", session);
                 // information_schema describes the permanent table, so supply the actual temporary
-                // table's known charset cache.
+                // table's known charset and collation cache.
                 // The complete production DAO query and its bound values still execute against real
                 // MariaDB unchanged.
                 var cache =
                         Class.forName(
                                         "io.github.carlos_emr.carlos.PMmodule.dao.ProviderDaoImpl$CdsNameCharsets")
-                                .getDeclaredConstructor(String.class, String.class);
+                                .getDeclaredConstructor(
+                                        String.class, String.class, String.class, String.class);
                 cache.setAccessible(true);
                 @SuppressWarnings("unchecked")
                 var reference =
                         (java.util.concurrent.atomic.AtomicReference<Object>)
                                 ReflectionTestUtils.getField(dao, "cdsNameCharsets");
                 assertThat(reference).isNotNull();
-                reference.set(cache.newInstance("latin1", "latin1"));
+                reference.set(cache.newInstance(
+                        "latin1", "latin1_swedish_ci", "latin1", "latin1_swedish_ci"));
                 assertThat(dao.findCdsProviderNosByExactName("Élodie", "Müller"))
                         .containsExactly("T001");
                 assertThat(dao.findCdsProviderNosByExactName("élodie", "Müller")).isEmpty();
