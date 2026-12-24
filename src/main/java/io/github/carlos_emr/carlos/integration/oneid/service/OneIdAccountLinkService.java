@@ -75,6 +75,9 @@ public class OneIdAccountLinkService {
     private static final Pattern SAFE_REASON_CODE = Pattern.compile("^[A-Z0-9_.-]{1,64}$");
     private static final Pattern BASIC_EMAIL_PATTERN = Pattern.compile("^[^\\s@]{1,64}@[^\\s@]{1,190}\\.[^\\s@]{2,63}$");
 
+    /** Width of {@code oneid_security_epoch.verified_notification_email}. */
+    private static final int MAX_EMAIL_LENGTH = 255;
+
     public static final String VERIFICATION_FRESH_AUTH_TIME = "FRESH_AUTH_TIME";
     public static final String VERIFICATION_SUPERVISED_RECOVERY = "SUPERVISED_RECOVERY";
 
@@ -96,7 +99,8 @@ public class OneIdAccountLinkService {
      * @param actorSecurityNo              Integer authenticated actor {@code security_no} initiating the link
      * @param localReauthCompletedAt       Instant recent local re-authentication timestamp
      * @param supervisedByRecoveryOperator boolean true only when authorized by {@code _admin.oneid.recovery}
-     * @param verifyingOperatorSecurityNo  Integer verifying recovery operator {@code security_no}
+     * @param verifyingOperatorSecurityNo  Integer verifying recovery operator {@code security_no}, never
+     *                                     the target's own
      * @param profile                      OneIdRegistrationProfile active registration profile
      * @param verifiedTokens               OneIdVerifiedTokens validated broker tokens
      * @param clientIp                     String client IP address
@@ -236,6 +240,25 @@ public class OneIdAccountLinkService {
     }
 
     /**
+     * Says what a link still needs before {@link #confirmAndCreateLink} can accept it, so that the
+     * page can tell the user instead of offering a button that is refused.
+     *
+     * @param request LinkConfirmationRequest the request the user is about to confirm
+     * @return Optional&lt;Reason&gt; {@code AMBIENT_SSO_VERIFICATION_REQUIRED} or
+     *         {@code VERIFIED_CONTACT_REQUIRED}; empty when nothing is missing
+     */
+    @Transactional(readOnly = true)
+    public Optional<OneIdAccountLinkException.Reason> findMissingVerification(LinkConfirmationRequest request) {
+        if (findVerificationMode(request, clock.instant()).isEmpty()) {
+            return Optional.of(OneIdAccountLinkException.Reason.AMBIENT_SSO_VERIFICATION_REQUIRED);
+        }
+        boolean hasContact = securityEpochDao.findBySecurityNo(request.targetSecurityNo())
+                .map(OneIdAccountLinkService::resolveNotificationDestination)
+                .isPresent();
+        return hasContact ? Optional.empty() : Optional.of(OneIdAccountLinkException.Reason.VERIFIED_CONTACT_REQUIRED);
+    }
+
+    /**
      * Commits a verified, confirmed 1-to-1 ONE ID account link in a single atomic database transaction.
      *
      * @param request LinkConfirmationRequest validated confirmation request
@@ -249,7 +272,7 @@ public class OneIdAccountLinkService {
         Objects.requireNonNull(request, "request");
         Instant now = clock.instant();
 
-        // Enforce actor ownership on self-linking; supervised links require a distinct verifying operator.
+        // Enforce actor ownership on self-linking; findVerificationMode looks at who supervised a link.
         if (request.targetSecurityNo() == null || request.actorSecurityNo() == null) {
             throw new OneIdAccountLinkException(
                     OneIdAccountLinkException.Reason.SECURITY_ACCOUNT_INELIGIBLE,
@@ -270,7 +293,11 @@ public class OneIdAccountLinkService {
                     "Linking requires local CARLOS credential re-authentication within the last 5 minutes");
         }
 
-        String verificationMode = verifyAmbientSsoProtection(request, now);
+        String verificationMode = findVerificationMode(request, now)
+                .orElseThrow(() -> new OneIdAccountLinkException(
+                        OneIdAccountLinkException.Reason.AMBIENT_SSO_VERIFICATION_REQUIRED,
+                        "Account linking requires trusted fresh broker auth_time or the confirmation of another "
+                                + "person with the _admin.oneid.recovery right"));
 
         Security security = securityDao.findForUpdate(request.targetSecurityNo());
         if (security == null || security.getProviderNo() == null || security.getProviderNo().isBlank()) {
@@ -538,7 +565,8 @@ public class OneIdAccountLinkService {
                     OneIdAccountLinkException.Reason.VERIFIED_CONTACT_REQUIRED,
                     "At least one verified email or supervised channel reference is required");
         }
-        if (hasEmail && !BASIC_EMAIL_PATTERN.matcher(verifiedEmail.trim()).matches()) {
+        if (hasEmail && (verifiedEmail.trim().length() > MAX_EMAIL_LENGTH
+                || !BASIC_EMAIL_PATTERN.matcher(verifiedEmail.trim()).matches())) {
             throw new OneIdAccountLinkException(
                     OneIdAccountLinkException.Reason.VERIFIED_CONTACT_REQUIRED,
                     "Verified notification email has an invalid format");
@@ -582,15 +610,19 @@ public class OneIdAccountLinkService {
         return normalized;
     }
 
-    private static String verifyAmbientSsoProtection(LinkConfirmationRequest request, Instant now) {
+    /**
+     * Says how it was made sure that the ONE ID belongs to the account holder, and not to somebody
+     * whose ONE ID session was still open on the same workstation: by another person who confirmed
+     * it, or by a sign-in time the broker vouches for. Empty when neither holds.
+     */
+    private static Optional<String> findVerificationMode(LinkConfirmationRequest request, Instant now) {
         if (request.supervisedByRecoveryOperator()) {
-            if (request.verifyingOperatorSecurityNo() == null
-                    || !request.verifyingOperatorSecurityNo().equals(request.actorSecurityNo())) {
-                throw new OneIdAccountLinkException(
-                        OneIdAccountLinkException.Reason.AMBIENT_SSO_VERIFICATION_REQUIRED,
-                        "Supervised enrollment requires a matching verifying _admin.oneid.recovery operator security_no");
-            }
-            return VERIFICATION_SUPERVISED_RECOVERY;
+            Integer operator = request.verifyingOperatorSecurityNo();
+            boolean confirmedByAnother = operator != null && !operator.equals(request.targetSecurityNo());
+            boolean finishedByOneOfThem = request.targetSecurityNo().equals(request.actorSecurityNo())
+                    || (operator != null && operator.equals(request.actorSecurityNo()));
+            return confirmedByAnother && finishedByOneOfThem
+                    ? Optional.of(VERIFICATION_SUPERVISED_RECOVERY) : Optional.empty();
         }
         OneIdRegistrationProfile profile = request.profile();
         OneIdVerifiedTokens tokens = request.verifiedTokens();
@@ -602,12 +634,10 @@ public class OneIdAccountLinkService {
             boolean amrOk = profile.getPermittedAmrValues().isEmpty()
                     || tokens.amrValues().stream().anyMatch(profile.getPermittedAmrValues()::contains);
             if (fresh && acrOk && amrOk) {
-                return VERIFICATION_FRESH_AUTH_TIME;
+                return Optional.of(VERIFICATION_FRESH_AUTH_TIME);
             }
         }
-        throw new OneIdAccountLinkException(
-                OneIdAccountLinkException.Reason.AMBIENT_SSO_VERIFICATION_REQUIRED,
-                "Account linking requires trusted fresh broker auth_time or supervised _admin.oneid.recovery verification");
+        return Optional.empty();
     }
 
     private static String resolveNotificationDestination(OneIdSecurityEpoch epoch) {

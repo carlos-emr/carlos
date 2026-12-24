@@ -39,13 +39,16 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
 
+import java.util.Date;
 import java.util.Optional;
 import java.util.Set;
 
 /**
  * {@code GET|POST /oneId/linkConfirm} — Renders the explicit Confirm / Cancel view for a staged
  * Ontario ONE ID account link and commits or cancels the binding on {@code POST} using OWASP
- * CSRFGuard + {@link FormSubmissionGuard} + {@link OneIdAccountLinkService} (§6.1).
+ * CSRFGuard + {@link FormSubmissionGuard} + {@link OneIdAccountLinkService} (§6.1). While the link
+ * still needs another person's confirmation (see {@code OneIdSupervisedLinkService}), the view says
+ * so instead of offering Confirm.
  *
  * @since 2026-12-05
  */
@@ -133,6 +136,10 @@ public final class OneIdLinkConfirm2Action extends OneIdActionSupport {
         }
 
         OneIdAuthorizationFlowService.StagedLinkIdentity staged = stagedOpt.get();
+        OneIdAccountLinkService linkSvc = resolveBean(accountLinkService, OneIdAccountLinkService.class);
+        boolean needsOperator = linkSvc
+                .findMissingVerification(confirmationRequest(req, loadedOpt.get(), security.getSecurityNo(), staged))
+                .isPresent();
         String submissionToken = session != null
                 ? FormSubmissionGuard.issue(
                         session, FormSubmissionGuard.Scope.ONEID_LINK_CONFIRM, String.valueOf(staged.attemptId()))
@@ -144,6 +151,9 @@ public final class OneIdLinkConfirm2Action extends OneIdActionSupport {
         req.setAttribute("oneIdSubjectFingerprint", staged.subjectFingerprint());
         req.setAttribute("oneIdUpstreamIdp", staged.upstreamIdp());
         req.setAttribute("oneIdFormSubmissionToken", submissionToken);
+        req.setAttribute("oneIdLinkNeedsOperator", needsOperator);
+        req.setAttribute("oneIdLinkCheckCode", staged.checkCode());
+        req.setAttribute("oneIdLinkEndsAt", Date.from(staged.expiresAt()));
         return SUCCESS;
     }
 
@@ -205,11 +215,36 @@ public final class OneIdLinkConfirm2Action extends OneIdActionSupport {
             return redirectSeeOther(resp, OneIdReturnDestination.PROVIDER_ONEID_ACCOUNT.resolvePath(req.getContextPath()));
         }
 
+        OneIdAccountLinkService linkSvc = resolveBean(accountLinkService, OneIdAccountLinkService.class);
+        try (FormSubmissionGuard.Claim claim = guardAttempt.claim()) {
+            linkSvc.confirmAndCreateLink(confirmationRequest(req, loadedOpt.get(), security.getSecurityNo(), staged));
+            flow.eraseStagedLinkAttempt(staged.attemptId(), true);
+            clearStagedLinkSession(session);
+            if (claim != null) {
+                claim.saved(OneIdReturnDestination.PROVIDER_ONEID_ACCOUNT.name());
+            }
+            return redirectSeeOther(resp, OneIdReturnDestination.PROVIDER_ONEID_ACCOUNT.resolvePath(req.getContextPath()));
+        } catch (OneIdAccountLinkException linkFailure) {
+            if (linkFailure.getHttpStatus() == HttpServletResponse.SC_CONFLICT) {
+                resp.setStatus(HttpServletResponse.SC_CONFLICT);
+            }
+            return redirectToStatus(req, resp, linkFailure.getReason().name(), null);
+        }
+    }
+
+    /**
+     * The link of the signed-in user's own account. Who confirmed the sign-in on the recovery page
+     * comes from the sealed attempt; a recovery right of the user's own does not count here.
+     */
+    private static OneIdAccountLinkService.LinkConfirmationRequest confirmationRequest(
+            HttpServletRequest req,
+            OneIdProfileRuntimeLoader.LoadedProfile loaded,
+            Integer securityNo,
+            OneIdAuthorizationFlowService.StagedLinkIdentity staged) {
+        HttpSession session = req.getSession(false);
         java.time.Instant localReauthAt = session != null
                 && session.getAttribute(OneIdLinkStart2Action.SESSION_LOCAL_REAUTH_AT) instanceof java.time.Instant inst
                 ? inst : null;
-        boolean recoveryOperator = secMgr.hasPrivilege(loggedInInfo, OneIdPrivileges.ADMIN_RECOVERY, "w", null);
-
         OneIdVerifiedTokens stagedTokens = new OneIdVerifiedTokens(
                 staged.issuerExact(),
                 staged.subjectExact(),
@@ -230,31 +265,16 @@ public final class OneIdLinkConfirm2Action extends OneIdActionSupport {
                 null,
                 null,
                 Set.of("openid"));
-
-        OneIdAccountLinkService linkSvc = resolveBean(accountLinkService, OneIdAccountLinkService.class);
-        try (FormSubmissionGuard.Claim claim = guardAttempt.claim()) {
-            linkSvc.confirmAndCreateLink(new OneIdAccountLinkService.LinkConfirmationRequest(
-                    loadedOpt.get().config().getDeploymentIdAsString(),
-                    security.getSecurityNo(),
-                    security.getSecurityNo(),
-                    localReauthAt,
-                    recoveryOperator,
-                    recoveryOperator ? security.getSecurityNo() : null,
-                    loadedOpt.get().profile(),
-                    stagedTokens,
-                    resolveClientIp(req)));
-            flow.eraseStagedLinkAttempt(staged.attemptId(), true);
-            clearStagedLinkSession(session);
-            if (claim != null) {
-                claim.saved(OneIdReturnDestination.PROVIDER_ONEID_ACCOUNT.name());
-            }
-            return redirectSeeOther(resp, OneIdReturnDestination.PROVIDER_ONEID_ACCOUNT.resolvePath(req.getContextPath()));
-        } catch (OneIdAccountLinkException linkFailure) {
-            if (linkFailure.getHttpStatus() == HttpServletResponse.SC_CONFLICT) {
-                resp.setStatus(HttpServletResponse.SC_CONFLICT);
-            }
-            return redirectToStatus(req, resp, linkFailure.getReason().name(), null);
-        }
+        return new OneIdAccountLinkService.LinkConfirmationRequest(
+                loaded.config().getDeploymentIdAsString(),
+                securityNo,
+                securityNo,
+                localReauthAt,
+                staged.verifiedByOperatorSecurityNo() != null,
+                staged.verifiedByOperatorSecurityNo(),
+                loaded.profile(),
+                stagedTokens,
+                resolveClientIp(req));
     }
 
     private static Long readStagedAttemptId(HttpSession session) {

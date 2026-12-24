@@ -26,6 +26,7 @@ import io.github.carlos_emr.carlos.commn.dao.AbstractDao;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdAuthAttempt;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -50,6 +51,25 @@ public interface OneIdAuthAttemptDao extends AbstractDao<OneIdAuthAttempt> {
      * @return Optional&lt;OneIdAuthAttempt&gt; matching attempt if present
      */
     Optional<OneIdAuthAttempt> findByContinuationTokenSha256(String continuationTokenSha256);
+
+    /**
+     * Lists the unexpired attempts of one deployment, flow and status, oldest first.
+     *
+     * @param deploymentId byte[] server-owned deployment id
+     * @param flowType     String flow type
+     * @param status       String current status
+     * @param now          Instant current UTC timestamp
+     * @return List&lt;OneIdAuthAttempt&gt; matching attempts, possibly empty
+     */
+    List<OneIdAuthAttempt> findUnexpired(byte[] deploymentId, String flowType, String status, Instant now);
+
+    /**
+     * Reads one attempt and locks its row until the caller's transaction ends.
+     *
+     * @param id Long attempt primary key
+     * @return Optional&lt;OneIdAuthAttempt&gt; the attempt if present
+     */
+    Optional<OneIdAuthAttempt> findForUpdate(Long id);
 
     /**
      * Atomically transitions an unexpired attempt from {@code expectedStatus} to {@code nextStatus}.

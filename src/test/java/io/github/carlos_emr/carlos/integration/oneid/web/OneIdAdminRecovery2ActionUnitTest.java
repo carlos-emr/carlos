@@ -23,13 +23,19 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationProfile;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdAccountLinkDao;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdAccountLink;
+import io.github.carlos_emr.carlos.integration.oneid.model.OneIdProfileConfig;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdAccountLinkService;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdAccountLinkService.UnlinkRequest;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLifecycleInvalidationService;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLifecycleInvalidationService.ReconciliationSummary;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdSupervisedLinkService.ConfirmationRequest;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdSupervisedLinkService.ConfirmationResult;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdSupervisedLinkService.Outcome;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdSupervisedLinkService;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdDeploymentTrustRoots;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -37,6 +43,7 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Optional;
 
 import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.BeforeEach;
@@ -82,6 +89,7 @@ class OneIdAdminRecovery2ActionUnitTest {
     private final OneIdAccountLinkDao linkDao = mock(OneIdAccountLinkDao.class);
     private final OneIdAccountLinkService linkService = mock(OneIdAccountLinkService.class);
     private final OneIdLifecycleInvalidationService lifecycleService = mock(OneIdLifecycleInvalidationService.class);
+    private final OneIdSupervisedLinkService supervisedLinkService = mock(OneIdSupervisedLinkService.class);
     private final List<OneIdAccountLink> links = List.of(mock(OneIdAccountLink.class));
 
     @BeforeEach
@@ -94,7 +102,7 @@ class OneIdAdminRecovery2ActionUnitTest {
 
     private OneIdAdminRecovery2Action action(OneIdActionScenario scenario) {
         return new OneIdAdminRecovery2Action(OneIdActionScenario.ontario(), scenario.securityInfoManager,
-                runtimeLoader, linkDao, linkService, lifecycleService);
+                runtimeLoader, linkDao, linkService, lifecycleService, supervisedLinkService);
     }
 
     private void verifyNoRecoveryWork() {
@@ -214,7 +222,8 @@ class OneIdAdminRecovery2ActionUnitTest {
             scenario.request.setParameter("reason", "CREDENTIAL_LOST");
 
             String result = new OneIdAdminRecovery2Action(OneIdActionScenario.notOntario(),
-                    scenario.securityInfoManager, runtimeLoader, linkDao, linkService, lifecycleService).execute();
+                    scenario.securityInfoManager, runtimeLoader, linkDao, linkService, lifecycleService,
+                    supervisedLinkService).execute();
 
             assertThat(result).isEqualTo(ActionSupport.NONE);
             assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
@@ -464,5 +473,78 @@ class OneIdAdminRecovery2ActionUnitTest {
                     OneIdActionScenario.PROVIDER_NO, true, null, "ADMIN_EMERGENCY_UNLINK:STAFF_DEPARTURE", null,
                     OneIdActionScenario.REMOTE_ADDR));
         }
+    }
+
+    @Test
+    @DisplayName("should hand over the request with the recovery operator as the confirming person")
+    void shouldConfirmTheLinkRequest_withTheSignedInOperator() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            OneIdProfileConfig config = activeProfile();
+            linkRequest(scenario);
+            when(supervisedLinkService.confirm(any(), any()))
+                    .thenReturn(new ConfirmationResult(Outcome.CONFIRMED, "REF-11"));
+
+            action(scenario).execute();
+
+            verify(supervisedLinkService).confirm(config, new ConfirmationRequest(31L, "a1b2 c3d4",
+                    "fake.clinician@example.invalid", OneIdActionScenario.SECURITY_NO,
+                    OneIdActionScenario.PROVIDER_NO, OneIdActionScenario.REMOTE_ADDR));
+            assertThat(scenario.request.getAttribute("oneIdLinkRequestConfirmed")).isEqualTo(true);
+            assertThat(scenario.request.getAttribute("oneIdSupportRef")).isEqualTo("REF-11");
+            assertThat(scenario.request.getAttribute("oneIdRecoveryErrorKey")).isNull();
+            verifyNoRecoveryWork();
+        }
+    }
+
+    @Test
+    @DisplayName("should confirm nothing when the operator has not ticked that the ONE ID is the person's own")
+    void shouldConfirmNothing_whenTheTickIsMissing() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            activeProfile();
+            linkRequest(scenario);
+            scenario.request.removeParameter("ownOneIdSeen");
+
+            action(scenario).execute();
+
+            verify(supervisedLinkService, never()).confirm(any(), any());
+            assertThat(scenario.request.getAttribute("oneIdRecoveryErrorKey"))
+                    .isEqualTo("oneid.admin.recovery.linkRequest.tickRequired");
+        }
+    }
+
+    @Test
+    @DisplayName("should keep the emergency functions when the waiting requests cannot be read")
+    void shouldKeepTheEmergencyFunctions_whenTheWaitingRequestsCannotBeRead() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            scenario.grantOnly(RECOVERY, "w");
+            scenario.request.setParameter("operation", "emergencyUnlink");
+            scenario.request.setParameter("reason", "CREDENTIAL_LOST");
+            scenario.request.setParameter("targetSecurityNo", "17");
+            when(linkService.unlinkAccount(any(UnlinkRequest.class))).thenReturn("REF-7");
+            when(runtimeLoader.loadActiveProfile()).thenThrow(new IllegalStateException("FAKE unreadable profile"));
+
+            String result = action(scenario).execute();
+
+            assertThat(result).isEqualTo("success");
+            assertThat(scenario.request.getAttribute("oneIdSupportRef")).isEqualTo("REF-7");
+            assertThat(scenario.request.getAttribute("oneIdActiveLinks")).isEqualTo(links);
+            assertThat(scenario.request.getAttribute("oneIdWaitingLinksUnreadable")).isEqualTo(true);
+        }
+    }
+
+    private OneIdProfileConfig activeProfile() {
+        OneIdProfileConfig config = new OneIdProfileConfig();
+        when(runtimeLoader.loadActiveProfile()).thenReturn(Optional.of(
+                new OneIdProfileRuntimeLoader.LoadedProfile(config, new OneIdRegistrationProfile())));
+        return config;
+    }
+
+    private static void linkRequest(OneIdActionScenario scenario) {
+        scenario.grantOnly(RECOVERY, "w");
+        scenario.request.setParameter("operation", "confirmLink");
+        scenario.request.setParameter("attemptId", "31");
+        scenario.request.setParameter("checkCode", "a1b2 c3d4");
+        scenario.request.setParameter("notificationEmail", "fake.clinician@example.invalid");
+        scenario.request.setParameter("ownOneIdSeen", "true");
     }
 }

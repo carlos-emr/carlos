@@ -74,6 +74,17 @@ class OneIdStatus2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should say that another person must confirm the link, or that its time is over, instead of try again")
+    void shouldSayWhatTheLinkStillNeeds_whenLinkingIsRefused() {
+        for (String code : List.of("AMBIENT_SSO_VERIFICATION_REQUIRED", "VERIFIED_CONTACT_REQUIRED")) {
+            assertThat(OneIdStatus2Action.resolveMessageKey(code)).as(code)
+                    .isEqualTo("oneid.status.linkNeedsOperator");
+        }
+        assertThat(OneIdStatus2Action.resolveMessageKey("RECENT_LOCAL_REAUTH_REQUIRED"))
+                .isEqualTo("oneid.status.linkExpired");
+    }
+
+    @Test
     @DisplayName("should ask for a new sign-in after a forced password reset, as native sign-in does")
     void shouldAskForNewSignIn_whenForcedPasswordResetWasSaved() {
         assertThat(OneIdStatus2Action.resolveMessageKey("PASSWORD_UPDATED"))

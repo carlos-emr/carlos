@@ -53,6 +53,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -80,6 +81,7 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -127,6 +129,9 @@ public class OneIdAuthorizationFlowService {
     /** Authorization attempt TTL in seconds (matches {@link OneIdCorrelationCookie#MAX_AGE_SECONDS}). */
     public static final int ATTEMPT_TTL_SECONDS = 300;
 
+    /** Field of the sealed link payload that names the person who confirmed the sign-in. */
+    private static final String VERIFIED_BY_OPERATOR = "verifiedByOperatorSecurityNo";
+
     /** Maximum permitted callback query/body payload size in bytes (16 KiB). */
     public static final int MAX_CALLBACK_BYTES = 16 * 1024;
 
@@ -161,6 +166,12 @@ public class OneIdAuthorizationFlowService {
     /**
      * Decrypted staged link confirmation payload stored on {@code oneid_auth_attempt} for
      * {@code GET|POST /oneId/linkConfirm}.
+     *
+     * @param expiresAt                    Instant when the link can no longer be finished: the end of the
+     *                                     staged sign-in, or of the time the local password entered
+     *                                     before it is good for, whichever comes first
+     * @param verifiedByOperatorSecurityNo Integer the {@code security_no} of the person who confirmed this
+     *                                     sign-in on the recovery page; {@code null} while nobody has
      */
     public record StagedLinkIdentity(
             Long attemptId,
@@ -174,7 +185,18 @@ public class OneIdAuthorizationFlowService {
             List<String> amrValues,
             Instant brokerIat,
             Instant brokerAuthTime,
-            Instant expiresAt) {
+            Instant expiresAt,
+            Integer verifiedByOperatorSecurityNo) {
+
+        /**
+         * A short code for this ONE ID that one person can read out to another.
+         *
+         * @return String the first eight characters of the fingerprint in two groups ({@code A1B2-C3D4})
+         */
+        public String checkCode() {
+            return subjectFingerprint.substring(0, 4).toUpperCase(Locale.ROOT) + "-"
+                    + subjectFingerprint.substring(4, 8).toUpperCase(Locale.ROOT);
+        }
     }
 
     private final OneIdProfileRuntimeLoader profileLoader;
@@ -727,9 +749,18 @@ public class OneIdAuthorizationFlowService {
                 || !Arrays.equals(attempt.getDeploymentId(), config.getDeploymentId())
                 || !FLOW_LINK.equals(attempt.getFlowType())
                 || !STATUS_PENDING_LINK_CONFIRM.equals(attempt.getStatus())
-                || !Objects.equals(securityNo, attempt.getIntendedSecurityNo())
-                || !clock.instant().isBefore(attempt.getExpiresAt())
-                || attempt.getEncryptedStagedPayload() == null) {
+                || !Objects.equals(securityNo, attempt.getIntendedSecurityNo())) {
+            return Optional.empty();
+        }
+        return openStagedLinkIdentity(attempt, config);
+    }
+
+    private Optional<StagedLinkIdentity> openStagedLinkIdentity(OneIdAuthAttempt attempt, OneIdProfileConfig config) {
+        // The attempt is created in the request that checked the local password.
+        Instant passwordGoodUntil = attempt.getCreatedAt().plus(OneIdAccountLinkService.MAX_LOCAL_REAUTH_AGE);
+        Instant endsAt = passwordGoodUntil.isBefore(attempt.getExpiresAt())
+                ? passwordGoodUntil : attempt.getExpiresAt();
+        if (!clock.instant().isBefore(endsAt) || attempt.getEncryptedStagedPayload() == null) {
             return Optional.empty();
         }
         String deploymentId = config.getDeploymentIdAsString();
@@ -764,10 +795,63 @@ public class OneIdAuthorizationFlowService {
                     List.copyOf(amr),
                     brokerIat,
                     brokerAuthTime,
-                    attempt.getExpiresAt()));
+                    endsAt,
+                    root.has(VERIFIED_BY_OPERATOR) ? root.get(VERIFIED_BY_OPERATOR).asInt() : null));
         } catch (Exception e) {
             return Optional.empty();
         }
+    }
+
+    /**
+     * Lists the ONE ID sign-ins of this deployment that wait for the user to confirm the link.
+     *
+     * @param config OneIdProfileConfig active config
+     * @return List&lt;StagedLinkIdentity&gt; staged identities, oldest first
+     */
+    public List<StagedLinkIdentity> findStagedLinkIdentities(OneIdProfileConfig config) {
+        return authAttemptDao.findUnexpired(
+                        config.getDeploymentId(), FLOW_LINK, STATUS_PENDING_LINK_CONFIRM, clock.instant())
+                .stream()
+                .map(attempt -> openStagedLinkIdentity(attempt, config))
+                .flatMap(Optional::stream)
+                .toList();
+    }
+
+    /**
+     * Reads one staged link sign-in for the person who is about to confirm it, and keeps its row
+     * locked until the caller's transaction ends.
+     *
+     * @param attemptId Long staged attempt id
+     * @param config    OneIdProfileConfig active config
+     * @return Optional&lt;StagedLinkIdentity&gt; the staged identity while it still waits
+     */
+    public Optional<StagedLinkIdentity> lockStagedLinkIdentity(Long attemptId, OneIdProfileConfig config) {
+        return authAttemptDao.findForUpdate(attemptId)
+                .filter(attempt -> Arrays.equals(attempt.getDeploymentId(), config.getDeploymentId())
+                        && FLOW_LINK.equals(attempt.getFlowType())
+                        && STATUS_PENDING_LINK_CONFIRM.equals(attempt.getStatus()))
+                .flatMap(attempt -> openStagedLinkIdentity(attempt, config));
+    }
+
+    /**
+     * Writes into the sealed sign-in who confirmed it. The name travels inside the encrypted and
+     * authenticated payload, so it holds for exactly this ONE ID and ends with this sign-in.
+     *
+     * @param staged             StagedLinkIdentity the sign-in from {@link #lockStagedLinkIdentity}
+     * @param operatorSecurityNo Integer {@code security_no} of the confirming person
+     * @param config             OneIdProfileConfig active config
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void recordOperatorVerification(
+            StagedLinkIdentity staged, Integer operatorSecurityNo, OneIdProfileConfig config) {
+        OneIdAuthAttempt attempt = authAttemptDao.findForUpdate(staged.attemptId()).orElseThrow();
+        OneIdCryptoContext context = attemptContext(config.getDeploymentIdAsString(), attempt.getStateSha256(),
+                "encrypted_staged_payload", "staged_link");
+        ObjectNode payload = (ObjectNode) OneIdStrictJsonReader.parseStrictObject(
+                cipher.open(context, attempt.getEncryptedStagedPayload()));
+        payload.put(VERIFIED_BY_OPERATOR, operatorSecurityNo);
+        attempt.setEncryptedStagedPayload(cipher.seal(context, payload.toString()));
+        authAttemptDao.merge(attempt);
     }
 
     /**
@@ -781,7 +865,9 @@ public class OneIdAuthorizationFlowService {
         if (attemptId == null) {
             return;
         }
-        OneIdAuthAttempt attempt = authAttemptDao.find(attemptId);
+        // Another person may be confirming this sign-in at the same moment. Without the lock MariaDB
+        // refuses the later of the two updates, and the sign-in would stay open.
+        OneIdAuthAttempt attempt = authAttemptDao.findForUpdate(attemptId).orElse(null);
         if (attempt == null) {
             return;
         }

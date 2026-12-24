@@ -54,6 +54,8 @@ public final class ViewAdministrationIndex2Action extends ActionSupport {
             "_admin.systemMessage",
             "_admin.issueEditor",
             "_admin.programs",
+            // The page where another person confirms a ONE ID link has its only menu entry in this shell.
+            "_admin.oneid.recovery",
     };
 
     private final SecurityInfoManager securityInfoManager =

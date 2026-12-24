@@ -60,11 +60,31 @@
                     <dt class="col-sm-5"><fmt:message key="oneid.linkConfirm.upstreamIdpLabel"/></dt>
                     <dd class="col-sm-7"><carlos:encode value="${oneIdUpstreamIdp}" context="html"/></dd>
                 </c:if>
+                <dt class="col-sm-5"><fmt:message key="oneid.linkConfirm.endsAtLabel"/></dt>
+                <dd class="col-sm-7"><fmt:formatDate value="${oneIdLinkEndsAt}" type="time" timeStyle="short"/></dd>
             </dl>
+            <c:if test="${oneIdLinkNeedsOperator}">
+                <div class="alert alert-info" role="status">
+                    <h2 class="h6"><fmt:message key="oneid.linkConfirm.needsOperatorHeading"/></h2>
+                    <p><fmt:message key="oneid.linkConfirm.needsOperatorText"/></p>
+                    <p><fmt:message key="oneid.linkConfirm.needsOperatorSteps"/></p>
+                    <p class="mb-0">
+                        <strong><fmt:message key="oneid.linkConfirm.checkCodeLabel"/>:</strong>
+                        <code class="fs-5"><carlos:encode value="${oneIdLinkCheckCode}" context="html"/></code>
+                    </p>
+                </div>
+            </c:if>
             <form method="post" action="${pageContext.request.contextPath}/oneId/linkConfirm" autocomplete="off">
                 <input type="hidden" name="carlosFormSubmission" value="<carlos:encode value='${oneIdFormSubmissionToken}' context='htmlAttribute'/>"/>
                 <div class="d-flex gap-2">
-                    <button type="submit" name="decision" value="confirm" class="btn btn-primary"><fmt:message key="oneid.linkConfirm.confirmButton"/></button>
+                    <c:choose>
+                        <c:when test="${oneIdLinkNeedsOperator}">
+                            <a class="btn btn-primary" href="${pageContext.request.contextPath}/oneId/linkConfirm"><fmt:message key="oneid.linkConfirm.checkAgainButton"/></a>
+                        </c:when>
+                        <c:otherwise>
+                            <button type="submit" name="decision" value="confirm" class="btn btn-primary"><fmt:message key="oneid.linkConfirm.confirmButton"/></button>
+                        </c:otherwise>
+                    </c:choose>
                     <button type="submit" name="decision" value="cancel" class="btn btn-secondary"><fmt:message key="oneid.linkConfirm.cancelButton"/></button>
                 </div>
             </form>

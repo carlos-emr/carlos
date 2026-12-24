@@ -72,6 +72,9 @@ public final class OneIdStatus2Action extends OneIdActionSupport {
             Map.entry("PASSWORD_UPDATED", "login.passwordUpdatedLoginAgain"),
             Map.entry("LINK_CONFLICT", "oneid.status.linkConflict"),
             Map.entry("LINK_STAGE_EXPIRED", "oneid.status.linkExpired"),
+            Map.entry("RECENT_LOCAL_REAUTH_REQUIRED", "oneid.status.linkExpired"),
+            Map.entry("AMBIENT_SSO_VERIFICATION_REQUIRED", "oneid.status.linkNeedsOperator"),
+            Map.entry("VERIFIED_CONTACT_REQUIRED", "oneid.status.linkNeedsOperator"),
             Map.entry("RATE_LIMITED", "oneid.status.rateLimited"),
             Map.entry("ALREADY_AUTHENTICATED", "oneid.status.alreadyAuthenticated"),
             Map.entry("SESSION_NOT_READY", "oneid.status.sessionNotReady")

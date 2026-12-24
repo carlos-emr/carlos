@@ -160,3 +160,21 @@ Each DHDR action reads the session's grant once and binds every gateway call of 
 it (`requireGrantId`), so an organisation switch or reconnect in another window cannot change
 the organisation in the middle of a search or a consent step. Setup, auditing and the known
 limits are in [the DHDR guide](dhdr-integration.md).
+
+---
+
+## 8. Linking an Account for the First Time
+
+A user links their own account from the ONE ID account page: they enter their CARLOS password, sign in at ONE ID, check on **Confirm Ontario ONE ID Account Link** what came back, and finish the link. ONE ID can answer from a session that somebody else left open on the workstation, and CARLOS cannot see when the user signed in there. So the link needs one of two proofs that the ONE ID is the user's own (`OneIdAccountLinkService`):
+
+- **Another person confirms it.** This is the way that works today. The confirmation page shows an eight-character check code. A person with write access to `_admin.oneid.recovery` opens Administration > Ontario ONE ID > Emergency Recovery & Reconcile, finds the user in the list of people who want to link their ONE ID, speaks to them, enters the check code they read out and the e-mail address for security notices, and confirms. The user then chooses **Check again** and finishes the link.
+- **A sign-in time that ONE ID vouches for** (`authTimeTrusted`, section 3.2). It stays off until Ontario Health has confirmed what the claim means. With it on, the second person is still needed while the account has no address for security notices.
+
+What a clinic has to arrange:
+
+- No role holds `_admin.oneid.recovery` when CARLOS is installed. Grant it, with write access, to the role of the people who are to confirm links: Administration > Assign Role/Rights to Object. The right also opens Administration for them, where they see this page and whatever their other rights allow.
+- Nobody confirms their own request, so a person who holds the right needs a second person who holds it.
+- The user has five minutes from entering their CARLOS password until the link is finished, and the confirmation has to come within them. Arrange it before starting. A request that has run out is started again.
+- The address for security notices belongs to the account. CARLOS writes to it when a ONE ID is linked or removed. For an account that already has one, the list fills it in.
+
+The confirmation is kept in the encrypted record of that one sign-in and ends with it. It is written to the ONE ID security audit (`ACCOUNT_LINK_CONFIRMED_BY_OPERATOR`, with both people's `security_no`) and to the CARLOS log (`oneid.link.confirm`).

@@ -267,6 +267,17 @@
         <constructor-arg ref="transactionManager"/>
     </bean>
 
+    <bean id="oneIdSupervisedLinkService"
+          class="io.github.carlos_emr.carlos.integration.oneid.service.OneIdSupervisedLinkService"
+          lazy-init="true">
+        <constructor-arg ref="oneIdAuthorizationFlowService"/>
+        <constructor-arg ref="oneIdAccountLinkService"/>
+        <constructor-arg ref="oneIdSecurityEpochDaoImpl"/>
+        <constructor-arg ref="securityDao"/>
+        <constructor-arg ref="providerDao"/>
+        <constructor-arg ref="oneIdSecurityAuditService"/>
+    </bean>
+
     <bean id="oneIdFederatedDenyLatch"
           class="io.github.carlos_emr.carlos.integration.oneid.service.OneIdFederatedDenyLatch"
           lazy-init="true"/>

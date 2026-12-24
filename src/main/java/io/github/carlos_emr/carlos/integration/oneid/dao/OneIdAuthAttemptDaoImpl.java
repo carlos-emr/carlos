@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.integration.oneid.dao;
 
 import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdAuthAttempt;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.TypedQuery;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Repository;
@@ -70,6 +71,32 @@ public class OneIdAuthAttemptDaoImpl extends AbstractDaoImpl<OneIdAuthAttempt>
         query.setParameter("hash", continuationTokenSha256);
         List<OneIdAuthAttempt> rows = query.getResultList();
         return rows.isEmpty() ? Optional.empty() : Optional.of(rows.get(0));
+    }
+
+    @Override
+    public List<OneIdAuthAttempt> findUnexpired(byte[] deploymentId, String flowType, String status, Instant now) {
+        if (deploymentId == null || flowType == null || status == null || now == null) {
+            return List.of();
+        }
+        return entityManager.createQuery(
+                        "SELECT a FROM OneIdAuthAttempt a WHERE a.deploymentId = :deploymentId "
+                                + "AND a.flowType = :flowType AND a.status = :status AND a.expiresAt > :now "
+                                + "ORDER BY a.createdAt, a.id",
+                        OneIdAuthAttempt.class)
+                .setParameter("deploymentId", deploymentId)
+                .setParameter("flowType", flowType)
+                .setParameter("status", status)
+                .setParameter("now", now)
+                .getResultList();
+    }
+
+    @Override
+    public Optional<OneIdAuthAttempt> findForUpdate(Long id) {
+        if (id == null) {
+            return Optional.empty();
+        }
+        return Optional.ofNullable(
+                entityManager.find(OneIdAuthAttempt.class, id, LockModeType.PESSIMISTIC_WRITE));
     }
 
     @Override

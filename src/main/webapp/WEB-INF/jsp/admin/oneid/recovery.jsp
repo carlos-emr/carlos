@@ -48,11 +48,77 @@
             </c:if>
         </div>
     </c:if>
+    <c:if test="${oneIdLinkRequestConfirmed eq true}">
+        <div class="alert alert-success" role="status">
+            <fmt:message key="oneid.admin.recovery.linkRequest.confirmedSuccess"/>
+            (<code><carlos:encode value="${oneIdSupportRef}" context="html"/></code>)
+        </div>
+    </c:if>
+    <c:if test="${not empty oneIdRecoveryErrorKey}">
+        <div class="alert alert-danger" role="alert"><fmt:message key="${oneIdRecoveryErrorKey}"/></div>
+    </c:if>
     <c:if test="${not empty oneIdRecoveryError}">
         <div class="alert alert-danger" role="alert">
             <carlos:encode value="${oneIdRecoveryError}" context="html"/>
         </div>
     </c:if>
+
+    <div class="card mb-3">
+        <div class="card-header"><fmt:message key="oneid.admin.recovery.linkRequest.heading"/></div>
+        <div class="card-body">
+            <p class="small text-muted"><fmt:message key="oneid.admin.recovery.linkRequest.instructions"/></p>
+            <c:if test="${empty oneIdWaitingLinks}">
+                <p class="mb-0"><fmt:message key="${oneIdWaitingLinksUnreadable ? 'oneid.admin.recovery.linkRequest.unreadable' : 'oneid.admin.recovery.linkRequest.none'}"/></p>
+            </c:if>
+            <c:forEach items="${oneIdWaitingLinks}" var="waiting">
+                <div class="border-top pt-3 mt-3">
+                    <dl class="row mb-2">
+                        <dt class="col-sm-3"><fmt:message key="oneid.admin.recovery.linkRequest.personLabel"/></dt>
+                        <dd class="col-sm-9">
+                            <carlos:encode value="${waiting.providerName}" context="html"/>
+                            (<carlos:encode value="${waiting.userName}" context="html"/>)
+                        </dd>
+                        <c:if test="${not empty waiting.upstreamIdp}">
+                            <dt class="col-sm-3"><fmt:message key="oneid.linkConfirm.upstreamIdpLabel"/></dt>
+                            <dd class="col-sm-9"><carlos:encode value="${waiting.upstreamIdp}" context="html"/></dd>
+                        </c:if>
+                        <dt class="col-sm-3"><fmt:message key="oneid.linkConfirm.endsAtLabel"/></dt>
+                        <dd class="col-sm-9"><fmt:formatDate value="${waiting.endsAt}" type="time" timeStyle="short"/></dd>
+                    </dl>
+                    <c:choose>
+                        <c:when test="${waiting.confirmed}">
+                            <p class="text-success mb-0"><fmt:message key="oneid.admin.recovery.linkRequest.confirmed"/></p>
+                        </c:when>
+                        <c:otherwise>
+                            <c:set var="waitingId"><carlos:encode value="${waiting.attemptId}" context="htmlAttribute"/></c:set>
+                            <form method="post" action="${pageContext.request.contextPath}/admin/oneId/recovery" autocomplete="off">
+                                <input type="hidden" name="operation" value="confirmLink"/>
+                                <input type="hidden" name="attemptId" value="${waitingId}"/>
+                                <div class="row g-3">
+                                    <div class="col-md-4">
+                                        <label class="form-label" for="checkCode${waitingId}"><fmt:message key="oneid.linkConfirm.checkCodeLabel"/></label>
+                                        <input id="checkCode${waitingId}" name="checkCode" type="text" maxlength="16" class="form-control" required/>
+                                    </div>
+                                    <div class="col-md-8">
+                                        <label class="form-label" for="notificationEmail${waitingId}"><fmt:message key="oneid.admin.recovery.linkRequest.addressLabel"/></label>
+                                        <input id="notificationEmail${waitingId}" name="notificationEmail" type="email" maxlength="255" class="form-control" required
+                                               aria-describedby="notificationEmailHelp${waitingId}"
+                                               value="<carlos:encode value='${waiting.notificationEmail}' context='htmlAttribute'/>"/>
+                                        <div id="notificationEmailHelp${waitingId}" class="form-text"><fmt:message key="oneid.admin.recovery.linkRequest.addressHelp"/></div>
+                                    </div>
+                                </div>
+                                <div class="form-check mt-3">
+                                    <input id="ownOneIdSeen${waitingId}" name="ownOneIdSeen" type="checkbox" value="true" class="form-check-input" required/>
+                                    <label class="form-check-label" for="ownOneIdSeen${waitingId}"><fmt:message key="oneid.admin.recovery.linkRequest.ownOneIdLabel"/></label>
+                                </div>
+                                <button type="submit" class="btn btn-primary btn-sm mt-3"><fmt:message key="oneid.admin.recovery.linkRequest.confirmButton"/></button>
+                            </form>
+                        </c:otherwise>
+                    </c:choose>
+                </div>
+            </c:forEach>
+        </div>
+    </div>
 
     <div class="card mb-3">
         <div class="card-header"><fmt:message key="oneid.admin.recovery.emergencyUnlinkHeading"/></div>

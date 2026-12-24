@@ -688,6 +688,22 @@ class OneIdAuthorizationAndSessionFlowsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should erase a staged link from the locked row, which another person may be confirming")
+    void shouldEraseTheStagedLink_fromTheLockedRow() {
+        OneIdAuthAttempt attempt = new OneIdAuthAttempt();
+        attempt.setId(43L);
+        attempt.setStatus(OneIdAuthorizationFlowService.STATUS_PENDING_LINK_CONFIRM);
+        attempt.setEncryptedStagedPayload("{ONEID1}FAKE");
+        when(authAttemptDao.findForUpdate(43L)).thenReturn(Optional.of(attempt));
+
+        flowService.eraseStagedLinkAttempt(43L, false);
+
+        verify(authAttemptDao).merge(attempt);
+        assertThat(attempt.getStatus()).isEqualTo(OneIdAuthorizationFlowService.STATUS_FAILED);
+        assertThat(attempt.getEncryptedStagedPayload()).isNull();
+    }
+
+    @Test
     @DisplayName("should reject RFC 9207 iss mismatch prior to token exchange")
     void shouldRejectRfc9207IssMismatch_priorToTokenExchange() {
         OneIdRegistrationProfile profile = sampleProfile(OneIdResponseMode.QUERY);
