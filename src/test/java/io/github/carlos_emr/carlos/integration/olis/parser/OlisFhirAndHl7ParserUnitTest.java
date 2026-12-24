@@ -791,6 +791,33 @@ class OlisFhirAndHl7ParserUnitTest {
     }
 
     @Test
+    void shouldSayOrganismIsUnknown_whenLinkLeadsToText() throws Exception {
+        ObjectNode bundle = (ObjectNode) new ObjectMapper().readTree(readFixture("fhir-two-organisms.json"));
+        for (JsonNode entry : bundle.get("entry")) {
+            if ("org1".equals(entry.get("resource").path("id").asText())) {
+                ObjectNode result = (ObjectNode) entry.get("resource");
+                result.remove("valueCodeableConcept");
+                result.put("valueString", "50-100 CFU/L FAKE growth");
+            }
+        }
+        OlisNormalizedReport report = new OlisFhirBundleParser().parseJson(bundle.toString()).reports().getFirst();
+        assertThat(report.testRequests().get(1).heading()).isEqualTo("Antibiotic Sensitivity" + UNKNOWN_ORGANISM);
+        String copy = new OlisFhirToHl7Converter().toHl7v251OruR01(report);
+        assertThat(new OlisHl7v251ResponseParser().parseSingleReport(copy).testRequests().get(1).heading())
+                .isEqualTo("Antibiotic Sensitivity" + UNKNOWN_ORGANISM);
+    }
+
+    @Test
+    void shouldNameOrganism_whenTextSharesItsCodeAndSubId() throws Exception {
+        OlisHl7DisplayHandler page = new OlisHl7DisplayHandler();
+        page.init(readFixture("hl7-published-two-organisms.hl7").replaceFirst("OBX\\|2\\|CE\\|",
+                "OBX|9|TX|630-4^BACTERIA IDENTIFIED:PRID:PT:URINE:NOM:CULTURE^HL79902|2|Light growth||||||F\r$0"));
+
+        assertThat(page.getOBXResult(0, 1)).isEqualTo("Light growth");
+        assertPanelHeadings(page, 2);
+    }
+
+    @Test
     void shouldShowCommentMethodAndLaboratoryOrder_forPublishedHl7() throws Exception {
         OlisHl7DisplayHandler page = new OlisHl7DisplayHandler();
         page.init(readFixture("hl7-published-comment-method-order.hl7"));
