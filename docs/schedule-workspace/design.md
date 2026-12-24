@@ -73,12 +73,12 @@ All routes are in `struts-scheduling.xml`. Each action is a Spring prototype bea
 
 | Route | Method | Privilege | Action | Answer |
 | --- | --- | --- | --- | --- |
-| `/schedule/workspace` | GET, HEAD | `_appointment r`, then the view's object | `ViewScheduleWorkspaceAction` | `WEB-INF/jsp/schedule/workspace.jsp` |
-| `/schedule/workspace/events` | GET, HEAD | as above | `ScheduleWorkspaceEventsAction` | `ScheduleRangeDto` JSON |
-| `/schedule/workspace/poll` | GET, HEAD | as above | `ScheduleWorkspaceEventsAction` | the same JSON; not counted as activity by `LoginFilter` |
-| `/schedule/workspace/status` | POST | `_appointment w`, and the column, program and site in the caller's view | `ScheduleWorkspaceStatusAction` | the stored status |
-| `/schedule/workspace/move` | POST | `_appointment w` | `ScheduleWorkspaceMoveAction` | the new version |
-| `/schedule/workspace/context` | POST | `_appointment r` (and `_pref w` to save) | `ScheduleWorkspaceContextAction` | the context now |
+| `/schedule/workspace` | GET, HEAD | `_appointment r`, then the view's object | `ViewScheduleWorkspace2Action` | `WEB-INF/jsp/schedule/workspace.jsp` |
+| `/schedule/workspace/events` | GET, HEAD | as above | `ScheduleWorkspaceEvents2Action` | `ScheduleRangeDto` JSON |
+| `/schedule/workspace/poll` | GET, HEAD | as above | `ScheduleWorkspaceEvents2Action` | the same JSON; not counted as activity by `LoginFilter` |
+| `/schedule/workspace/status` | POST | `_appointment w`, and the column, program and site in the caller's view | `ScheduleWorkspaceStatus2Action` | the stored status |
+| `/schedule/workspace/move` | POST | `_appointment w` | `ScheduleWorkspaceMove2Action` | the new version |
+| `/schedule/workspace/context` | POST | `_appointment r` (and `_pref w` to save) | `ScheduleWorkspaceContext2Action` | the context now |
 
 The view's object is `_day` for the day, week and timeline views and `_month` for the month view
 (`ScheduleWorkspaceMode`). An ER clerk is sent from the page to that role's own page, as from the legacy
@@ -107,7 +107,7 @@ each action returns `NONE` after writing it.
 ## The read path
 
 ```text
-ScheduleWorkspaceEventsAction
+ScheduleWorkspaceEvents2Action
   -> ScheduleWorkspaceRequestValidator   method, session, _appointment r, view object, dates, range width
   -> ScheduleRangeComposer
        ScheduleWorkspaceSettingsLoader   one preference row, one batch of user properties, clinic properties
@@ -204,7 +204,7 @@ on MariaDB.
 A page, range or move reads the session's site, its mobile flag and the group in effect as one
 snapshot (`ScheduleViewContextLoader`). The group in effect is the view chosen for this session
 only, or else the saved preference. All three are read under the read side of a lock the session
-holds. `ScheduleWorkspaceContextAction` stores a change, and the page its site, under the write side. A read therefore
+holds. `ScheduleWorkspaceContext2Action` stores a change, and the page its site, under the write side. A read therefore
 never pairs one context change's site with another's group, even when the change saved the group to
 the preference. Reads do not wait for each other, and the session mutex that the rest of the
 application uses is not held while the database is asked. A change is checked before it takes the
@@ -336,7 +336,7 @@ appointments** preference is on.
 
 ## The page
 
-`ViewScheduleWorkspaceAction` validates the request, remembers an offered `site`, builds
+`ViewScheduleWorkspace2Action` validates the request, remembers an offered `site`, builds
 `ScheduleWorkspaceViewModel` with `ScheduleWorkspaceViewModelAssembler`, and sets the CSP header.
 It also sets the session's `programId_oscarView` to `"0"`, as the legacy day sheet does each time
 it is drawn: the legacy booking pages the workspace opens (`addappointment.jsp`, the add-record and

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "path": "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleWorkspaceMoveAction.java",
+  "path": "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleWorkspaceMove2Action.java",
   "kind": "floor",
   "floor": {
     "executableLines": 55,

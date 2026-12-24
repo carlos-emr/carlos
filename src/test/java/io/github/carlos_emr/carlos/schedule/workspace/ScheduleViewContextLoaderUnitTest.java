@@ -127,7 +127,7 @@ class ScheduleViewContextLoaderUnitTest {
         CompletableFuture<ScheduleRangeComposer.ViewContext> read =
                 CompletableFuture.supplyAsync(() -> loader.load(request, SELF));
         assertThat(reading.await(10, TimeUnit.SECONDS)).isTrue();
-        // What ScheduleWorkspaceContextAction does under the same context write lock: save the group,
+        // What ScheduleWorkspaceContext2Action does under the same context write lock: save the group,
         // then update the session site under the memory-only session mutex.
         Thread change = new Thread(() -> {
             writeLock.lock();

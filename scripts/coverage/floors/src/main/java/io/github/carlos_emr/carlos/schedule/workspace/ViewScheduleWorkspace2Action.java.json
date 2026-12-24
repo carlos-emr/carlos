@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "path": "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ViewScheduleWorkspaceAction.java",
+  "path": "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ViewScheduleWorkspace2Action.java",
   "kind": "floor",
   "floor": {
     "executableLines": 69,

@@ -157,11 +157,11 @@ class MutatorActionGetRejectionContractUnitTest {
     private static final String CHARTSPACE_LAYOUT = "io.github.carlos_emr.carlos.chartspace.ChartSpaceLayoutAction";
     private static final String CHARTSPACE_PHOTO = "io.github.carlos_emr.carlos.chartspace.ChartSpacePhotoAction";
     private static final String SCHEDULE_WORKSPACE_STATUS =
-            "io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceStatusAction";
+            "io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceStatus2Action";
     private static final String SCHEDULE_WORKSPACE_MOVE =
-            "io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceMoveAction";
+            "io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceMove2Action";
     private static final String SCHEDULE_WORKSPACE_CONTEXT =
-            "io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceContextAction";
+            "io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceContext2Action";
 
     /**
      * Unconditional POST-only mutator 2Actions. Each entry is
@@ -2480,13 +2480,11 @@ class MutatorActionGetRejectionContractUnitTest {
                 .isEmpty();
     }
 
-    // ChartSpace and the Schedule Workspace name their mapped Struts actions by purpose, without a
-    // generation number.
+    // ChartSpace names its mapped Struts actions by purpose, without a generation number.
     private static boolean isActionSource(Path source) {
         String name = source.getFileName().toString();
         return name.endsWith("2Action.java")
-                || ((source.getParent().endsWith("chartspace") || source.getParent().endsWith("workspace"))
-                        && name.endsWith("Action.java"));
+                || (source.getParent().endsWith("chartspace") && name.endsWith("Action.java"));
     }
 
     private static List<String> scanCandidates(Path sourceRoot) throws IOException {

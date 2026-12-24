@@ -41,11 +41,11 @@ import jakarta.servlet.http.HttpServletResponse;
  *
  * @since 2026-12-21
  */
-@Component(ScheduleWorkspaceMoveAction.SPRING_BEAN_NAME)
+@Component(ScheduleWorkspaceMove2Action.SPRING_BEAN_NAME)
 @Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
-public class ScheduleWorkspaceMoveAction extends ActionSupport {
+public class ScheduleWorkspaceMove2Action extends ActionSupport {
 
-    public static final String SPRING_BEAN_NAME = "scheduleWorkspaceMoveAction";
+    public static final String SPRING_BEAN_NAME = "scheduleWorkspaceMove2Action";
 
     private static final Logger LOGGER = MiscUtils.getLogger();
 
@@ -61,7 +61,7 @@ public class ScheduleWorkspaceMoveAction extends ActionSupport {
      * @param viewContextLoader   the session's site and schedule view, read as one snapshot
      */
     @Autowired
-    public ScheduleWorkspaceMoveAction(SecurityInfoManager securityInfoManager, ScheduleMoveValidator moveValidator,
+    public ScheduleWorkspaceMove2Action(SecurityInfoManager securityInfoManager, ScheduleMoveValidator moveValidator,
                                        ScheduleMovePersister movePersister, ScheduleViewContextLoader viewContextLoader) {
         this.securityInfoManager = securityInfoManager;
         this.moveValidator = moveValidator;

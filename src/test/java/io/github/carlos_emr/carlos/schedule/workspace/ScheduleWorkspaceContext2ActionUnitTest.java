@@ -59,8 +59,8 @@ import jakarta.servlet.http.HttpSession;
  */
 @Tag("unit")
 @Tag("schedule")
-@DisplayName("ScheduleWorkspaceContextAction")
-class ScheduleWorkspaceContextActionUnitTest {
+@DisplayName("ScheduleWorkspaceContext2Action")
+class ScheduleWorkspaceContext2ActionUnitTest {
 
     private static final String GROUP = "FAKE Group";
     private static final String SITE_SELECTED = "site_selected";
@@ -70,7 +70,7 @@ class ScheduleWorkspaceContextActionUnitTest {
     private ScheduleResourceResolver resourceResolver;
     private ScheduleContextPersister persister;
     private SiteDao siteDao;
-    private ScheduleWorkspaceContextAction action;
+    private ScheduleWorkspaceContext2Action action;
     private LoggedInInfo info;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
@@ -83,7 +83,7 @@ class ScheduleWorkspaceContextActionUnitTest {
         resourceResolver = mock(ScheduleResourceResolver.class);
         persister = mock(ScheduleContextPersister.class);
         siteDao = mock(SiteDao.class);
-        action = new ScheduleWorkspaceContextAction(security, settingsLoader, resourceResolver, persister, siteDao);
+        action = new ScheduleWorkspaceContext2Action(security, settingsLoader, resourceResolver, persister, siteDao);
         info = loggedIn(SELF);
         response = new MockHttpServletResponse();
         when(settingsLoader.load(SELF)).thenReturn(settings().build());

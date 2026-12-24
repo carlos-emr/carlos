@@ -46,11 +46,11 @@ import jakarta.servlet.http.HttpSession;
  *
  * @since 2026-12-21
  */
-@Component(ViewScheduleWorkspaceAction.SPRING_BEAN_NAME)
+@Component(ViewScheduleWorkspace2Action.SPRING_BEAN_NAME)
 @Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
-public class ViewScheduleWorkspaceAction extends ActionSupport {
+public class ViewScheduleWorkspace2Action extends ActionSupport {
 
-    public static final String SPRING_BEAN_NAME = "viewScheduleWorkspaceAction";
+    public static final String SPRING_BEAN_NAME = "viewScheduleWorkspace2Action";
 
     /** The request attribute {@code csrf-token.jspf} and {@code LogoutBroadcastFilter} read the nonce from. */
     static final String NONCE_ATTRIBUTE = "cspNonce";
@@ -97,7 +97,7 @@ public class ViewScheduleWorkspaceAction extends ActionSupport {
      * @param providerDao         reads the provider names other pages take from the session
      */
     @Autowired
-    public ViewScheduleWorkspaceAction(ScheduleWorkspaceRequestValidator validator,
+    public ViewScheduleWorkspace2Action(ScheduleWorkspaceRequestValidator validator,
                                        ScheduleWorkspaceViewModelAssembler assembler,
                                        SecurityInfoManager securityInfoManager, SiteDao siteDao,
                                        ScheduleViewContextLoader viewContextLoader, ProviderDao providerDao) {
@@ -105,7 +105,7 @@ public class ViewScheduleWorkspaceAction extends ActionSupport {
                 IsPropertiesOn.isMultisitesEnable());
     }
 
-    ViewScheduleWorkspaceAction(ScheduleWorkspaceRequestValidator validator,
+    ViewScheduleWorkspace2Action(ScheduleWorkspaceRequestValidator validator,
                                 ScheduleWorkspaceViewModelAssembler assembler,
                                 SecurityInfoManager securityInfoManager, SiteDao siteDao,
                                 ScheduleViewContextLoader viewContextLoader, ProviderDao providerDao,
@@ -184,7 +184,7 @@ public class ViewScheduleWorkspaceAction extends ActionSupport {
 
     /**
      * Stores the page's site, but only over the choice this request read: a site or group chosen since then
-     * ({@link ScheduleWorkspaceContextAction}) stands, with the site it was checked against. The count shows
+     * ({@link ScheduleWorkspaceContext2Action}) stands, with the site it was checked against. The count shows
      * a choice that left the site as it was; the site itself shows one a legacy page stored, which does not
      * count.
      */

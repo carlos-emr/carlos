@@ -9,11 +9,11 @@
            group and site selectors, clinic messages and the notice area. The appointments are
            never in this page: js/schedule-workspace/workspace-calendar.js loads them from
            /schedule/workspace/events and draws them with DOM nodes and textContent only.
-  Request attribute: schedulePage, a ScheduleWorkspaceViewModel (ViewScheduleWorkspaceAction).
+  Request attribute: schedulePage, a ScheduleWorkspaceViewModel (ViewScheduleWorkspace2Action).
   Words: schedulePage.labels, by message key. The server reads them as plain text, because several
          translations of the legacy keys carry <u> access-key markup or character references that
          this page would otherwise show literally once encoded.
-  Policy: ViewScheduleWorkspaceAction sends "script-src 'self' 'nonce-..'; script-src-attr 'none';
+  Policy: ViewScheduleWorkspace2Action sends "script-src 'self' 'nonce-..'; script-src-attr 'none';
           style-src-elem 'self'; connect-src 'self'". So this page has no scriptlet, no inline script,
           no inline event handler, no style element and no javascript: address, and every script
           and stylesheet it links is pinned by scripts/schedule-workspace-integrity.js (run it with

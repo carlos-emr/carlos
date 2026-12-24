@@ -45,12 +45,12 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  */
 @Tag("unit")
 @Tag("schedule")
-@DisplayName("ScheduleWorkspaceEventsAction")
-class ScheduleWorkspaceEventsActionUnitTest {
+@DisplayName("ScheduleWorkspaceEvents2Action")
+class ScheduleWorkspaceEvents2ActionUnitTest {
 
     private ScheduleWorkspaceRequestValidator validator;
     private ScheduleRangeComposer rangeComposer;
-    private ScheduleWorkspaceEventsAction action;
+    private ScheduleWorkspaceEvents2Action action;
     private ClinicMessageManager clinicMessages;
     private LoggedInInfo info;
     private ScheduleWorkspaceRequest validated;
@@ -65,7 +65,7 @@ class ScheduleWorkspaceEventsActionUnitTest {
         ScheduleWorkspaceSettingsLoader settingsLoader = mock(ScheduleWorkspaceSettingsLoader.class);
         when(settingsLoader.savedGroup(SELF)).thenReturn("FAKE Saved");
         clinicMessages = mock(ClinicMessageManager.class);
-        action = new ScheduleWorkspaceEventsAction(validator, rangeComposer, new ScheduleViewContextLoader(settingsLoader),
+        action = new ScheduleWorkspaceEvents2Action(validator, rangeComposer, new ScheduleViewContextLoader(settingsLoader),
                 new ScheduleClinicMessageLoader(clinicMessages));
         info = loggedIn(SELF);
         validated = ScheduleWorkspaceFixtures.range(info, ScheduleWorkspaceMode.DAY, TODAY, 1);

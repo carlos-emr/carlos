@@ -54,8 +54,8 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  */
 @Tag("unit")
 @Tag("schedule")
-@DisplayName("ScheduleWorkspaceMoveAction")
-class ScheduleWorkspaceMoveActionUnitTest {
+@DisplayName("ScheduleWorkspaceMove2Action")
+class ScheduleWorkspaceMove2ActionUnitTest {
 
     private static final ScheduleMoveValidator.Move MOVE = new ScheduleMoveValidator.Move(42, "1766300000000",
             SELF, null, OTHER,
@@ -65,7 +65,7 @@ class ScheduleWorkspaceMoveActionUnitTest {
     private SecurityInfoManager security;
     private ScheduleMoveValidator validator;
     private ScheduleMovePersister persister;
-    private ScheduleWorkspaceMoveAction action;
+    private ScheduleWorkspaceMove2Action action;
     private LoggedInInfo info;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
@@ -76,7 +76,7 @@ class ScheduleWorkspaceMoveActionUnitTest {
         security = mock(SecurityInfoManager.class);
         validator = mock(ScheduleMoveValidator.class);
         persister = mock(ScheduleMovePersister.class);
-        action = new ScheduleWorkspaceMoveAction(security, validator, persister,
+        action = new ScheduleWorkspaceMove2Action(security, validator, persister,
                 new ScheduleViewContextLoader(mock(ScheduleWorkspaceSettingsLoader.class)));
         info = loggedIn(SELF);
         response = new MockHttpServletResponse();

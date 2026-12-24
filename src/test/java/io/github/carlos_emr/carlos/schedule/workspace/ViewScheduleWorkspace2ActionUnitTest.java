@@ -61,8 +61,8 @@ import jakarta.servlet.http.HttpSession;
  */
 @Tag("unit")
 @Tag("schedule")
-@DisplayName("ViewScheduleWorkspaceAction")
-class ViewScheduleWorkspaceActionUnitTest {
+@DisplayName("ViewScheduleWorkspace2Action")
+class ViewScheduleWorkspace2ActionUnitTest {
 
     private ScheduleWorkspaceRequestValidator validator;
     private ScheduleWorkspaceViewModelAssembler assembler;
@@ -114,8 +114,8 @@ class ViewScheduleWorkspaceActionUnitTest {
         context.when(ServletActionContext::getResponse).thenReturn(response);
     }
 
-    private ViewScheduleWorkspaceAction action(boolean multisites) {
-        return new ViewScheduleWorkspaceAction(validator, assembler, security, siteDao,
+    private ViewScheduleWorkspace2Action action(boolean multisites) {
+        return new ViewScheduleWorkspace2Action(validator, assembler, security, siteDao,
                 new ScheduleViewContextLoader(mock(ScheduleWorkspaceSettingsLoader.class)), providerDao, multisites);
     }
 
@@ -128,7 +128,7 @@ class ViewScheduleWorkspaceActionUnitTest {
 
         verifyNoInteractions(assembler);
         assertThat(response.getHeader("Content-Security-Policy")).isNull();
-        assertThat(request.getAttribute(ViewScheduleWorkspaceAction.NONCE_ATTRIBUTE)).isNull();
+        assertThat(request.getAttribute(ViewScheduleWorkspace2Action.NONCE_ATTRIBUTE)).isNull();
     }
 
     @Test
@@ -161,7 +161,7 @@ class ViewScheduleWorkspaceActionUnitTest {
 
         assertThat(first).matches("[A-Za-z0-9_-]{24}");
         assertThat(second).matches("[A-Za-z0-9_-]{24}").isNotEqualTo(first);
-        assertThat(ViewScheduleWorkspaceAction.nonce()).doesNotContain("=").doesNotContain("+").doesNotContain("/");
+        assertThat(ViewScheduleWorkspace2Action.nonce()).doesNotContain("=").doesNotContain("+").doesNotContain("/");
     }
 
     @Test
@@ -356,7 +356,7 @@ class ViewScheduleWorkspaceActionUnitTest {
         request.getSession().setAttribute("site_selected", "FAKE Annex");
         request.setParameter("site", "FAKE Clinic");
         when(assembler.assemble(any(), any(), any())).thenAnswer(call -> {
-            // As ScheduleWorkspaceContextAction stores a site and a group chosen together.
+            // As ScheduleWorkspaceContext2Action stores a site and a group chosen together.
             ScheduleViewContextLoader.rememberSite(request.getSession(), "FAKE Annex");
             return model;
         });
@@ -424,7 +424,7 @@ class ViewScheduleWorkspaceActionUnitTest {
         for (boolean multisites : new boolean[] {false, true}) {
             try (MockedStatic<IsPropertiesOn> properties = mockStatic(IsPropertiesOn.class)) {
                 properties.when(IsPropertiesOn::isMultisitesEnable).thenReturn(multisites);
-                new ViewScheduleWorkspaceAction(validator, assembler, security, siteDao,
+                new ViewScheduleWorkspace2Action(validator, assembler, security, siteDao,
                         new ScheduleViewContextLoader(mock(ScheduleWorkspaceSettingsLoader.class)), providerDao).execute();
             }
             assertThat(request.getSession().getAttribute("site_selected")).isEqualTo(multisites ? "FAKE Clinic" : null);
@@ -446,7 +446,7 @@ class ViewScheduleWorkspaceActionUnitTest {
     @Test
     @DisplayName("the policy admits style attributes for event positioning but no inline style elements")
     void shouldAllowStyleAttributesOnly_inPolicy() {
-        assertThat(ViewScheduleWorkspaceAction.policy("FAKEnonce")).isEqualTo(
+        assertThat(ViewScheduleWorkspace2Action.policy("FAKEnonce")).isEqualTo(
                 "script-src 'self' 'nonce-FAKEnonce'; script-src-attr 'none'; style-src-elem 'self'; "
                         + "style-src-attr 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; font-src 'self'");
     }

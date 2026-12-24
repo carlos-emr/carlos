@@ -29,7 +29,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 /**
- * Assembles {@link ScheduleWorkspaceViewModel} for {@link ViewScheduleWorkspaceAction}: the page frame,
+ * Assembles {@link ScheduleWorkspaceViewModel} for {@link ViewScheduleWorkspace2Action}: the page frame,
  * the group and site choices the caller is offered, the clinic messages, and the JSON settings the
  * page's scripts read. No appointment and no patient detail is put in the page; those come from
  * {@code /schedule/workspace/events}, checked per request.

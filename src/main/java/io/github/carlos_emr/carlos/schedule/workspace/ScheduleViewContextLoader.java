@@ -20,7 +20,7 @@ import jakarta.servlet.http.HttpSession;
  * <p>The remembered site ({@code site_selected}), the mobile schedule flag and the schedule view in
  * effect (the view chosen for this session only, or else the saved preference) are read together
  * under a per-session read/write lock ({@link #contextLock(HttpSession)}) shared with
- * {@link ScheduleWorkspaceContextAction}: concurrent reads share the read lock and never hold
+ * {@link ScheduleWorkspaceContext2Action}: concurrent reads share the read lock and never hold
  * {@link WebUtils#getSessionMutex(HttpSession)} across database I/O, while a context write takes the
  * write lock only when committing. A page, a range, a move or a status change therefore never pairs
  * one context change's site with another's group, without serializing concurrent reads or blocking

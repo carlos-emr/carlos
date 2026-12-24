@@ -53,11 +53,11 @@ import jakarta.servlet.http.HttpServletResponse;
  *
  * @since 2026-12-21
  */
-@Component(ScheduleWorkspaceStatusAction.SPRING_BEAN_NAME)
+@Component(ScheduleWorkspaceStatus2Action.SPRING_BEAN_NAME)
 @Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
-public class ScheduleWorkspaceStatusAction extends ActionSupport {
+public class ScheduleWorkspaceStatus2Action extends ActionSupport {
 
-    public static final String SPRING_BEAN_NAME = "scheduleWorkspaceStatusAction";
+    public static final String SPRING_BEAN_NAME = "scheduleWorkspaceStatus2Action";
 
     private static final Logger LOGGER = MiscUtils.getLogger();
     private static final Pattern APPOINTMENT_NO = Pattern.compile("[1-9]\\d{0,9}");
@@ -80,7 +80,7 @@ public class ScheduleWorkspaceStatusAction extends ActionSupport {
      * @param viewContextLoader   the session's site and schedule view, read as one snapshot
      */
     @Autowired
-    public ScheduleWorkspaceStatusAction(SecurityInfoManager securityInfoManager,
+    public ScheduleWorkspaceStatus2Action(SecurityInfoManager securityInfoManager,
                                          AppointmentStatusTransitionService transitions,
                                          ScheduleWorkspaceSettingsLoader settingsLoader,
                                          ScheduleResourceResolver resourceResolver,
@@ -172,7 +172,7 @@ public class ScheduleWorkspaceStatusAction extends ActionSupport {
 
     /**
      * Stores the change, once more when the database ended the first transaction to resolve a conflict
-     * with another one, as for a move ({@link ScheduleWorkspaceMoveAction}): a colleague's save of the
+     * with another one, as for a move ({@link ScheduleWorkspaceMove2Action}): a colleague's save of the
      * same appointment between this transaction's first read and its lock. That transaction stored
      * nothing, and the second one checks the stored status again, so an appointment that has another
      * status by now is refused as stale, not overwritten.

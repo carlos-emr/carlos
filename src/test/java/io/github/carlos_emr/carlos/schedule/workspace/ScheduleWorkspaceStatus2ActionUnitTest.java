@@ -61,8 +61,8 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  */
 @Tag("unit")
 @Tag("schedule")
-@DisplayName("ScheduleWorkspaceStatusAction")
-class ScheduleWorkspaceStatusActionUnitTest {
+@DisplayName("ScheduleWorkspaceStatus2Action")
+class ScheduleWorkspaceStatus2ActionUnitTest {
 
     /** The version the page drew the appointment at. */
     private static final String VERSION = "1766300000000";
@@ -71,7 +71,7 @@ class ScheduleWorkspaceStatusActionUnitTest {
     private AppointmentStatusTransitionService transitions;
     private ScheduleWorkspaceSettingsLoader settingsLoader;
     private ScheduleResourceResolver resourceResolver;
-    private ScheduleWorkspaceStatusAction action;
+    private ScheduleWorkspaceStatus2Action action;
     private LoggedInInfo info;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
@@ -86,7 +86,7 @@ class ScheduleWorkspaceStatusActionUnitTest {
         when(settingsLoader.load(SELF)).thenReturn(settings().build());
         when(resourceResolver.siteScope(any(), any(), anyBoolean())).thenReturn(ScheduleSiteScope.SINGLE_SITE);
         when(resourceResolver.mayView(any(), any(), any(), anyBoolean(), anyString())).thenReturn(true);
-        action = new ScheduleWorkspaceStatusAction(security, transitions, settingsLoader, resourceResolver,
+        action = new ScheduleWorkspaceStatus2Action(security, transitions, settingsLoader, resourceResolver,
                 new ScheduleViewContextLoader(settingsLoader));
         info = loggedIn(SELF);
         response = new MockHttpServletResponse();

@@ -49,11 +49,11 @@ import jakarta.servlet.http.HttpSession;
  *
  * @since 2026-12-21
  */
-@Component(ScheduleWorkspaceContextAction.SPRING_BEAN_NAME)
+@Component(ScheduleWorkspaceContext2Action.SPRING_BEAN_NAME)
 @Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
-public class ScheduleWorkspaceContextAction extends ActionSupport {
+public class ScheduleWorkspaceContext2Action extends ActionSupport {
 
-    public static final String SPRING_BEAN_NAME = "scheduleWorkspaceContextAction";
+    public static final String SPRING_BEAN_NAME = "scheduleWorkspaceContext2Action";
 
     private static final String SITE_SELECTED = "site_selected";
     private static final String ALL_SITES = "none";
@@ -73,7 +73,7 @@ public class ScheduleWorkspaceContextAction extends ActionSupport {
      * @param siteDao             the sites a multisite login is offered
      */
     @Autowired
-    public ScheduleWorkspaceContextAction(SecurityInfoManager securityInfoManager,
+    public ScheduleWorkspaceContext2Action(SecurityInfoManager securityInfoManager,
                                           ScheduleWorkspaceSettingsLoader settingsLoader,
                                           ScheduleResourceResolver resourceResolver,
                                           ScheduleContextPersister contextPersister, SiteDao siteDao) {

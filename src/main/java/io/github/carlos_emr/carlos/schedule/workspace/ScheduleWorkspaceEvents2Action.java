@@ -34,11 +34,11 @@ import jakarta.servlet.http.HttpSession;
  *
  * @since 2026-12-21
  */
-@Component(ScheduleWorkspaceEventsAction.SPRING_BEAN_NAME)
+@Component(ScheduleWorkspaceEvents2Action.SPRING_BEAN_NAME)
 @Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
-public class ScheduleWorkspaceEventsAction extends ActionSupport {
+public class ScheduleWorkspaceEvents2Action extends ActionSupport {
 
-    public static final String SPRING_BEAN_NAME = "scheduleWorkspaceEventsAction";
+    public static final String SPRING_BEAN_NAME = "scheduleWorkspaceEvents2Action";
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -54,7 +54,7 @@ public class ScheduleWorkspaceEventsAction extends ActionSupport {
      * @param clinicMessageLoader the clinic messages sent with every range
      */
     @Autowired
-    public ScheduleWorkspaceEventsAction(ScheduleWorkspaceRequestValidator validator,
+    public ScheduleWorkspaceEvents2Action(ScheduleWorkspaceRequestValidator validator,
                                          ScheduleRangeComposer rangeComposer,
                                          ScheduleViewContextLoader viewContextLoader,
                                          ScheduleClinicMessageLoader clinicMessageLoader) {
