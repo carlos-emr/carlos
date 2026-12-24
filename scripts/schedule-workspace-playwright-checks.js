@@ -124,6 +124,7 @@ const STEP = {
   held: 'while the button is down on the calendar no refresh replaces it and no question comes up; both follow the release',
   focus: 'a refresh leaves the keyboard on the link it was on, with the details of its visit shown',
   slipped: 'a click whose pointer slips opens one booking form',
+  touch: 'after a finger opened or moved a visit, a click of the mouse on a free time still books',
   select: 'dragging over free time opens the booking form for the minutes selected',
   template: 'the template strip names the code of every slot, and its booking rule holds from the first slot to the last',
   reason: 'the * button and the * key hide and show the reasons',
@@ -850,6 +851,79 @@ async function workflow(s) {
         h.assert(windows.asked.length === 1, `The click opened ${windows.asked.length} windows: ${windows.asked}`);
       } finally {
         windows.stop();
+      }
+    });
+
+    await s.step(STEP.touch, async () => {
+      // A computer with a touch screen and a mouse: the page's own browser gets fingers for this step.
+      const devtools = await context.newCDPSession(page);
+      const finger = (type, at) => devtools.send('Input.dispatchTouchEvent', { type, touchPoints: at ? [at] : [] });
+      const corner = async () => {
+        const box = await event(seeded.first).boundingBox();
+        h.assert(box, 'The visit has no box to touch');
+        return { x: box.x + box.width - 6, y: box.y + 5 };
+      };
+      const top = async time => (await page.locator(`[title^="${time} - "]`).first().boundingBox()).y;
+      const opens = async (path, act) => {
+        const windows = windowsAsked(context, page);
+        try {
+          const opened = awaitedLater(context.waitForEvent('page', { timeout: 10000 }));
+          await act();
+          const form = await opened;
+          try {
+            await form.waitForURL(url => new URL(String(url)).pathname.endsWith(path), { waitUntil: 'domcontentloaded' });
+            h.assert(windows.asked.length === 1, `${windows.asked} opened, not one ${path}`);
+            return new URL(form.url()).searchParams;
+          } finally {
+            await form.close().catch(() => {});
+          }
+        } finally {
+          windows.stop();
+        }
+      };
+      const mouseBooks = async after => {
+        // FullCalendar takes no click for half a second after a touch: the browser makes one of the touch itself.
+        await page.waitForTimeout(700);
+        const x = (await corner()).x - 20;
+        const y = await top('11:00am') + 4;
+        const query = await opens('/appointment/addappointment', () => page.mouse.click(x, y));
+        h.assert(query.get('start_time') === '11:00', `After ${after} the form is for ${query.get('start_time')}`);
+      };
+      /** Holds the visit until FullCalendar lifts it, and lets it go on another time. */
+      const dragByTouch = async (from, to) => {
+        const at = await corner();
+        const down = await top(to) - await top(from);
+        const reload = awaitedLater(page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET')));
+        const move = awaitedLater(page.waitForResponse(r => isApi(r, '/schedule/workspace/move', 'POST')));
+        await finger('touchStart', at);
+        await page.waitForTimeout(1300);
+        for (let part = 1; part <= 8; part++) {
+          await finger('touchMove', { x: at.x, y: at.y + down * part / 8 });
+          await page.waitForTimeout(60);
+        }
+        await finger('touchEnd');
+        h.assert((await move).status() === 200, 'The visit moved by a finger was not stored');
+        await reload;
+        await settled(page);
+      };
+      await devtools.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+      try {
+        const at = await corner();
+        await opens('/appointment/editappointment', async () => {
+          await finger('touchStart', at);
+          await finger('touchEnd');
+        });
+        await mouseBooks('a tap on a visit');
+        await dragByTouch('09:00am', '11:30am');
+        h.assert(row(seeded.first)[1] === '11:30', `A finger moved the visit to ${row(seeded.first)[1]}, not 11:30`);
+        await mouseBooks('a drag with a finger');
+        await dragByTouch('11:30am', '09:00am');
+        // Upwards, the browser would scroll the calendar under the finger if it were let.
+        h.assert(row(seeded.first)[1] === '09:00', `A finger moved the visit back to ${row(seeded.first)[1]}, not 09:00`);
+        await mouseBooks('the drag back');
+      } finally {
+        await devtools.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+        await devtools.detach();
       }
     });
 
