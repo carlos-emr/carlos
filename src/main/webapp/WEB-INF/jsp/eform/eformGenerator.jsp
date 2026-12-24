@@ -75,6 +75,7 @@ and other liscences (MIT, LGPL etc) as indicated
      which ended the string, so the script failed to parse in that language. --%>
 <fmt:message key="eFormGenerator.loadFileAgain" var="loadImageAgainMessage"/>
 <fmt:message key="eFormGenerator.Again" var="loadImageAgainSuffix"/>
+<fmt:message key="eFormGenerator.stampRefused" var="stampRefusedMessage"/>
 <%
     boolean eformGeneratorIndivicaPrintEnabled = CarlosProperties.getInstance().isPropertyActive("eform_generator_indivica_print_enabled");
     boolean eformGeneratorIndivicaFaxEnabled = CarlosProperties.getInstance().isPropertyActive("eform_generator_indivica_fax_enabled");
@@ -883,8 +884,44 @@ and other liscences (MIT, LGPL etc) as indicated
             if (document.getElementById('AddStamp2').checked) {
                 textTop += "\n&lt;!-- Classic Signatures --&gt;\n\n"
                 textTop += "&lt;script type=&quot;text/javascript&quot;&gt;\n";
-                textTop += "function SignForm2() {\n";
-                if (document.getElementById('Delegation').checked) {
+                if (document.getElementById('Strict').checked) {
+                    textTop += htmlEncode([
+                        "//stamp by user model: stamp_signer holds the provider who signed and is empty while nobody has",
+                        "function SignForm2() {",
+                        "\tvar stamp = document.getElementById('Stamp');",
+                        "\tvar provNum = document.getElementById('stamp_signer').value;",
+                        "\tif (!/^[0-9]+$/.test(provNum)) { clearStamp(); return; }",
+                        "\tstamp.onerror = clearStamp; //this provider has no signature file",
+                        "\tstamp.src = '<%=request.getContextPath()%>/eform/displayImage?imagefile=consult_sig_'+provNum+'.png';",
+                        "}",
+                        "function clearStamp() {",
+                        "\tvar stamp = document.getElementById('Stamp');",
+                        "\tstamp.onerror = null;",
+                        "\tstamp.src = '<%=request.getContextPath()%>/eform/displayImage?imagefile=BNK.png';",
+                        "\tdocument.getElementById('stamp_signer').value = '';",
+                        "}",
+                        "function refuseStamp() {",
+                        "\talert(" + JSON.stringify("${carlos:forJavaScript(stampRefusedMessage)}") + ");",
+                        "}",
+                        "function toggleMe() {",
+                        "\tif (document.getElementById('Stamp').src.indexOf('BNK.png') < 0) { clearStamp(); return; }",
+                        "\t//a saved form knows only who filled it in, so ask who is signed in now",
+                        "\tvar lookup = new XMLHttpRequest();",
+                        "\tlookup.onload = function() {",
+                        "\t\tvar user = lookup.status == 200 && new DOMParser().parseFromString(lookup.responseText, 'text/html')",
+                        "\t\t\t.querySelector('input[name=\"current_user_id\"]');",
+                        "\t\tif (!user || !user.value) { refuseStamp(); return; }",
+                        "\t\tdocument.getElementById('stamp_signer').value = user.value;",
+                        "\t\tSignForm2();",
+                        "\t};",
+                        "\tlookup.onerror = refuseStamp;",
+                        "\tlookup.open('GET', '<%=request.getContextPath()%>/eform/efmformapconfig_lookup?oscarAPCacheLookupType=current_user_id&key=current_user_id&' + location.search.substring(1));",
+                        "\tlookup.send();",
+                        "}",
+                        ""
+                    ].join("\n"));
+                } else {
+                    textTop += "function SignForm2() {\n";
                     textTop += "\t//stamp by delegation model \n";
                     textTop += "\tvar provNum = '';\n";
                     textTop += "\tvar userBillingNo = document.getElementById('user_ohip_no').value;\n";
@@ -897,19 +934,16 @@ and other liscences (MIT, LGPL etc) as indicated
                     textTop += "\t} else { \n";
                     textTop += "\t\tprovNum = document.getElementById('doctor_no').value; \n";
                     textTop += "\t}\n";
-                } else {
-                    textTop += "\t//stamp by user model \n";
-                    textTop += "\tvar provNum = document.getElementById('doctor_no').value; \n";
+                    textTop += "\tdocument.getElementById('Stamp').src = '<%=request.getContextPath()%>/eform/displayImage?imagefile=consult_sig_'+provNum+'.png';\n";
+                    textTop += "}\n";
+                    textTop += "function toggleMe(){\n"
+                    textTop += "\tif (document.getElementById(&quot;Stamp&quot;).src.indexOf(&quot;BNK.png&quot;)>0){\n"
+                    textTop += "\t\tSignForm2()\n"
+                    textTop += "\t} else {\n"
+                    textTop += "\t\tdocument.getElementById(&quot;Stamp&quot;).src = &quot;<%=request.getContextPath()%>/eform/displayImage?imagefile=BNK.png&quot;;\n"
+                    textTop += "\t}\n"
+                    textTop += "}\n"
                 }
-                textTop += "\tdocument.getElementById('Stamp').src = '<%=request.getContextPath()%>/eform/displayImage?imagefile=consult_sig_'+provNum+'.png';\n";
-                textTop += "}\n";
-                textTop += "function toggleMe(){\n"
-                textTop += "\tif (document.getElementById(&quot;Stamp&quot;).src.indexOf(&quot;BNK.png&quot;)>0){\n"
-                textTop += "\t\tSignForm2()\n"
-                textTop += "\t} else {\n"
-                textTop += "\t\tdocument.getElementById(&quot;Stamp&quot;).src = &quot;<%=request.getContextPath()%>/eform/displayImage?imagefile=BNK.png&quot;;\n"
-                textTop += "\t}\n"
-                textTop += "}\n"
                 textTop += "&lt;/script&gt;\n\n";
             }
 
@@ -1602,6 +1636,10 @@ and other liscences (MIT, LGPL etc) as indicated
                 textBottom += "&lt;input type=&quot;hidden&quot; name=&quot;user_id&quot; id=&quot;user_id&quot; oscarDB=current_user_id&gt;\n"
                 textBottom += "&lt;input type=&quot;hidden&quot; name=&quot;user_ohip_no&quot; id=&quot;user_ohip_no&quot; oscarDB=current_user_ohip_no&gt;\n"
                 textBottom += "&lt;input type=&quot;hidden&quot; name=&quot;doctor_no&quot; id=&quot;doctor_no&quot; oscarDB=doctor_provider_no&gt;\n"
+                if (document.getElementById('AddStamp2').checked && document.getElementById('Strict').checked) {
+                    // The PDF renderer allows the stamp of the provider saved under the name current_user_id.
+                    textBottom += "&lt;input type=&quot;hidden&quot; name=&quot;current_user_id&quot; id=&quot;stamp_signer&quot; oscarDB=current_user_id&gt;\n"
+                }
                 textBottom += "&lt;div id=&quot;signatureDisplay&quot;&gt;&lt;&#47;div&gt;\n"
                 textBottom += "&lt;input type=&quot;hidden&quot; name=&quot;signatureValue&quot; id=&quot;signatureValue&quot;&gt;\n"
             }
