@@ -39,6 +39,7 @@ class EmailComposeSendResultJspIntegrationTest {
 
     @TempDir
     static Path directory;
+    private static final String FORM_MESSAGES = "/WEB-INF/jsp/test/emailFormMessages.jsp";
     private static JspRenderServer server;
 
     @BeforeAll
@@ -49,12 +50,13 @@ class EmailComposeSendResultJspIntegrationTest {
         String passwordNote = between(source, "<div class=\"error-message\" id=\"emailPDFPasswordError\">",
                 "<label class=\"col-form-label\" for=\"emailPDFPasswordClue\">");
         server = JspRenderServer.builder(directory)
+                .file(FORM_MESSAGES, HEADER + between(source, "<c:if test=\"${requestScope.recipientCheckUnavailable}\">",
+                        "<c:if test=\"${ not empty emailLengthViolations }\">"))
                 .file(PAGE, HEADER + """
                         <fmt:message key="email.compose.msg.windowClosing" var="emailComposeWindowClosing"/>
                         <div><div>""" + panel + "<script>" + closing + "</script>")
                 .file(PASSWORD_PAGE, HEADER + "<form><div><div>" + passwordNote + "</div></div></form>")
-                .jsp(PAGE)
-                .jsp(PASSWORD_PAGE)
+                .jsp(PAGE, FORM_MESSAGES, PASSWORD_PAGE)
                 .start();
     }
 
@@ -113,6 +115,27 @@ class EmailComposeSendResultJspIntegrationTest {
                 .contains("recipient@example.invalid", "FAKE advice to check first");
         assertThat(page.body().text()).doesNotContain("NOT sent", "try again");
         assertThat(page.select("#windowCloseMessage")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should say above the form why the last send failed")
+    void shouldSayWhyAboveTheForm_afterAFailedSend() throws Exception {
+        EmailLog log = new EmailLog();
+        log.setStatus(EmailLog.EmailStatus.FAILED);
+        log.setToEmail(new String[]{"recipient@example.invalid"});
+        log.setErrorMessage("FAKE <reason>");
+
+        var page = server.render(FORM_MESSAGES, request -> request.setAttribute("failedEmailLog", log))
+                .assertOk().document();
+
+        assertThat(page.select("#emailNotSentMessage[role=alert]").text())
+                .contains("recipient@example.invalid", "was NOT sent", "FAKE <reason>");
+    }
+
+    @Test
+    @DisplayName("should say nothing above the form before the first send")
+    void shouldSayNothingAboveTheForm_beforeTheFirstSend() throws Exception {
+        assertThat(server.render(FORM_MESSAGES, _ -> { }).assertOk().document().select("[role=alert]")).isEmpty();
     }
 
     @Test

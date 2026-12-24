@@ -220,6 +220,9 @@ public class EmailSend2Action extends ActionSupport {
             return rejectOverLengthFields(e);
         }
 
+        if (emailLog.getStatus() == EmailStatus.FAILED) {
+            return offerRetry(emailLog, attachments.get());
+        }
         boolean isEmailSuccessful = emailLog.getStatus() == EmailStatus.SUCCESS;
         request.setAttribute("isEmailSuccessful", isEmailSuccessful);
         var prepared = attachments.get();
@@ -270,9 +273,23 @@ public class EmailSend2Action extends ActionSupport {
         } catch (EmailFieldLengthException e) {
             return rejectOverLengthFields(e);
         }
+        if (emailLog.getStatus() == EmailStatus.FAILED) {
+            return offerRetry(emailLog, attachments.get());
+        }
         boolean isEmailSuccessful = emailLog.getStatus() == EmailStatus.SUCCESS;
         request.setAttribute("isEmailSuccessful", isEmailSuccessful);
         request.setAttribute("emailLog", emailLog);
+        return SUCCESS;
+    }
+
+    /**
+     * Shows the filled form again after a send that delivered nothing. An unconfirmed send never gets
+     * here: the patient may have that email, so the page must not invite a second one.
+     */
+    private String offerRetry(EmailLog failed, EmailAttachmentStaging.Prepared attachments) {
+        stageRetry(request, attachments);
+        restoreComposeForm();
+        request.setAttribute("failedEmailLog", failed);
         return SUCCESS;
     }
 
@@ -450,7 +467,7 @@ public class EmailSend2Action extends ActionSupport {
      *   <li>Retrieving logged-in provider information from the session</li>
      *   <li>Preparing email data from request parameters via prepareEmailFields()</li>
      *   <li>Delegating to EmailManager for actual email transmission</li>
-     *   <li>Deleting the attachment files prepared for this window, delivered or not</li>
+     *   <li>Deleting the attachment files prepared for this window, unless the send failed and can be retried</li>
      * </ul>
      *
      * @param request HttpServletRequest containing email parameters and session data
@@ -460,11 +477,15 @@ public class EmailSend2Action extends ActionSupport {
      */
     private EmailLog sendEmail(HttpServletRequest request, EmailAttachmentStaging.Prepared attachments) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        EmailData emailData = prepareEmailFields(request, new ArrayList<>(attachments.attachments()));
+        // Encrypting an email points its attachments at encrypted files; a retry needs the originals.
+        EmailData emailData = prepareEmailFields(request, EmailAttachmentStaging.copiesOf(attachments.attachments()));
         try {
             EmailLog emailLog = emailManager.sendEmail(loggedInInfo, emailData);
-            // The key is used up, so no one can send these files again; a resend prepares its own.
-            emailComposeManager.discardPreparedAttachments(attachments.attachments());
+            if (emailLog.getStatus() != EmailStatus.FAILED) {
+                // The key is used up, so no one can send these files again; a resend prepares its own.
+                // After a failed send the filled form comes back and its retry still needs them.
+                emailComposeManager.discardPreparedAttachments(attachments.attachments());
+            }
             return emailLog;
         } catch (EmailFieldLengthException e) {
             // Validation consumed the original key. Give this window a fresh key even when it

@@ -365,6 +365,10 @@ async function workflow(s) {
     h.assert((await alert.innerText()).includes(recipient), 'The failure notice does not name the recipient');
     await compose.waitForTimeout(4000);
     h.assert(!compose.isClosed(), 'The composer closed itself after a failed send');
+    h.assert((await compose.locator('#bodyEmail').inputValue()).includes(`${marker} body refused`)
+      && await compose.locator('.attachmentName').count() === 1
+      && await compose.locator('#encryptionSwitch').isChecked(),
+    'The composer did not keep the message, the attachment and the encryption after a failed send');
     const row = sql.rows(`SELECT id,status,errorMessage FROM emailLog WHERE demographicNo=${patient} AND subject=${h.sqlString(failedSubject)}`);
     h.assert(row.length === 1 && row[0][1] === 'FAILED' && row[0][2] && row[0][2] !== 'NULL', 'The refused send is not logged FAILED with a reason');
     failedLog = row[0][0];

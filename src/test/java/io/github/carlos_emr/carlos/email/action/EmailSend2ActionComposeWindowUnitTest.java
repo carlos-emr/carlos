@@ -23,6 +23,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -240,15 +242,64 @@ class EmailSend2ActionComposeWindowUnitTest extends CarlosUnitTestBase {
         verify(compose, org.mockito.Mockito.times(2)).discardPreparedAttachments(any());
     }
 
-    @Test
-    void shouldKeepTheStagedForm_afterDeliveryFailure() {
+    @ParameterizedTest(name = "direct: {0}")
+    @ValueSource(booleans = {false, true})
+    @DisplayName("should show the filled form again, with the same files and encryption, after a failed send")
+    void shouldShowTheFilledFormAgain_afterDeliveryFailure(boolean direct) {
         var failed = new EmailLog();
         failed.setStatus(EmailStatus.FAILED);
-        when(emailManager.sendEmail(any(), any())).thenReturn(failed);
-        var key = EmailAttachmentStaging.stage(session, 10001, List.of(), 501, true).key();
+        when(compose.getEmailConsentStatus(any(), eq(10001))).thenReturn(new String[]{"", ""});
+        // An encrypted send points the attachments it was given at their encrypted copies.
+        when(emailManager.sendEmail(any(), any())).thenAnswer(call -> {
+            call.<EmailData>getArgument(1).getAttachments().forEach(file -> file.setFilePath("/tmp/FAKE-encrypted.pdf"));
+            return failed;
+        });
+        var key = EmailAttachmentStaging.stage(session, 10001,
+                List.of(attachment(DocumentType.EFORM, 501)), 501, true).key();
         var action = sendFrom(key, "10001");
-        action.sendEFormEmail();
+        var request = (MockHttpServletRequest) action.request;
+        request.setParameter("bodyEmail", "FAKE body");
+        request.setParameter("encryptedMessage", "FAKE message");
+        request.setParameter("emailPDFPassword", "FAKE-password");
+        request.setParameter("isEmailEncrypted", "true");
+        request.setParameter("isEmailAttachmentEncrypted", "true");
+
+        assertThat(direct ? action.sendDirectEmail() : action.sendEFormEmail()).isEqualTo("success");
+
+        assertThat(request.getAttribute("isEmailSuccessful")).as("the form, not the result panel").isNull();
+        assertThat(request.getAttribute("failedEmailLog")).isSameAs(failed);
+        assertThat(request.getAttribute("bodyEmail")).isEqualTo("FAKE body");
+        assertThat(request.getAttribute("encryptedMessageEmail")).isEqualTo("FAKE message");
+        assertThat(request.getAttribute("emailPDFPassword")).isEqualTo("FAKE-password");
+        assertThat(request.getAttribute("isEmailEncrypted")).isEqualTo(true);
+        assertThat(request.getAttribute("isEmailAttachmentEncrypted")).isEqualTo(true);
+        assertThat(request.getAttribute("isEmailAutoSend")).as("only a person sends again").isEqualTo(false);
+        assertThat(EmailAttachmentStaging.take(session, key)).as("the used key").isNull();
+        String retry = (String) request.getAttribute(EmailAttachmentStaging.KEY_ATTRIBUTE);
+        var staged = EmailAttachmentStaging.take(session, retry);
+        assertThat(staged.attachments()).extracting(EmailAttachment::getFilePath).containsExactly("/tmp/FAKE-501.pdf");
+        assertThat(staged.formDataId()).isEqualTo(501);
+        assertThat(staged.deleteAfterSend()).isTrue();
+        verify(compose, never()).discardPreparedAttachments(any());
+        verifyNoInteractions(eformDataManager);
+    }
+
+    @ParameterizedTest(name = "direct: {0}")
+    @ValueSource(booleans = {false, true})
+    @DisplayName("should not offer the form again while the patient may already have the email")
+    void shouldNotOfferTheFormAgain_whenDeliveryIsUnconfirmed(boolean direct) {
+        var unconfirmed = new EmailLog();
+        unconfirmed.setStatus(EmailStatus.UNCONFIRMED);
+        when(emailManager.sendEmail(any(), any())).thenReturn(unconfirmed);
+        var key = EmailAttachmentStaging.stage(session, 10001,
+                List.of(attachment(DocumentType.EFORM, 501)), 501, true).key();
+        var action = sendFrom(key, "10001");
+
+        assertThat(direct ? action.sendDirectEmail() : action.sendEFormEmail()).isEqualTo("success");
+
         assertThat(action.request.getAttribute("isEmailSuccessful")).isEqualTo(false);
+        assertThat(action.request.getAttribute("emailLog")).isSameAs(unconfirmed);
+        assertThat(action.request.getAttribute(EmailAttachmentStaging.KEY_ATTRIBUTE)).isNull();
         verifyNoInteractions(eformDataManager);
     }
 
@@ -359,13 +410,13 @@ class EmailSend2ActionComposeWindowUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should delete the prepared attachments after a send, whether or not it was delivered")
+    @DisplayName("should delete the prepared attachments after a send that cannot be repeated from this window")
     void shouldDeletePreparedAttachments_afterTheSend() {
-        var failed = new EmailLog();
-        failed.setStatus(EmailStatus.FAILED);
+        var unconfirmed = new EmailLog();
+        unconfirmed.setStatus(EmailStatus.UNCONFIRMED);
         var delivered = new EmailLog();
         delivered.setStatus(EmailStatus.SUCCESS);
-        when(emailManager.sendEmail(any(), any())).thenReturn(delivered, failed, delivered, failed);
+        when(emailManager.sendEmail(any(), any())).thenReturn(delivered, unconfirmed, delivered, unconfirmed);
         for (boolean direct : List.of(false, false, true, true)) {
             var key = EmailAttachmentStaging.stage(session, 10001,
                     List.of(attachment(DocumentType.EFORM, 501)), 501, false).key();

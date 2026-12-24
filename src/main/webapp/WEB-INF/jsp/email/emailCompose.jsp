@@ -277,6 +277,15 @@
                     Email was not sent. Patient addresses are temporarily unavailable. Please retry.
                 </div>
             </c:if>
+            <c:if test="${ not empty failedEmailLog }">
+                <%-- Nothing was delivered. The form below still holds everything that was entered. --%>
+                <div class="alert alert-danger" role="alert" id="emailNotSentMessage">
+                    <p><fmt:message key="email.compose.msg.yourEmailTo"/> <b>${carlos:forHtml(fn:join(failedEmailLog.toEmail, ', '))}</b> <fmt:message key="email.compose.msg.wasNotSent"/>
+                        <fmt:message key="email.compose.msg.reviewErrorAndTryAgain"/></p>
+                    <b><fmt:message key="email.compose.msg.errorMessage"/></b><br>
+                    ${carlos:forHtml(failedEmailLog.errorMessage)}
+                </div>
+            </c:if>
             <c:if test="${ not empty emailLengthViolations }">
                 <%-- EmailSend2Action rejected the submission before persisting or sending it
                      because a field would not fit the emailLog table (issue #3905). It re-renders
@@ -707,18 +716,11 @@
                         </c:otherwise>
                     </c:choose>
                 </c:when>
-                <c:when test="${ emailLog.status eq 'UNCONFIRMED' }">
+                <%-- Only an unconfirmed send gets here; a failed one shows the form again. --%>
+                <c:otherwise>
                     <div class="alert alert-warning" role="alert" id="deliveryUnconfirmedMessage">
                         <p><fmt:message key="email.compose.msg.yourEmailTo"/> <b>${carlos:forHtml(fn:join(emailLog.toEmail, ', '))}</b> <fmt:message key="email.compose.msg.wasNotConfirmed"/></p>
                         ${carlos:forHtml(emailLog.errorMessage)}
-                    </div>
-                </c:when>
-                <c:otherwise>
-                    <div class="alert alert-danger" role="alert">
-                        <p><fmt:message key="email.compose.msg.yourEmailTo"/> <b>${carlos:forHtml(fn:join(emailLog.toEmail, ', '))}</b> <fmt:message key="email.compose.msg.wasNotSent"/>
-                            <fmt:message key="email.compose.msg.reviewErrorAndTryAgain"/><br><br>
-                            <b><fmt:message key="email.compose.msg.errorMessage"/></b> <br>
-                            ${carlos:forHtml(emailLog.errorMessage)}</p>
                     </div>
                 </c:otherwise>
             </c:choose>
