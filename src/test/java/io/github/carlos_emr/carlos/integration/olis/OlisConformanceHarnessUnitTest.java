@@ -328,8 +328,8 @@ class OlisConformanceHarnessUnitTest {
     @Test
     void shouldTraverseDscContinuationAndChainVersions_duringScheduledSoapPoll() throws Exception {
         String page1Hl7 = readFixture("hl7-rsp-k11-dsc.hl7");
-        String amendedHl7 = readFixture("hl7-oru-r01-amended.hl7");
-        String cancelledHl7 = readFixture("hl7-oru-r01-cancelled.hl7");
+        String amendedHl7 = asPollingAnswer(readFixture("hl7-oru-r01-amended.hl7"));
+        String cancelledHl7 = asPollingAnswer(readFixture("hl7-oru-r01-cancelled.hl7"));
 
         OlisFeatureAvailability availability = mock(OlisFeatureAvailability.class);
         when(availability.isAvailable()).thenReturn(true);
@@ -567,6 +567,11 @@ class OlisConformanceHarnessUnitTest {
 
     private static String decode(Hl7TextMessage stored) {
         return new String(Base64.getDecoder().decode(stored.getBase64EncodedeMessage()), StandardCharsets.UTF_8);
+    }
+
+    /** OLIS answers a poll with the acknowledgement of the query in front of the report. */
+    private static String asPollingAnswer(String report) {
+        return report.replaceFirst("\\R", "\rMSA|AA|FAKE-Q\rQAK|FAKE-Q|OK\r");
     }
 
     private static String readFixture(String name) throws IOException {

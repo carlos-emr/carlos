@@ -87,9 +87,14 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.TransactionStatus;
@@ -138,6 +143,56 @@ class OlisPostMergeReviewFixesUnitTest {
                 service.ingestResponsePage(qakNf, target, "SYSTEM");
         assertThat(nfSummary.reportsReceived()).isZero();
         assertThat(nfSummary.continuationPointer()).isNull();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("answersOlisDidNotAccept")
+    void shouldFailThePoll_forEveryAnswerOlisDidNotAccept(String description, String answer, String category) {
+        OlisInboxIngestionService service = createIngestionService(
+                mock(Hl7TextMessageDao.class),
+                mock(Hl7TextInfoDao.class),
+                mock(ProviderLabRoutingDao.class),
+                mock(PatientLabRoutingDao.class),
+                mock(LabRoutingLookupDao.class));
+
+        assertThatThrownBy(() -> service.ingestResponsePage(answer, new OlisProviderPollState(), "SYSTEM"))
+                .isInstanceOfSatisfying(OlisTransportException.class,
+                        refused -> assertThat(refused.getErrorCategory()).isEqualTo(category));
+    }
+
+    private static Stream<Arguments> answersOlisDidNotAccept() {
+        String header = "MSH|^~\\&|^OLIS^X500||CARLOS|CLINIC|20261221010000-0500||ERP^Z99^ERP_R09|FAKE-1|P|2.3.1\r";
+        String error = "ERR|||207^Application internal error^HL70357|E\r";
+        return Stream.of(
+                Arguments.of("commit error", header + "MSA|CE|FAKE-Q\r", "HL7_NOT_ACKNOWLEDGED"),
+                Arguments.of("commit reject", header + "MSA|CR|FAKE-Q\r", "HL7_NOT_ACKNOWLEDGED"),
+                Arguments.of("an error without an acknowledgement", header + error, "HL7_NOT_ACKNOWLEDGED"),
+                Arguments.of("a status without an acknowledgement", header + "QAK|FAKE-Q|OK\r", "HL7_NOT_ACKNOWLEDGED"),
+                Arguments.of("accepted without a query status", header + "MSA|AA|FAKE-Q\r" + error,
+                        "HL7_NOT_ACKNOWLEDGED"),
+                Arguments.of("a header alone", header, "HL7_NOT_ACKNOWLEDGED"),
+                Arguments.of("an empty answer", " ", "HL7_NOT_ACKNOWLEDGED"),
+                Arguments.of("accepted, but the query failed", header + "MSA|AA|FAKE-Q\rQAK|FAKE-Q|AE\r",
+                        "HL7_APP_ERROR"),
+                Arguments.of("accepted, but the query was refused", header + "MSA|AA|FAKE-Q\rQAK|FAKE-Q|AR\r",
+                        "HL7_APP_REJECT"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"OK", "NF"})
+    void shouldAcceptTheAnswer_whenItOnlyCarriesWarnings(String queryStatus) {
+        OlisInboxIngestionService service = createIngestionService(
+                mock(Hl7TextMessageDao.class),
+                mock(Hl7TextInfoDao.class),
+                mock(ProviderLabRoutingDao.class),
+                mock(PatientLabRoutingDao.class),
+                mock(LabRoutingLookupDao.class));
+        String answer = "MSH|^~\\&|^OLIS^X500||CARLOS|CLINIC|20261221010000-0500||ERP^Z99^ERP_R09|FAKE-1|P|2.3.1\r"
+                + "MSA|AA|FAKE-Q\r"
+                + "ERR|^^^320&FAKE warning about withheld data&HL70357\r"
+                + "QAK|FAKE-Q|" + queryStatus + "\r";
+
+        assertThat(service.ingestResponsePage(answer, new OlisProviderPollState(), "SYSTEM").reportsReceived()).isZero();
     }
 
     @Test

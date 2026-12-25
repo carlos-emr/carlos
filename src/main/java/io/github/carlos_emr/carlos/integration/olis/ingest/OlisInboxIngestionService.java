@@ -169,29 +169,17 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
      * @param target             OlisProviderPollState polling target metadata
      * @param actor              String operator provider number or {@code SYSTEM}
      * @return IngestionPageSummary counts and optional {@code DSC-1} continuation pointer
+     * @throws OlisTransportException if OLIS did not accept the query, so that the poll keeps its start time
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @edu.umd.cs.findbugs.annotations.SuppressFBWarnings(
-            value = "IMPROPER_UNICODE",
-            justification = "HL7 MSH/MSA/QAK protocol codes are strictly ASCII")
     public IngestionPageSummary ingestResponsePage(
             String hl7ResponsePayload, OlisProviderPollState target, String actor) {
         if (hl7ResponsePayload == null || hl7ResponsePayload.isBlank()) {
-            return IngestionPageSummary.EMPTY;
+            throw notAcknowledged();
         }
         OlisHl7v251ResponseParser.OlisHl7ParseResult parsed = hl7Parser.parse(hl7ResponsePayload);
-        String ackCode = parsed.acknowledgementCode().trim().toUpperCase(Locale.ROOT);
-        String qakCode = parsed.queryResponseStatus().trim().toUpperCase(Locale.ROOT);
-        if ("AE".equals(ackCode) || "AR".equals(ackCode)
-                || "AE".equals(qakCode) || "AR".equals(qakCode)) {
-            String errorCategory = ("AR".equals(ackCode) || "AR".equals(qakCode))
-                    ? "HL7_APP_REJECT" : "HL7_APP_ERROR";
-            throw new OlisTransportException(
-                    errorCategory,
-                    !ackCode.isEmpty() ? ackCode : qakCode,
-                    "OLIS HL7 polling response reported an application-level error");
-        }
+        requireAcceptedQuery(parsed.acknowledgementCode(), parsed.queryResponseStatus());
         String targetProviderNo = (target != null
                 && OlisProviderPollState.SCOPE_PROVIDER_Z04.equals(target.getScopeType())
                 && target.getProviderNo() != null && !target.getProviderNo().isBlank())
@@ -209,6 +197,29 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
             }
         }
         return new IngestionPageSummary(received, ingested, duplicates, parsed.continuationPointer());
+    }
+
+    /**
+     * OLIS accepted a query only when {@code MSA-1} is {@code AA} and {@code QAK-2} is {@code OK} or {@code NF};
+     * warnings such as 320 may come with it. Any other answer says nothing about the period that was asked for,
+     * so the poll has to fail and ask for it again.
+     */
+    private static void requireAcceptedQuery(String acknowledgement, String queryStatus) {
+        if ("AA".equals(acknowledgement) && ("OK".equals(queryStatus) || "NF".equals(queryStatus))) {
+            return;
+        }
+        if ("AR".equals(acknowledgement) || "AR".equals(queryStatus)) {
+            throw new OlisTransportException("HL7_APP_REJECT", "AR", "OLIS refused the polling query");
+        }
+        if ("AE".equals(acknowledgement) || "AE".equals(queryStatus)) {
+            throw new OlisTransportException("HL7_APP_ERROR", "AE", "OLIS answered the polling query with an error");
+        }
+        throw notAcknowledged();
+    }
+
+    private static OlisTransportException notAcknowledged() {
+        return new OlisTransportException("HL7_NOT_ACKNOWLEDGED", "NO_ACKNOWLEDGEMENT",
+                "The OLIS answer does not say that the polling query was accepted");
     }
 
     /**
