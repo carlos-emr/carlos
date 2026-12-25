@@ -38,7 +38,10 @@ literal folder followed by the standard `consult_sig_` prefix, provider
 number and `.png`. The filename may be in a separate variable joined with
 `+` or `concat()`. The renderer also recognizes
 `concat('consult_sig_', provider, '.png')` after a literal directory. The
-provider number comes from the saved form. If a script computes a folder
+provider number comes from the saved form. Write the folder in the
+same string as the image address or as `consult_sig_`, with a plain `/`. A
+folder in a string of its own, or with `%2F`, may not be found. If a script
+computes a folder
 at runtime, check the preview before sending. The renderer cannot infer
 arbitrary JavaScript paths or search other folders for a substitute.
 
@@ -50,7 +53,8 @@ present in the backup. Recover missing or empty files from the original
 source. Keep editor documents such as `.rtl` and HTML files at the top level.
 The subfolder reader requires a filesystem that supports secure directory
 streams, uses up to 32 path components including the filename and does not
-follow symbolic links. This includes provider stamps. A nested stamp that
+follow symbolic links. It refuses a folder or file name that starts with a
+dot. This includes provider stamps. A nested stamp that
 is a symbolic link, a directory or an empty file counts as missing. Restore
 the actual image from the backup at the exact path the form uses.
 

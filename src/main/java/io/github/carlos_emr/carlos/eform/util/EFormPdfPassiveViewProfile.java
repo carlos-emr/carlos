@@ -183,9 +183,10 @@ final class EFormPdfPassiveViewProfile {
         return apCacheScript;
     }
 
+    /** The name of the script file, without the folder that an eForm may keep it in. */
     static String extractScriptNameLowercase(String rawSrc) {
         String name = extractFileName(rawSrc);
-        return name == null ? null : name.toLowerCase(Locale.ROOT);
+        return name == null ? null : EFormAssetResolver.fileNameOf(name).toLowerCase(Locale.ROOT);
     }
 
     /** The file an address loads: its {@code imagefile} value, or else the last part of its path. */

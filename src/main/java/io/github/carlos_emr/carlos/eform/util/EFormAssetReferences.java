@@ -582,13 +582,18 @@ public final class EFormAssetReferences {
     /**
      * Whether the eForm asset route could actually serve this name.
      *
-     * <p>Resolved through {@link DisplayImage2Action#getImageFile}, the same validated lookup the
-     * route itself performs, so this cannot come out true for a name the route would refuse.
+     * <p>Resolved through {@link DisplayImage2Action#getImageFile}, or {@link EFormAssetResolver} for a
+     * name with folders: the same validated lookup the route itself performs, so this cannot come out
+     * true for a name the route would refuse.
      * Emptiness counts as absence for the reason the render composer already treats it that way:
      * a zero-byte asset loads with a 200 and satisfies every gate while showing nothing.</p>
      */
     static boolean isServableAsset(String name) {
         try {
+            if (EFormAssetResolver.isInSubfolder(name)) {
+                return EFormAssetResolver.contentTypeInSubfolder(name).isPresent()
+                        && EFormAssetResolver.hasContentInSubfolder(name);
+            }
             PathValidationUtils.validatePathComponent(name, "eform asset reference");
             File asset = DisplayImage2Action.getImageFile(name);
             return asset.isFile() && asset.length() > 0;
