@@ -281,7 +281,7 @@ class AbstractDaoFindAllOrderingIntegrationTest extends CarlosTestBase {
             entityManager.clear();
             var dao = new JpaEReferAttachmentDao();
             org.springframework.test.util.ReflectionTestUtils.setField(dao, "entityManager", entityManager);
-            dao.archiveWaiting(971401, new java.util.Date(System.currentTimeMillis() - 3_600_000L));
+            assertThat(dao.archiveWaiting(971401, new java.util.Date(System.currentTimeMillis() - 3_600_000L))).isEqualTo(2);
             assertThat(dao.getRecentByDemographic(971401, new java.util.Date(0L)).getId()).isEqualTo(expired.getId());
             assertThat(dao.getRecentByDemographic(971402, new java.util.Date(0L)).getId()).isEqualTo(otherPatient.getId());
         }

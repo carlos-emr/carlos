@@ -35,6 +35,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -44,6 +45,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import io.github.carlos_emr.carlos.commn.dao.EReferAttachmentDao;
 import io.github.carlos_emr.carlos.commn.model.EReferAttachment;
@@ -51,6 +54,8 @@ import io.github.carlos_emr.carlos.commn.model.EReferAttachmentData;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 import io.github.carlos_emr.carlos.documentManager.AttachmentOwnershipService;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -78,6 +83,9 @@ public class OceanEReferralAttachment2Action extends ActionSupport {
     private static final String WAITING_ASK = "ask";
     private static final String WAITING_REMOVE = "remove";
 
+    /** What the audit log calls the attachments that wait for Ocean. */
+    private static final String AUDIT_CONTENT = "eReferral attachments";
+
     private static final List<DocumentType> ATTACHABLE_TYPES = List.of(
             DocumentType.DOC,
             DocumentType.LAB,
@@ -88,6 +96,7 @@ public class OceanEReferralAttachment2Action extends ActionSupport {
     private final transient DocumentAttachmentManager documentAttachmentManager;
     private final transient EReferAttachmentDao eReferAttachmentDao;
     private final transient AttachmentOwnershipService attachmentOwnershipService;
+    private final transient PlatformTransactionManager transactionManager;
 
     /**
      * Constructs the action resolving collaborators from the Spring application context.
@@ -97,7 +106,8 @@ public class OceanEReferralAttachment2Action extends ActionSupport {
                 SpringUtils.getBean(SecurityInfoManager.class),
                 SpringUtils.getBean(DocumentAttachmentManager.class),
                 SpringUtils.getBean(EReferAttachmentDao.class),
-                SpringUtils.getBean(AttachmentOwnershipService.class));
+                SpringUtils.getBean(AttachmentOwnershipService.class),
+                SpringUtils.getBean(PlatformTransactionManager.class));
     }
 
     /**
@@ -107,17 +117,20 @@ public class OceanEReferralAttachment2Action extends ActionSupport {
      * @param documentAttachmentManager DocumentAttachmentManager consultation attachment service
      * @param eReferAttachmentDao EReferAttachmentDao pending Ocean queue repository
      * @param attachmentOwnershipService AttachmentOwnershipService attachment ownership verifier
+     * @param transactionManager PlatformTransactionManager for a batch and its audit row
      */
     @Autowired
     public OceanEReferralAttachment2Action(
             SecurityInfoManager securityInfoManager,
             DocumentAttachmentManager documentAttachmentManager,
             EReferAttachmentDao eReferAttachmentDao,
-            AttachmentOwnershipService attachmentOwnershipService) {
+            AttachmentOwnershipService attachmentOwnershipService,
+            PlatformTransactionManager transactionManager) {
         this.securityInfoManager = securityInfoManager;
         this.documentAttachmentManager = documentAttachmentManager;
         this.eReferAttachmentDao = eReferAttachmentDao;
         this.attachmentOwnershipService = attachmentOwnershipService;
+        this.transactionManager = transactionManager;
     }
 
     /**
@@ -197,13 +210,30 @@ public class OceanEReferralAttachment2Action extends ActionSupport {
             return;
         }
 
-        if (WAITING_REMOVE.equals(waitingBatches)) {
-            eReferAttachmentDao.archiveWaiting(demographicNo, waitingSince);
-        }
+        // The batches and their audit rows stand or fall together: Ocean may fetch a batch at any time.
+        Integer savedId = new TransactionTemplate(transactionManager).execute(status -> {
+            if (WAITING_REMOVE.equals(waitingBatches)) {
+                int removed = eReferAttachmentDao.archiveWaiting(demographicNo, waitingSince);
+                if (removed > 0) {
+                    LogAction.addLogStrict(loggedInInfo, LogConst.ARCHIVE, AUDIT_CONTENT, null,
+                            String.valueOf(demographicNo), "waiting batches removed: " + removed);
+                }
+            }
+            return parsedBatch.entries.isEmpty() ? null : queueBatch(loggedInInfo, demographicNo, parsedBatch);
+        });
         if (parsedBatch.entries.isEmpty()) {
             return;
         }
 
+        response.setStatus(HttpServletResponse.SC_OK);
+        response.setContentType("text/plain; charset=UTF-8");
+        response.setHeader("X-Content-Type-Options", "nosniff");
+        if (savedId != null) {
+            response.getWriter().write(String.valueOf(savedId));
+        }
+    }
+
+    private Integer queueBatch(LoggedInInfo loggedInInfo, Integer demographicNo, ParsedAttachmentBatch parsedBatch) {
         EReferAttachment queuedBatch = new EReferAttachment(demographicNo);
         List<EReferAttachmentData> queuedItems = new ArrayList<>(parsedBatch.entries.size());
         for (ParsedAttachmentEntry entry : parsedBatch.entries) {
@@ -213,13 +243,11 @@ public class OceanEReferralAttachment2Action extends ActionSupport {
 
         EReferAttachment savedBatch = eReferAttachmentDao.saveEntity(queuedBatch);
         Integer savedId = savedBatch != null ? savedBatch.getId() : queuedBatch.getId();
-
-        response.setStatus(HttpServletResponse.SC_OK);
-        response.setContentType("text/plain; charset=UTF-8");
-        response.setHeader("X-Content-Type-Options", "nosniff");
-        if (savedId != null) {
-            response.getWriter().write(String.valueOf(savedId));
-        }
+        LogAction.addLogStrict(loggedInInfo, LogConst.ADD, AUDIT_CONTENT, String.valueOf(savedId),
+                String.valueOf(demographicNo), queuedItems.stream()
+                        .map(item -> item.getLabType() + item.getLabId())
+                        .collect(Collectors.joining(", ", "queued for Ocean: ", "")));
+        return savedId;
     }
 
     private void handleEdit(

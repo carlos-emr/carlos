@@ -10,6 +10,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.CarlosProperties;
@@ -22,15 +23,20 @@ import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
 import io.github.carlos_emr.carlos.commn.model.CtlDocument;
 import io.github.carlos_emr.carlos.commn.model.CtlDocumentPK;
 import io.github.carlos_emr.carlos.commn.model.Document;
+import io.github.carlos_emr.carlos.commn.model.OscarLog;
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ProviderInboxItem;
 import io.github.carlos_emr.carlos.commn.model.QueueDocumentLink;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.StoredDocumentRevision;
 import io.github.carlos_emr.carlos.documentManager.mutation.DocumentPageMutationCommand.Operation;
 import io.github.carlos_emr.carlos.documentManager.mutation.DocumentPageMutationCommand.PageSelection;
+import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
@@ -58,12 +64,13 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Tag("integration")
 @Tag("document")
 @Tag("create")
-@DisplayName("Splitting a stored document that was loaded through Hibernate")
+@DisplayName("Changing the pages of a stored document that was loaded through Hibernate")
 @Isolated("Commits its own rows and sets the document directory")
 class StoredDocumentSplitPersistenceIntegrationTest extends CarlosTestBase {
 
     private static final String PROVIDER = "991821";
     private static final int UNFILED = -1;
+    private static final int PATIENT = 984301;
 
     @Autowired private PlatformTransactionManager transactionManager;
     @Autowired private DocumentDao documents;
@@ -72,6 +79,8 @@ class StoredDocumentSplitPersistenceIntegrationTest extends CarlosTestBase {
     @Autowired private ProviderInboxRoutingDao inbox;
     @Autowired private ProviderLabRoutingDao providerRoutes;
     @Autowired private QueueDocumentLinkDao queues;
+
+    @PersistenceContext(unitName = "entityManagerFactory") private EntityManager entityManager;
 
     @TempDir private Path documentDir;
     private String previousDocumentDir;
@@ -107,6 +116,8 @@ class StoredDocumentSplitPersistenceIntegrationTest extends CarlosTestBase {
                 for (ProviderInboxItem item : inbox.getProvidersWithRoutingForDocument("DOC", id)) inbox.remove(item.getId());
                 for (QueueDocumentLink item : queues.getQueueFromDocument(id)) queues.remove(item.getId());
                 for (CtlDocument link : links.findByDocumentNoAndModule(id, "demographic")) links.remove(link.getId());
+                entityManager.createQuery("DELETE FROM OscarLog WHERE content = 'document' AND contentId = :id")
+                        .setParameter("id", String.valueOf(id)).executeUpdate();
                 documents.remove(id);
             }
         });
@@ -142,6 +153,64 @@ class StoredDocumentSplitPersistenceIntegrationTest extends CarlosTestBase {
                     .satisfies(item -> assertThat(item.getProviderNo()).isEqualTo(PROVIDER));
             assertThat(documents.find(sourceId).getObservationdate()).hasToString("2020-05-04");
         });
+    }
+
+    @Test
+    void shouldRecordEachPageChange_withItsPatientAndPageCounts() throws Exception {
+        fileTo(PATIENT);
+        change(Operation.ROTATE_90, List.of());
+        change(Operation.REMOVE_FIRST_PAGE, List.of());
+        change(Operation.SPLIT, List.of(new PageSelection(2, 0)));
+
+        assertThat(auditRows(sourceId)).containsExactly(
+                "update|984301|rotate90; pages before: 3; after: 3",
+                "update|984301|removeFirstPage; pages before: 3; after: 2",
+                "update|984301|split; pages before: 2; after: 2; new document: " + splitId);
+        assertThat(auditRows(splitId)).containsExactly(
+                "add|984301|split from document " + sourceId + "; pages: 1");
+    }
+
+    @Test
+    void shouldKeepTheDocument_whenTheChangeCannotBeRecorded() throws Exception {
+        String revision = StoredDocumentRevision.sha256(documentDir.resolve("FAKE-scan.pdf"));
+        try (var audit = mockStatic(LogAction.class)) {
+            audit.when(() -> LogAction.addLogStrict(any(LoggedInInfo.class), any(), any(), any(), any(), any()))
+                    .thenThrow(new IllegalStateException("audit unavailable"));
+            for (Operation operation : Operation.values()) {
+                DocumentPageMutationResult result = service().execute(new DocumentPageMutationCommand(
+                        operation, sourceId, revision, "1", List.of(new PageSelection(3, 0)), user()));
+
+                assertThat(result.httpStatus()).as("%s", operation).isEqualTo(422);
+            }
+        }
+        splitId = 0;
+        assertThat(StoredDocumentRevision.sha256(documentDir.resolve("FAKE-scan.pdf"))).isEqualTo(revision);
+        try (var files = Files.list(documentDir)) {
+            assertThat(files).hasSize(1);
+        }
+    }
+
+    private void fileTo(int patient) {
+        transaction().executeWithoutResult(status -> {
+            CtlDocument link = new CtlDocument();
+            link.setId(new CtlDocumentPK("demographic", patient, sourceId));
+            link.setStatus("A");
+            links.persist(link);
+        });
+    }
+
+    private void change(Operation operation, List<PageSelection> pages) throws Exception {
+        String revision = StoredDocumentRevision.sha256(documentDir.resolve("FAKE-scan.pdf"));
+        assertThat(service().execute(new DocumentPageMutationCommand(
+                operation, sourceId, revision, "1", pages, user())).httpStatus()).as("%s", operation).isEqualTo(200);
+    }
+
+    private List<String> auditRows(int document) {
+        return transaction().execute(status -> entityManager.createQuery(
+                "SELECT l FROM OscarLog l WHERE l.content = 'document' AND l.contentId = :id ORDER BY l.id", OscarLog.class)
+                .setParameter("id", String.valueOf(document)).getResultStream()
+                .peek(row -> assertThat(row.getProviderNo()).isEqualTo(PROVIDER))
+                .map(row -> row.getAction() + "|" + row.getDemographicId() + "|" + row.getData()).toList());
     }
 
     private StoredDocumentPageMutationService service() {
@@ -182,6 +251,7 @@ class StoredDocumentSplitPersistenceIntegrationTest extends CarlosTestBase {
     private static LoggedInInfo user() {
         LoggedInInfo user = mock(LoggedInInfo.class);
         when(user.getLoggedInProviderNo()).thenReturn(PROVIDER);
+        when(user.getLoggedInProvider()).thenReturn(new Provider());
         return user;
     }
 

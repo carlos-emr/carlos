@@ -71,8 +71,9 @@ public interface EReferAttachmentDao extends AbstractDao<EReferAttachment> {
      *
      * @param demographicNo patient demographic number
      * @param expiry lower-bound cutoff timestamp (exclusive)
+     * @return int number of batches archived
      */
-    void archiveWaiting(Integer demographicNo, Date expiry);
+    int archiveWaiting(Integer demographicNo, Date expiry);
 
     /**
      * Atomically appends an attachment item to the patient's most recent unarchived batch

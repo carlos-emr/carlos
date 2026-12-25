@@ -2290,7 +2290,10 @@ class MutatorActionGetRejectionContractUnitTest {
                             autoMocks.computeIfAbsent(EReferAttachmentDao.class, Mockito::mock),
                     (AttachmentOwnershipService)
                             autoMocks.computeIfAbsent(
-                                    AttachmentOwnershipService.class, Mockito::mock));
+                                    AttachmentOwnershipService.class, Mockito::mock),
+                    (PlatformTransactionManager)
+                            autoMocks.computeIfAbsent(
+                                    PlatformTransactionManager.class, Mockito::mock));
         }
         if (actionClass.equals(SecurityDelete2Action.class)) {
             CarlosMethodSecurity methodSecurity = mock(CarlosMethodSecurity.class);

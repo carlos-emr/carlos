@@ -89,6 +89,7 @@ import org.mockito.MockedStatic;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.transaction.PlatformTransactionManager;
 
 /**
  * Pure black-box characterization tests for Option B Batch 8b2 external contracts:
@@ -293,6 +294,7 @@ class Batch8b2CharacterizationTest extends CarlosUnitTestBase {
             ctx.registerBean(EReferAttachmentDao.class, () -> eReferAttachmentDao);
             ctx.registerBean(EReferAttachmentDataDao.class, () -> eReferAttachmentDataDao);
             ctx.registerBean(AttachmentOwnershipService.class, () -> ownershipService);
+            ctx.registerBean(PlatformTransactionManager.class, () -> mock(PlatformTransactionManager.class));
             ctx.register(actionType);
             ctx.refresh();
 

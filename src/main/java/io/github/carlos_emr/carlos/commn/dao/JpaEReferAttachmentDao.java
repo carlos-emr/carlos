@@ -78,8 +78,8 @@ public class JpaEReferAttachmentDao extends AbstractDaoImpl<EReferAttachment> im
 
     @Override
     @Transactional
-    public void archiveWaiting(Integer demographicNo, Date expiry) {
-        entityManager.createQuery("UPDATE EReferAttachment a SET a.archived = true " + JPQL_WAITING)
+    public int archiveWaiting(Integer demographicNo, Date expiry) {
+        return entityManager.createQuery("UPDATE EReferAttachment a SET a.archived = true " + JPQL_WAITING)
                 .setParameter("demographicNo", demographicNo)
                 .setParameter("expiry", expiry)
                 .executeUpdate();

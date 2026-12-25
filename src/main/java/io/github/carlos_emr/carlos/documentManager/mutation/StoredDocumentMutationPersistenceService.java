@@ -44,6 +44,8 @@ import io.github.carlos_emr.carlos.documentManager.mutation.DocumentMutationExce
 import io.github.carlos_emr.carlos.documentManager.mutation.DocumentPageMutationCommand.Operation;
 import io.github.carlos_emr.carlos.documentManager.mutation.StoredDocumentPdfStagingService.StagedPdfResult;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.ProviderLabRouting;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import java.io.File;
@@ -250,6 +252,7 @@ public class StoredDocumentMutationPersistenceService {
                 } else {
                     publishSplitAndPersist(command, documentDir, lease, staged, lockedDoc, state);
                 }
+                recordChange(command, staged, state.newDocNum);
             });
         } catch (Throwable ex) {
             failure = unwrapIoFailure(ex);
@@ -269,6 +272,42 @@ public class StoredDocumentMutationPersistenceService {
                 state.resultRevision,
                 staged.resultPageCount(),
                 failure);
+    }
+
+    /**
+     * Records the change with the change itself, once for every patient the document is filed to: the pages it had
+     * cannot be recovered from the document afterwards.
+     */
+    private void recordChange(DocumentPageMutationCommand command, StagedPdfResult staged, Integer newDocument) {
+        boolean split = newDocument != null;
+        // A split leaves the document as it was, so its page count is the same before and after.
+        String detail = command.operation().methodName() + "; pages before: " + staged.sourcePageCount()
+                + "; after: " + (split ? staged.sourcePageCount() : staged.resultPageCount())
+                + (split ? "; new document: " + newDocument : "");
+        for (String patient : patientsOf(command.documentId())) {
+            LogAction.addLogStrict(command.loggedInInfo(), LogConst.UPDATE, LogConst.CON_DOCUMENT,
+                    String.valueOf(command.documentId()), patient, detail);
+            if (split) {
+                LogAction.addLogStrict(command.loggedInInfo(), LogConst.ADD, LogConst.CON_DOCUMENT,
+                        String.valueOf(newDocument), patient,
+                        "split from document " + command.documentId() + "; pages: " + staged.resultPageCount());
+            }
+        }
+    }
+
+    /** Returns the patients a document is filed to, or one {@code null} for a document of no patient. */
+    private Set<String> patientsOf(int document) {
+        Set<String> patients = new LinkedHashSet<>();
+        for (CtlDocument link : ctlDocumentDao.findByDocumentNoAndModule(document, MODULE_DEMOGRAPHIC)) {
+            if (link.getId().getModuleId() > 0) patients.add(String.valueOf(link.getId().getModuleId()));
+        }
+        for (PatientLabRouting route : patientLabRoutingDao.findDocByDemographic(document)) {
+            if (route.getDemographicNo() != null && route.getDemographicNo() > 0) {
+                patients.add(String.valueOf(route.getDemographicNo()));
+            }
+        }
+        if (patients.isEmpty()) patients.add(null);
+        return patients;
     }
 
     private TransactionSynchronization createPublicationSynchronization(
