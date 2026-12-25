@@ -1892,6 +1892,23 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
         logActionMock.verifyNoInteractions();
     }
 
+    @Test
+    void shouldNameThePatientInTheAuditRow_whenAnIncomingDocumentIsFiled() throws Exception {
+        Path incomingDir = configureIncomingDocumentDirectories();
+        createIncomingSource(incomingDir, "scan.pdf", "source-content");
+        setupSuccessfulAddIncomingRequest("scan.pdf");
+
+        try (MockedStatic<EDocUtil> edocUtil = Mockito.mockStatic(EDocUtil.class, Mockito.CALLS_REAL_METHODS)) {
+            edocUtil.when(() -> EDocUtil.addDocumentSQL(Mockito.any(EDoc.class))).thenReturn("42");
+            assertThat(action.addIncomingDocument()).isEqualTo("nextIncomingDoc");
+        }
+
+        String provider = LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo();
+        logActionMock.verify(() -> LogAction.addLog(provider, LogConst.ADD, LogConst.CON_DOCUMENT, "42",
+                request.getRemoteAddr(), "100"));
+        logActionMock.verifyNoMoreInteractions();
+    }
+
     /** The date box of Incoming Documents accepts both separators, so filing must read both. */
     @ParameterizedTest
     @ValueSource(strings = {"2026-02-03", "2026/02/03", "2026/2/3"})

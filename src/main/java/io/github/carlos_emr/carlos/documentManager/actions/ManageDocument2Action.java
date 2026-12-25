@@ -1813,7 +1813,7 @@ public class ManageDocument2Action extends ActionSupport {
                 newDoc.setContentType("application/pdf");
                 newDoc.setNumberOfPages(numberOfPages);
                 doc_no = EDocUtil.addDocumentSQL(newDoc);
-                LogAction.addLog(loggedInInfo.getLoggedInProviderNo(), LogConst.ADD, LogConst.CON_DOCUMENT, doc_no, request.getRemoteAddr());
+                LogAction.addLog(loggedInInfo.getLoggedInProviderNo(), LogConst.ADD, LogConst.CON_DOCUMENT, doc_no, request.getRemoteAddr(), demographic_no);
                 routeDocumentToProviders(flagproviders, doc_no);
 
                 PatientLabRoutingDao patientLabRoutingDao = SpringUtils.getBean(PatientLabRoutingDao.class);
