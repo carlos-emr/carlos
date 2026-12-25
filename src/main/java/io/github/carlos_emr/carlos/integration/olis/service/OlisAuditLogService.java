@@ -150,6 +150,17 @@ public class OlisAuditLogService {
     }
 
     /**
+     * Stores how a recorded consent override went on, in a new independent transaction.
+     *
+     * @param log OlisConsentOverrideLog entry that {@link #recordConsentOverride} returned, with its new outcome
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void updateConsentOverride(OlisConsentOverrideLog log) {
+        log.setLastUpdateDate(clock.instant());
+        consentOverrideLogDao.merge(log);
+    }
+
+    /**
      * Persists a PHI-free operational alert event in a new independent transaction.
      *
      * @param alertType OlisAlertEvent.AlertType alert category

@@ -109,7 +109,6 @@ public class OlisConsentOverrideCoordinator {
      * @param viewletLaunch   PcoiViewletLaunch resolved viewlet launch or refusal problem
      * @param frameOrigins    List&lt;String&gt; sorted CSP {@code frame-src} allowlist origins
      * @param cmsResult       CmsEventResult last CMS event outcome
-     * @param auditRow        OlisConsentOverrideLog persisted audit row (nullable if not recorded)
      */
     public record PcoiSessionLaunchResult(
             boolean ready,
@@ -117,8 +116,7 @@ public class OlisConsentOverrideCoordinator {
             String hubTopicHash,
             PcoiViewletLaunch viewletLaunch,
             List<String> frameOrigins,
-            CmsEventResult cmsResult,
-            OlisConsentOverrideLog auditRow) {
+            CmsEventResult cmsResult) {
     }
 
     /**
@@ -131,55 +129,89 @@ public class OlisConsentOverrideCoordinator {
     }
 
     /**
+     * Records that the clinician decided to override a consent block, with who consented and why. It is
+     * called before anything is asked of the context service, so that the decision is on record also when
+     * the consent step cannot start (OLIS03.06). How the step went on is added with {@link #recordProgress}.
+     *
+     * @param providerNo       String acting clinician provider number
+     * @param demographicNo    int chart demographic ID
+     * @param blockType        PcoiConsentCodes.BlockType {@code TEST_REQUEST_320} or {@code PATIENT_920}
+     * @param consentBasis     PcoiConsentCodes.ConsentBasis PHIPA basis
+     * @param reasonText       String clinician justification (required, 1..500 chars)
+     * @param transactionLogId Long optional blocked search transaction log ID
+     * @return OlisConsentOverrideLog persisted audit row
+     */
+    public OlisConsentOverrideLog recordPcoiDecision(
+            String providerNo,
+            int demographicNo,
+            PcoiConsentCodes.BlockType blockType,
+            PcoiConsentCodes.ConsentBasis consentBasis,
+            String reasonText,
+            Long transactionLogId) {
+        return persistOverrideAudit(
+                providerNo,
+                demographicNo,
+                OlisTransactionLog.Transport.FHIR_R4,
+                Objects.requireNonNull(blockType, "blockType"),
+                PcoiConsentCodes.Decision.CONTINUE,
+                Objects.requireNonNull(consentBasis, "consentBasis"),
+                validateReason(PcoiConsentCodes.Decision.CONTINUE, reasonText),
+                "VIEWLET_REQUESTED",
+                null,
+                transactionLogId);
+    }
+
+    /**
+     * Adds to a recorded decision how far the consent step came.
+     *
+     * @param decision    OlisConsentOverrideLog row of {@link #recordPcoiDecision}
+     * @param outcomeCode String fixed non-PHI outcome code
+     */
+    public void recordProgress(OlisConsentOverrideLog decision, String outcomeCode) {
+        decision.setPcoiOutcomeCode(outcomeCode);
+        auditLogService.updateConsentOverride(decision);
+    }
+
+    /**
      * Establishes CMS user context, opens the patient context, sets the OLIS consent target, and
-     * builds the PCOI viewlet launch URL for a FHIR R4 {@code 320}/{@code 920} consent override.
+     * builds the PCOI viewlet launch URL for a recorded FHIR R4 {@code 320}/{@code 920} consent override.
      * Another patient still open on the topic is closed first. When the viewlet cannot be opened
      * after all, this patient is closed again, because no viewlet window will report its ending.
      *
      * @param scope            CmsCallScope grant-bound CMS call scope
      * @param userContext      CmsUserContext clinician context
      * @param patientContext   CmsPatientContext patient context
-     * @param demographicNo    int chart demographic ID
-     * @param blockType        PcoiConsentCodes.BlockType {@code TEST_REQUEST_320} or {@code PATIENT_920}
-     * @param consentBasis     PcoiConsentCodes.ConsentBasis PHIPA basis
-     * @param reasonText       String clinician justification (required, 1..500 chars)
+     * @param decision         OlisConsentOverrideLog row of {@link #recordPcoiDecision}; receives the outcome
      * @param config           OlisConfig active OLIS config providing toolbar keys
      * @param launchParameters OneIdLaunchParameters ONE ID grant toolbar and authzid
-     * @param transactionLogId Long optional blocked search transaction log ID
-     * @return PcoiSessionLaunchResult launch readiness, viewlet URL, and persisted audit row
+     * @return PcoiSessionLaunchResult launch readiness and viewlet URL
      */
     public PcoiSessionLaunchResult initiateFhirPcoiOverride(
             CmsCallScope scope,
             CmsUserContext userContext,
             CmsPatientContext patientContext,
-            int demographicNo,
-            PcoiConsentCodes.BlockType blockType,
-            PcoiConsentCodes.ConsentBasis consentBasis,
-            String reasonText,
+            OlisConsentOverrideLog decision,
             OlisConfig config,
-            OneIdLaunchParameters launchParameters,
-            Long transactionLogId) {
+            OneIdLaunchParameters launchParameters) {
         Objects.requireNonNull(scope, "scope");
         Objects.requireNonNull(userContext, "userContext");
         Objects.requireNonNull(patientContext, "patientContext");
-        Objects.requireNonNull(blockType, "blockType");
-        Objects.requireNonNull(consentBasis, "consentBasis");
-        String validatedReason = validateReason(PcoiConsentCodes.Decision.CONTINUE, reasonText);
+        Objects.requireNonNull(decision, "decision");
 
-        List<String> origins = framePolicyResolver.frameOrigins();
         PcoiViewletSettings viewletSettings = PcoiViewletSettings.of(
                 config != null ? config.getPcoiToolbarKey() : OlisConfig.DEFAULT_PCOI_TOOLBAR_KEY,
                 config != null ? config.getFhirIssuerToolbarKey() : OlisConfig.DEFAULT_FHIR_ISSUER_TOOLBAR_KEY);
 
         CmsEventResult userResult = contextManagementService.establishUserContext(scope, userContext);
-        if (!userResult.isAcknowledged() || userResult.hubTopic() == null) {
-            return new PcoiSessionLaunchResult(false, null, null, null, origins, userResult, null);
-        }
         String hubTopic = userResult.hubTopic();
+        if (!userResult.isAcknowledged() || hubTopic == null) {
+            return finishStep(decision, null, null, userResult);
+        }
+        decision.setCmsHubTopicHash(sha256Hex(hubTopic));
         PcoiSessionLaunchResult result = null;
         try {
-            result = openViewletForPatient(scope, hubTopic, patientContext, demographicNo, blockType, consentBasis,
-                    validatedReason, viewletSettings, launchParameters, transactionLogId, origins);
+            result = openViewletForPatient(
+                    scope, hubTopic, patientContext, decision, viewletSettings, launchParameters);
             return result;
         } finally {
             if (result == null || !result.ready()) {
@@ -192,49 +224,34 @@ public class OlisConsentOverrideCoordinator {
             CmsCallScope scope,
             String hubTopic,
             CmsPatientContext patientContext,
-            int demographicNo,
-            PcoiConsentCodes.BlockType blockType,
-            PcoiConsentCodes.ConsentBasis consentBasis,
-            String validatedReason,
+            OlisConsentOverrideLog decision,
             PcoiViewletSettings viewletSettings,
-            OneIdLaunchParameters launchParameters,
-            Long transactionLogId,
-            List<String> origins) {
-        String topicHash = sha256Hex(hubTopic);
-
+            OneIdLaunchParameters launchParameters) {
         CmsEventResult openResult = contextManagementService.switchPatient(
-                scope, hubTopic, patientContext, demographicNo);
+                scope, hubTopic, patientContext, decision.getDemographicNo());
         if (!openResult.isAcknowledged()) {
-            return new PcoiSessionLaunchResult(false, hubTopic, topicHash, null, origins, openResult, null);
+            return finishStep(decision, hubTopic, null, openResult);
         }
-
         CmsEventResult targetResult = contextManagementService.consentTargetChange(
-                scope, hubTopic, PcoiConsentCodes.OLIS_CONSENT_TARGET, demographicNo);
+                scope, hubTopic, PcoiConsentCodes.OLIS_CONSENT_TARGET, decision.getDemographicNo());
         if (!targetResult.isAcknowledged()) {
-            return new PcoiSessionLaunchResult(false, hubTopic, topicHash, null, origins, targetResult, null);
+            return finishStep(decision, hubTopic, null, targetResult);
         }
+        return finishStep(decision, hubTopic,
+                viewletLaunchResolver.resolve(viewletSettings, launchParameters, hubTopic), targetResult);
+    }
 
-        PcoiViewletLaunch launch = viewletLaunchResolver.resolve(viewletSettings, launchParameters, hubTopic);
-        OlisConsentOverrideLog auditRow = persistOverrideAudit(
-                scope.providerNo(),
-                demographicNo,
-                OlisTransactionLog.Transport.FHIR_R4,
-                blockType,
-                PcoiConsentCodes.Decision.CONTINUE,
-                consentBasis,
-                validatedReason,
-                launch.isUsable() ? "VIEWLET_LAUNCHED" : launch.problem().name(),
-                topicHash,
-                transactionLogId);
-
-        return new PcoiSessionLaunchResult(
-                launch.isUsable(),
-                hubTopic,
-                topicHash,
-                launch,
-                origins,
-                targetResult,
-                auditRow);
+    /** Adds to the record how the consent step ended, or that the viewlet can open, and tells the caller. */
+    private PcoiSessionLaunchResult finishStep(
+            OlisConsentOverrideLog decision, String hubTopic, PcoiViewletLaunch launch, CmsEventResult cmsResult) {
+        boolean ready = launch != null && launch.isUsable();
+        if (ready) {
+            recordProgress(decision, "VIEWLET_LAUNCHED");
+        } else {
+            recordProgress(decision, launch != null ? launch.problem().name() : "CMS_" + cmsResult.outcome().name());
+        }
+        return new PcoiSessionLaunchResult(ready, hubTopic, decision.getCmsHubTopicHash(), launch,
+                framePolicyResolver.frameOrigins(), cmsResult);
     }
 
     /**

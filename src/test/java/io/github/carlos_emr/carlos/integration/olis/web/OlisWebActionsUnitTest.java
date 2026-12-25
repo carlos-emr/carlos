@@ -29,6 +29,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
@@ -1532,11 +1533,13 @@ class OlisWebActionsUnitTest {
                 "/viewlet",
                 "https://pcoi.example.invalid/viewlet?launch=FAKE-TOPIC-99");
         OlisConsentOverrideCoordinator coordinator = mock(OlisConsentOverrideCoordinator.class);
-        when(coordinator.initiateFhirPcoiOverride(
-                any(), any(), any(), eq(1001), any(), any(), any(), any(), any(), any()))
+        OlisConsentOverrideLog decision = new OlisConsentOverrideLog();
+        when(coordinator.recordPcoiDecision("999998", 1001, PcoiConsentCodes.BlockType.PATIENT_920,
+                PcoiConsentCodes.ConsentBasis.SDM_EXPRESS, "FAKE clinical review", 55L)).thenReturn(decision);
+        when(coordinator.initiateFhirPcoiOverride(any(), any(), any(), same(decision), any(), any()))
                 .thenReturn(new OlisConsentOverrideCoordinator.PcoiSessionLaunchResult(
                         true, "FAKE-TOPIC-99", "FAKE-TOPIC-HASH", viewletLaunch,
-                        List.of("https://pcoi.example.invalid"), null, null));
+                        List.of("https://pcoi.example.invalid"), null));
 
         request.setMethod("POST");
         request.setParameter("demographicNo", "1001");

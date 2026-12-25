@@ -7,6 +7,7 @@ package io.github.carlos_emr.carlos.integration.olis.consent;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -19,6 +20,7 @@ import io.github.carlos_emr.carlos.integration.dhdr.dto.PcoiViewletLaunch;
 import io.github.carlos_emr.carlos.integration.dhdr.service.PcoiViewletLaunchResolver;
 import io.github.carlos_emr.carlos.integration.dhdr.service.PcoiViewletMessageParser;
 import io.github.carlos_emr.carlos.integration.olis.model.OlisConfig;
+import io.github.carlos_emr.carlos.integration.olis.model.OlisConsentOverrideLog;
 import io.github.carlos_emr.carlos.integration.olis.service.OlisAuditLogService;
 import io.github.carlos_emr.carlos.integration.oneid.dto.OneIdLaunchParameters;
 import io.github.carlos_emr.carlos.integration.pcoi.PcoiConsentCodes;
@@ -86,9 +88,9 @@ class OlisConsentPatientContextUnitTest {
     }
 
     @Test
-    @DisplayName("should close the patient when the decision cannot be recorded")
-    void shouldClosePatient_whenDecisionCannotBeRecorded() {
-        when(auditLog.recordConsentOverride(any())).thenThrow(new IllegalStateException("FAKE database failure"));
+    @DisplayName("should close the patient when the outcome cannot be recorded")
+    void shouldClosePatient_whenOutcomeCannotBeRecorded() {
+        doThrow(new IllegalStateException("FAKE database failure")).when(auditLog).updateConsentOverride(any());
 
         assertThatThrownBy(() -> start(FIRST)).hasMessage("FAKE database failure");
 
@@ -154,10 +156,11 @@ class OlisConsentPatientContextUnitTest {
     }
 
     private OlisConsentOverrideCoordinator.PcoiSessionLaunchResult start(CmsPatientContext patient) {
-        return coordinator.initiateFhirPcoiOverride(scope(), ContextServiceHarness.user(), patient,
-                patient == FIRST ? 1001 : 1002, PcoiConsentCodes.BlockType.TEST_REQUEST_320,
-                PcoiConsentCodes.ConsentBasis.PATIENT_EXPRESS, "FAKE reason", new OlisConfig(),
-                OneIdLaunchParameters.EMPTY, 100L);
+        OlisConsentOverrideLog decision = coordinator.recordPcoiDecision("999998", patient == FIRST ? 1001 : 1002,
+                PcoiConsentCodes.BlockType.TEST_REQUEST_320, PcoiConsentCodes.ConsentBasis.PATIENT_EXPRESS,
+                "FAKE reason", 100L);
+        return coordinator.initiateFhirPcoiOverride(scope(), ContextServiceHarness.user(), patient, decision,
+                new OlisConfig(), OneIdLaunchParameters.EMPTY);
     }
 
     private static CmsCallScope scope() {

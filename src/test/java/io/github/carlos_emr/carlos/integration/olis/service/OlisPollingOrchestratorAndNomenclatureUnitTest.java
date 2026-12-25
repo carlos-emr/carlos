@@ -495,18 +495,17 @@ class OlisPollingOrchestratorAndNomenclatureUnitTest {
         OlisConsentOverrideCoordinator coordinator = new OlisConsentOverrideCoordinator(
                 cms, framePolicy, launchResolver, messageParser, auditLog);
 
-        OlisConsentOverrideCoordinator.PcoiSessionLaunchResult res = coordinator.initiateFhirPcoiOverride(
-                scope, userCtx, patientCtx, 42,
+        OlisConsentOverrideLog decision = coordinator.recordPcoiDecision("999998", 42,
                 PcoiConsentCodes.BlockType.TEST_REQUEST_320,
                 PcoiConsentCodes.ConsentBasis.PATIENT_EXPRESS,
                 "FAKE patient gave verbal consent for lab review",
-                new OlisConfig(),
-                OneIdLaunchParameters.EMPTY,
                 100L);
+        OlisConsentOverrideCoordinator.PcoiSessionLaunchResult res = coordinator.initiateFhirPcoiOverride(
+                scope, userCtx, patientCtx, decision, new OlisConfig(), OneIdLaunchParameters.EMPTY);
 
         assertThat(res.ready()).isTrue();
         assertThat(res.hubTopicHash()).hasSize(64).isNotEqualTo("FAKE-CMS-TOPIC-77");
-        assertThat(res.auditRow().getCmsHubTopicHash()).isEqualTo(res.hubTopicHash());
+        assertThat(decision.getCmsHubTopicHash()).isEqualTo(res.hubTopicHash());
         assertThat(res.frameOrigins()).containsExactly("https://pcoi.pst.ehealthontario.ca");
         verify(cms, never()).patientClose(any(), any(), any(), anyInt(), any());
         verify(cms, never()).closeOpenPatient(any(), any(), any());
