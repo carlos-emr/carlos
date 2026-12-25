@@ -131,4 +131,9 @@ test('RxSigCard handles a server calculation JSON reply and clears stale notices
     assert.equal(elements.get('rxCalculationStatus_42').textContent, '');
     assert.deepEqual(priced, [{ rand: '42', qty: '20' }]);
     assert.equal(RxSigCard.formatPlainDose(1e-7), '0.0000001');
+
+    // Synchronous failure returns false so callers do not chain follow-up quantity requests.
+    env.CarlosAjax = { request(_url, options) { options.onFailure({ status: 503 }); } };
+    const failingApi = RxSigCard.create(env);
+    assert.equal(failingApi.parseIntr(elements.get('instructions_42'), true), false);
 });

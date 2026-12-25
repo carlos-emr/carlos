@@ -178,6 +178,34 @@ var RxLegacySig = (function () {
         return true;
     }
 
+    const MAX_SAFE_SUGGESTED_SCALED = 9007199254740991n * 1000000n;
+
+    function parseSuggestedQuantity(value) {
+        if (typeof value === 'number') {
+            if (!Number.isFinite(value) || value <= 0) return null;
+            value = String(value);
+        } else if (typeof value !== 'string') {
+            return null;
+        }
+        const trimmed = value.trim();
+        if (!/^(?:\d+(?:\.\d{1,6})?|\.\d{1,6})$/.test(trimmed)) return null;
+        const dot = trimmed.indexOf('.');
+        const wholeRaw = dot >= 0 ? trimmed.slice(0, dot) : trimmed;
+        const fracRaw = dot >= 0 ? trimmed.slice(dot + 1) : '';
+        const scaled = BigInt((wholeRaw || '0') + fracRaw.padEnd(6, '0'));
+        if (scaled <= 0n || scaled > MAX_SAFE_SUGGESTED_SCALED) return null;
+        const whole = (wholeRaw || '0').replace(/^0+(?=\d)/, '');
+        const frac = fracRaw.replace(/0+$/, '');
+        const text = frac ? whole + '.' + frac : whole;
+        const numeric = Number(text);
+        if (!Number.isFinite(numeric) || numeric <= 0) return null;
+        return { text: text, scaled: scaled, value: frac ? text : numeric };
+    }
+
+    function isValidSuggestedQuantity(value) {
+        return parseSuggestedQuantity(value) !== null;
+    }
+
     const FORM_STATE = new WeakMap();
 
     function getFormState(frm) {
@@ -192,7 +220,8 @@ var RxLegacySig = (function () {
                 cachedCalcKey: null,
                 cachedFullKey: null,
                 cachedResult: null,
-                manualQuantityEdited: false
+                manualQuantityEdited: false,
+                pendingAutoApply: false
             };
             FORM_STATE.set(frm, state);
         }
@@ -221,6 +250,7 @@ var RxLegacySig = (function () {
         state.cachedCalcKey = null;
         state.cachedFullKey = null;
         state.cachedResult = null;
+        state.pendingAutoApply = false;
     }
 
     function isIncompatibleSupplyUnit(frm) {
@@ -310,9 +340,9 @@ var RxLegacySig = (function () {
     function seedInitialPreview(frm, freqMin, freqMax) {
         const state = getFormState(frm);
         if (!state || quantitySuggestionUnavailable(frm)) return;
-        const min = Number(frm.sugQtyMin && frm.sugQtyMin.value);
-        const max = Number(frm.sugQtyMax && frm.sugQtyMax.value);
-        if (!Number.isSafeInteger(min) || min <= 0 || !Number.isSafeInteger(max) || max < min) {
+        const min = parseSuggestedQuantity(frm.sugQtyMin && frm.sugQtyMin.value);
+        const max = parseSuggestedQuantity(frm.sugQtyMax && frm.sugQtyMax.value);
+        if (!min || !max || max.scaled < min.scaled) {
             return;
         }
         const params = buildPreviewParams(frm, freqMin, freqMax);
@@ -320,8 +350,10 @@ var RxLegacySig = (function () {
         state.cachedCalcKey = calculationCacheKey(params);
         state.cachedResult = {
             available: true,
-            suggestedMin: min,
-            suggestedMax: max,
+            suggestedMin: min.value,
+            suggestedMax: max.value,
+            suggestedMinText: min.text,
+            suggestedMaxText: max.text,
             administrationUnit: (frm.unit && frm.unit.dataset && frm.unit.dataset.administrationUnit) || '',
             canRedrawFromFields: !(frm.quantity && frm.quantity.dataset && frm.quantity.dataset.canRedraw === 'false'),
             quantityNotice: ''
@@ -332,6 +364,7 @@ var RxLegacySig = (function () {
         const state = getFormState(frm);
         if (state) {
             state.manualQuantityEdited = true;
+            state.pendingAutoApply = false;
         }
     }
 
@@ -378,8 +411,7 @@ var RxLegacySig = (function () {
 
         if (quantitySuggestionUnavailable(frm)) {
             invalidatePreview(frm);
-            const clearPayload = isIncompatibleSupplyUnit(frm) ? { quantityNotice: '' } : undefined;
-            clear(clearPayload);
+            clear({ quantityNotice: '' });
             return undefined;
         }
         if (!ajax || typeof ajax.request !== 'function') {
@@ -428,8 +460,9 @@ var RxLegacySig = (function () {
                             state.cachedCalcKey = null;
                             state.cachedFullKey = null;
                             state.cachedResult = null;
+                            state.pendingAutoApply = false;
                         }
-                        clear(isIncompatibleSupplyUnit(frm) ? { quantityNotice: '' } : undefined);
+                        clear({ quantityNotice: '' });
                         return;
                     }
                     const result = parsePreviewPayload(transport);
@@ -441,31 +474,45 @@ var RxLegacySig = (function () {
                             state.cachedCalcKey = null;
                             state.cachedFullKey = null;
                             state.cachedResult = null;
+                            state.pendingAutoApply = false;
                         }
                         clear({ previewError: true, quantityNotice: previewErrorMessage });
                         return;
                     }
-                    if (result.available !== true
-                            || !Number.isSafeInteger(result.suggestedMin) || result.suggestedMin <= 0
-                            || !Number.isSafeInteger(result.suggestedMax) || result.suggestedMax < result.suggestedMin) {
+                    const rawMin = result.suggestedMinText !== undefined && result.suggestedMinText !== null && result.suggestedMinText !== ''
+                        ? result.suggestedMinText : result.suggestedMin;
+                    const rawMax = result.suggestedMaxText !== undefined && result.suggestedMaxText !== null && result.suggestedMaxText !== ''
+                        ? result.suggestedMaxText : result.suggestedMax;
+                    const parsedMin = result.available === true ? parseSuggestedQuantity(rawMin) : null;
+                    const parsedMax = result.available === true ? parseSuggestedQuantity(rawMax) : null;
+                    if (result.available !== true || !parsedMin || !parsedMax || parsedMax.scaled < parsedMin.scaled) {
                         if (state) {
                             state.cachedCalcKey = null;
                             state.cachedFullKey = null;
                             state.cachedResult = null;
+                            state.pendingAutoApply = false;
                         }
                         clear(result.available === false ? result : { previewError: true, quantityNotice: previewErrorMessage });
                         return;
                     }
-                    if (frm.sugQtyMin) frm.sugQtyMin.value = result.suggestedMin;
-                    if (frm.sugQtyMax) frm.sugQtyMax.value = result.suggestedMax;
+                    const normalizedResult = Object.assign({}, result, {
+                        suggestedMin: parsedMin.value,
+                        suggestedMax: parsedMax.value,
+                        suggestedMinText: parsedMin.text,
+                        suggestedMaxText: parsedMax.text
+                    });
+                    if (frm.sugQtyMin) frm.sugQtyMin.value = parsedMin.value;
+                    if (frm.sugQtyMax) frm.sugQtyMax.value = parsedMax.value;
+                    const allowAutoFill = (autoUpdateQuantity || Boolean(state && state.pendingAutoApply))
+                        && (!state || !state.manualQuantityEdited);
                     if (state) {
                         state.cachedCalcKey = dispatchCalcKey;
                         state.cachedFullKey = dispatchFullKey;
-                        state.cachedResult = result;
+                        state.cachedResult = normalizedResult;
+                        state.pendingAutoApply = false;
                     }
-                    maximum = result.suggestedMax;
-                    const allowAutoFill = autoUpdateQuantity && (!state || !state.manualQuantityEdited);
-                    apply(result, { allowAutoFill: allowAutoFill, async: !dispatching });
+                    maximum = parsedMax.value;
+                    apply(normalizedResult, { allowAutoFill: allowAutoFill, async: !dispatching });
                 },
                 onFailure: function () {
                     handled = true;
@@ -477,6 +524,7 @@ var RxLegacySig = (function () {
                         state.cachedCalcKey = null;
                         state.cachedFullKey = null;
                         state.cachedResult = null;
+                        state.pendingAutoApply = false;
                     }
                     clear({ previewError: true, quantityNotice: previewErrorMessage });
                 }
@@ -488,6 +536,7 @@ var RxLegacySig = (function () {
                     state.cachedCalcKey = null;
                     state.cachedFullKey = null;
                     state.cachedResult = null;
+                    state.pendingAutoApply = false;
                 }
                 clear({ previewError: true, quantityNotice: previewErrorMessage });
             }
@@ -497,6 +546,7 @@ var RxLegacySig = (function () {
             cancelPendingDebounce(state);
             if (autoUpdateQuantity) {
                 state.manualQuantityEdited = false;
+                state.pendingAutoApply = true;
             }
             const requestSeq = ++state.seq;
             if (debounceMs > 0) {
@@ -509,7 +559,8 @@ var RxLegacySig = (function () {
                         return;
                     }
                     if (quantitySuggestionUnavailable(frm)) {
-                        clear(isIncompatibleSupplyUnit(frm) ? { quantityNotice: '' } : undefined);
+                        state.pendingAutoApply = false;
+                        clear({ quantityNotice: '' });
                         return;
                     }
                     const freshParams = buildPreviewParams(frm, env.freqMin, env.freqMax);
@@ -527,6 +578,7 @@ var RxLegacySig = (function () {
 
     return {
         isBareQuantity: isBareQuantity,
+        isValidSuggestedQuantity: isValidSuggestedQuantity,
         comparableDispensingUnit: comparableDispensingUnit,
         normalizeStrengthUnitToken: normalizeStrengthUnitToken,
         resolveAdministrationUnit: resolveAdministrationUnit,

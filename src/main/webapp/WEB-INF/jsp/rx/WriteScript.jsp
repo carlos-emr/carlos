@@ -88,7 +88,7 @@
         <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/rx/styles.css">
         <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/Oscar.js"></script>
         <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/carlos-ajax.js"></script>
-        <script type="text/javascript" src="${pageContext.request.contextPath}/share/javascript/rx-legacy-sig.js" integrity="sha384-4M4KXh/4qJUHHGh52yYMZ/1kvrpjAPb1pXN4jDWKlZ+nhhO6nER0S/cq8jHoUvPm"></script>
+        <script type="text/javascript" src="${pageContext.request.contextPath}/share/javascript/rx-legacy-sig.js" integrity="sha384-iQj+khIPqeejGfuMfasav8fmSrD8Z6GCcUznKh7tMoPdD+1eaERec/9hnFtNQrwP"></script>
         <base href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/">
 
 <%-- Rx state is per patient (#3875): expose this request's bean where the page's EL expects it. --%>
@@ -209,7 +209,7 @@
                         && RxLegacySig.hasPendingPreview(frm, freqMin, freqMax);
                 if (pendingAutoQuantity || frm._rxUnconfirmedAutoQuantity) {
                     const maximum = refreshSuggestedQuantity({synchronous: true, useCached: true});
-                    if (Number.isFinite(maximum)) {
+                    if (typeof RxLegacySig !== 'undefined' && RxLegacySig.isValidSuggestedQuantity(maximum)) {
                         applyAutomaticQuantity(maximum);
                         if (typeof writeScriptDisplay === 'function') {
                             writeScriptDisplay();
@@ -443,6 +443,8 @@
                     } else if (isError) {
                         noticeEl.textContent = (noticeEl.dataset && noticeEl.dataset.previewError)
                             || '${carlos:forJavaScript(rxMsgPreviewError)}';
+                    } else {
+                        noticeEl.textContent = '';
                     }
                 }
                 setQuantity();
@@ -485,22 +487,14 @@
 
                 refreshSuggestedQuantity({
                     debounceMs: debounceMs || 0,
-                    autoUpdateQuantity: true,
-                    onApplied: function (result, meta) {
-                        if (meta && meta.allowAutoFill && (frm.autoQty.checked || frm._rxUnconfirmedAutoQuantity)) {
-                            applyAutomaticQuantity(result.suggestedMax);
-                            if (meta.async) {
-                                writeScriptDisplay();
-                            }
-                        }
-                    }
+                    autoUpdateQuantity: true
                 });
                 writeScriptDisplay();
             }
 
             function useQtyMax() {
                 const maximum = refreshSuggestedQuantity({synchronous: true, useCached: true});
-                if (!Number.isFinite(maximum)) return;
+                if (typeof RxLegacySig === 'undefined' || !RxLegacySig.isValidSuggestedQuantity(maximum)) return;
                 frm.quantity.value = String(maximum);
                 frm._rxUnconfirmedAutoQuantity = false;
                 var noticeEl = document.getElementById('legacyQuantityNotice');
@@ -1090,6 +1084,12 @@
                             }
                         }
                         setQuantity();
+                        if (meta && meta.allowAutoFill && (frm.autoQty.checked || frm._rxUnconfirmedAutoQuantity)) {
+                            applyAutomaticQuantity(result.suggestedMaxText ?? result.suggestedMax);
+                            if (meta.async) {
+                                writeScriptDisplay();
+                            }
+                        }
                         if (typeof opts.onApplied === 'function') {
                             opts.onApplied(result, meta);
                         }
@@ -1113,8 +1113,8 @@
                         if (frm.autoQty) {
                             var liveQty = frm.quantity ? frm.quantity.value : quan;
                             frm.autoQty.checked = Boolean(result && result.available
-                                && liveQty != null && liveQty !== ''
-                                && String(result.suggestedMax) === String(liveQty));
+                                && liveQty != null && String(liveQty).trim() !== ''
+                                && String(result.suggestedMaxText ?? result.suggestedMax) === String(liveQty).trim());
                         }
                     }
                 });
@@ -1427,7 +1427,7 @@
                 request);
         boolean initialAutoQty = initialPreview.available()
                 && !isEmpty(quan)
-                && String.valueOf(initialPreview.suggestedMax()).equals(quan.trim());
+                && initialPreview.suggestedMaxText().equals(quan.trim());
     %>
 
     <script language=javascript>
@@ -1747,7 +1747,7 @@
                                     <td colspan=2><label for="legacyQuantity"><fmt:message key="WriteScript.quantity"/></label>: <label>auto<input type="checkbox"
                                                                                                          name="autoQty" <% if (initialAutoQty) { %>checked<% } %>/></label>
                                     </td>
-                                    <td colspan="2" style="width:65%"><input type="text" name="quantity" id="legacyQuantity" aria-describedby="quantityError"
+                                    <td colspan="2" style="width:65%"><input type="text" name="quantity" id="legacyQuantity" aria-describedby="quantityError legacyQuantityNotice"
                                                                        size="8"
                                                                        data-preview-seeded="true"
                                                                        data-dispensing-sites="<carlos:encode value='<%= Integer.toString(stagedDirections == null ? 1 : stagedDirections.suggestionSites()) %>' context="htmlAttribute"/>"
@@ -1763,8 +1763,8 @@
                                         )&nbsp;<label class="rx-visually-hidden" for="legacyDispensingUnit"><fmt:message key="WriteScript.dispensingUnit"/></label>
                                         <input type="text" name="unitName" id="legacyDispensingUnit" size="5" oninput="refreshSuggestedQuantity({debounceMs: 180});"
                                                           onchange="javascript:writeScriptDisplay();" value="<carlos:encode value='<%= thisForm.getUnitName() %>' context="htmlAttribute"/>"/> <input
-                                                type=hidden name="sugQtyMin" value="<carlos:encode value='<%= initialPreview.available() ? String.valueOf(initialPreview.suggestedMin()) : "" %>' context="htmlAttribute"/>"/> <input type=hidden
-                                                                                      name="sugQtyMax" value="<carlos:encode value='<%= initialPreview.available() ? String.valueOf(initialPreview.suggestedMax()) : "" %>' context="htmlAttribute"/>"/>
+                                                type=hidden name="sugQtyMin" value="<carlos:encode value='<%= initialPreview.available() ? initialPreview.suggestedMinText() : "" %>' context="htmlAttribute"/>"/> <input type=hidden
+                                                                                      name="sugQtyMax" value="<carlos:encode value='<%= initialPreview.available() ? initialPreview.suggestedMaxText() : "" %>' context="htmlAttribute"/>"/>
                                         <span id="quantityError" role="alert" hidden><fmt:message key="WriteScript.msgQuantity"/></span>
                                         <output id="legacyQuantityNotice" data-preview-error="${carlos:forHtmlAttribute(rxMsgPreviewError)}"><carlos:encode value='<%= initialPreview.quantityNotice() %>'/></output>
                                         <script language="javascript">

@@ -728,9 +728,13 @@ class RxWriteScript2ActionWriteIsolationUnitTest extends CarlosUnitTestBase {
             "GET,updateLongTermStatus", "HEAD,updateLongTermStatus", "GET,saveCustomName", "GET,newCustomNote",
             "GET,newCustomDrug", "GET,normalDrugSetCustom", "GET,createNewRx", "GET,updateDrug",
             "GET,previewLegacyQuantity", "HEAD,previewLegacyQuantity",
+            "GET,updateReRxDrug", "HEAD,updateReRxDrug",
+            "GET,listPreviousInstructions", "HEAD,listPreviousInstructions",
             "GET,updateSpecialInstruction", "HEAD,updateProperty"})
     @DisplayName("should reject a non-POST stash or chart write dispatch before touching anything")
     void shouldRejectWriteDispatch_whenMethodIsNotPost(String httpMethod, String dispatch) throws Exception {
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("r"), isNull()))
+                .thenReturn(true);
         request.setMethod(httpMethod);
         request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
         request.setParameter("parameterValue", dispatch);

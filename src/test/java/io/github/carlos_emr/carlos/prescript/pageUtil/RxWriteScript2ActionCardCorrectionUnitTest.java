@@ -1609,7 +1609,8 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         } else {
             assertThat(action.execute()).isEqualTo(RxWriteScript2Action.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
-            assertThat(response.getContentAsString()).contains("AMBIGUOUS_RX_DIRECTIONS");
+            assertThat(response.getContentType()).startsWith("text/html");
+            assertThat(response.getContentAsString()).contains("role=\"alert\"").doesNotContain("AMBIGUOUS_RX_DIRECTIONS");
             verify(action, never()).persistStash(any(), any());
             assertThat(card.getQuantity()).isEqualTo("30");
         }
@@ -4131,6 +4132,314 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         assertThat(new RxWriteScript2Action(mockSignatureStampService).validateStashForDirectPersist(bean)).isFalse();
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getContentAsString()).contains("AMBIGUOUS_RX_DIRECTIONS");
+    }
+
+    @Test
+    void shouldApplyPendingQuantityBeforeParsingDirections_whenUpdateDrugCarriesPendingQuantity() throws Exception {
+        // Non-empty pendingQuantity is applied before parsing directions lacking a length so the typed value survives.
+        card.setDrugForm("TABLET");
+        card.setQuantity("30");
+        request.setParameter("action", "parseInstructions");
+        request.setParameter("randomId", "1");
+        request.setParameter("draftRevision", card.getDraftRevision());
+        request.setParameter("instruction", "Take 1 tab PO BID");
+        request.setParameter("pendingQuantity", "45");
+
+        assertThat(action.updateDrug()).isNull();
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(card.getQuantity()).isEqualTo("45");
+        assertThat(card.isQuantityTyped()).isTrue();
+
+        // Cleared pendingQuantity ("") clears the prior quantity before parsing directions lacking a length.
+        request.setParameter("draftRevision", card.getDraftRevision());
+        request.setParameter("calculationSequence", "2");
+        request.setParameter("calculationAck", "1");
+        request.setParameter("instruction", "Take 1 tab PO TID");
+        request.setParameter("pendingQuantity", "");
+        response = new MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+
+        assertThat(new RxWriteScript2Action(mockSignatureStampService).updateDrug()).isNull();
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(card.getDispenseQuantityText()).isEmpty();
+        assertThat(card.isQuantityBlank()).isTrue();
+    }
+
+    @Test
+    void shouldEmitPolicyViolationsOnFirstRenewalEditAndHideWhenUnchanged_whenCalculatingDraft() throws Exception {
+        card.setBrandName("TIMOLOL");
+        card.setCustomName("Timolol Renewal");
+        card.setDrugForm("OPHTHALMIC SOLUTION");
+        card.setSpecial("1 drop OD x 30 days");
+        card.markIssuedRenewal();
+        assertThat(card.isUnchangedIssuedRenewal()).isTrue();
+
+        // Unchanged saveCustomName keeps seq == 0 so policyViolations remain suppressed for unchanged issued renewal.
+        request.setParameter("randomId", "1");
+        request.setParameter("draftRevision", card.getDraftRevision());
+        request.setParameter("calculationAck", "0");
+        request.setParameter("customName", "Timolol Renewal");
+        assertThat(action.saveCustomName()).isEqualTo(RxWriteScript2Action.NONE);
+        assertThat(response.getStatus()).isEqualTo(200);
+        var unchangedBody = new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString());
+        assertThat(unchangedBody.path("policyViolations")).isEmpty();
+
+        // First edit via updateDrug advances sequence to 1: policyViolations MUST be emitted immediately.
+        request.setParameter("action", "parseInstructions");
+        request.setParameter("instruction", "1 drop OD x 14 days");
+        request.setParameter("draftRevision", card.getDraftRevision());
+        request.setParameter("calculationSequence", "1");
+        request.setParameter("calculationAck", "0");
+        response = new MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+
+        assertThat(new RxWriteScript2Action(mockSignatureStampService).updateDrug()).isNull();
+        assertThat(response.getStatus()).isEqualTo(200);
+        var editedBody = new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString());
+        assertThat(editedBody.path("policyViolations")).isNotEmpty();
+    }
+
+    @Test
+    void shouldEmitMeasuredDecimalFields_whenPreviewingLegacyQuantity() throws Exception {
+        card.setBrandName("AMOXICILLIN SUSP");
+        card.setDrugForm("SUSPENSION");
+        card.setDosage("250.0mg/5.0ml");
+        card.setSpecial("Take 7.5 mL PO TID x 7 days");
+        request.setParameter("parameterValue", "previewLegacyQuantity");
+        request.setParameter("randomId", "1");
+        request.setParameter("draftRevision", card.getDraftRevision());
+        request.setParameter("takeMin", "7.5");
+        request.setParameter("takeMax", "7.5");
+        request.setParameter("frequencyCode", "TID");
+        request.setParameter("dailyMin", "3");
+        request.setParameter("dailyMax", "3");
+        request.setParameter("duration", "7");
+        request.setParameter("durationUnit", "D");
+        request.setParameter("doseUnit", "mL");
+        request.setParameter("unitName", "");
+        request.setParameter("quantity", "");
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(200);
+        var body = new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString());
+        assertThat(body.path("available").asBoolean()).isTrue();
+        assertThat(body.path("suggestedMin").decimalValue()).isEqualByComparingTo("157.5");
+        assertThat(body.path("suggestedMax").decimalValue()).isEqualByComparingTo("157.5");
+        assertThat(body.path("suggestedMinText").asText()).isEqualTo("157.5");
+        assertThat(body.path("suggestedMaxText").asText()).isEqualTo("157.5");
+        assertThat(body.path("quantityUnit").asText()).isEqualTo("mL");
+    }
+
+    @Test
+    void shouldClearStaleFeedbackAndCatalogRouteAndRejectMalformedCourse_inLegacyFullPageUpdate() throws Exception {
+        // Stale notice & catalogRoute are cleared when structured update or product rename occurs.
+        card.setBrandName("TIMOLOL");
+        card.setGCN_SEQNO("123");
+        card.setDrugForm("OPHTHALMIC SOLUTION");
+        card.recordCatalogRouteIfOrgan("OPHTHALMIC");
+        card.setNoQuantityReason(io.github.carlos_emr.carlos.prescript.sig.NoQuantityReason.NO_LENGTH, "leftover");
+        request.setParameter("randomId", "1");
+        request.setParameter("draftRevision", card.getDraftRevision());
+        request.setParameter("calculationAck_1", "0");
+        action.setAction("update");
+        action.setGCN_SEQNO("123");
+        action.setBrandName("TIMOLOL");
+        action.setRxDate("2026-11-01");
+        action.setWrittenDate("2026-11-01");
+        action.setTakeMin("1");
+        action.setTakeMax("1");
+        action.setFrequencyCode("BID");
+        action.setDuration("10");
+        action.setDurationUnit("D");
+        action.setQuantity("20");
+        action.setRepeat(0);
+        action.setSpecial("TIMOLOL\n1 drop left eye BID x 10 days\nQty:20 Repeats:0");
+
+        assertThat(action.execute()).isEqualTo("refresh");
+        assertThat(card.getNoQuantityReason()).isNull();
+        assertThat(card.getStagedSig().quantityFeedback().unreadDirections()).isEmpty();
+
+        // Reject scientific notation and oversized duration (>32 chars) in submittedLegacyCourse.
+        for (String badDuration : new String[] {"1e9", "1".repeat(33)}) {
+            request.setParameter("draftRevision", card.getDraftRevision());
+            request.setParameter("calculationAck_1", String.valueOf(card.getCalculationSequence()));
+            response = new MockHttpServletResponse();
+            servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+            RxWriteScript2Action badAction = new RxWriteScript2Action(mockSignatureStampService);
+            badAction.setAction("update");
+            badAction.setGCN_SEQNO("123");
+            badAction.setBrandName("TIMOLOL");
+            badAction.setRxDate("2026-11-01");
+            badAction.setWrittenDate("2026-11-01");
+            badAction.setTakeMin("1");
+            badAction.setTakeMax("1");
+            badAction.setFrequencyCode("BID");
+            badAction.setDuration(badDuration);
+            badAction.setDurationUnit("D");
+            badAction.setQuantity("20");
+            badAction.setRepeat(0);
+            badAction.setSpecial("TIMOLOL\n1 drop left eye BID\nQty:20 Repeats:0");
+
+            assertThat(badAction.execute()).isEqualTo(RxWriteScript2Action.NONE);
+            assertThat(response.getStatus()).isEqualTo(400);
+        }
+
+        // Changing product in legacy update clears stale catalogRoute.
+        request.setParameter("draftRevision", card.getDraftRevision());
+        request.setParameter("calculationAck_1", String.valueOf(card.getCalculationSequence()));
+        response = new MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        RxWriteScript2Action renameAction = new RxWriteScript2Action(mockSignatureStampService);
+        renameAction.setAction("update");
+        renameAction.setGCN_SEQNO("0");
+        renameAction.setBrandName("");
+        renameAction.setCustomName("CUSTOM METFORMIN");
+        renameAction.setRxDate("2026-11-01");
+        renameAction.setWrittenDate("2026-11-01");
+        renameAction.setTakeMin("1");
+        renameAction.setTakeMax("1");
+        renameAction.setFrequencyCode("BID");
+        renameAction.setDuration("10");
+        renameAction.setDurationUnit("D");
+        renameAction.setQuantity("20");
+        renameAction.setRepeat(0);
+        renameAction.setSpecial("CUSTOM METFORMIN\nTake 1 tab BID x 10 days\nQty:20 Repeats:0");
+        assertThat(renameAction.execute()).isEqualTo("refresh");
+        assertThat(card.getCatalogRoute()).isEmpty();
+    }
+
+    @Test
+    void shouldValidateDurationUnitAndEmitPolicyViolations_inUpdateProperty() throws Exception {
+        card.setBrandName("TIMOLOL");
+        card.setDrugForm("OPHTHALMIC SOLUTION");
+        card.setSpecial("1 drop OD x 30 days");
+        card.setDuration("30");
+        card.setDurationUnit("D");
+
+        // Invalid durationUnit on duration_ update returns 400.
+        request.setParameter("elementId", "duration_1");
+        request.setParameter("propertyValue", "14");
+        request.setParameter("durationUnit", "INVALID");
+        request.setParameter("draftRevision", card.getDraftRevision());
+        request.setParameter("calculationAck", "0");
+        assertThat(action.updateProperty()).isEqualTo(RxWriteScript2Action.NONE);
+        assertThat(response.getStatus()).isEqualTo(400);
+
+        // Invalid durationUnit on durationUnit_ update returns 400.
+        request.setParameter("elementId", "durationUnit_1");
+        request.setParameter("propertyValue", "YEARS");
+        response = new MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        assertThat(new RxWriteScript2Action(mockSignatureStampService).updateProperty()).isEqualTo(RxWriteScript2Action.NONE);
+        assertThat(response.getStatus()).isEqualTo(400);
+
+        // Valid lowercase durationUnit normalizes to uppercase ("w" -> "W") and emits policyViolations.
+        request.setParameter("elementId", "durationUnit_1");
+        request.setParameter("propertyValue", "w");
+        response = new MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        assertThat(new RxWriteScript2Action(mockSignatureStampService).updateProperty()).isNull();
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(card.getDurationUnit()).isEqualTo("W");
+        var payload = new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString());
+        assertThat(payload.path("policyViolations")).isNotEmpty();
+
+        // Setting duration_="0" clears durationSpecifiedByUser so subsequent frequency edits can derive duration.
+        request.setParameter("elementId", "duration_1");
+        request.setParameter("propertyValue", "0");
+        request.removeParameter("durationUnit");
+        request.setParameter("calculationAck", String.valueOf(card.getCalculationSequence()));
+        response = new MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        assertThat(new RxWriteScript2Action(mockSignatureStampService).updateProperty()).isNull();
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(card.isDurationSpecifiedByUser()).isFalse();
+    }
+
+    @Test
+    void shouldEnforceDraftRevisionOrderAndTierBHardening_acrossCardMutators() throws Exception {
+        // Tier C #11: missing draftRevision with NO calculationSequence returns 400 (no seq==0 bypass).
+        request.setParameter("action", "parseInstructions");
+        request.setParameter("randomId", "1");
+        request.setParameter("instruction", "Take 1 tab OD x 7 days");
+        request.removeParameter("draftRevision");
+        request.removeParameter("calculationSequence");
+        assertThat(action.updateDrug()).isEqualTo(RxWriteScript2Action.NONE);
+        assertThat(response.getStatus()).isEqualTo(400);
+
+        // Mismatched draftRevision returns 409.
+        request.setParameter("draftRevision", "wrong-revision");
+        response = new MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        assertThat(new RxWriteScript2Action(mockSignatureStampService).updateDrug()).isEqualTo(RxWriteScript2Action.NONE);
+        assertThat(response.getStatus()).isEqualTo(409);
+
+        // Missing card returns 409 even when draftRevision is omitted.
+        request.setParameter("randomId", "999");
+        request.removeParameter("draftRevision");
+        response = new MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        assertThat(new RxWriteScript2Action(mockSignatureStampService).updateDrug()).isEqualTo(RxWriteScript2Action.NONE);
+        assertThat(response.getStatus()).isEqualTo(409);
+
+        // Tier B #10: saveCustomNameLocked refuses duplicate custom name already in stash with 409.
+        RxPrescriptionData.Prescription existingCustom = new RxPrescriptionData.Prescription(0, "999998", DEMOGRAPHIC_NO);
+        existingCustom.setRandomId(2);
+        existingCustom.setCustomName("Duplicate Compound");
+        bean.getStashList().add(existingCustom);
+        request.setParameter("randomId", "1");
+        request.setParameter("draftRevision", card.getDraftRevision());
+        request.setParameter("calculationAck", String.valueOf(card.getCalculationSequence()));
+        request.setParameter("customName", "Duplicate Compound");
+        response = new MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        assertThat(new RxWriteScript2Action(mockSignatureStampService).saveCustomName()).isEqualTo(RxWriteScript2Action.NONE);
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(card.getCustomName()).isNotEqualTo("Duplicate Compound");
+
+        // Tier B #8: normalDrugSetCustomLocked refuses stashIndex < 0 with 409 without mutating normalRx.
+        RxSessionBean spyBean = spy(bean);
+        doReturn(-1).when(spyBean).getIndexFromRx(1);
+        RxSessionBeanResolver.register(request.getSession(), spyBean);
+        String originalBrand = card.getBrandName();
+        request.setParameter("randomId", "1");
+        request.setParameter("draftRevision", card.getDraftRevision());
+        request.setParameter("calculationAck", String.valueOf(card.getCalculationSequence()));
+        request.setParameter("customDrugName", "Unique Custom Name");
+        response = new MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        assertThat(new RxWriteScript2Action(mockSignatureStampService).normalDrugSetCustom()).isEqualTo(RxWriteScript2Action.NONE);
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(card.getBrandName()).isEqualTo(originalBrand);
+
+        // Tier B #9: no mutable static userPropertyDAO field remains on RxWriteScript2Action.
+        assertThat(java.util.Arrays.stream(RxWriteScript2Action.class.getDeclaredFields())
+                .map(java.lang.reflect.Field::getName))
+                .doesNotContain("userPropertyDAO");
+    }
+
+    @Test
+    void shouldEncodeUtf8ClarificationJsonAndAvoidJsonContentTypeOnCreateNewRx_whenServingResponses() throws Exception {
+        // Tier A #4: reportEyeDirectionClarification emits UTF-8 JSON preserving French/Polish diacritics.
+        card.setBrandName("TIMOLOL");
+        card.setDrugForm("OPHTHALMIC SOLUTION");
+        card.setSpecial("1 drop OD x 30 days");
+        request.addPreferredLocale(java.util.Locale.FRENCH);
+        request.setParameter("draftRevision_1", card.getDraftRevision());
+        request.setParameter("calculationAck_1", "0");
+        assertThat(action.validateStashForDirectPersist(bean)).isFalse();
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getContentType()).isEqualTo("application/json; charset=UTF-8");
+        var json = new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString());
+        assertThat(json.path("message").asText()).contains("\u0153il droit");
+
+        // Tier C #14: createNewRx does not pre-set application/json content type.
+        request.setParameter("demographicNo", "9999");
+        response = new MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        assertThat(new RxWriteScript2Action(mockSignatureStampService).createNewRx()).isEqualTo(RxWriteScript2Action.NONE);
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getContentType()).isNull();
     }
 
     /** Exercises Spring synchronization/rollback callbacks without database writes in the unit fixture. */

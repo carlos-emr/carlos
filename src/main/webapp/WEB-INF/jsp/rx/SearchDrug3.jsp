@@ -244,7 +244,7 @@ if (rx_enhance!=null && rx_enhance.equals("true")) {
         <script type="text/javascript" src="${ctx}/share/javascript/Oscar.js"></script>
         <script type="text/javascript" src="${ctx}/js/checkDate.js"></script>
         <script type="text/javascript" src="${ctx}/share/javascript/rx-input-validation.js"></script>
-        <script type="text/javascript" src="${ctx}/share/javascript/rx-sig-card.js" integrity="sha384-uTuavUFn61EtWKlJMjWeUbcq8HoK9WGreDtNreuLzpSPzoojfqJqFkdVP8zDJntu"></script>
+        <script type="text/javascript" src="${ctx}/share/javascript/rx-sig-card.js" integrity="sha384-3bfzz5Ao9+90n6qExx5UiMGVvc8jxIWsj9xMT47j2lmj9j58697V9w+7r7g45acX"></script>
         <script type="text/javascript" src="${ctx}/share/javascript/rx-hide-cpp.js"></script>
 
 
@@ -1625,8 +1625,16 @@ function renderRxStage() {
                          if (courseEnd && typeof parsed.favoriteEndDateRequired === 'boolean') {
                              courseEnd.hidden = !parsed.favoriteEndDateRequired;
                          }
-                         if (card && typeof parsed.quantityNotice === 'string') {
-                             card._rxQuantityNotice = parsed.quantityNotice;
+                         if (card && (typeof parsed.quantityNotice === 'string'
+                                 || (Array.isArray(parsed.policyViolations)
+                                         && parsed.policyViolations.every(m => typeof m === 'string')))) {
+                             if (typeof parsed.quantityNotice === 'string') {
+                                 card._rxQuantityNotice = parsed.quantityNotice;
+                             }
+                             if (Array.isArray(parsed.policyViolations)
+                                     && parsed.policyViolations.every(m => typeof m === 'string')) {
+                                 card._rxPolicy = parsed.policyViolations;
+                             }
                              if (typeof showRxCalculationState === 'function') showRxCalculationState(card, randomId);
                          }
                      }
@@ -2020,7 +2028,12 @@ function renderRxStage() {
 	    }
         // The staging update will quote the acknowledged quantity after parsing the directions.
         if (parseIntr(document.getElementById('instructions_'+randomId), true)) {
-            updateQty(document.getElementById('quantity_'+randomId));
+            var qtyEl = document.getElementById('quantity_'+randomId);
+            if (qtyEl && typeof qtyEl.value === 'string' && qtyEl.value.trim()) {
+                updateQty(qtyEl);
+            } else if (typeof clearDrugPrice === 'function') {
+                clearDrugPrice('cost_' + randomId);
+            }
         }
     }
    function Delete2(element){
@@ -3360,12 +3373,18 @@ function getReRxCheckboxByUiRefId(uiRefId) {
             alert(jsMsg.pleaseAddDrugFirst);
             return false;
         }
+        if (typeof validateCardProperties === 'function' && !validateCardProperties()) {
+            return false;
+        }
         showUnstagedReRxConfirmation(updateSaveAllDrugsPrintContinue);
     }
 
     function updateSaveAllDrugsCheckContinue() {
         if (countStagedMedications() === 0) {
             alert(jsMsg.pleaseAddDrugFirst);
+            return false;
+        }
+        if (typeof validateCardProperties === 'function' && !validateCardProperties()) {
             return false;
         }
         showUnstagedReRxConfirmation(updateSaveAllDrugsContinue);

@@ -2138,3 +2138,98 @@ test('spelled-out and plural strength units resolve identically to abbreviations
   }
 });
 
+test('Decision 7: RxLegacySig and WriteScript.jsp accept exact 6-decimal measured quantities, preserve pendingAutoApply across superseding debounce, clear stale notices, and wire aria-describedby', () => {
+  assert.equal(RxLegacySig.isValidSuggestedQuantity('0.0625'), true);
+  assert.equal(RxLegacySig.isValidSuggestedQuantity('157.5'), true);
+  assert.equal(RxLegacySig.isValidSuggestedQuantity(30), true);
+  assert.equal(RxLegacySig.isValidSuggestedQuantity('9007199254740991'), true);
+  assert.equal(RxLegacySig.isValidSuggestedQuantity('9007199254740991.000001'), false);
+  assert.equal(RxLegacySig.isValidSuggestedQuantity('0.1234567'), false);
+  assert.equal(RxLegacySig.isValidSuggestedQuantity('0'), false);
+  assert.equal(RxLegacySig.isValidSuggestedQuantity(-1), false);
+  assert.equal(RxLegacySig.isValidSuggestedQuantity('1e5'), false);
+
+  // Quantity input exposes both quantityError and legacyQuantityNotice in aria-describedby.
+  assert.match(jsp, /id="legacyQuantity"\s+aria-describedby="quantityError legacyQuantityNotice"/);
+
+  // seedInitialPreview accepts decimal measured values 0.0625 - 157.5 and serves them from cache.
+  const seededFrm = {
+    action: '/carlos/rx/writeScript',
+    takeMin: { value: '0.0625', dataset: {} },
+    takeMax: { value: '15.75', dataset: {} },
+    frequencyCode: { selectedIndex: 0, value: 'OD', options: [{ value: 'OD', dataset: { dailyMin: '1', dailyMax: '1' } }] },
+    duration: { value: '10' },
+    durationUnit: { value: 'D' },
+    unit: { selectedIndex: 0, value: 'mL', options: [{ text: 'mL', value: 'mL' }], dataset: { administrationUnit: 'mL' } },
+    unitName: { value: 'mL' },
+    quantity: { value: '157.5', dataset: { dispensingSites: '1', calendarDependent: 'false', canRedraw: 'true' } },
+    sugQtyMin: { value: '0.0625' },
+    sugQtyMax: { value: '157.5' },
+    autoQty: { checked: true },
+  };
+  RxLegacySig.seedInitialPreview(seededFrm, [1], [1]);
+  assert.equal(RxLegacySig.hasPendingPreview(seededFrm, [1], [1]), false);
+  const cachedMax = RxLegacySig.requestQuantityPreview({
+    frm: seededFrm, freqMin: [1], freqMax: [1], synchronous: true, useCached: true,
+    CarlosAjax: { request() { assert.fail('must use seeded decimal cache without XHR'); } },
+  });
+  assert.equal(cachedMax, '157.5');
+
+  // 1) Debounced autoUpdateQuantity superseded by a non-auto debounced preview preserves pendingAutoApply.
+  const timers = new Map();
+  let nextTimerId = 1;
+  const fakeSetTimeout = fn => { const id = nextTimerId++; timers.set(id, fn); return id; };
+  const fakeClearTimeout = id => { timers.delete(id); };
+  const ajax = stubPreviewServer({ async: true });
+  const noticeEl = { textContent: 'Stale notice', dataset: {}, attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }, removeAttribute(k) { delete this.attrs[k]; } };
+  const frm = {
+    action: '/carlos/rx/writeScript',
+    takeMin: { value: '7.5', dataset: {} },
+    takeMax: { value: '7.5', dataset: {} },
+    frequencyCode: { selectedIndex: 0, value: 'BID', options: [{ value: 'BID', dataset: { dailyMin: '2', dailyMax: '2' } }] },
+    cmbDuration: { value: 'Other' },
+    txtDuration: { value: '10.5', style: {} },
+    duration: { value: '10.5' },
+    durationUnit: { value: 'D' },
+    cmbRepeat: { value: '0' },
+    txtRepeat: { value: '0', style: {} },
+    repeat: { value: '0' },
+    route: { value: 'PO' },
+    unit: { selectedIndex: 0, value: 'mL', options: [{ text: 'mL', value: 'mL' }], dataset: { administrationUnit: 'mL' } },
+    unitName: { value: 'mL' },
+    quantity: { value: '30', dataset: { dispensingSites: '1', calendarDependent: 'false', canRedraw: 'true' } },
+    sugQtyMin: { value: '' },
+    sugQtyMax: { value: '' },
+    autoQty: { checked: true, disabled: false },
+    applySuggestedQuantity: { disabled: false },
+  };
+  let displays = 0;
+  const context = {
+    frm, freqMin: [2], freqMax: [2], RxLegacySig, CarlosAjax: ajax,
+    oscarLog() {}, setQuantity() {}, writeScriptDisplay() { displays++; },
+    document: { getElementById: id => (id === 'legacyQuantityNotice' ? noticeEl : null) },
+  };
+  vm.runInNewContext(functionSource('quantitySuggestionUnavailable', 'function regexDebug('), context);
+  vm.runInNewContext(functionSource('refreshSuggestedQuantity', 'function pageLoad('), context);
+
+  context.refreshSuggestedQuantity({ debounceMs: 180, autoUpdateQuantity: true, setTimeout: fakeSetTimeout, clearTimeout: fakeClearTimeout });
+  context.refreshSuggestedQuantity({ debounceMs: 180, setTimeout: fakeSetTimeout, clearTimeout: fakeClearTimeout });
+  assert.equal(timers.size, 1, 'superseding debounce must cancel earlier timer');
+  [...timers.values()][0]();
+  assert.equal(ajax.pending.length, 1);
+  ajax.pending[0].deliver({
+    available: true, suggestedMin: 157.5, suggestedMax: 157.5,
+    suggestedMinText: '157.5', suggestedMaxText: '157.5', quantityUnit: 'mL',
+    administrationUnit: 'mL', canRedrawFromFields: true, quantityNotice: '',
+  });
+  assert.equal(frm.quantity.value, '157.5', 'pendingAutoApply must auto-fill 157.5 even after superseding debounce');
+  assert.equal(frm.sugQtyMax.value, '157.5');
+  assert.equal(noticeEl.textContent, '');
+  assert.ok(displays >= 1);
+
+  // 2) Stale notice is cleared when clearUnconfirmedQuantitySuggestion runs with no payload (e.g. invalid dose).
+  noticeEl.textContent = 'Stale check quantity notice';
+  context.clearUnconfirmedQuantitySuggestion();
+  assert.equal(noticeEl.textContent, '');
+});
+

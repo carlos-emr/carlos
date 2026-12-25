@@ -69,7 +69,7 @@ class RxLegacyUnitParityUnitTest {
     private static final Pattern JS_GROUP_ENTRY = Pattern.compile("\\['([^']+)',\\s*'([^']+)'\\]");
     private static final Pattern SINGLE_QUOTED = Pattern.compile("'([^']+)'");
     private static final Pattern JAVA_WORDS_CALL = Pattern.compile(
-            "words\\(([A-Z_]+),\\s*(\\d+),\\s*(\"[^\"]+\"(?:\\s*\\+\\s*\"[^\"]+\")*)\\);");
+            "words\\((?:map,\\s*)?([A-Z_]+),\\s*(\\d+),\\s*(\"[^\"]+\"(?:\\s*\\+\\s*\"[^\"]+\")*)\\);");
     private static final Pattern DOUBLE_QUOTED = Pattern.compile("\"([^\"]+)\"");
     private static final Pattern JAVA_CONTAINER_ENTRY = Pattern.compile(
             "Map\\.entry\\(\"([^\"]+)\",\\s*\"([^\"]+)\"\\)");

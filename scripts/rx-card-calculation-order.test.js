@@ -943,3 +943,75 @@ test('inline dosing edits send durationUnit on duration changes and show returne
   assert.equal(durationUnit.value, 'D');
   assert.equal(status.textContent, 'Dosing field changed; check the quantity.');
 });
+
+test('async typed quantity update carries pendingQuantity (including cleared "") into parseInstructions, survives 503, and refreshes price', () => {
+  const f = fixture();
+  const card = f.field('set');
+  const qty = f.field('quantity');
+  const instr = f.field('instructions');
+  card.querySelector = s => (s === '#quantity_11' ? qty : null);
+
+  // User types 45, blurs (async updateQty fails 503), then edits directions -> parseIntr carries pendingQuantity=45.
+  qty.value = '45';
+  f.context.markRxQuantityInput(qty);
+  f.context.updateQty(qty);
+  assert.deepEqual(card._rxPendingQuantityUpdate, { sequence: 1, value: '45' });
+  f.requests[0].options.onFailure({ status: 503 });
+  assert.deepEqual(card._rxPendingQuantityUpdate, { sequence: 1, value: '45' }, '503 must retain pending quantity for retry or parseInstructions');
+
+  instr.value = 'Take 1 tab daily x 14 days';
+  f.context.parseIntr(instr);
+  const params = new URLSearchParams(f.requests[1].options.parameters);
+  assert.equal(params.get('pendingQuantity'), '45');
+  f.reply(f.requests[1], { calQuantity: '0', priceQuantity: '45', quantityNotice: 'Check the quantity: the directions come to 14.' });
+  assert.equal(card._rxPendingQuantityUpdate, undefined);
+  assert.equal(card.attributes.has('data-calculation-blocked'), false, 'applied pendingQuantity clears prior updateQty error');
+  assert.deepEqual(f.quotes, [{ card: '11', quantity: '45' }], 'price panel refreshes even when calQuantity stays 0');
+
+  // Cleared "" typed quantity is carried via typeof === string and cleared on 409 STALE_RX_STASH.
+  qty.value = '';
+  f.context.markRxQuantityInput(qty);
+  f.context.updateQty(qty);
+  assert.deepEqual(card._rxPendingQuantityUpdate, { sequence: 3, value: '' });
+  f.context.parseIntr(instr);
+  const emptyParams = new URLSearchParams(f.requests[3].options.parameters);
+  assert.equal(emptyParams.get('pendingQuantity'), '');
+  f.requests[3].options.onFailure({ status: 409, responseJSON: { error: 'STALE_RX_STASH' } });
+  assert.equal(card._rxPendingQuantityUpdate, undefined);
+});
+
+test('sync parseIntr returns false on failure and updateProperty applies returned policyViolations', () => {
+  const f = fixture();
+  const card = f.field('set');
+  const duration = f.field('duration');
+  const status = f.elements.get('rxCalculationStatus_11');
+  f.context.CarlosAjax.request = (url, options) => {
+    f.requests.push({ url, options });
+    if (options.synchronous) {
+      options.onFailure({ status: 503 });
+    }
+  };
+  assert.equal(f.context.parseIntr(f.field('instructions'), true), false);
+
+  // updateProperty updates _rxPolicy and blocks saving even when only policyViolations is present.
+  const f2 = fixture();
+  const card2 = f2.field('set');
+  const duration2 = f2.field('duration');
+  const status2 = f2.elements.get('rxCalculationStatus_11');
+  duration2.value = '14';
+  card2.closest = () => card2;
+  duration2.closest = () => card2;
+  f2.context.RxInputValidation = { isDoseAmount: () => true, format: (m, v) => `${m}:${v}`, showDoseNotation() {} };
+  vm.runInNewContext(jsp.slice(jsp.indexOf('function updateProperty('),
+    jsp.indexOf('function checkPickupField(')), f2.context);
+  f2.context.updateProperty('duration_11');
+  f2.requests[0].options.onSuccess({
+    responseText: JSON.stringify({
+      calculationSequence: 1,
+      policyViolations: ['Clarify eye site before saving.'],
+    }),
+  });
+  assert.deepEqual(Array.from(card2._rxPolicy), ['Clarify eye site before saving.']);
+  assert.equal(card2.attributes.get('data-calculation-blocked'), 'true');
+  assert.equal(status2.textContent, 'Clarify eye site before saving.');
+});

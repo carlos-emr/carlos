@@ -356,7 +356,12 @@ public final class StagedSigCalculator {
             return;
         }
         if (Objects.equals(before.getQuantity(), calculated.getQuantity())) {
-            calculated.copyDispenseFieldsFrom(before);
+            if (before.isQuantityTyped()
+                    || before.getCardOrigin() != StagedSig.CardOrigin.NEW
+                    || RxUtil.hasUnitName(before.getUnitName())
+                    || before.getStagedSig().storedProvenance().dispenseStorage() == StagedSig.DispenseStorage.PRESERVED_STORED) {
+                calculated.copyDispenseFieldsFrom(before);
+            }
             calculated.setNoQuantityReason(null, "");
             return;
         }

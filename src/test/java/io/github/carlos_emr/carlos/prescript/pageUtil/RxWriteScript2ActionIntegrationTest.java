@@ -160,6 +160,7 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
         addRequestParameter("demographicNo", "1001");
         addRequestParameter("action", "parseInstructions");
         addRequestParameter("randomId", "123");
+        addRequestParameter("draftRevision", rx.getDraftRevision());
         addRequestParameter("instruction", instruction);
 
         executeActionMethod(action, "updateDrug");
@@ -207,6 +208,7 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
         addRequestParameter("demographicNo", "1001");
         addRequestParameter("action", "parseInstructions");
         addRequestParameter("randomId", "123");
+        addRequestParameter("draftRevision", rx.getDraftRevision());
         addRequestParameter("instruction", instruction);
 
         executeActionMethod(action, "updateDrug");
@@ -244,6 +246,7 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
         addRequestParameter("demographicNo", "1001");
         addRequestParameter("action", "parseInstructions");
         addRequestParameter("randomId", "123");
+        addRequestParameter("draftRevision", rx.getDraftRevision());
         addRequestParameter("instruction", instruction);
 
         executeActionMethod(action, "updateDrug");
@@ -327,6 +330,7 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
         addRequestParameter("demographicNo", "1001");
         addRequestParameter("action", "updateQty");
         addRequestParameter("randomId", "123");
+        addRequestParameter("draftRevision", rx.getDraftRevision());
         addRequestParameter("quantity", "30000");
 
         executeActionMethod(action, "updateDrug");
@@ -381,6 +385,7 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
         addRequestParameter("demographicNo", "1001");
         addRequestParameter("action", "updateQty");
         addRequestParameter("randomId", "123");
+        addRequestParameter("draftRevision", rx.getDraftRevision());
         addRequestParameter("quantity", "1");
 
         executeActionMethod(action, "updateDrug");
@@ -404,6 +409,7 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
         addRequestParameter("demographicNo", "1001");
         addRequestParameter("action", "updateQty");
         addRequestParameter("randomId", "123");
+        addRequestParameter("draftRevision", rx.getDraftRevision());
         addRequestParameter("quantity", quantity);
 
         executeActionMethod(action, "updateDrug");
@@ -427,6 +433,7 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
         addRequestParameter("demographicNo", "1001");
         addRequestParameter("action", "updateQty");
         addRequestParameter("randomId", "123");
+        addRequestParameter("draftRevision", rx.getDraftRevision());
         addRequestParameter("quantity", "2");
 
         executeActionMethod(action, "updateDrug");
@@ -454,6 +461,7 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
         addRequestParameter("demographicNo", "1001");
         addRequestParameter("action", "parseInstructions");
         addRequestParameter("randomId", "123");
+        addRequestParameter("draftRevision", rx.getDraftRevision());
         addRequestParameter("instruction", "Take 17 g per dose PO daily x 7 days");
 
         executeActionMethod(action, "updateDrug");
@@ -486,6 +494,7 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
         addRequestParameter("demographicNo", "1001");
         addRequestParameter("action", "parseInstructions");
         addRequestParameter("randomId", "123");
+        addRequestParameter("draftRevision", rx.getDraftRevision());
         addRequestParameter("instruction", instruction);
 
         executeActionMethod(action, "updateDrug");

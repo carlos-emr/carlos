@@ -606,7 +606,21 @@ class StagedSigStateMachineUnitTest {
                         "1", "1", false, false, "BID", "2", "2", "", "D", "Tabs", "", "20", 1, false, false),
                 request);
         assertThat(clearedDuration.available()).isFalse();
-        assertThat(clearedDuration.quantityNotice()).contains("Check the quantity").contains("no length of treatment");
+        assertThat(clearedDuration.quantityNotice()).isEmpty();
+
+        var clearedDurationAutoQty = LegacySigPreviewService.previewLegacyQuantity(valid,
+                new LegacySigPreviewService.LegacyQuantityRequest(
+                        "1", "1", false, false, "BID", "2", "2", "", "D", "Tabs", "", "20", 1, false, true),
+                request);
+        assertThat(clearedDurationAutoQty.available()).isFalse();
+        assertThat(clearedDurationAutoQty.quantityNotice()).contains("Check the quantity").contains("no length of treatment");
+
+        var clearedDurationBlank = LegacySigPreviewService.previewLegacyQuantity(valid,
+                new LegacySigPreviewService.LegacyQuantityRequest(
+                        "1", "1", false, false, "BID", "2", "2", "", "D", "Tabs", "", "", 1, false, false),
+                request);
+        assertThat(clearedDurationBlank.available()).isFalse();
+        assertThat(clearedDurationBlank.quantityNotice()).contains("Quantity not calculated").contains("no length of treatment");
 
         var unknownFreq = LegacySigPreviewService.previewLegacyQuantity(valid,
                 new LegacySigPreviewService.LegacyQuantityRequest(
@@ -1088,5 +1102,147 @@ class StagedSigStateMachineUnitTest {
 
         assertThat(brandNewUpdated.getQuantity()).isEqualTo("14");
         assertThat(brandNewUpdated.getPreviousCarriedQuantity()).isEmpty();
+    }
+
+    @Test
+    void shouldSupportMeasuredDecimalsAndUnifiedDoseUnits_inLegacyQuantityPreview() {
+        // Decision 7: exact 6-decimal formatting for mL and g, non-terminating ceiling, and exact BigDecimal match.
+        Prescription suspension = new Prescription(0, "999998", 1001);
+        suspension.setBrandName("AMOXICILLIN SUSP");
+        suspension.setDrugForm("SUSPENSION");
+        suspension.setDosage("250.0mg/5.0ml");
+
+        var measuredDecimal = LegacySigPreviewService.previewLegacyQuantity(suspension,
+                new LegacySigPreviewService.LegacyQuantityRequest(
+                        "7.5", "7.5", false, false, "TID", "3", "3", "7", "D",
+                        "mL", "", "157.5", 1, false, false, false),
+                request);
+        assertThat(measuredDecimal.available()).isTrue();
+        assertThat(measuredDecimal.quantityUnit()).isEqualTo("mL");
+        assertThat(measuredDecimal.suggestedMinText()).isEqualTo("157.5");
+        assertThat(measuredDecimal.suggestedMaxText()).isEqualTo("157.5");
+        assertThat(measuredDecimal.suggestedMaxAmount()).isEqualByComparingTo("157.5");
+        assertThat(measuredDecimal.quantityNotice()).isEmpty();
+
+        var measuredMismatch = LegacySigPreviewService.previewLegacyQuantity(suspension,
+                new LegacySigPreviewService.LegacyQuantityRequest(
+                        "0.0625", "0.0625", false, false, "OD", "1", "1", "1", "D",
+                        "mL", "", "1", 1, false, false, false),
+                request);
+        assertThat(measuredMismatch.available()).isTrue();
+        assertThat(measuredMismatch.suggestedMaxText()).isEqualTo("0.0625");
+        assertThat(measuredMismatch.quantityNotice()).contains("0.0625");
+
+        // Non-terminating rational (1/3 mL) rounds up cleanly to integer ceiling "1".
+        Prescription exactThirdLiquid = new Prescription(0, "999998", 1001);
+        exactThirdLiquid.setDrugForm("SOLUTION");
+        exactThirdLiquid.setSpecial("Take 1/3 mL PO OD x 1 day");
+        StagedSigCalculator.applyStagedInstructions(exactThirdLiquid, exactThirdLiquid.getSpecial());
+        var nonTerminating = LegacySigPreviewService.previewLegacyQuantity(exactThirdLiquid,
+                new LegacySigPreviewService.LegacyQuantityRequest(
+                        exactThirdLiquid.getTakeMinString(), exactThirdLiquid.getTakeMaxString(),
+                        true, true, "OD", "1", "1", "1", "D", "mL", "", "", 1, false, false, false),
+                request);
+        assertThat(nonTerminating.available()).isTrue();
+        assertThat(nonTerminating.suggestedMaxText()).isEqualTo("1");
+        assertThat(nonTerminating.quantityUnit()).isEqualTo("mL");
+
+        // Gram unit returns quantityUnit="g" and exact decimal.
+        var measuredGrams = LegacySigPreviewService.previewLegacyQuantity(null,
+                new LegacySigPreviewService.LegacyQuantityRequest(
+                        "2.5", "2.5", false, false, "BID", "2", "2", "3", "D",
+                        "g", "", "", 1, false, false, true),
+                request);
+        assertThat(measuredGrams.available()).isTrue();
+        assertThat(measuredGrams.quantityUnit()).isEqualTo("g");
+        assertThat(measuredGrams.suggestedMaxText()).isEqualTo("15");
+
+        // Backward-compatible 6-arg LegacyQuantityPreview constructor populates text & BigDecimal fields.
+        var compat = new LegacySigPreviewService.LegacyQuantityPreview(true, 10L, 20L, "Tabs", true, "");
+        assertThat(compat.suggestedMinText()).isEqualTo("10");
+        assertThat(compat.suggestedMaxText()).isEqualTo("20");
+        assertThat(compat.suggestedMaxAmount()).isEqualByComparingTo("20");
+        assertThat(compat.quantityUnit()).isEmpty();
+
+        // Unified resolveEffectiveDoseUnit:
+        // 1. Concentration maps to adminUnit (and fails closed when adminUnit is blank).
+        var concWithAdmin = LegacySigPreviewService.previewLegacyQuantity(suspension,
+                new LegacySigPreviewService.LegacyQuantityRequest(
+                        "5", "5", false, false, "BID", "2", "2", "7", "D",
+                        "mg/mL", "mL", "", 1, false, false, false),
+                request);
+        assertThat(concWithAdmin.available()).isTrue();
+        assertThat(concWithAdmin.quantityUnit()).isEqualTo("mL");
+
+        Prescription customNoForm = new Prescription(0, "999998", 1001);
+        customNoForm.setCustomName("Compounded Mix");
+        var concNoAdmin = LegacySigPreviewService.previewLegacyQuantity(customNoForm,
+                new LegacySigPreviewService.LegacyQuantityRequest(
+                        "5", "5", false, false, "BID", "2", "2", "7", "D",
+                        "%", "", "", 1, false, false, false),
+                request);
+        assertThat(concNoAdmin.available()).isFalse();
+
+        // 2. Simple strength unit maps to adminUnit ONLY when !doseUnitUserSelected & matching catalog strength unit.
+        Prescription tablet = newTabletCard("METFORMIN", "500 mg", null);
+        tablet.setUnit("mg");
+        var catalogSeededStrength = LegacySigPreviewService.previewLegacyQuantity(tablet,
+                new LegacySigPreviewService.LegacyQuantityRequest(
+                        "1", "1", false, false, "BID", "2", "2", "10", "D",
+                        "mg", "tabs", "", 1, false, false, false),
+                request);
+        assertThat(catalogSeededStrength.available()).isTrue();
+        assertThat(catalogSeededStrength.suggestedMaxText()).isEqualTo("20");
+
+        var userSelectedStrength = LegacySigPreviewService.previewLegacyQuantity(tablet,
+                new LegacySigPreviewService.LegacyQuantityRequest(
+                        "1", "1", false, false, "BID", "2", "2", "10", "D",
+                        "mg", "tabs", "", 1, false, false, true),
+                request);
+        assertThat(userSelectedStrength.available()).isFalse();
+
+        // Warfarin 5 mg with Units does NOT match catalog strength unit when unitName is blank.
+        Prescription warfarin = newTabletCard("WARFARIN", "5 mg", null);
+        var mismatchedStrengthNoSupply = LegacySigPreviewService.previewLegacyQuantity(warfarin,
+                new LegacySigPreviewService.LegacyQuantityRequest(
+                        "1", "1", false, false, "OD", "1", "1", "30", "D",
+                        "Units", "", "", 1, false, false, false),
+                request);
+        assertThat(mismatchedStrengthNoSupply.available()).isTrue();
+        assertThat(mismatchedStrengthNoSupply.quantityUnit()).isEmpty();
+
+        // Catalog unit fallback when dosage is empty (e.g. unit="micg").
+        Prescription unitOnlyTab = new Prescription(0, "999998", 1001);
+        unitOnlyTab.setDrugForm("TABLET");
+        unitOnlyTab.setUnit("micg");
+        var fallbackUnitMatch = LegacySigPreviewService.previewLegacyQuantity(unitOnlyTab,
+                new LegacySigPreviewService.LegacyQuantityRequest(
+                        "1", "1", false, false, "OD", "1", "1", "10", "D",
+                        "\u00B5g", "tabs", "", 1, false, false, false),
+                request);
+        assertThat(fallbackUnitMatch.available()).isTrue();
+        assertThat(fallbackUnitMatch.suggestedMaxText()).isEqualTo("10");
+
+        // matchesStagedFields respects doseUnitUserSelected and legacyDoseUnitLabel(rx.getUnit()).
+        Prescription stagedTab = newTabletCard("METFORMIN", "500 mg", null);
+        stagedTab.setUnit("tab");
+        stagedTab.setSpecial("Take 1 tab BID x 10 days");
+        StagedSigCalculator.applyStagedInstructions(stagedTab, stagedTab.getSpecial());
+        stagedTab.setNoQuantityReason(io.github.carlos_emr.carlos.prescript.sig.NoQuantityReason.NO_LENGTH, "");
+        var unchangedNotice = LegacySigPreviewService.previewLegacyQuantity(stagedTab,
+                new LegacySigPreviewService.LegacyQuantityRequest(
+                        stagedTab.getTakeMinString(), stagedTab.getTakeMaxString(), false, false,
+                        stagedTab.getFrequencyCode(), "2", "2", stagedTab.getDuration(), stagedTab.getDurationUnit(),
+                        "Tabs", "", stagedTab.getQuantity(), 1, false, false, false),
+                request);
+        assertThat(unchangedNotice.quantityNotice()).isEqualTo(StagedSigNoticeFormatter.notice(stagedTab, request));
+
+        var userSelectedChangedNotice = LegacySigPreviewService.previewLegacyQuantity(stagedTab,
+                new LegacySigPreviewService.LegacyQuantityRequest(
+                        stagedTab.getTakeMinString(), stagedTab.getTakeMaxString(), false, false,
+                        stagedTab.getFrequencyCode(), "2", "2", stagedTab.getDuration(), stagedTab.getDurationUnit(),
+                        "Tabs", "", stagedTab.getQuantity(), 1, false, false, true),
+                request);
+        assertThat(userSelectedChangedNotice.quantityNotice()).isEmpty();
     }
 }

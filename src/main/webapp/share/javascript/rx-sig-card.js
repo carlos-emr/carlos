@@ -126,9 +126,16 @@ var RxSigCard = (function () {
             card._rxCalculationPending = true;
             card._rxCalculationConflict = false;
             card._rxCalculationErrors ??= {};
+            if (!instructions && card._rxQuantityTyped) {
+                card._rxPendingQuantityUpdate = { sequence, value: submittedValue };
+            }
+            const pendingQty = instructions ? card._rxPendingQuantityUpdate : null;
+            const carryingPendingQuantity = Boolean(pendingQty && typeof pendingQty.value === 'string');
             showRxCalculationState(card, rand);
+            let failed = false;
             const current = () => doc().getElementById('set_' + rand) === card && card._rxCalculation === calculation;
             const fail = transport => {
+                failed = true;
                 if (!current()) return;
                 card._rxCalculationPending = false;
                 if (isStaleRxCalculationConflict(transport)) {
@@ -136,6 +143,7 @@ var RxSigCard = (function () {
                     card._rxNeedsReconciliation = false;
                     card._rxPendingPropertyEdits = {};
                     card._rxFailedPropertyEdits = {};
+                    delete card._rxPendingQuantityUpdate;
                     delete card._rxCalculationErrors[action];
                 } else {
                     card._rxCalculationErrors[action] = element;
@@ -151,6 +159,7 @@ var RxSigCard = (function () {
             };
             const data = 'parameterValue=updateDrug&randomId=' + rand + '&action=' + action
                 + '&' + (instructions ? 'instruction' : 'quantity') + '=' + encodeURIComponent(submittedValue)
+                + (carryingPendingQuantity ? '&pendingQuantity=' + encodeURIComponent(pendingQty.value) : '')
                 + '&draftRevision=' + encodeURIComponent(revision ? revision.value : '') + '&calculationSequence=' + sequence
                 + '&calculationAck=' + acknowledged + '&calculationWindow=' + requestRxCalculation.windowId
                 + '&quantityTyped=' + Boolean(card._rxQuantityTyped);
@@ -173,9 +182,19 @@ var RxSigCard = (function () {
                     card._rxCalculationConflict = false;
                     card._rxObservedSequence = sequence;
                     delete card._rxCalculationErrors[action];
+                    const quantityUnchangedDuringSubmit = quantityAtSubmit === undefined
+                        || doc().getElementById('quantity_' + rand)?.value === quantityAtSubmit;
+                    const appliedPendingQuantity = carryingPendingQuantity && quantityUnchangedDuringSubmit;
+                    if (card._rxPendingQuantityUpdate && sequence >= card._rxPendingQuantityUpdate.sequence) {
+                        delete card._rxPendingQuantityUpdate;
+                    }
+                    if (appliedPendingQuantity && card._rxCalculationErrors) {
+                        delete card._rxCalculationErrors.updateQty;
+                    }
                     const acknowledgement = doc().getElementById('calculationAck_' + rand);
                     if (acknowledgement) acknowledgement.value = String(sequence);
                     applyRxCalculation(card, rand, result, {propertyVersions, quantityAtSubmit, instructions,
+                        appliedPendingQuantity,
                         refreshPrice: !deferPrice && (instructions || element.value === submittedValue)});
                     // A normal-to-custom rename replaces the card. Apply its other queued edits first.
                     const pendingEntries = Object.entries(card._rxPendingPropertyEdits || {}).sort(([a], [b]) =>
@@ -218,12 +237,13 @@ var RxSigCard = (function () {
                     }
                 }
             });
-            return true;
+            return !failed;
         }
 
         // A product rename, like an instruction edit, can change every derived field at once.
         function applyRxCalculation(card, rand, result,
-                {propertyVersions, quantityAtSubmit, instructions, refreshPrice, rename = false}) {
+                {propertyVersions, quantityAtSubmit, instructions, refreshPrice, rename = false,
+                    appliedPendingQuantity = false}) {
             card._rxPolicy = result.policyViolations;
             card._rxQuantityNotice = result.quantityNotice || '';
             const field = name => doc().getElementById(name + '_' + rand);
@@ -309,7 +329,7 @@ var RxSigCard = (function () {
                 }
             }
             showRxCalculationState(card, rand);
-            if (refreshPrice && (!instructions || updateQuantity || rename)
+            if (refreshPrice && (!instructions || updateQuantity || rename || appliedPendingQuantity)
                     && typeof host.refreshDrugPrice === 'function') {
                 host.refreshDrugPrice(rand, result.priceQuantity);
             }

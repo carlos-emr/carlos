@@ -96,15 +96,15 @@ public final class RxWriteScript2Action extends ActionSupport {
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
 
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
     private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
 
     private static final String PRIVILEGE_READ = "r";
     private static final String PRIVILEGE_WRITE = "w";
 
     private static final Logger logger = MiscUtils.getLogger();
-    private static UserPropertyDAO userPropertyDAO = SpringUtils.getBean(UserPropertyDAO.class);
     private static final String DEFAULT_QUANTITY = "30";
+    private static final Set<String> VALID_DURATION_UNITS = Set.of("D", "W", "M");
 
     /**
      * Request attribute holding the bundle key of the notice createNewRx leaves in the staging pane when the picked
@@ -326,6 +326,7 @@ public final class RxWriteScript2Action extends ActionSupport {
                 if (!Objects.equals(current.getBrandName(), this.getBrandName())
                         || !Objects.equals(current.getGCN_SEQNO(), this.getGCN_SEQNO())) {
                     rx.clearProductSpecificDetails();
+                    rx.setCatalogRoute("");
                 }
                 rx.setBrandName(this.getBrandName());
                 rx.setGCN_SEQNO(this.getGCN_SEQNO());
@@ -335,6 +336,7 @@ public final class RxWriteScript2Action extends ActionSupport {
                 if (!validCustomName(name, current.isCustomNote())) return reportInvalidDraft();
                 if (!Objects.equals(current.getPrescribingName(), name)) {
                     rx.clearProductSpecificDetails();
+                    rx.setCatalogRoute("");
                 }
                 rx.setBrandName(null);
                 rx.setGCN_SEQNO("0");
@@ -395,8 +397,11 @@ public final class RxWriteScript2Action extends ActionSupport {
                 String form = drugData.getDrugForm(rx.getGCN_SEQNO());
                 if (org.apache.commons.lang3.StringUtils.isNotBlank(form)
                         && (org.apache.commons.lang3.StringUtils.isBlank(rx.getDrugForm())
-                                || !Objects.equals(current.getGCN_SEQNO(), rx.getGCN_SEQNO())))
-                    rx.setDrugForm(firstDrugForm(form));
+                                || !Objects.equals(current.getGCN_SEQNO(), rx.getGCN_SEQNO()))) {
+                    String firstForm = firstDrugForm(form);
+                    rx.setDrugForm(firstForm);
+                    rx.recordCatalogRouteIfOrgan(firstForm);
+                }
             } catch (Exception _) {
                 logger.error("Unable to get DrugForm from drugref");
             }
@@ -429,7 +434,7 @@ public final class RxWriteScript2Action extends ActionSupport {
                             && Objects.equals(RxUtil.trimSpecial(current), trimmed);
                     if (!asIssued) {
                         String blocker = StagedSigNoticeFormatter.saveBlockerMessage(trimmed, rx, request);
-                        if (blocker != null) return reportEyeDirectionClarification(blocker);
+                        if (blocker != null) return reportLegacyHtmlError(HttpServletResponse.SC_BAD_REQUEST, blocker);
                     }
                 }
                 if ("updateAndPrint".equals(getAction())) {
@@ -447,7 +452,7 @@ public final class RxWriteScript2Action extends ActionSupport {
                             if (!other.isUnchangedIssuedRenewal()) {
                                 String blocker = StagedSigNoticeFormatter.saveBlockerMessage(
                                         RxUtil.trimSpecial(other), other, request);
-                                if (blocker != null) return reportEyeDirectionClarification(blocker);
+                                if (blocker != null) return reportLegacyHtmlError(HttpServletResponse.SC_BAD_REQUEST, blocker);
                             }
                         }
                     }
@@ -457,6 +462,7 @@ public final class RxWriteScript2Action extends ActionSupport {
             } catch (Drug.InvalidDoseRangeException invalid) {
                 return reportInvalidDoseRange();
             }
+            rx.clearStaleFeedbackForStructuredUpdate();
             rx.markStructuredDirectionsEdited();
             rx.advanceCalculationSequence();
             rx.copyDraftFieldsTo(current);
@@ -529,8 +535,10 @@ public final class RxWriteScript2Action extends ActionSupport {
         String value = getDuration();
         String courseUnit = getDurationUnit();
         if (value == null || value.isBlank()) return new LegacyCourse(null, courseUnit);
+        String trimmed = value.trim();
+        if (trimmed.length() > 32 || !trimmed.matches("(?:\\d+(?:\\.\\d+)?|\\.\\d+)")) return null;
         try {
-            var amount = new java.math.BigDecimal(value.trim());
+            var amount = new java.math.BigDecimal(trimmed);
             if (amount.signum() == 0) return new LegacyCourse(0, courseUnit);
             int daysPerUnit = (int) RxUtil.findNDays(Objects.toString(courseUnit, ""));
             if (amount.signum() < 0 || daysPerUnit == 0) return null;
@@ -644,10 +652,8 @@ public final class RxWriteScript2Action extends ActionSupport {
         checkPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), PRIVILEGE_WRITE);
 
         // Staging mutates session state, and CSRFGuard only protects POST/PUT/DELETE/PATCH, so a
-        // cross-origin GET could queue a drug for archival. The UI already POSTs. HTTP method
-        // names are case-sensitive, so this is an exact match.
-        if (!"POST".equals(request.getMethod())) {
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, POST_REQUIRED);
+        // cross-origin GET could queue a drug for archival. The UI already POSTs.
+        if (refuseUnlessPost()) {
             return NONE;
         }
 
@@ -753,6 +759,10 @@ public final class RxWriteScript2Action extends ActionSupport {
         boolean changed = !Objects.equals(org.apache.commons.lang3.StringUtils.trimToNull(rx.getCustomName()),
                 org.apache.commons.lang3.StringUtils.trimToNull(customName));
         var result = changed ? StagedSigCalculator.applyProductChange(rx, customName) : rx;
+        if (changed && customName != null && !RxUtil.isRxUniqueInStash(bean, result)) {
+            response.sendError(HttpServletResponse.SC_CONFLICT);
+            return NONE;
+        }
         if (result.isCustomNote()) {
             JsonResponseWriter.write(response, Map.of(FIELD_CALCULATION_SEQUENCE, result.getCalculationSequence()));
         } else {
@@ -793,8 +803,8 @@ public final class RxWriteScript2Action extends ActionSupport {
             WebApplicationContext ctx = WebApplicationContextUtils.getRequiredWebApplicationContext(request.getSession().getServletContext());
             String provider = (String) request.getSession().getAttribute("user");
             if (provider != null) {
-                userPropertyDAO = (UserPropertyDAO) ctx.getBean(UserPropertyDAO.class);
-                UserProperty prop = userPropertyDAO.getProp(provider, UserProperty.RX_DEFAULT_QUANTITY);
+                UserPropertyDAO dao = ctx.getBean(UserPropertyDAO.class);
+                UserProperty prop = dao.getProp(provider, UserProperty.RX_DEFAULT_QUANTITY);
                 // Decision 18 (#7483 P2-405): a blank stored default has the same meaning as no stored default (30).
                 if (prop != null && org.apache.commons.lang3.StringUtils.isNotBlank(prop.getValue())) {
                     defaultQuantity = prop.getValue().trim();
@@ -901,12 +911,17 @@ public final class RxWriteScript2Action extends ActionSupport {
     }
 
     /**
-     * Reads earlier instructions for a staged card ({@code _rx} read); does not change any state.
+     * Reads earlier instructions for a staged card ({@code _rx} read) and stores the lookup in the
+     * patient's session bean. POST-only (405 + {@code Allow: POST} otherwise).
      *
-     * @return {@code NONE}; the result is written directly
+     * @return {@code NONE} on non-POST refusal, or {@code null} after updating session history
      */
     public String listPreviousInstructions() throws IOException {
-        checkPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), PRIVILEGE_READ);
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        checkPrivilege(loggedInInfo, PRIVILEGE_READ);
+        if (refuseUnlessPost()) {
+            return NONE;
+        }
 
         logger.debug("=============Start listPreviousInstructions RxWriteScript2Action.java===============");
         String randomId = request.getParameter("randomId");
@@ -923,7 +938,9 @@ public final class RxWriteScript2Action extends ActionSupport {
         randomId = randomId != null ? randomId.trim() : null;
         if (randomId == null || !randomId.matches("\\d+")) {
             logger.warn("listPreviousInstructions: invalid randomId");
-            bean.setListMedHistory(new ArrayList<>());
+            synchronized (bean) {
+                bean.setListMedHistory(new ArrayList<>());
+            }
             return null;
         }
 
@@ -932,22 +949,28 @@ public final class RxWriteScript2Action extends ActionSupport {
             randomIdInt = Integer.parseInt(randomId);
         } catch (NumberFormatException _) {
             logger.warn("listPreviousInstructions: randomId is out of range");
-            bean.setListMedHistory(new ArrayList<>());
+            synchronized (bean) {
+                bean.setListMedHistory(new ArrayList<>());
+            }
             return null;
         }
 
-        // create Prescription
-        RxPrescriptionData.Prescription rx = bean.getStashItem2(randomIdInt);
-        if (rx == null) {
-            logger.warn("listPreviousInstructions: no stash item found");
-            bean.setListMedHistory(new ArrayList<>());
-            return null;
+        RxPrescriptionData.Prescription rx;
+        int demographicNo;
+        synchronized (bean) {
+            rx = bean.getStashItem2(randomIdInt);
+            if (rx == null) {
+                logger.warn("listPreviousInstructions: no stash item found");
+                bean.setListMedHistory(new ArrayList<>());
+                return null;
+            }
+            demographicNo = bean.getDemographicNo();
         }
-        List<HashMap<String, String>> retList = new ArrayList();
-        retList = RxUtil.getPreviousInstructions(rx, bean.getDemographicNo(),
-                LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo());
-
-        bean.setListMedHistory(retList);
+        List<HashMap<String, String>> retList = RxUtil.getPreviousInstructions(
+                rx, demographicNo, loggedInInfo.getLoggedInProviderNo());
+        synchronized (bean) {
+            bean.setListMedHistory(retList);
+        }
         return null;
     }
 
@@ -1079,8 +1102,13 @@ public final class RxWriteScript2Action extends ActionSupport {
                 response.sendError(HttpServletResponse.SC_CONFLICT);
                 return NONE;
             }
+            int stashIndex = bean.getIndexFromRx((int) normalRx.getRandomId());
+            if (stashIndex < 0) {
+                refuseStaleStash();
+                return NONE;
+            }
             customRx.copyDraftFieldsTo(normalRx);
-            bean.setStashItem(bean.getIndexFromRx(Integer.parseInt(randomId)), normalRx);
+            bean.setStashItem(stashIndex, normalRx);
             request.setAttribute("listRxDrugs", List.of(normalRx));
             return "newRx";
         }
@@ -1106,7 +1134,6 @@ public final class RxWriteScript2Action extends ActionSupport {
         if (refuseUnlessPost()) {
             return NONE;
         }
-        response.setContentType("application/json");
         // set default quantity
         setDefaultQuantity(request);
         // Changes staged Rx state: only the explicitly named patient's bean, never the fallback (#3875).
@@ -1343,9 +1370,16 @@ public final class RxWriteScript2Action extends ActionSupport {
             return NONE;
         }
         RxPrescriptionData.Prescription current = stagedCard(bean, request.getParameter("randomId"));
+        if (current == null || current.getPendingSubmission() != null) {
+            refuseStaleStash();
+            return NONE;
+        }
         String revision = request.getParameter("draftRevision");
-        if (current == null || current.getPendingSubmission() != null
-                || (revision != null && !current.getDraftRevision().equals(revision))) {
+        if (revision == null) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
+        }
+        if (!current.getDraftRevision().equals(revision)) {
             refuseStaleStash();
             return NONE;
         }
@@ -1357,7 +1391,7 @@ public final class RxWriteScript2Action extends ActionSupport {
         if (requestedSequence != null) {
             String acknowledgement = request.getParameter("calculationAck");
             calculationWindow = request.getParameter("calculationWindow");
-            if (revision == null || !requestedSequence.matches(UP_TO_NINE_DIGITS)
+            if (!requestedSequence.matches(UP_TO_NINE_DIGITS)
                     || acknowledgement == null || !acknowledgement.matches(UP_TO_NINE_DIGITS)
                     || (calculationWindow != null && !calculationWindow.matches("[0-9a-f]{32}"))) {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST);
@@ -1381,6 +1415,10 @@ public final class RxWriteScript2Action extends ActionSupport {
             var staged = current.copyForCalculation();
             // The page knows that the quantity was typed even when the number is the same or has not been sent yet.
             if (Boolean.parseBoolean(request.getParameter("quantityTyped"))) staged.claimQuantity();
+            String pendingQuantity = parseInstructions ? request.getParameter("pendingQuantity") : null;
+            if (pendingQuantity != null) {
+                calculateStagedQuantity(staged, pendingQuantity);
+            }
             var calculated = staged.copyForCalculation();
             if (parseInstructions) {
                 calculateDirections(staged, calculated, input, false);
@@ -1392,7 +1430,7 @@ public final class RxWriteScript2Action extends ActionSupport {
                 return NONE;
             }
             Map<String, Object> fields = calculationResult(calculated, parseInstructions, sequence);
-            byte[] result = objectMapper.writeValueAsBytes(fields);
+            byte[] result = OBJECT_MAPPER.writeValueAsBytes(fields);
             response.setContentType("application/json");
             response.getOutputStream().write(result);
             current.applyWindowCalculation(calculated, sequence, acknowledged, calculationWindow);
@@ -1445,7 +1483,8 @@ public final class RxWriteScript2Action extends ActionSupport {
         result.put("calQuantity", calQuantity);
         result.put("unitName", rx.getUnitName());
         result.put("priceQuantity", DrugPriceEstimate.dispenseQuantity(rx.getQuantity(), rx.getUnitName(), rx.getDrugForm()));
-        result.put("policyViolations", StagedSigNoticeFormatter.localizedPolicyViolations(rx, request));
+        result.put("policyViolations", rx.getStagedSig().isUnchangedIssuedRenewal(sequence)
+                ? List.of() : StagedSigNoticeFormatter.localizedPolicyViolations(rx, request));
         result.put(FIELD_QUANTITY_NOTICE, StagedSigNoticeFormatter.notice(rx, request));
         return result;
     }
@@ -1509,12 +1548,15 @@ public final class RxWriteScript2Action extends ActionSupport {
             }
             Map<String, Object> payload = new java.util.LinkedHashMap<>();
             payload.put("available", preview.available());
-            payload.put("suggestedMin", preview.suggestedMin());
-            payload.put("suggestedMax", preview.suggestedMax());
+            payload.put("suggestedMin", preview.suggestedMinAmount());
+            payload.put("suggestedMax", preview.suggestedMaxAmount());
+            payload.put("suggestedMinText", preview.suggestedMinText());
+            payload.put("suggestedMaxText", preview.suggestedMaxText());
+            payload.put("quantityUnit", preview.quantityUnit());
             payload.put("administrationUnit", preview.administrationUnit());
             payload.put("canRedrawFromFields", preview.canRedrawFromFields());
             payload.put(FIELD_QUANTITY_NOTICE, preview.quantityNotice());
-            byte[] body = objectMapper.writeValueAsBytes(payload);
+            byte[] body = OBJECT_MAPPER.writeValueAsBytes(payload);
             response.setContentType("application/json; charset=UTF-8");
             response.getOutputStream().write(body); // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- JSON numeric/boolean/bundle preview payload; no request text is emitted
             return NONE;
@@ -1703,14 +1745,17 @@ public final class RxWriteScript2Action extends ActionSupport {
                     writeRestoredPropertyValue(current.getDuration());
                 } else if (!trimmed.equals(displayedCourse)) {
                     if (!trimmed.matches(UP_TO_NINE_DIGITS)) return reportInvalidDuration();
+                    int parsedDuration = Integer.parseInt(trimmed);
                     rx.setDuration(trimmed);
-                    rx.setDurationSpecifiedByUser(true);
+                    rx.setDurationSpecifiedByUser(parsedDuration > 0);
                     String submittedUnit = org.apache.commons.lang3.StringUtils.trimToNull(request.getParameter("durationUnit"));
                     if (submittedUnit != null && !Strings.CI.equals(submittedUnit, "null")) {
-                        rx.setDurationUnit(submittedUnit);
+                        String normalizedUnit = normalizeDurationUnit(submittedUnit);
+                        if (normalizedUnit == null) return reportInvalidDuration();
+                        rx.setDurationUnit(normalizedUnit);
                     }
                     // S24: A positive numeric duration with a blank unit would compute endDate = startDate; default to Days.
-                    if (Integer.parseInt(trimmed) > 0 && (org.apache.commons.lang3.StringUtils.isBlank(rx.getDurationUnit())
+                    if (parsedDuration > 0 && (org.apache.commons.lang3.StringUtils.isBlank(rx.getDurationUnit())
                             || Strings.CI.equals(rx.getDurationUnit().trim(), "null"))) {
                         rx.setDurationUnit("D");
                         durationUnitDefaulted = true;
@@ -1721,8 +1766,10 @@ public final class RxWriteScript2Action extends ActionSupport {
                 if (val.isEmpty() || Strings.CI.equals(val, "null")) {
                     writeRestoredPropertyValue(current.getDurationUnit());
                 } else {
-                    rx.setDurationUnit(val);
-                    clinicalFieldUpdated = !val.equals(org.apache.commons.lang3.StringUtils.trimToNull(current.getDurationUnit()));
+                    String normalizedUnit = normalizeDurationUnit(val);
+                    if (normalizedUnit == null) return reportInvalidDuration();
+                    rx.setDurationUnit(normalizedUnit);
+                    clinicalFieldUpdated = !normalizedUnit.equals(org.apache.commons.lang3.StringUtils.trimToNull(current.getDurationUnit()));
 
                     if (clinicalFieldUpdated) rx.setDurationSpecifiedByUser(true);
                 }
@@ -1753,7 +1800,7 @@ public final class RxWriteScript2Action extends ActionSupport {
                 int sequence = rx.advanceCalculationSequence();
                 Map<String, Object> payload = new java.util.LinkedHashMap<>();
                 payload.put(FIELD_CALCULATION_SEQUENCE, sequence);
-                if (!rx.isDurationSpecifiedByUser() && Set.of("frequency", FIELD_MINIMUM, FIELD_MAXIMUM, "durationUnit", "prnVal").contains(strArr[0])) {
+                if (!rx.isDurationSpecifiedByUser() && Set.of("frequency", FIELD_MINIMUM, FIELD_MAXIMUM, "prnVal").contains(strArr[0])) {
                     StagedSigCalculator.deriveDurationKeepingRecordedCourse(rx, rx.hasRecordedDispenseFields());
                     payload.put("duration", Objects.toString(rx.getDuration(), ""));
                     payload.put("durationUnit", Objects.toString(rx.getDurationUnit(), ""));
@@ -1768,19 +1815,25 @@ public final class RxWriteScript2Action extends ActionSupport {
                         "duration", "durationUnit", "prnVal").contains(strArr[0])) {
                     rx.markStructuredDirectionsEdited();
                 }
+                payload.put("policyViolations", StagedSigNoticeFormatter.localizedPolicyViolations(rx, request));
                 payload.put(FIELD_QUANTITY_NOTICE, StagedSigNoticeFormatter.notice(rx, request));
                 if (FIELD_MINIMUM.equals(strArr[0])) payload.put(FIELD_TAKE_MIN, DoseText.of(rx.getTakeMin()));
                 if (maximumUpdated || FIELD_MAXIMUM.equals(strArr[0])) payload.put(FIELD_TAKE_MAX, DoseText.of(rx.getTakeMax()));
-                byte[] body = objectMapper.writeValueAsBytes(payload);
+                byte[] body = OBJECT_MAPPER.writeValueAsBytes(payload);
                 response.setContentType("application/json; charset=UTF-8");
                 // Only server-generated numeric values are serialized, with an explicit JSON content type.
                 response.getOutputStream().write(body); // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- JSON sequence acknowledgement and server-formatted numeric doses; no request text is emitted
+                current.applyCalculation(rx, rx.getCalculationSequence());
+                if (elem.equals("repeats_" + num)) current.setRepeat(rx.getRepeat());
+                if (elem.equals("siInput_" + num)) current.setSpecialInstruction(rx.getSpecialInstruction());
             }
-            current.applyCalculation(rx, rx.getCalculationSequence());
-            if (elem.equals("repeats_" + num) && clinicalFieldUpdated) current.setRepeat(rx.getRepeat());
-            if (elem.equals("siInput_" + num) && clinicalFieldUpdated) current.setSpecialInstruction(rx.getSpecialInstruction());
         }
         return null;
+    }
+
+    private static String normalizeDurationUnit(String raw) {
+        String upper = raw.toUpperCase(java.util.Locale.ROOT);
+        return VALID_DURATION_UNITS.contains(upper) ? upper : null;
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
@@ -1883,7 +1936,7 @@ public final class RxWriteScript2Action extends ActionSupport {
                 // The separate print request must carry the script saved by THIS request. Reading
                 // the live stash or latest reprint afterward can select another window's script.
                 response.setContentType("application/json");
-                objectMapper.writeValue(response.getWriter(), Map.of("scriptId", request.getAttribute("scriptId"),
+                OBJECT_MAPPER.writeValue(response.getWriter(), Map.of("scriptId", request.getAttribute("scriptId"),
                         "draftRevisions", request.getAttribute("draftRevisions")));
                 return NONE;
             }
@@ -2044,6 +2097,7 @@ public final class RxWriteScript2Action extends ActionSupport {
                                 continue;
                             }
                             rx.clearProductSpecificDetails();
+                            rx.setCatalogRoute("");
                             if (rx.usesCustomNameEditor()) {
                                 rx.setCustomName(org.apache.commons.lang3.StringUtils.trimToNull(val));
                             } else {
@@ -2394,18 +2448,25 @@ public final class RxWriteScript2Action extends ActionSupport {
         if (saved) answer.put("scriptId", receipt.scriptId());
         if (saved && sameContent && acknowledged != null && !acknowledged.isEmpty()) answer.put("draftRevisions", acknowledged);
         response.setContentType("application/json");
-        objectMapper.writeValue(response.getWriter(), answer);
+        OBJECT_MAPPER.writeValue(response.getWriter(), answer);
         return NONE;
     }
 
     private String reportLegacyRecovery(String messageKey) throws IOException {
-        response.setStatus(HttpServletResponse.SC_CONFLICT);
+        var messages = java.util.ResourceBundle.getBundle("oscarResources",
+                io.github.carlos_emr.carlos.utility.LocaleUtils.resolveBundleLocale(request));
+        return reportLegacyHtmlError(HttpServletResponse.SC_CONFLICT, messages.getString(messageKey));
+    }
+
+    private String reportLegacyHtmlError(int status, String message) throws IOException {
+        response.setStatus(status);
         response.setContentType("text/html;charset=UTF-8");
-        var messages = java.util.ResourceBundle.getBundle("oscarResources", request.getLocale());
+        var messages = java.util.ResourceBundle.getBundle("oscarResources",
+                io.github.carlos_emr.carlos.utility.LocaleUtils.resolveBundleLocale(request));
         String link = request.getContextPath() + "/rx/choosePatient?demographicNo="
                 + RxSessionBeanResolver.requestedDemographicNo(request);
         response.getWriter().write("<!doctype html><html><meta charset=\"UTF-8\"><body><p role=\"alert\">" // nosemgrep: java.servlets.security.servletresponse-writer-xss.servletresponse-writer-xss -- SafeEncode applies null-safe OWASP encoding to every dynamic value in its HTML context.
-                + io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlContent(messages.getString(messageKey))
+                + io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlContent(message)
                 + "</p><a href=\"" + io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(link) + "\">"
                 + io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlContent(messages.getString("oscarRx.groups.back"))
                 + "</a></body></html>");
@@ -2436,6 +2497,19 @@ public final class RxWriteScript2Action extends ActionSupport {
      * @throws IOException if writing an error response fails
      */
     boolean validateStashForDirectPersist(RxSessionBean bean) throws IOException {
+        return validateStashForDirectPersist(bean, false);
+    }
+
+    /**
+     * Validates both workspace revision/acknowledgement and clinical direction save blockers,
+     * formatting direction blocker refusals as HTML alerts for browser page views or JSON for AJAX callers.
+     *
+     * @param bean         RxSessionBean the locked patient workspace
+     * @param htmlResponse boolean {@code true} for HTML page/form responses, {@code false} for JSON responses
+     * @return boolean {@code true} when every staged card is safe to persist
+     * @throws IOException if writing an error response fails
+     */
+    boolean validateStashForDirectPersist(RxSessionBean bean, boolean htmlResponse) throws IOException {
         if (!validateRenderedStash(bean)) return false;
         for (int i = 0; i < bean.getStashSize(); i++) {
             RxPrescriptionData.Prescription card = bean.getStashItem(i);
@@ -2454,7 +2528,11 @@ public final class RxWriteScript2Action extends ActionSupport {
             if (card.isUnchangedIssuedRenewal()) continue;
             String blocker = StagedSigNoticeFormatter.saveBlockerMessage(RxUtil.trimSpecial(card), card, request);
             if (blocker != null) {
-                reportEyeDirectionClarification(blocker);
+                if (htmlResponse) {
+                    reportLegacyHtmlError(HttpServletResponse.SC_BAD_REQUEST, blocker);
+                } else {
+                    reportEyeDirectionClarification(blocker);
+                }
                 return false;
             }
         }
@@ -2481,7 +2559,7 @@ public final class RxWriteScript2Action extends ActionSupport {
                 response.setStatus(HttpServletResponse.SC_CONFLICT);
                 if ("updateAndPrint".equals(getAction())) { reportLegacyRecovery("oscarRx.draftReviewRequired"); return false; }
                 response.setContentType("application/json");
-                objectMapper.writeValue(response.getWriter(), Map.of("error", "RX_DRAFT_REVIEW_REQUIRED"));
+                OBJECT_MAPPER.writeValue(response.getWriter(), Map.of("error", "RX_DRAFT_REVIEW_REQUIRED"));
                 return false;
             }
             reportReceipt(receipt == null
@@ -2552,7 +2630,7 @@ public final class RxWriteScript2Action extends ActionSupport {
     private String reportInvalidFavoriteEnd(RxPrescriptionData.Prescription card) throws IOException {
         response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
         response.setContentType("application/json");
-        objectMapper.writeValue(response.getWriter(), Map.of("error", "INVALID_FAVORITE_END_DATE", "cardId", card.getRandomId()));
+        OBJECT_MAPPER.writeValue(response.getWriter(), Map.of("error", "INVALID_FAVORITE_END_DATE", "cardId", card.getRandomId()));
         return NONE;
     }
 
@@ -2648,7 +2726,7 @@ public final class RxWriteScript2Action extends ActionSupport {
 
     /** Returns the retained staged value when the user clears an inline field. */
     private void writeRestoredPropertyValue(String retainedValue) throws IOException {
-        byte[] body = objectMapper.writeValueAsBytes(Map.of("restoredValue", Objects.toString(retainedValue, "")));
+        byte[] body = OBJECT_MAPPER.writeValueAsBytes(Map.of("restoredValue", Objects.toString(retainedValue, "")));
         response.setContentType("application/json");
         // Jackson encodes the retained card value as JSON. The client restores it using textContent.
         response.getOutputStream().write(body); // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- Jackson-encoded JSON consumed as textContent
@@ -2662,8 +2740,8 @@ public final class RxWriteScript2Action extends ActionSupport {
 
     private String reportEyeDirectionClarification(String message) throws IOException {
         response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-        response.setContentType("application/json");
-        objectMapper.writeValue(response.getWriter(), Map.of("error", "AMBIGUOUS_RX_DIRECTIONS", "message", message));
+        response.setContentType("application/json; charset=UTF-8");
+        OBJECT_MAPPER.writeValue(response.getWriter(), Map.of("error", "AMBIGUOUS_RX_DIRECTIONS", "message", message));
         return NONE;
     }
 
@@ -2805,7 +2883,7 @@ public final class RxWriteScript2Action extends ActionSupport {
             }
         }
         response.setContentType("application/json");
-        ObjectNode jsonObject = objectMapper.valueToTree(hm);
+        ObjectNode jsonObject = OBJECT_MAPPER.valueToTree(hm);
         response.getOutputStream().write(jsonObject.toString().getBytes());
         return NONE;
     }
@@ -3203,7 +3281,7 @@ public final class RxWriteScript2Action extends ActionSupport {
 
         response.setContentType("application/json");
         response.setCharacterEncoding("UTF-8");
-        objectMapper.writeValue(response.getWriter(), json);
+        OBJECT_MAPPER.writeValue(response.getWriter(), json);
         return NONE;
     }
 
@@ -3224,8 +3302,7 @@ public final class RxWriteScript2Action extends ActionSupport {
 		response.setContentType("application/json");
         response.setCharacterEncoding("UTF-8");
 
-		ObjectMapper mapper = new ObjectMapper();
-        mapper.writeValue(response.getWriter(), json);
+		OBJECT_MAPPER.writeValue(response.getWriter(), json);
 
         // JSON is written directly: a named result would forward prescribe.jsp over it.
         return NONE;
@@ -3245,7 +3322,7 @@ public final class RxWriteScript2Action extends ActionSupport {
         int n = bean == null ? 0 : bean.getStashSize();
         HashMap hm = new HashMap();
         hm.put("NoStashItem", n);
-        ObjectNode jsonObject = objectMapper.valueToTree(hm);
+        ObjectNode jsonObject = OBJECT_MAPPER.valueToTree(hm);
 
         response.setContentType("application/json");
 

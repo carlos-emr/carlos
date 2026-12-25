@@ -729,7 +729,8 @@ class RxViewScript2ActionUnitTest extends CarlosUnitTestBase {
         try (var data = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class)) {
             assertThat(newAction().execute()).isEqualTo(RxViewScript2Action.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
-            assertThat(response.getContentAsString()).contains("AMBIGUOUS_RX_DIRECTIONS");
+            assertThat(response.getContentType()).startsWith("text/html");
+            assertThat(response.getContentAsString()).contains("role=\"alert\"").doesNotContain("AMBIGUOUS_RX_DIRECTIONS");
             assertThat(data.constructed()).isEmpty();
             assertThat(liveBean.getStash()).containsExactly(card);
             verifyNoInteractions(stampService, prescriptionDao);

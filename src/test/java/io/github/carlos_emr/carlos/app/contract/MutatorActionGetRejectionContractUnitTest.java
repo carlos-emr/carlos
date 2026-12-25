@@ -1180,11 +1180,10 @@ class MutatorActionGetRejectionContractUnitTest {
                     // #3871.
                     // Covered by RxStash2ActionUnitTest.
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxStash2Action",
-                    // Prescription write: updateSaveAllDrugs, the action=update* stash rewrite/save
-                    // and
-                    // updateReRxDrug are POST-only; the read dispatches (listPreviousInstructions,
-                    // getInstructionsAutocomplete, ...) stay verb-open. Covered by
-                    // RxWriteScript2ActionWriteIsolationUnitTest.
+                    // Prescription write: updateSaveAllDrugs, the action=update* stash rewrite/save,
+                    // updateReRxDrug and listPreviousInstructions are POST-only; read-only dispatches
+                    // (getInstructionsAutocomplete, searchSpecialInstructions, ...) stay verb-open.
+                    // Covered by RxWriteScript2ActionWriteIsolationUnitTest.
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScript2Action",
                     // Drug reasons: the popup view (GET, no method) stays verb-open;
                     // method=addDrugReason /

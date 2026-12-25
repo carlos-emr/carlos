@@ -181,11 +181,16 @@ public final class LegacySigPreviewService {
      * Server-computed quantity suggestion preview for {@code WriteScript.jsp}.
      *
      * @param available           boolean whether a valid suggestion range was calculated
-     * @param suggestedMin        Long lower suggested dispense count, or {@code null} when unavailable
-     * @param suggestedMax        Long upper suggested dispense count, or {@code null} when unavailable
+     * @param suggestedMin        Long lower suggested whole dispense count (ceiling), or {@code null} when unavailable
+     * @param suggestedMax        Long upper suggested whole dispense count (ceiling), or {@code null} when unavailable
      * @param administrationUnit  String administration unit mapped from the product's drug form, or empty
      * @param canRedrawFromFields boolean whether single-step controls can safely redraw the directions
      * @param quantityNotice      String localized quantity notice for the current preview state
+     * @param suggestedMinAmount  BigDecimal exact lower suggested amount (up to 6 decimal places for measured units), or {@code null}
+     * @param suggestedMaxAmount  BigDecimal exact upper suggested amount (up to 6 decimal places for measured units), or {@code null}
+     * @param suggestedMinText    String plain-decimal formatted lower suggested quantity, or empty when unavailable
+     * @param suggestedMaxText    String plain-decimal formatted upper suggested quantity, or empty when unavailable
+     * @param quantityUnit        String measured dispense unit ({@code mL} or {@code g}), or empty for counted units
      * @since 2026-12-24
      */
     public record LegacyQuantityPreview(
@@ -194,14 +199,45 @@ public final class LegacySigPreviewService {
             Long suggestedMax,
             String administrationUnit,
             boolean canRedrawFromFields,
-            String quantityNotice) {
+            String quantityNotice,
+            BigDecimal suggestedMinAmount,
+            BigDecimal suggestedMaxAmount,
+            String suggestedMinText,
+            String suggestedMaxText,
+            String quantityUnit) {
+
+        /**
+         * Backward-compatible constructor for callers supplying integer counts only.
+         *
+         * @param available           boolean whether a valid suggestion range was calculated
+         * @param suggestedMin        Long lower suggested dispense count, or {@code null} when unavailable
+         * @param suggestedMax        Long upper suggested dispense count, or {@code null} when unavailable
+         * @param administrationUnit  String administration unit mapped from the product's drug form, or empty
+         * @param canRedrawFromFields boolean whether single-step controls can safely redraw the directions
+         * @param quantityNotice      String localized quantity notice for the current preview state
+         */
+        public LegacyQuantityPreview(
+                boolean available,
+                Long suggestedMin,
+                Long suggestedMax,
+                String administrationUnit,
+                boolean canRedrawFromFields,
+                String quantityNotice) {
+            this(available, suggestedMin, suggestedMax, administrationUnit, canRedrawFromFields, quantityNotice,
+                    suggestedMin == null ? null : BigDecimal.valueOf(suggestedMin),
+                    suggestedMax == null ? null : BigDecimal.valueOf(suggestedMax),
+                    suggestedMin == null ? "" : Long.toString(suggestedMin),
+                    suggestedMax == null ? "" : Long.toString(suggestedMax),
+                    "");
+        }
     }
 
-    private record DispenseCalculation(Long count, NoQuantityReason reason) {
+    private record DispenseCalculation(Long count, BigDecimal amount, String text, NoQuantityReason reason) {
     }
 
     private static final BigDecimal MAX_SAFE_JS_INTEGER = BigDecimal.valueOf(9_007_199_254_740_991L);
     private static final BigDecimal MAX_PREVIEW_DAYS = BigDecimal.valueOf(36_500);
+    private static final int MEASURED_DECIMAL_SCALE = 6;
 
     private LegacySigPreviewService() {
     }
@@ -344,11 +380,17 @@ public final class LegacySigPreviewService {
         if (input == null) {
             return unavailablePreview(view, view.quantityNotice());
         }
+        String supply = StringUtils.trimToEmpty(input.unitName());
+        String effectiveDoseUnit = resolveEffectiveDoseUnit(
+                rx, input.doseUnit(), supply, view.administrationUnit(), input.doseUnitUserSelected());
         PreviewContext ctx = new PreviewContext(
                 rx, stored, view, resolved,
                 matchesStagedFields(rx, stored, input),
                 rx != null && rx.isCustomNote(),
-                StringUtils.trimToEmpty(input.quantity()));
+                StringUtils.trimToEmpty(input.quantity()),
+                input.autoQty(),
+                effectiveDoseUnit,
+                resolveQuantityUnit(effectiveDoseUnit, supply));
         int effectiveSites = resolveEffectiveSites(
                 rx != null, stored == null ? 1 : stored.suggestionSites(), input.sitesOverride());
         LegacyQuantityPreview blocked = checkPreviewEligibility(ctx, input, effectiveSites);
@@ -365,11 +407,14 @@ public final class LegacySigPreviewService {
             Locale resolved,
             boolean unchanged,
             boolean customNote,
-            String quantity) {
+            String quantity,
+            boolean autoQty,
+            String effectiveDoseUnit,
+            String quantityUnit) {
 
         private LegacyQuantityPreview unavailable(NoQuantityReason reason) {
             return unavailablePreview(view, resolveUnavailableNotice(
-                    unchanged, customNote, view, reason, quantity, resolved));
+                    unchanged, customNote, view, reason, quantity, autoQty, resolved));
         }
     }
 
@@ -394,10 +439,11 @@ public final class LegacySigPreviewService {
         if (!ctx.quantity().isEmpty() && !RxUtil.isBareQuantity(ctx.quantity())) {
             return true;
         }
+        if (ctx.effectiveDoseUnit() == null) {
+            return true;
+        }
         String supply = StringUtils.trimToEmpty(input.unitName());
-        String doseUnit = StringUtils.trimToEmpty(input.doseUnit());
-        return !supply.isEmpty() && !isCompatibleDispensingUnit(
-                supply, doseUnit, ctx.view().administrationUnit(), input.doseUnitUserSelected());
+        return !supply.isEmpty() && !RxUtil.isSameDispensingUnit(supply, ctx.effectiveDoseUnit());
     }
 
     private static LegacyQuantityPreview validateDosesAndRates(PreviewContext ctx, LegacyQuantityRequest input) {
@@ -420,22 +466,23 @@ public final class LegacySigPreviewService {
         ExactAmount exactMax = resolveRecordedExactDose(ctx.rx(), input.takeMax(), input.useExactMax(), false);
         DispenseCalculation minCalc = calculateDispenseQuantity(new DispenseInputs(
                 input.takeMin(), exactMin, input.dailyMin(), input.duration(),
-                input.frequencyCode(), input.durationUnit(), effectiveSites), ctx.rx());
+                input.frequencyCode(), input.durationUnit(), effectiveSites, ctx.quantityUnit()), ctx.rx());
         DispenseCalculation maxCalc = calculateDispenseQuantity(new DispenseInputs(
                 input.takeMax(), exactMax, input.dailyMax(), input.duration(),
-                input.frequencyCode(), input.durationUnit(), effectiveSites), ctx.rx());
-        if (minCalc.count() == null || maxCalc.count() == null) {
+                input.frequencyCode(), input.durationUnit(), effectiveSites, ctx.quantityUnit()), ctx.rx());
+        if (minCalc.amount() == null || maxCalc.amount() == null) {
             NoQuantityReason reason = maxCalc.reason() != null ? maxCalc.reason() : minCalc.reason();
             return ctx.unavailable(reason == null ? NoQuantityReason.UNCLEAR : reason);
         }
-        if (maxCalc.count() < minCalc.count()) {
+        if (maxCalc.amount().compareTo(minCalc.amount()) < 0) {
             return ctx.unavailable(NoQuantityReason.NO_FREQUENCY);
         }
         String previewNoticeText = resolveAvailableNotice(
                 ctx.unchanged(), ctx.customNote(), ctx.view(), input.autoQty(),
-                ctx.quantity(), maxCalc.count(), ctx.resolved());
+                ctx.quantity(), maxCalc.amount(), maxCalc.text(), ctx.resolved());
         return new LegacyQuantityPreview(true, minCalc.count(), maxCalc.count(),
-                ctx.view().administrationUnit(), ctx.view().canRedrawFromFields(), previewNoticeText);
+                ctx.view().administrationUnit(), ctx.view().canRedrawFromFields(), previewNoticeText,
+                minCalc.amount(), maxCalc.amount(), minCalc.text(), maxCalc.text(), ctx.quantityUnit());
     }
 
     /**
@@ -461,7 +508,7 @@ public final class LegacySigPreviewService {
             }
         }
         return calculateDispenseQuantity(
-                new DispenseInputs(dose, parsedExact, dailyRate, duration, frequencyCode, durationUnit, sites),
+                new DispenseInputs(dose, parsedExact, dailyRate, duration, frequencyCode, durationUnit, sites, ""),
                 null).count();
     }
 
@@ -482,14 +529,15 @@ public final class LegacySigPreviewService {
             String duration,
             String frequencyCode,
             String durationUnit,
-            int sites) {
+            int sites,
+            String quantityUnit) {
     }
 
     private static DispenseCalculation calculateDispenseQuantity(DispenseInputs inputs, Prescription rx) {
         ExactAmount doseAmount = inputs.exactDose() != null
                 ? inputs.exactDose() : parsePlainDecimalAmount(inputs.dose());
         if (doseAmount == null || doseAmount.numerator().signum() <= 0) {
-            return new DispenseCalculation(null, NoQuantityReason.NO_DOSE);
+            return new DispenseCalculation(null, null, "", NoQuantityReason.NO_DOSE);
         }
         BigDecimal durationDecimal = ExactAmount.parsePositivePlainDecimal(inputs.duration());
         int daysPerUnit = switch (StringUtils.trimToEmpty(inputs.durationUnit())) {
@@ -499,26 +547,47 @@ public final class LegacySigPreviewService {
             default -> 0;
         };
         if (durationDecimal == null || daysPerUnit == 0) {
-            return new DispenseCalculation(null, NoQuantityReason.NO_LENGTH);
+            return new DispenseCalculation(null, null, "", NoQuantityReason.NO_LENGTH);
         }
         if (durationDecimal.multiply(BigDecimal.valueOf(daysPerUnit)).compareTo(MAX_PREVIEW_DAYS) > 0) {
-            return new DispenseCalculation(null, NoQuantityReason.IMPLAUSIBLE);
+            return new DispenseCalculation(null, null, "", NoQuantityReason.IMPLAUSIBLE);
         }
         if (StringUtils.isBlank(inputs.frequencyCode())) {
-            return new DispenseCalculation(null, NoQuantityReason.NO_FREQUENCY);
+            return new DispenseCalculation(null, null, "", NoQuantityReason.NO_FREQUENCY);
         }
         ExactAmount rateOverride = parseDailyRateOverride(inputs.dailyRate());
         ExactAmount total = RxUtil.previewDispenseAmount(
                 doseAmount, inputs.sites(), inputs.frequencyCode(), rateOverride,
                 ExactAmount.of(durationDecimal), inputs.durationUnit(), rx);
         if (total == null) {
-            return new DispenseCalculation(null, NoQuantityReason.NO_FREQUENCY);
+            return new DispenseCalculation(null, null, "", NoQuantityReason.NO_FREQUENCY);
         }
+        return formatDispenseAmount(total, inputs.quantityUnit());
+    }
+
+    private static DispenseCalculation formatDispenseAmount(ExactAmount total, String quantityUnit) {
         BigDecimal ceiling = total.numerator().divide(total.denominator(), 0, RoundingMode.CEILING);
-        if (ceiling.signum() <= 0 || ceiling.compareTo(MAX_SAFE_JS_INTEGER) > 0) {
-            return new DispenseCalculation(null, NoQuantityReason.IMPLAUSIBLE);
+        if (StringUtils.isEmpty(quantityUnit)) {
+            if (ceiling.signum() <= 0 || ceiling.compareTo(MAX_SAFE_JS_INTEGER) > 0) {
+                return new DispenseCalculation(null, null, "", NoQuantityReason.IMPLAUSIBLE);
+            }
+            long whole = ceiling.longValueExact();
+            return new DispenseCalculation(whole, ceiling, Long.toString(whole), null);
         }
-        return new DispenseCalculation(ceiling.longValueExact(), null);
+        BigDecimal scaled = total.numerator().divide(total.denominator(), MEASURED_DECIMAL_SCALE, RoundingMode.CEILING);
+        boolean exact = scaled.multiply(total.denominator()).compareTo(total.numerator()) == 0;
+        BigDecimal amount = exact ? normalizePlainDecimal(scaled) : ceiling;
+        if (amount.signum() <= 0 || amount.compareTo(MAX_SAFE_JS_INTEGER) > 0) {
+            return new DispenseCalculation(null, null, "", NoQuantityReason.IMPLAUSIBLE);
+        }
+        Long wholeCount = ceiling.signum() > 0 && ceiling.compareTo(MAX_SAFE_JS_INTEGER) <= 0
+                ? ceiling.longValueExact() : null;
+        return new DispenseCalculation(wholeCount, amount, amount.toPlainString(), null);
+    }
+
+    private static BigDecimal normalizePlainDecimal(BigDecimal value) {
+        BigDecimal stripped = value.stripTrailingZeros();
+        return stripped.scale() < 0 ? stripped.setScale(0) : stripped;
     }
 
     private static LegacyQuantityPreview unavailablePreview(LegacyEditorView view, String quantityNotice) {
@@ -538,11 +607,13 @@ public final class LegacySigPreviewService {
         if (Boolean.TRUE.equals(input.calendarDependentOverride()) && !storedCalendar) {
             return false;
         }
-        return sameText(input.takeMin(), rx.getTakeMinString())
+        return !input.doseUnitUserSelected()
+                && sameText(input.takeMin(), rx.getTakeMinString())
                 && sameText(input.takeMax(), rx.getTakeMaxString())
                 && sameText(input.frequencyCode(), rx.getFrequencyCode())
                 && sameText(input.duration(), rx.getDuration())
                 && sameText(input.durationUnit(), rx.getDurationUnit())
+                && sameText(input.doseUnit(), legacyDoseUnitLabel(rx.getUnit()))
                 && sameText(input.unitName(), rx.getUnitName())
                 && sameText(input.quantity(), Objects.toString(rx.getRecordedQuantity(), ""));
     }
@@ -571,7 +642,8 @@ public final class LegacySigPreviewService {
             LegacyEditorView view,
             boolean autoQty,
             String quantity,
-            long suggestedMax,
+            BigDecimal suggestedMaxAmount,
+            String suggestedMaxText,
             Locale locale) {
         if (customNote) {
             return "";
@@ -579,11 +651,11 @@ public final class LegacySigPreviewService {
         if (unchanged) {
             return view.quantityNotice();
         }
-        if (autoQty || quantity.isEmpty() || quantityMatchesCount(quantity, suggestedMax)) {
+        if (autoQty || quantity.isEmpty() || quantityMatchesAmount(quantity, suggestedMaxAmount)) {
             return "";
         }
         return LocaleUtils.getMessage(locale, "WriteScript.quantityNotice.directionsComeTo")
-                .replace("{0}", Long.toString(suggestedMax));
+                .replace("{0}", suggestedMaxText);
     }
 
     private static String resolveUnavailableNotice(
@@ -592,6 +664,7 @@ public final class LegacySigPreviewService {
             LegacyEditorView view,
             NoQuantityReason reason,
             String quantity,
+            boolean autoQty,
             Locale locale) {
         if (customNote) {
             return "";
@@ -599,18 +672,18 @@ public final class LegacySigPreviewService {
         if (unchanged) {
             return view.quantityNotice();
         }
+        if (reason == NoQuantityReason.NO_LENGTH && !quantity.isEmpty() && !autoQty) {
+            return "";
+        }
         String holds = quantity.isEmpty() ? "blank" : "kept";
         String why = LocaleUtils.getMessage(locale, "WriteScript.noQuantity." + reason);
         return LocaleUtils.getMessage(locale, "WriteScript.quantityNotice." + holds).replace("{0}", why);
     }
 
-    private static boolean quantityMatchesCount(String quantity, long count) {
-        if (Long.toString(count).equals(quantity)) {
-            return true;
-        }
+    private static boolean quantityMatchesAmount(String quantity, BigDecimal expected) {
         ExactAmount parsed = parseDailyRateOverride(quantity);
         return parsed != null
-                && parsed.numerator().compareTo(BigDecimal.valueOf(count).multiply(parsed.denominator())) == 0;
+                && parsed.numerator().compareTo(expected.multiply(parsed.denominator())) == 0;
     }
 
     private static int resolveEffectiveSites(boolean hasStagedCard, int storedSites, Integer sitesOverride) {
@@ -626,13 +699,64 @@ public final class LegacySigPreviewService {
         return sitesOverride == storedSites ? storedSites : 0;
     }
 
-    private static boolean isCompatibleDispensingUnit(String supply, String doseUnit, String adminUnit,
-                                                      boolean doseUnitUserSelected) {
-        if (RxUtil.isSameDispensingUnit(supply, doseUnit)) {
-            return true;
+    private static String resolveEffectiveDoseUnit(
+            Prescription rx, String doseUnit, String supply, String adminUnit, boolean doseUnitUserSelected) {
+        String trimmedDose = StringUtils.trimToEmpty(doseUnit);
+        if (trimmedDose.isEmpty()) {
+            return "";
         }
-        return !doseUnitUserSelected && !adminUnit.isEmpty() && RxUtil.isStrengthUnit(doseUnit)
-                && RxUtil.isSameDispensingUnit(supply, adminUnit);
+        boolean concentration = RxUtil.isStrengthUnit(trimmedDose)
+                && (trimmedDose.indexOf('/') >= 0 || trimmedDose.startsWith("%"));
+        if (concentration) {
+            return adminUnit.isEmpty() ? null : adminUnit;
+        }
+        if (!doseUnitUserSelected && RxUtil.isStrengthUnit(trimmedDose)) {
+            if (matchesCatalogStrengthUnit(rx, trimmedDose)) {
+                return adminUnit.isEmpty() ? "" : adminUnit;
+            }
+            if (!supply.isEmpty() && !adminUnit.isEmpty() && !RxUtil.isSameDispensingUnit(supply, trimmedDose)) {
+                return adminUnit;
+            }
+        }
+        return trimmedDose;
+    }
+
+    private static boolean matchesCatalogStrengthUnit(Prescription rx, String doseUnit) {
+        if (rx == null) {
+            return false;
+        }
+        String dosage = StringUtils.trimToEmpty(rx.getDosage());
+        if (!dosage.isEmpty()) {
+            // Concentrations (e.g. "100 units/mL", "1%") do not establish a simple strength unit.
+            for (String token : dosage.split("\\s+")) {
+                if (token.isEmpty() || token.indexOf('/') >= 0 || token.indexOf('%') >= 0) {
+                    continue;
+                }
+                if (RxUtil.isStrengthUnit(token) && RxUtil.isSameDispensingUnit(doseUnit, token)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        String catalogUnit = StringUtils.trimToEmpty(rx.getUnit());
+        if (catalogUnit.isEmpty() || catalogUnit.indexOf('/') >= 0 || catalogUnit.indexOf('%') >= 0) {
+            return false;
+        }
+        return RxUtil.isStrengthUnit(catalogUnit)
+                && (RxUtil.isSameDispensingUnit(doseUnit, catalogUnit)
+                        || RxUtil.isSameDispensingUnit(doseUnit, legacyDoseUnitLabel(catalogUnit)));
+    }
+
+    private static String resolveQuantityUnit(String effectiveDoseUnit, String supply) {
+        if (effectiveDoseUnit == null) {
+            return "";
+        }
+        String candidate = !effectiveDoseUnit.isEmpty() ? effectiveDoseUnit : supply;
+        return switch (RxUtil.comparableDispensingUnit(candidate)) {
+            case "ml" -> "mL";
+            case "g" -> "g";
+            default -> "";
+        };
     }
 
     private static ExactAmount resolveRecordedExactDose(Prescription rx, String submitted, boolean useExact, boolean min) {

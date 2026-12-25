@@ -691,3 +691,29 @@ test('programmatic instruction insertion and autocomplete refresh the dose notat
   assert.equal(elements.rxDoseNotation_9.textContent, '');
   assert.match(prescribe, /RxInputValidation\.showDoseNotation\(this,\s*'rxDoseNotation_'\s*\+\s*this\.id\.split\("_"\)\[1\]\)/);
 });
+
+test('calculateRxData skips updateQty and clears drug price when parseIntr leaves quantity blank', () => {
+  const source = slice(searchDrug, '    function useFav2', '   function Delete2(');
+  const updated = [];
+  const cleared = [];
+  const elements = {
+    instructions_88: { id: 'instructions_88', value: 'Use as discussed' },
+    quantity_88: { id: 'quantity_88', value: '' },
+  };
+  const context = {
+    Math, ctx: '/carlos', renderRxStage() {}, reportRefusedRequest() {},
+    parseIntr() { return true; },
+    updateQty(el) { updated.push(el.id); },
+    clearDrugPrice(id) { cleared.push(id); },
+    document: { getElementById: id => elements[id] },
+    CarlosAjax: { updater() {} },
+  };
+  vm.runInNewContext(source, context);
+  context.calculateRxData('88', null, false);
+  assert.deepEqual(updated, [], 'blank quantity after parseIntr must not send a second updateQty');
+  assert.deepEqual(cleared, ['cost_88']);
+
+  elements.quantity_88.value = '20';
+  context.calculateRxData('88', null, false);
+  assert.deepEqual(updated, ['quantity_88']);
+});
