@@ -1,0 +1,109 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GNU Affero General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program; if not, see <https://www.gnu.org/licenses/>.
+ *
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.hospitalReportManager;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.when;
+
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import java.io.ByteArrayOutputStream;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.text.PDFTextStripper;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+
+/** What every page of a printed text report carries. All values are synthetic. */
+@Tag("unit")
+@Tag("hrm")
+@Tag("pdf")
+@DisplayName("HRM text report PDF pages")
+class HRMPDFCreatorPagesUnitTest extends CarlosUnitTestBase {
+
+    private final HRMReport report = mock(HRMReport.class);
+
+    @BeforeEach
+    void describeReport() {
+        registerMock(SecurityInfoManager.class, mock(SecurityInfoManager.class));
+        registerMock(HRMDocumentToDemographicDao.class, mock(HRMDocumentToDemographicDao.class));
+        when(report.getLegalName()).thenReturn("FAKE-Nguyễn, FAKE-Łukasz");
+        when(report.getDateOfBirthAsString()).thenReturn("1980-02-03");
+        when(report.getHCN()).thenReturn("1234567890");
+        when(report.getHCNVersion()).thenReturn("AB");
+        when(report.getResultStatus()).thenReturn("S");
+    }
+
+    /** OntarioMD HRM 4.3, HRM04.03: on every page of a printed text report. */
+    @Test
+    void shouldCarryTheClinicsConfidentialityStatement_onEveryPage() throws Exception {
+        String statement = CarlosProperties.getConfidentialityStatement().strip().replaceAll("\\s+", " ");
+        assertThat(statement).isNotEmpty();
+
+        List<String> pages = print(lines(150));
+
+        assertThat(pages).hasSizeGreaterThan(1).allSatisfy(page -> assertThat(page).contains(statement));
+    }
+
+    private List<String> print(String text) throws Exception {
+        when(report.getFirstReportTextContent()).thenReturn(text);
+        HRMDocument stored = new HRMDocument();
+        stored.setReportFile("FAKE-pages.xml");
+        HRMDocumentDao dao = mock(HRMDocumentDao.class);
+        when(dao.findById(7127)).thenReturn(List.of(stored));
+        registerMock(HRMDocumentDao.class, dao);
+        LoggedInInfo user = mock(LoggedInInfo.class);
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        try (var parser = mockStatic(HRMReportParser.class)) {
+            parser.when(() -> HRMReportParser.parseReport(user, "FAKE-pages.xml")).thenReturn(report);
+            new HRMPDFCreator(output, 7127, user).printPdf();
+        }
+        List<String> pages = new ArrayList<>();
+        try (var pdf = Loader.loadPDF(output.toByteArray())) {
+            for (int page = 1; page <= pdf.getNumberOfPages(); page++) {
+                PDFTextStripper stripper = new PDFTextStripper();
+                stripper.setStartPage(page);
+                stripper.setEndPage(page);
+                pages.add(stripper.getText(pdf).replaceAll("\\s+", " "));
+            }
+        }
+        return pages;
+    }
+
+    private static String lines(int count) {
+        return IntStream.rangeClosed(1, count).mapToObj(line -> "FAKE line " + line + ".")
+                .collect(Collectors.joining("\n"));
+    }
+}

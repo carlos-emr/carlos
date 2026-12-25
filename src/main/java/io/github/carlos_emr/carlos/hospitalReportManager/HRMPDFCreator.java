@@ -28,7 +28,9 @@
  */
 package io.github.carlos_emr.carlos.hospitalReportManager;
 
+import io.github.carlos_emr.carlos.commn.printing.FontSettings;
 import io.github.carlos_emr.carlos.commn.printing.PdfFonts;
+import io.github.carlos_emr.carlos.commn.printing.PdfWriterFactory;
 
 
 import org.openpdf.text.Element;
@@ -75,15 +77,15 @@ import io.github.carlos_emr.carlos.utility.PathValidationUtils;
  *   <li><strong>PDF attachments:</strong> Validated and emitted with their original bytes</li>
  * </ul>
  *
- * <p>Also extends {@link PdfPageEventHelper} to participate in page lifecycle events.
- * Uses OpenPDF ({@code org.openpdf.*}) for PDF generation.</p>
+ * <p>Every page of a text report carries the clinic's confidentiality statement and the page
+ * number ({@link PdfWriterFactory}). Uses OpenPDF ({@code org.openpdf.*}) for PDF generation.</p>
  *
  * @see HRMReport
  * @see HRMReportParser
  * @see HRMDocument
  * @since 2019-04-12
  */
-public class HRMPDFCreator extends PdfPageEventHelper {
+public class HRMPDFCreator {
     private Logger logger = MiscUtils.getLogger();
     private OutputStream outputStream;
     private HRMDocument hrmDocument;
@@ -203,8 +205,11 @@ public class HRMPDFCreator extends PdfPageEventHelper {
         Path staged = PathValidationUtils.createSecureTempFile("hrm-print-", ".pdf").toPath();
         try {
             try (OutputStream file = Files.newOutputStream(staged); Document pages = new Document(PageSize.LETTER)) {
-                PdfWriter.getInstance(pages, file).setPageEvent(this);
-                if (content != null) {
+                if (content == null) {
+                    // HRM 4.3 (HRM04.03): the clinic's confidentiality statement is on every page.
+                    PdfWriterFactory.newInstanceWithWrappedFooter(pages, file, FontSettings.HELVETICA_10PT);
+                } else {
+                    PdfWriter.getInstance(pages, file);
                     pages.setMargins(0, 0, 0, 0);
                 }
                 pages.open();
