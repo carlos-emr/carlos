@@ -124,6 +124,10 @@ claims for Ontario-resident patients. It implements:
   `DocumentUploadServlet`): an unsupported prefix or a missing folder writes
   nothing, and an inbox name holding a different file is reported, never
   overwritten.
+- **MCEDT download** — the automatic download keeps the newest file it has
+  fetched for each billing number (`MailboxCheckpoint`) and reads every page of
+  a list before it fetches the first file, so a list that failed is offered
+  again on the next run.
 - **OBEC eligibility responses** — codes 90–99 describe the health-card
   validation system; 9A–9M refer to the user's authorization. The apply report
   counts skipped rows, gives their reasons and reports how many charts were

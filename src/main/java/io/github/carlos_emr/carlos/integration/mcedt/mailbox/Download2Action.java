@@ -32,13 +32,17 @@ package io.github.carlos_emr.carlos.integration.mcedt.mailbox;
 import java.io.File;
 import java.math.BigInteger;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import org.apache.commons.io.FileUtils;
@@ -65,11 +69,15 @@ import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 public class Download2Action extends ActionSupport {
+    /**
+     * What the pages of one automatic download have to say. Each page sends the next step as soon as it
+     * is shown, so only the last one can be read.
+     */
+    private static final String SESSION_KEY_AUTO_ERRORS = "mcedtAutoDownloadErrors";
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
 
     private static Logger logger = MiscUtils.getLogger();
-    private boolean isFileToDownload = false;
 
     @Override
     public String execute() throws Exception {
@@ -81,8 +89,6 @@ public class Download2Action extends ActionSupport {
         }
         if ("download".equals(method)) {
             return download();
-        } else if ("getLastDownloadedID".equals(method)) {
-            return getLastDownloadedID();
         } else if ("cancel".equals(method)) {
             return cancel();
         } else if ("userDownload".equals(method)) {
@@ -99,28 +105,7 @@ public class Download2Action extends ActionSupport {
             } else {
                 this.setTypeListResult((TypeListResult) request.getSession().getAttribute("resourceTypeList"));
             }
-            Detail result = ActionUtils.getDetails(request);
-            if (result == null) {
-                for (String serviceId : ActionUtils.getServiceIds()) {
-                    EDTDelegate delegate = DelegateFactory.getEDTDelegateInstance(serviceId);
-                    result = getResourceList(delegate, serviceId, result);
-                }
-                List<DetailDataCustom> resourceList = this.getData();
-                if (resourceList.size() > 0) {
-                    //ActionUtils.setDetails(request, result);
-                    //Collections.sort(resourceList, DetailDataCustom.ResourceIdComparator);
-                    //setting the first element to downloading to view on the jsp
-                    resourceList.get(0).setDownloadStatus("Downloading");
-                    this.setData(resourceList);
-
-                    request.getSession().setAttribute("resourceList", resourceList); // nosemgrep: tainted-session-from-http-request -- MCEDT resource list from EDT service response
-                    request.getSession().setAttribute("resourceID", resourceList.get(0).getResourceID()); // nosemgrep: tainted-session-from-http-request -- resource ID from EDT service response object
-                } else {
-                    request.getSession().setAttribute("resourceID", BigInteger.ZERO); // nosemgrep: tainted-session-from-http-request -- hardcoded zero constant
-                }
-                this.setDetail(result);
-            }
-
+            listNewFiles();
         } catch (Exception e) {
             logger.error("Unable to load resource list ", e);
             String errorMessage = McedtMessageCreator.exceptionToString(e);
@@ -131,63 +116,111 @@ public class Download2Action extends ActionSupport {
         return SUCCESS;
     }
 
-    private Detail getResourceList(EDTDelegate delegate, String serviceId, Detail result) {
-        try {
-            String resourceType = this.getResourceType();
-            if (resourceType != null && resourceType.trim().isEmpty()) {
-                resourceType = null;
+    /** Starts an automatic download of every file, of every billing number, that it has not fetched yet. */
+    private void listNewFiles() {
+        endAutomaticDownload();
+        List<DetailDataCustom> files = new ArrayList<>();
+        for (String serviceId : ActionUtils.getServiceIds()) {
+            try {
+                files.addAll(newFiles(serviceId));
+            } catch (Exception e) {
+                logger.error("Unable to list the MCEDT files of billing number {}", LogSafe.sanitize(serviceId), e);
+                showUntilFinished(getText("resourceAction.getResourceList.serviceFault",
+                        new String[]{serviceId, McedtMessageCreator.exceptionToString(e)}));
             }
-            //original code
-            //result = delegate.list(resourceType, this.getStatusAsResourceStatus(), this.getPageNoAsBigInt());
-
-            //filtering out the downloadable files
-            this.getStatusAsResourceStatus();
-            result = delegate.list(resourceType, ResourceStatus.DOWNLOADABLE, this.getPageNoAsBigInt());
-
-            List<DetailDataCustom> resourceList = this.getData();
-            if (resourceList == null || resourceList.size() < 1) resourceList = new ArrayList<DetailDataCustom>();
-
-            if (result != null && result.getData() != null && result.getResultSize() != null) {
-                /*filtering the list to contain only the files that have not been downloaded*/
-                //get last downloaded resourceid
-                BigInteger lastDownLoadedID = new BigInteger(getLastDownloadedID());
-
-                //creating list with only new downloadable files
-                DetailDataCustom detailDataK;
-                for (DetailData detailData : result.getData()) {
-                    if (detailData.getResourceID().compareTo(lastDownLoadedID) > 0) {
-                        detailDataK = new DetailDataCustom();
-                        detailDataK.setCreateTimestamp(detailData.getCreateTimestamp());
-                        detailDataK.setDescription(detailData.getDescription());
-                        detailDataK.setModifyTimestamp(detailData.getModifyTimestamp());
-                        detailDataK.setResourceID(detailData.getResourceID());
-
-                        //detailDataK.setResourceType(detailData.getResourceType());
-                        detailDataK.setResourceType(getTypeDescription(detailData.getResourceType()));
-
-                        detailDataK.setResult(detailData.getResult());
-                        detailDataK.setStatus(detailData.getStatus());
-                        detailDataK.setDownloadStatus("Waiting");
-                        detailDataK.setServiceId(serviceId);
-
-                        resourceList.add(detailDataK);
-                    }
-                }
-                if (resourceList.size() > 0) {
-                    //ActionUtils.setDetails(request, result);
-                    Collections.sort(resourceList, DetailDataCustom.ResourceIdComparator);
-                    this.setData(resourceList);
-                    request.getSession().setAttribute("resourceList", resourceList); // nosemgrep: tainted-session-from-http-request -- MCEDT resource list from EDT service response
-                }
-            }
-
-        } catch (Exception e) {
-            logger.error("Unable to load resource list ", e);
-            String errorMessage = McedtMessageCreator.exceptionToString(e);
-            addActionError(getText("resourceAction.getResourceList.fault", new String[]{errorMessage}));
         }
+        this.setData(files);
+        if (files.isEmpty()) {
+            endAutomaticDownload();
+            return;
+        }
+        files.sort(DetailDataCustom.ResourceIdComparator);
+        //setting the first element to downloading to view on the jsp
+        files.getFirst().setDownloadStatus("Downloading");
+        request.getSession().setAttribute("resourceList", files); // nosemgrep: tainted-session-from-http-request -- MCEDT resource list from EDT service response
+        request.getSession().setAttribute("resourceID", files.getFirst().getResourceID()); // nosemgrep: tainted-session-from-http-request -- resource ID from EDT service response object
+    }
 
-        return result;
+    /**
+     * The files of one billing number that the automatic download has not fetched yet.
+     *
+     * <p>The service answers one page of its list at a time and the newest files come first. All pages
+     * are read before any file is fetched: a file fetched from the first page moves the checkpoint past
+     * the files of a page that could not be read, and nothing would offer those again.</p>
+     *
+     * @throws Exception when any page of the list could not be read
+     */
+    private Collection<DetailDataCustom> newFiles(String serviceId) throws Exception {
+        String type = StringUtils.trimToNull(this.getResourceType());
+        EDTDelegate delegate = DelegateFactory.getEDTDelegateInstance(serviceId);
+        BigInteger newestFetched = MailboxCheckpoint.newest(serviceId);
+        // By file number: a file that arrives while the pages are read moves others to the next page.
+        Map<BigInteger, DetailDataCustom> files = new TreeMap<>();
+        BigInteger pages = BigInteger.ONE;
+        for (BigInteger page = BigInteger.ONE; page.compareTo(pages) <= 0; page = page.add(BigInteger.ONE)) {
+            Detail list = delegate.list(type, ResourceStatus.DOWNLOADABLE, page);
+            if (list == null || list.getResultSize() == null) {
+                String refusal = ministryMessage(list);
+                if (refusal == null && page.equals(BigInteger.ONE)) {
+                    return files.values();
+                }
+                throw new IllegalStateException(refusal == null
+                        ? getText("resourceAction.getResourceList.missingPage", new String[]{page.toString(), pages.toString()})
+                        : refusal);
+            }
+            pages = list.getResultSize();
+            for (DetailData file : list.getData()) {
+                if (file.getResourceID() != null && file.getResourceID().compareTo(newestFetched) > 0) {
+                    files.put(file.getResourceID(), waitingFile(serviceId, file));
+                }
+            }
+        }
+        return files.values();
+    }
+
+    /** What the ministry said instead of sending a list: a refusal comes as the result of the first row. */
+    private static String ministryMessage(Detail list) {
+        if (list == null || list.getData().isEmpty() || list.getData().getFirst().getResult() == null) {
+            return null;
+        }
+        return list.getData().getFirst().getResult().getMsg();
+    }
+
+    private DetailDataCustom waitingFile(String serviceId, DetailData file) {
+        DetailDataCustom waiting = new DetailDataCustom();
+        waiting.setCreateTimestamp(file.getCreateTimestamp());
+        waiting.setDescription(file.getDescription());
+        waiting.setModifyTimestamp(file.getModifyTimestamp());
+        waiting.setResourceID(file.getResourceID());
+        waiting.setResourceType(getTypeDescription(file.getResourceType()));
+        waiting.setResult(file.getResult());
+        waiting.setStatus(file.getStatus());
+        waiting.setDownloadStatus("Waiting");
+        waiting.setServiceId(serviceId);
+        return waiting;
+    }
+
+    /** Shows an error on this page and on every later page of this automatic download. */
+    private void showUntilFinished(String error) {
+        addActionError(error);
+        ArrayList<String> errors = shownUntilFinished(SESSION_KEY_AUTO_ERRORS);
+        errors.add(error);
+        request.getSession().setAttribute(SESSION_KEY_AUTO_ERRORS, errors); // nosemgrep: tainted-session-from-http-request -- text from the message bundle and the EDT service response
+    }
+
+    private ArrayList<String> shownUntilFinished(String key) {
+        ArrayList<String> texts = new ArrayList<>();
+        if (request.getSession().getAttribute(key) instanceof List<?> kept) {
+            kept.forEach(text -> texts.add((String) text));
+        }
+        return texts;
+    }
+
+    /** Leaves no file for the page to ask for and nothing for a later page to show again. */
+    private void endAutomaticDownload() {
+        ActionUtils.removeResourceList(request);
+        request.getSession().removeAttribute("resourceID");
+        request.getSession().removeAttribute(SESSION_KEY_AUTO_ERRORS);
     }
 
     private TypeListResult getTypeList(HttpServletRequest request, EDTDelegate delegate) {
@@ -209,6 +242,8 @@ public class Download2Action extends ActionSupport {
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     private String getTypeDescription(String typeCode) {
         String typeDesc = "";
+        // Without the list of types the files can still be fetched; the table shows their codes.
+        if (typeCode == null || this.getTypeListResult() == null) return typeCode;
         for (TypeListData typeListData : this.getTypeListResult().getData()) {
             if (typeListData.getResourceType().trim().equalsIgnoreCase(typeCode.trim())) {
                 typeDesc = typeListData.getDescriptionEn();
@@ -228,26 +263,29 @@ public class Download2Action extends ActionSupport {
             return SUCCESS;
         }
 
+        shownUntilFinished(SESSION_KEY_AUTO_ERRORS).forEach(this::addActionError);
         List<DetailDataCustom> resourceList = ActionUtils.getResourceList(request);
-        String serviceId = new String();
-        for (DetailDataCustom resource : resourceList) {
-            if (resource.getResourceID().equals(ids.get(0))) {
-                serviceId = resource.getServiceId();
-                break;
-            }
+        DetailDataCustom requested = resourceList == null ? null : resourceList.stream()
+                .filter(resource -> resource.getResourceID().equals(ids.getFirst())).findFirst().orElse(null);
+        if (requested == null) {
+            // The list ended with its last file, an error or the session. Without it nothing says for
+            // which billing number the file is.
+            endAutomaticDownload();
+            addActionError(getText("resourceAction.download.listEnded"));
+            return ERROR;
         }
-        //-
-        DownloadResult downloadResult = null;
 
         try {
-            EDTDelegate delegate = DelegateFactory.getEDTDelegateInstance(serviceId);
+            EDTDelegate delegate = DelegateFactory.getEDTDelegateInstance(requested.getServiceId());
 
-            downloadResult = delegate.download(ids);
+            DownloadResult downloadResult = delegate.download(ids);
 
             //----------start to save file
             File inboxDir = PathValidationUtils.validateConfiguredDirectory(
                     CarlosProperties.getInstance().getProperty("ONEDT_INBOX"), "ONEDT_INBOX");
+            boolean received = false;
             for (DownloadData d : downloadResult.getData()) {
+                if (d.getContent() == null) continue;
                 // Keep the ministry filename EXACTLY as delivered (bare description). Ontario MOH
                 // consumers parse it positionally — OnMohLReport2Action selects its stylesheet
                 // on substring(2,4)=="OU", BillingDocumentErrorReportUpload2Action dispatches on
@@ -259,44 +297,32 @@ public class Download2Action extends ActionSupport {
 
 
                 FileUtils.writeByteArrayToFile(document, inputBytes);
-                updateLastDownloadedID(d.getResourceID().toString());
+                received |= requested.getResourceID().equals(d.getResourceID());
 
             }
             //----------end of saving file
-
-            //updating the downloading file status to Downloaded
-            for (DetailDataCustom detailDatak : resourceList) {
-                if (detailDatak.getResourceID().equals(ids.get(0))) {
-                    detailDatak.setDownloadStatus("Download Completed");
-                }
+            if (!received) {
+                // Not moving on is what offers the file again: the next file would move the checkpoint past it.
+                throw new IllegalStateException(getText("resourceAction.download.noContent",
+                        new String[]{requested.getDescription(), McedtMessageCreator.downloadResultToString(downloadResult)}));
             }
+            // Do NOT swallow a failure: the checkpoint is what the next run resumes from. Losing it
+            // silently re-downloads files already fetched, so the run reports failure instead.
+            MailboxCheckpoint.advance(requested.getServiceId(), requested.getResourceID());
+            requested.setDownloadStatus("Download Completed");
 
-            //updating the next waiting file status to Downloading to display to user
-            boolean isFileToWating = false;
-            for (DetailDataCustom detailDatak : resourceList) {
-                if (detailDatak.getDownloadStatus().equals("Waiting")) {
-                    detailDatak.setDownloadStatus("Downloading");
-                    request.getSession().setAttribute("resourceID", detailDatak.getResourceID()); // nosemgrep: tainted-session-from-http-request -- resource ID from EDT service response object
-                    isFileToWating = true;
-                    break;
-                }
+            // The first file still to fetch, not the next one "Waiting": a page sent twice has already
+            // marked a file as "Downloading", and a newer file would move the checkpoint past it.
+            DetailDataCustom next = resourceList.stream()
+                    .filter(resource -> !"Download Completed".equals(resource.getDownloadStatus())).findFirst().orElse(null);
+            if (next == null) {
+                endAutomaticDownload();
+            } else {
+                next.setDownloadStatus("Downloading");
+                request.getSession().setAttribute("resourceID", next.getResourceID()); // nosemgrep: tainted-session-from-http-request -- resource ID from EDT service response object
             }
-
-            if (!isFileToWating) {
-                request.getSession().setAttribute("resourceID", BigInteger.ZERO); // nosemgrep: tainted-session-from-http-request -- hardcoded zero constant
-                ActionUtils.removeResourceList(request);
-            }
-
-
-            //}
-
         } catch (Exception e) {
-            if (ActionUtils.getResourceList(request) != null) {
-                ActionUtils.removeResourceList(request);
-            }
-            if (request.getSession().getAttribute("resourceID") != null) {
-                request.getSession().removeAttribute("resourceID");
-            }
+            endAutomaticDownload();
             logger.error("Unable to load resource list ", e);
             String errorMessage = McedtMessageCreator.exceptionToString(e);
             addActionError(getText("resourceAction.getResourceList.fault", new String[]{errorMessage}));
@@ -310,64 +336,12 @@ public class Download2Action extends ActionSupport {
         return SUCCESS;
     }
 
-    // FindSecBugs PATH_TRAVERSAL_IN: configured inbox directory and generated state filename are validated before use
-    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "configured inbox directory and generated state filename are validated before use")
-    private String getLastDownloadedID() {
-        String resourceID = "0";
-        try {
-            File document = resolveLastDownloadedIdFile();
-            if (!document.exists()) {
-                FileUtils.touch(document);
-            }
-
-            List<String> lastId = FileUtils.readLines(document);
-
-            if (lastId.size() > 0 && StringUtils.isNumeric(lastId.get(0))) {
-                resourceID = lastId.get(0);
-            }
-        } catch (Exception e) {
-            logger.error("Unable to get Last Download ID ", e);
-        }
-
-        return resourceID;
-    }
-
-    // FindSecBugs PATH_TRAVERSAL_IN: configured inbox directory and generated state filename are validated before use
-    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "configured inbox directory and generated state filename are validated before use")
-    private void updateLastDownloadedID(String lastID) {
-        try {
-            File document = resolveLastDownloadedIdFile();
-            FileUtils.write(document, lastID, false);
-
-        } catch (Exception e) {
-            // Do NOT swallow: the last-downloaded id is the durable resume checkpoint. Losing it
-            // silently means the next run re-downloads already-fetched messages or skips new ones. Surface
-            // it so the download reports failure (the caller's catch returns ERROR) rather than continuing
-            // with a corrupt checkpoint.
-            logger.error("Unable to update the MCEDT last-downloaded checkpoint", e);
-            throw new RuntimeException("Failed to persist the MCEDT last-downloaded checkpoint", e);
-        }
-
-    }
-
-    private File resolveLastDownloadedIdFile() {
-        File inboxDir = PathValidationUtils.validateConfiguredDirectory(
-                CarlosProperties.getInstance().getProperty("ONEDT_INBOX"), "ONEDT_INBOX");
-        String lastDownloadedFile = CarlosProperties.getInstance().getProperty("mcedt.last.downloadedID.file");
-        return PathValidationUtils.validateGeneratedChildPath(lastDownloadedFile, inboxDir);
-    }
-
     static List<BigInteger> getResourceIds(HttpServletRequest request) {
         return io.github.carlos_emr.carlos.integration.mcedt.ActionUtils.getResourceIds(request);
     }
 
     public String cancel() throws Exception {
-        if (request.getSession().getAttribute("resourceList") != null) {
-            request.getSession().removeAttribute("resourceList");
-        }
-        if (request.getSession().getAttribute("resourceID") != null) {
-            request.getSession().removeAttribute("resourceID");
-        }
+        endAutomaticDownload();
         return "cancel";
     }
 
