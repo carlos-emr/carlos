@@ -2198,6 +2198,7 @@ function includeHTML(elmnt) {
                 // event handlers — innerHTML is required for toolbar functionality.
                 toolbarWrapper.innerHTML = this.responseText; // nosemgrep: javascript.browser.security.insecure-document-method.insecure-document-method
                 elmnt.append(toolbarWrapper);
+                window.__carlosEformTimerCompat?.labelNotice?.();
                 // Initialize only once the asynchronous toolbar input exists.
                 moveSubjectReverse();
                 // The toolbar arrives after DOMContentLoaded, so the preview guard that ran there

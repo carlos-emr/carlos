@@ -118,23 +118,54 @@
         }
     };
 
+    // The close button of the notice while it is shown, and whether the user has pressed it.
+    var closeButton = null;
+    var closedByUser = false;
+
+    /**
+     * Puts the translated text of the toolbar on the close button. The server translates only the
+     * toolbar, which can arrive after the notice and then calls this; until then the text is English.
+     */
+    status.labelNotice = function labelNotice() {
+        if (!closeButton) {
+            return;
+        }
+        var toolbar = document.getElementById("eform_floating_toolbar");
+        closeButton.textContent = (toolbar && toolbar.getAttribute("data-close-notice")) || "Close";
+    };
+
     function showFailureNotice() {
-        if (!document.body || document.getElementById("carlos-eform-timer-compat-error")) {
+        // A repeating timer fails again and again: a notice that was read and closed stays closed.
+        if (closedByUser || !document.body || document.getElementById("carlos-eform-timer-compat-error")) {
             return;
         }
         // Advisory, not an error: a failed legacy timer no longer blocks saving or printing (the
         // server delivers the document with its own advisory banner), so this warns rather than
         // alarms -- amber/role="status" to match the toolbar's post-render advisory notice, not the
-        // red/role="alert" of a hard failure. The id stays stable: the PDF render surface hides this
-        // element by that id so the banner never prints (EFormBrowserPdfService render CSS).
+        // red/role="alert" of a hard failure. The id stays stable: it keeps the banner off the paper, in
+        // the PDF render surface (EFormBrowserPdfService render CSS) and when the browser prints the
+        // page (eform_floating_toolbar_custom.css).
         var notice = document.createElement("div");
         notice.id = "carlos-eform-timer-compat-error";
         notice.setAttribute("role", "status");
         notice.style.cssText = "position:fixed;z-index:2147483647;top:0;left:0;right:0;padding:10px;"
                 + "background:#fff3cd;color:#664d03;border-bottom:1px solid #ffc107;"
-                + "font:14px sans-serif;text-align:center";
-        notice.textContent = "This eForm could not run a legacy timer, so some fields may be missing"
+                + "font:14px sans-serif;text-align:center;display:flex;align-items:center;gap:12px";
+        var message = document.createElement("span");
+        message.style.cssText = "flex:1";
+        message.textContent = "This eForm could not run a legacy timer, so some fields may be missing"
                 + " content. Review it before saving or printing.";
+        notice.appendChild(message);
+        closeButton = document.createElement("button");
+        closeButton.type = "button";
+        closeButton.style.cssText = "flex:none;font:inherit;cursor:pointer";
+        closeButton.addEventListener("click", function closeNotice() {
+            closedByUser = true;
+            closeButton = null;
+            notice.remove();
+        });
+        notice.appendChild(closeButton);
+        status.labelNotice();
         document.body.insertBefore(notice, document.body.firstChild);
     }
 

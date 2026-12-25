@@ -509,6 +509,8 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
             // condition is a 422 that the completeness gate reports, so the banner is redundant here
             // and must never be baked into a delivered document.
             + "    #carlos-apcache-lookup-failure,\n"
+            // The same for the notice that lab decision support is missing: the gate reports it.
+            + "    #carlos-lab-ds-unavailable,\n"
             + "    #labDetail {\n"
             + "      display: none !important;\n"
             + "      visibility: hidden !important;\n"

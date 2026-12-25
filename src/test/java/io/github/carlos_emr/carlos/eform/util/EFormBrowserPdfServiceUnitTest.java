@@ -1973,6 +1973,7 @@ class EFormBrowserPdfServiceUnitTest {
         // rendered PDFs and looking at them — no gate could see it, because nothing was missing.
         assertThat(EFormBrowserPdfService.PREPARE_PRINT_JS)
                 .contains("#carlos-eform-timer-compat-error")
+                .contains("#carlos-lab-ds-unavailable")
                 .contains("#carlos-render-advisory");
     }
 

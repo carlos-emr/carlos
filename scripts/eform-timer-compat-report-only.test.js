@@ -33,7 +33,18 @@ function installShim() {
     addEventListener(type, handler) { (listeners[type] = listeners[type] || []).push(handler); },
     removeEventListener() {},
     getElementById(id) { return body.children.find(node => node.id === id) || null; },
-    createElement() { return { style: {}, setAttribute() {} }; },
+    createElement() {
+      const children = [];
+      let text = '';
+      return {
+        style: {},
+        setAttribute() {},
+        addEventListener() {},
+        appendChild(child) { children.push(child); return child; },
+        get textContent() { return text + children.map(child => child.textContent).join(''); },
+        set textContent(value) { text = value; },
+      };
+    },
   };
   const dispatched = [];
   const window = {

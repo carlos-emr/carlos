@@ -190,6 +190,11 @@ report-only violation blocks nothing, so the shim ignores events whose `disposit
 is `report`. Counting them had put the advisory on every eForm that has an inline
 event handler (`scripts/eform-timer-compat-report-only.test.js`).
 
+The advisory lies over the form until the user closes it, and does not come back on that
+page. Like every notice that CARLOS lays over an eForm it is never printed: a browser
+repeats a fixed box on every page, so a new one needs its `@media print` rule and its line
+in `EFormBrowserPdfService` for the PDF (`scripts/eform-notice-print.test.js`).
+
 ## Automatic ticklers of the eForm Generator
 
 A form built with "Include automatic ticklers" posts its own request to `/ws/rs/tickler/add`
