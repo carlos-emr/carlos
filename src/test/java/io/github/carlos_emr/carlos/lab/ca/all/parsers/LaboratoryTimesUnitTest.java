@@ -85,9 +85,12 @@ class LaboratoryTimesUnitTest extends CarlosUnitTestBase {
                 assertThat(List.of(report.getTimeStamp(0, 0), report.getRequestDate(0))).as(sent + suffix).containsOnly(shown);
             }
         });
-        // A part that was sent by half is left out, and text that is not a time is not shown as one.
-        assertThat(report(feed, "20260310213", "19800102").getTimeStamp(0, 0)).isEqualTo("2026-03-10 21");
-        for (String sent : List.of("", "202", "2026-03-10", "10/03/2026", "unknown")) {
+        // A month, an hour or a last digit that cannot be is left out; it does not move the date.
+        Map.of("20260310213", "2026-03-10 21", "202600", "2026", "202613-0400", "2026", "2026031099", "2026-03-10",
+                "2026031024", "2026-03-11 00").forEach((sent, shown) ->
+                assertThat(report(feed, sent, "19800102").getTimeStamp(0, 0)).as(sent).isEqualTo(shown));
+        // Text that is not a time is not shown as one.
+        for (String sent : List.of("", "202", "0000", "000000", "2026-03-10", "10/03/2026", "unknown")) {
             assertThat(report(feed, sent, "19800102").getTimeStamp(0, 0)).as(sent).isEmpty();
         }
     }

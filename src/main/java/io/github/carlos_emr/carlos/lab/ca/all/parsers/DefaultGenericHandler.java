@@ -71,8 +71,12 @@ import ca.uhn.hl7v2.validation.impl.NoValidation;
  */
 public class DefaultGenericHandler implements MessageHandler {
 
-    /** A date with or without a time and whatever follows it, or a year or a month with an optional offset. */
-    private static final Pattern SENT_TIME = Pattern.compile("(?<time>\\d{8,14}).*|(?<partOfDate>\\d{4}|\\d{6})(?:[-+]\\d{4})?");
+    /**
+     * A date with or without a time and whatever follows it, or a year or a month with an optional offset. A month
+     * or an hour that cannot be, such as {@code 00} for an unknown month, stays outside the named groups.
+     */
+    private static final Pattern SENT_TIME = Pattern.compile("(?<time>\\d{8}(?:(?:[01]\\d|2[0-4])\\d{0,4})?).*"
+            + "|(?!0000)(?<partOfDate>\\d{4}(?:0[1-9]|1[0-2])?)(?:\\d{2})?(?:[-+]\\d{4})?");
 
     Logger logger = MiscUtils.getLogger();
 
