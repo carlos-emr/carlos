@@ -38,8 +38,10 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import org.springframework.transaction.annotation.Transactional;
@@ -217,6 +219,7 @@ public class HrmCredentialVaultService {
 
         if (request.isEnabled()) {
             validateReadyToEnable(config);
+            validateStoredSecretsReadable(config);
         }
         config.setEnabled(request.isEnabled());
         config.setLastUpdateUser(trimToNull(actor));
@@ -351,6 +354,47 @@ public class HrmCredentialVaultService {
         }
     }
 
+    /** A secret sealed with an application key that has since been replaced is there, but opens no connection. */
+    private static void validateStoredSecretsReadable(HrmSftpConfig config) {
+        List<String> unreadable = new ArrayList<>();
+        if (isUnreadable(config.getEncryptedSshPrivateKey(), "SSH private key")) {
+            unreadable.add("SSH private key");
+        }
+        if (isUnreadable(config.getEncryptedSshPassphrase(), "SSH passphrase")) {
+            unreadable.add("SSH passphrase");
+        }
+        if (isAesKeyUnreadable(config.getEncryptedAesDecryptionKey())) {
+            unreadable.add("AES decryption key");
+        }
+        if (!unreadable.isEmpty()) {
+            throw new HrmCredentialVaultException("CARLOS can no longer read these stored secrets: "
+                    + String.join(", ", unreadable) + ". Enter them again before enabling HRM polling");
+        }
+    }
+
+    private static boolean isUnreadable(String ciphertext, String label) {
+        if (!hasText(ciphertext)) {
+            return false;
+        }
+        try {
+            decryptRequiredEncryptedSecret(ciphertext, label);
+            return false;
+        } catch (HrmCredentialVaultException e) {
+            return true;
+        }
+    }
+
+    private static boolean isAesKeyUnreadable(String ciphertext) {
+        if (!hasText(ciphertext)) {
+            return false;
+        }
+        try {
+            return !HrmPayloadDecryptor.isValidHexKey(decryptRequiredEncryptedSecret(ciphertext, "AES decryption key"));
+        } catch (HrmCredentialVaultException e) {
+            return true;
+        }
+    }
+
     private static void validateSshPrivateKeyInMemory(String pem, String passphrase) {
         byte[] keyBytes = pem.getBytes(StandardCharsets.UTF_8);
         byte[] passBytes = passphrase == null ? null : passphrase.getBytes(StandardCharsets.UTF_8);
@@ -439,7 +483,10 @@ public class HrmCredentialVaultService {
                 sshPassConfigured,
                 aesKeyConfigured,
                 aesKeyConfigured ? computeNonSecretAesKeyPrefix(config.getEncryptedAesDecryptionKey()) : null,
-                pollItemDao.findQuarantinedPoisonFilenameHashes(0).size());
+                pollItemDao.findQuarantinedPoisonFilenameHashes(0).size(),
+                isUnreadable(config.getEncryptedSshPrivateKey(), "SSH private key"),
+                isUnreadable(config.getEncryptedSshPassphrase(), "SSH passphrase"),
+                isAesKeyUnreadable(config.getEncryptedAesDecryptionKey()));
     }
 
     private static String computeNonSecretSshKeyFingerprint(HrmSftpConfig config) {

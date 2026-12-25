@@ -127,16 +127,24 @@
                                 <c:otherwise><fmt:message key="hrm.admin.config.state.disabled"/></c:otherwise>
                             </c:choose>
                         </span>
-                        <span class="badge ${vault.sshPrivateKeyConfigured() ? 'text-bg-success' : 'text-bg-warning'}">
+                        <span class="badge ${vault.sshPrivateKeyUnreadable() ? 'text-bg-danger' : vault.sshPrivateKeyConfigured() ? 'text-bg-success' : 'text-bg-warning'}">
                             <fmt:message key="hrm.admin.config.vault.sshKey"/>:
                             <c:choose>
+                                <c:when test="${vault.sshPrivateKeyUnreadable()}"><fmt:message key="hrm.admin.config.vault.unreadable"/></c:when>
                                 <c:when test="${vault.sshPrivateKeyConfigured()}"><fmt:message key="hrm.admin.config.vault.configured"/></c:when>
                                 <c:otherwise><fmt:message key="hrm.admin.config.vault.missing"/></c:otherwise>
                             </c:choose>
                         </span>
-                        <span class="badge ${vault.aesDecryptionKeyConfigured() ? 'text-bg-success' : 'text-bg-warning'}">
+                        <c:if test="${vault.sshPassphraseUnreadable()}">
+                            <span class="badge text-bg-danger">
+                                <fmt:message key="hrm.admin.config.label.sshPassphrase"/>:
+                                <fmt:message key="hrm.admin.config.vault.unreadable"/>
+                            </span>
+                        </c:if>
+                        <span class="badge ${vault.aesDecryptionKeyUnreadable() ? 'text-bg-danger' : vault.aesDecryptionKeyConfigured() ? 'text-bg-success' : 'text-bg-warning'}">
                             <fmt:message key="hrm.admin.config.vault.aesKey"/>:
                             <c:choose>
+                                <c:when test="${vault.aesDecryptionKeyUnreadable()}"><fmt:message key="hrm.admin.config.vault.unreadable"/></c:when>
                                 <c:when test="${vault.aesDecryptionKeyConfigured()}"><fmt:message key="hrm.admin.config.vault.configured"/></c:when>
                                 <c:otherwise><fmt:message key="hrm.admin.config.vault.missing"/></c:otherwise>
                             </c:choose>

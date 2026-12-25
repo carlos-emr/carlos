@@ -220,6 +220,64 @@ class HrmCredentialVaultServiceUnitTest {
         }
     }
 
+    @Test
+    @DisplayName("secrets sealed with another application key are shown as unreadable and stop the enabling")
+    void shouldAskForStoredSecretsAgain_whenTheApplicationKeyWasReplaced() {
+        HrmConfigUpdateRequest request = validEnableRequest();
+        request.setSshPrivateKeyPem(fakeEncryptedSshPrivateKeyPem);
+        request.setSshPassphrase(FAKE_PASSPHRASE);
+        HrmVaultStatus readable = service.saveConfigInternal(request, "999998");
+        assertThat(readable.sshPrivateKeyUnreadable()).isFalse();
+        assertThat(readable.sshPassphraseUnreadable()).isFalse();
+        assertThat(readable.aesDecryptionKeyUnreadable()).isFalse();
+
+        withAnotherApplicationKey(() -> {
+            HrmVaultStatus unreadable = service.getStatus();
+            assertThat(unreadable.sshPrivateKeyUnreadable()).isTrue();
+            assertThat(unreadable.sshPassphraseUnreadable()).isTrue();
+            assertThat(unreadable.aesDecryptionKeyUnreadable()).isTrue();
+
+            HrmConfigUpdateRequest blankSecrets = validEnableRequest();
+            blankSecrets.setSshPrivateKeyPem(null);
+            blankSecrets.setAesDecryptionKeyHex(null);
+            assertThatThrownBy(() -> service.saveConfigInternal(blankSecrets, "999998"))
+                    .isInstanceOf(HrmCredentialVaultException.class)
+                    .hasMessageContaining("SSH private key, SSH passphrase, AES decryption key")
+                    .hasMessageContaining("again");
+
+            blankSecrets.setEnabled(false);
+            assertThat(service.saveConfigInternal(blankSecrets, "999998").enabled())
+                    .as("polling can still be switched off").isFalse();
+
+            assertThat(service.saveConfigInternal(request, "999998").aesDecryptionKeyUnreadable())
+                    .as("entering the secrets again repairs the configuration").isFalse();
+        });
+    }
+
+    @Test
+    void shouldAskForTheAesKeyAgain_whenTheStoredValueIsNoAesKey() throws Exception {
+        service.saveConfigInternal(validEnableRequest(), "999998");
+        storedConfig.get().setEncryptedAesDecryptionKey(EncryptionUtils.encrypt("FAKE value of another field"));
+
+        assertThat(service.getStatus().aesDecryptionKeyUnreadable()).isTrue();
+        assertThat(service.getStatus().sshPrivateKeyUnreadable()).isFalse();
+    }
+
+    private static void withAnotherApplicationKey(Runnable checks) {
+        CarlosProperties properties = CarlosProperties.getInstance();
+        String original = properties.getProperty(EncryptionUtils.SECRET_KEY_ENV_VAR);
+        try {
+            properties.setProperty(EncryptionUtils.SECRET_KEY_ENV_VAR, EncryptionUtils.generateSecretKey());
+            EncryptionUtils.prepareSecretKeySpec();
+            checks.run();
+        } catch (java.security.NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException(impossible);
+        } finally {
+            properties.setProperty(EncryptionUtils.SECRET_KEY_ENV_VAR, original);
+            EncryptionUtils.prepareSecretKeySpec();
+        }
+    }
+
     private HrmConfigUpdateRequest validEnableRequest() {
         HrmConfigUpdateRequest req = new HrmConfigUpdateRequest();
         req.setEnabled(true);

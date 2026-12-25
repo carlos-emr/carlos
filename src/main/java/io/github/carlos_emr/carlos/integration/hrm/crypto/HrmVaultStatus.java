@@ -53,6 +53,9 @@ import java.time.Instant;
  * @param aesDecryptionKeyConfigured boolean whether an encrypted AES-128 decryption key is stored
  * @param aesKeyChecksumPrefix      String non-secret SHA-256 prefix identifying the stored AES key (nullable)
  * @param skippedFileCount          int remote files later polls pass over because processing them failed
+ * @param sshPrivateKeyUnreadable    boolean whether the stored SSH private key cannot be decrypted any more
+ * @param sshPassphraseUnreadable    boolean whether the stored SSH passphrase cannot be decrypted any more
+ * @param aesDecryptionKeyUnreadable boolean whether the stored AES key cannot be decrypted or is no AES-128 key
  *
  * @since 2026-12-20
  */
@@ -78,5 +81,8 @@ public record HrmVaultStatus(
         boolean sshPassphraseConfigured,
         boolean aesDecryptionKeyConfigured,
         String aesKeyChecksumPrefix,
-        int skippedFileCount) {
+        int skippedFileCount,
+        boolean sshPrivateKeyUnreadable,
+        boolean sshPassphraseUnreadable,
+        boolean aesDecryptionKeyUnreadable) {
 }

@@ -373,6 +373,7 @@ class HrmAdminWebActionsUnitTest extends CarlosUnitTestBase {
         return new HrmVaultStatus(
                 true, "sftp.fake-hrm.example", 22, "FAKE-USER", "Test",
                 30, 26214400, true, 3, 0, null, null, null, "FOUR_WAY",
-                "SHA256:FAKE", true, true, "abcd1234", false, true, "ef567890", 0);
+                "SHA256:FAKE", true, true, "abcd1234", false, true, "ef567890", 0,
+                false, false, false);
     }
 }
