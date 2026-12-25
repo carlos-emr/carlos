@@ -1,0 +1,182 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+'use strict';
+// Uploads files with the production html5AddDocuments.jsp and noswfupload.js in Chromium. Only the server is a fixture.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const http = require('node:http');
+const path = require('node:path');
+const { after, before, test } = require('node:test');
+const { chromium } = require('playwright');
+
+const WEBAPP = path.join(__dirname, '..', 'src/main/webapp');
+const PAGE = '/documentManager/ViewHtml5AddDocuments';
+
+/** The page with its JSP parts filled in: the default queue, and the provider FAKE-Alpha (101). */
+function uploadPage() {
+  const html = fs.readFileSync(path.join(WEBAPP, 'WEB-INF/jsp/documentManager/html5AddDocuments.jsp'), 'utf8')
+    .replace(/<%--[\s\S]*?--%>/g, '').replace(/<%@[\s\S]*?%>/g, '')
+    .replace(/<security:oscarSec[\s\S]*?<\/security:oscarSec>/, '')
+    .replace(/<%\s*for \(Hashtable[\s\S]*?<%}%>/, '<option value="1" selected>default</option>')
+    .replace(/<%\s*for \(int i[\s\S]*?<%}%>/, '<option value="101">FAKE-Alpha</option>')
+    .replace(/<%=\s*request\.getContextPath\(\)\s*%>/g, '').replace(/<%=queueId%>/g, '1')
+    .replace(/<carlos:encode value='<%= provider %>'[^>]*\/>/g, '0')
+    .replace(/<%=\("-?\d+"\.equals\(provider\)[^%]*%>/g, '')
+    .replace(/<fmt:[^>]*\/>/g, '').replace(/\$\{pageContext\.request\.contextPath\}/g, '')
+    .replace(/<%[^=][\s\S]*?%>/g, '');
+  assert.doesNotMatch(html, /<%|\$\{|<\/?(?:security|fmt|carlos):/, 'Unrendered JSP in the browser fixture');
+  return html;
+}
+
+let browser;
+before(async () => { browser = await chromium.launch(); });
+after(async () => { await browser?.close(); });
+
+/**
+ * Runs the steps on a page whose server answers each file with `answers[name]`: a refusal, or stored when missing.
+ * A real server, because Chromium sends no upload events for an intercepted request.
+ */
+async function withUploadPage(answers, steps) {
+  const sent = [];
+  const errors = [];
+  const server = http.createServer(async (request, response) => {
+    const { pathname, searchParams } = new URL(request.url, 'http://fixture');
+    if (request.method === 'POST') {
+      if (Object.values(answers).some(({ early, content }) => early && content.length < request.headers['content-length'])) {
+        response.writeHead(413, { Connection: 'close' }).end();
+        return setTimeout(() => request.socket.destroy(), 300);
+      }
+      const chunks = [];
+      for await (const chunk of request) {
+        chunks.push(chunk);
+        if (chunk.includes('CUT OFF WHILE SENDING')) return request.socket.destroy();
+      }
+      const name = /filename="([^"]+)"/.exec(Buffer.concat(chunks).toString('latin1'))[1];
+      sent.push({ name, providers: searchParams.get('providers'), queue: searchParams.get('queue') });
+      const { status = 200, reason, broken, during } = answers[name] || {};
+      if (during) await during();
+      if (broken) return request.socket.destroy();
+      return response.writeHead(status, reason ? { oscar_error: reason } : {}).end();
+    }
+    if (pathname === PAGE) return response.writeHead(200, { 'Content-Type': 'text/html; charset=UTF-8' }).end(uploadPage());
+    const file = path.join(WEBAPP, path.normalize(pathname));
+    if (!pathname.startsWith('/share/') || !fs.existsSync(file)) return response.writeHead(404).end();
+    return response.writeHead(200, { 'Content-Type': file.endsWith('.css') ? 'text/css' : 'application/javascript' })
+      .end(fs.readFileSync(file));
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const context = await browser.newContext({ baseURL: `http://127.0.0.1:${server.address().port}` });
+  try {
+    const page = await context.newPage();
+    page.setDefaultTimeout(5000);
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.goto(PAGE);
+    await steps({
+      page, sent,
+      choose: (...names) => page.setInputFiles('div.noswfupload input[type=file]', names.map((name) => ({ name,
+        mimeType: 'application/pdf', buffer: answers[name]?.content || Buffer.from('%PDF-FAKE') }))),
+      upload: () => page.click('#noswfuploadSubmit'),
+      // Chromium itself repeats a request when a connection it kept open breaks.
+      names: () => sent.map(({ name }) => name).filter((name, i, all) => name !== all[i - 1]),
+      listed: () => page.locator('div.noswfupload li').allTextContents(),
+      info: () => page.locator('div.noswfupload .info').evaluate((info) => Array.from(info.childNodes)
+        .filter((node) => node.nodeType === Node.TEXT_NODE).map((node) => node.data)),
+      /** Waits for the page to accept new files again. */
+      ready: () => page.waitForFunction(() => !document.getElementById('noswfuploadSubmit').disabled
+        && !document.querySelector('div.noswfupload input[type=file]').disabled),
+    });
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+  }
+}
+
+test('stores every file and empties the list', () => withUploadPage({}, async (uploader) => {
+  await uploader.choose('FAKE-1.pdf', 'FAKE-2.pdf');
+  await uploader.upload();
+  await uploader.ready();
+  assert.deepEqual(uploader.names(), ['FAKE-2.pdf', 'FAKE-1.pdf']);
+  assert.deepEqual(await uploader.listed(), []);
+  assert.deepEqual(await uploader.info(), ['']);
+}));
+
+const refusal = { status: 400, reason: 'File is empty' };
+
+test('sends the files after a refused one and keeps the refused one in the list', () => withUploadPage({ 'FAKE-2.pdf': refusal },
+  async (uploader) => {
+    await uploader.choose('FAKE-1.pdf', 'FAKE-2.pdf', 'FAKE-3.pdf');
+    await uploader.upload();
+    await uploader.ready();
+    assert.deepEqual(uploader.names(), ['FAKE-3.pdf', 'FAKE-2.pdf', 'FAKE-1.pdf']);
+    assert.deepEqual(await uploader.listed(), ['FAKE-2.pdf'], 'the stored files are not offered for a second upload');
+    assert.deepEqual(await uploader.info(), ['WARNING: Unable to upload FAKE-2.pdf(File is empty)']);
+  }));
+
+test('names every refused file, also the first and the last one sent', () => withUploadPage(
+  { 'FAKE-3.pdf': refusal, 'FAKE-1.pdf': { status: 502 } }, async (uploader) => {
+    await uploader.choose('FAKE-1.pdf', 'FAKE-2.pdf', 'FAKE-3.pdf');
+    await uploader.upload();
+    await uploader.ready();
+    assert.deepEqual(uploader.names(), ['FAKE-3.pdf', 'FAKE-2.pdf', 'FAKE-1.pdf']);
+    assert.deepEqual(await uploader.listed(), ['FAKE-3.pdf', 'FAKE-1.pdf']);
+    assert.deepEqual(await uploader.info(), ['WARNING: Unable to upload FAKE-3.pdf(File is empty)',
+      'WARNING: Unable to upload FAKE-1.pdf(Upload failed (502))']);
+    const [info, button] = await Promise.all(['div.noswfupload .info', '#noswfuploadSubmit']
+      .map((part) => uploader.page.locator(part).boundingBox()));
+    assert.ok(info.y + info.height <= button.y + 1, 'the button does not cover the warnings');
+  }));
+
+for (const [when, answer] of [
+  ['before the server answers', { broken: true }],
+  ['while a file is being sent', { content: Buffer.concat([Buffer.from('%PDF CUT OFF WHILE SENDING'), Buffer.alloc(8 << 20)]) }],
+]) {
+  test(`goes on when the connection breaks ${when}`, () => withUploadPage({ 'FAKE-2.pdf': answer }, async (uploader) => {
+    await uploader.choose('FAKE-1.pdf', 'FAKE-2.pdf');
+    await uploader.upload();
+    await uploader.ready();
+    assert.equal(uploader.names().at(-1), 'FAKE-1.pdf');
+    assert.deepEqual(await uploader.listed(), ['FAKE-2.pdf']);
+    assert.deepEqual(await uploader.info(), ['WARNING: Unable to upload FAKE-2.pdf(Upload failed (the connection was interrupted))']);
+  }));
+}
+
+test('goes on when the server refuses a file before it has received all of it', () => withUploadPage(
+  { 'FAKE-2.pdf': { early: true, content: Buffer.alloc(8 << 20) } }, async (uploader) => {
+    await uploader.choose('FAKE-1.pdf', 'FAKE-2.pdf');
+    await uploader.upload();
+    await uploader.ready();
+    assert.deepEqual(uploader.names(), ['FAKE-1.pdf']);
+    assert.deepEqual(await uploader.listed(), ['FAKE-2.pdf']);
+    assert.deepEqual(await uploader.info(), ['WARNING: Unable to upload FAKE-2.pdf(Upload failed (413))']);
+  }));
+
+test('sends a refused file again with the next press of the button', () => {
+  const answers = { 'FAKE-1.pdf': refusal };
+  return withUploadPage(answers, async (uploader) => {
+    await uploader.choose('FAKE-1.pdf');
+    await uploader.upload();
+    await uploader.ready();
+    delete answers['FAKE-1.pdf'];
+    await uploader.upload();
+    await uploader.ready();
+    assert.equal(uploader.sent.length, 2);
+    assert.deepEqual(await uploader.listed(), []);
+    assert.deepEqual(await uploader.info(), ['']);
+  });
+});
+
+test('does not send a waiting file that is removed during the upload', () => {
+  const answers = {};
+  return withUploadPage(answers, async (uploader) => {
+    answers['FAKE-3.pdf'] = { during: () => uploader.page.locator('div.noswfupload li a', { hasText: 'FAKE-2.pdf' }).dblclick() };
+    await uploader.choose('FAKE-1.pdf', 'FAKE-2.pdf', 'FAKE-3.pdf');
+    await uploader.upload();
+    await uploader.ready();
+    assert.deepEqual(uploader.names(), ['FAKE-3.pdf', 'FAKE-1.pdf']);
+    assert.deepEqual(await uploader.listed(), []);
+  });
+});

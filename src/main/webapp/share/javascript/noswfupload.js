@@ -249,6 +249,7 @@
                                      this["on" + event] = callback
                                  }
                              },
+                             uploaded = false,
                              i = 0;
                          i < length;
                          i++
@@ -266,6 +267,7 @@
                     upload.addEventListener(
                         "load",
                         function (rpe) {
+                            uploaded = true;
                             if (handler.onreadystatechange === false) {
                                 if (isFunction(handler.onload))
                                     handler.onload(rpe, xhr);
@@ -303,6 +305,17 @@
                         },
                         false
                     );
+
+                    // A server can answer before it has the whole file. The upload then has no "load" event of its own.
+                    if (xhr.upload)
+                        xhr.addEventListener(
+                            "load",
+                            function () {
+                                if (!uploaded)
+                                    upload.dispatchEvent(new ProgressEvent("load"));
+                            },
+                            false
+                        );
 
                     xhr.open("post", handler.url, true);
                     if (!xhr.upload) {
@@ -446,7 +459,9 @@
         })(Object.prototype.toString),
 
         /**
-         * @description send a collection of files via sendFile method
+         * @description send a collection of files via sendFile method. A file that fails does not keep the files
+         *              after it back: onerror is called for it, handler.failed lists it as {file, message}, and
+         *              onload is called once, after the last file, also when files failed.
          * @param       Object      handler used to perform operations (for example, a wrap Object)
          * @param       Number      optional file maxSize
          * @return      Object      the handler itself
@@ -456,6 +471,7 @@
                 i = 0,
                 onload = handler.onload,
                 onloadstart = handler.onloadstart;
+            handler.failed = [];
             handler.current = 0;
             handler.total = 0;
             handler.sent = 0;
@@ -463,19 +479,38 @@
                 handler.total += handler.files[handler.current++].fileSize;
             handler.current = 0;
             if (length && handler.files[0].fileSize !== -1) {
-                handler.file = handler.files[handler.current];
-                $.sendFile(handler, maxSize).onload = function (rpe, xhr) {
-                    handler.onloadstart = null;
-                    handler.sent += handler.files[handler.current].fileSize;
-                    if (++handler.current < length) {
-                        handler.file = handler.files[handler.current];
-                        $.sendFile(handler, maxSize).onload = arguments.callee;
-                    } else if (onload) {
+                // The user can remove files from handler.files while others are being sent.
+                var files = handler.files.slice(),
+                    onerror = handler.onerror,
+                    sendNext = function (rpe, xhr) {
+                        while (handler.current < length && handler.files.indexOf(files[handler.current]) === -1)
+                            handler.sent += files[handler.current++].fileSize;
+                        if (handler.current < length) {
+                            handler.file = files[handler.current];
+                            $.sendFile(handler, maxSize);
+                            return;
+                        }
                         handler.onloadstart = onloadstart;
+                        handler.onerror = onerror;
                         handler.onload = onload;
-                        handler.onload(rpe, xhr);
-                    }
+                        if (onload)
+                            handler.onload(rpe, xhr);
+                    };
+                handler.onload = function (rpe, xhr) {
+                    handler.onloadstart = null;
+                    handler.sent += files[handler.current++].fileSize;
+                    sendNext(rpe, xhr);
                 };
+                handler.onerror = function (message) {
+                    // An event instead of a text: the connection broke while the file was being sent.
+                    if (typeof message !== "string")
+                        message = "Upload failed (the connection was interrupted)";
+                    handler.failed.push({file: handler.file, message: message});
+                    if (onerror)
+                        onerror.call(handler, message);
+                    handler.onload();
+                };
+                sendNext();
             } else if (length) {
                 handler.total = length * 100;
                 handler.file = handler.files[handler.current];
