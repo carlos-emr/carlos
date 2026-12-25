@@ -77,6 +77,9 @@ and other liscences (MIT, LGPL etc) as indicated
 <fmt:message key="eFormGenerator.Again" var="loadImageAgainSuffix"/>
 <fmt:message key="eFormGenerator.stampRefused" var="stampRefusedMessage"/>
 <fmt:message key="eform.floatingToolbar.ticklerNotCreated" var="ticklerNotCreatedMessage"/>
+<fmt:message key="eFormGenerator.layoutSaved" var="layoutSavedMessage"/>
+<fmt:message key="eFormGenerator.layoutNotSaved" var="layoutNotSavedMessage"/>
+<fmt:message key="eFormGenerator.layoutNotRestored" var="layoutNotRestoredMessage"/>
 <%
     boolean eformGeneratorIndivicaPrintEnabled = CarlosProperties.getInstance().isPropertyActive("eform_generator_indivica_print_enabled");
     boolean eformGeneratorIndivicaFaxEnabled = CarlosProperties.getInstance().isPropertyActive("eform_generator_indivica_fax_enabled");
@@ -2640,12 +2643,10 @@ and other liscences (MIT, LGPL etc) as indicated
                    value='<fmt:message key="eFormGenerator.generateLoadButton"/>' onClick="injectHtml();">
             <input name="reset" id="reset" type="button"
                    value='<fmt:message key="eFormGenerator.generateResetButton"/>' onclick="resetAll();">
-            <!--  Cookie Monster says hello! -->
             <input name="save" id="save" type="button" value='<fmt:message key="eFormGenerator.generateSaveButton"/>'
-                   onclick="save_to_cookie();">
+                   onclick="saveLayout();">
             <input name="restore" id="restore" type="button"
                    value='<fmt:message key="eFormGenerator.generateRestoreSaveButton"/>' onclick="restoreSaved();">
-            <!--  Cookie Monster says bye! -->
             <p>- <fmt:message key="eFormGenerator.generatehint1"/>
                 <br>- <fmt:message key="eFormGenerator.generatehint2"/>
                 <br>- <fmt:message key="eFormGenerator.generatehint3"/>
@@ -3302,37 +3303,35 @@ and other liscences (MIT, LGPL etc) as indicated
 
     <!-- Drawing code ends -->
 </script>
-<!--  Cookie Monster says hello! -->
 <script type="text/javascript">
-    function getCookie(name) {
-        var dc = document.cookie;
-        var cname = name + "=";
+    // Save keeps the layout in this browser, as JSON because a field's text can hold any character.
+    var SAVED_LAYOUT = 'carlos.eformGenerator.layout';
 
-        if (dc.length > 0) {
-            begin = dc.indexOf(cname);
-            if (begin != -1) {
-                begin += cname.length;
-                end = dc.indexOf(";", begin);
-                if (end == -1) end = dc.length;
-                return dc.substring(begin, end);
-            }
+    function saveLayout() {
+        try {
+            localStorage.setItem(SAVED_LAYOUT, JSON.stringify({drawData: DrawData, inputCounter: inputCounter}));
+        } catch (e) {
+            alert("${carlos:forJavaScript(layoutNotSavedMessage)}");
+            return;
         }
-        return null;
-    }
-
-    function save_to_cookie() {
-        var exp = new Date();
-        exp.setTime(exp.getTime() + (1000 * 60 * 60 * 24 * 30));
-        document.cookie = "drawdata" + "=" + DrawData + "; expires=" + exp.toGMTString() + "; path=/";
-        document.cookie = "inputcounter" + "=" + inputCounter + "; expires=" + exp.toGMTString() + "; path=/";
+        alert("${carlos:forJavaScript(layoutSavedMessage)}");
     }
 
     function restoreSaved() {
-        DrawData = getCookie("drawdata").split(",");
-        inputCounter = getCookie("inputcounter");
+        var layout = null;
+        try {
+            layout = JSON.parse(localStorage.getItem(SAVED_LAYOUT));
+        } catch (e) {
+            // reported below, like a browser without a saved layout
+        }
+        if (!layout || !Array.isArray(layout.drawData)) {
+            alert("${carlos:forJavaScript(layoutNotRestoredMessage)}");
+            return;
+        }
+        DrawData = layout.drawData;
+        inputCounter = layout.inputCounter;
         RedrawAll();
     }
 </script>
-<!--  Cookie Monster says bye! -->
 </body>
 </html>
