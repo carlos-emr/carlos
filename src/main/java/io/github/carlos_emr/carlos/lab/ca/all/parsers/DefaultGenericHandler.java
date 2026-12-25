@@ -176,6 +176,25 @@ public class DefaultGenericHandler implements MessageHandler {
                 "yyyy-MM-dd HH:mm:ss".substring(0, known + known / 2 - 2));
     }
 
+    /**
+     * Shows a birth date as far as it was sent, {@code YYYY[-MM[-DD]]}. Text that is no date, or a day that no month
+     * has, is returned as it was sent. If it were left blank, the patient search would not compare it, and the health
+     * number and the sex alone would file the report.
+     *
+     * @return String the birth date, empty when none was sent
+     */
+    static String birthDateAsSent(String raw) {
+        String sent = raw == null ? "" : raw.trim();
+        if (sent.equals("\"\"")) {
+            return ""; // HL7's way to say that a field has no value
+        }
+        // A birth date is a calendar day, so a time of day must not move it.
+        String date = sent.matches("\\d{8}.*") ? sent.substring(0, 8) : sent;
+        String born = safeFormatDateTime(date);
+        boolean dayExists = date.startsWith(born.replace("-", ""));
+        return born.isEmpty() || !dayExists ? sent : born;
+    }
+
     public void init(String hl7Body) throws HL7Exception {
 
         // Orders and results are looked up by name directly under the message. HAPI puts them into
@@ -564,7 +583,7 @@ public class DefaultGenericHandler implements MessageHandler {
 
     public String getDOB() {
         try {
-            return (formatDateTime(ObservationTime.dateDigits(getString(terser.get("/.PID-7-1")))).substring(0, 10));
+            return birthDateAsSent(terser.get("/.PID-7-1"));
         } catch (Exception e) {
             return ("");
         }
@@ -573,6 +592,10 @@ public class DefaultGenericHandler implements MessageHandler {
     public String getAge() {
         String age = "N/A";
         String dob = getDOB();
+        // The parser of dates would read "10-05-1980" as a day in the year 10.
+        if (!dob.matches("\\d{4}-\\d{2}-\\d{2}")) {
+            return age;
+        }
         try {
             // Some examples
             DateFormat formatter = new SimpleDateFormat("yyyy-MM-dd");

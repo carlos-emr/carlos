@@ -526,13 +526,14 @@ public class CDLHandler extends DefaultGenericHandler {
 
     @Override
     public String getDOB() {
-        return safeFormatDateTime(getRawField(getPidSegment(), 7, 0, 1, 1));
+        return birthDateAsSent(getRawField(getPidSegment(), 7, 0, 1, 1));
     }
 
     @Override
     public String getAge() {
         String dob = getDOB();
-        if (dob.isEmpty()) {
+        // The parser of dates would read "10-05-1980" as a day in the year 10.
+        if (!dob.matches("\\d{4}-\\d{2}-\\d{2}")) {
             return "N/A";
         }
         Date birthDate = UtilDateUtilities.StringToDate(dob, "yyyy-MM-dd");

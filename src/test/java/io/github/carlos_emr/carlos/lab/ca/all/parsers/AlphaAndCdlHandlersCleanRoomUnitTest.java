@@ -221,6 +221,28 @@ class AlphaAndCdlHandlersCleanRoomUnitTest {
     }
 
     @ParameterizedTest
+    @CsvSource({"1980,1980", "198000,1980", "198005,1980-05", "19800510,1980-05-10", "19800510093000-0500,1980-05-10", "'\"\"',''", "'',''",
+            // The patient search refuses a birth date it cannot read; left blank, it would not compare it.
+            "1980-05-10,1980-05-10", "1980-05,1980-05", "10/05/1980,10/05/1980", "10-05-1980,10-05-1980", "19805,19805",
+            "0000,0000", "' not known ',not known"})
+    @DisplayName("CDLHandler shows the birth date as far as it was sent, and an age only for a whole one")
+    void shouldShowThePartsOfTheBirthDate_thatWereSent(String sent, String shown) throws Exception {
+        CDLHandler cdl = new CDLHandler();
+        cdl.init(String.join("\r",
+                "MSH|^~\\&|LAB|FAC|CARLOS|CLINIC|20261016103000||ORU^R01|FAKEBORN|P|2.3",
+                "PID|1||FAKE-CLI-9||FAKE-SMITH^FAKE-ALEX||" + sent + "|M",
+                "OBR|1|PL1|ACC-9|PNL^Chemistry Panel|||20261015091500",
+                "OBX|1|NM|K^Potassium^Serum K||6.2|mmol/L|3.5-5.0|H|||F") + "\r");
+
+        assertThat(cdl.getDOB()).isEqualTo(shown);
+        if (shown.equals("1980-05-10")) {
+            assertThat(cdl.getAge()).isNotEqualTo("N/A").isNotBlank();
+        } else {
+            assertThat(cdl.getAge()).isEqualTo("N/A");
+        }
+    }
+
+    @ParameterizedTest
     @CsvSource({"20261014080000,20261015091500,20261013,2026-10-14 08:00:00", "'',20261015091500,20261013,2026-10-15 09:15:00",
             "unknown,202610150915,20261013,2026-10-15 09:15", "'','',20261013073000,2026-10-13 07:30:00",
             "'','',20261013,2026-10-13", "'','','',''"})

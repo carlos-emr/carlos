@@ -80,7 +80,7 @@ public class EpsilonHandler extends DefaultGenericHandler {
     /**
      * Formats an HL7 {@code TS} value like the other generic handlers ({@code yyyy-MM-dd HH:mm:ss},
      * truncated to the precision sent), which is what the lab views show and what
-     * {@code MessageUploader} and {@link #getDOB()} expect. Fractional seconds and a timezone
+     * {@code MessageUploader} expects. Fractional seconds and a timezone
      * offset, which v2.3 allows after the date and time, are dropped first (see
      * {@link #timestampDigits(String)}). A value that is not a valid {@code TS}, or that the shared
      * formatter still cannot read, is returned trimmed rather than dropped, as this handler always

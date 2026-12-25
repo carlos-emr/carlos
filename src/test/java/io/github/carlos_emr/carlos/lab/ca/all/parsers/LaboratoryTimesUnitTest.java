@@ -18,6 +18,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -98,6 +99,29 @@ class LaboratoryTimesUnitTest extends CarlosUnitTestBase {
         for (String sent : List.of("19800102000000+1400", "19800102000000.000+1400", "198001020000+1400", "19800102235959-1200")) {
             assertThat(report(feed, "20260310213000", sent).getDOB()).as(sent).startsWith("1980-01-02");
         }
+    }
+
+    /** The patient search compares what a reader returns here; left blank, it would not compare the birth date at all. */
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"ALPHA", "CDL", "EPSILON", "HL7"})
+    void shouldShowTheBirthDate_asFarAsItWasSent(String feed) {
+        for (String whole : List.of("19800102", "1980010224", "19800102240000", "1980-01-02")) {
+            MessageHandler report = report(feed, "20260310213000", whole);
+            assertThat(report.getDOB()).as(whole).isEqualTo("1980-01-02");
+            assertThat(report.getAge()).as(whole).isNotBlank().isNotEqualTo("N/A");
+        }
+        Map<String, String> shown = new HashMap<>(Map.of("1980", "1980", "1980-0500", "1980", "198000", "1980",
+                "198001", "1980-01", "", "", "\"\"", ""));
+        // Text that is no date is shown as it was sent, and so is a day that no month has.
+        for (String unreadable : List.of("1980-01", "02/01/1980", "02-01-1980", "19801", "0000", "unknown", "19801301",
+                "19800230", "19800000")) {
+            shown.put(unreadable, unreadable);
+        }
+        shown.forEach((sent, expected) -> {
+            MessageHandler report = report(feed, "20260310213000", sent);
+            assertThat(report.getDOB()).as(sent).isEqualTo(expected);
+            assertThat(report.getAge()).as(sent).isEqualTo("N/A");
+        });
     }
 
     @Test
