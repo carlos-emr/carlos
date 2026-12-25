@@ -87,8 +87,6 @@
                maxHttpHeaderSize="16384"
                address="127.0.0.1"
                connectionTimeout="20000"
-               keepAliveTimeout="60000"
-               maxKeepAliveRequests="-1"
                maxPostSize="52428800"
                maxSwallowSize="52428800"
                maxParameterCount="10000"

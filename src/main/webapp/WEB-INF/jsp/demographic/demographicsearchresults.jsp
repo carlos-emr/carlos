@@ -356,11 +356,15 @@
                         List<Integer> results = oscarLogDao.getRecentDemographicsAccessedByProvider(providerNo, 0, mostRecentPatientListSize, deniedPatients);
                         demoList = new ArrayList<Demographic>();
                         if (results != null && !results.isEmpty()) {
-                            List<Demographic> fetched = demographicDao.getDemographics(results);
-                            Map<Integer, Demographic> byId = new HashMap<Integer, Demographic>(fetched.size() * 2);
-                            for (Demographic d : fetched) {
-                                if (d != null && d.getDemographicNo() != null) {
-                                    byId.put(d.getDemographicNo(), d);
+                            Map<Integer, Demographic> byId = new HashMap<Integer, Demographic>(results.size() * 2);
+                            // The audit list can be larger than a single demographic lookup allows.
+                            int batchSize = DemographicDao.MAX_SEARCH_RESULT_SIZE;
+                            for (int start = 0; start < results.size(); start += batchSize) {
+                                int end = Math.min(start + batchSize, results.size());
+                                for (Demographic d : demographicDao.getDemographics(results.subList(start, end))) {
+                                    if (d != null && d.getDemographicNo() != null) {
+                                        byId.put(d.getDemographicNo(), d);
+                                    }
                                 }
                             }
                             for (Integer r : results) {

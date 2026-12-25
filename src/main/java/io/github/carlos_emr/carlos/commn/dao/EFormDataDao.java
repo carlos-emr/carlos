@@ -126,9 +126,7 @@ public interface EFormDataDao extends AbstractDao<EFormData> {
      * @param demographicId Integer patient demographic number
      * @return Set of latest winning {@code fdid} values
      */
-    default java.util.Set<Integer> findLatestShowLatestFormOnlyIds(Integer demographicId) {
-        return java.util.Collections.emptySet();
-    }
+    java.util.Set<Integer> findLatestShowLatestFormOnlyIds(Integer demographicId);
 
     public List<EFormData> getFormsSameFidSamePatient(Integer fdid);
 

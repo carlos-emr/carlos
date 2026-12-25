@@ -364,16 +364,14 @@ public interface MeasurementDao extends AbstractDao<Measurement>, CdsExportPatie
      * using the same chart ordering as {@link #findHistoryPage}
      * ({@code dateObserved DESC, createDate DESC, id DESC}).
      *
-     * <p>Map keys preserve each winning row's stored {@code type} string; callers matching against
-     * catalog type codes under MariaDB's {@code utf8mb4_general_ci} ({@code PAD SPACE}) collation
-     * should normalize case and trailing ASCII spaces.</p>
+     * <p>The database matches stored codes to the newest catalogue definition under the
+     * column collation, just as {@link #findMeasurementsTypes} does. Use the returned
+     * catalogue keys verbatim. A patient's uncatalogued readings are not panel items.</p>
      *
-     * @param demographicId Integer the patient's demographic ID
-     * @return Map keyed by stored measurement type code to its newest {@link Measurement}
+     * @param demographicId the patient's demographic ID
+     * @return latest reading by catalogue code
      */
-    default java.util.Map<String, Measurement> findLatestByDemographicId(Integer demographicId) {
-        return java.util.Collections.emptyMap();
-    }
+    Map<String, Measurement> findLatestByDemographicId(Integer demographicId);
 
     /**
      * Finds measurements of a specific type for a patient after a given date.

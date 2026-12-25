@@ -84,75 +84,19 @@ class EctDisplayMeasurements2ActionPreviewUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should normalize lookup keys with MariaDB case-insensitive PAD SPACE semantics")
-    void shouldNormalizeLookupKeys_forCaseAndTrailingSpaces() {
-        assertThat(EctDisplayMeasurements2Action.normalizeLookupKey(null)).isNull();
-        assertThat(EctDisplayMeasurements2Action.normalizeLookupKey("")).isEmpty();
-        assertThat(EctDisplayMeasurements2Action.normalizeLookupKey("   ")).isEmpty();
-        assertThat(EctDisplayMeasurements2Action.normalizeLookupKey("BP")).isEqualTo("bp");
-        assertThat(EctDisplayMeasurements2Action.normalizeLookupKey("bp   ")).isEqualTo("bp");
-        assertThat(EctDisplayMeasurements2Action.normalizeLookupKey("Diab3 ")).isEqualTo("diab3");
+    void shouldPreserveLegacySettings_whenUsingDefaultBatchLookup() {
+        var dao = mock(FlowsheetDao.class, org.mockito.Mockito.CALLS_REAL_METHODS);
+        var on = new io.github.carlos_emr.carlos.commn.model.Flowsheet();
+        on.setEnabled(true);
+        org.mockito.Mockito.when(dao.findByName("on")).thenReturn(on);
+        org.mockito.Mockito.when(dao.findByName("off"))
+                .thenReturn(new io.github.carlos_emr.carlos.commn.model.Flowsheet());
+        assertThat(dao.findDisabledNames(java.util.List.of("on", "off", "missing"))).containsExactly("off");
     }
 
     @Test
-    @DisplayName("should index flowsheets case-insensitively while preserving first-row precedence")
-    void shouldIndexFlowsheets_preservingFirstRowAndCaseInsensitiveKeys() {
-        assertThat(EctDisplayMeasurements2Action.indexFlowsheets(null)).isEmpty();
-        assertThat(EctDisplayMeasurements2Action.indexFlowsheets(java.util.List.of())).isEmpty();
-
-        var first = new io.github.carlos_emr.carlos.commn.model.Flowsheet();
-        first.setName("DIAB3 ");
-        first.setEnabled(false);
-
-        var duplicate = new io.github.carlos_emr.carlos.commn.model.Flowsheet();
-        duplicate.setName("diab3");
-        duplicate.setEnabled(true);
-
-        var nameless = new io.github.carlos_emr.carlos.commn.model.Flowsheet();
-        nameless.setName(null);
-
-        java.util.List<io.github.carlos_emr.carlos.commn.model.Flowsheet> rows = new java.util.ArrayList<>();
-        rows.add(null);
-        rows.add(nameless);
-        rows.add(first);
-        rows.add(duplicate);
-
-        var indexed = EctDisplayMeasurements2Action.indexFlowsheets(rows);
-        assertThat(indexed).containsOnlyKeys("diab3");
-        assertThat(indexed.get("diab3")).isSameAs(first);
-    }
-
-    @Test
-    @DisplayName("should resolve case and trailing-space measurement collisions using chart recency")
-    void shouldIndexLatestMeasurements_resolvingCaseAndTrailingSpaceCollisions() {
-        assertThat(EctDisplayMeasurements2Action.indexLatestMeasurements(null)).isEmpty();
-        assertThat(EctDisplayMeasurements2Action.indexLatestMeasurements(java.util.Map.of())).isEmpty();
-
-        var older = new io.github.carlos_emr.carlos.commn.model.Measurement();
-        older.setType("bp ");
-        older.setDataField("130/85");
-        older.setDateObserved(new java.util.Date(1_000L));
-
-        var newer = new io.github.carlos_emr.carlos.commn.model.Measurement();
-        newer.setType("BP");
-        newer.setDataField("118/76");
-        newer.setDateObserved(new java.util.Date(2_000L));
-
-        var raw = new java.util.LinkedHashMap<String, io.github.carlos_emr.carlos.commn.model.Measurement>();
-        raw.put(null, older);
-        raw.put("WT", null);
-        raw.put("bp ", older);
-        raw.put("BP", newer);
-        raw.put("Bp  ", older);
-
-        var indexed = EctDisplayMeasurements2Action.indexLatestMeasurements(raw);
-        assertThat(indexed).containsOnlyKeys("bp");
-        assertThat(indexed.get("bp")).isSameAs(newer);
-    }
-
-    @Test
-    @DisplayName("should match mixed-case and trailing-space measurement types and flowsheets in the encounter panel")
-    void shouldDisplayMeasurementsAndFlowsheets_whenStoredCaseOrTrailingSpacesDiffer() {
+    @DisplayName("should use catalogue keys and honour disabled settings for all three flowsheet groups")
+    void shouldUseCatalogueKeys_whenStoredCodesDiffer() {
         var security = createAndRegisterMock(SecurityInfoManager.class);
         createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao.class);
         var user = mock(io.github.carlos_emr.carlos.utility.LoggedInInfo.class);
@@ -163,41 +107,18 @@ class EctDisplayMeasurements2ActionPreviewUnitTest extends CarlosUnitTestBase {
                 org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.eq("r"),
                 org.mockito.ArgumentMatchers.eq("101"))).thenReturn(true);
 
-        var disabledUniversal = new io.github.carlos_emr.carlos.commn.model.Flowsheet();
-        disabledUniversal.setName("HYPERTENSION ");
-        disabledUniversal.setEnabled(false);
-
-        var enabledUniversal = new io.github.carlos_emr.carlos.commn.model.Flowsheet();
-        enabledUniversal.setName("COPD ");
-        enabledUniversal.setEnabled(true);
-
-        var enabledDx = new io.github.carlos_emr.carlos.commn.model.Flowsheet();
-        enabledDx.setName("DIAB ");
-        enabledDx.setEnabled(true);
-
-        var disabledDx = new io.github.carlos_emr.carlos.commn.model.Flowsheet();
-        disabledDx.setName("DX_OFF ");
-        disabledDx.setEnabled(false);
-
-        var disabledProgram = new io.github.carlos_emr.carlos.commn.model.Flowsheet();
-        disabledProgram.setName("PROG_OFF ");
-        disabledProgram.setEnabled(false);
-
-        var enabledProgram = new io.github.carlos_emr.carlos.commn.model.Flowsheet();
-        enabledProgram.setName("PROG_ON ");
-        enabledProgram.setEnabled(true);
-
         var flowsheetDao = mock(FlowsheetDao.class);
-        org.mockito.Mockito.when(flowsheetDao.findAll())
-                .thenReturn(java.util.List.of(disabledUniversal, enabledUniversal, enabledDx, disabledDx, disabledProgram, enabledProgram));
+        org.mockito.Mockito.when(flowsheetDao.findDisabledNames(java.util.List.of(
+                "hypertension", "copd", "diab", "dx_off", "prog_off", "prog_on")))
+                .thenReturn(java.util.Set.of("hypertension", "dx_off", "prog_off"));
 
         var measurementDao = mock(io.github.carlos_emr.carlos.commn.dao.MeasurementDao.class);
         var storedBp = new io.github.carlos_emr.carlos.commn.model.Measurement();
-        storedBp.setType("bp ");
+        storedBp.setType("bp");
         storedBp.setDataField("122/78");
         storedBp.setCreateDate(new java.util.Date(5_000L));
         org.mockito.Mockito.when(measurementDao.findLatestByDemographicId(101))
-                .thenReturn(java.util.Map.of("bp ", storedBp));
+                .thenReturn(java.util.Map.of("BP", storedBp));
         registerMock(io.github.carlos_emr.carlos.commn.dao.MeasurementDao.class, measurementDao);
 
         var groupStyleDao = mock(io.github.carlos_emr.carlos.commn.dao.MeasurementGroupStyleDao.class);
@@ -252,7 +173,8 @@ class EctDisplayMeasurements2ActionPreviewUnitTest extends CarlosUnitTestBase {
             assertThat(action.getInfo(bean, request, panel)).isTrue();
         }
 
-        // Disabled universal/dx/program flowsheets are omitted via case+trailing-space match; enabled flowsheets and BP remain.
+        org.mockito.Mockito.verify(flowsheetDao, org.mockito.Mockito.never()).findAll();
+        assertThat(panel.numItems()).isEqualTo(4);
         java.util.List<String> titles = new java.util.ArrayList<>();
         for (int i = 0; i < panel.numItems(); i++) {
             titles.add(panel.getItem(i).getLinkTitle());

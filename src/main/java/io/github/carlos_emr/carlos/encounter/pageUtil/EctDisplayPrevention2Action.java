@@ -398,7 +398,8 @@ public class EctDisplayPrevention2Action extends EctDisplayAction {
         return combined == null ? java.util.Collections.emptyList() : combined;
     }
 
-    static java.util.Set<String> parseHiddenPreventionNames(String stored) {
+    /** Shared with ChartSpace. Strip only whitespace next to commas, as PreventionManager.hideItem does. */
+    public static java.util.Set<String> parseHiddenPreventionNames(String stored) {
         java.util.Set<String> names = new java.util.HashSet<>();
         if (stored == null || stored.isEmpty()) {
             return names;

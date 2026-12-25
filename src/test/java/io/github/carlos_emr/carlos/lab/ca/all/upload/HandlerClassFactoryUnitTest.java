@@ -27,7 +27,7 @@ import java.lang.reflect.Constructor;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
-import io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.CMLHandler;
+import io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.AlphaHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.DefaultHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.MessageHandler;
 import org.junit.jupiter.api.DisplayName;
@@ -52,27 +52,54 @@ class HandlerClassFactoryUnitTest {
     }
 
     @Test
-    @DisplayName("should parse short and fully-qualified allowed handler entries while skipping invalid ones")
-    void shouldLoadAllowedConstructors_andSkipInvalidEntries() {
-        assertThat(HandlerClassFactory.loadHandlerConstructors(null)).isEmpty();
+    @DisplayName("should retry a failed load and cache only a complete configuration")
+    void shouldRetryConfiguration_whenFirstReadFails() {
+        var reads = new java.util.concurrent.atomic.AtomicInteger();
+        var registry = new HandlerClassFactory.HandlerRegistry(() -> {
+            if (reads.incrementAndGet() == 1) {
+                return null;
+            }
+            return xml("<handler name='ALPHA' className='AlphaHandler'/>");
+        });
 
-        String malformed = "<message-configuration><unclosed>";
-        assertThat(HandlerClassFactory.loadHandlerConstructors(
-                new ByteArrayInputStream(malformed.getBytes(StandardCharsets.UTF_8)))).isEmpty();
+        MessageHandler refused = registry.handlerFor("ALPHA");
+        assertThat(refused.parse(null, "test", "unused", 1, "127.0.0.1")).isNull();
+        assertThat(refused.getRejectionReason()).contains("retry");
+        MessageHandler recovered = registry.handlerFor("ALPHA");
+        assertThat(recovered).isInstanceOf(AlphaHandler.class);
+        assertThat(registry.handlerFor("ALPHA")).isInstanceOf(AlphaHandler.class).isNotSameAs(recovered);
+        assertThat(reads.get()).isEqualTo(2);
+    }
 
+    private static ByteArrayInputStream xml(String entries) {
+        return new ByteArrayInputStream(("<message-configuration>" + entries
+                + "</message-configuration>").getBytes(StandardCharsets.UTF_8));
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {
+            "", "<unclosed>", "<handler name='ALPHA'/>", "<handler className='AlphaHandler'/>",
+            "<handler name='' className='AlphaHandler'/>", "<handler name='ALPHA' className=' '/>",
+            "<handler name='ALPHA' className='AlphaHandler'/><handler name='BAD' className='Missing'/>",
+            "<handler name='ALPHA' className='AlphaHandler'/><handler name='ALPHA' className='AlphaHandler'/>"
+    })
+    void shouldRejectUpload_whenMappingsAreInvalidOrPartial(String entries) {
+        var registry = new HandlerClassFactory.HandlerRegistry(() -> xml(entries));
+        assertThat(registry.handlerFor("ALPHA").getRejectionReason()).contains("unavailable");
+    }
+
+    @Test
+    @DisplayName("should parse short and fully qualified handler names")
+    void shouldLoadAllowedConstructors_whenAllEntriesAreValid() throws Exception {
         String xml = "<message-configuration>"
-                + "<handler name=\"SHORT\" className=\"CMLHandler\"/>"
+                + "<handler name=\"SHORT\" className=\"AlphaHandler\"/>"
                 + "<handler name=\"PHS\" className=\"io.github.carlos_emr.carlos.integration.hl7.handlers.upload.PhsStarHandler\"/>"
-                + "<handler name=\"NO_CLASS\"/>"
-                + "<handler className=\"CMLHandler\"/>"
-                + "<handler name=\"OUTSIDE\" className=\"java.lang.String\"/>"
-                + "<handler name=\"MISSING\" className=\"io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.NoSuchHandler\"/>"
                 + "</message-configuration>";
         Map<String, Constructor<? extends MessageHandler>> loaded = HandlerClassFactory.loadHandlerConstructors(
                 new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)));
 
         assertThat(loaded).containsOnlyKeys("SHORT", "PHS");
-        assertThat(loaded.get("SHORT").getDeclaringClass()).isEqualTo(CMLHandler.class);
+        assertThat(loaded.get("SHORT").getDeclaringClass()).isEqualTo(AlphaHandler.class);
         assertThat(loaded.get("PHS").getDeclaringClass().getName())
                 .isEqualTo("io.github.carlos_emr.carlos.integration.hl7.handlers.upload.PhsStarHandler");
     }
@@ -86,16 +113,16 @@ class HandlerClassFactoryUnitTest {
                 "io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.CMLHandlerUnitTest")).isNull();
         assertThat(HandlerClassFactory.resolveHandlerConstructor(
                 "io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.NoSuchHandler")).isNull();
-        assertThat(HandlerClassFactory.resolveHandlerConstructor(CMLHandler.class.getName())).isNotNull();
+        assertThat(HandlerClassFactory.resolveHandlerConstructor(AlphaHandler.class.getName())).isNotNull();
     }
 
     @Test
-    @DisplayName("should fall back to DefaultHandler when constructor is missing or instantiation fails")
-    void shouldFallbackToDefaultHandler_whenConstructorMissingOrFails() throws Exception {
+    @DisplayName("should allow generic handling only for an unknown type in a valid configuration")
+    void shouldRejectUpload_whenConfiguredConstructorFails() throws Exception {
         assertThat(HandlerClassFactory.instantiateHandler(null, "MISSING")).isInstanceOf(DefaultHandler.class);
 
         Constructor<AbstractStubHandler> abstractCtor = AbstractStubHandler.class.getDeclaredConstructor();
-        assertThat(HandlerClassFactory.instantiateHandler(abstractCtor, "ABSTRACT"))
-                .isInstanceOf(DefaultHandler.class);
+        assertThat(HandlerClassFactory.instantiateHandler(abstractCtor, "ABSTRACT").getRejectionReason())
+                .contains("unavailable");
     }
 }

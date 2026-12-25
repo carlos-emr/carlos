@@ -41,12 +41,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Unit tests for {@link SpringUtils} bean lookup caching, uncapitalized simple-name override
- * precedence, stale cache recovery, and factory swapping.
+ * Unit tests for {@link SpringUtils} bean lookup, uncapitalized simple-name override
+ * precedence, bean replacement, and factory swapping.
  *
  * @since 2026-12-25
  */
-@DisplayName("SpringUtils bean lookup and type-match cache")
+@DisplayName("SpringUtils bean lookup and override precedence")
 @Tag("unit")
 @Tag("fast")
 class SpringUtilsUnitTest {
@@ -79,16 +79,14 @@ class SpringUtilsUnitTest {
     }
 
     @Test
-    @DisplayName("should prefer uncapitalized simple name over cached type-match lookups")
-    void shouldPreferSimpleNameBean_overCachedTypeMatch() throws Exception {
+    @DisplayName("should prefer uncapitalized simple name over type-match lookups")
+    void shouldPreferSimpleNameBean_overTypeMatch() throws Exception {
         DefaultListableBeanFactory factory = new DefaultListableBeanFactory();
         SampleCollaborator first = new FirstCollaborator();
         factory.registerSingleton("customNameCollaborator", first);
         replaceFactory(null);
         SpringUtils.setBeanFactory(factory);
 
-        // First lookup populates the type-match cache; second lookup hits the cache.
-        assertThat(SpringUtils.getBean(SampleCollaborator.class)).isSameAs(first);
         assertThat(SpringUtils.getBean(SampleCollaborator.class)).isSameAs(first);
         assertThat(SpringUtils.getBean("customNameCollaborator")).isSameAs(first);
 
@@ -99,8 +97,8 @@ class SpringUtilsUnitTest {
     }
 
     @Test
-    @DisplayName("should recover cleanly when a cached type-match bean name becomes stale")
-    void shouldRecoverFromStaleCacheEntry_whenBeanDefinitionChanges() throws Exception {
+    @DisplayName("should resolve the new match when a former bean name is reused for a different type")
+    void shouldResolveReplacement_whenBeanNameChangesType() throws Exception {
         DefaultListableBeanFactory factory = new DefaultListableBeanFactory();
         SampleCollaborator first = new FirstCollaborator();
         factory.registerSingleton("ephemeralBean", first);
@@ -110,6 +108,7 @@ class SpringUtilsUnitTest {
 
         // Evict the cached singleton and register a replacement under a new name.
         factory.destroySingleton("ephemeralBean");
+        factory.registerSingleton("ephemeralBean", new Object());
         SampleCollaborator replacement = new SecondCollaborator();
         factory.registerSingleton("replacementBean", replacement);
 

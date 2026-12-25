@@ -1121,24 +1121,31 @@ public class MeasurementDaoImpl extends AbstractDaoImpl<Measurement> implements 
     }
 
     @Override
-    public java.util.Map<String, Measurement> findLatestByDemographicId(Integer demographicId) {
+    public Map<String, Measurement> findLatestByDemographicId(Integer demographicId) {
         if (demographicId == null) {
-            return java.util.Collections.emptyMap();
+            return Collections.emptyMap();
         }
-        @SuppressWarnings("unchecked")
-        List<Measurement> rows = entityManager.createNativeQuery(
-                        "SELECT m.* FROM measurements m WHERE m.id IN ("
-                                + "SELECT id FROM ("
-                                + "SELECT id, ROW_NUMBER() OVER ("
-                                + "PARTITION BY type ORDER BY dateObserved DESC, dateEntered DESC, id DESC"
-                                + ") AS rn FROM measurements WHERE demographicNo = :patient"
-                                + ") ranked WHERE rn = 1)",
-                        Measurement.class)
-                .setParameter("patient", demographicId)
+        // Rank only IDs for this patient. Join the winning rows to the same catalogue
+        // revision as findMeasurementsTypes, so the map has the panel's exact keys.
+        List<Object[]> rows = entityManager.createQuery("""
+                select t.type, m
+                  from Measurement m join MeasurementType t on t.type = m.type
+                 where m.demographicId = :patient
+                   and t.id = (select max(d.id) from MeasurementType d where d.type = m.type)
+                   and m.id in (
+                       select ranked.readingId from (
+                           select r.id as readingId,
+                                  row_number() over (partition by r.type
+                                      order by r.dateObserved desc, r.createDate desc, r.id desc) as rn
+                             from Measurement r where r.demographicId = :patient
+                       ) ranked where ranked.rn = 1
+                   )
+                """, Object[].class)
+                .setParameter(PARAM_PATIENT, demographicId)
                 .getResultList();
-        java.util.Map<String, Measurement> latestByType = new java.util.HashMap<>(rows.size() * 2);
-        for (Measurement m : rows) {
-            latestByType.put(m.getType(), m);
+        Map<String, Measurement> latestByType = new HashMap<>();
+        for (Object[] row : rows) {
+            latestByType.put((String) row[0], (Measurement) row[1]);
         }
         return latestByType;
     }

@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: AGPL-3.0-or-later
+ * SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 CARLOS Contributors
  */
 package io.github.carlos_emr.carlos.casemgmt.web;
@@ -92,9 +92,9 @@ class NoteLockAndHandlerFactoryUnitTest {
         assertThat(unknown).isInstanceOf(DefaultHandler.class);
 
         // Configured handler in message_config.xml returns distinct fresh instances per call.
-        MessageHandler first = HandlerClassFactory.getHandler("CML");
-        MessageHandler second = HandlerClassFactory.getHandler("CML");
-        assertThat(first).isNotNull();
+        MessageHandler first = HandlerClassFactory.getHandler("ALPHA");
+        MessageHandler second = HandlerClassFactory.getHandler("ALPHA");
+        assertThat(first).isInstanceOf(io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.AlphaHandler.class);
         assertThat(second).isNotNull();
         assertThat(first.getClass()).isEqualTo(second.getClass());
         assertThat(first).isNotSameAs(second);

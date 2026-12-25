@@ -43,14 +43,17 @@ import io.github.carlos_emr.carlos.utility.xml.tree.XmlDocument;
 import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
 import io.github.carlos_emr.carlos.utility.xml.tree.XmlTreeParser;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.DefaultHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.ExcellerisOntarioHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.MessageHandler;
 
+import java.io.IOException;
 import java.io.InputStream;
+import org.xml.sax.SAXException;
 import java.lang.reflect.Constructor;
-import java.util.Collections;
+import java.util.function.Supplier;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -67,15 +70,53 @@ public final class HandlerClassFactory {
         // don't instantiate
     }
 
-    private static final class ConfigHolder {
-        private static final Map<String, Constructor<? extends MessageHandler>> HANDLER_CONSTRUCTORS =
-                loadHandlerConstructors(HandlerClassFactory.class.getClassLoader().getResourceAsStream(CONFIG_RESOURCE));
+    private static final HandlerRegistry HANDLERS = new HandlerRegistry(
+            () -> HandlerClassFactory.class.getClassLoader().getResourceAsStream(CONFIG_RESOURCE));
+
+    // A non-null handler keeps file cleanup and checksum rollback in each upload's
+    // normal rejection path. Never dispatch a configuration failure as generic HL7.
+    private static final MessageHandler UNAVAILABLE = new MessageHandler() {
+        @Override
+        public String parse(LoggedInInfo info, String service,
+                            String fileName, int fileId, String ipAddress) {
+            return null;
+        }
+
+        @Override
+        public String getRejectionReason() {
+            return "Lab handler unavailable. Check the lab configuration and retry the upload.";
+        }
+    };
+
+    /** Only a fully validated configuration survives the request that read it. */
+    static final class HandlerRegistry {
+        private final Supplier<InputStream> source;
+        private Map<String, Constructor<? extends MessageHandler>> constructors;
+
+        HandlerRegistry(Supplier<InputStream> source) {
+            this.source = source;
+        }
+
+        private synchronized Map<String, Constructor<? extends MessageHandler>> configuration() throws IOException, SAXException {
+            if (constructors == null) {
+                constructors = loadHandlerConstructors(source.get());
+            }
+            return constructors;
+        }
+
+        MessageHandler handlerFor(String type) {
+            try {
+                return instantiateHandler(configuration().get(type), type);
+            } catch (IOException | SAXException | RuntimeException | LinkageError failure) {
+                logger.error("Could not load lab handler configuration. The next upload will retry.", failure);
+                return UNAVAILABLE;
+            }
+        }
     }
 
-    static Map<String, Constructor<? extends MessageHandler>> loadHandlerConstructors(InputStream is) {
-        logger.info("HandlerClassFactory: Loading config from {}, stream is: {}", CONFIG_RESOURCE, is != null ? "valid" : "null");
+    static Map<String, Constructor<? extends MessageHandler>> loadHandlerConstructors(InputStream is) throws IOException, SAXException {
         if (is == null) {
-            return Collections.emptyMap();
+            throw new IllegalStateException("Missing lab message configuration");
         }
         Map<String, Constructor<? extends MessageHandler>> mappings = new HashMap<>();
         try (InputStream stream = is) {
@@ -87,19 +128,20 @@ public final class HandlerClassFactory {
             for (XmlElement e : items) {
                 String msgType = e.getAttributeValue("name");
                 String className = e.getAttributeValue("className");
-                if (msgType == null || className == null) {
-                    continue;
+                if (msgType == null || msgType.isBlank() || className == null || className.isBlank()) {
+                    throw new IllegalStateException("Missing lab handler name or class");
                 }
                 String fqcn = className.indexOf('.') == -1 ? DEFAULT_HANDLER_PACKAGE + className : className;
                 Constructor<? extends MessageHandler> constructor = resolveHandlerConstructor(fqcn);
-                if (constructor != null) {
-                    mappings.put(msgType, constructor);
+                if (constructor == null || mappings.putIfAbsent(msgType, constructor) != null) {
+                    throw new IllegalStateException("Invalid or duplicate lab handler mapping");
                 }
             }
-        } catch (Exception e) {
-            logger.error("Could not parse config file", e);
         }
-        return Collections.unmodifiableMap(mappings);
+        if (mappings.isEmpty()) {
+            throw new IllegalStateException("Empty lab message configuration");
+        }
+        return Map.copyOf(mappings);
     }
 
     static Constructor<? extends MessageHandler> resolveHandlerConstructor(String fqcn) {
@@ -113,8 +155,8 @@ public final class HandlerClassFactory {
                 logger.warn("HandlerClassFactory: Configured class does not implement MessageHandler: {}", LogSafe.sanitize(fqcn));
                 return null;
             }
-            return classRef.asSubclass(MessageHandler.class).getDeclaredConstructor();
-        } catch (Exception e) {
+            return classRef.asSubclass(MessageHandler.class).getConstructor();
+        } catch (ReflectiveOperationException | SecurityException e) {
             logger.error("HandlerClassFactory: Could not resolve message handler class: {}", LogSafe.sanitize(fqcn), e);
             return null;
         }
@@ -130,10 +172,10 @@ public final class HandlerClassFactory {
             MessageHandler mh = constructor.newInstance();
             logger.debug("HandlerClassFactory.getHandler: Message handler '{}' created successfully", LogSafe.sanitize(constructor.getDeclaringClass().getName()));
             return mh;
-        } catch (Exception e) {
-            logger.error("HandlerClassFactory.getHandler: Could not create message handler: {}, Using default message handler instead",
+        } catch (ReflectiveOperationException | LinkageError e) {
+            logger.error("Could not create configured lab handler: {}",
                     LogSafe.sanitize(constructor.getDeclaringClass().getName()), e);
-            return new DefaultHandler();
+            return UNAVAILABLE;
         }
     }
 
@@ -153,7 +195,7 @@ public final class HandlerClassFactory {
             return new ExcellerisOntarioHandler();
         }
 
-        return instantiateHandler(ConfigHolder.HANDLER_CONSTRUCTORS.get(type), type);
+        return HANDLERS.handlerFor(type);
     }
 
     // this method is added to get the DefaultHandler during Private/Decryption Key upload in HRM

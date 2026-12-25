@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: AGPL-3.0-or-later
+ * SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 CARLOS Contributors
  */
 package io.github.carlos_emr.carlos.commn.dao;
@@ -7,6 +7,8 @@ package io.github.carlos_emr.carlos.commn.dao;
 import io.github.carlos_emr.carlos.commn.model.DemographicCust;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
+import io.github.carlos_emr.carlos.commn.model.MeasurementType;
+import io.github.carlos_emr.carlos.commn.model.Flowsheet;
 import io.github.carlos_emr.carlos.commn.model.OscarLog;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import org.junit.jupiter.api.DisplayName;
@@ -43,6 +45,12 @@ class BatchDaoAndSargableLookupIntegrationTest extends CarlosTestBase {
 
     @Autowired
     private MeasurementDao measurementDao;
+
+    @Autowired
+    private FlowsheetDao flowsheetDao;
+
+    @jakarta.persistence.PersistenceContext(unitName = "entityManagerFactory")
+    private jakarta.persistence.EntityManager entityManager;
 
     @Autowired
     private OscarLogDao oscarLogDao;
@@ -137,12 +145,21 @@ class BatchDaoAndSargableLookupIntegrationTest extends CarlosTestBase {
     @DisplayName("should return single newest measurement per type using chart ordering")
     void shouldReturnNewestMeasurementPerType_forDemographicId() {
         int demoNo = 910301;
+        for (String code : List.of("TBP", "TWT")) {
+            MeasurementType type = new MeasurementType();
+            type.setType(code);
+            type.setTypeDisplayName(code);
+            type.setTypeDescription("FAKE test type");
+            type.setMeasuringInstruction("FAKE test instruction");
+            type.setValidation("1");
+            entityManager.persist(type);
+        }
         Date t1 = new Date(1_700_000_000_000L);
         Date t2 = new Date(1_710_000_000_000L);
 
         Measurement bpOld = new Measurement();
         bpOld.setDemographicId(demoNo);
-        bpOld.setType("BP");
+        bpOld.setType("TBP");
         bpOld.setDataField("120/80");
         bpOld.setDateObserved(t1);
         bpOld.setProviderNo("999998");
@@ -150,7 +167,7 @@ class BatchDaoAndSargableLookupIntegrationTest extends CarlosTestBase {
 
         Measurement bpNew = new Measurement();
         bpNew.setDemographicId(demoNo);
-        bpNew.setType("BP");
+        bpNew.setType("TBP");
         bpNew.setDataField("118/76");
         bpNew.setDateObserved(t2);
         bpNew.setProviderNo("999998");
@@ -158,7 +175,7 @@ class BatchDaoAndSargableLookupIntegrationTest extends CarlosTestBase {
 
         Measurement wt = new Measurement();
         wt.setDemographicId(demoNo);
-        wt.setType("WT");
+        wt.setType("TWT");
         wt.setDataField("70");
         wt.setDateObserved(t1);
         wt.setProviderNo("999998");
@@ -166,26 +183,38 @@ class BatchDaoAndSargableLookupIntegrationTest extends CarlosTestBase {
         measurementDao.flush();
 
         Map<String, Measurement> latest = measurementDao.findLatestByDemographicId(demoNo);
-        assertThat(latest).containsOnlyKeys("BP", "WT");
-        assertThat(latest.get("BP").getDataField()).isEqualTo("118/76");
-        assertThat(latest.get("WT").getDataField()).isEqualTo("70");
+        assertThat(latest).containsOnlyKeys("TBP", "TWT");
+        assertThat(latest.get("TBP").getDataField()).isEqualTo("118/76");
+        assertThat(latest.get("TWT").getDataField()).isEqualTo("70");
         assertThat(measurementDao.findLatestByDemographicId(null)).isEmpty();
     }
 
     @Test
-    @DisplayName("should return empty defaults from EFormDataDao and MeasurementDao batch interface methods")
-    void shouldReturnEmptyDefaults_forBatchDaoInterfaceMethods() {
-        EFormDataDao defaultEFormDao = (EFormDataDao) java.lang.reflect.Proxy.newProxyInstance(
-                EFormDataDao.class.getClassLoader(),
-                new Class<?>[]{EFormDataDao.class},
-                (proxy, method, args) -> java.lang.reflect.InvocationHandler.invokeDefault(proxy, method, args));
-        assertThat(defaultEFormDao.findLatestShowLatestFormOnlyIds(101)).isEmpty();
+    @DisplayName("should return only requested disabled names using the first settings row")
+    void shouldBatchDisabledNames_whenDuplicateAndMissingSettingsExist() {
+        assertThat(flowsheetDao.findDisabledNames(List.of())).isEmpty();
+        String storedName = "true".equals(System.getenv("CARLOS_TEST_MARIADB_DAO")) ? "fákea " : "FakeA";
+        saveFlowsheet(storedName, false);
+        saveFlowsheet("FakeA", true);
+        saveFlowsheet("FakeB", true);
+        saveFlowsheet("FakeC", false);
+        flowsheetDao.flush();
+        entityManager.clear();
 
-        MeasurementDao defaultMeasurementDao = (MeasurementDao) java.lang.reflect.Proxy.newProxyInstance(
-                MeasurementDao.class.getClassLoader(),
-                new Class<?>[]{MeasurementDao.class},
-                (proxy, method, args) -> java.lang.reflect.InvocationHandler.invokeDefault(proxy, method, args));
-        assertThat(defaultMeasurementDao.findLatestByDemographicId(101)).isEmpty();
+        var names = new java.util.ArrayList<>(List.of("FakeA", "FakeB", "FakeA"));
+        for (int n = 0; n < 30; n++) {
+            names.add("Missing" + n);
+        }
+        names.add("FakeC");
+        assertThat(flowsheetDao.findDisabledNames(names)).containsExactlyInAnyOrder("FakeA", "FakeC");
+    }
+
+    private void saveFlowsheet(String name, boolean enabled) {
+        Flowsheet sheet = new Flowsheet();
+        sheet.setName(name);
+        sheet.setEnabled(enabled);
+        sheet.setContent("<test/>");
+        flowsheetDao.persist(sheet);
     }
 
     @Test
