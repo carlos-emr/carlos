@@ -558,7 +558,7 @@
      data-expand-on-hover="${csPage.layout.expandOnHover ? 'true' : 'false'}"
      data-can-edit="${csPage.layout.canEdit ? 'true' : 'false'}"
      data-editor-src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-editor.js?v=${carlos:forUriComponent(csPage.assetVersion)}"
-     data-editor-integrity="sha384-zJNTDDYsIfDrQ0a/MweWRdl1cBL3U2AbTDZzdWYMBmMWbHMybTOIKGqK2i6eIsL3"
+     data-editor-integrity="sha384-a31C0tvAu6f5/bI2lPzLfxXgZvGDP075rY+HY2XbTIU34uqyKseV4w6CmGrtkfhd"
      data-can-save-clinic="${csPage.layout.canSaveClinic ? 'true' : 'false'}"
      data-layout-source="${carlos:forHtmlAttribute(csPage.layout.source)}"
      data-layout-customised="${csPage.layout.customised ? 'true' : 'false'}"

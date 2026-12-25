@@ -282,8 +282,7 @@
     // had been refused itself, and its own handler reports it.
     var conflicts = { provider: 0, clinic: 0 };
     var lastConflict = { provider: null, clinic: null };
-    // A provider write whose outcome is unknown (no answer: a lost response, say): its layout, so a
-    // later refusal whose stored layout is exactly that one is recognised as this page's own save.
+    // Layout sent by a provider save whose response was lost, for the next provider write only.
     var unanswered = null;
 
     /** Whether two layouts are the same, whatever the order of their keys. */
@@ -304,21 +303,19 @@
     }
 
     /**
-     * Whether a refused provider write's stored layout is the one an earlier write of this page sent
-     * without an answer: that write was stored after all and only its answer was lost. The page then
-     * takes its version and goes on, rather than treat its own save as another window's and throw
-     * away the edits made since. The server stores its own form of a layout (defaults filled in,
-     * titles cleaned), so when the stored layout differs from the text sent, the server is asked,
-     * storing nothing (method=check), what that text becomes; only a match counts. Without an answer
-     * to that question the refusal stands: it may be another window's layout.
+     * A provider save always creates a customised provider layout. Another window can reset to
+     * an identical clinic layout or preset, so check the source before comparing layouts.
+     * If the server filled in defaults or cleaned titles, ask it to normalise the sent layout
+     * without storing it (method=check). Only a match allows a retry with the returned version.
      *
      * @return {Promise<boolean>} never rejects
      */
     function ownLostSave(answer) {
-      if (unanswered === null || !answer) {
+      var sent = unanswered;
+      unanswered = null; // A later conflict belongs to a new edit, even if this one did not match.
+      if (sent === null || !answer || answer.source !== 'PROVIDER' || answer.customised !== true) {
         return Promise.resolve(false);
       }
-      var sent = unanswered;
       var mine;
       try {
         mine = JSON.parse(sent);
@@ -362,7 +359,6 @@
             return own.then(function (stored) {
               if (stored) {
                 // Stored after all: send this write again, based on that save's version.
-                unanswered = null;
                 adopt(error.conflict, 'provider', false);
                 return attempt();
               }

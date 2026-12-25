@@ -35,11 +35,11 @@ const CONFLICT = (layout, version) => ({
 });
 
 /** Any answer: a layout, whose it is, the stored versions, and 200 or 409. */
-const ANSWER = ({ layout, version, clinicVersion, source = 'PROVIDER', status = 200 }) => ({
+const ANSWER = ({ layout, version, clinicVersion, source = 'PROVIDER', customised = true, status = 200 }) => ({
   ok: status === 200,
   status,
   headers: { get: () => 'application/json' },
-  json: () => Promise.resolve({ layout, source, customised: true, version, clinicVersion, conflict: status === 409 })
+  json: () => Promise.resolve({ layout, source, customised, version, clinicVersion, conflict: status === 409 })
 });
 
 const settle = async () => {
@@ -1282,8 +1282,8 @@ test('a clinic save confirmed again after a refusal is based on the clinic layou
   assert.equal(page.sent(2).clinicBasedOn, 'c10', 'stored by this administrator: the draft now stands on it');
 });
 
-/** A save whose answer is lost, then a newer change whose save is refused with storedLayout. */
-async function lostThenRefused(storedFrom) {
+/** A save whose answer is lost, then a newer change refused with the supplied layout and its source. */
+async function lostThenRefused(storedFrom, stored = {}) {
   const page = attach({ versions: { provider: 'v1', clinic: 'c1' } });
   page.change();
   await page.tick();
@@ -1292,7 +1292,7 @@ async function lostThenRefused(storedFrom) {
   await settle();
   page.change();
   await page.tick();
-  page.requests[1].resolve(ANSWER({ layout: storedFrom(first), version: 'v2', clinicVersion: 'c1', status: 409 }));
+  page.requests[1].resolve(ANSWER({ layout: storedFrom(first), version: 'v2', clinicVersion: 'c1', ...stored, status: 409 }));
   await settle();
   return { page, first };
 }
@@ -1566,4 +1566,35 @@ test('from a chart, Discard after a refused clinic save clears the conflict so D
   page.$('cs-layout-done').dispatch('click');
   await settle();
   assert.deepEqual(page.closed, [true], 'Discard clears clinicConflicted so Done closes');
+});
+
+test('a lost save matching the clinic layout does not undo a reset in another window', async () => {
+  const { page, first } = await lostThenRefused(layout => layout, { source: 'CLINIC', version: '' });
+  await page.tick();
+  assert.deepEqual(page.requests.map((_, i) => page.sent(i).basedOn), ['v1', 'v1'], 'no retry over the reset');
+  assert.equal(page.$('cs-layout-status').textContent, 'Changed elsewhere');
+  assert.deepEqual(page.layout(), first);
+});
+
+test('a lost save matching a provider preset does not replace that preset with a custom layout', async () => {
+  const { page, first } = await lostThenRefused(layout => layout, { source: 'PROVIDER', customised: false });
+  assert.equal(page.requests.length, 2, 'no retry over the preset');
+  assert.equal(page.$('cs-layout-status').textContent, 'Changed elsewhere');
+  assert.deepEqual(page.layout(), first);
+});
+
+test('after a conflict a later save in another window cannot be mistaken for the old lost save', async () => {
+  const { page, first } = await lostThenRefused(() => ({ ...START, sizes: { topRows: 6 } }));
+  assert.equal(page.sent(2).method, 'check');
+  page.requests[2].resolve(OK(first));
+  await settle();
+  assert.equal(page.$('cs-layout-status').textContent, 'Changed elsewhere');
+
+  page.change();
+  await page.tick();
+  assert.equal(page.sent(3).basedOn, 'v2');
+  page.requests[3].resolve(CONFLICT(first, 'v3'));
+  await settle();
+  assert.equal(page.requests.length, 4, 'the old lost save cannot authorise a retry');
+  assert.equal(page.$('cs-layout-status').textContent, 'Changed elsewhere');
 });
