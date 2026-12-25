@@ -129,4 +129,22 @@ class ExactAmountUnitTest {
         assertThat(sum.denominator()).isEqualByComparingTo(BigDecimal.ONE);
         assertThat(ExactAmount.parse("0.25").dividedBy(ExactAmount.parse("0.68"))).hasToString("0.25/0.68");
     }
+
+    @Test
+    void shouldRejectUnboundedExponentsAndMalformedPlainDecimals_whenParsingBoundedAmounts() {
+        assertThat(ExactAmount.parse("1e100000000")).isEqualTo(ExactAmount.ZERO);
+        assertThat(ExactAmount.parse("1e-100000000")).isEqualTo(ExactAmount.ZERO);
+        assertThat(ExactAmount.parse("1e33")).isEqualTo(ExactAmount.ZERO);
+        assertThat(ExactAmount.parse("1".repeat(65))).isEqualTo(ExactAmount.ZERO);
+        assertThat(ExactAmount.parse("1/2/3")).isEqualTo(ExactAmount.ZERO);
+
+        assertThat(ExactAmount.parsePositivePlainDecimal("2.5")).isEqualByComparingTo("2.5");
+        assertThat(ExactAmount.parsePositivePlainDecimal(".5")).isEqualByComparingTo("0.5");
+        assertThat(ExactAmount.parsePositivePlainDecimal("5.")).isNull();
+        assertThat(ExactAmount.parsePositivePlainDecimal("0")).isNull();
+        assertThat(ExactAmount.parsePositivePlainDecimal("-1")).isNull();
+        assertThat(ExactAmount.parsePositivePlainDecimal("1e2")).isNull();
+        assertThat(ExactAmount.parsePositivePlainDecimal("1".repeat(40))).isNull();
+        assertThat(ExactAmount.parsePositivePlainDecimal(null)).isNull();
+    }
 }

@@ -300,7 +300,7 @@ final class WrittenNumbers {
             next = second + 1;
         }
         long total = value;
-        while (value > 0 && tokens.is(next, "hundred", "thousand")) {
+        while (value > 0 && tokens.is(next, "hundred", "thousand") && total <= 1_000_000_000L) {
             total *= scale(tokens.at(next));
             next++;
         }

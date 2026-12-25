@@ -203,6 +203,41 @@ record SigText(String text) {
         return out == null ? value : out.toString();
     }
 
+    /** Maximum schedule or cycle period in days accepted without treating the number as an overflow/mistake. */
+    static final int MAX_PERIOD_DAYS = 36_500;
+
+    /**
+     * Multiplies a positive count by a positive unit length in days, returning {@code -1} on non-positive input or
+     * when the product exceeds {@link #MAX_PERIOD_DAYS}.
+     *
+     * @param count int positive count
+     * @param unit  int positive days per unit
+     * @return int bounded product in days, or {@code -1}
+     */
+    static int safeMultiplyDays(int count, int unit) {
+        if (count <= 0 || unit <= 0) {
+            return -1;
+        }
+        long product = (long) count * unit;
+        return product > MAX_PERIOD_DAYS ? -1 : (int) product;
+    }
+
+    /**
+     * Adds two positive day counts, returning {@code -1} on non-positive input or when the sum exceeds
+     * {@link #MAX_PERIOD_DAYS}.
+     *
+     * @param first  int first positive day count
+     * @param second int second positive day count
+     * @return int bounded sum in days, or {@code -1}
+     */
+    static int safeAddDays(int first, int second) {
+        if (first <= 0 || second <= 0) {
+            return -1;
+        }
+        long sum = (long) first + second;
+        return sum > MAX_PERIOD_DAYS ? -1 : (int) sum;
+    }
+
     private static char foldAsciiLower(char c) {
         return c >= 'A' && c <= 'Z' ? (char) (c + ('a' - 'A')) : c;
     }

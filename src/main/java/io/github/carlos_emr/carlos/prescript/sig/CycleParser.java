@@ -127,14 +127,18 @@ final class CycleParser {
         if (unit == 0) {
             return count < 1 ? null : inEveryPeriod(count, 0, name);
         }
+        int onDays = count == 0 ? 0 : SigText.safeMultiplyDays(count, unit);
+        if (onDays < 0) {
+            return null;
+        }
         boolean after = tokens.is(name + 1, "on", "intake");
         if (after || intake) {
-            return withRest(count * unit, unit, after ? name + 2 : name + 1);
+            return withRest(onDays, unit, after ? name + 2 : name + 1);
         }
         if (count < 1) {
             return null;
         }
-        PhraseMatch<Schedule> worn = tokens.is(name + 1, "in") ? withRest(count * unit, unit, name + 2) : null;
+        PhraseMatch<Schedule> worn = tokens.is(name + 1, "in") ? withRest(onDays, unit, name + 2) : null;
         return worn == null ? inEveryPeriod(count, unit, name + 1) : worn;         // "3 weeks in, 1 week out"
     }
 
@@ -143,10 +147,11 @@ final class CycleParser {
      * {@code 3 out of 4 weeks}: one unit may be left out.
      */
     private PhraseMatch<Schedule> inEveryPeriod(int count, int unit, int i) {
-        ScheduleParser.Period repeated = unit > 0 ? repeatedEvery(i) : null;
-        if (repeated != null && repeated.days() > count * unit && (!tokens.is(tokens.skip(i, ",", "("), "repeat")
+        int countedDays = unit > 0 ? SigText.safeMultiplyDays(count, unit) : -1;
+        ScheduleParser.Period repeated = countedDays > 0 ? repeatedEvery(i) : null;
+        if (repeated != null && repeated.days() > countedDays && (!tokens.is(tokens.skip(i, ",", "("), "repeat")
                 || cycles(repeated.next()) != null || tokens.is(repeated.next(), "x", "for"))) {
-            return new PhraseMatch<>(Schedule.daysOf(count * unit, repeated.days()), repeated.next());
+            return new PhraseMatch<>(Schedule.daysOf(countedDays, repeated.days()), repeated.next());
         }
         int at = tokens.skip(i, ",");
         boolean part = tokens.is(at, "out") && tokens.is(at + 1, "of") || tokens.is(at, "of")
@@ -157,12 +162,13 @@ final class CycleParser {
         int name = tokens.is(at + 1, "-") ? at + 2 : at + 1;
         int named = SigVocabulary.DAYS_IN.getOrDefault(tokens.at(name).word(), 0);
         int periodUnit = named > 0 || !part || amounts.unit(at + 1) != null ? named : unit;
-        int days = count * (unit > 0 ? unit : periodUnit);
-        if (length < 1 || length * periodUnit <= days) {
+        int days = SigText.safeMultiplyDays(count, unit > 0 ? unit : periodUnit);
+        int periodDays = SigText.safeMultiplyDays(length, periodUnit);
+        if (days < 1 || periodDays <= days) {
             return null;
         }
         int next = named == 0 ? at + 1 : tokens.is(name + 1, "cycle", "cycles") ? name + 2 : name + 1;
-        return new PhraseMatch<>(Schedule.cycle(days, length * periodUnit), next);
+        return new PhraseMatch<>(Schedule.cycle(days, periodDays), next);
     }
 
     private PhraseMatch<Schedule> withRest(int days, int unit, int i) {
@@ -180,9 +186,11 @@ final class CycleParser {
         if (!tokens.is(rest, "off", "break", "pause", "rest", "out")) {
             return null;
         }
-        Schedule schedule = days < 1 || offCount < 1
+        int offDays = offCount == 0 ? 0 : SigText.safeMultiplyDays(offCount, offUnit == null ? unit : offUnit);
+        int periodDays = days < 1 || offDays < 1 ? -1 : SigText.safeAddDays(days, offDays);
+        Schedule schedule = periodDays < 1
                 ? Schedule.rate(1, 1).doubted(SigDoubt.IMPLAUSIBLE_RATE)
-                : Schedule.cycle(days, days + offCount * (offUnit == null ? unit : offUnit));
+                : Schedule.cycle(days, periodDays);
         return new PhraseMatch<>(schedule, rest + 1);
     }
 
@@ -217,14 +225,15 @@ final class CycleParser {
         // "1 week patch-free"
         int free = days != null && !first && tokens.is(count.next() + 1, "patch", "pill", "drug", "tablet", "hormone")
                 ? tokens.skip(count.next() + 2, "-") : i;
-        if (free > i && tokens.is(free, "free") && count.whole() > 0) {
-            return new PhraseMatch<>(new SigPhrase.DaysOff(count.whole() * days), free + 1);
+        int totalDays = days == null ? -1 : SigText.safeMultiplyDays(count.whole(), days);
+        if (free > i && tokens.is(free, "free") && totalDays > 0) {
+            return new PhraseMatch<>(new SigPhrase.DaysOff(totalDays), free + 1);
         }
-        if (days == null || count.whole() < 1 || !first
+        if (totalDays < 1 || !first
                 && !tokens.is(count.next() + 1, "off", "break", "pause", "rest")) {
             return null;
         }
-        return new PhraseMatch<>(new SigPhrase.DaysOff(count.whole() * days), first
+        return new PhraseMatch<>(new SigPhrase.DaysOff(totalDays), first
                 ? count.next() + 1 : count.next() + 2);
     }
 
@@ -232,7 +241,8 @@ final class CycleParser {
     private PhraseMatch<SigPhrase.DaysOff> stopBetweenCycles(int i) {
         AmountParser.Range count = amounts.range(tokens.skip(i + 1, "for", "x", "of"));
         int days = count == null ? 0 : SigVocabulary.DAYS_IN.getOrDefault(tokens.at(count.next()).word(), 0);
-        if (days == 0 || count.whole() < 1) {
+        int totalDays = count == null ? -1 : SigText.safeMultiplyDays(count.whole(), days);
+        if (totalDays < 1) {
             return null;
         }
         int next = count.next() + 1;
@@ -243,7 +253,7 @@ final class CycleParser {
                 && tokens.is(repeatCount + 1, "times", "time");
         boolean again = cycles(after) != null || repeatsTimes
                 || tokens.is(after, "repeat", "restart", "resume") && amounts.range(after + 1) == null;
-        return again ? new PhraseMatch<>(new SigPhrase.DaysOff(count.whole() * days), next) : null;
+        return again ? new PhraseMatch<>(new SigPhrase.DaysOff(totalDays), next) : null;
     }
 
     /**
@@ -257,7 +267,8 @@ final class CycleParser {
                 ? tokens.skip(i + 1, "for", "at", "least") : tokens.size();
         AmountParser.Range count = amounts.range(number);
         int name = count == null ? tokens.skip(number, "a") : count.next();
-        int days = (count == null ? 1 : count.whole()) * SigVocabulary.DAYS_IN.getOrDefault(tokens.at(name).word(), 0);
+        int days = SigText.safeMultiplyDays(count == null ? 1 : count.whole(),
+                SigVocabulary.DAYS_IN.getOrDefault(tokens.at(name).word(), 0));
         int dose = tokens.skip(name + 2, "each", "every", "any", "the");
         boolean always = tokens.is(name + 1, "between")
                 || tokens.is(name + 1, "after") && tokens.is(name + 2, "each", "every", "any");
@@ -457,7 +468,7 @@ final class CycleParser {
         int start = tokens.skip(i, "menstrual", "cycle");
         boolean words = tokens.is(start, "day", "days") && !tokens.isNumber(start - 1);  // "7 days 2 refills"
         int first = words ? wholeNumberAt(start + 1) : start == i ? codeOfDay(start) : -1;
-        if (first < 0) {                                                           // some schemas start on day 0
+        if (first < 0 || first > MOST_DAYS_NUMBERED) {                             // some schemas start on day 0
             return null;
         }
         BitSet days = new BitSet();
@@ -541,7 +552,11 @@ final class CycleParser {
             int unit = tokens.is(name, "d") ? 1 : SigVocabulary.DAYS_IN.getOrDefault(tokens.at(name).word(), 0);
             boolean other = tokens.at(name).isWord() && !tokens.is(name, "x", "for", "cycle", "cycles");
             int least = tokens.is(at, "of") ? WEEK : LEAST_BARE_PERIOD;            // "5 days of 7"
-            return unit > 0 ? period(length * unit, name + 1) : length < least || other ? null : period(length, after);
+            if (unit > 0) {
+                int total = SigText.safeMultiplyDays(length, unit);
+                return total > 0 ? period(total, name + 1) : null;
+            }
+            return length < least || length > SigText.MAX_PERIOD_DAYS || other ? null : period(length, after);
         }
         int days = number > at ? SigVocabulary.DAYS_IN.getOrDefault(tokens.at(number).word(), 0) : 0;
         if (days > 0) {

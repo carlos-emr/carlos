@@ -90,7 +90,7 @@ final class MaximumDoseValidator {
     }
 
     /**
-     * Compares a single step with a maximum.
+     * Compares a single step with a maximum using the unified span-based timeline validator.
      *
      * @param step    SigReading.Step the step
      * @param units   List of UnitCount each dose of the step in units of the product, or {@code null} when not known
@@ -99,47 +99,26 @@ final class MaximumDoseValidator {
      * @return SigDoubt what is wrong, or {@code null} when the step stays within the maximum or cannot be counted
      */
     SigDoubt check(SigReading.Step step, List<UnitCount> units, SigPhrase.Maximum maximum, DayOfWeek first) {
-        if (isStrengthWithoutUnit(maximum)) {
-            return SigDoubt.MAXIMUM_NOT_COMPARABLE;
-        }
-        // "max 4 g per day" of tablets with 5 mg and 325 mg: evaluate each ingredient across the entire step first.
-        int ingredients = ingredientsFor(step, maximum.unit());
-        boolean bare = isBareWithStrength(step, units, maximum);
-        int bareModes = bare ? 2 : 1;
-        List<SigDoubt> verdicts = new ArrayList<>(ingredients * bareModes);
-        for (int ingredient = 0; ingredient < ingredients; ingredient++) {
-            for (int b = 0; b < bareModes; b++) {
-                verdicts.add(checkStepInterpretation(step, units, maximum, ingredient, b == 1, first));
+        boolean openLength = false;
+        ExactAmount end;
+        if (step.course() != null) {
+            ExactAmount courseDays = step.course().days();
+            if (courseDays.isAbove(Timetable.LONGEST) && maximum.days() > 0) {
+                end = openHorizon(step, maximum);
+                openLength = true;
+            } else {
+                end = courseDays;
             }
+        } else if (step.doseCount() > 0 && hasNoSchedule(step)) {
+            end = ExactAmount.ZERO;
+        } else if (isOnlyOnceDoses(step)) {
+            end = ExactAmount.ONE;
+        } else {
+            end = openHorizon(step, maximum);
+            openLength = true;
         }
-        return combineVerdicts(verdicts);
-    }
-
-    private SigDoubt checkStepInterpretation(SigReading.Step step, List<UnitCount> units, SigPhrase.Maximum maximum,
-                                             int ingredient, boolean bareAsUnits, DayOfWeek first) {
-        if (maximum.days() == SigPhrase.Maximum.ONE_DOSE) {
-            return checkEachTime(step, units, maximum, ingredient, bareAsUnits);
-        }
-        if (maximum.unit() != DoseUnit.DOSE && isLessThanOneDose(step, units, maximum, ingredient, bareAsUnits)) {
-            return SigDoubt.OVER_MAXIMUM;
-        }
-        // Without weekdays, day 0 may as well be a Monday.
-        int windows = windowsIn(step, maximum);
-        int dayChoices = first == null && step.calendarDependent() ? 7 : 1;
-        SigDoubt verdict = null;
-        for (int d = 0; d < dayChoices; d++) {
-            DayOfWeek start = first != null ? first : DayOfWeek.of(d + 1);
-            for (int from = 0; from < windows; from++) {
-                SigDoubt found = compare(step, units, maximum, ingredient, bareAsUnits, from, start);
-                if (found == SigDoubt.OVER_MAXIMUM) {
-                    return SigDoubt.OVER_MAXIMUM;
-                }
-                if (found != null) {
-                    verdict = found;
-                }
-            }
-        }
-        return verdict;
+        StepSpan single = new StepSpan(step, ExactAmount.ZERO, end, units);
+        return checkSpans(List.of(single), end, maximum, first, openLength, true);
     }
 
     /**
@@ -153,44 +132,47 @@ final class MaximumDoseValidator {
      * @return SigDoubt what is wrong, or {@code null} when every cross-step window stays within the maximum
      */
     SigDoubt checkCourse(List<StepSpan> spans, ExactAmount totalDays, SigPhrase.Maximum maximum, DayOfWeek firstDay) {
+        return checkSpans(spans, totalDays, maximum, firstDay, false, false);
+    }
+
+    private SigDoubt checkSpans(List<StepSpan> spans, ExactAmount totalDays, SigPhrase.Maximum maximum,
+                                DayOfWeek firstDay, boolean openLength, boolean singleStep) {
         if (spans.isEmpty()) {
             return null;
         }
         if (isStrengthWithoutUnit(maximum)) {
             return SigDoubt.MAXIMUM_NOT_COMPARABLE;
         }
+        // "max 4 g per day" of tablets with 5 mg and 325 mg: evaluate each ingredient across the entire course first.
         int ingredients = ingredientsFor(spans, maximum.unit());
         boolean bare = isBareWithStrength(spans, maximum);
         int bareModes = bare ? 2 : 1;
-        if (maximum.days() == SigPhrase.Maximum.ONE_DOSE) {
-            List<SigDoubt> verdicts = new ArrayList<>(ingredients * bareModes);
-            for (int ingredient = 0; ingredient < ingredients; ingredient++) {
-                for (int b = 0; b < bareModes; b++) {
-                    verdicts.add(checkCourseEachTime(spans, maximum, ingredient, b == 1));
-                }
-            }
-            return combineVerdicts(verdicts);
-        }
-        if (totalDays.isAbove(Timetable.LONGEST)) {
-            return null;
-        }
         List<SigDoubt> verdicts = new ArrayList<>(ingredients * bareModes);
         for (int ingredient = 0; ingredient < ingredients; ingredient++) {
             for (int b = 0; b < bareModes; b++) {
-                verdicts.add(checkCourseInterpretation(spans, totalDays, maximum, ingredient, b == 1, firstDay));
+                verdicts.add(checkInterpretation(spans, totalDays, maximum, ingredient, b == 1,
+                        firstDay, openLength, singleStep));
             }
         }
         return combineVerdicts(verdicts);
     }
 
-    private SigDoubt checkCourseInterpretation(List<StepSpan> spans, ExactAmount totalDays, SigPhrase.Maximum maximum,
-                                               int ingredient, boolean bareAsUnits, DayOfWeek firstDay) {
-        boolean whole = maximum.days() == 0 && maximum.unit() != DoseUnit.UNSTATED;
-        if (whole) {
-            return checkWholeCourse(spans, maximum, ingredient, bareAsUnits, firstDay);
+    private SigDoubt checkInterpretation(List<StepSpan> spans, ExactAmount totalDays, SigPhrase.Maximum maximum,
+                                         int ingredient, boolean bareAsUnits, DayOfWeek firstDay,
+                                         boolean openLength, boolean singleStep) {
+        if (maximum.days() == SigPhrase.Maximum.ONE_DOSE) {
+            return checkEachTime(spans, maximum, ingredient, bareAsUnits);
         }
-        int horizon = totalDays.ceilingUnits();
-        if (horizon <= 0) {
+        if (maximum.unit() != DoseUnit.DOSE && isLessThanOneDose(spans, maximum, ingredient, bareAsUnits)) {
+            return SigDoubt.OVER_MAXIMUM;
+        }
+        SigDoubt overDoubt = maximum.days() == 0 && (singleStep || maximum.unit() == DoseUnit.UNSTATED)
+                ? SigDoubt.MAXIMUM_NOT_COMPARABLE : SigDoubt.OVER_MAXIMUM;
+        boolean whole = maximum.days() == 0 && maximum.unit() != DoseUnit.UNSTATED && !openLength;
+        if (whole) {
+            return checkWholeCourse(spans, maximum, ingredient, bareAsUnits, firstDay, overDoubt);
+        }
+        if (totalDays.isAbove(Timetable.LONGEST)) {
             return null;
         }
         int windowDays = Math.max(1, maximum.days());
@@ -202,10 +184,12 @@ final class MaximumDoseValidator {
         for (int d = 0; d < dayChoices; d++) {
             DayOfWeek day0 = firstDay != null ? firstDay : DayOfWeek.of(d + 1);
             SigDoubt found = allInteger
-                    ? checkIntegerWindows(spans, horizon, windowDays, maximum, ingredient, bareAsUnits, day0)
-                    : checkFractionalWindows(spans, totalDays, windowDays, maximum, ingredient, bareAsUnits, day0);
-            if (found == SigDoubt.OVER_MAXIMUM) {
-                return SigDoubt.OVER_MAXIMUM;
+                    ? checkIntegerWindows(spans, totalDays.ceilingUnits(), windowDays, maximum, ingredient,
+                            bareAsUnits, day0, overDoubt)
+                    : checkFractionalWindows(spans, totalDays, windowDays, maximum, ingredient,
+                            bareAsUnits, day0, overDoubt);
+            if (found == overDoubt) {
+                return overDoubt;
             }
             if (found != null) {
                 verdict = found;
@@ -216,7 +200,7 @@ final class MaximumDoseValidator {
 
     /** Exact O(S) sum over all completed/counted steps for whole-course maxima, including zero-length doseCount steps. */
     private SigDoubt checkWholeCourse(List<StepSpan> spans, SigPhrase.Maximum maximum, int ingredient,
-                                      boolean bareAsUnits, DayOfWeek firstDay) {
+                                      boolean bareAsUnits, DayOfWeek firstDay, SigDoubt overDoubt) {
         ExactAmount limit = maximum.unit().inBaseUnits(maximum.amount());
         boolean calendar = firstDay == null && spans.stream().anyMatch(span -> span.step().calendarDependent());
         int dayChoices = calendar ? 7 : 1;
@@ -224,6 +208,7 @@ final class MaximumDoseValidator {
         for (int d = 0; d < dayChoices; d++) {
             DayOfWeek day0 = firstDay != null ? firstDay : DayOfWeek.of(d + 1);
             ExactAmount taken = ExactAmount.ZERO;
+            boolean countedAny = false;
             boolean nonComparable = false;
             for (StepSpan span : spans) {
                 int stepOffset = span.start().wholeValue();
@@ -237,6 +222,7 @@ final class MaximumDoseValidator {
                     if (times == null || times.isZero()) {
                         continue;
                     }
+                    countedAny = true;
                     ExactAmount one = inUnitsOf(maximum, dose.dose(), span.units().get(i), placesOf(dose),
                             ingredient, bareAsUnits);
                     if (one == null) {
@@ -246,8 +232,11 @@ final class MaximumDoseValidator {
                     taken = taken.plus(one.times(times));
                 }
             }
+            if (!countedAny) {
+                continue;
+            }
             if (taken.isAbove(limit)) {
-                return SigDoubt.OVER_MAXIMUM;
+                return overDoubt;
             }
             if (nonComparable) {
                 verdict = SigDoubt.MAXIMUM_NOT_COMPARABLE;
@@ -276,25 +265,37 @@ final class MaximumDoseValidator {
         return span.step().doseCount() > 0 && times.isAbove(doses) ? doses : times;
     }
 
-    /** Exact O(H + S) rolling-window sweep for integer-bounded courses. */
+    /** Exact O(H + S) rolling-window sweep for integer-bounded courses, including zero-length doseCount steps. */
     private SigDoubt checkIntegerWindows(List<StepSpan> spans, int horizon, int windowDays, SigPhrase.Maximum maximum,
-                                         int ingredient, boolean bareAsUnits, DayOfWeek day0) {
-        int width = Math.min(horizon, windowDays);
-        int maxStart = Math.max(0, horizon - width);
+                                         int ingredient, boolean bareAsUnits, DayOfWeek day0, SigDoubt overDoubt) {
+        int effectiveHorizon = horizon;
+        for (StepSpan span : spans) {
+            int s = span.start().wholeValue();
+            int e = span.end().wholeValue();
+            if (s == e && span.step().doseCount() > 0 && s >= 0 && s < Timetable.LONGEST.wholeValue()) {
+                effectiveHorizon = Math.max(effectiveHorizon, s + 1);
+            }
+        }
+        if (effectiveHorizon <= 0) {
+            return null;
+        }
+        int width = Math.min(effectiveHorizon, windowDays);
+        int maxStart = Math.max(0, effectiveHorizon - width);
         ExactAmount limit = maximum.unit().inBaseUnits(maximum.amount());
-        ExactAmount[] constDiff = new ExactAmount[horizon + 1];
-        ExactAmount[] pointAdd = new ExactAmount[horizon];
+        ExactAmount[] constDiff = new ExactAmount[effectiveHorizon + 1];
+        ExactAmount[] pointAdd = new ExactAmount[effectiveHorizon];
         List<ActiveDose> active = new ArrayList<>();
         boolean nonComparable = false;
         boolean hasAny = false;
         for (StepSpan span : spans) {
             int s = span.start().wholeValue();
             int e = span.end().wholeValue();
-            if (s >= e) {
+            int doseCount = span.step().doseCount();
+            boolean zeroLengthDoseCount = s == e && doseCount > 0 && s >= 0 && s < effectiveHorizon;
+            if (s >= e && !zeroLengthDoseCount) {
                 continue;
             }
             DayOfWeek stepFirst = day0.plus(s);
-            int doseCount = span.step().doseCount();
             for (int i = 0; i < span.step().doses().size(); i++) {
                 SigReading.TimedDose dose = span.step().doses().get(i);
                 Schedule schedule = dose.schedule();
@@ -314,7 +315,11 @@ final class MaximumDoseValidator {
                 if (one.isZero()) {
                     continue;
                 }
-                if (schedule == null) {
+                if (zeroLengthDoseCount) {
+                    ExactAmount times = schedule != null && schedule.isOnce()
+                            ? ExactAmount.ONE : ExactAmount.of(doseCount);
+                    pointAdd[s] = addNullable(pointAdd[s], one.times(times));
+                } else if (schedule == null) {
                     active.add(new ActiveDose(s, e, one, null, null, stepFirst, doseCount));
                 } else if (schedule.isOnce()) {
                     pointAdd[s] = addNullable(pointAdd[s], one);
@@ -341,10 +346,10 @@ final class MaximumDoseValidator {
         if (!hasAny) {
             return null;
         }
-        ExactAmount[] additivePref = new ExactAmount[horizon + 1];
+        ExactAmount[] additivePref = new ExactAmount[effectiveHorizon + 1];
         additivePref[0] = ExactAmount.ZERO;
         ExactAmount runningRate = ExactAmount.ZERO;
-        for (int day = 0; day < horizon; day++) {
+        for (int day = 0; day < effectiveHorizon; day++) {
             if (constDiff[day] != null) {
                 runningRate = runningRate.plus(constDiff[day]);
             }
@@ -379,7 +384,7 @@ final class MaximumDoseValidator {
                 }
             }
             if (taken.isAbove(limit)) {
-                return SigDoubt.OVER_MAXIMUM;
+                return overDoubt;
             }
         }
         return nonComparable ? SigDoubt.MAXIMUM_NOT_COMPARABLE : null;
@@ -388,7 +393,7 @@ final class MaximumDoseValidator {
     /** Exact rolling-window sweep for courses with fractional day boundaries (e.g. hours or half-day repeats). */
     private SigDoubt checkFractionalWindows(List<StepSpan> spans, ExactAmount totalDays, int windowDays,
                                             SigPhrase.Maximum maximum, int ingredient, boolean bareAsUnits,
-                                            DayOfWeek day0) {
+                                            DayOfWeek day0, SigDoubt overDoubt) {
         ExactAmount limit = maximum.unit().inBaseUnits(maximum.amount());
         ExactAmount wLen = ExactAmount.of(windowDays);
         if (wLen.isAbove(totalDays)) {
@@ -402,13 +407,27 @@ final class MaximumDoseValidator {
             ExactAmount taken = ExactAmount.ZERO;
             boolean nonComparable = false;
             for (StepSpan span : spans) {
-                if (!wTo.isAbove(span.start())) {
-                    continue;
-                }
-                ExactAmount overlapStart = wFrom.isAbove(span.start()) ? wFrom : span.start();
-                ExactAmount overlapEnd = wTo.isAbove(span.end()) ? span.end() : wTo;
-                if (!overlapEnd.isAbove(overlapStart)) {
-                    continue;
+                boolean zeroLengthDoseCount = span.start().sameValue(span.end()) && span.step().doseCount() > 0;
+                ExactAmount overlapStart;
+                ExactAmount overlapEnd;
+                if (zeroLengthDoseCount) {
+                    boolean inside = !wFrom.isAbove(span.start())
+                            && (wTo.isAbove(span.start())
+                            || span.start().sameValue(totalDays) && wTo.sameValue(totalDays));
+                    if (!inside) {
+                        continue;
+                    }
+                    overlapStart = span.start();
+                    overlapEnd = span.end();
+                } else {
+                    if (!wTo.isAbove(span.start())) {
+                        continue;
+                    }
+                    overlapStart = wFrom.isAbove(span.start()) ? wFrom : span.start();
+                    overlapEnd = wTo.isAbove(span.end()) ? span.end() : wTo;
+                    if (!overlapEnd.isAbove(overlapStart)) {
+                        continue;
+                    }
                 }
                 int stepOffset = span.start().wholeValue();
                 DayOfWeek stepFirst = stepOffset < 0 ? null : day0.plus(stepOffset);
@@ -432,7 +451,7 @@ final class MaximumDoseValidator {
                 }
             }
             if (taken.isAbove(limit)) {
-                return SigDoubt.OVER_MAXIMUM;
+                return overDoubt;
             }
             if (nonComparable) {
                 verdict = SigDoubt.MAXIMUM_NOT_COMPARABLE;
@@ -486,6 +505,9 @@ final class MaximumDoseValidator {
         if (schedule.isOnce()) {
             return overlapStart.sameValue(span.start()) ? ExactAmount.ONE : ExactAmount.ZERO;
         }
+        if (span.start().sameValue(span.end())) {
+            return span.step().doseCount() > 0 ? ExactAmount.of(span.step().doseCount()) : ExactAmount.ZERO;
+        }
         ExactAmount times;
         if (schedule.isHourly() || schedule.days() == 1) {
             times = schedule.mostInWindow(overlapEnd.minus(overlapStart), 0, stepFirst);
@@ -500,8 +522,8 @@ final class MaximumDoseValidator {
     }
 
     /** Checks per-dose maxima across simultaneous overlapping steps (such as parallel eyes or co-timed schedules). */
-    private SigDoubt checkCourseEachTime(List<StepSpan> spans, SigPhrase.Maximum maximum, int ingredient,
-                                         boolean bareAsUnits) {
+    private SigDoubt checkEachTime(List<StepSpan> spans, SigPhrase.Maximum maximum, int ingredient,
+                                   boolean bareAsUnits) {
         ExactAmount limit = maximum.unit().inBaseUnits(maximum.amount());
         boolean combineSimultaneous = maximum.unit() != DoseUnit.DOSE;
         SigDoubt verdict = null;
@@ -588,14 +610,30 @@ final class MaximumDoseValidator {
         return maximum.unit() == DoseUnit.UNSTATED && dose.unit().isStrength() && !bareAsUnits;
     }
 
-    /** The maximum's window slides by one day until the course ends or the schedule comes again. */
-    private static int windowsIn(SigReading.Step step, SigPhrase.Maximum maximum) {
-        if (maximum.days() == 0 && maximum.unit() != DoseUnit.UNSTATED && step.course() != null) {
-            return 1;
-        }
+    /** Synthetic sweep horizon for a single open-length step so every periodic phase is checked once. */
+    private static ExactAmount openHorizon(SigReading.Step step, SigPhrase.Maximum maximum) {
         int period = combinedPeriod(step);
-        int length = step.course() == null ? period + Math.max(1, maximum.days()) : step.course().days().ceilingUnits();
-        return Math.clamp((long) length - Math.max(1, maximum.days()) + 1L, 1, period);
+        int windowDays = Math.max(1, maximum.days());
+        long spanDays = (long) period + windowDays - 1L;
+        return ExactAmount.of(Math.min(Timetable.LONGEST.wholeValue(), spanDays));
+    }
+
+    private static boolean hasNoSchedule(SigReading.Step step) {
+        return step.doses().stream().allMatch(dose -> dose.schedule() == null);
+    }
+
+    private static boolean isOnlyOnceDoses(SigReading.Step step) {
+        boolean anyOnce = false;
+        for (SigReading.TimedDose dose : step.doses()) {
+            if (dose.schedule() == null) {
+                continue;
+            }
+            if (!dose.schedule().isOnce()) {
+                return false;
+            }
+            anyOnce = true;
+        }
+        return anyOnce;
     }
 
     private static int combinedPeriod(SigReading.Step step) {
@@ -765,81 +803,35 @@ final class MaximumDoseValidator {
                 && ExactAmount.of(limit.days()).isAbove(limit.amount());
     }
 
-    /** {@code max 8} is said of a day, {@code max 20 tablets} of the whole direction. */
-    private static int periodOf(SigReading.Step step, SigPhrase.Maximum maximum) {
-        boolean whole = maximum.days() == 0 && maximum.unit() != DoseUnit.UNSTATED && step.course() != null;
-        return whole ? step.course().days().ceilingUnits() : Math.max(1, maximum.days());
-    }
-
-    private SigDoubt compare(SigReading.Step step, List<UnitCount> units, SigPhrase.Maximum maximum, int ingredient,
-                             boolean bareAsUnits, int from, DayOfWeek start) {
-        ExactAmount taken = ExactAmount.ZERO;
-        boolean countedAny = false;
-        boolean nonComparable = false;
-        for (int i = 0; i < step.doses().size(); i++) {
-            SigReading.TimedDose dose = step.doses().get(i);
-            ExactAmount times = administrations(step, dose.schedule(), periodOf(step, maximum), from, start);
-            if (dose.dose() == null || times == null) {
-                continue;
-            }
-            countedAny = true;
-            ExactAmount one = inUnitsOf(maximum, dose.dose(), units.get(i), placesOf(dose), ingredient, bareAsUnits);
-            if (one == null) {
-                nonComparable = true;
-                continue;
-            }
-            taken = taken.plus(one.times(times));
-        }
-        if (!countedAny) {
-            return null;
-        }
-        if (taken.isAbove(maximum.unit().inBaseUnits(maximum.amount()))) {
-            return maximum.days() == 0 ? SigDoubt.MAXIMUM_NOT_COMPARABLE : SigDoubt.OVER_MAXIMUM;
-        }
-        return nonComparable ? SigDoubt.MAXIMUM_NOT_COMPARABLE : null;
-    }
-
-    private SigDoubt checkEachTime(SigReading.Step step, List<UnitCount> units, SigPhrase.Maximum maximum,
-                                   int ingredient, boolean bareAsUnits) {
-        StepSpan singleSpan = new StepSpan(step, ExactAmount.ZERO, ExactAmount.ONE, units);
-        return checkCourseEachTime(List.of(singleSpan), maximum, ingredient, bareAsUnits);
-    }
-
-    /** {@code 2 tabs prn, max 1 tab per day}. */
-    private boolean isLessThanOneDose(SigReading.Step step, List<UnitCount> units, SigPhrase.Maximum maximum,
-                                      int ingredient, boolean bareAsUnits) {
-        for (int i = 0; i < step.doses().size(); i++) {
-            SigReading.TimedDose timed = step.doses().get(i);
-            Dose dose = timed.dose();
-            if (dose == null || maximum.unit() == DoseUnit.UNSTATED && !dose.unit().isCounted() && !bareAsUnits) {
-                continue;
-            }
-            ExactAmount one = inUnitsOf(maximum, dose, units.get(i), placesOf(timed), ingredient, bareAsUnits);
-            // of a range, the smaller amount
-            ExactAmount least = one == null || dose.isFixed() || dose.max().isZero()
-                    ? one : one.times(dose.min()).dividedBy(dose.max());
-            if (least != null && least.isAbove(maximum.unit().inBaseUnits(maximum.amount()))) {
-                return true;
+    /** {@code 2 tabs prn, max 1 tab per day}: checked uniformly across every step in a single-step or multi-step course. */
+    private boolean isLessThanOneDose(List<StepSpan> spans, SigPhrase.Maximum maximum, int ingredient,
+                                      boolean bareAsUnits) {
+        ExactAmount limit = maximum.unit().inBaseUnits(maximum.amount());
+        for (StepSpan span : spans) {
+            for (int i = 0; i < span.step().doses().size(); i++) {
+                SigReading.TimedDose timed = span.step().doses().get(i);
+                Dose dose = timed.dose();
+                if (dose == null || maximum.unit() == DoseUnit.UNSTATED && !dose.unit().isCounted() && !bareAsUnits) {
+                    continue;
+                }
+                UnitCount resolved = span.units().get(i);
+                ExactAmount one = inUnitsOf(maximum, dose, resolved, placesOf(timed), ingredient, bareAsUnits);
+                // of a range, the smaller amount
+                ExactAmount least;
+                if (one == null) {
+                    least = null;
+                } else if (resolved != null && !resolved.max().isZero()) {
+                    least = resolved.isFixed() ? one : one.times(resolved.min()).dividedBy(resolved.max());
+                } else {
+                    least = dose.isFixed() || dose.max().isZero()
+                            ? one : one.times(dose.min()).dividedBy(dose.max());
+                }
+                if (least != null && least.isAbove(limit)) {
+                    return true;
+                }
             }
         }
         return false;
-    }
-
-    /** How often a dose is taken in the period of the maximum, or {@code null} when nothing says so. */
-    private static ExactAmount administrations(SigReading.Step step, Schedule schedule, int period, int from,
-                                               DayOfWeek start) {
-        if (schedule == null) {
-            return step.doseCount() > 0 ? ExactAmount.of(step.doseCount()) : null;
-        }
-        if (schedule.isOnce()) {
-            return ExactAmount.ONE;
-        }
-        ExactAmount days = ExactAmount.of(period);
-        ExactAmount course = step.course() == null ? days : step.course().days();
-        ExactAmount window = days.isAbove(course) ? course : days;
-        ExactAmount times = schedule.mostInWindow(window, from, start);
-        ExactAmount doses = ExactAmount.of(step.doseCount());
-        return step.doseCount() > 0 && times.isAbove(doses) ? doses : times;
     }
 
     /** One administration in what the maximum counts, or {@code null} when the two cannot be compared. */
@@ -862,16 +854,6 @@ final class MaximumDoseValidator {
         return units == null || !sameUnit && !counted ? null : units.max().times(places);
     }
 
-    private int ingredientsFor(SigReading.Step step, DoseUnit unit) {
-        if (!unit.isStrength()) {
-            return 1;
-        }
-        int count = product.ingredientsIn(unit);
-        boolean hasSecond = step.doses().stream().map(SigReading.TimedDose::dose).filter(Objects::nonNull)
-                .anyMatch(dose -> dose.second() != null || dose.strength() != null && dose.strength().second() != null);
-        return hasSecond ? Math.max(count, 2) : count;
-    }
-
     private int ingredientsFor(List<StepSpan> spans, DoseUnit unit) {
         if (!unit.isStrength()) {
             return 1;
@@ -881,12 +863,6 @@ final class MaximumDoseValidator {
                 .map(SigReading.TimedDose::dose).filter(Objects::nonNull)
                 .anyMatch(dose -> dose.second() != null || dose.strength() != null && dose.strength().second() != null);
         return hasSecond ? Math.max(count, 2) : count;
-    }
-
-    private static boolean isBareWithStrength(SigReading.Step step, List<UnitCount> units, SigPhrase.Maximum maximum) {
-        return maximum.unit() == DoseUnit.UNSTATED && !units.contains(null)
-                && step.doses().stream().map(SigReading.TimedDose::dose).filter(Objects::nonNull)
-                        .anyMatch(dose -> dose.unit().isStrength());
     }
 
     private static boolean isBareWithStrength(List<StepSpan> spans, SigPhrase.Maximum maximum) {

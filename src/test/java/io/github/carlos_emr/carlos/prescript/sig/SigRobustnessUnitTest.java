@@ -127,6 +127,22 @@ class SigRobustnessUnitTest {
         }
     }
 
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+            "Take 1 tab on day 2147483647",
+            "Take 1 tab every 1000000000 weeks x 7 days",
+            "Take 1 tab every 620000000 weeks x 7 days",
+            "Take 1 tab x 1000000000 days, 1000000000 days off",
+            "Take 1 tab daily on days 1-5 every 500000000 weeks",
+            "Take 1 tab daily x 1e100000000 days",
+            "Take 1e100000000 tabs daily x 7 days",
+            "Take one thousand thousand thousand thousand thousand tabs daily x 7 days"})
+    void shouldFailClosedQuickly_forAdversarialNumericOverflows(String text) {
+        ParsedSig parsed = assertTimeout(PATIENCE, () -> SigParser.parse(text, ProductContext.ofForm("TABLET")));
+        assertThat(fault(parsed)).isEmpty();
+        assertThat(parsed.suggestedQuantity()).isZero();
+    }
+
     private static void check(String text, Random random, List<String> found) {
         ProductContext product = new ProductContext(one(random, FORMS), one(random, STRENGTHS), "", "", false,
                 random.nextInt(4) == 0 ? "Tylenol No. 3" : "");

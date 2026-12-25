@@ -146,13 +146,8 @@ public final class SigParser {
                 || dose.compareValueTo(ExactAmount.ZERO) <= 0 || unitDays == 0) {
             return null;
         }
-        java.math.BigDecimal parsed;
-        try {
-            parsed = new java.math.BigDecimal(quantity.strip());
-        } catch (NumberFormatException _) {
-            return null;
-        }
-        if (parsed.signum() < 0) {
+        java.math.BigDecimal parsed = ExactAmount.parseNonNegativeDecimal(quantity);
+        if (parsed == null) {
             return null;
         }
         java.math.BigDecimal administrations = parsed.multiply(dose.denominator())

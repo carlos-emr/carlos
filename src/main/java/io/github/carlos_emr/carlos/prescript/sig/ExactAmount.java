@@ -65,10 +65,13 @@ public record ExactAmount(BigDecimal numerator, BigDecimal denominator) {
         }
     }
 
+    private static final int MAX_DECIMAL_TEXT_LENGTH = 64;
+    private static final int MAX_EXPONENT_SCALE = 32;
+
     /**
      * Parses a decimal string ({@code 2}, {@code 0.5}, {@code .5}) or a fraction ({@code 5/6})
-     * into an exact amount. Null, blank, malformed, or non-positive-denominator text returns
-     * {@link #ZERO}.
+     * into an exact amount. Null, blank, malformed, out-of-bound exponent, or non-positive-denominator
+     * text returns {@link #ZERO}.
      *
      * @param text String decimal or fraction text, possibly {@code null}
      * @return ExactAmount parsed exact value, or {@link #ZERO} when unparseable
@@ -77,20 +80,105 @@ public record ExactAmount(BigDecimal numerator, BigDecimal denominator) {
         if (text == null || text.isBlank()) {
             return ZERO;
         }
-        try {
-            int separator = text.indexOf('/');
-            if (separator < 0) {
-                return new ExactAmount(new BigDecimal(text.trim()), BigDecimal.ONE);
-            }
-            BigDecimal den = new BigDecimal(text.substring(separator + 1).trim());
-            if (den.signum() <= 0) {
-                return ZERO;
-            }
-            BigDecimal num = new BigDecimal(text.substring(0, separator).trim());
-            return new ExactAmount(num, den);
-        } catch (NumberFormatException _) {
+        int separator = text.indexOf('/');
+        if (separator < 0) {
+            BigDecimal num = parseBoundedDecimal(text, true, true);
+            return num == null ? ZERO : new ExactAmount(num, BigDecimal.ONE);
+        }
+        if (text.indexOf('/', separator + 1) >= 0) {
             return ZERO;
         }
+        BigDecimal den = parseBoundedDecimal(text.substring(separator + 1), false, true);
+        if (den == null || den.signum() <= 0) {
+            return ZERO;
+        }
+        BigDecimal num = parseBoundedDecimal(text.substring(0, separator), true, true);
+        return num == null ? ZERO : new ExactAmount(num, den);
+    }
+
+    /**
+     * Parses a strictly positive plain unsigned decimal (digits with optional decimal point, no sign or exponent)
+     * within {@link #MAX_DECIMAL_TEXT_LENGTH} characters without regular expressions.
+     *
+     * @param text String candidate plain decimal, possibly {@code null}
+     * @return BigDecimal positive parsed value, or {@code null} when invalid or non-positive
+     */
+    public static BigDecimal parsePositivePlainDecimal(String text) {
+        BigDecimal parsed = parseBoundedDecimal(text, false, false);
+        return parsed != null && parsed.signum() > 0 ? parsed : null;
+    }
+
+    /**
+     * Parses a non-negative bounded decimal (accepting small exponents within {@link #MAX_EXPONENT_SCALE}).
+     *
+     * @param text String candidate decimal, possibly {@code null}
+     * @return BigDecimal non-negative parsed value, or {@code null} when invalid, negative, or out of bounds
+     */
+    static BigDecimal parseNonNegativeDecimal(String text) {
+        BigDecimal parsed = parseBoundedDecimal(text, false, true);
+        return parsed != null && parsed.signum() >= 0 ? parsed : null;
+    }
+
+    private static BigDecimal parseBoundedDecimal(String raw, boolean allowSigned, boolean allowExponent) {
+        if (raw == null) {
+            return null;
+        }
+        String trimmed = raw.strip();
+        int len = trimmed.length();
+        if (len == 0 || len > MAX_DECIMAL_TEXT_LENGTH) {
+            return null;
+        }
+        int pos = 0;
+        char first = trimmed.charAt(0);
+        if (first == '+' || first == '-') {
+            if (!allowSigned) {
+                return null;
+            }
+            pos++;
+        }
+        boolean sawDigit = false;
+        boolean sawDot = false;
+        int mantissaEnd = len;
+        for (int i = pos; i < len; i++) {
+            char c = trimmed.charAt(i);
+            if (c >= '0' && c <= '9') {
+                sawDigit = true;
+            } else if (c == '.' && !sawDot) {
+                sawDot = true;
+            } else if ((c == 'e' || c == 'E') && allowExponent && sawDigit) {
+                mantissaEnd = i;
+                break;
+            } else {
+                return null;
+            }
+        }
+        if (!sawDigit || (!allowExponent && trimmed.charAt(len - 1) == '.')) {
+            return null;
+        }
+        if (mantissaEnd < len) {
+            int expPos = mantissaEnd + 1;
+            if (expPos < len && (trimmed.charAt(expPos) == '+' || trimmed.charAt(expPos) == '-')) {
+                expPos++;
+            }
+            int expDigits = len - expPos;
+            if (expDigits < 1 || expDigits > 2) {
+                return null;
+            }
+            for (int i = expPos; i < len; i++) {
+                char c = trimmed.charAt(i);
+                if (c < '0' || c > '9') {
+                    return null;
+                }
+            }
+        }
+        BigDecimal parsed = new BigDecimal(trimmed);
+        if (Math.abs(parsed.scale()) > MAX_EXPONENT_SCALE) {
+            return null;
+        }
+        if (parsed.signum() != 0 && (long) parsed.precision() - parsed.scale() > MAX_EXPONENT_SCALE) {
+            return null;
+        }
+        return parsed;
     }
 
     /**

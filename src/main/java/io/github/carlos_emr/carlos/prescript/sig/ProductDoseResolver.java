@@ -671,15 +671,28 @@ final class ProductDoseResolver {
      */
     ExactAmount drugIn(Dose dose, UnitCount units, DoseUnit unit, int ingredient) {
         if (dose.unit().isStrength()) {
-            if (dose.second() != null || isWrittenAsBothIngredients(dose)) {
-                List<ProductStrength> parts = strength.isComparableWith(unit) ? strength.parts(unit) : List.of();
-                if (units != null && strength.volume() == null && parts.size() > ingredient) {
-                    ProductStrength.Ingredient part = parts.get(ingredient).ingredients().getFirst();
+            List<ProductStrength> parts = strength.isComparableWith(unit) && !strength.hourly()
+                    ? strength.parts(unit) : List.of();
+            if (units != null && parts.size() > ingredient
+                    && (parts.size() > 1 || dose.second() != null || isWrittenAsBothIngredients(dose))) {
+                ProductStrength.Ingredient part = parts.get(ingredient).ingredients().getFirst();
+                String qUnit = quantityUnit(dose);
+                if (strength.volume() == null && qUnit.isEmpty()) {
                     return part.unit().inBaseUnits(part.amount()).times(units.max());
                 }
-                if (dose.second() != null && ingredient == 1) {
-                    return dose.unit().measuresSameAs(unit) ? dose.unit().inBaseUnits(dose.second()) : null;
+                if (strength.volume() != null && qUnit.equals("mL")) {
+                    return part.unit().inBaseUnits(part.amount()).times(units.max()).dividedBy(strength.volume());
                 }
+                if (strength.volume() != null && qUnit.isEmpty() && rectal
+                        && !strength.volume().sameValue(ExactAmount.ONE)) {
+                    return part.unit().inBaseUnits(part.amount()).times(units.max());
+                }
+            }
+            if (dose.second() != null && ingredient == 1) {
+                return dose.unit().measuresSameAs(unit) ? dose.unit().inBaseUnits(dose.second()) : null;
+            }
+            if (parts.size() > 1 && ingredient > 0) {
+                return null;
             }
             return dose.unit().measuresSameAs(unit) ? dose.unit().inBaseUnits(dose.max()) : null;
         }

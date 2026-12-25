@@ -1398,6 +1398,49 @@ class SigParserUnitTest {
                 java.time.DayOfWeek.MONDAY)).isNull();
     }
 
+    @Test
+    void shouldValidateAllCombinationIngredientsAndUnifiedMultiStepMaxima_forB1B3AndM7() {
+        // B1: single-strength dose on combination tablet must check EVERY ingredient against a mass maximum.
+        ProductContext percocet = new ProductContext("TABLET", "5 mg 325 mg", "", "", false, "PERCOCET 5/325");
+        ParsedSig apapOverDailyMax = SigParser.parse("Take 15 mg PO Q4H PRN, max 4000 mg/day, x 5 days", percocet);
+        assertThat(apapOverDailyMax.suggestedQuantity()).isZero();
+        assertThat(apapOverDailyMax.noQuantityReason()).isEqualTo(NoQuantityReason.MAXIMUM_UNCLEAR);
+
+        ParsedSig bothOverMax = SigParser.parse("Take 15 mg PO Q4H x 5 days, max 50 mg/day", percocet);
+        assertThat(bothOverMax.suggestedQuantity()).isZero();
+        assertThat(bothOverMax.noQuantityReason()).isEqualTo(NoQuantityReason.OVER_MAXIMUM);
+
+        ParsedSig bothWithinMax = SigParser.parse("Take 5 mg PO BID x 5 days, max 4000 mg/day", percocet);
+        assertThat(bothWithinMax.suggestedQuantity()).isEqualTo(10);
+        assertThat(bothWithinMax.noQuantityReason()).isNull();
+
+        // B1: single-strength dose on liquid combination suspension checks both ingredients.
+        ProductContext amoxClav = new ProductContext("SUSPENSION", "250mg/62.5mg per 5 mL", "", "", false, "AMOX-CLAV");
+        ParsedSig suspAmbigMax = SigParser.parse("Take 500 mg PO TID x 5 days, max 1000 mg/day", amoxClav);
+        assertThat(suspAmbigMax.suggestedQuantity()).isZero();
+        assertThat(suspAmbigMax.noQuantityReason()).isEqualTo(NoQuantityReason.MAXIMUM_UNCLEAR);
+        ParsedSig suspWithinMax = SigParser.parse("Take 500 mg PO BID x 5 days, max 2000 mg/day", amoxClav);
+        assertThat(suspWithinMax.suggestedQuantityText()).isEqualTo("100");
+        assertThat(suspWithinMax.noQuantityReason()).isNull();
+
+        // M7: unified StepSpan engine checks zero-length doseCount-only steps and multi-step single-dose maxima.
+        ParsedSig zeroLengthDailyOver = tablets("Take 3 tabs x 2 doses then 3 tabs x 2 doses. Max 5 tabs per day.");
+        assertThat(zeroLengthDailyOver.suggestedQuantity()).isZero();
+        assertThat(zeroLengthDailyOver.noQuantityReason()).isEqualTo(NoQuantityReason.OVER_MAXIMUM);
+
+        ParsedSig multiStepSingleDoseOver = tablets(
+                "Take 1 tab daily x 3 days then 2 tabs q6h PRN x 3 days, max 1 tab per day");
+        assertThat(multiStepSingleDoseOver.suggestedQuantity()).isZero();
+        assertThat(multiStepSingleDoseOver.noQuantityReason()).isEqualTo(NoQuantityReason.OVER_MAXIMUM);
+
+        // B3: extreme day numbers, overflowing period multiplications, and huge exponents fail closed without OOM/wrap.
+        assertThat(tablets("Take 1 tab on day 2147483647").suggestedQuantity()).isZero();
+        assertThat(tablets("Take 1 tab every 1000000000 weeks x 7 days").suggestedQuantity()).isZero();
+        assertThat(tablets("Take 1 tab every 620000000 weeks x 7 days").suggestedQuantity()).isZero();
+        assertThat(tablets("Take 1 tab every 500000000 months x 30 days").suggestedQuantity()).isZero();
+        assertThat(SigParser.durationCoveredBy("1e100000000", ExactAmount.ONE, "OD", "D")).isNull();
+    }
+
     private static ParsedSig tablets(String directions) {
         return SigParser.parse(directions, ProductContext.ofForm("TABLET"));
     }

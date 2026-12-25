@@ -645,7 +645,7 @@ record Schedule(String code, Basis basis, int times, int days, int timesADay, Se
      * @return Timetable its doses on each day
      */
     Timetable timetable() {
-        if (ExactAmount.of(days).isAbove(Timetable.LONGEST)) {
+        if (days <= 0 || ExactAmount.of(days).isAbove(Timetable.LONGEST)) {
             return Timetable.one(new int[] {1});                                   // never counted: see doses()
         }
         if (parts != null) {
@@ -678,7 +678,7 @@ record Schedule(String code, Basis basis, int times, int days, int timesADay, Se
         if (isHourly() || days == 1) {
             return atARate(length);
         }
-        if (length.isAbove(Timetable.LONGEST) || ExactAmount.of(days).isAbove(Timetable.LONGEST)) {
+        if (days <= 0 || length.isAbove(Timetable.LONGEST) || ExactAmount.of(days).isAbove(Timetable.LONGEST)) {
             return null;
         }
         int countDays = length.ceilingUnits();
@@ -700,7 +700,7 @@ record Schedule(String code, Basis basis, int times, int days, int timesADay, Se
      * @return ExactAmount the number of doses
      */
     ExactAmount mostInWindow(ExactAmount length, int from, DayOfWeek first) {
-        boolean mistake = length.isAbove(Timetable.LONGEST) || ExactAmount.of(days).isAbove(Timetable.LONGEST);
+        boolean mistake = days <= 0 || length.isAbove(Timetable.LONGEST) || ExactAmount.of(days).isAbove(Timetable.LONGEST);
         return isHourly() || days == 1 || mistake ? atARate(length)
                 : ExactAmount.of(timetable().between(from, from + length.ceilingUnits(), first).most());
     }
@@ -714,7 +714,7 @@ record Schedule(String code, Basis basis, int times, int days, int timesADay, Se
      * @return Timetable.Prefix precomputed prefix table, or {@code null}
      */
     Timetable.Prefix prefix(int horizon, DayOfWeek first) {
-        if (isHourly() || days == 1 || horizon < 0 || horizon > Timetable.LONGEST.wholeValue()
+        if (isHourly() || days <= 1 || horizon < 0 || horizon > Timetable.LONGEST.wholeValue()
                 || ExactAmount.of(days).isAbove(Timetable.LONGEST)) {
             return null;
         }

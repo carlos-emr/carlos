@@ -283,7 +283,14 @@ final class ScheduleParser {
             return null;
         }
         Schedule rate = next.phrase();
-        return new PhraseMatch<>(count == 1 ? rate : Schedule.rate(count * rate.times(), rate.days()), next.next());
+        if (count == 1) {
+            return new PhraseMatch<>(rate, next.next());
+        }
+        long combined = (long) count * rate.times();
+        Schedule scaled = combined > 0 && combined <= (long) HOURS_A_DAY * rate.days()
+                ? Schedule.rate((int) combined, rate.days())
+                : Schedule.rate(1, rate.days()).doubted(SigDoubt.IMPLAUSIBLE_RATE);
+        return new PhraseMatch<>(scaled, next.next());
     }
 
     /** {@code twice (2x) daily}: the count said again in digits. */
@@ -326,8 +333,8 @@ final class ScheduleParser {
 
     /** {@code 100 times daily}, {@code 0 times weekly}: nobody means that. */
     private static Schedule countedRate(int times, int days) {
-        boolean plausible = times > 0 && times <= HOURS_A_DAY * days;
-        return plausible ? Schedule.rate(times, days) : Schedule.rate(1, days).doubted(SigDoubt.IMPLAUSIBLE_RATE);
+        boolean plausible = times > 0 && days > 0 && times <= (long) HOURS_A_DAY * days;
+        return plausible ? Schedule.rate(times, days) : Schedule.rate(1, Math.max(1, days)).doubted(SigDoubt.IMPLAUSIBLE_RATE);
     }
 
     /**
@@ -381,7 +388,8 @@ final class ScheduleParser {
             int unit = tokens.is(count.next(), "-") ? count.next() + 1 : count.next();
             Integer days = SigVocabulary.DAYS_IN.get(tokens.at(count.next()).word());
             if (days != null && number > 0 && tokens.is(i, "in", "within", "every", "per", "/")) {
-                return new Period(number * days, count.next() + 1);
+                int periodDays = SigText.safeMultiplyDays(number, days);
+                return periodDays < 1 ? null : new Period(periodDays, count.next() + 1);
             }
             return number == HOURS_A_DAY && tokens.in(unit, SigVocabulary.HOUR_WORDS) ? new Period(1, unit + 1) : null;
         }
@@ -400,7 +408,8 @@ final class ScheduleParser {
             return length % count == 0 ? new PhraseMatch<>(Schedule.everyHours(length / count), i + 4) : null;
         }
         Integer days = SigVocabulary.DAYS_IN.get(tokens.at(i + 3).word());
-        return days == null ? null : new PhraseMatch<>(Schedule.rate(count, length * days), i + 4);
+        int periodDays = days == null ? -1 : SigText.safeMultiplyDays(length, days);
+        return periodDays < 1 ? null : new PhraseMatch<>(Schedule.rate(count, periodDays), i + 4);
     }
 
     /**
@@ -429,8 +438,8 @@ final class ScheduleParser {
         boolean length = tokens.is(i, "x") && tokens.is(after, "weekly", "monthly");  // "x 14 days weekly"
         Period period = of ? period(tokens.skip(after + 1, "each", "every", "the", "a"))
                 : tokens.is(after, "a", "per", "/", "each", "every", "weekly", "monthly") ? period(after) : null;
-        int days = count.whole() * unit;
-        if (period == null || length || days > period.days()) {                    // "x 90 d every week"
+        int days = SigText.safeMultiplyDays(count.whole(), unit);
+        if (days < 1 || period == null || length || days > period.days()) {        // "x 90 d every week"
             return null;
         }
         boolean week = period.days() == DAYS_A_WEEK && unit == 1;
@@ -489,12 +498,17 @@ final class ScheduleParser {
         if (nth != null) {
             return nth;                                                            // "every 6th hour"
         }
-        Integer unit = ordinal(n) < 2 ? null : tokens.is(n + 1, "night", "evening", "morning")
+        int ord = ordinal(n);
+        Integer unit = ord < 2 ? null : tokens.is(n + 1, "night", "evening", "morning")
                 ? Integer.valueOf(1) : SigVocabulary.DAYS_IN.get(tokens.at(n + 1).word());
         // "every 3rd day", "every 3rd night", "every third week"
         if (unit != null) {
+            int periodDays = SigText.safeMultiplyDays(unit, ord);
+            if (periodDays < 1) {
+                return new PhraseMatch<>(Schedule.rate(1, 1).doubted(SigDoubt.IMPLAUSIBLE_RATE), n + 2);
+            }
             return new PhraseMatch<>(unit == 1
-                    ? Schedule.everyDays(ordinal(n)) : Schedule.rate(1, unit * ordinal(n)), n + 2);
+                    ? Schedule.everyDays(periodDays) : Schedule.rate(1, periodDays), n + 2);
         }
         if (tokens.is(n, "daily", "weekly", "monthly")) {
             return single(n);
@@ -563,7 +577,11 @@ final class ScheduleParser {
             return new PhraseMatch<>(hours(i, number, count, at), at + 1);
         }
         if (tokens.is(at, "weekly")) {
-            return new PhraseMatch<>(Schedule.rate(1, 7 * number), at + 1);
+            int periodDays = SigText.safeMultiplyDays(DAYS_A_WEEK, number);
+            Schedule weekly = periodDays < 1
+                    ? Schedule.rate(1, 1).doubted(SigDoubt.IMPLAUSIBLE_RATE)
+                    : Schedule.rate(1, periodDays);
+            return new PhraseMatch<>(weekly, at + 1);
         }
         if (tokens.is(at, "min", "mins", "minute", "minutes")) {
             return new PhraseMatch<>(Schedule.everyMinutes(number, count.whole()), at + 1);
@@ -572,7 +590,11 @@ final class ScheduleParser {
         if (days == null) {
             return null;
         }
-        Schedule every = days == 1 ? Schedule.everyDays(number) : Schedule.rate(1, days * number);
+        int periodDays = SigText.safeMultiplyDays(days, number);
+        if (periodDays < 1) {
+            return new PhraseMatch<>(Schedule.rate(1, 1).doubted(SigDoubt.IMPLAUSIBLE_RATE), at + 1);
+        }
+        Schedule every = days == 1 ? Schedule.everyDays(periodDays) : Schedule.rate(1, periodDays);
         return new PhraseMatch<>(asTyped(every, i, at), at + 1);
     }
 
