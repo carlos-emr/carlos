@@ -23,6 +23,7 @@
  */
 package io.github.carlos_emr.carlos.hospitalReportManager;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.hospitalReportManager.xsd.OmdCds;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -279,6 +280,10 @@ final class HrmXmlReader {
         }
     }
 
+    // XXE_SCHEMA_FACTORY: the factory refuses external DTDs, and the resolver admits only the bundled schema files.
+    @SuppressFBWarnings(
+            value = "XXE_SCHEMA_FACTORY",
+            justification = "XmlUtils.createSecureSchemaFactory refuses external DTDs and the classpath resolver admits only the bundled OntarioMD schema files")
     private static Schema getOrInitSchema() throws IOException, SAXException {
         Schema current = cachedSchema;
         if (current != null) {

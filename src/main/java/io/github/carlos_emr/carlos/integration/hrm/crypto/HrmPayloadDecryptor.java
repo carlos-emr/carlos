@@ -124,8 +124,9 @@ public class HrmPayloadDecryptor {
      * @return DecryptedReport validated UTF-8 plaintext XML bytes and their former encoding
      * @throws HrmDecryptionException if any fail-closed validation or cryptographic step fails
      */
+    // ECB_MODE, CIPHER_INTEGRITY: the sender chooses this cipher, and it has no authentication tag that could be checked.
     @SuppressFBWarnings(
-            value = "ECB_MODE",
+            value = {"ECB_MODE", "CIPHER_INTEGRITY"},
             justification = "AES/ECB/PKCS5Padding is mandated exclusively by the external OntarioMD HRM SFTP wire specification for inbound files; internal storage uses EncryptionUtils AES-GCM")
     public DecryptedReport decryptReport(byte[] ciphertext, String hexKey, int maxPayloadBytes)
             throws HrmDecryptionException {
