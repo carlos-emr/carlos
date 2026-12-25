@@ -352,6 +352,8 @@ when the provider record says which one that person holds. The AP keys `current_
 A physician whose letters should end with ", MD" therefore needs the College Type in the provider
 record. A clinic that replaces the bundled AP file with its own (`eform_databaseap_config`) must copy
 both keys into it: without them the closing has no credential and the page reports the two fields.
+For other forms, `current_user_fname_lname_credentials` gives the signed-in user's name with the same
+credential, or the name alone.
 
 A letter template that names the main provider without the closing uses
 `##_ProviderNameWithCredential##`, as `release/Document/carlos/eform/images/MissedAppointment.rtl`

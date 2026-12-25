@@ -45,17 +45,24 @@
 		</ap-sql>
 		<ap-output>${first_name} ${last_name}</ap-output>
 	</databaseap>
+	<!-- The name with the credential of current_user_credentials below, or the name alone. -->
 	<databaseap>
 		<ap-name>current_user_fname_lname_credentials</ap-name>
-		<ap-sql>SELECT provider.first_name, provider.last_name, IF(credentials IS NULL OR credentials = '', '',
-			CONCAT(', ', credentials)) as credentials FROM provider WHERE provider.provider_no='${provider}'
+		<ap-sql>SELECT provider.first_name, provider.last_name, CASE
+			WHEN provider.practitionerNoType IN ('CPSO', 'CPSBC') AND provider.provider_type IN ('doctor', 'resident') THEN ', MD'
+			WHEN provider.practitionerNoType = 'CNORNP' THEN ', NP'
+			WHEN provider.practitionerNoType = 'CNORN' THEN ', RN'
+			WHEN provider.practitionerNoType = 'CNORPN' THEN ', RPN'
+			WHEN provider.practitionerNoType IN ('CMO', 'CMBC') THEN ', RM'
+			ELSE '' END AS signer_credential
+			FROM provider WHERE provider.provider_no='${provider}'
 		</ap-sql>
-		<ap-output>${first_name} ${last_name}${credentials}</ap-output>
+		<ap-output>${first_name} ${last_name}${signer_credential}</ap-output>
 	</databaseap>
 	<!-- What a letter may write after the signer's name, from the College type in the provider record.
 		 Empty when that does not say one title: the physicians' colleges register other professions as
 		 well, and the nursing register of BC does not tell nurse practitioners from other nurses.
-		 doctor_credentials below must follow the same rule. -->
+		 current_user_fname_lname_credentials above and doctor_credentials below must follow the same rule. -->
 	<databaseap>
 		<ap-name>current_user_credentials</ap-name>
 		<ap-sql>SELECT CASE

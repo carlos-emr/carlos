@@ -66,6 +66,8 @@ class EFormSignerCredentialApIntegrationTest extends CarlosTestBase {
 
         var ownLetter = render(SIGNER, COLLEAGUE);
         assertThat(ownLetter.selectFirst("[name=user]").attr("value")).isEqualTo(expected);
+        assertThat(ownLetter.selectFirst("[name=named]").attr("value"))
+                .isEqualTo("FAKE FAKE-900001" + (expected.isEmpty() ? "" : ", " + expected));
         assertThat(ownLetter.selectFirst("[name=main]").attr("value")).isEqualTo("RPN");
 
         var letterOfColleague = render(COLLEAGUE, SIGNER);
@@ -92,6 +94,7 @@ class EFormSignerCredentialApIntegrationTest extends CarlosTestBase {
         template.setFormTime(new Date());
         template.setCurrent(true);
         template.setFormHtml("<form><input name=\"user\" oscarDB=current_user_credentials>"
+                + "<input name=\"named\" oscarDB=current_user_fname_lname_credentials>"
                 + "<input name=\"main\" oscarDB=doctor_credentials></form>");
         eFormDao.persist(template);
         Demographic patient = patient(mainProvider);
