@@ -107,19 +107,13 @@ public enum LabCoverage {
 
     /** Check the values from one revision or submission. Never infer a choice from the chart. */
     public static Optional<String> warning(String edition, Function<String, String> read) {
-        var tests = forEdition(edition).stream().filter(coverage -> coverage.ambiguous(read))
-                .map(coverage -> coverage.test).toList();
-        if (tests.isEmpty()) return Optional.empty();
-        return Optional.of("Review " + String.join(" and ", tests)
-                + " coverage. Choose only one payment option per test before ordering.");
+        return io.github.carlos_emr.carlos.form.LabCoverage.warning(edition, read);
     }
 
-    /** Keep conflicting history intact on unrelated edits. Refuse new or changed conflicts. */
+    /** Block any candidate revision outright while a coverage conflict remains unresolved, even on unrelated edits. */
     public static void validateEdits(String edition, Set<String> edited, Map<String, String> candidate) {
-        for (var coverage : forEdition(edition)) {
-            if (coverage.fields.stream().anyMatch(edited::contains) && coverage.ambiguous(candidate::get)) {
-                throw new IllegalArgumentException("Conflicting test coverage");
-            }
+        if (warning(edition, candidate::get).isPresent()) {
+            throw new IllegalArgumentException("Conflicting test coverage");
         }
     }
 

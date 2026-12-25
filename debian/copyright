@@ -233,6 +233,110 @@ Comment:
  confined snap cannot read the renderer's working directories under
  /var/lib/carlos-emr.
 
+Files: src/main/webapp/library/fullcalendar/7.2.0/fullcalendar.global.js
+       src/main/webapp/library/fullcalendar/7.2.0/skeleton.css
+       src/main/webapp/library/fullcalendar/7.2.0/themes/*
+       src/main/webapp/library/fullcalendar/7.2.0/locales/*
+       src/main/webapp/library/fullcalendar/7.2.0/LICENSE-fullcalendar.md
+       src/main/webapp/library/fullcalendar/7.2.0/LICENSE-preact
+Copyright: 2026 Adam Shaw
+           2015-present Jason Miller
+License: MIT
+Comment:
+ FullCalendar 7.2.0 (npm package "fullcalendar"), unmodified, used by the
+ opt-in Schedule Workspace. Provenance and checksums are in
+ src/main/webapp/library/fullcalendar/7.2.0/README.md. Jason Miller's is the
+ copyright of Preact 11, which FullCalendar builds into fullcalendar.global.js.
+
+Files: src/main/webapp/library/fullcalendar/7.2.0/fullcalendar-scheduler.global.js
+       src/main/webapp/library/fullcalendar/7.2.0/LICENSE-fullcalendar-scheduler.md
+Copyright: 2026 Adam Shaw
+License: AGPL-3.0
+Comment:
+ FullCalendar Premium 7.2.0 (npm package "fullcalendar-scheduler"), unmodified.
+ FullCalendar Premium is offered under a commercial licence, CC BY-NC-ND 4.0 or
+ the GNU AGPL version 3 (upstream grants version 3, with no "or any later
+ version" option); CARLOS uses it under the AGPL, and the Schedule
+ Workspace passes the AGPL licence key that upstream documents for open-source
+ projects. See LICENSE-fullcalendar-scheduler.md and
+ https://fullcalendar.io/license.
+
+Files: src/main/java/io/github/carlos_emr/carlos/schedule/workspace/*
+       src/main/webapp/WEB-INF/jsp/schedule/workspace.jsp
+       src/main/webapp/css/schedule-workspace.css
+       src/main/webapp/js/schedule-workspace/*
+       src/main/webapp/library/fullcalendar/7.2.0/README.md
+       src/test/java/io/github/carlos_emr/carlos/app/contract/ClockInjectionQualifierContractUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/commn/dao/OscarAppointmentDaoStatusFilterIntegrationTest.java
+       src/test/java/io/github/carlos_emr/carlos/providers/gate/ViewProviderControlWorkspaceRoutingUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/schedule/workspace/*
+       scripts/lib/main-menu-sandbox.js
+       scripts/lib/schedule-workspace-calendar-sandbox.js
+       scripts/main-menu-csp.test.js
+       scripts/schedule-workspace-*
+       docs/images/schedule-workspace/*
+       docs/schedule-workspace/*
+       docs/superpowers/plans/2026-12-21-schedule-workspace-fullcalendar.md
+Copyright: 2026 CARLOS Contributors
+License: AGPL-3.0-or-later
+Comment:
+ The Schedule Workspace. Matches the SPDX-License-Identifier headers inside the
+ files.
+
+Files: scripts/billing-unbilled-report-playwright-checks.js
+       scripts/chart-script-integrity.js
+       scripts/chart-script-integrity.test.js
+       scripts/ci/test_mariadb_report_evidence.py
+       scripts/ci/verify-mariadb-dao-reports.py
+       scripts/clinic-help-link.test.js
+       scripts/coverage/coverage_policy.py
+       scripts/coverage/manage-coverage-floors.py
+       scripts/coverage/test_coverage_policy.py
+       scripts/dhdr-playwright-checks.js
+       scripts/lib/playwright-harness.js
+       scripts/lib/throwaway-login-fixture.js
+       scripts/nginx-rate-limit.test.js
+       scripts/schedule-views-playwright-checks.js
+       src/main/java/io/github/carlos_emr/carlos/schedule/service/ScheduleViewAuditService.java
+       src/main/java/io/github/carlos_emr/carlos/utility/BuildInfo.java
+       src/test/java/io/github/carlos_emr/carlos/appointment/service/ScheduleTemplateLoaderUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/appt/ApptStatusDataNextStatusUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingDeleteWithoutNo2ActionUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/casemgmt/service/CaseManagementAppointmentArchiveUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/commn/MultisiteSchedulePageStateRegressionTest.java
+       src/test/java/io/github/carlos_emr/carlos/commn/SiteChoiceUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/commn/dao/DemographicCustDaoBatchIntegrationTest.java
+       src/test/java/io/github/carlos_emr/carlos/commn/dao/OscarAppointmentDaoProviderRangeIntegrationTest.java
+       src/test/java/io/github/carlos_emr/carlos/commn/dao/ScheduleTemplateCodeDaoCacheIntegrationTest.java
+       src/test/java/io/github/carlos_emr/carlos/commn/dao/ScheduleTemplateCodeDaoImplCaseUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/commn/dao/TicklerDaoLockDefaultsUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/eform/BundledDatabaseApSqlUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/login/LoginJspMigrationRegressionTest.java
+       src/test/java/io/github/carlos_emr/carlos/managers/SecurityPrivilegeSnapshotUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyActionFullFormUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/provider/web/ScheduleNavigationAssetRegressionTest.java
+       src/test/java/io/github/carlos_emr/carlos/schedule/service/ScheduleViewAuditServiceUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/sec/LoginFilterUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/tickler/dao/TicklerDaoBatchIntegrationTest.java
+       src/test/java/io/github/carlos_emr/carlos/utility/BuildInfoUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/utility/ResponseDefaultsFilterUnitTest.java
+Copyright: 2026 CARLOS Contributors
+License: AGPL-3.0-or-later
+Comment:
+ Written for CARLOS in 2026. Matches the SPDX-License-Identifier headers inside
+ the files.
+
+Files: src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleAppointmentComposer.java
+       src/main/webapp/WEB-INF/jsp/schedule/workspace.jsp
+       src/main/webapp/js/schedule-workspace/workspace-quicksearch.js
+Copyright: 2026 CARLOS Contributors
+           2001-2002 Department of Family Medicine, McMaster University
+License: AGPL-3.0-or-later and GPL-3+
+Comment:
+ Parts of these Schedule Workspace files come from the legacy day sheet
+ (appointmentprovideradminday.jsp) and stay under its licence, GPL-3+; the rest
+ is AGPL-3.0-or-later. The headers inside the files name the parts.
+
 Files: debian/build/addresses.zip
 Copyright: Statistics Canada and its data suppliers
 License: Statistics-Canada-Open-Licence and OGL-Yukon-2.0
@@ -275,6 +379,8 @@ License: AGPL-3.0-or-later
  The complete text of version 3 appears below in the AGPL-3.0-only stanza.
 
 License: AGPL-3.0-only
+ /usr/share/common-licenses does not have this license. Its complete text:
+ .
                      GNU AFFERO GENERAL PUBLIC LICENSE
                         Version 3, 19 November 2007
  .
@@ -910,8 +1016,8 @@ License: AGPL-3.0-only
      Copyright (C) <year>  <name of author>
  .
      This program is free software: you can redistribute it and/or modify
-     it under the terms of the GNU Affero General Public License as published
-     by the Free Software Foundation, either version 3 of the License, or
+     it under the terms of the GNU Affero General Public License as published by
+     the Free Software Foundation, either version 3 of the License, or
      (at your option) any later version.
  .
      This program is distributed in the hope that it will be useful,
@@ -936,3 +1042,48 @@ License: AGPL-3.0-only
  if any, to sign a "copyright disclaimer" for the program, if necessary.
  For more information on this, and how to apply and follow the GNU AGPL, see
  <https://www.gnu.org/licenses/>.
+
+License: AGPL-3.0
+ This program is free software: you can redistribute it and/or modify it
+ under the terms of the GNU Affero General Public License, version 3, as
+ published by the Free Software Foundation.
+ .
+ This program is distributed in the hope that it will be useful, but WITHOUT
+ ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for more
+ details.
+ .
+ The complete text of the GNU Affero General Public License version 3 is above,
+ under "License: AGPL-3.0-only".
+
+License: GPL-3+
+ This program is free software; you can redistribute it and/or modify it under
+ the terms of the GNU General Public License as published by the Free Software
+ Foundation; either version 3 of the License, or (at your option) any later
+ version.
+ .
+ This program is distributed in the hope that it will be useful, but WITHOUT ANY
+ WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+ PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ .
+ On Debian systems, the complete text of the GNU General Public License version 3
+ can be found in "/usr/share/common-licenses/GPL-3".
+
+License: MIT
+ Permission is hereby granted, free of charge, to any person obtaining a copy
+ of this software and associated documentation files (the "Software"), to deal
+ in the Software without restriction, including without limitation the rights
+ to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ copies of the Software, and to permit persons to whom the Software is
+ furnished to do so, subject to the following conditions:
+ .
+ The above copyright notice and this permission notice shall be included in
+ all copies or substantial portions of the Software.
+ .
+ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ SOFTWARE.

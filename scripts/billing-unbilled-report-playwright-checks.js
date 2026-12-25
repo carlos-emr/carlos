@@ -38,6 +38,8 @@
  *   N   No-Show          listed only with Include No-Show
  *   C   Cancelled        listed only with Include Cancelled
  *   B   Billed           never listed
+ *   -   no status        always listed (NULL: it still needs billing)
+ *   D   Deleted          never listed
  *
  *   npm run test:billing-unbilled-report-playwright
  *
@@ -59,13 +61,15 @@ const FIXTURES = [
   { status: 'B', label: 'billed' },
   { status: 'NV', label: 'noshow-verified' },
   { status: 'CS', label: 'cancelled-signed' },
+  { status: null, label: 'no-status' },
+  { status: 'D', label: 'deleted' },
 ];
 
 const SCENARIOS = [
-  { noShow: false, cancelled: false, expected: ['todo', 'custom3'] },
-  { noShow: true, cancelled: false, expected: ['todo', 'custom3', 'noshow', 'noshow-verified'] },
-  { noShow: false, cancelled: true, expected: ['todo', 'custom3', 'cancelled', 'cancelled-signed'] },
-  { noShow: true, cancelled: true, expected: ['todo', 'custom3', 'noshow', 'noshow-verified', 'cancelled', 'cancelled-signed'] },
+  { noShow: false, cancelled: false, expected: ['todo', 'custom3', 'no-status'] },
+  { noShow: true, cancelled: false, expected: ['todo', 'custom3', 'no-status', 'noshow', 'noshow-verified'] },
+  { noShow: false, cancelled: true, expected: ['todo', 'custom3', 'no-status', 'cancelled', 'cancelled-signed'] },
+  { noShow: true, cancelled: true, expected: ['todo', 'custom3', 'no-status', 'noshow', 'noshow-verified', 'cancelled', 'cancelled-signed'] },
 ];
 
 const SCREENS = [
@@ -204,12 +208,12 @@ async function workflow(s) {
         demographic_no,program_id,reason,status,createdatetime,updatedatetime,creator,lastupdateuser)
       VALUES (${h.sqlString(provider)},${h.sqlString(date)},${h.sqlString(time)},${h.sqlString(time)},
         ${h.sqlString(`${marker} ${fixture.label}${NAME_SUFFIX}`)},${patient},0,${h.sqlString(`${marker} ${fixture.label}${REASON_SUFFIX}`)},
-        ${h.sqlString(fixture.status)},NOW(),NOW(),'playwright',${h.sqlString(provider)}); SELECT LAST_INSERT_ID()`);
+        ${fixture.status === null ? 'NULL' : h.sqlString(fixture.status)},NOW(),NOW(),'playwright',${h.sqlString(provider)}); SELECT LAST_INSERT_ID()`);
     h.assert(/^[1-9]\d*$/.test(id), `appointment fixture ${fixture.label} was not created`);
     appointmentIds.push(id);
   });
   h.assert(sql.value(`SELECT COUNT(*) FROM appointment WHERE appointment_no IN (${appointmentIds.join(',')})
-      AND BINARY status IN ('t','c','N','C','B','NV','CS')`) === String(FIXTURES.length),
+      AND (status IS NULL OR BINARY status IN ('t','c','N','C','B','NV','CS','D'))`) === String(FIXTURES.length),
   'appointment fixtures did not persist their exact-case statuses');
 
   const bcServed = bcScreensServed(installedProvince());
@@ -247,7 +251,7 @@ async function workflow(s) {
       `/billing/CA/BC/ViewBillingReportControl?reportAction=unbilled&providerview=${encodeURIComponent(provider)}`);
     h.assert(response.status() === 200, 'BC report rejected omitted dates');
     await h.assertNotErrorPage(page, 'BC report omitted dates');
-    h.assert(JSON.stringify(await listedLabels(page, s.marker)) === JSON.stringify(['custom3', 'todo']),
+    h.assert(JSON.stringify(await listedLabels(page, s.marker)) === JSON.stringify(['custom3', 'no-status', 'todo']),
       'BC omitted-date defaults did not list exactly the ordinary unbilled appointment fixtures');
   });
   await s.step('BC provider management keeps the report open', async () => {

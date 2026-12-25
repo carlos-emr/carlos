@@ -1,34 +1,15 @@
 /*
- * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
- * SPDX-License-Identifier: AGPL-3.0-only
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU Affero General Public License as
- * published by the Free Software Foundation, version 3 of the License.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU Affero General Public License for more details.
- *
- * You should have received a copy of the GNU Affero General Public License
- * along with this program. If not, see <https://www.gnu.org/licenses/>.
- *
- * CARLOS EMR Project
- * https://github.com/carlos-emr/carlos
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
  */
 package io.github.carlos_emr.carlos.form;
 
 import io.github.carlos_emr.carlos.commn.dao.FrmLabReqPreSetDao;
 import io.github.carlos_emr.carlos.commn.model.FrmLabReqPreSet;
-import io.github.carlos_emr.carlos.form.structured.model.FormBindings;
-import io.github.carlos_emr.carlos.form.structured.model.FormBindings.Field;
-import io.github.carlos_emr.carlos.form.structured.model.FormBindings.Kind;
-import io.github.carlos_emr.carlos.form.structured.service.LabOrderPresets;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -64,7 +45,7 @@ class LegacyLabOrderUnitTest {
     }
 
     @Test
-    void partialBirthDateRetainsOnlyPlausiblePartsWithoutGuessingTheYear() {
+    void shouldRetainOnlyPlausibleParts_whenReviewingPartialBirthDates() {
         for (String year : List.of("0000", "19XX", "123")) {
             assertThat(LegacyLabOrder.birthDateForPrint(null, year, "1", "1")).isEmpty();
         }
@@ -105,7 +86,7 @@ class LegacyLabOrderUnitTest {
     }
 
     @Test
-    void dateReviewAcceptsTheJspDateFormatAndLeavesConflictingHistoryIntact() {
+    void shouldAcceptJspDateFormatAndLeaveConflictingHistoryIntact_whenReopeningSavedOrder() {
         for (String form : List.of("LabReq07", "LabReq10")) {
             var history = new Properties();
             history.setProperty("birthDate", "2020/04/03");
@@ -120,7 +101,7 @@ class LegacyLabOrderUnitTest {
     }
 
     @Test
-    void historical2010SexDiscrepanciesWarnWithoutApplyingPresetsOrReplacingTheMarker() {
+    void shouldWarnWithoutReplacingMarker_whenHistorical2010SexFieldsDisagree() {
         var history = new Properties();
         history.setProperty("sex", "F");
         history.setProperty("male", "checked='checked'");
@@ -135,7 +116,7 @@ class LegacyLabOrderUnitTest {
     }
 
     @Test
-    void vitaminDCoverageIsAPatientDecisionEvenWhenAClinicPresetSpecifiesIt() {
+    void shouldStripCoverageFromClinicPreset_forNewVitaminDOrder() {
         for (String field : List.of("vitd_insured", "vitd_uninsured")) {
             when(dao.findActiveByLabType(field)).thenReturn(List.of(
                     new Row(field, "checked"), new Row("b_vitaminB12", "checked")));
@@ -143,11 +124,13 @@ class LegacyLabOrderUnitTest {
             assertThat(order.values()).doesNotContainKeys("vitd_insured", "vitd_uninsured")
                     .containsEntry("b_vitaminB12", "checked='checked'");
             assertThat(order.warnings()).singleElement().asString().contains("Vitamin D", "coverage manually");
+            assertThat(order.hasCoverageConflict()).isFalse();
             var history = new Properties();
             history.setProperty(field, "checked='checked'");
             var saved = new LegacyLabOrder("LabReq10", 3, history, false, false, field, dao);
             assertThat(saved.values()).containsExactlyEntriesOf(history);
             assertThat(saved.warnings()).isEmpty();
+            assertThat(saved.hasCoverageConflict()).isFalse();
         }
     }
 
@@ -164,6 +147,7 @@ class LegacyLabOrderUnitTest {
                 assertThat(handoff.values().getProperty(covered, "")).isEmpty();
                 assertThat(handoff.values().getProperty(selfPay, "")).isEmpty();
                 assertThat(handoff.warnings()).hasSize(1);
+                assertThat(handoff.hasCoverageConflict()).isFalse();
                 assertThat(draft.getProperty(covered)).isEqualTo("checked='checked'");
                 when(dao.findActiveByLabType(edition)).thenReturn(List.of(new Row(covered, "1"), new Row(selfPay, "on")));
                 var preset = new LegacyLabOrder(edition, 0, new Properties(), false, false, edition, dao);
@@ -176,6 +160,12 @@ class LegacyLabOrderUnitTest {
                 var history = new LegacyLabOrder(edition, 3, draft, false, false, null, dao);
                 assertThat(history.values()).containsExactlyEntriesOf(draft);
                 assertThat(history.warnings()).hasSize(supported ? 1 : 0);
+                assertThat(history.hasCoverageConflict()).isEqualTo(supported);
+                if (supported) {
+                    assertThat(history.coverageConflict()).isPresent();
+                } else {
+                    assertThat(history.coverageConflict()).isEmpty();
+                }
             }
         }
     }
@@ -191,7 +181,7 @@ class LegacyLabOrderUnitTest {
     }
 
     @Test
-    void appliesAllOntarioLabPresetsToNewOrdersWithoutDiscardingConflicts() throws IOException {
+    void shouldApplyAllOntarioLabPresets_withoutDiscardingConflicts() throws IOException {
         String sql = Files.readString(Path.of("database/mysql/migration/on/V1.0.2__on_data.sql"));
         int start = sql.indexOf("INSERT INTO `frm_labreq_preset` VALUES");
         var tuples = Pattern.compile("\\(\\d+,'(\\w+)','(\\w+)','([^']*)',1\\)")
@@ -213,12 +203,6 @@ class LegacyLabOrderUnitTest {
             String preset = aliases.group(2);
             totals.merge(edition, 1, Integer::sum);
             var order = new LegacyLabOrder(edition, 0, new Properties(), false, false, preset, dao);
-            var controls = LegacyLabOrder.controls(edition);
-            var fields = controls.entrySet().stream().map(entry ->
-                    new FormBindings.Field(entry.getKey(), entry.getValue(), 1, false, null, List.of())).toList();
-            var bindings = new FormBindings(edition, "legacy", fields, List.of());
-            var projection = LabOrderPresets.resolve(dao, 0, preset, bindings, controls.keySet());
-            assertThat(projection.warnings()).isEqualTo(order.warnings());
             assertThat(order.warnings()).as(preset).hasSize(Set.of("Fatigue", "AHEf").contains(preset) ? 1 : 0);
             for (var row : presets.get(preset)) {
                 String name = row.getPropertyName();
@@ -227,15 +211,11 @@ class LegacyLabOrderUnitTest {
                         || "AHEf".equals(preset) && "m_chlamydia".equals(name)) {
                     assertThat(order.warnings().getFirst()).contains(value);
                     assertThat(order.values()).doesNotContainKey(name);
-                    assertThat(projection.defaults().flags()).doesNotContainKey(name);
-                    assertThat(projection.defaults().columns()).doesNotContainKey(name);
                 } else if ("checked".equals(value)) {
                     assertThat(order.values()).as(preset).containsEntry(name, "checked='checked'");
-                    assertThat(projection.defaults().flags()).containsEntry(name, true);
                     totals.merge("flags", 1, Integer::sum);
                 } else {
                     assertThat(order.values()).as(preset).containsEntry(name, value);
-                    assertThat(projection.defaults().columns()).containsEntry(name, value);
                     totals.merge("text", 1, Integer::sum);
                 }
             }
@@ -244,7 +224,7 @@ class LegacyLabOrderUnitTest {
     }
 
     @Test
-    void neverLoadsDefaultsForHistoricalOrdersOrChangesSessionValues() {
+    void shouldNeverLoadDefaults_forHistoricalOrdersOrMutateSessionValues() {
         var original = new Properties();
         original.setProperty("aci", "  Original\n\t");
         original.setProperty("b_glucose", "");
@@ -252,14 +232,12 @@ class LegacyLabOrderUnitTest {
             var order = new LegacyLabOrder(edition, 45, original, true, true, "AHEf", dao);
             assertThat(order.values()).isNotSameAs(original).isEqualTo(original);
             assertThat(order.warnings()).isEmpty();
-            assertThat(LabOrderPresets.resolve(dao, 45, "Acne", LegacyLabOrder.controls(edition))
-                    .defaults().flags()).isEmpty();
         }
         verifyNoInteractions(dao);
     }
 
     @Test
-    void acceptsPrenatalCheckboxEncodingOnDetachedDraftOnlyAndWarnsOfMissingDraft() {
+    void shouldAcceptPrenatalCheckboxEncodingOnDetachedDraft_andWarnWhenDraftMissing() {
         var draft = new Properties();
         draft.setProperty("h_cbc", "checked=\"checked\"");
         draft.setProperty("b_ferritin", "checked");
@@ -279,7 +257,7 @@ class LegacyLabOrderUnitTest {
     }
 
     @Test
-    void preservesStandardNarrativeAndDoesNotApplyUnknownOrForeignFields() {
+    void shouldPreserveStandardNarrative_withoutApplyingUnknownOrForeignFields() {
         String text = "\n  Test α  \t";
         when(dao.findActiveByLabType("Local")).thenReturn(List.of(new Row("otherTest", text),
                 new Row("h_hematocrit", "checked"), new Row("h_hematocrit", "checked"),
@@ -290,10 +268,6 @@ class LegacyLabOrderUnitTest {
         assertThat(order.warnings()).hasSize(3);
         assertThat(new LegacyLabOrder("LabReq", 0, new Properties(), false, false, "empty", dao)
                 .warnings()).hasSize(1);
-        var emptyBindings = new FormBindings("legacy", "one", List.of(), List.of());
-        var reservedKeys = Set.of("provider_no");
-        assertThatThrownBy(() -> LabOrderPresets.resolve(dao, 0, "Local", emptyBindings, reservedKeys))
-                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
@@ -316,18 +290,9 @@ class LegacyLabOrderUnitTest {
     }
 
     @Test
-    void shouldRejectUnknownEditionsOrUnsafeControls_beforeLoadingAPreset() {
+    void shouldRejectUnknownEditions_beforeLoadingAPreset() {
         assertThatThrownBy(() -> LegacyLabOrder.controls("LabReqUnrecognized"))
                 .isInstanceOf(IllegalArgumentException.class);
-        for (var field : List.of(new Field("protected", Kind.TEXT, 1, true, null, List.of()),
-                new Field("group", Kind.CHECKBOX, 1, false, "pair", List.of()),
-                new Field("menu", Kind.SELECT, 1, false, null, List.of("A", "B")))) {
-            var bindings = new FormBindings("legacy", "one", List.of(field), List.of());
-            var allowedKeys = Set.of(field.key());
-            assertThatThrownBy(() -> LabOrderPresets.resolve(dao, 0, "Local", bindings, allowedKeys))
-                    .isInstanceOf(IllegalArgumentException.class);
-            assertThat(LabOrderPresets.resolve(dao, 0, null, bindings, Set.of()).warnings()).isEmpty();
-        }
         verifyNoInteractions(dao);
     }
 
@@ -341,7 +306,7 @@ class LegacyLabOrderUnitTest {
     }
 
     @Test
-    void optsInOnlyTheSelectedTextColumnsForUntrimmedReopenAndPrint() throws SQLException {
+    void shouldOptInOnlySelectedTextColumns_forUntrimmedReopenAndPrint() throws SQLException {
         ResultSet rs = mock(ResultSet.class);
         String exact = " \t\n  Review note\r\n \t";
         when(rs.getString(1)).thenReturn(exact);

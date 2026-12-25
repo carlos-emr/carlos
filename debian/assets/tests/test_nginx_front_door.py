@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 CARLOS Contributors
 """Routing rules of the packaged nginx front door (debian/assets/nginx).
 
@@ -45,7 +45,9 @@ LIMITS = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-limits.co
 SITE_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-site-http.conf"
 ONEID_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-oneid-http.conf"
 SMART_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-smart-http.conf"
-HTTP_FILES = (LIMITS, SITE_HTTP, ONEID_HTTP, SMART_HTTP)
+STATIC_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-static-http.conf"
+PROXY_PARAMS = ROOT / "debian" / "assets" / "nginx" / "proxy-params.conf"
+HTTP_FILES = (LIMITS, SITE_HTTP, ONEID_HTTP, SMART_HTTP, STATIC_HTTP)
 
 
 def http_text():
@@ -842,6 +844,269 @@ class TestIpv6RateLimitKeyAndEnforcingCsp(unittest.TestCase):
                 capture_output=True, text=True, env=env, check=False,
             )
             self.assertEqual(probe5.returncode, 0, "a key change in carlos-emr-oneid-http.conf restarts nginx")
+
+
+class TestStaticAssetCompressionAndCaching(unittest.TestCase):
+    """Pins the #7452 / #7453 scoped static-asset gzip and private cache-policy
+    rules in carlos-emr.conf, carlos-emr-headers.conf, and carlos-emr-static-http.conf."""
+
+    HEADERS = ROOT / "debian" / "assets" / "nginx" / "snippets" / "carlos-emr-headers.conf"
+    RULES = ROOT / "debian" / "rules"
+
+    @staticmethod
+    def _parse_map(variable_name):
+        http_level = parse(tokenize(http_text()))[0]
+        maps = [
+            children
+            for name, args, children in http_level
+            if name == "map" and len(args) == 2 and args[1] == variable_name
+        ]
+        assert len(maps) == 1, f"expected exactly one map for {variable_name}, found {len(maps)}"
+        entries = []
+        default_value = None
+        has_volatile = False
+        for directive_name, args, _ in maps[0]:
+            if directive_name == "volatile" and not args:
+                has_volatile = True
+                continue
+            assert len(args) == 1, f"unexpected map entry {(directive_name, args)}"
+            if directive_name == "default":
+                default_value = args[0]
+            else:
+                entries.append((directive_name, args[0]))
+        assert default_value is not None, f"map for {variable_name} lacks default"
+        return has_volatile, default_value, entries
+
+    @classmethod
+    def _eval_map(cls, variable_name, key):
+        _, default_value, entries = cls._parse_map(variable_name)
+        for pattern, value in entries:
+            if pattern.startswith("~*"):
+                if re.search(pattern[2:], key, re.IGNORECASE):
+                    return value
+            elif pattern.startswith("~"):
+                if re.search(pattern[1:], key):
+                    return value
+            elif pattern == key:
+                return value
+        return default_value
+
+    def _cache_headers(self, method, status, uri, arg_v="", build=None):
+        """build is the application's X-Carlos-Asset-Build; by default what the build that owns arg_v says."""
+        if build is None:
+            build = "current" if re.fullmatch(r"[0-9a-f]{10}", arg_v) else ""
+        cc = self._eval_map("$carlos_cache_control", f"{method}:{status}:{build}:{uri}:{arg_v}")
+        pragma = self._eval_map("$carlos_pragma", cc)
+        return cc, pragma
+
+    def test_packaging_installs_static_http_conf_without_limit_zones(self):
+        rules = self.RULES.read_text(encoding="utf-8")
+        self.assertRegex(
+            rules,
+            r"install -m 0644 debian/assets/nginx/conf\.d/carlos-emr-static-http\.conf \\\n"
+            r"\s*\$\(STAGE\)/etc/nginx/conf\.d/carlos-emr-static-http\.conf",
+        )
+        static_http = STATIC_HTTP.read_text(encoding="utf-8")
+        self.assertNotRegex(static_http, re.compile(r"^\s*limit_(?:req|conn)_zone\b", re.M))
+
+        headers = self.HEADERS.read_text(encoding="utf-8")
+        self.assertRegex(headers, r"(?m)^add_header\s+Cache-Control\s+\$carlos_cache_control\s+always;")
+        self.assertRegex(headers, r"(?m)^add_header\s+Pragma\s+\$carlos_pragma\s+always;")
+
+        cc_volatile, _, _ = self._parse_map("$carlos_cache_control")
+        pragma_volatile, _, _ = self._parse_map("$carlos_pragma")
+        self.assertTrue(cc_volatile, "$carlos_cache_control map must be volatile")
+        self.assertTrue(pragma_volatile, "$carlos_pragma map must be volatile")
+
+    def test_https_server_disables_gzip_by_default_and_places_static_gzip_last(self):
+        server = https_server()
+        self.assertEqual(directives(server, "gzip"), [["off"]],
+                         "HTTPS server must explicitly set gzip off to protect dynamic PHI/CSRF pages against BREACH")
+
+        locations = [(args, body) for name, args, body in server if name == "location"]
+        gzip_indices = [
+            i for i, (_, body) in enumerate(locations)
+            if directives(body, "gzip") == [["on"]]
+        ]
+        self.assertEqual(len(gzip_indices), 1, "expected exactly one static gzip location")
+        gzip_idx = gzip_indices[0]
+        gzip_args, gzip_body = locations[gzip_idx]
+        self.assertEqual(gzip_args[0], "~", "static gzip location must be case-sensitive regex")
+
+        # Every refusal and rate-limited location must appear strictly BEFORE the gzip location.
+        for i, (_, body) in enumerate(locations):
+            if directives(body, "limit_req") or directives(body, "limit_conn"):
+                self.assertLess(i, gzip_idx, "rate-limited locations must precede the static gzip regex")
+        # The /carlos prefix locations must follow the static gzip regex.
+        carlos_prefix_idx = next(i for i, (args, _) in enumerate(locations) if args == ["/carlos/"])
+        self.assertLess(gzip_idx, carlos_prefix_idx)
+
+        self.assertEqual(directives(gzip_body, "gzip_proxied"), [["any"]])
+        self.assertEqual(directives(gzip_body, "gzip_comp_level"), [["6"]])
+        self.assertEqual(directives(gzip_body, "gzip_min_length"), [["1024"]])
+        self.assertEqual(directives(gzip_body, "gzip_vary"), [["on"]])
+        gzip_types = set(directives(gzip_body, "gzip_types")[0])
+        self.assertEqual(
+            gzip_types,
+            {"application/javascript", "text/javascript", "application/x-javascript", "text/css"},
+        )
+        self.assertEqual(directives(gzip_body, "proxy_intercept_errors"), [["on"]],
+                         "static gzip location must intercept 403/404 so Tomcat HTML error pages are never compressed")
+        self.assertEqual(
+            directives(gzip_body, "error_page"),
+            [["403", "=", "@carlos_static_403"], ["404", "=", "@carlos_static_404"]],
+        )
+        self.assertEqual(directives(gzip_body, "proxy_pass"), [["http://carlos_backend"]])
+        self.assertIn("/etc/carlos-emr/nginx/proxy-params.conf", includes(gzip_body))
+        self.assertEqual(directives(gzip_body, "add_header"), [],
+                         "static gzip location must not declare add_header so server-level headers inherit")
+
+        named = {args[0]: body for args, body in locations if len(args) == 1 and args[0].startswith("@")}
+        for code, handler_name in (("403", "@carlos_static_403"), ("404", "@carlos_static_404")):
+            self.assertIn(handler_name, named)
+            handler_body = named[handler_name]
+            self.assertEqual(directives(handler_body, "gzip"), [["off"]])
+            self.assertEqual(directives(handler_body, "default_type"), [["text/plain"]])
+            self.assertEqual([body for name, _, body in handler_body if name == "types"], [[]])
+            self.assertEqual(directives(handler_body, "add_header"), [],
+                             f"{handler_name} must inherit server-level security and no-store headers")
+            returns = directives(handler_body, "return")
+            self.assertEqual(len(returns), 1)
+            self.assertEqual(returns[0][0], code)
+
+    def test_gzip_routing_matches_only_vetted_static_js_and_css(self):
+        should_gzip = (
+            "/carlos/library/fullcalendar/7.2.0/fullcalendar.global.js",
+            "/carlos/library/fullcalendar/7.2.0/fullcalendar-scheduler.global.js",
+            "/carlos/library/fullcalendar/7.2.0/themes/classic/global.js",
+            "/carlos/library/fullcalendar/7.2.0/locales/fr/global.js",
+            "/carlos/library/fullcalendar/7.2.0/skeleton.css",
+            "/carlos/library/bootstrap/5.3.8/css/bootstrap.min.css",
+            "/carlos/js/schedule-workspace/workspace-calendar.js",
+            "/carlos/css/schedule-workspace.css",
+            "/carlos/css/fontawesome-all.min.css",
+            "/carlos/share/javascript/mainMenu.js",
+            "/carlos/share/javascript/csrfTokenFetch.js",
+            "/carlos/share/javascript/csrfTokenReady.js",
+        )
+        for path in should_gzip:
+            with self.subTest(gzip=path):
+                _, _, body = route(path)
+                self.assertEqual(directives(body, "gzip"), [["on"]], f"expected gzip on for {path}")
+                self.assertEqual(answer(path), proxied())
+
+        must_not_gzip = (
+            "/carlos/schedule/workspace",
+            "/carlos/schedule/workspace/events",
+            "/carlos/provider/providercontrol",
+            "/carlos/webfonts/fa-solid-900.woff2",
+            "/carlos/css/font/Roboto/Roboto-Regular.woff2",
+            "/carlos/js/checkPassword.js.jsp",
+            "/carlos/js/schedule-workspace/evil.jsp",
+            "/carlos/css/evil;x=1.css",
+            "/carlos/login",
+            "/carlos/ws/LoginService",
+            "/carlos/fhir/r4/Patient",
+        )
+        for path in must_not_gzip:
+            with self.subTest(no_gzip=path):
+                _, _, body = route(path)
+                self.assertNotEqual(directives(body, "gzip"), [["on"]], f"must not gzip {path}")
+
+    def test_build_hashed_asset_is_kept_only_when_the_answering_build_owns_the_hash(self):
+        immutable = ("private, max-age=31536000, immutable", "")
+        no_store = ("no-store", "no-cache")
+        http_level = parse(tokenize(http_text()))[0]
+        keys = [args[0] for name, args, _ in http_level
+                if name == "map" and len(args) == 2 and args[1] == "$carlos_cache_control"]
+        self.assertEqual(keys, ["$request_method:$status:$upstream_http_x_carlos_asset_build:$uri:$arg_v"],
+                         "the map must read the key that the cases below build")
+
+        for uri in ("/carlos/js/schedule-workspace/workspace-calendar.js", "/carlos/css/schedule-workspace.css",
+                    "/carlos/share/javascript/mainMenu.js", "/carlos/css/topnav.css"):
+            for status in ("200", "304"):
+                with self.subTest(uri=uri, status=status):
+                    self.assertEqual(self._cache_headers("GET", status, uri, "abcdef0123", "current"), immutable)
+                    # Another WAR answers during an upgrade, or one from before the header.
+                    for build in ("", "abcdef0123", "previous", "current:x", "CURRENT"):
+                        self.assertEqual(self._cache_headers("GET", status, uri, "abcdef0123", build), no_store)
+
+        # The header by itself makes nothing cacheable.
+        for uri in ("/carlos/schedule/workspace/events", "/carlos/js/checkPassword.js.jsp", "/carlos/login"):
+            with self.subTest(uri=uri):
+                self.assertEqual(self._cache_headers("GET", "200", uri, "abcdef0123", "current"), no_store)
+
+        hidden = [args for name, args, _ in parse(tokenize(PROXY_PARAMS.read_text(encoding="utf-8")))[0]
+                  if name == "proxy_hide_header"]
+        self.assertIn(["X-Carlos-Asset-Build"], hidden)
+
+    def test_cache_control_map_fails_closed_for_dynamic_errors_and_unversioned_assets(self):
+        immutable = ("private, max-age=31536000, immutable", "")
+        webfonts = ("private, max-age=86400", "")
+        no_store = ("no-store", "no-cache")
+
+        for method in ("GET", "HEAD"):
+            for status in ("200", "304"):
+                for uri, arg_v, expected in (
+                    ("/carlos/library/fullcalendar/7.2.0/fullcalendar.global.js", "", immutable),
+                    ("/carlos/library/fullcalendar/7.2.0/themes/classic/theme.css", "", immutable),
+                    ("/carlos/library/bootstrap/5.3.8/css/bootstrap.min.css", "", immutable),
+                    ("/carlos/js/schedule-workspace/workspace-calendar.js", "a1b2c3d4e5", immutable),
+                    ("/carlos/css/schedule-workspace.css", "0123456789", immutable),
+                    ("/carlos/share/javascript/mainMenu.js", "abcdef0123", immutable),
+                    ("/carlos/share/javascript/csrfTokenFetch.js", "abcdef0123", immutable),
+                    ("/carlos/share/javascript/csrfTokenReady.js", "abcdef0123", immutable),
+                    ("/carlos/css/fontawesome-all.min.css", "abcdef0123", immutable),
+                    ("/carlos/css/topnav.css", "abcdef0123", immutable),
+                    ("/carlos/css/helpdetails.css", "abcdef0123", immutable),
+                    ("/carlos/css/receptionistapptstyle.css", "abcdef0123", immutable),
+                    ("/carlos/webfonts/fa-solid-900.woff2", "", webfonts),
+                    ("/carlos/css/font/Roboto/Roboto-Regular.ttf", "", webfonts),
+                ):
+                    with self.subTest(method=method, status=status, uri=uri, arg_v=arg_v):
+                        self.assertEqual(self._cache_headers(method, status, uri, arg_v), expected)
+
+        # Non-200/304 statuses (including LoginFilter 302 redirects) stay no-store.
+        for status in ("301", "302", "400", "401", "403", "404", "429", "500"):
+            with self.subTest(status=status):
+                self.assertEqual(
+                    self._cache_headers("GET", status, "/carlos/library/fullcalendar/7.2.0/fullcalendar.global.js", ""),
+                    no_store,
+                )
+                self.assertEqual(
+                    self._cache_headers("GET", status, "/carlos/js/schedule-workspace/workspace-calendar.js", "abcdef0123"),
+                    no_store,
+                )
+
+        # Mutating methods stay no-store even on 200.
+        for method in ("POST", "PUT", "DELETE", "PATCH"):
+            with self.subTest(method=method):
+                self.assertEqual(
+                    self._cache_headers(method, "200", "/carlos/library/fullcalendar/7.2.0/fullcalendar.global.js", ""),
+                    no_store,
+                )
+
+        # Unversioned, malformed ?v=, JSPs, matrix params, and dynamic endpoints stay no-store.
+        for uri, arg_v in (
+            ("/carlos/js/schedule-workspace/workspace-calendar.js", ""),
+            ("/carlos/js/schedule-workspace/workspace-calendar.js", "short"),
+            ("/carlos/js/schedule-workspace/workspace-calendar.js", "ABCDEF0123"),
+            ("/carlos/js/schedule-workspace/workspace-calendar.js", "01234567890"),
+            ("/carlos/share/javascript/mainMenu.js", ""),
+            ("/carlos/css/fontawesome-all.min.css", ""),
+            ("/carlos/library/fullcalendar/7.2.0/fullcalendar.global.js", "abcdef0123"),
+            ("/carlos/library/fullcalendar/latest/fullcalendar.global.js", ""),
+            ("/carlos/library/fullcalendar/7.2.0/evil;x=1.js", ""),
+            ("/carlos/library/fullcalendar/7.2.0/evil.jsp", ""),
+            ("/carlos/js/checkPassword.js.jsp", "abcdef0123"),
+            ("/carlos/schedule/workspace", ""),
+            ("/carlos/schedule/workspace/events", ""),
+            ("/carlos/provider/providercontrol", ""),
+            ("/carlos/fhir/r4/Patient", ""),
+            ("/carlos/webfonts/fa-solid-900.woff2", "abcdef0123"),
+        ):
+            with self.subTest(no_store_uri=uri, arg_v=arg_v):
+                self.assertEqual(self._cache_headers("GET", "200", uri, arg_v), no_store)
 
 
 if __name__ == "__main__":

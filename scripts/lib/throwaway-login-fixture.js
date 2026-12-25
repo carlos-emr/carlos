@@ -217,7 +217,7 @@ async function submitLoginForm(context, config, credentials) {
   if (pinShown) await pinInput.fill(credentials.pin);
   const failedText = failedLoginText(pinShown);
   await settleOperations([
-    page.waitForURL(/login=failed|loginfailed|providercontrol|appointment|forcepasswordreset|loginMfa|select_facility/i,
+    page.waitForURL(/login=failed|loginfailed|providercontrol|appointment|schedule\/workspace|forcepasswordreset|loginMfa|select_facility/i,
       { timeout: 30000 }),
     page.locator('input[type="submit"], button[type="submit"]').first().click(),
   ]);
@@ -227,7 +227,7 @@ async function submitLoginForm(context, config, credentials) {
   let outcome = 'other';
   if (/loginfailed/i.test(url) && text.includes(lockedText)) outcome = 'locked';
   else if (/login=failed/i.test(url) && text.includes(failedText)) outcome = 'failed';
-  else if (/providercontrol|appointment/i.test(url)) outcome = 'schedule';
+  else if (/providercontrol|appointment|schedule\/workspace/i.test(url)) outcome = 'schedule';
   return { page, outcome, landing: pathOnly(url) };
 }
 

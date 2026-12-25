@@ -4,6 +4,11 @@ allowed-tools: Read, Write, Edit, Glob, Grep, Bash, Agent, TodoWrite
 model: opus
 ---
 
+<!--
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  Copyright (C) 2026 CARLOS Contributors
+-->
+
 # /cleanroom-spec - Clean Room Functional Specification Generator
 
 Write a black-box IEEE 830 functional specification for a given source file or component.

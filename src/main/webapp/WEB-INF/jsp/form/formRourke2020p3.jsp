@@ -56,7 +56,6 @@
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRourke2020Record" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<%@ taglib prefix="guides" tagdir="/WEB-INF/tags" %>
 <fmt:setBundle basename="oscarResources"/>
 <%-- Messages written into JavaScript strings. Each is captured here (var= writes nothing) and
      encoded where it is used: a translation may contain a quote (French "d'un sain développement"),
@@ -89,11 +88,6 @@
         growthCharts[1] = new String("GrowthChartRourke2009Boys2&__cfgGraphicFile=GrowthChartRourke2009BoyGraphic3&__cfgGraphicFile=GrowthChartRourke2009BoyGraphic4&__graphType=HEAD_CIRC&__template=GrowthChartRourke2009Boyspg2");
     }
 
-
-    pageContext.setAttribute("graphPatient", demoNo);
-    pageContext.setAttribute("graphProvider", provNo);
-    pageContext.setAttribute("graphRevision", formId);
-    pageContext.setAttribute("growthCharts", growthCharts);
 
     String formTable = "formGrowth0_36";
     String formName = "Growth 0-36m";
@@ -139,9 +133,13 @@
             <div name="saveMessageDiv"></div>
         </td>
         <td align="center" nowrap="true" width="100%">
-            <guides:legacyGrowthGraphs formClass="Rourke2020" patient="${pageScope.graphPatient}"
-                                       provider="${pageScope.graphProvider}" revision="${pageScope.graphRevision}"
-                                       lengthConfig="${pageScope.growthCharts[0]}" headConfig="${pageScope.growthCharts[1]}"/>
+            <% if (formId > 0) { %> <a name="length" href="#"
+                                       onclick="onGraph('<%=request.getContextPath()%>/form/formname?submit=graph&form_class=Rourke2020&__title=Baby+Growth+Graph1&__cfgfile=<%=growthCharts[0]%>&demographic_no=<%=demoNo%>&formId=<%=formId%>&provNo=<%=provNo%>','<%= "growth1" + demoNo %>'); return false;">
+            <fmt:message key="encounter.formRourke1.btnGraphLenghtWeight"/></a><br>
+            <a name="headCirc" href="#"
+               onclick="onGraph('<%=request.getContextPath()%>/form/formname?submit=graph&form_class=Rourke2020&__title=Baby+Head+Circumference&__cfgfile=<%=growthCharts[1]%>&demographic_no=<%=demoNo%>&formId=<%=formId%>&provNo=<%=provNo%>','<%= "growth2" + demoNo %>'); return false;">
+                <fmt:message key="encounter.formRourke1.btnGraphHead"/></a> <% } else { %>
+            &nbsp; <% } %>
         </td>
     </tr>
 </table>
@@ -157,7 +155,7 @@
     <input type="text" maxlength="60" size="30" value="<carlos:encode value='<%= props.getProperty("c_pName", "") %>' context="htmlAttribute"/>"
            readonly="true"/>
     &nbsp;&nbsp;<fmt:message key="encounter.formRourke1.msgBirthDate"/> (d/m/yyyy):
-    <input type="text" id="c_birthDate3" size="10" maxlength="10" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("c_birthDate", "")) %>"
+    <input type="text" id="c_birthDate3" aria-label="<fmt:message key='encounter.formRourke1.msgBirthDate'/>" size="10" maxlength="10" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("c_birthDate", "")) %>"
            readonly="true">
     &nbsp;&nbsp;Age: <input type="text" id="currentAge3" size="10" maxlength="10" readonly="true"
                             ondblclick="calcAge();">
@@ -1478,9 +1476,13 @@
             <div name="saveMessageDiv"></div>
         </td>
         <td align="center" nowrap="true" width="100%">
-            <guides:legacyGrowthGraphs formClass="Rourke2020" patient="${pageScope.graphPatient}"
-                                       provider="${pageScope.graphProvider}" revision="${pageScope.graphRevision}"
-                                       lengthConfig="${pageScope.growthCharts[0]}" headConfig="${pageScope.growthCharts[1]}"/>
+            <% if (formId > 0) { %> <a name="length" href="#"
+                                       onclick="onGraph('<%=request.getContextPath()%>/form/formname?submit=graph&form_class=Rourke2020&__title=Baby+Growth+Graph1&__cfgfile=<%=growthCharts[0]%>&demographic_no=<%=demoNo%>&formId=<%=formId%>&provNo=<%=provNo%>','<%= "growth1" + demoNo %>');return false;">
+            <fmt:message key="encounter.formRourke1.btnGraphLenghtWeight"/></a><br>
+            <a name="headCirc" href="#"
+               onclick="onGraph('<%=request.getContextPath()%>/form/formname?submit=graph&form_class=Rourke2020&__title=Baby+Head+Circumference&__cfgfile=<%=growthCharts[1]%>&demographic_no=<%=demoNo%>&formId=<%=formId%>&provNo=<%=provNo%>','<%= "growth2" + demoNo %>');return false;">
+                <fmt:message key="encounter.formRourke1.btnGraphHead"/></a> <% } else { %>
+            &nbsp; <% } %>
         </td>
 
     </tr>

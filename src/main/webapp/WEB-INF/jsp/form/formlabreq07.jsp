@@ -119,10 +119,19 @@
         var temp;
         temp = "";
 
+        function checkLabCoverage() {
+            var form = document.forms[0];
+            if (form.psa_insured && form.psa_uninsured && form.psa_insured.checked && form.psa_uninsured.checked) {
+                alert("Review PSA coverage. Choose only one payment option per test before saving or printing.");
+                form.psa_insured.focus();
+                return false;
+            }
+            return true;
+        }
 
         function onPrintPDF() {
 
-            var ret = checkAllDates();
+            var ret = checkAllDates() && checkLabCoverage();
             if (ret == true) {
 
                 //ret = confirm("Do you wish to save this form and view the print preview?");
@@ -146,7 +155,7 @@
             }
             document.forms[0].target = "_self";
             document.forms[0].submit.value = "save";
-            var ret = checkAllDates();
+            var ret = checkAllDates() && checkLabCoverage();
             return ret;
         }
 
@@ -156,7 +165,7 @@
             }
             document.forms[0].target = "_self";
             document.forms[0].submit.value = "exit";
-            var ret = checkAllDates();
+            var ret = checkAllDates() && checkLabCoverage();
             if (ret == true) {
                 ret = confirm("<fmt:message key='global.msgSaveExit'/>");
             }
@@ -313,8 +322,14 @@
 
     <body style="page: doublepage; page-break-after: right">
     <% if (!order.warnings().isEmpty()) { %>
+        <% if (order.hasCoverageConflict()) { %>
+        <div role="alert" class="alert alert-danger" data-lab-coverage-conflict="true">
+            <strong>Saving and printing are blocked until payment coverage is resolved.</strong>
+            <p>Uncheck one payment option per test before saving or printing, even when editing unrelated fields.</p>
+        <% } else { %>
         <div role="alert" class="alert alert-warning">
             <strong>Review the requested tests before signing.</strong>
+        <% } %>
             <ul>
                 <% for (String warning : order.warnings()) { %>
                     <li><carlos:encode value='<%= warning %>' context="html"/></li>

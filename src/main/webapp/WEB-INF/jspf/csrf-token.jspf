@@ -1,11 +1,12 @@
 <%--
+    SPDX-License-Identifier: GPL-3.0-or-later
 
     Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
 
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -52,9 +53,9 @@
       * Pages with a nonce-based policy may supply cspNonce for both linked scripts.
 --%>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/csrfTokenFetch.js" integrity="sha384-pZaj0rqzf38rkMcnDhrFw1K6rYVxzcPEBElDjzYVTEFIOAE011v3JRtweD8SQYBv"
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/csrfTokenFetch.js?v=${carlos:forUriComponent(carlos:assetVersion())}" integrity="sha384-pZaj0rqzf38rkMcnDhrFw1K6rYVxzcPEBElDjzYVTEFIOAE011v3JRtweD8SQYBv"
         nonce="${carlos:forHtmlAttribute(requestScope.cspNonce)}"></script>
 <input type="hidden" name="CSRF-TOKEN" value="">
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/csrfTokenReady.js" integrity="sha384-CPiavc2kHeaY9tsE3zO5E66le6QMivEFtml0k1bigzFzlPc4m9AFzUIm2h5by3eQ"
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/csrfTokenReady.js?v=${carlos:forUriComponent(carlos:assetVersion())}" integrity="sha384-CPiavc2kHeaY9tsE3zO5E66le6QMivEFtml0k1bigzFzlPc4m9AFzUIm2h5by3eQ"
         nonce="${carlos:forHtmlAttribute(requestScope.cspNonce)}"
         data-context-path="${carlos:forHtmlAttribute(pageContext.request.contextPath)}"></script>

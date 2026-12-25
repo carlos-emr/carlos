@@ -1,4 +1,6 @@
 /**
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
  * Modifications by CARLOS Contributors, 2026.
  * Copyright (c) 2024. Magenta Health. All Rights Reserved.
  * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
@@ -110,6 +112,17 @@ public interface SecurityInfoManager {
         /** {@link SecurityInfoManager#hasPrivilegeReadOnly} for this snapshot's identity. */
         boolean hasPrivilege(String objectName, String privilege, String demographicNo);
 
+        /**
+         * {@link SecurityInfoManager#hasPrivilegeReadOnlyOrThrow} for this snapshot's identity: the
+         * answer of {@link #hasPrivilege}, except that a policy read that failed is thrown rather than
+         * answered as a refusal. For a caller that must say that something could not be read, where
+         * leaving it out would look like there is nothing. An implementation that cannot tell the two
+         * apart answers as {@link #hasPrivilege}.
+         */
+        default boolean hasPrivilegeOrThrow(String objectName, String privilege, String demographicNo) {
+            return hasPrivilege(objectName, privilege, demographicNo);
+        }
+
         /** {@link SecurityInfoManager#isAllowedAccessToPatientRecord} for this snapshot's identity. */
         boolean isAllowedAccessToPatientRecord(Integer demographicNo);
     }
@@ -130,6 +143,11 @@ public interface SecurityInfoManager {
             @Override
             public boolean hasPrivilege(String objectName, String privilege, String demographicNo) {
                 return hasPrivilegeReadOnly(loggedInInfo, objectName, privilege, demographicNo);
+            }
+
+            @Override
+            public boolean hasPrivilegeOrThrow(String objectName, String privilege, String demographicNo) {
+                return hasPrivilegeReadOnlyOrThrow(loggedInInfo, objectName, privilege, demographicNo);
             }
 
             @Override

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleReferenceLoader.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 38,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "9972b5200dcea7fe87f6fbdab8742c03cecbc73c"
+  },
+  "evidenceSha256": "c88e49c47a38f4c763b41a1702fac492f9b146357e3b929488c08b0896059da1"
+}

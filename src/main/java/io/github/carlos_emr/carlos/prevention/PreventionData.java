@@ -1,4 +1,6 @@
 /**
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
  * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
@@ -586,8 +588,18 @@ public class PreventionData {
 
     public static io.github.carlos_emr.carlos.prevention.Prevention getPrevention(LoggedInInfo loggedInInfo, Integer demoNo) {
         DemographicManager demographicManager = SpringUtils.getBean(DemographicManager.class);
-        Demographic dd = demographicManager.getDemographic(loggedInInfo, demoNo);
+        return getPreventionOf(demographicManager.getDemographic(loggedInInfo, demoNo), demoNo);
+    }
 
+    /**
+     * The prevention history of a patient the caller has already loaded and checked access to. It
+     * makes no access check of its own.
+     *
+     * @param dd     the patient, or {@code null} for one with no record
+     * @param demoNo the patient number
+     * @return the patient's preventions, with the sex and birth date the rules read
+     */
+    public static io.github.carlos_emr.carlos.prevention.Prevention getPreventionOf(Demographic dd, Integer demoNo) {
         java.util.Date dob = null;
         String sex = null;
         if (dd != null) {

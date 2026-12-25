@@ -1,28 +1,11 @@
 /*
- * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
- * SPDX-License-Identifier: AGPL-3.0-only
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU Affero General Public License as
- * published by the Free Software Foundation, version 3 of the License.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU Affero General Public License for more details.
- *
- * You should have received a copy of the GNU Affero General Public License
- * along with this program. If not, see <https://www.gnu.org/licenses/>.
- *
- * CARLOS EMR Project
- * https://github.com/carlos-emr/carlos
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
  */
 package io.github.carlos_emr.carlos.form;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.commn.dao.FrmLabReqPreSetDao;
-import io.github.carlos_emr.carlos.form.structured.model.FormBindings.Kind;
-import io.github.carlos_emr.carlos.form.structured.service.LabCoverage;
-import io.github.carlos_emr.carlos.form.structured.service.LabOrderPresets;
 
 import java.time.DateTimeException;
 import java.time.LocalDate;
@@ -30,49 +13,73 @@ import java.time.Month;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.stream.Stream;
 
-/** Temporary bridge for the three original lab JSPs. A stored order always wins over launch parameters. */
+/**
+ * Safe draft, preset, birth-date, sex-marker, and payment-conflict helper for the three original
+ * Ontario lab requisition JSPs ({@code LabReq}, {@code LabReq07}, {@code LabReq10}).
+ * A stored order always wins over launch parameters.
+ *
+ * @since 2026-12-24
+ */
 public final class LegacyLabOrder {
     private static final String FORM_2007 = "LabReq07";
-
-    private static final String FEMALE_MARKER = "female";
-
     private static final String FORM_2010 = "LabReq10";
+    private static final String FEMALE_MARKER = "female";
 
     public static final String BIRTH_DATE_WARNING =
             "The saved birth date fields on this requisition conflict or are invalid. Verify the original before ordering.";
 
+    /** Editable control kinds permitted for lab preset projection. */
+    public enum ControlKind {
+        TEXT,
+        TEXTAREA,
+        CHECKBOX
+    }
+
     private final Properties values;
     private final List<String> warnings = new ArrayList<>();
+    private final String coverageConflict;
 
     /**
-     * Take a detached view of the session draft before interpreting checkbox values. A preset may
-     * initialize a fresh requisition only, never a pregnancy handoff or a previously saved order.
+     * Takes a detached view of the session draft or stored record before interpreting checkbox
+     * values. A preset may initialize a fresh requisition only, never a pregnancy handoff or a
+     * previously saved order.
+     *
+     * @param formClass  String the lab requisition edition ({@code LabReq}, {@code LabReq07}, or {@code LabReq10})
+     * @param source     int the saved record ID ({@code 0} for a new requisition)
+     * @param original   Properties the loaded record or session draft
+     * @param handoff    boolean {@code true} if launched from a prenatal session handoff
+     * @param draftFound boolean {@code true} if the handoff draft was present in session
+     * @param preset     String optional {@code labType} preset name
+     * @param dao        FrmLabReqPreSetDao DAO for active lab presets
      */
     public LegacyLabOrder(String formClass, int source, Properties original, boolean handoff, boolean draftFound,
                           String preset, FrmLabReqPreSetDao dao) {
         values = (Properties) original.clone();
         if (source != 0) {
+            coverageConflict = LabCoverage.warning(formClass, values::getProperty).orElse(null);
             reviewSavedOrder(formClass);
             return;
         }
+        coverageConflict = null;
         var controls = controls(formClass);
         if (handoff) {
             reviewHandoff(formClass, draftFound, preset, controls);
         } else {
-            var projection = LabOrderPresets.resolve(dao, source, preset, controls);
-            warnings.addAll(projection.warnings());
-            values.putAll(projection.defaults().columns());
-            projection.defaults().flags().forEach(this::setFlag);
+            applyPreset(dao, preset, controls);
         }
     }
 
     private void reviewSavedOrder(String formClass) {
-        LabCoverage.warning(formClass, values::getProperty).ifPresent(warnings::add);
+        if (coverageConflict != null) warnings.add(coverageConflict);
         if (FORM_2010.equals(formClass)) {
             var review = reviewSex(values.getProperty("sex"), values.getProperty("male"), values.getProperty(FEMALE_MARKER));
             if (review != SexReview.NONE) warnings.add(review.message());
@@ -84,15 +91,15 @@ public final class LegacyLabOrder {
         }
     }
 
-    private void reviewHandoff(String formClass, boolean draftFound, String preset, Map<String, Kind> controls) {
+    private void reviewHandoff(String formClass, boolean draftFound, String preset, Map<String, ControlKind> controls) {
         LabCoverage.reviewDraft(formClass, values, warnings);
         if (!draftFound) warnings.add("The prenatal order could not be loaded. Select the required tests manually.");
         if (preset != null) warnings.add("A preset cannot replace tests from a prenatal order.");
         for (var field : controls.entrySet()) {
             String key = field.getKey();
             String value = values.getProperty(key);
-            if (field.getValue() != Kind.CHECKBOX || value == null) continue;
-            Boolean flag = LabOrderPresets.flag(value);
+            if (field.getValue() != ControlKind.CHECKBOX || value == null) continue;
+            Boolean flag = LabCoverage.flag(value);
             if (flag == null) {
                 warnings.add("The prenatal selection for " + key + " could not be read. Review it manually.");
             } else {
@@ -101,12 +108,88 @@ public final class LegacyLabOrder {
         }
     }
 
-    public Properties values() { return values; }
-    public List<String> warnings() { return List.copyOf(warnings); }
+    private void applyPreset(FrmLabReqPreSetDao dao, String preset, Map<String, ControlKind> controls) {
+        if (preset == null) return;
+        var choices = new TreeMap<String, Set<String>>();
+        for (var row : dao.findActiveByLabType(preset)) {
+            choices.computeIfAbsent(row.getPropertyName(), _ -> new TreeSet<>()).add(row.getPropertyValue());
+        }
+        if (choices.isEmpty()) {
+            warnings.add("This lab preset has no active tests. Select the required tests manually.");
+        }
+        LabCoverage.reviewPreset(choices, controls.keySet(), warnings);
+        choices.forEach((key, configured) -> applyChoice(key, configured, controls));
+    }
 
-    /** The 2010 report has only two boxes. An unrecognized chart code cannot select either. */
+    private void applyChoice(String key, Set<String> configured, Map<String, ControlKind> controls) {
+        ControlKind kind = controls.get(key);
+        String value = configured.iterator().next();
+        if (kind == null) {
+            warnings.add("This edition cannot apply the preset field " + key + ".");
+        } else if (configured.size() != 1) {
+            warnings.add("Conflicting defaults for " + label(key) + " (“" + String.join("” and “", configured)
+                    + "”). No choice was made for this field.");
+        } else if (kind == ControlKind.CHECKBOX && LabCoverage.flag(value) != null) {
+            setFlag(key, LabCoverage.flag(value));
+        } else if (kind == ControlKind.TEXTAREA || kind == ControlKind.TEXT && !value.contains("\n") && !value.contains("\r")) {
+            values.setProperty(key, value);
+        } else {
+            warnings.add("Invalid default “" + value + "” for " + label(key) + ". This field was left unchanged.");
+        }
+    }
+
+    private static String label(String key) {
+        if (key.startsWith("o_otherTests")) return "additional test " + key.substring("o_otherTests".length());
+        return "m_chlamydia".equals(key) ? "Chlamydia" : key;
+    }
+
+    /**
+     * Returns the detached properties prepared for rendering the form.
+     *
+     * @return Properties form values
+     */
+    public Properties values() {
+        return values;
+    }
+
+    /**
+     * Returns all clinician review warnings for the opened requisition.
+     *
+     * @return List of warning messages
+     */
+    public List<String> warnings() {
+        return List.copyOf(warnings);
+    }
+
+    /**
+     * Returns whether the reopened requisition currently has a blocking payment-coverage conflict.
+     *
+     * @return boolean {@code true} if both payment options are checked or unreadable
+     */
+    public boolean hasCoverageConflict() {
+        return coverageConflict != null;
+    }
+
+    /**
+     * Returns the blocking payment-coverage conflict message if present.
+     *
+     * @return Optional conflict message
+     */
+    public Optional<String> coverageConflict() {
+        return Optional.ofNullable(coverageConflict);
+    }
+
+    /**
+     * Maps a chart sex code to the 2010 lab requisition checkbox name.
+     * The 2010 report has only two boxes; an unrecognized chart code selects neither.
+     *
+     * @param sex String the demographic sex value
+     * @return String {@code "female"}, {@code "male"}, or {@code null}
+     */
+    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public static String sexMarker(String sex) {
-        return switch (sex == null ? "" : sex.strip().toUpperCase(java.util.Locale.ROOT)) {
+        return switch (sex == null ? "" : sex.strip().toUpperCase(Locale.ROOT)) {
             case "F", "FEMALE" -> FEMALE_MARKER;
             case "M", "MALE" -> "male";
             default -> null;
@@ -119,14 +202,27 @@ public final class LegacyLabOrder {
         CONFLICT("The saved sex fields on this requisition conflict. Verify the original before ordering.");
 
         private final String message;
-        SexReview(String message) { this.message = message; }
-        public String message() { return message; }
+
+        SexReview(String message) {
+            this.message = message;
+        }
+
+        public String message() {
+            return message;
+        }
     }
 
-    /** Compare only values from the same saved revision, never the current chart. */
+    /**
+     * Compares only values from the same saved revision, never the current chart.
+     *
+     * @param sex    String stored sex code
+     * @param male   String stored male marker value
+     * @param female String stored female marker value
+     * @return SexReview review status
+     */
     public static SexReview reviewSex(String sex, String male, String female) {
-        var m = male == null ? Boolean.FALSE : LabOrderPresets.flag(male);
-        var f = female == null ? Boolean.FALSE : LabOrderPresets.flag(female);
+        var m = male == null ? Boolean.FALSE : LabCoverage.flag(male);
+        var f = female == null ? Boolean.FALSE : LabCoverage.flag(female);
         if (m == null || f == null) return SexReview.CONFLICT;
         boolean maleSelected = m;
         boolean femaleSelected = f;
@@ -139,10 +235,13 @@ public final class LegacyLabOrder {
     }
 
     /**
-     * The birth date of a chart for a new requisition. A chart can hold {@code 00} or a word where the month or the day is
-     * not known. A lenient reading makes another date of it, so only a day of the calendar counts.
+     * Formats the chart birth date for a new requisition without rolling invalid {@code 00} parts
+     * into a different calendar date.
      *
-     * @return the date as {@code 1980/05/01}, or an empty text when the three parts are not a complete date
+     * @param year  String chart year of birth
+     * @param month String chart month of birth
+     * @param day   String chart day of birth
+     * @return String formatted as {@code yyyy/MM/dd}, or empty string when incomplete or invalid
      */
     public static String birthDate(String year, String month, String day) {
         var parts = Stream.of(year, month, day).map(part -> part == null ? "" : part.strip()).toList();
@@ -155,11 +254,11 @@ public final class LegacyLabOrder {
     }
 
     /**
-     * The year, month and day of the birth date for the hidden fields of an original page. A chart without a complete
-     * birth date hands over an empty text: the requisition then opens with three empty parts, and the page says so.
+     * Splits a stored birth date into year, month, and day parts for the hidden fields of the JSP.
+     * Returns three empty strings when the date is missing or incomplete.
      *
-     * @param birth the birth date of the record, such as {@code 1980/05/01}, or {@code null}
-     * @return three texts, all of them empty when the date is missing or incomplete
+     * @param birth String stored birth date (such as {@code 1980/05/01}), or {@code null}
+     * @return String[] three-element array of year, month, day
      */
     public static String[] birthDateParts(String birth) {
         String date = birth == null ? "" : birth.strip();
@@ -167,8 +266,14 @@ public final class LegacyLabOrder {
     }
 
     /**
-     * Only project a single revision's date fields. Missing print components may come from its
-     * own date, but a contradiction cannot be resolved by choosing either value automatically.
+     * Projects a single revision's date fields for printing. Missing print components may come from
+     * its own birth date, but a contradiction cannot be resolved automatically.
+     *
+     * @param birth String stored {@code birthDate}
+     * @param year  String stored {@code patientBirthYear}
+     * @param month String stored {@code patientBirthMth}
+     * @param day   String stored {@code patientBirthDay}
+     * @return Optional map of validated print fields, or empty when invalid or contradictory
      */
     public static Optional<Map<String, String>> birthDateForPrint(String birth, String year, String month, String day) {
         String y = year == null ? "" : year.strip();
@@ -192,7 +297,6 @@ public final class LegacyLabOrder {
 
     private static Optional<Map<String, String>> checkedBirthDate(String birth, String y, String m, String d) {
         try {
-            // A missing year permits February 29. It can never make February 31 a valid day.
             if (y.isEmpty() && !m.isEmpty() && !d.isEmpty()
                     && Integer.parseInt(d) > Month.of(Integer.parseInt(m)).maxLength()) {
                 return Optional.empty();
@@ -213,15 +317,21 @@ public final class LegacyLabOrder {
         values.setProperty(key, value ? "checked='checked'" : "");
     }
 
-    /** Limit the legacy bridge to editable clinical order controls. No patient or practitioner data. */
-    public static Map<String, Kind> controls(String formClass) {
-        var fields = new HashMap<String, Kind>();
-        fields.put("aci", Kind.TEXTAREA);
+    /**
+     * Returns the editable clinical order controls permitted for presets on the given edition.
+     * Excludes patient, practitioner, and payment-declaration defaults.
+     *
+     * @param formClass String the lab requisition edition
+     * @return Map of control name to {@link ControlKind}
+     */
+    public static Map<String, ControlKind> controls(String formClass) {
+        var fields = new HashMap<String, ControlKind>();
+        fields.put("aci", ControlKind.TEXTAREA);
         switch (formClass) {
             case "LabReq" -> {
-                fields.put("otherTest", Kind.TEXTAREA);
-                add(fields, Kind.TEXT, "v_hepA v_hepB h_other i_other m_other");
-                add(fields, Kind.CHECKBOX, """
+                fields.put("otherTest", ControlKind.TEXTAREA);
+                add(fields, ControlKind.TEXT, "v_hepA v_hepB h_other i_other m_other");
+                add(fields, ControlKind.CHECKBOX, """
                         b_glucose b_creatine b_uricAcid b_sodium b_potassium b_chloride b_ast b_alkPhosphate
                         b_bilirubin b_cholesterol b_triglyceride b_urinalysis v_acuteHepatitis v_chronicHepatitis
                         v_immune h_bloodFilmExam h_hemoglobin h_wcbCount h_hematocrit h_prothrombTime h_otherC
@@ -230,7 +340,7 @@ public final class LegacyLabOrder {
                         """);
             }
             case FORM_2007, FORM_2010 -> {
-                add(fields, Kind.CHECKBOX, """
+                add(fields, ControlKind.CHECKBOX, """
                         b_glucose b_glucose_random b_glucose_fasting b_hba1c b_tsh b_creatinine b_uricAcid
                         b_sodium b_potassium b_chloride b_ck b_alt b_alkPhosphatase b_bilirubin b_albumin
                         b_lipidAssessment b_vitaminB12 b_ferritin b_acRatioUrine b_urinalysis b_neonatalBilirubin
@@ -241,23 +351,25 @@ public final class LegacyLabOrder {
                         v_immune_HepatitisA v_immune_HepatitisB v_immune_HepatitisC psa_free psa_total
                         fobt_nonCCC fobt_CCC
                         """);
-                add(fields, Kind.TEXT, """
+                add(fields, ControlKind.TEXT, """
                         b_nameDrug1 b_nameDrug2 m_chlamydiaSource m_gcSource m_woundSource
                         m_otherSwabsSource m_blankText o_otherTests1 o_otherTests2 o_otherTests3
                         o_otherTests4 o_otherTests5 o_otherTests6 o_otherTests7 o_otherTests8 o_otherTests9
                         """);
-                if (FORM_2007.equals(formClass)) fields.put("o_otherTests10", Kind.TEXT);
+                if (FORM_2007.equals(formClass)) fields.put("o_otherTests10", ControlKind.TEXT);
             }
             default -> throw new IllegalArgumentException("Unknown lab edition");
         }
-        // Both projections recognize the edition's coverage boxes, but neither may default them.
+        // Recognize the edition's coverage boxes so preset review can distinguish supported vs unsupported editions.
         for (var coverage : LabCoverage.forEdition(formClass)) {
-            for (String field : coverage.fields()) fields.put(field, Kind.CHECKBOX);
+            for (String field : coverage.fields()) fields.put(field, ControlKind.CHECKBOX);
         }
         return Map.copyOf(fields);
     }
 
-    private static void add(Map<String, Kind> fields, Kind kind, String names) {
-        for (String name : names.split("\\s+")) fields.put(name, kind);
+    private static void add(Map<String, ControlKind> fields, ControlKind kind, String names) {
+        for (String name : names.split("\\s+")) {
+            if (!name.isEmpty()) fields.put(name, kind);
+        }
     }
 }

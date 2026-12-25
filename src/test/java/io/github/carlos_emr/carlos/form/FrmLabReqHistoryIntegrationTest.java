@@ -1,21 +1,6 @@
 /*
- * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
- * SPDX-License-Identifier: AGPL-3.0-only
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU Affero General Public License as
- * published by the Free Software Foundation, version 3 of the License.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU Affero General Public License for more details.
- *
- * You should have received a copy of the GNU Affero General Public License
- * along with this program. If not, see <https://www.gnu.org/licenses/>.
- *
- * CARLOS EMR Project
- * https://github.com/carlos-emr/carlos
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
  */
 package io.github.carlos_emr.carlos.form;
 
@@ -51,11 +36,11 @@ class FrmLabReqHistoryIntegrationTest {
 
     @ParameterizedTest
     @CsvSource({"M,on,", "F,,on", "male,on,", "Female,,on", "X,,", "unknown,,", "'',,", ",,"})
-    void new2010RequisitionOnlyChecksARecognizedMarker(String sex, String male, String female) throws Exception {
+    void shouldCheckOnlyRecognizedSexMarker_whenOpeningNew2010Requisition(String sex, String male, String female) throws Exception {
         try (var spring = mockStatic(SpringUtils.class)) {
             var demographics = mock(DemographicManager.class);
             var clinics = mock(ClinicDAO.class);
-            var patient = new Demographic(17, "Ada", "Example");
+            var patient = new Demographic(17, "FAKE", "Example");
             patient.setYearOfBirth("2000");
             patient.setMonthOfBirth("02");
             patient.setDateOfBirth("29");
@@ -79,7 +64,7 @@ class FrmLabReqHistoryIntegrationTest {
         try (var spring = mockStatic(SpringUtils.class)) {
             var demographics = mock(DemographicManager.class);
             var clinics = mock(ClinicDAO.class);
-            var patient = new Demographic(17, "Ada", "Example");
+            var patient = new Demographic(17, "FAKE", "Example");
             patient.setYearOfBirth(year);
             patient.setMonthOfBirth(month);
             patient.setDateOfBirth(day);
@@ -97,7 +82,7 @@ class FrmLabReqHistoryIntegrationTest {
     }
 
     @Test
-    void reopensAndPrintsOnlyTheRequestedPatientsNarrativeIncludingOriginalSpacing() throws Exception {
+    void shouldPreserveOriginalNarrativeSpacing_whenReopeningAndPrintingRequestedPatient() throws Exception {
         var source = new JdbcDataSource();
         source.setURL("jdbc:h2:mem:lab-history-" + UUID.randomUUID() + ";MODE=MySQL;DATABASE_TO_UPPER=false");
         try (var spring = mockStatic(SpringUtils.class);
@@ -160,6 +145,80 @@ class FrmLabReqHistoryIntegrationTest {
             assertThat(second.getPrintRecord(17, 2)).containsEntry("aci", NOTE).containsEntry("copyAddress", ADDRESS);
             assertThat(FrmLabReq10Record.getPrintRecords(17)).singleElement()
                     .satisfies(row -> assertThat(row).containsEntry("aci", NOTE).containsEntry("copyAddress", ADDRESS));
+        }
+    }
+
+    @Test
+    void shouldRejectConflictingCoverageAndPersistValidOrder_whenSavingLabReq07And10Directly() throws Exception {
+        var source = new JdbcDataSource();
+        source.setURL("jdbc:h2:mem:lab-save-" + UUID.randomUUID() + ";MODE=MySQL;DATABASE_TO_UPPER=false");
+        try (var spring = mockStatic(SpringUtils.class);
+             var db = source.getConnection(); var sql = db.createStatement()) {
+            spring.when(() -> SpringUtils.getBean(DataSource.class)).thenReturn(source);
+            spring.when(() -> SpringUtils.getBean(DemographicManager.class)).thenReturn(mock(DemographicManager.class));
+            spring.when(() -> SpringUtils.getBean(DemographicExtDao.class)).thenReturn(mock(DemographicExtDao.class));
+            spring.when(() -> SpringUtils.getBean(ClinicDAO.class)).thenReturn(mock(ClinicDAO.class));
+
+            sql.execute("""
+                    CREATE TABLE formLabReq07(ID INT AUTO_INCREMENT PRIMARY KEY, demographic_no INT,
+                        psa_insured TINYINT(1), psa_uninsured TINYINT(1))
+                    """);
+            sql.execute("""
+                    CREATE TABLE formLabReq10(ID INT AUTO_INCREMENT PRIMARY KEY, demographic_no INT,
+                        psa_insured TINYINT(1), psa_uninsured TINYINT(1),
+                        vitd_insured TINYINT(1), vitd_uninsured TINYINT(1))
+                    """);
+
+            var conflicting07 = new java.util.Properties();
+            conflicting07.setProperty("demographic_no", "17");
+            conflicting07.setProperty("psa_insured", "on");
+            conflicting07.setProperty("psa_uninsured", "on");
+            var rec07 = new FrmLabReq07Record();
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> rec07.saveFormRecord(conflicting07))
+                    .isInstanceOf(LabCoverage.ConflictException.class);
+            try (var rows = sql.executeQuery("SELECT COUNT(*) FROM formLabReq07")) {
+                assertThat(rows.next()).isTrue();
+                assertThat(rows.getInt(1)).isZero();
+            }
+
+            var valid07 = new java.util.Properties();
+            valid07.setProperty("demographic_no", "17");
+            valid07.setProperty("psa_insured", "on");
+            rec07.saveFormRecord(valid07);
+            try (var rows = sql.executeQuery("SELECT demographic_no, psa_insured, psa_uninsured FROM formLabReq07")) {
+                assertThat(rows.next()).isTrue();
+                assertThat(rows.getInt("demographic_no")).isEqualTo(17);
+                assertThat(rows.getInt("psa_insured")).isEqualTo(1);
+                assertThat(rows.getInt("psa_uninsured")).isZero();
+                assertThat(rows.next()).isFalse();
+            }
+
+            var conflicting10 = new java.util.Properties();
+            conflicting10.setProperty("demographic_no", "17");
+            conflicting10.setProperty("vitd_insured", "on");
+            conflicting10.setProperty("vitd_uninsured", "on");
+            var rec10 = new FrmLabReq10Record();
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> rec10.saveFormRecord(conflicting10))
+                    .isInstanceOf(LabCoverage.ConflictException.class);
+            try (var rows = sql.executeQuery("SELECT COUNT(*) FROM formLabReq10")) {
+                assertThat(rows.next()).isTrue();
+                assertThat(rows.getInt(1)).isZero();
+            }
+
+            var valid10 = new java.util.Properties();
+            valid10.setProperty("demographic_no", "17");
+            valid10.setProperty("vitd_uninsured", "on");
+            rec10.saveFormRecord(valid10);
+            try (var rows = sql.executeQuery(
+                    "SELECT demographic_no, psa_insured, psa_uninsured, vitd_insured, vitd_uninsured FROM formLabReq10")) {
+                assertThat(rows.next()).isTrue();
+                assertThat(rows.getInt("demographic_no")).isEqualTo(17);
+                assertThat(rows.getInt("psa_insured")).isZero();
+                assertThat(rows.getInt("psa_uninsured")).isZero();
+                assertThat(rows.getInt("vitd_insured")).isZero();
+                assertThat(rows.getInt("vitd_uninsured")).isEqualTo(1);
+                assertThat(rows.next()).isFalse();
+            }
         }
     }
 }

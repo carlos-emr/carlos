@@ -50,7 +50,6 @@ import io.github.carlos_emr.carlos.form.structured.controller.NativeFormControll
 import io.github.carlos_emr.carlos.form.structured.rourke.LegacyRourkeRevision;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormAdapter.StorageUnavailable;
 import io.github.carlos_emr.carlos.form.structured.service.RehabSubmission;
-import io.github.carlos_emr.carlos.form.structured.service.LabCoverage;
 import io.github.carlos_emr.carlos.form.util.JasperReportPdfPrint;
 import io.github.carlos_emr.carlos.form.util.Rourke2020PdfReport.RenderingException;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -173,13 +172,12 @@ public final class Frm2Action extends ActionSupport {
             request.setAttribute(SAVE_SUCCESS, false);
             return "failure";
         }
+        var coverageWarning = LabCoverage.warning(formClassName, request::getParameter);
+        if (coverageWarning.isPresent()) {
+            return sendLabCoverageConflict(coverageWarning.get());
+        }
         NativeFormController.LegacyWriter writer;
         try {
-            var warning = LabCoverage.warning(formClassName, request::getParameter);
-            if (warning.isPresent()) {
-                response.sendError(422, warning.get());
-                return NONE;
-            }
             if (rec instanceof FrmRourke2017Record) {
                 LegacyRourkeRevision.check2017Parameters(request::getParameterValues);
             }
@@ -336,6 +334,11 @@ public final class Frm2Action extends ActionSupport {
                 for (Enumeration varEnum = request.getParameterNames(); varEnum.hasMoreElements(); ) {
                     name = (String) varEnum.nextElement();
                     props.setProperty(name, request.getParameter(name));
+                }
+
+                var mergedCoverageWarning = LabCoverage.warning(formClassName, props::getProperty);
+                if (mergedCoverageWarning.isPresent()) {
+                    return sendLabCoverageConflict(mergedCoverageWarning.get());
                 }
 
                 props.setProperty("provider_no", loggedInInfo.getLoggedInProviderNo());
@@ -576,6 +579,16 @@ public final class Frm2Action extends ActionSupport {
             log.error("Could not explain why a form was not saved", unsent);
             return false;
         }
+    }
+
+    private String sendLabCoverageConflict(String warning) {
+        response.setStatus(422);
+        try {
+            response.sendError(422, warning);
+        } catch (IOException e) {
+            log.error("Could not send 422 for conflicting lab coverage", e);
+        }
+        return NONE;
     }
 
     /**

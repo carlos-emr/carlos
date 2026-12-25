@@ -24,7 +24,6 @@
 
 
     Now maintained by the CARLOS EMR Project (2026+).
-    Modifications by CARLOS Contributors, 2026.
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
 
@@ -752,13 +751,13 @@
                                         </td>
                                     </tr>
                                     <tr>
-                                        <th id="sf36-q5-number" style="width: 3%; vertical-align: top">5.</th>
-                                        <th id="sf36-q5-prompt" style="vertical-align: top" class="question"><fmt:message key="${param.formId gt 0 ? 'form.sf36.q5Unmarked' : 'form.sf36.q5Prompt'}"/>
+                                        <th width="3%" valign="top">5.</th>
+                                        <th valign="top" class="question"><fmt:message key="form.sf36.q4Prompt"/>
                                         </th>
                                     </tr>
 
                                     <tr>
-                                        <td headers="sf36-q5-number sf36-q5-prompt" style="vertical-align: top" colspan="2">
+                                        <td valign="top" colspan="2">
                                             <table>
                                                 <tr class="question">
                                                     <th width="3%"></th>

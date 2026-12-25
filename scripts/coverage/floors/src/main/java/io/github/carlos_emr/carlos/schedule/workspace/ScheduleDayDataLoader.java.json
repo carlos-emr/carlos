@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleDayDataLoader.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 109,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 96.7741935483871,
+    "sourceBlob": "d943ba8cc48f6cc4b9dd9422c85b12dc81583dae"
+  },
+  "evidenceSha256": "6bdb052a8ecdc629a95c3f7045406f78ec52f570b34fd9776ace131f2f40ada1"
+}

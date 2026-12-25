@@ -1,4 +1,5 @@
 <%--
+    SPDX-License-Identifier: GPL-3.0-or-later
 
     Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
     This software is published under the GPL GNU General Public License.
@@ -791,7 +792,9 @@
                                 <td colspan="2">
                                     <fmt:message key="inboxmanager.document.LinkedProvidersMsg"/>
                                     <%
-                                        Properties p = (Properties) session.getAttribute("providerBean");
+                                        // Filled by the schedule. Without it the list shows provider numbers.
+                                        Object providerNames = session.getAttribute("providerBean");
+                                        Properties p = providerNames instanceof Properties ? (Properties) providerNames : new Properties();
                                         List<ProviderInboxItem> routeList = Collections.emptyList();
                                         if (docId != null) {
                                             routeList = providerInboxRoutingDao.getProvidersWithRoutingForDocument("DOC", Integer.parseInt(docId));
@@ -902,8 +905,7 @@
                             </td>
                             <td><% if (prov == null) { %><fmt:message key="showDocument.msgNA"/><% } else { %><carlos:encode value='<%= prov.getFormattedName() %>' context="html"/><% } %>
                             </td>
-                            <td><% if (a.getStatus() == null) {%>
-                                "" <% } else if (a.getStatus().startsWith("N")) {%><fmt:message key="oscar.appt.ApptStatusData.msgNoShow"/><% } else if (a.getStatus().startsWith("C")) {%><fmt:message key="oscar.appt.ApptStatusData.msgCanceled"/> <%}%>
+                            <td><% if (a.getStatus() == null) { /* no status, no comment */ } else if (a.getStatus().startsWith("N")) {%><fmt:message key="oscar.appt.ApptStatusData.msgNoShow"/><% } else if (a.getStatus().startsWith("C")) {%><fmt:message key="oscar.appt.ApptStatusData.msgCanceled"/> <%}%>
                             </td>
                         </tr>
                         <%}%>

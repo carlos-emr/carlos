@@ -45,6 +45,14 @@ Dates are mostly taken from the copyright notices and may not reflect contributi
 All original copyright notices are preserved in source files as required by
 the GNU General Public License.
 
+## Licence of Each File
+
+A file's `SPDX-License-Identifier` line names its licence. Files that CARLOS wrote
+for the Schedule Workspace are under AGPL-3.0-or-later. A file that came from OSCAR
+or OpenO, or that another contributor wrote part of under the GPL, stays under
+GPL-3.0-or-later with its original notice. Three Schedule Workspace files hold both:
+their headers name the part that comes from the older day sheet.
+
 ## Database Files
 
 Most files under `database/mysql/` carry no notice of their own. Flyway
@@ -67,6 +75,14 @@ cannot hold a notice of their own.
 such as the logo and the prescription symbol, as GPL-3.0-or-later. Images it does
 not list are older or come from other projects, and keep their original terms.
 
+## Files That Cannot Hold a Notice
+
+[`src/REUSE.toml`](src/REUSE.toml) also records the application files
+(GPL-3.0-or-later) and test data (AGPL-3.0-or-later) made for CARLOS in 2026 that
+cannot hold a notice of their own. The top-level [`REUSE.toml`](REUSE.toml) does
+the same for repository settings and AI instructions, under AGPL-3.0-or-later.
+A file that is not listed keeps its original terms.
+
 ## Documentation
 
 Pages, screenshots and result tables added to `docs/` since February 2026 are
@@ -76,6 +92,11 @@ under [CC BY 4.0](LICENSES/CC-BY-4.0.txt), copyright CARLOS Contributors.
 same file. This replaces the GPL-2.0-or-later statement in that folder's
 `oneid-6440/README.md`, which cannot be edited because the clean-room check
 protects it.
+
+The Schedule Workspace's documentation is also under AGPL-3.0-or-later. The
+pages in `docs/schedule-workspace/` say so themselves, and `docs/REUSE.toml`
+records it for the screenshots in `docs/images/schedule-workspace/` and for the
+plan in `docs/superpowers/plans/`.
 
 Code samples keep the licence of the code they come from. Older documents keep
 their original terms, and material from other organizations, such as the Ministry

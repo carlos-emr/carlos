@@ -47,6 +47,7 @@ import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 
 import java.io.OutputStream;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.sql.SQLException;
 import java.time.ZoneId;
@@ -63,6 +64,7 @@ public class FrmRourke2020Record extends FrmRecord implements JasperReportPdfPri
 
     private static final String HEAD_CIRCUMFERENCE_GRAPH = "HEAD_CIRC";
     private static final String LENGTH_GRAPH = "LENGTH";
+    private static final String DISPLAY_DATE = "dd/MM/yyyy";
 
     private String graphType;
 
@@ -147,7 +149,9 @@ public class FrmRourke2020Record extends FrmRecord implements JasperReportPdfPri
     @Override
     public Properties getGraph(LoggedInInfo loggedInInfo, int demographicNo, int existingID) {
         var props = new Properties();
-        if (existingID == 0) return props;
+        if (existingID == 0) {
+            return props;
+        }
         String requestedGraph = graphType;
         boolean lengthGraph = LENGTH_GRAPH.equals(requestedGraph);
         if (!lengthGraph && !HEAD_CIRCUMFERENCE_GRAPH.equals(requestedGraph)) {
@@ -174,7 +178,9 @@ public class FrmRourke2020Record extends FrmRecord implements JasperReportPdfPri
             }
 
             var page = pages.page(mDateHt);
-            if (page.isEmpty()) continue;
+            if (page.isEmpty()) {
+                continue;
+            }
             int graphicPage = page.getAsInt();
 
             if (!lengthGraph) {
@@ -212,18 +218,18 @@ public class FrmRourke2020Record extends FrmRecord implements JasperReportPdfPri
                 }
 
                 var page = pages.page(mDateWt);
-                if (page.isEmpty()) continue;
+                if (page.isEmpty()) {
+                    continue;
+                }
                 int graphicPage = page.getAsInt();
 
                 date = UtilDateUtilities.DateToString(mDateWt, DISPLAY_DATE);
-
 
                 props.setProperty("xVal_" + idx + "_0_" + graphicPage, date);
                 props.setProperty("yVal_" + idx + "_0_" + graphicPage, m.getDataField());
 
                 ++idx;
             }
-
         }
         //don't forget to set the xAxis scale for the 2 pages
         props.setProperty("__xDateScale_1", String.valueOf(Calendar.MONTH));

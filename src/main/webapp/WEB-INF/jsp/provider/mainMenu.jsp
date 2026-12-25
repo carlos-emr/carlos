@@ -1,4 +1,5 @@
 <%--
+    SPDX-License-Identifier: GPL-3.0-or-later
 
     Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
     This software is published under the GPL GNU General Public License.
@@ -55,6 +56,7 @@
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.HelpHtmlSanitizer" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.NavPath" %>
+<%@ page import="io.github.carlos_emr.carlos.schedule.workspace.ScheduleViewRoute" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 
@@ -91,7 +93,8 @@
     String encodedUserName = URLEncoder.encode(StringUtils.trim(userfirstname + " " + userlastname), StandardCharsets.UTF_8);
     boolean scheduleNavActive = "1".equals(request.getParameter("scheduleNav"));
     boolean scheduleTabActive = NavPath.requestPathMatches(request, "/provider/providercontrol",
-            "/provider/appointmentprovideradmin", "/provider/appointmentprovideradminday");
+            "/provider/appointmentprovideradmin", "/provider/appointmentprovideradminday",
+            "/schedule/workspace");
     boolean searchTabActive = NavPath.requestPathMatches(request, "/demographic/ViewSearch");
     boolean inboxTabActive = NavPath.requestPathMatches(request, "/web/inboxhub",
             "/documentManager/ViewInbox");
@@ -113,10 +116,32 @@
     String administrationUrl = request.getContextPath() + "/administration";
     String searchUrl = request.getContextPath() + "/demographic/ViewSearch";
     String econsultUrl = request.getContextPath() + "/econsult";
+    String inboxUrl = request.getContextPath() + "/web/inboxhub/Inboxhub?method=displayInboxForm";
+    String unclaimedLabUrl = inboxUrl + "&unclaimed=1";
+    String referralsUrl = request.getContextPath() + "/admin/ManageBillingReferral";
+    String workflowUrl = request.getContextPath() + "/oscarWorkflow/WorkFlowList";
+    String programsUrl = request.getContextPath() + "/programs/ProgramWaitlist";
+    String dashboardUrl = request.getContextPath() + "/web/dashboard/display/DashboardDisplay?method=getDashboard&dashboardId=";
+    String sharedDashboardUrl = request.getContextPath() + "/web/dashboard/display/sharedOutcomesDashboard";
+    String scratchUrl = request.getContextPath() + "/Scratch";
+    String preferencesUrl = request.getContextPath() + "/provider/ViewProviderPreference?provider_no=" + SafeEncode.forUriComponent(curUser_no);
+    // Read by share/javascript/mainMenu.js from its script tag (issue #7452). The Schedule
+    // Workspace marks itself as the schedule root (a request attribute it sets before the include).
+    pageContext.setAttribute("mainMenuScheduleNav", scheduleNavActive);
+    pageContext.setAttribute("mainMenuScheduleRoot", Boolean.TRUE.equals(request.getAttribute("mainMenuScheduleRoot")));
 %>
+<%--
+    Content-Security-Policy (issue #7452): this menu carries no inline script, no inline event
+    handler and no javascript: address, so it also runs under "script-src 'self';
+    script-src-attr 'none'" (the Schedule Workspace). Each entry says what it does with data-menu-*
+    attributes, and share/javascript/mainMenu.js (linked at the end, pinned by
+    scripts/chart-script-integrity.js) binds them with addEventListener. Keep it that way:
+    scripts/main-menu-csp.test.js fails the build on an inline handler, a javascript: address or
+    an inline script here.
+--%>
 
 <input type="hidden" value="${pageContext.servletContext.contextPath}" id="contextPath" />
-<table id="firstTable" class="noprint">
+<table id="firstTable" class="noprint" role="presentation" data-carlos-main-menu>
     <tr>
         <td id="firstMenu">
             <div class="icon-container">
@@ -125,7 +150,7 @@
             <ul id="navlist">
                 <% if (request.getParameter("viewall") != null && request.getParameter("viewall").equals("1")) { %>
                 <li class="<%= scheduleTabActive ? "nav-active" : "" %>">
-                    <a href=# onClick="review('0')"
+                    <a href="#" data-menu-action="review" data-review-key="0"
                        title="<fmt:message key="provider.appointmentProviderAdminDay.viewProvAval"/>">
                         <fmt:message key="provider.appointmentProviderAdminDay.schedView"/>
                     </a>
@@ -138,24 +163,29 @@
                 </li>
 
                 <% } %>
+                <%-- The legacy schedule was opened from the Schedule Workspace (issue #7452): the way back. --%>
+                <% if (scheduleTabActive && session.getAttribute(ScheduleViewRoute.LEGACY_CHOICE) != null) { %>
+                <li id="scheduleWorkspaceNav">
+                    <a href="<%=SafeEncode.forHtmlAttribute(ScheduleViewRoute.workspaceUrl(request.getContextPath(), request, null))%>"><fmt:message key="schedule.workspace.openWorkspace"/></a>
+                </li>
+                <% } %>
 
                 <%
                     if (isMobileOptimized) {
                 %>
                 <!-- Add a menu button for mobile version, which opens menu contents when clicked on -->
-                <li id="menu"><a class="leftButton top" onClick="showHideItem('navlistcontents');">
+                <li id="menu"><a class="leftButton top" data-menu-action="toggle" data-menu-target="navlistcontents">
                     <fmt:message key="global.menu"/></a>
                     <ul id="navlistcontents" style="display:none;">
                         <% } %>
 
                         <security:oscarSec roleName="<%=roleName$%>" objectName="_search" rights="r">
                             <li id="search" class="<%= searchTabActive ? "nav-active" : "" %>">
-
-
-                                    <a HREF="#" ONCLICK="popupPage2('<%=SafeEncode.forJavaScriptAttribute(searchUrl)%>');return false;"
-                                       TITLE='<fmt:message key="global.searchPatientRecords"/>'
-                                       OnMouseOver="window.status='<fmt:message key="global.searchPatientRecords"/>' ; return true"><fmt:message key="provider.appointmentProviderAdminDay.search"/></a>
-
+                                
+                                
+                                    <a HREF="#" data-menu-url="<%=SafeEncode.forHtmlAttribute(searchUrl)%>" data-menu-popup="page2"
+                                       TITLE='<fmt:message key="global.searchPatientRecords"/>'><fmt:message key="provider.appointmentProviderAdminDay.search"/></a>
+                                
                             </li>
                         </security:oscarSec>
 
@@ -165,13 +195,17 @@
                                                    rights="r">
                                     <li class="<%= inboxTabActive ? "nav-active" : "" %>">
                                         <a HREF="<%= scheduleNavActive ? request.getContextPath() + "/web/inboxhub/Inboxhub?method=displayInboxForm&scheduleNav=1" : "#" %>" id="inboxLink"
+                                           data-menu-url="<%=SafeEncode.forHtmlAttribute(inboxUrl)%>" data-menu-section
+                                           data-menu-popup="inbox" data-menu-size="800"
                                            TITLE='<fmt:message key="provider.appointmentProviderAdminDay.viewLabReports"/>'>
                                             <span id="oscar_new_lab">
                                                 <oscar:newLab providerNo="<%=curUser_no%>"><fmt:message key="global.lab"/></oscar:newLab>
                                             </span>
                                         </a>
                                         <oscar:newUnclaimedLab>
-                                            <a id="unclaimedLabLink" class="tabalert" HREF="<%= scheduleNavActive ? request.getContextPath() + "/web/inboxhub/Inboxhub?method=displayInboxForm&unclaimed=1&scheduleNav=1" : "javascript:void(0)" %>"
+                                            <a id="unclaimedLabLink" class="tabalert" HREF="<%= scheduleNavActive ? request.getContextPath() + "/web/inboxhub/Inboxhub?method=displayInboxForm&unclaimed=1&scheduleNav=1" : "#" %>"
+                                               data-menu-url="<%=SafeEncode.forHtmlAttribute(unclaimedLabUrl)%>" data-menu-section
+                                               data-menu-popup="inbox" data-menu-size="800"
                                                title='<fmt:message key="provider.appointmentProviderAdminDay.viewLabReports"/>'>U</a>
                                         </oscar:newUnclaimedLab>
                                     </li>
@@ -182,7 +216,8 @@
                         <security:oscarSec roleName="<%=roleName$%>" objectName="_tickler" rights="r">
                             <li class="<%= ticklerTabActive ? "nav-active" : "" %>">
                                 <a HREF="#"
-                                   ONCLICK="return openScheduleMenuSection('<%=SafeEncode.forJavaScriptAttribute(ticklerUrl)%>', function(u){ popupPage2(u,'ticklerPage'); }, event);"
+                                   data-menu-url="<%=SafeEncode.forHtmlAttribute(ticklerUrl)%>" data-menu-section
+                                   data-menu-popup="page2" data-menu-window="ticklerPage"
                                    TITLE='<fmt:message key="global.tickler"/>'>
                                     <span id="oscar_new_tickler">
                                         <oscar:newTickler providerNo="<%=curUser_no%>"><fmt:message key="global.btntickler"/></oscar:newTickler>
@@ -194,7 +229,8 @@
                             <security:oscarSec roleName="<%=roleName$%>" objectName="_msg" rights="r">
                                 <li class="<%= messengerTabActive ? "nav-active" : "" %>">
                                     <a HREF="#"
-                                       ONCLICK="return openScheduleMenuSection('<%=SafeEncode.forJavaScriptAttribute(messengerUrl)%>', function(u){ popupOscarRx(600,1024,u); }, event);"
+                                       data-menu-url="<%=SafeEncode.forHtmlAttribute(messengerUrl)%>" data-menu-section
+                                       data-menu-popup="rx" data-menu-size="600x1024"
                                        title="<fmt:message key="global.messenger"/>">
                                         <span id="oscar_new_msg">
                                             <oscar:newMessage providerNo="<%=curUser_no%>"><fmt:message key="global.msg"/></oscar:newMessage>
@@ -206,7 +242,8 @@
                             <security:oscarSec roleName="<%=roleName$%>" objectName="_con" rights="r">
                                 <li id="con" class="<%= consultationTabActive ? "nav-active" : "" %>">
                                     <a HREF="#"
-                                       ONCLICK="return openScheduleMenuSection('<%=SafeEncode.forJavaScriptAttribute(consultationUrl)%>', function(u){ popupOscarRx(625,1024,u); }, event);"
+                                       data-menu-url="<%=SafeEncode.forHtmlAttribute(consultationUrl)%>" data-menu-section
+                                       data-menu-popup="rx" data-menu-size="625x1024"
                                        title="<fmt:message key="provider.appointmentProviderAdminDay.viewConReq"/>">
                                         <span id="oscar_aged_consults"><fmt:message key="global.con"/></span></a>
                                 </li>
@@ -217,7 +254,8 @@
                             if ("on".equalsIgnoreCase(prov) && !hide_eConsult) {
                         %>
                         <li id="econ" class="<%= econsultTabActive ? "nav-active" : "" %>">
-                            <a href="#" onclick="popupOscarRx(625, 1024, '<%=SafeEncode.forJavaScriptAttribute(econsultUrl)%>')"
+                            <a href="#" data-menu-url="<%=SafeEncode.forHtmlAttribute(econsultUrl)%>"
+                               data-menu-popup="rx" data-menu-size="625x1024"
                                title="eConsult">
                                 <span><fmt:message key="provider.mainMenu.eConsult"/></span></a>
                         </li>
@@ -227,7 +265,8 @@
                             <security:oscarSec roleName="<%=roleName$%>" objectName="_edoc" rights="r">
                                 <li class="<%= documentTabActive ? "nav-active" : "" %>">
                                     <a HREF="#"
-                                       onclick="return openScheduleMenuSection('<%=SafeEncode.forJavaScriptAttribute(documentReportUrl)%>', function(u){ popup('700', '1024', u, 'edocView'); }, event);"
+                                       data-menu-url="<%=SafeEncode.forHtmlAttribute(documentReportUrl)%>" data-menu-section
+                                       data-menu-popup="popup" data-menu-size="700x1024" data-menu-window="edocView"
                                        TITLE='<fmt:message key="provider.appointmentProviderAdminDay.viewEdoc"/>'><fmt:message key="global.edoc"/></a>
                                 </li>
                             </security:oscarSec>
@@ -237,9 +276,9 @@
                             <security:oscarSec roleName="<%=roleName$%>" objectName="_report" rights="r">
                                 <li class="<%= reportTabActive ? "nav-active" : "" %>">
                                     <a HREF="#"
-                                       ONCLICK="return openScheduleMenuSection('<%=SafeEncode.forJavaScriptAttribute(reportIndexUrl)%>', function(u){ popupPage2(u,'reportPage'); }, event);"
-                                       TITLE='<fmt:message key="global.genReport"/>'
-                                       OnMouseOver="window.status='<fmt:message key="global.genReport"/>' ; return true"><fmt:message key="global.report"/></a>
+                                       data-menu-url="<%=SafeEncode.forHtmlAttribute(reportIndexUrl)%>" data-menu-section
+                                       data-menu-popup="page2" data-menu-window="reportPage"
+                                       TITLE='<fmt:message key="global.genReport"/>'><fmt:message key="global.report"/></a>
                                 </li>
                             </security:oscarSec>
 
@@ -247,15 +286,17 @@
                         <oscar:oscarPropertiesCheck property="referral_menu" value="yes">
                             <security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.misc" rights="r">
                                 <li id="ref">
-                                    <a href="#"
-                                   onclick="popupPage(550,800,'<%=request.getContextPath()%>/admin/ManageBillingReferral');return false;"><fmt:message key="global.manageReferrals"/></a>
+                                    <a href="#" data-menu-url="<%=SafeEncode.forHtmlAttribute(referralsUrl)%>"
+                                       data-menu-popup="page" data-menu-size="550x800"><fmt:message key="global.manageReferrals"/></a>
                                 </li>
                             </security:oscarSec>
                         </oscar:oscarPropertiesCheck>
 
                         <oscar:oscarPropertiesCheck property="WORKFLOW" value="yes">
-                            <li><a href="javascript:void(0)"
-                                   onClick="popup(700,1024,'<%= request.getContextPath() %>/oscarWorkflow/WorkFlowList','<fmt:message key="global.workflow"/>')"><fmt:message key="global.btnworkflow"/>
+                            <fmt:message key="global.workflow" var="workflowWindowName"/>
+                            <li><a href="#" data-menu-url="<%=SafeEncode.forHtmlAttribute(workflowUrl)%>"
+                                   data-menu-popup="popup" data-menu-size="700x1024"
+                                   data-menu-window="${carlos:forHtmlAttribute(workflowWindowName)}"><fmt:message key="global.btnworkflow"/>
                             </a></li>
                         </oscar:oscarPropertiesCheck>
 
@@ -275,8 +316,9 @@
                                 pageContext.setAttribute("programPendingCount", programPendingCount);
                             %>
                             <li id="programsNav">
-                                <a href="javascript:void(0)" title="Programs &amp; Waitlist"
-                                   onclick="popup(750, 1150, '${pageContext.request.contextPath}/programs/ProgramWaitlist', 'programsWaitlist'); return false;">Programs<c:if test="${programPendingCount > 0}"> <span style="background:#dc3545;color:#fff;border-radius:10px;padding:0 5px;font-size:11px;">${programPendingCount}</span></c:if></a>
+                                <a href="#" title="Programs &amp; Waitlist"
+                                   data-menu-url="<%=SafeEncode.forHtmlAttribute(programsUrl)%>"
+                                   data-menu-popup="popup" data-menu-size="750x1150" data-menu-window="programsWaitlist">Programs<c:if test="${programPendingCount > 0}"> <span style="background:#dc3545;color:#fff;border-radius:10px;padding:0 5px;font-size:11px;">${programPendingCount}</span></c:if></a>
                             </li>
                         </security:oscarSec>
 
@@ -285,8 +327,9 @@
                             <c:if test="${canOpenAdministration}">
 
                                 <li id="admin2" class="<%= adminTabActive ? "nav-active" : "" %>">
-                                    <a href="javascript:void(0)" id="admin-panel" TITLE='<fmt:message key="admin.admin.page.title"/>'
-                                       onclick="return openScheduleMenuSection('<%=SafeEncode.forJavaScriptAttribute(administrationUrl)%>', function(u){ newWindow(u,'admin'); }, event);"><fmt:message key="provider.mainMenu.administration"/></a>
+                                    <a href="#" id="admin-panel" TITLE='<fmt:message key="admin.admin.page.title"/>'
+                                       data-menu-url="<%=SafeEncode.forHtmlAttribute(administrationUrl)%>" data-menu-section
+                                       data-menu-popup="window" data-menu-window="admin"><fmt:message key="provider.mainMenu.administration"/></a>
                                 </li>
 
                             </c:if>
@@ -306,8 +349,9 @@
                                         <ul>
                                             <c:forEach items="${ dashboards }" var="dashboard">
                                                 <li>
-                                                    <a href="javascript:void(0)"
-                                                       onclick="newWindow('<%=request.getContextPath()%>/web/dashboard/display/DashboardDisplay?method=getDashboard&dashboardId=${ dashboard.id }','dashboard')">
+                                                    <a href="#"
+                                                       data-menu-url="<%=SafeEncode.forHtmlAttribute(dashboardUrl)%>${carlos:forHtmlAttribute(dashboard.id)}"
+                                                       data-menu-popup="window" data-menu-window="dashboard">
                                                         ${carlos:forHtml(dashboard.name)}
                                                     </a>
                                                 </li>
@@ -315,8 +359,9 @@
                                             <security:oscarSec roleName="<%=roleName$%>"
                                                                objectName="_dashboardCommonLink" rights="r">
                                                 <li>
-                                                    <a href="javascript:void(0)"
-                                                       onclick="newWindow('<%=request.getContextPath()%>/web/dashboard/display/sharedOutcomesDashboard','shared_dashboard')">
+                                                    <a href="#"
+                                                       data-menu-url="<%=SafeEncode.forHtmlAttribute(sharedDashboardUrl)%>"
+                                                       data-menu-popup="window" data-menu-window="shared_dashboard">
                                                         <fmt:message key="provider.mainMenu.commonDashboard"/>
                                                     </a>
                                                 </li>
@@ -330,20 +375,11 @@
                         </security:oscarSec>
                         <li id="helpLink">
                             <%if (resourcehelpHtml == null || resourcehelpHtml.isEmpty()) { %>
-                            <a href="javascript:void(0)"
-                               data-help-url="${carlos:forHtmlAttribute(clinicHelpUrl)}"
-                               onclick="if (!this.dataset.helpUrl.trim()) return false;
-                                   try {
-                                   var helpUrl = new window.URL(this.dataset.helpUrl, window.location.href);
-                                   if (helpUrl.protocol === 'https:' || helpUrl.protocol === 'http:') {
-                                       popupPage(600,750,helpUrl.href);
-                                   }
-                                   } catch (invalidHelpUrl) { /* Invalid saved URLs cannot be opened. */ }
-                                   return false;"><fmt:message key="global.help"/></a>
+                            <a href="#" data-menu-action="help-url"
+                               data-help-url="${carlos:forHtmlAttribute(clinicHelpUrl)}"><fmt:message key="global.help"/></a>
                             <%} else {%>
                             <div id="help-link">
-                                <a href="javascript:void(0)"
-                                   onclick="document.getElementById('helpHtml').style.display='block';document.getElementById('helpHtml').style.right='0px';"><fmt:message key="global.help"/></a>
+                                <a href="#" data-menu-action="help-show"><fmt:message key="global.help"/></a>
 
                                 <div id="helpHtml">
                                     <div class="help-title"><fmt:message key="provider.mainMenu.helpTitle"/></div>
@@ -352,8 +388,7 @@
                                         <%-- Sanitized via HelpHtmlSanitizer.sanitize (Jsoup allowlist) above --%>
                                         <%=resourcehelpHtml%>
                                     </div>
-                                    <a href="javascript:void(0)" class="help-close"
-                                       onclick="document.getElementById('helpHtml').style.right='-280px';document.getElementById('helpHtml').style.display='none'">(X)</a>
+                                    <a href="#" class="help-close" data-menu-action="help-hide">(X)</a>
                                 </div>
 
                             </div>
@@ -372,14 +407,16 @@
         <td id="userSettings">
             <ul id="userSettingsMenu">
                 <li>
-                    <a title="<fmt:message key='ScratchPad.title'/>" href="javascript: function myFunction() {return false; }"
-                       onClick="popup(700,1024,'<%= request.getContextPath() %>/Scratch','scratch')"><span
+                    <a title="<fmt:message key='ScratchPad.title'/>" href="#"
+                       data-menu-url="<%=SafeEncode.forHtmlAttribute(scratchUrl)%>"
+                       data-menu-popup="popup" data-menu-size="700x1024" data-menu-window="scratch"><span
                             class="fa-solid fa-rectangle-list"></span></a>
                 </li>
                 <li>
                     <security:oscarSec roleName="<%=roleName$%>" objectName="_pref" rights="r">
-                    <a href="javascript:void(0)"
-                       onClick="popupPage(800,1000,'<%= request.getContextPath() %>/provider/ViewProviderPreference?provider_no=<carlos:encode value='<%= curUser_no %>' context="uriComponent"/>')"
+                    <a href="#"
+                       data-menu-url="<%=SafeEncode.forHtmlAttribute(preferencesUrl)%>"
+                       data-menu-popup="page" data-menu-size="800x1000"
                        title='<fmt:message key="provider.appointmentProviderAdminDay.msgSettings"/>'>
 
                         </security:oscarSec>
@@ -403,171 +440,7 @@
     </tr>
 </table>
 
-<script>
-    var scheduleNavActive = <%=scheduleNavActive%>;
-    var contextPath = document.getElementById("contextPath").value;
-
-    function normalizeScheduleMenuNavigationMode(mode) {
-        if (mode === 'tab' || mode === 'focused') {
-            return mode;
-        }
-        return 'popup';
-    }
-
-    function applyScheduleMenuNavigationPreference(mode) {
-        var normalizedMode = normalizeScheduleMenuNavigationMode(mode);
-        scheduleNavActive = normalizedMode === 'tab' || normalizedMode === 'focused';
-    }
-
-    var existingApplyScheduleNavigationPreference = window.applyScheduleNavigationPreference;
-    window.applyScheduleNavigationPreference = function(mode) {
-        applyScheduleMenuNavigationPreference(mode);
-        if (typeof existingApplyScheduleNavigationPreference === 'function'
-                && existingApplyScheduleNavigationPreference !== applyScheduleMenuNavigationPreference) {
-            existingApplyScheduleNavigationPreference(mode);
-        }
-    };
-
-    function handleScheduleMenuNavigationPreferenceMessage(message) {
-        if (message && message.mode) {
-            applyScheduleMenuNavigationPreference(message.mode);
-        }
-    }
-
-    try {
-        var scheduleNavigationPreferenceChannel = new BroadcastChannel('carlos_schedule_navigation_mode');
-        scheduleNavigationPreferenceChannel.onmessage = function(event) {
-            handleScheduleMenuNavigationPreferenceMessage(event.data);
-        };
-    } catch(e) { /* BroadcastChannel not supported */ }
-
-    try {
-        window.addEventListener('storage', function(event) {
-            if (event.key !== 'carlos_schedule_navigation_mode' || !event.newValue) {
-                return;
-            }
-            try {
-                handleScheduleMenuNavigationPreferenceMessage(JSON.parse(event.newValue));
-            } catch(e) {}
-        });
-    } catch(e) {}
-
-    function appendScheduleMenuQueryParam(url, key, value) {
-        var parts = String(url).split('#');
-        var base = parts[0];
-        var fragment = parts.length > 1 ? '#' + parts.slice(1).join('#') : '';
-        var joiner = base.indexOf('?') === -1 ? '?' : '&';
-        return base + joiner + encodeURIComponent(key) + '=' + encodeURIComponent(value) + fragment;
-    }
-
-    function openScheduleMenuSection(url, popupAction, clickEvent) {
-        if (scheduleNavActive && !(clickEvent && clickEvent.altKey)) {
-            window.location.href = appendScheduleMenuQueryParam(url, 'scheduleNav', '1');
-            return false;
-        }
-        if (scheduleNavActive && clickEvent && clickEvent.altKey) {
-            // Alt-click intentionally escapes the schedule shell without changing the user's saved mode.
-            if (typeof popupTab === 'function') {
-                popupTab(url);
-            } else {
-                window.open(url, '_blank', 'noopener');
-            }
-            return false;
-        }
-        if (typeof popupAction === 'function') {
-            popupAction(url);
-        }
-        return false;
-    }
-
-    function fallbackMenuPopup(height, width, url, windowName) {
-        var windowprops = "height=" + height + ",width=" + width
-            + ",location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,screenX=50,screenY=50,top=0,left=0";
-        var opened = window.open(url, windowName, windowprops);
-        if (opened) {
-            opened.focus();
-        }
-        return opened;
-    }
-
-    function openMenuPopup(height, width, url, windowName) {
-        if (typeof window.popup === 'function' && !window.popup.scheduleMenuFallback) {
-            return window.popup(height, width, url, windowName);
-        }
-        return fallbackMenuPopup(height, width, url, windowName);
-    }
-    fallbackMenuPopup.scheduleMenuFallback = true;
-
-    if (typeof window.popup !== 'function') {
-        // Some schedule-shell pages include this shared menu without the legacy popup helper.
-        window.popup = fallbackMenuPopup;
-    }
-
-    if (typeof newWindow !== 'function') {
-        window.newWindow = function(url, windowName) {
-            return openMenuPopup(window.innerHeight || 700, window.innerWidth || 1024, url, windowName);
-        };
-    }
-
-    if (typeof popupPage2 !== 'function') {
-        window.popupPage2 = function(varpage, windowname, vheight, vwidth) {
-            windowname = typeof windowname !== 'undefined' ? windowname : 'apptProviderSearch';
-            vheight = typeof vheight !== 'undefined' ? vheight : 700;
-            vwidth = typeof vwidth !== 'undefined' ? vwidth : 1024;
-            return openMenuPopup(vheight, vwidth, varpage, windowname);
-        };
-    }
-
-    if (typeof popupPage !== 'function') {
-        window.popupPage = function(vheight, vwidth, varpage) {
-            return openMenuPopup(vheight, vwidth, varpage, 'apptProviderSearch');
-        };
-    }
-
-    if (typeof popupOscarRx !== 'function') {
-        window.popupOscarRx = function(vheight, vwidth, varpage) {
-            return openMenuPopup(vheight, vwidth, varpage, 'oscarRx_appt');
-        };
-    }
-
-    if (typeof popupInboxManager !== 'function') {
-        window.popupInboxManager = function(varpage, height, width) {
-            return openMenuPopup(height || 700, width || 1215, varpage, 'apptProviderInbox');
-        };
-    }
-
-    var inboxUrl = contextPath + "/web/inboxhub/Inboxhub?method=displayInboxForm";
-    var unclaimedLabUrl = contextPath + "/web/inboxhub/Inboxhub?method=displayInboxForm&unclaimed=1";
-    var inboxLinkClickEvent = "return openScheduleMenuSection('" + inboxUrl + "', function(u){ popupInboxManager(u, 800); }, event);";
-    var unclaimedLabLinkClickEvent = "return openScheduleMenuSection('" + unclaimedLabUrl + "', function(u){ popupInboxManager(u, 800); }, event);";
-
-    const inboxLink = document.getElementById("inboxLink");
-    if (inboxLink) {
-        inboxLink.setAttribute("onclick", inboxLinkClickEvent);
-    }
-    const unclaimedLabLink = document.getElementById("unclaimedLabLink");
-    if (unclaimedLabLink) {
-        unclaimedLabLink.setAttribute("onclick", unclaimedLabLinkClickEvent);
-    }
-
-    function openPreferences(providerNumber) {
-        if (typeof jQuery !== 'function' || typeof jQuery.fn.dialog !== 'function') {
-            // Some pages include this shared menu without jQuery UI. Use the same popup path instead of loading jQuery twice.
-            popupPage(800, 1000, "<%= request.getContextPath() %>/provider/ViewProviderPreference?provider_no=" + encodeURIComponent(providerNumber));
-            return;
-        }
-        const $div = jQuery('<div />').appendTo('body');
-        const dialogContainer = $div.attr('id', 'preference-dialog');
-        const data = {
-            "provider_no": providerNumber
-        };
-        const url = "<%= request.getContextPath() %>/provider/ViewProviderPreference";
-        const dialog = dialogContainer.load(url, data).dialog({
-            modal: true,
-            width: 685,
-            height: 355,
-            draggable: false,
-            title: "Provider Preferences",
-        }).dialog("open");
-    }
-</script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/mainMenu.js?v=${carlos:forUriComponent(carlos:assetVersion())}" integrity="sha384-V3kdPdxzYMSpa99QDTkOjVX7VGnkOT1dwEDxFDxo4rn5LzSCrbdEfWm9rXd3EOWO"
+        nonce="${carlos:forHtmlAttribute(requestScope.cspNonce)}"
+        data-schedule-nav="${mainMenuScheduleNav}"
+        data-schedule-root="${mainMenuScheduleRoot}"></script>

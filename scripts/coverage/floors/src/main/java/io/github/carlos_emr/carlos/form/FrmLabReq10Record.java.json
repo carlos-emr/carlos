@@ -3,13 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/form/FrmLabReq10Record.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 7,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [],
-    "executableLines": 5,
-    "sourceBlob": "8e43cb3eeaba25af402cf786528fa157183daef8"
+    "sourceBlob": "d0262c346be6f1a6e88f2673ab6f0c6dfa4b8a29"
   },
-  "evidenceSha256": "18e92d9f79d17e575e000f4b50cf72542b8adac70c060b9742a37a690da76cef"
+  "evidenceSha256": "07046fd54bb3c91b794adbaf847dde05724738ef822c917734d56a42d1763bcc"
 }

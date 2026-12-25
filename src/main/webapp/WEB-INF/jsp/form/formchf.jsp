@@ -24,7 +24,6 @@
 
 
     Now maintained by the CARLOS EMR Project (2026+).
-    Modifications by CARLOS Contributors, 2026.
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
 
@@ -46,7 +45,6 @@
     }
 %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 <%@ page import="io.github.carlos_emr.carlos.form.*" %>
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
@@ -451,6 +449,17 @@
             }
 
 
+            function normalizeChfSex(raw) {
+                var value = String(raw == null ? "" : raw).trim().toUpperCase();
+                if (value === "M" || value === "MALE") {
+                    return "M";
+                }
+                if (value === "F" || value === "FEMALE") {
+                    return "F";
+                }
+                return "";
+            }
+
             function geteGFR(cr) {
 // Function that takes the passes creatinine in umol/l and returns eGFR in ml/min
 // Revised MDRD equation for all races except black where the number is 1.23x higher:
@@ -458,20 +467,42 @@
 // Ontario clinical chemists use 186 as the mulitplier, others use 175
                 var today = new Date();
                 var year = today.getFullYear();
-                var age = year - document.forms[0].birthDate.value.split('/', 1);
-                if (age < 18 || age > 85) {
+                var form = document.forms[0];
+                var birthMatch = /^\s*(\d{4})/.exec(form.birthDate ? String(form.birthDate.value || "") : "");
+                var age = birthMatch ? (year - Number(birthMatch[1])) : NaN;
+                if (!Number.isFinite(age) || age < 18 || age > 85) {
                     //alert("Age needs to be between 18 and 85 for the MDRD equation to be valid");
                     return "";
                 }
-                // Do not assign to the hidden sex control. It is submitted with this revision.
-                var sex = document.forms[0].sex.value.trim().toUpperCase();
-                if ((sex !== "M" && sex !== "F") || !Number.isFinite(age)
-                        || !Number.isFinite(Number(cr)) || Number(cr) <= 0) {
+                var crText = String(cr == null ? "" : cr).trim();
+                var crNum = Number(crText);
+                if (crText === "" || !Number.isFinite(crNum) || crNum <= 0) {
+                    return "";
+                }
+                // Do not assign to the hidden sex control unless the clinician explicitly confirms a discrepancy.
+                var recordSex = normalizeChfSex(form.sex ? form.sex.value : "");
+                var rawChartSex = typeof form.getAttribute === "function" ? form.getAttribute("data-chart-sex") : form.chartSex;
+                var chartSex = normalizeChfSex(rawChartSex);
+                var sex = recordSex;
+                if (chartSex && chartSex !== recordSex) {
+                    var promptMessage = recordSex
+                        ? "The sex recorded on this CHF form (" + recordSex + ") does not match the patient's chart sex (" + chartSex + "). Older CHF forms could overwrite sex to F.\n\nClick OK to update this form's sex to " + chartSex + " and calculate eGFR using " + chartSex + ", or Cancel to withhold automatic eGFR calculation."
+                        : "This CHF form does not have a valid sex recorded, while the patient's chart sex is " + chartSex + ".\n\nClick OK to set this form's sex to " + chartSex + " and calculate eGFR using " + chartSex + ", or Cancel to withhold automatic eGFR calculation.";
+                    if (typeof confirm === "function" && confirm(promptMessage)) {
+                        if (form.sex) {
+                            form.sex.value = chartSex;
+                        }
+                        sex = chartSex;
+                    } else {
+                        return "";
+                    }
+                }
+                if (sex !== "M" && sex !== "F") {
                     return "";
                 }
                 var female_sex = sex === "F";
                 var eGFR = Math.round(Math.min((186.0
-                    * Math.pow((cr / 88.4), -1.154)
+                    * Math.pow((crNum / 88.4), -1.154)
                     * Math.pow(age, -0.203)
                     * (female_sex ? 0.742 : 1.0)), 90)); // changes in values over (60) 90 120 are not clinically significant
                 return eGFR;
@@ -484,7 +515,20 @@
     <body bgproperties="fixed" class="chfform" bgcolor="#EEEEFF"
           onLoad="javascript:window.focus()" topmargin="0" leftmargin="0"
           rightmargin="0">
-    <form action="${pageContext.request.contextPath}/form/formname" method="post">
+    <%
+        String chfRecordSex = props.getProperty("sex", "");
+        String chfChartSex = props.getProperty(FrmchfRecord.CHART_SEX_PROPERTY, "");
+        if (formId > 0 && FrmchfRecord.needsSexVerification(chfRecordSex, chfChartSex)) {
+    %>
+        <div role="alert" data-chf-sex-discrepancy="true"
+             style="background-color: #fff3cd; border: 1px solid #856404; color: #533f03; padding: 8px 12px; margin: 6px; font-family: Arial, Verdana, Helvetica, sans-serif; font-size: 90%;">
+            <strong>Sex mismatch warning:</strong>
+            The sex saved on this CHF record (<%= SafeEncode.forHtml(chfRecordSex.isEmpty() ? "missing" : chfRecordSex) %>) does not match the patient's chart sex (<%= SafeEncode.forHtml(FrmchfRecord.normalizeSex(chfChartSex)) %>).
+            Older CHF forms could overwrite sex to F when calculating eGFR. Saved eGFR values are shown unchanged; confirm the patient's sex before recalculating or saving.
+        </div>
+    <% } %>
+    <form action="${pageContext.request.contextPath}/form/formname" method="post"
+          data-chart-sex="<%= SafeEncode.forHtmlAttribute(chfChartSex) %>">
 
 
 
@@ -496,7 +540,7 @@
         <input type="hidden" name="form_class" value="<%=formClass%>"/>
         <input type="hidden" name="form_link" value="<%=formLink%>"/>
         <input type="hidden" name="sex"
-               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("sex", "0")) %>"/>
+               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("sex", "")) %>"/>
         <input type="hidden" name="formCreated"
                value="<%= SafeEncode.forHtmlAttribute(props.getProperty("formCreated", "")) %>"/>
 
@@ -513,7 +557,7 @@
                             type="submit" value="<fmt:message key="global.btnExit"/>" onclick="javascript:return onExit();"/>
                     <input type="button" value="<fmt:message key='global.btnPrint'/>"
                            onclick="javascript:return onPrint();"/></td>
-                <td><a href="javascript: popupFixedPage(700,960,'form/chf?demographic_no=<carlos:encode value='<%= Integer.toString(demoNo) %>' context="javaScriptAttribute"/>');">Tips</a>&nbsp;&nbsp;
+                <td><a href="javascript: popupFixedPage(700,960,'form/chf');">Tips</a>&nbsp;&nbsp;
 
                     <a
                             href="javascript: popPage('form/formlabreq07?demographic_no=<%=demoNo%>&formId=0&provNo=<%=provNo%>&labType=CHF','LabReq');">LAB</a>
@@ -1074,12 +1118,12 @@
                                            value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ervisits1", "")) %>"/> visits
                     </td>
                     <td width="24%"><input tabindex="166" type="text"
-                                           class="CHFTextarea" name="ervisits2" maxlength="20" size="4"
-                                           value="<%= FormPropertyEncoder.propAttr(props, "ervisits2") %>"/> visits
+                                           class="CHFTextarea" name="ervisits12" maxlength="20" size="4"
+                                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ervisits2", "")) %>"/> visits
                     </td>
                     <td width="25%"><input tabindex="266" type="text"
-                                           class="CHFTextarea" name="ervisits3" maxlength="20" size="4"
-                                           value="<%= FormPropertyEncoder.propAttr(props, "ervisits3") %>"/> visits
+                                           class="CHFTextarea" name="ervisits13" maxlength="20" size="4"
+                                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ervisits3", "")) %>"/> visits
                     </td>
                 </tr>
 
@@ -1197,14 +1241,14 @@
                     <td width="21%" colspan="2">Self Management <br>
                         <span class="fine">Indicate challenge &rarr;</span></td>
                     <td width="23%"><input tabindex="82" type="text"
-                                           class="CHFTextarea" name="challange1" size="30" maxlength="60"
-                                           value="<%= FormPropertyEncoder.propAttr(props, "challange1") %>"/></td>
+                                           class="CHFTextarea" name="challenge1" size="30" maxlength="60"
+                                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("challenge1", "")) %>"/></td>
                     <td width="24%"><input tabindex="182" type="text"
-                                           class="CHFTextarea" name="challange2" size="30" maxlength="60"
-                                           value="<%= FormPropertyEncoder.propAttr(props, "challange2") %>"/></td>
+                                           class="CHFTextarea" name="challenge2" size="30" maxlength="60"
+                                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("challenge2", "")) %>"/></td>
                     <td width="25%"><input tabindex="282" type="text"
-                                           class="CHFTextarea" name="challange3" size="30" maxlength="60"
-                                           value="<%= FormPropertyEncoder.propAttr(props, "challange3") %>"/></td>
+                                           class="CHFTextarea" name="challenge3" size="30" maxlength="60"
+                                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("challenge3", "")) %>"/></td>
                 </tr>
 
                 <tr valign="top">

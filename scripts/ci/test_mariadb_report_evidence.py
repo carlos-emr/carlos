@@ -396,6 +396,16 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
         self.assertIn(case, MODULE.REQUIRED_CASES[family])
         self.assertEqual(MODULE.REQUIRED['generated'][family], checks[route['check']]['requiredFamilies'][family])
 
+    def test_appointment_status_filter_is_routed_to_the_required_physical_case(self):
+        family = 'OscarAppointmentDaoStatusFilterIntegrationTest'
+        root = Path(__file__).resolve().parents[2]
+        plan = json.loads((root / 'docs/testing/release-2026.08-verification.json').read_text())
+        checks = {check['id']: check for check in plan['checks']}
+        route = checks['java-all']['routedSkips'][MODULE.BOUND_FAMILIES[family]]
+        self.assertEqual(route['check'], 'java-native-generated')
+        self.assertEqual({case['name'] for case in route['cases']}, MODULE.REQUIRED_CASES[family])
+        self.assertEqual(MODULE.REQUIRED['generated'][family], checks[route['check']]['requiredFamilies'][family])
+
     def test_billed_provider_report_requires_both_recorded_cases_on_the_generated_and_ontario_schemas(self):
         family = 'BilledProviderReportDaoIntegrationTest'
         root = Path(__file__).resolve().parents[2]

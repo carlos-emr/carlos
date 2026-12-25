@@ -1,21 +1,6 @@
 /*
- * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
- * SPDX-License-Identifier: AGPL-3.0-only
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU Affero General Public License as
- * published by the Free Software Foundation, version 3 of the License.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU Affero General Public License for more details.
- *
- * You should have received a copy of the GNU Affero General Public License
- * along with this program. If not, see <https://www.gnu.org/licenses/>.
- *
- * CARLOS EMR Project
- * https://github.com/carlos-emr/carlos
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
  */
 package io.github.carlos_emr.carlos.form;
 
@@ -34,6 +19,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @Tag("unit")
+@Tag("form")
 class RourkeGrowthPagesUnitTest {
     @ParameterizedTest
     @CsvSource({
@@ -50,7 +36,7 @@ class RourkeGrowthPagesUnitTest {
             "2020-02-29, 2039-02-28, 1",
             "2020-02-29, 2039-03-01, -1"
     })
-    void usesInclusiveCivilBirthdaysForDateOnlyMeasurements(String birth, String observed, int expected) {
+    void shouldSelectInclusiveCivilBirthdayPages_forDateOnlyMeasurements(String birth, String observed, int expected) {
         var pages = new RourkeGrowthPages(Date.valueOf(birth), ZoneId.of("America/Vancouver"));
         assertThat(pages.page(Date.valueOf(observed)).orElse(-1)).isEqualTo(expected);
     }
@@ -66,13 +52,13 @@ class RourkeGrowthPagesUnitTest {
             "America/Vancouver, 2022-11-03, 2024-11-04T07:59:59Z, 0",
             "America/Vancouver, 2022-11-03, 2024-11-04T08:00:00Z, 1"
     })
-    void usesTheClinicDayThroughBothClockChanges(String zone, String birth, String observed, int expected) {
+    void shouldUseClinicDayAcrossDstChanges_whenEvaluatingTimestamps(String zone, String birth, String observed, int expected) {
         var pages = new RourkeGrowthPages(Date.valueOf(birth), ZoneId.of(zone));
         assertThat(pages.page(Timestamp.from(Instant.parse(observed)))).isEqualTo(OptionalInt.of(expected));
     }
 
     @Test
-    void calendarBirthDatesAndChartTimestampsUseTheSameZone() {
+    void shouldUseSameClinicZone_forCalendarBirthDatesAndChartTimestamps() {
         var pages = new RourkeGrowthPages(java.util.Date.from(Instant.parse("2005-11-04T02:00:00Z")),
                 ZoneId.of("America/Vancouver"));
         assertThat(pages.page(java.util.Date.from(Instant.parse("2024-11-04T07:59:59Z")))).hasValue(1);

@@ -194,6 +194,23 @@ class BillingDeleteWithoutNo2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(appointment.getStatus()).isEqualTo("PS");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"", " "})
+    void shouldLeaveNoStatus_whenTheStoredOneIsBlank(String stored) {
+        Appointment appointment = new Appointment();
+        appointment.setStatus(stored);
+        mockRequest.setParameter("status", "BS");
+        when(mockCorrectionRecordService.unbillAppointmentClaims(APPOINTMENT_NO, PROVIDER_NO))
+                .thenReturn(UnbillOutcome.DELETED);
+        when(mockAppointmentDao.findForUpdate(APPOINTMENT_NO)).thenReturn(appointment);
+
+        assertThat(newAction().execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        // The posted status is what a page showed earlier: it may not mark the visit signed or verified.
+        assertThat(appointment.getStatus()).isEmpty();
+        assertThat(transactions.commits).isEqualTo(1);
+    }
+
     @Test
     void shouldRollTheUnbilledClaimsBack_whenTheAppointmentCannotBeReopened() {
         Appointment appointment = new Appointment();

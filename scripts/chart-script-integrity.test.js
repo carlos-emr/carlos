@@ -28,6 +28,24 @@ test('script checks accept whitespace in end tags and reject inline or incomplet
   assert.throws(() => refresh('example.jsp', '<script src="/js/global.js">'), /unrecognized script tag/);
 });
 
+test('an old pin is replaced whatever its form, and a JSP expression with quotes is read as one value', () => {
+  const value = integrity('src/main/webapp/js/global.js');
+  const src = 'src="<%= request.getContextPath() %>/js/global.js"';
+  const data = 'data-mode="<%= "a".equals(mode) ? "on" : "off" %>"';
+  for (const old of ['', ' integrity', " integrity='sha384-stale'", ' integrity=sha384-stale',
+    ' INTEGRITY = "sha384-stale"']) {
+    for (const tag of ['<script ' + data + old + ' ' + src + '></script>', '<script ' + src + ' ' + data + old + '></script>']) {
+      const pinned = refresh('example.jsp', tag);
+      assert.equal((pinned.match(/\sintegrity\b/gi) || []).length, 1, tag);
+      assert.ok(pinned.includes(' integrity="' + value + '"'), tag);
+      assert.ok(pinned.includes(data), 'the expression is kept: ' + tag);
+      assert.equal(refresh('example.jsp', pinned), pinned);
+    }
+  }
+  assert.throws(() => refresh('example.jsp', '<script integrity ' + src + ' integrity="x"></script>'),
+    /more than one integrity attribute/);
+});
+
 test('chart and shared script integrity matches the shipped files, including deferred assets', () => {
   assert.deepEqual(check(), [], 'Run node scripts/chart-script-integrity.js --write after editing linked scripts');
   const jsp = fs.readFileSync(path.join(root, 'src/main/webapp/WEB-INF/jsp/chartspace/chartSpace.jsp'), 'utf8');

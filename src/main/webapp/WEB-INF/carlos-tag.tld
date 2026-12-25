@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="UTF-8" ?>
+<!--
+  SPDX-License-Identifier: GPL-3.0-or-later
+  Copyright (C) 2026 CARLOS Contributors
+-->
 <taglib xmlns="http://java.sun.com/xml/ns/javaee"
         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:schemaLocation="http://java.sun.com/xml/ns/javaee http://java.sun.com/xml/ns/javaee/web-jsptaglibrary_2_1.xsd"
@@ -227,5 +231,11 @@
         <name>tableSortValue</name>
         <function-class>io.github.carlos_emr.carlos.utility.TableSortValues</function-class>
         <function-signature>java.lang.String value(java.lang.Object)</function-signature>
+    </function>
+    <function>
+        <description>Ten-character lowercase hex cache-busting token derived from BuildInfo (changes with every build).</description>
+        <name>assetVersion</name>
+        <function-class>io.github.carlos_emr.carlos.utility.BuildInfo</function-class>
+        <function-signature>java.lang.String assetVersion()</function-signature>
     </function>
 </taglib>

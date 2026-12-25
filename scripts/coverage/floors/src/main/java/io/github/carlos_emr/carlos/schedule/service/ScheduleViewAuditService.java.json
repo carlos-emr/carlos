@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/schedule/service/ScheduleViewAuditService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 70,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "b98577b502fc0d56f4513b95d327e53f365efe30"
+  },
+  "evidenceSha256": "e8479fd3acd1811cddd00d9bc903c4fb91e1595c239406651bfc7a19e6b5ab7d"
+}

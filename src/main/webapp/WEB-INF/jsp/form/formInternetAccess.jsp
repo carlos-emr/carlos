@@ -24,7 +24,6 @@
 
 
     Now maintained by the CARLOS EMR Project (2026+).
-    Modifications by CARLOS Contributors, 2026.
     https://github.com/carlos-emr/carlos
     CARLOS has no affiliation with OSCAR or McMaster University.
 
@@ -48,6 +47,7 @@
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecord" %>
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecordFactory" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 <%
@@ -81,7 +81,7 @@
 
     <script type="text/javascript" language="Javascript">
 
-        var choiceFormat = new Array(6, 7, 8, 9, 16, 17);
+        var choiceFormat = new Array(6, 7, 8, 9, 12, 13);
         var allNumericField = new Array(14, 15);
         var allMatch = null;
         var action = "/<%=project_home%>/form/formname";
@@ -104,9 +104,9 @@
     -->
     <form action="${pageContext.request.contextPath}/form/formname" method="post">
         <input type="hidden" name="demographic_no"
-               value="<%= FormPropertyEncoder.propAttr(props, "demographic_no", "0") %>"/>
+               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("demographic_no", "0")) %>"/>
         <input type="hidden" name="formCreated"
-               value="<%= FormPropertyEncoder.propAttr(props, "formCreated") %>"/>
+               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("formCreated", "")) %>"/>
         <input type="hidden" name="form_class" value="<%=formClass%>"/>
         <input type="hidden" name="form_link" value="<%=formLink%>"/>
         <input type="hidden" name="formId" value="<%=formId%>"/>
@@ -194,8 +194,8 @@
                                         <td width="5%" align="right"></td>
                                         <td width="95%"><input type="checkbox" class="checkbox"
                                                                name="internetOther"
-                                                <%= props.getProperty("internetOther", "") %> /><label for="internet-other-location"> <fmt:message key="form.internetAccess.other"/>; <fmt:message key="form.internetAccess.stable.specifyWhere"/> </label><input type="text" size="20" id="internet-other-location" name="internetOtherTx"
-                                                          value='<%= FormPropertyEncoder.propAttr(props, "internetOtherTx") %>'/></td>
+                                                <%= props.getProperty("internetOther", "") %> /> <fmt:message key="form.internetAccess.other"/>; <fmt:message key="form.internetAccess.specifyWhere"/> <input type="text" size="20" name="internetOtherTx"
+                                                          value='<%= SafeEncode.forHtmlAttribute(props.getProperty("internetOtherTx", "")) %>'/></td>
                                     </tr>
 
                                     <tr>
@@ -207,7 +207,7 @@
                                         <td width="5%" align="right"></td>
                                         <td width="95%">a. Daily: <input type="text" size="10"
                                                                          name="timeDaily"
-                                                                         value='<%= FormPropertyEncoder.propAttr(props, "timeDaily") %>'/>
+                                                                         value='<%= SafeEncode.forHtmlAttribute(props.getProperty("timeDaily", "")) %>'/>
                                             <fmt:message key="form.internetAccess.hours"/>
                                         </td>
                                     </tr>
@@ -215,7 +215,7 @@
                                         <td width="5%" align="right"></td>
                                         <td width="95%">b. Weekly: <input type="text" size="10"
                                                                           name="timeWeekly"
-                                                                          value='<%= FormPropertyEncoder.propAttr(props, "timeWeekly") %>'/>
+                                                                          value='<%= SafeEncode.forHtmlAttribute(props.getProperty("timeWeekly", "")) %>'/>
                                             <fmt:message key="form.internetAccess.hours"/>
                                         </td>
                                     </tr>
@@ -261,9 +261,9 @@
                                                                                          value="<fmt:message key='global.btnPrint'/>"
                                                                                          onclick="javascript:window.print();"/>
                             </td>
-                            <td style="text-align: right">Study ID: <%= FormPropertyEncoder.propHtml(props, "studyID", "N/A") %>
+                            <td align="right">Study ID: <%= SafeEncode.forHtmlContent(props.getProperty("studyID", "N/A")) %>
                                 <input type="hidden" name="studyID"
-                                       value="<%= FormPropertyEncoder.propAttr(props, "studyID", "N/A") %>"/></td>
+                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("studyID", "N/A")) %>"/></td>
                         </tr>
                     </table>
                 </td>

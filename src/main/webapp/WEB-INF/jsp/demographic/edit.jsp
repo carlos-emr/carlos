@@ -149,7 +149,7 @@
         <%@ include file="/WEB-INF/jspf/demographic-field-length-limits.jspf" %>
         <script src="${pageContext.request.contextPath}/js/demographic/record-inputs.js" integrity="sha384-aF3G4u4qLe4iYA/GN1zQbsVb+mgAuiQuR9mhAJcXMHOAyDQ1RbXoN18VroVoShOm"></script>
 
-        <script type="text/javascript" src="<%=request.getContextPath() %>/js/popup.js" integrity="sha384-6YHUk/C2Pr7AeEImmAjJzjQ75286pUo/FJ+nbU5r1Vkynp8HGqZHGrH6H/eog1/f"></script>
+        <script type="text/javascript" src="<%=request.getContextPath() %>/js/popup.js" integrity="sha384-GO2F6MfDLrEJ1mBYYSZU003fNMJLeynsCci6K5G62yv3dBgSYqnT3WuUVpoyYAPq"></script>
 
         <% if (isMobileOptimized) { %>
         <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/mobile/editdemographicstyle.css">

@@ -8,14 +8,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
-import io.github.carlos_emr.carlos.form.structured.controller.NativeFormController;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -30,6 +32,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -59,7 +62,7 @@ class OriginalBcFormSaveIntegrationTest {
     private static final List<String> QUESTIONS = IntStream.rangeClosed(1, 10).mapToObj(number -> "ar2_EPDS" + number).toList();
     private static final Map<String, String> SCALE_NOT_TOUCHED = Map.of("ar2_EPDSscore", "", "ar2_tweakT", "");
 
-    private final List<MockedStatic<?>> mocks = new ArrayList<>();
+    private final List<AutoCloseable> mocks = new ArrayList<>();
     private MockedStatic<SpringUtils> beans;
     private BcFormTables database;
     private MockHttpServletRequest request;
@@ -69,7 +72,6 @@ class OriginalBcFormSaveIntegrationTest {
         database = new BcFormTables("formBCAR", "formBCAR2007", "formBCAR2012", "formBCNewBorn", "formBCNewBorn2008");
         beans = opened(mockStatic(SpringUtils.class));
         bean(DataSource.class, database.source);
-        bean(OriginalFormTable.class, mock(OriginalFormTable.class));
         bean(DemographicExtDao.class, mock(DemographicExtDao.class));
         var demographics = mock(DemographicManager.class);
         when(demographics.getDemographic(any(), anyInt())).thenReturn(patient());
@@ -83,27 +85,32 @@ class OriginalBcFormSaveIntegrationTest {
         when(settings.getProperty("save_as_xml", "false")).thenReturn("false");
         opened(mockStatic(CarlosProperties.class)).when(CarlosProperties::getInstance).thenReturn(settings);
         opened(mockStatic(LogAction.class));
-        // No package has taken one of these forms over.
-        opened(mockStatic(NativeFormController.class)).when(() -> NativeFormController.checkLegacy(any(), any(), any())).thenAnswer(call -> {
-            FrmRecord form = call.getArgument(2);
-            String table = "form" + request.getParameter("form_class");
-            return (NativeFormController.LegacyWriter) answers -> {
-                form.saveFormRecord(answers);
-                int number = database.jdbc.queryForObject("SELECT MAX(ID) FROM " + table, Integer.class);
-                // MySQL numbers a row that is inserted as 0. H2 keeps the 0.
-                return database.jdbc.update("UPDATE " + table + " SET ID = ? WHERE ID = 0", number + 1) + number;
-            };
-        });
+        // MySQL numbers a row inserted with ID = 0 via AUTO_INCREMENT; H2 keeps 0, so wrap saveFormRecord to assign the next ID.
+        var realFactory = new FrmRecordFactory();
+        opened(mockConstruction(FrmRecordFactory.class, (mockFactory, context) ->
+                when(mockFactory.factory(any())).thenAnswer(call -> {
+                    String formClass = call.getArgument(0);
+                    FrmRecord real = realFactory.factory(formClass);
+                    FrmRecord wrapped = spy(real);
+                    doAnswer(saveCall -> {
+                        Properties answers = saveCall.getArgument(1);
+                        real.saveFormRecord(answers);
+                        String table = "form" + formClass;
+                        int number = database.jdbc.queryForObject("SELECT MAX(ID) FROM " + table, Integer.class);
+                        return database.jdbc.update("UPDATE " + table + " SET ID = ? WHERE ID = 0", number + 1) + number;
+                    }).when(wrapped).saveFormRecord(any(), any());
+                    return wrapped;
+                })));
     }
 
     @AfterEach
-    void close() {
+    void close() throws Exception {
         Collections.reverse(mocks);
-        mocks.forEach(MockedStatic::close);
+        for (AutoCloseable mock : mocks) mock.close();
         if (database != null) database.close();
     }
 
-    private <T> MockedStatic<T> opened(MockedStatic<T> mock) {
+    private <T extends AutoCloseable> T opened(T mock) {
         mocks.add(mock);
         return mock;
     }

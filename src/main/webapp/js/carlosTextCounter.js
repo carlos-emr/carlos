@@ -1,3 +1,7 @@
+/*
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
 /**
  * Vanilla JS implementation of the ylib.widget.TextCounter widget.
  * Stops typing at a character and line limit and shows how much is left.

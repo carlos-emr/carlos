@@ -652,6 +652,29 @@ class TestDebianPythonDependencyLock(unittest.TestCase):
                          r"(?m)^bcrypt==[0-9.]+ \\\n    --hash=sha256:[0-9a-f]{64}$")
 
 
+class TestCopyrightLeadsToEveryLicenceText(unittest.TestCase):
+    """debian/copyright must not send a reader to a licence file that the system does not have (#7453)."""
+
+    # /usr/share/common-licenses in base-files 14ubuntu6.3 (Ubuntu 26.04). There is no AGPL in it.
+    COMMON = {"Apache-2.0", "Artistic", "BSD", "CC0-1.0", "GFDL", "GFDL-1.2", "GFDL-1.3", "GPL", "GPL-1", "GPL-2",
+              "GPL-3", "LGPL", "LGPL-2", "LGPL-2.1", "LGPL-3", "MPL-1.1", "MPL-2.0"}
+
+    def setUp(self):
+        self.copyright = (ROOT / "debian/copyright").read_text(encoding="utf-8")
+
+    def test_named_common_licences_exist(self):
+        named = set(re.findall(r"/usr/share/common-licenses/([\w.+-]*\w)", self.copyright))
+        self.assertIn("GPL-2", named)
+        self.assertEqual(set(), named - self.COMMON)
+
+    def test_agpl_text_is_included_whole(self):
+        lines = [line[1:] for line in self.copyright.splitlines()]
+        packaged = "\n".join("" if line == "." else line for line in lines)
+        text = (ROOT / "src/main/webapp/agpl-3.0.txt").read_text(encoding="utf-8").strip()
+        self.assertIn("END OF TERMS AND CONDITIONS", text)
+        self.assertIn(text, packaged)
+
+
 class TestPostinstLintianBashismOverrides(unittest.TestCase):
     """#6336: each possible-bashism override names text the postinst still has.
 

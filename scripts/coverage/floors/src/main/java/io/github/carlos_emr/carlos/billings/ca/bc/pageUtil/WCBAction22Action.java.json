@@ -3,39 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/WCBAction22Action.java",
   "kind": "floor",
   "floor": {
-    "lines": 67.24,
-    "instructions": 73.01587301587301,
-    "branches": 56.67,
-    "missedLines": [
-      120,
-      130,
-      131,
-      132,
-      133,
-      134,
-      144,
-      157,
-      158,
-      159,
-      160,
-      161,
-      162,
-      164,
-      165,
-      167,
-      168,
-      170,
-      171
-    ],
-    "missedBranchLines": [
-      119,
-      125,
-      126,
-      164,
-      167
-    ],
-    "executableLines": 27,
-    "sourceBlob": "bd9afa03d64b4ad98d1dc9df58cde1d155311def"
+    "executableLines": 5,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "b088b2c0be41baac6dd71804d8b3a449271f37e3"
   },
-  "evidenceSha256": "18e92d9f79d17e575e000f4b50cf72542b8adac70c060b9742a37a690da76cef"
+  "evidenceSha256": "a02d6efd2388ecdb839de99891e14bd62a7ebf4af06a9b554fbb04fa632f1671"
 }

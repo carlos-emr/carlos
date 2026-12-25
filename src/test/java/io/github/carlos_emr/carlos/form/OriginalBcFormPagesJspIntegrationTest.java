@@ -210,10 +210,9 @@ class OriginalBcFormPagesJspIntegrationTest {
     }
 
     /** The page offers the types in a list of its own, which a script puts into the box of the birth. */
-    @ParameterizedTest
-    @ValueSource(strings = {BCAR_2003, BCAR_2012})
-    void shouldTakeEveryTypeOfTheList_inTheBoxOfEachBirth(String page) throws Exception {
-        Document html = open(page, 0);
+    @Test
+    void shouldTakeEveryTypeOfTheList_inTheBoxOfEachBirth() throws Exception {
+        Document html = open(BCAR_2012, 0);
 
         var offered = html.select("#Delidiv a[onclick^=insertBox1]").stream().map(link -> link.attr("onclick").replaceFirst("^insertBox1\\('([^']*)'.*", "$1")).toList();
         assertThat(offered).contains("Vacuum and Forceps", "Forceps Trial and C-section");

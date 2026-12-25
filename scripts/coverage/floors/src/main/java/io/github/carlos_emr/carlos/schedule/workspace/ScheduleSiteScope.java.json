@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleSiteScope.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 12,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "1a52302effedd89ac66ec44e7719e16bd7dde1ad"
+  },
+  "evidenceSha256": "332c5171279420560d9ef558ae7a7d2256cce0c709ad0cb6502fd399333d05f2"
+}

@@ -1,4 +1,8 @@
 /*
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+/*
  * Lightweight HTML table export utility for CARLOS EMR.
  * Drop-in replacement for ExcellentExport — same API, no dependencies.
  *

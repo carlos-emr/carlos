@@ -50,7 +50,6 @@
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecord" %>
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecordFactory" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 
@@ -81,7 +80,8 @@
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-        <title><fmt:message key="form.selfAdministered.stable.heading"/></title>
+        <title>Self Administered Questions Used in Self-Report Risk
+            Index</title>
         <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
         <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
     </head>
@@ -131,7 +131,7 @@
         <table border="0" cellspacing="0" cellpadding="0" width="100%">
             <tr bgcolor="#486ebd">
                 <th align='LEFT'><font face="Arial, Helvetica, sans-serif"
-                                       color="#FFFFFF"><fmt:message key="form.selfAdministered.stable.heading"/><c:if test="${param.formId gt 0}"> <fmt:message key="form.selfAdministered.unmarked.notice"/></c:if></font></th>
+                                       color="#FFFFFF"><fmt:message key="form.selfAdministered.heading"/></font></th>
             </tr>
         </table>
 
@@ -141,150 +141,150 @@
                     <table width="100%" border="0" cellspacing="0" cellpadding="0">
                         <tr>
                             <td align="right">1.</td>
-                            <td><fmt:message key="form.selfAdministered.stable.q1"/></td>
+                            <td><fmt:message key="form.selfAdministered.q1"/></td>
                         </tr>
                         <tr bgcolor="white">
                             <td width="5%" align="right"><input type="checkbox"
                                                                 class="checkbox" name="healthEx"
                                     <%= props.getProperty("healthEx", "") %> /></td>
-                            <td><fmt:message key="form.selfAdministered.stable.opt.excellent"/></td>
+                            <td><fmt:message key="form.selfAdministered.opt.excellent"/></td>
                         </tr>
                         <tr bgcolor="white">
                             <td width="5%" align="right"><input type="checkbox"
                                                                 class="checkbox" name="healthVG"
                                     <%= props.getProperty("healthVG", "") %> /></td>
-                            <td><fmt:message key="form.selfAdministered.stable.opt.veryGood"/></td>
+                            <td><fmt:message key="form.selfAdministered.opt.veryGood"/></td>
                         </tr>
                         <tr bgcolor="white">
                             <td width="5%" align="right"><input type="checkbox"
                                                                 class="checkbox" name="healthG"
                                     <%= props.getProperty("healthG", "") %> /></td>
-                            <td><fmt:message key="form.selfAdministered.stable.opt.good"/></td>
+                            <td><fmt:message key="form.selfAdministered.opt.good"/></td>
                         </tr>
                         <tr bgcolor="white">
                             <td width="5%" align="right"><input type="checkbox"
                                                                 class="checkbox" name="healthF"
                                     <%= props.getProperty("healthF", "") %> /></td>
-                            <td><fmt:message key="form.selfAdministered.stable.opt.fair"/></td>
+                            <td><fmt:message key="form.selfAdministered.opt.fair"/></td>
                         </tr>
                         <tr bgcolor="white">
                             <td width="5%" align="right"><input type="checkbox"
                                                                 class="checkbox" name="healthP"
                                     <%= props.getProperty("healthP", "") %> /></td>
-                            <td><fmt:message key="form.selfAdministered.stable.opt.poor"/></td>
+                            <td><fmt:message key="form.selfAdministered.opt.poor"/></td>
                         </tr>
                         <tr>
                             <td align="right">2.</td>
-                            <td><fmt:message key="${param.formId gt 0 ? 'form.selfAdministered.unmarked.q2' : 'form.selfAdministered.stable.q2'}"/>
+                            <td><fmt:message key="form.selfAdministered.q2"/>
                             </td>
                         </tr>
                         <tr bgcolor="white">
                             <td width="5%" align="right"><input type="checkbox"
                                                                 class="checkbox" name="stayInHospNo"
                                     <%= props.getProperty("stayInHospNo", "") %> /></td>
-                            <td><fmt:message key="form.selfAdministered.stable.opt.notAtAll"/></td>
+                            <td><fmt:message key="form.selfAdministered.opt.notAtAll"/></td>
                         </tr>
                         <tr bgcolor="white">
                             <td width="5%" align="right"><input type="checkbox"
                                                                 class="checkbox" name="stayInHosp1"
                                     <%= props.getProperty("stayInHosp1", "") %> /></td>
-                            <td><fmt:message key="form.selfAdministered.stable.opt.oneTime"/></td>
+                            <td><fmt:message key="form.selfAdministered.opt.oneTime"/></td>
                         </tr>
                         <tr bgcolor="white">
                             <td width="5%" align="right"><input type="checkbox"
                                                                 class="checkbox" name="stayInHosp2Or3"
                                     <%= props.getProperty("stayInHosp2Or3", "") %> /></td>
-                            <td><fmt:message key="form.selfAdministered.stable.opt.twoOrThreeTimes"/></td>
+                            <td><fmt:message key="form.selfAdministered.opt.twoOrThreeTimes"/></td>
                         </tr>
                         <tr bgcolor="white">
                             <td width="5%" align="right"><input type="checkbox"
                                                                 class="checkbox" name="stayInHospMore3"
                                     <%= props.getProperty("stayInHospMore3", "") %> /></td>
-                            <td><fmt:message key="form.selfAdministered.stable.opt.moreThanThreeTimes"/></td>
+                            <td><fmt:message key="form.selfAdministered.opt.moreThanThreeTimes"/></td>
                         </tr>
                         <tr>
                             <td align="right">3.</td>
-                            <td><fmt:message key="${param.formId gt 0 ? 'form.selfAdministered.unmarked.q3' : 'form.selfAdministered.stable.q3'}"/>
+                            <td><fmt:message key="form.selfAdministered.q3"/>
                             </td>
                         </tr>
                         <tr bgcolor="white">
                             <td width="5%" align="right"><input type="checkbox"
                                                                 class="checkbox" name="visitPhyNo"
                                     <%= props.getProperty("visitPhyNo", "") %> /></td>
-                            <td><fmt:message key="form.selfAdministered.stable.opt.notAtAll"/></td>
+                            <td><fmt:message key="form.selfAdministered.opt.notAtAll"/></td>
                         </tr>
                         <tr bgcolor="white">
                             <td width="5%" align="right"><input type="checkbox"
                                                                 class="checkbox" name="visitPhy1"
                                     <%= props.getProperty("visitPhy1", "") %> /></td>
-                            <td><fmt:message key="form.selfAdministered.stable.opt.oneTime"/></td>
+                            <td><fmt:message key="form.selfAdministered.opt.oneTime"/></td>
                         </tr>
                         <tr bgcolor="white">
                             <td width="5%" align="right"><input type="checkbox"
                                                                 class="checkbox" name="visitPhy2Or3"
                                     <%= props.getProperty("visitPhy2Or3", "") %> /></td>
-                            <td><fmt:message key="form.selfAdministered.stable.opt.twoOrThreeTimes"/></td>
+                            <td><fmt:message key="form.selfAdministered.opt.twoOrThreeTimes"/></td>
                         </tr>
                         <tr bgcolor="white">
                             <td width="5%" align="right"><input type="checkbox"
                                                                 class="checkbox" name="visitPhyMore3"
                                     <%= props.getProperty("visitPhyMore3", "") %> /></td>
-                            <td><fmt:message key="form.selfAdministered.stable.opt.moreThanThreeTimes"/></td>
+                            <td><fmt:message key="form.selfAdministered.opt.moreThanThreeTimes"/></td>
                         </tr>
                         <tr>
                             <td align="right">4.</td>
-                            <td><fmt:message key="${param.formId gt 0 ? 'form.selfAdministered.unmarked.q4' : 'form.selfAdministered.stable.q4'}"/></td>
+                            <td><fmt:message key="form.selfAdministered.q4"/></td>
                         </tr>
                         <tr bgcolor="white">
                             <td width="5%" align="right"><input type="checkbox"
                                                                 class="checkbox" name="diabetesY"
                                     <%= props.getProperty("diabetesY", "") %> /></td>
-                            <td><fmt:message key="form.selfAdministered.stable.opt.yes"/></td>
+                            <td><fmt:message key="global.yes"/></td>
                         </tr>
                         <tr bgcolor="white">
                             <td width="5%" align="right"><input type="checkbox"
                                                                 class="checkbox" name="diabetesN"
                                     <%= props.getProperty("diabetesN", "") %> /></td>
-                            <td><fmt:message key="form.selfAdministered.stable.opt.no"/></td>
+                            <td><fmt:message key="global.no"/></td>
                         </tr>
                         <tr>
                             <td align="right">5.</td>
-                            <td><fmt:message key="${param.formId gt 0 ? 'form.selfAdministered.unmarked.q5' : 'form.selfAdministered.stable.q5'}"/></td>
+                            <td><fmt:message key="form.selfAdministered.q5"/></td>
                         </tr>
                         <tr bgcolor="white">
                             <td colspan="2">
                                 <table bgcolor="white">
                                     <tr>
-                                        <td width="30%"><fmt:message key="form.selfAdministered.stable.opt.coronaryHeartDisease"/></td>
-                                        <td width="20%"><fmt:message key="form.selfAdministered.stable.opt.anginaPectoris"/></td>
-                                        <td width="25%"><fmt:message key="form.selfAdministered.stable.opt.myocardialInfarction"/></td>
-                                        <td width="25%"><fmt:message key="${param.formId gt 0 ? 'form.selfAdministered.unmarked.opt.anyOtherHeartAttack' : 'form.selfAdministered.stable.opt.anyOtherHeartAttack'}"/></td>
+                                        <td width="30%"><fmt:message key="form.selfAdministered.opt.coronaryHeartDisease"/></td>
+                                        <td width="20%"><fmt:message key="form.selfAdministered.opt.anginaPectoris"/></td>
+                                        <td width="25%"><fmt:message key="form.selfAdministered.opt.myocardialInfarction"/></td>
+                                        <td width="25%"><fmt:message key="form.selfAdministered.opt.anyOtherHeartAttack"/></td>
                                     </tr>
                                     <tr>
                                         <td align="left"><input type="checkbox" class="checkbox"
                                                                 name="heartDiseaseY"
-                                                <%= props.getProperty("heartDiseaseY", "") %> /> <fmt:message key="form.selfAdministered.stable.opt.yes"/> <br>
+                                                <%= props.getProperty("heartDiseaseY", "") %> /> <fmt:message key="global.yes"/> <br>
                                             <input type="checkbox" class="checkbox" name="heartDiseaseN"
-                                                    <%= props.getProperty("heartDiseaseN", "") %> /> <fmt:message key="form.selfAdministered.stable.opt.no"/>
+                                                    <%= props.getProperty("heartDiseaseN", "") %> /> <fmt:message key="global.no"/>
                                         </td>
                                         <td align="left"><input type="checkbox" class="checkbox"
                                                                 name="anginaPectorisY"
-                                                <%= props.getProperty("anginaPectorisY", "") %> /> <fmt:message key="form.selfAdministered.stable.opt.yes"/><br>
+                                                <%= props.getProperty("anginaPectorisY", "") %> /> <fmt:message key="global.yes"/><br>
                                             <input type="checkbox" class="checkbox" name="anginaPectorisN"
-                                                    <%= props.getProperty("anginaPectorisN", "") %> /> <fmt:message key="form.selfAdministered.stable.opt.no"/>
+                                                    <%= props.getProperty("anginaPectorisN", "") %> /> <fmt:message key="global.no"/>
                                         </td>
                                         <td align="left"><input type="checkbox" class="checkbox"
                                                                 name="myocardialInfarctionY"
-                                                <%= props.getProperty("myocardialInfarctionY", "") %> /> <fmt:message key="form.selfAdministered.stable.opt.yes"/><br>
+                                                <%= props.getProperty("myocardialInfarctionY", "") %> /> <fmt:message key="global.yes"/><br>
                                             <input type="checkbox" class="checkbox"
                                                    name="myocardialInfarctionN"
-                                                    <%= props.getProperty("myocardialInfarctionN", "") %> /> <fmt:message key="form.selfAdministered.stable.opt.no"/>
+                                                    <%= props.getProperty("myocardialInfarctionN", "") %> /> <fmt:message key="global.no"/>
                                         </td>
                                         <td align="left"><input type="checkbox" class="checkbox"
                                                                 name="anyHeartAttackY"
-                                                <%= props.getProperty("anyHeartAttackY", "") %> /> <fmt:message key="form.selfAdministered.stable.opt.yes"/><br>
+                                                <%= props.getProperty("anyHeartAttackY", "") %> /> <fmt:message key="global.yes"/><br>
                                             <input type="checkbox" class="checkbox" name="anyHeartAttackN"
-                                                    <%= props.getProperty("anyHeartAttackN", "") %> /> <fmt:message key="form.selfAdministered.stable.opt.no"/>
+                                                    <%= props.getProperty("anyHeartAttackN", "") %> /> <fmt:message key="global.no"/>
                                         </td>
                                     </tr>
                                 </table>
@@ -292,7 +292,7 @@
                         </tr>
                         <tr>
                             <td align="right" valign="top">6.</td>
-                            <td><fmt:message key="form.selfAdministered.stable.q6"/>: <%= SafeEncode.forHtmlContent(props.getProperty("sex", "")) %>
+                            <td><fmt:message key="form.selfAdministered.q6"/>: <%= SafeEncode.forHtmlContent(props.getProperty("sex", "")) %>
                             </td>
                         </tr>
                         <tr bgcolor="white">
@@ -301,24 +301,24 @@
                         </tr>
                         <tr>
                             <td align="right" valign="top">7.</td>
-                            <td><fmt:message key="${param.formId gt 0 ? 'form.selfAdministered.unmarked.q7' : 'form.selfAdministered.stable.q7'}"/>
+                            <td><fmt:message key="form.selfAdministered.q7"/>
                             </td>
                         </tr>
                         <tr bgcolor="white">
                             <td width="5%" align="right"><input type="checkbox"
                                                                 class="checkbox" name="relativeTakeCareY"
                                     <%= props.getProperty("relativeTakeCareY", "") %> /></td>
-                            <td><fmt:message key="form.selfAdministered.stable.opt.yes"/></td>
+                            <td><fmt:message key="global.yes"/></td>
                         </tr>
                         <tr bgcolor="white">
                             <td width="5%" align="right"><input type="checkbox"
                                                                 class="checkbox" name="relativeTakeCareN"
                                     <%= props.getProperty("relativeTakeCareN", "") %> /></td>
-                            <td><fmt:message key="form.selfAdministered.stable.opt.no"/></td>
+                            <td><fmt:message key="global.no"/></td>
                         </tr>
                         <tr>
                             <td align="right" valign="top">8.</td>
-                            <td><fmt:message key="form.selfAdministered.stable.q8"/>: <%= SafeEncode.forHtmlContent(props.getProperty("dob", "")) %>
+                            <td><fmt:message key="form.selfAdministered.q8"/>: <%= SafeEncode.forHtmlContent(props.getProperty("dob", "")) %>
                             </td>
                         </tr>
                     </table>

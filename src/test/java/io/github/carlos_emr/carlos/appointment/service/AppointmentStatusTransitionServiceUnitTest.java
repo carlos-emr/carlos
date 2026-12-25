@@ -1,4 +1,6 @@
 /**
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
  *
  * This software is published under the GPL GNU General Public License.
@@ -29,6 +31,7 @@ import java.lang.reflect.Method;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
@@ -269,6 +272,130 @@ class AppointmentStatusTransitionServiceUnitTest {
         verify(appointmentDao, never()).merge(appointment);
         verify(eventService, never()).appointmentStatusChanged(
                 service, "42", "7", "H");
+    }
+
+    @Test
+    void shouldRefuseBeforeAnyChange_whenLockedAppointmentIsOutsideTheCallersSchedule() {
+        Appointment appointment = appointment("T", "7");
+        appointment.setLocation("FAKE South");
+        when(appointmentDao.findForUpdate(42)).thenReturn(appointment);
+        TransactionSynchronizationManager.initSynchronization();
+
+        // The page drew the appointment at FAKE North; it has been moved to FAKE South since.
+        assertThatThrownBy(() -> service.transition(42, "7", "T", "H", "9", actor, null,
+                locked -> "FAKE North".equals(locked.getLocation())))
+                .isInstanceOf(SecurityException.class);
+
+        assertThat(appointment.getStatus()).isEqualTo("T");
+        verify(appointmentArchiveDao, never()).archiveAppointment(appointment);
+        verify(appointmentDao, never()).merge(appointment);
+        assertThat(TransactionSynchronizationManager.getSynchronizations()).isEmpty();
+    }
+
+    @Test
+    void shouldAskTheScopeAboutTheLockedRow_whenTransitionIsScoped() {
+        Appointment appointment = appointment("T", "7");
+        appointment.setLocation("FAKE North");
+        when(appointmentDao.findForUpdate(42)).thenReturn(appointment);
+        TransactionSynchronizationManager.initSynchronization();
+        List<Appointment> asked = new java.util.ArrayList<>();
+
+        AppointmentStatusTransitionService.TransitionResult result = service.transition(42, "7", "T", "H", "9", actor, null,
+                locked -> asked.add(locked) && "FAKE North".equals(locked.getLocation()));
+
+        assertThat(asked).containsExactly(appointment);
+        assertThat(result.appointmentStatus()).isEqualTo("H");
+        verify(appointmentDao).merge(appointment);
+    }
+
+    @Test
+    void shouldRefuseBeforeAnyChange_whenTheVisitChangedSinceThePageDrewIt() {
+        // Moved from 9:00 to 14:00 in the same column: the provider and the status are still what the page drew.
+        Appointment appointment = appointment("T", "7");
+        String drawn = appointment.getEditVersion();
+        appointment.setUpdateDateTime(new java.util.Date(1_766_300_060_000L));
+        when(appointmentDao.findForUpdate(42)).thenReturn(appointment);
+        TransactionSynchronizationManager.initSynchronization();
+        assertThat(drawn).isNotEqualTo(appointment.getEditVersion());
+
+        assertThatThrownBy(() -> service.transition(42, "7", "T", "H", "9", actor, drawn, locked -> true))
+                .isInstanceOf(AppointmentStatusTransitionException.class)
+                .extracting("reason")
+                .isEqualTo(AppointmentStatusTransitionException.Reason.STALE_VERSION);
+
+        assertThat(appointment.getStatus()).isEqualTo("T");
+        verify(appointmentArchiveDao, never()).archiveAppointment(appointment);
+        verify(appointmentDao, never()).merge(appointment);
+        assertThat(TransactionSynchronizationManager.getSynchronizations()).isEmpty();
+    }
+
+    @Test
+    void shouldAdvanceStatus_whenTheVisitIsStillTheVersionThePageDrew() {
+        Appointment appointment = appointment("T", "7");
+        when(appointmentDao.findForUpdate(42)).thenReturn(appointment);
+        TransactionSynchronizationManager.initSynchronization();
+
+        assertThat(service.transition(42, "7", "T", "H", "9", actor, appointment.getEditVersion(), locked -> true)
+                .appointmentStatus()).isEqualTo("H");
+        verify(appointmentDao).merge(appointment);
+    }
+
+    @Test
+    void shouldRefuseBeforeLockingTheRow_whenTheUpdateIsNotTheActorsOwn() {
+        assertThatThrownBy(() -> service.transition(42, "7", "T", "H", null, actor)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> service.transition(42, "7", "T", "H", "8", actor)).isInstanceOf(SecurityException.class);
+        when(security.hasPrivilege(actor, "_appointment", "w", null)).thenReturn(false);
+        assertThatThrownBy(() -> service.transition(42, "7", "T", "H", "9", actor)).isInstanceOf(SecurityException.class);
+
+        verify(appointmentDao, never()).findForUpdate(42);
+    }
+
+    @Test
+    void shouldSayTheAppointmentIsGone_whenNoRowIsLocked() {
+        assertThatThrownBy(() -> service.transition(42, "7", "T", "H", "9", actor))
+                .isInstanceOf(AppointmentStatusTransitionException.class)
+                .extracting("reason")
+                .isEqualTo(AppointmentStatusTransitionException.Reason.APPOINTMENT_NOT_FOUND);
+    }
+
+    @Test
+    void shouldRefuseBeforeAnyChange_whenTheStoredAppointmentHasNoProvider() {
+        Appointment appointment = appointment("T", null);
+        when(appointmentDao.findForUpdate(42)).thenReturn(appointment);
+
+        assertThatThrownBy(() -> service.transition(42, "7", "T", "H", "9", actor))
+                .isInstanceOf(AppointmentStatusTransitionException.class)
+                .extracting("reason")
+                .isEqualTo(AppointmentStatusTransitionException.Reason.PROVIDER_MISMATCH);
+
+        verify(appointmentDao, never()).merge(appointment);
+    }
+
+    @Test
+    void shouldAnswerTheStoredStatus_whenTheCommittedEventCannotBePublished() {
+        Appointment appointment = appointment("T", "7");
+        when(appointmentDao.findForUpdate(42)).thenReturn(appointment);
+        doThrow(new IllegalStateException("FAKE listener failed"))
+                .when(eventService).appointmentStatusChanged(service, "42", "7", "H");
+
+        TransactionSynchronizationManager.initSynchronization();
+
+        assertThat(service.transition(42, "7", "T", "H", "9", actor).appointmentStatus()).isEqualTo("H");
+        TransactionSynchronization committed = TransactionSynchronizationManager.getSynchronizations().get(0);
+
+        assertThatCode(committed::afterCommit).doesNotThrowAnyException();
+        verify(eventService).appointmentStatusChanged(service, "42", "7", "H");
+        verify(appointmentDao).merge(appointment);
+    }
+
+    @Test
+    void shouldDeclareTransactionBoundary_onTheScopedStatusTransition() throws Exception {
+        // The workspace status route calls this overload through the Spring proxy.
+        Method transition = AppointmentStatusTransitionService.class.getMethod(
+                "transition", int.class, String.class, String.class, String.class, String.class,
+                LoggedInInfo.class, String.class, java.util.function.Predicate.class);
+
+        assertThat(transition.getAnnotation(Transactional.class)).isNotNull();
     }
 
     @Test

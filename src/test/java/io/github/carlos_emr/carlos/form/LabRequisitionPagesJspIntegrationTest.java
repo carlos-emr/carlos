@@ -1,39 +1,17 @@
 /*
- * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
- * SPDX-License-Identifier: AGPL-3.0-only
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU Affero General Public License as
- * published by the Free Software Foundation, version 3 of the License.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU Affero General Public License for more details.
- *
- * You should have received a copy of the GNU Affero General Public License
- * along with this program. If not, see <https://www.gnu.org/licenses/>.
- *
- * CARLOS EMR Project
- * https://github.com/carlos-emr/carlos
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
  */
 package io.github.carlos_emr.carlos.form;
 
-import java.nio.file.Path;
-import java.util.List;
-import java.util.Properties;
-import java.util.UUID;
-import java.util.stream.Stream;
-import javax.sql.DataSource;
-
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
-import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.FrmLabReqPreSetDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -50,14 +28,21 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 
+import javax.sql.DataSource;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Properties;
+import java.util.UUID;
+import java.util.stream.Stream;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 /**
  * The original pages of the Ontario laboratory requisitions. The two current ones are opened with an order that the antenatal
- * record hands over in the session, the oldest one with the chart of a small database.
+ * record hands over in the session or from saved history, the oldest one with the chart of a small database.
  *
- * @since 2026-12-22
+ * @since 2026-12-24
  */
 @Tag("integration")
 @Tag("form")
@@ -74,13 +59,43 @@ class LabRequisitionPagesJspIntegrationTest {
     @BeforeAll
     static void startServer() throws Exception {
         chart = new SingleConnectionDataSource("jdbc:h2:mem:lab_pages_" + UUID.randomUUID() + ";MODE=MySQL;DATABASE_TO_UPPER=false", "sa", "", true);
-        new JdbcTemplate(chart).execute("""
+        var db = new JdbcTemplate(chart);
+        db.execute("""
                 CREATE TABLE demographic (demographic_no INT, last_name VARCHAR(30), first_name VARCHAR(30), sex CHAR(1), address VARCHAR(60),
                   city VARCHAR(50), province VARCHAR(20), postal VARCHAR(9), hin VARCHAR(20), ver CHAR(3), phone VARCHAR(20),
                   year_of_birth CHAR(4), month_of_birth CHAR(2), date_of_birth CHAR(2), provider_no VARCHAR(6))""");
+        db.execute("""
+                CREATE TABLE provider (provider_no VARCHAR(6), last_name VARCHAR(30), first_name VARCHAR(30),
+                  ohip_no VARCHAR(20), comments VARCHAR(255), billing_no VARCHAR(20))""");
+        db.execute("""
+                CREATE TABLE formLabReq07 (ID INT PRIMARY KEY, demographic_no INT, provider_no VARCHAR(6),
+                  birthDate VARCHAR(20), patientName VARCHAR(60), aci TEXT, copyAddress TEXT,
+                  psa_insured VARCHAR(20), psa_uninsured VARCHAR(20), patientChartNo VARCHAR(30), formEdited TIMESTAMP)""");
+        db.execute("""
+                CREATE TABLE formLabReq10 (ID INT PRIMARY KEY, demographic_no INT, provider_no VARCHAR(6),
+                  birthDate VARCHAR(20), patientName VARCHAR(60), aci TEXT, copyAddress TEXT,
+                  psa_insured VARCHAR(20), psa_uninsured VARCHAR(20), vitd_insured VARCHAR(20), vitd_uninsured VARCHAR(20),
+                  patientChartNo VARCHAR(30), formEdited TIMESTAMP)""");
+        var providerDao = mock(ProviderDao.class);
+        var doctor = new Provider("999998");
+        doctor.setLastName("FAKE-DOC");
+        doctor.setFirstName("Doctor");
+        doctor.setOhipNo("123456");
+        doctor.setComments("");
+        org.mockito.Mockito.when(providerDao.getProvider("999998")).thenReturn(doctor);
+        var clinicDao = mock(ClinicDAO.class);
+        var clinic = new io.github.carlos_emr.carlos.commn.model.Clinic();
+        clinic.setId(1);
+        clinic.setClinicName("FAKE Clinic");
+        clinic.setClinicAddress("123 FAKE St");
+        clinic.setClinicCity("Toronto");
+        clinic.setClinicProvince("ON");
+        clinic.setClinicPostal("M5V 2T6");
+        clinic.setClinicPhone("416-555-0100");
+        org.mockito.Mockito.when(clinicDao.getClinic()).thenReturn(clinic);
         server = JspRenderServer.builder(directory).jsp(page("07"), page("10"), page("")).grantRole("doctor", "x").bean(DataSource.class, chart)
-                .bean(FrmLabReqPreSetDao.class, mock(FrmLabReqPreSetDao.class)).bean(ClinicDAO.class, mock(ClinicDAO.class))
-                .bean(ProviderDao.class, mock(ProviderDao.class)).bean(UserPropertyDAO.class, mock(UserPropertyDAO.class))
+                .bean(FrmLabReqPreSetDao.class, mock(FrmLabReqPreSetDao.class)).bean(ClinicDAO.class, clinicDao)
+                .bean(ProviderDao.class, providerDao).bean(UserPropertyDAO.class, mock(UserPropertyDAO.class))
                 .bean(ProgramDao.class, mock(ProgramDao.class))
                 .bean(DemographicManager.class, mock(DemographicManager.class)).bean(DemographicExtDao.class, mock(DemographicExtDao.class)).start();
     }
@@ -88,7 +103,7 @@ class LabRequisitionPagesJspIntegrationTest {
     @AfterAll
     static void stopServer() throws Exception {
         if (server != null) server.close();
-        if (chart != null) chart.destroy(); // Closing the only connection drops the database.
+        if (chart != null) chart.destroy();
     }
 
     @AfterEach
@@ -141,6 +156,32 @@ class LabRequisitionPagesJspIntegrationTest {
         assertThat(notice).hasSize(1);
         assertThat(notice.select("strong").text()).isEqualTo("Review the requested tests before signing.");
         assertThat(notice.select("li").eachText()).isEqualTo(List.of("A preset cannot replace tests from a prenatal order."));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"07", "10"})
+    void shouldExplainBlockingPolicyBeforeSubmission_whenReopeningConflictingCoverage(String edition) throws Exception {
+        var db = new JdbcTemplate(chart);
+        db.update("DELETE FROM formLabReq" + edition);
+        if ("07".equals(edition)) {
+            db.update("""
+                    INSERT INTO formLabReq07 (ID, demographic_no, provider_no, birthDate, patientName, aci, psa_insured, psa_uninsured)
+                    VALUES (55, 1001, '999998', '1992/03/14', 'FAKE, Patient', 'FAKE note', 'checked=''checked''', 'checked=''checked''')""");
+        } else {
+            db.update("""
+                    INSERT INTO formLabReq10 (ID, demographic_no, provider_no, birthDate, patientName, aci, psa_insured, psa_uninsured, vitd_insured, vitd_uninsured)
+                    VALUES (55, 1001, '999998', '1992/03/14', 'FAKE, Patient', 'FAKE note', 'checked=''checked''', 'checked=''checked''', 'checked=''checked''', 'checked=''checked''')""");
+        }
+
+        var page = server.request(page(edition)).parameter("demographic_no", PATIENT).parameter("formId", "55")
+                .render(LabRequisitionPagesJspIntegrationTest::signIn).assertOk().document();
+
+        var conflictBanner = page.select("[data-lab-coverage-conflict=true]");
+        assertThat(conflictBanner).hasSize(1);
+        assertThat(conflictBanner.select("strong").text()).contains("Saving and printing are blocked");
+        assertThat(conflictBanner.text()).contains("Uncheck one payment option per test");
+        assertThat(page.html()).contains("function checkLabCoverage()");
+        assertThat(page.html().split("checkAllDates\\(\\) && checkLabCoverage\\(\\)", -1)).hasSize(4);
     }
 
     /** These pages answered with an error page for a chart without a complete birth date. */

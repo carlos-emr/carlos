@@ -233,6 +233,7 @@
                                             <input
                                                     type="text" name="dobMonth" size="5"
                                                     value="<%= SafeEncode.forHtmlAttribute(props.getProperty("dobMonth", "")) %>"/>/ <input
+                                                    aria-label="Date of birth day"
                                                     type="text" name="dobDay" size="5"
                                                     value="<%= SafeEncode.forHtmlAttribute(props.getProperty("dobDay", "")) %>"/></td>
                                     </tr>

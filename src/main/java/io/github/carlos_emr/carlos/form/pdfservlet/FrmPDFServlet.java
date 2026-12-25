@@ -61,9 +61,8 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 import io.github.carlos_emr.carlos.form.FrmRecord;
 import io.github.carlos_emr.carlos.form.FrmRecordFactory;
+import io.github.carlos_emr.carlos.form.LabCoverage;
 import io.github.carlos_emr.carlos.form.ShownTicks;
-import io.github.carlos_emr.carlos.form.structured.service.LabCoverage;
-import io.github.carlos_emr.carlos.form.structured.service.NativeReportIssue;
 import io.github.carlos_emr.carlos.form.graphic.FrmGraphicFactory;
 import io.github.carlos_emr.carlos.form.graphic.FrmPdfGraphic;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -296,11 +295,11 @@ public class FrmPDFServlet extends HttpServlet {
 
             LogAction.addLogSynchronous(loggedInInfo, "FrmPDFServlet", "formID=" + req.getParameter("formId") + ",form_class=" + req.getParameter("form_class"));
 
-        } catch (NativeReportIssue _) {
+        } catch (LabCoverage.ConflictException ex) {
             // Establish the refusal status even if the container cannot render its error page.
             res.setStatus(422);
             try {
-                res.sendError(422, "Review the payment choices for each test. The requisition could not be printed.");
+                res.sendError(422, ex.getMessage());
             } catch (java.io.IOException | IllegalStateException unavailable) {
                 log.warn("Unable to send 422 for a refused requisition: {}", LogSafe.exceptionTrace(unavailable));
             }
@@ -748,7 +747,7 @@ public class FrmPDFServlet extends HttpServlet {
                             float width = Math.abs(Float.parseFloat(cfgVal[7].trim()) - x);
                             answers.line(alignmentOf(cfgVal[0]), propValue, new Font(bf, Float.parseFloat(cfgVal[5].trim())),
                                     x, (height - Integer.parseInt(cfgVal[2].trim())), width);
-                        } else if (cfgVal.length >= 7) {
+                        } else if (cfgVal.length >= 7 && !cfgVal[6].trim().isEmpty()) {
                             // A seventh column is fixed text (a checkbox's "X"), printed only when the field has a value.
                             PdfFonts.showTextAligned(cb, alignmentOf(cfgVal[0]), propValue.isEmpty() ? "" : cfgVal[6].trim(),
                                     new Font(bf, Float.parseFloat(cfgVal[5].trim())),

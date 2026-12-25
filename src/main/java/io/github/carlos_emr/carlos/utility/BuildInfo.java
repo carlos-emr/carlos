@@ -1,20 +1,6 @@
-/**
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
- *
- * This software is published under the GPL GNU General Public License.
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 3
- * of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
@@ -25,6 +11,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.Properties;
 
+import org.apache.commons.codec.digest.DigestUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -59,6 +46,9 @@ public final class BuildInfo {
     /** Rendered when no version could be determined at all. */
     static final String UNKNOWN = "unknown";
 
+    /** Ten hex characters: plenty to tell builds apart, short enough to keep URLs readable. */
+    static final int ASSET_TOKEN_LENGTH = 10;
+
     private static final Logger LOGGER = LogManager.getLogger(BuildInfo.class);
     private static final BuildInfo INSTANCE = fromClasspath();
 
@@ -66,12 +56,15 @@ public final class BuildInfo {
     private final String buildDate;
     private final String jobName;
     private final String buildNumber;
+    private final String assetVersion;
 
     BuildInfo(Properties properties) {
         this.version = clean(properties.getProperty(VERSION_KEY));
         this.buildDate = clean(properties.getProperty(DATE_KEY));
         this.jobName = clean(properties.getProperty(JOB_KEY));
         this.buildNumber = clean(properties.getProperty(NUMBER_KEY));
+        this.assetVersion = DigestUtils.sha256Hex(getBuildTag() + '|' + this.buildDate)
+                .substring(0, ASSET_TOKEN_LENGTH);
     }
 
     /**
@@ -113,6 +106,42 @@ public final class BuildInfo {
     /** @return the CI build number or image stamp ({@code BUILD_NUMBER}), or empty */
     public String getBuildNumber() {
         return buildNumber;
+    }
+
+    /**
+     * Ten lowercase hex characters derived from this artifact's build tag and build date, used as a
+     * query-string cache buster ({@code ?v=...}) for static JS and CSS so every build gets a fresh
+     * URL while allowing browsers to reuse immutable assets across loads.
+     *
+     * @return ten lowercase hex characters; never {@code null}
+     */
+    public String getAssetVersion() {
+        return assetVersion;
+    }
+
+    /**
+     * Running artifact's static-asset cache-busting token for JSP EL ({@code ${carlos:assetVersion()}}).
+     *
+     * @return ten lowercase hex characters; never {@code null}
+     */
+    public static String assetVersion() {
+        return INSTANCE.getAssetVersion();
+    }
+
+    /**
+     * Whether a request asks for one of this artifact's own static files by the address this artifact
+     * gives them ({@code ?v=} and {@link #getAssetVersion()}, and nothing else). Only then may a
+     * browser keep the answer for good: during an upgrade a page of the one build can ask the other
+     * build for a script, and the bytes it gets are not the ones its address names.
+     *
+     * <p>A build without a date never says so. Its token is the same for every build of its version,
+     * so its addresses do not tell one build's files from another's.</p>
+     *
+     * @param queryString the request's raw query string, or {@code null}
+     * @return whether the address names this build
+     */
+    public boolean isAssetQuery(String queryString) {
+        return !buildDate.isEmpty() && ("v=" + assetVersion).equals(queryString);
     }
 
     /**

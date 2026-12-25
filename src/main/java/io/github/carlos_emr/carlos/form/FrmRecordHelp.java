@@ -44,6 +44,7 @@ import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Properties;
 import java.util.Set;
 import java.util.regex.Matcher;
@@ -109,6 +110,22 @@ public class FrmRecordHelp {
     }
 
     private static final Pattern INSERT_ROW_ID_FILTER = Pattern.compile("(?i)\\bID\\s*=\\s*0\\b");
+
+    private final Set<String> preservedText;
+
+    public FrmRecordHelp() {
+        this(Set.of());
+    }
+
+    /** Opt selected narrative fields out of the legacy trim-to-empty conversion. */
+    FrmRecordHelp(Set<String> preservedText) {
+        this.preservedText = Set.copyOf(preservedText);
+    }
+
+    String readText(ResultSet rs, int index, String name) throws SQLException {
+        return preservedText.contains(name) ? Objects.toString(rs.getString(index), "")
+                : Misc.getString(rs, index);
+    }
 
     /**
      * JDBC type names these legacy form tables report for the 1-bit columns the JSPs

@@ -186,3 +186,34 @@ path = [
 precedence = "override"
 SPDX-FileCopyrightText = "2026 CARLOS Contributors"
 SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+# Review and release records in JSON, which cannot hold a comment.
+[[annotations]]
+path = [
+  "cds-export-spec-review.json",
+  "cds-spec-review.json",
+  "testing/issue-5721-native-xml-cases.json",
+  "testing/issue-5721-native-xml-dispositions.json",
+  "testing/release-2026.08-ci-browser-fixtures.json",
+  "testing/release-2026.08-current-head-findings.json",
+  "testing/release-2026.08-known-outcomes.json",
+  "testing/release-2026.08-lifecycle-baselines.json",
+  "testing/release-2026.08-main-release-api-extended-findings.json",
+  "testing/release-2026.08-main-release-api-findings.json",
+  "testing/release-2026.08-main-release-browser-findings.json",
+  "testing/release-2026.08-node-cases.json",
+  "testing/release-2026.08-verification.json",
+]
+SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "CC-BY-4.0"
+
+# The Schedule Workspace's screenshots cannot carry a notice. Its plan carries one, and quotes others
+# in its text. This entry comes after the first one, which matches both, so it is the one that counts.
+[[annotations]]
+path = [
+  "images/schedule-workspace/**",
+  "superpowers/plans/2026-12-21-schedule-workspace-fullcalendar.md",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "AGPL-3.0-or-later"
