@@ -853,11 +853,14 @@ public class PhsStarHandler extends BasePhsStarHandler {
 
     /////////// GETTERS ////////////////
 
+    // A path that starts with "/." finds a segment that HAPI may have filed in a group; see get(String).
+    // It can also move the Terser there, so the paths that follow it must be absolute.
+
 
     public String getAddress() {
         try {
-            String address1 = this.extractOrEmpty("PID-11-1");
-            String address2 = this.extractOrEmpty("PID-11-2");
+            String address1 = this.extractOrEmpty("/.PID-11-1");
+            String address2 = this.extractOrEmpty("/.PID-11-2");
             return address1 + " " + address2;
         } catch (Exception e) {
             return "";
@@ -866,7 +869,7 @@ public class PhsStarHandler extends BasePhsStarHandler {
 
     public String getCity() {
         try {
-            String var = this.extractOrEmpty("PID-11-3");
+            String var = this.extractOrEmpty("/.PID-11-3");
             return var;
         } catch (Exception e) {
             return "";
@@ -875,7 +878,7 @@ public class PhsStarHandler extends BasePhsStarHandler {
 
     public String getProvince() {
         try {
-            String var = this.extractOrEmpty("PID-11-4");
+            String var = this.extractOrEmpty("/.PID-11-4");
             return var;
         } catch (Exception e) {
             return "";
@@ -884,7 +887,7 @@ public class PhsStarHandler extends BasePhsStarHandler {
 
     public String getPostalCode() {
         try {
-            String var = this.extractOrEmpty("PID-11-5");
+            String var = this.extractOrEmpty("/.PID-11-5");
             return var;
         } catch (Exception e) {
             return "";
@@ -893,7 +896,7 @@ public class PhsStarHandler extends BasePhsStarHandler {
 
     public String getCountry() {
         try {
-            String var = this.extractOrEmpty("PID-11-6");
+            String var = this.extractOrEmpty("/.PID-11-6");
             return var;
         } catch (Exception e) {
             return "";
@@ -920,7 +923,7 @@ public class PhsStarHandler extends BasePhsStarHandler {
 
     public String getDateOfBirth() {
         try {
-            String var = this.extractOrEmpty("PID-7-1");
+            String var = this.extractOrEmpty("/.PID-7-1");
             return var;
         } catch (Exception e) {
             return "";
@@ -929,9 +932,9 @@ public class PhsStarHandler extends BasePhsStarHandler {
 
     public PatientId getAccountNumber() {
         try {
-            String id = t.get("PID-18-1");
-            String authority = t.get("PID-18-4");
-            String typeId = t.get("PID-18-5");
+            String id = get("/.PID-18-1");
+            String authority = get("/.PID-18-4");
+            String typeId = get("/.PID-18-5");
 
             if (id == null || authority == null)
                 return null;
@@ -944,9 +947,9 @@ public class PhsStarHandler extends BasePhsStarHandler {
 
     public PatientId getTemporaryAccountNumber() {
         try {
-            String id = t.get("PV1-50-1");
-            String authority = t.get("PV1-50-4");
-            String typeId = t.get("PV1-50-5");
+            String id = get("/.PV1-50-1");
+            String authority = get("/.PV1-50-4");
+            String typeId = get("/.PV1-50-5");
 
             if (id == null || authority == null || typeId == null) {
                 //try insurance way
@@ -966,7 +969,7 @@ public class PhsStarHandler extends BasePhsStarHandler {
 
     public String getApptPractitionerNo() {
         try {
-            String var = this.extractOrEmpty("AIP-3-1");
+            String var = this.extractOrEmpty("/.AIP-3-1");
             return var;
         } catch (Exception e) {
             return "";
@@ -976,7 +979,7 @@ public class PhsStarHandler extends BasePhsStarHandler {
     public Date getApptStartDate() {
 
         try {
-            String startTimeStr = t.get("SCH-11-4");
+            String startTimeStr = t.get("/SCH-11-4");
             Date startTime = this.convertToDate(startTimeStr);
             return startTime;
         } catch (Exception e) {
@@ -990,8 +993,8 @@ public class PhsStarHandler extends BasePhsStarHandler {
         String aptDurationUnit = null;
 
         try {
-            aptDuration = t.get("SCH-9-1");
-            aptDurationUnit = t.get("SCH-10-1");
+            aptDuration = t.get("/SCH-9-1");
+            aptDurationUnit = t.get("/SCH-10-1");
         } catch (Exception e) {
             return null;
         }
@@ -1005,7 +1008,7 @@ public class PhsStarHandler extends BasePhsStarHandler {
 
     public String getApptLocation() {
         try {
-            String var = this.extractOrEmpty("AIL-3-9");
+            String var = this.extractOrEmpty("/.AIL-3-9");
             return var;
         } catch (Exception e) {
             return "";
@@ -1050,7 +1053,7 @@ public class PhsStarHandler extends BasePhsStarHandler {
 
     public String getSex() {
         try {
-            String var = this.extractOrEmpty("PID-8");
+            String var = this.extractOrEmpty("/.PID-8");
             return var;
         } catch (Exception e) {
             return "";
@@ -1059,7 +1062,7 @@ public class PhsStarHandler extends BasePhsStarHandler {
 
     public String getFirstName() {
         try {
-            String firstName = this.extractOrEmpty("PID-5-2");
+            String firstName = this.extractOrEmpty("/.PID-5-2");
             return firstName;
         } catch (Exception e) {
             return "";
@@ -1068,7 +1071,7 @@ public class PhsStarHandler extends BasePhsStarHandler {
 
     public String getMiddleName() {
         try {
-            String middleName = this.extractOrEmpty("PID-5-3");
+            String middleName = this.extractOrEmpty("/.PID-5-3");
             //"" populating middleName on update
             if (middleName.equals("\"\"")) {
                 middleName = "";
@@ -1081,7 +1084,7 @@ public class PhsStarHandler extends BasePhsStarHandler {
 
     public String getLastName() {
         try {
-            String lastName = this.extractOrEmpty("PID-5-1");
+            String lastName = this.extractOrEmpty("/.PID-5-1");
             return lastName;
         } catch (Exception e) {
             return "";
@@ -1253,7 +1256,7 @@ public class PhsStarHandler extends BasePhsStarHandler {
 
     public String getProcedureName() {
         try {
-            String var = this.extractOrEmpty("/AIS-3-1");
+            String var = this.extractOrEmpty("/.AIS-3-1");
             return var;
         } catch (Exception e) {/*swallow exception*/}
 
