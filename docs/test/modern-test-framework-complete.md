@@ -159,6 +159,11 @@ legacy test names. New tests should use the more descriptive `*UnitTest` or
 `*IntegrationTest` suffix. The alpha16 promotion review removed narrower
 package-specific patterns that had silently omitted existing regressions.
 
+`src/test/resources/spring.properties` lets each test JVM keep at most 8 Spring
+contexts. Most contexts hold a complete Hibernate setup, and at Spring's own
+limit of 32 they filled half of the 2 GB heap. Prefer the shared context of
+`CarlosTestBase` to a new `@ContextConfiguration`.
+
 ## Core Components
 
 ### 1. CarlosTestBase - Foundation Class
