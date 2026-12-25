@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 CARLOS Contributors
 # System accounts for CARLOS EMR.
 #
 # Three accounts, deliberately separate, and none is a member of any

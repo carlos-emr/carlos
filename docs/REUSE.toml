@@ -218,6 +218,22 @@ precedence = "override"
 SPDX-FileCopyrightText = "2026 CARLOS Contributors"
 SPDX-License-Identifier = "AGPL-3.0-or-later"
 
+# Standalone CARLOS 2026 HTML layout examples, ChartSpace UI mockup (chartspace-mockup.html pins
+# chartspace-mockup.js by SHA-384 integrity hash, so neither file's bytes are modified), and
+# phone-number normalization prototype code/requirements. README.md in that prototype directory stays
+# covered by the CC-BY-4.0 superpowers/**/*.md entry above.
+[[annotations]]
+path = [
+  "CARLOS_bootstrap_layout_Example.html",
+  "chartspace/chartspace-mockup.html",
+  "chartspace/chartspace-mockup.js",
+  "superpowers/specs/2026-12-10-phone-number-normalization-prototype/*.py",
+  "superpowers/specs/2026-12-10-phone-number-normalization-prototype/browser/**",
+  "superpowers/specs/2026-12-10-phone-number-normalization-prototype/requirements.txt",
+]
+SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "AGPL-3.0-or-later"
+
 # API documentation artifacts in binary/JSON formats written for Magenta Health in 2025.
 [[annotations]]
 path = "postman-soap-collection.json"

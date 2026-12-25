@@ -131,9 +131,10 @@ class JasperTemplateFontPolicyUnitTest {
     @Test
     @DisplayName("should find every shipped template, so the policy checks below are never vacuous")
     void shouldDiscoverShippedTemplates_forTheWholeApplication() {
-        // The two obsolete Java-source statement copies were removed; all 40 runtime
-        // templates remain under resources and must still compile and satisfy the font policy.
-        assertThat(templates).hasSizeGreaterThanOrEqualTo(40);
+        // The two obsolete Java-source statement copies and the two sample root label templates
+        // (label-appt.xml, label.xml) were removed; all 38 runtime templates remain under
+        // resources and must still compile and satisfy the font policy.
+        assertThat(templates).hasSizeGreaterThanOrEqualTo(38);
         assertThat(templates).extracting(Template::path)
                 .allMatch(path -> path.startsWith(Path.of("src/main/resources")))
                 .contains(Path.of("src/main/resources/oscar/oscarBilling/ca/on/reports/end_year_statement_report.jrxml"),

@@ -62,8 +62,6 @@ src/main/java/io/github/carlos_emr/carlos/report/data/DemographicReportColumns.j
 src/main/java/io/github/carlos_emr/carlos/report/pageUtil/RptDownloadCSVServlet.java | object | Demographic report CSV: native SQL on phone, phone2 and demographicExt values
 src/main/java/io/github/carlos_emr/carlos/utility/ContextStartupListener.java | stored | Checks and writes only the literal 'done' for the global O19Import.Rourke2017Answers marker in property
 src/main/resources/DocXferConfig.xml | marked | Marked display fields via MsgGenerate, physical machine data retained
-src/main/resources/label-appt.xml | marked | Jasper expression formats current demographic home phone through PhoneColumn
-src/main/resources/label.xml | marked | Jasper expression formats current demographic home phone through PhoneColumn
 src/main/resources/oscar/eform/apconfig.xml | marked | eForm database tags: patient, provider (incl. comments xml_p_fax), clinic, site, specialist and referral numbers
 src/main/resources/oscar/oscarDemographic/Chartlabel.xml | marked | Jasper expression formats current demographic home phone through PhoneColumn
 src/main/resources/oscar/oscarDemographic/label.xml | marked | Jasper expression formats current demographic home phone through PhoneColumn
