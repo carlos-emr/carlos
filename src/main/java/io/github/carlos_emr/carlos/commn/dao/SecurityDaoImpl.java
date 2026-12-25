@@ -34,6 +34,7 @@ package io.github.carlos_emr.carlos.commn.dao;
 import java.util.Date;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Predicate;
 
 import io.github.carlos_emr.carlos.security.AccountLivenessResolver;
 import jakarta.persistence.LockModeType;
@@ -152,11 +153,21 @@ public class SecurityDaoImpl extends AbstractDaoImpl<Security> implements Securi
     @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public MfaAttempt recordMfaAttempt(Security expected, Long matchedStep) {
+        return recordMfaAttempt(expected, matchedStep, AccountLivenessResolver::isSecurityLive);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public MfaAttempt recordMfaAttemptBeforeForcedReset(Security expected, Long matchedStep) {
+        return recordMfaAttempt(expected, matchedStep, AccountLivenessResolver::isSecurityUnexpired);
+    }
+
+    private MfaAttempt recordMfaAttempt(Security expected, Long matchedStep, Predicate<Security> mayAnswer) {
         String password = expected.getPassword();
         String secret = expected.getMfaSecret();
         String provider = expected.getProviderNo();
         Security current = lockSecurity(expected.getId());
-        if (!AccountLivenessResolver.isSecurityLive(current) || !current.isUsingMfa()
+        if (!mayAnswer.test(current) || !current.isUsingMfa()
                 || !Objects.equals(password, current.getPassword())
                 || !Objects.equals(secret, current.getMfaSecret())
                 || !Objects.equals(provider, current.getProviderNo())) {

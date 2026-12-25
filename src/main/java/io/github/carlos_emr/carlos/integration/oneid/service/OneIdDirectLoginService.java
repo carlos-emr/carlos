@@ -684,7 +684,7 @@ public class OneIdDirectLoginService {
         if (reqs.mfaCode()) {
             String secret = readMfaSecretFailClosed(security);
             SecurityDao.MfaAttempt attempt = NativeLocalAuthBridge.verifyTotpWithReplayGuard(
-                    securityDao, security, secret, submission.mfaCode(), now);
+                    securityDao, security, secret, submission.mfaCode(), now, reqs.forcedReset());
             if (attempt == SecurityDao.MfaAttempt.BLOCKED) {
                 revokePendingGrant(grant, preAuthSession, now);
                 String ref = auditService.record(deploymentId, "ONEID_DIRECT_MFA_LOCKED", "DENIED",
@@ -705,7 +705,7 @@ public class OneIdDirectLoginService {
                         OutcomeStatus.RETRYABLE_PROOF_ERROR, null, "MFA_ENROLLMENT_REQUIRED", null);
             }
             SecurityDao.MfaAttempt attempt = NativeLocalAuthBridge.verifyTotpWithReplayGuard(
-                    securityDao, security, pendingSecret, submission.mfaCode(), now);
+                    securityDao, security, pendingSecret, submission.mfaCode(), now, reqs.forcedReset());
             if (attempt == SecurityDao.MfaAttempt.BLOCKED) {
                 revokePendingGrant(grant, preAuthSession, now);
                 String ref = auditService.record(deploymentId, "ONEID_DIRECT_MFA_LOCKED", "DENIED",
@@ -741,8 +741,10 @@ public class OneIdDirectLoginService {
                 // the enrollment checked it against the proof-time version, moving lastUpdateDate
                 // on. Write it out, since the reset reads the row again under lock and would
                 // otherwise discard it, and bind the reset to the row as the enrollment left it.
+                // Read it back for that: MariaDB keeps lastUpdateDate in whole seconds only.
                 securityDao.flush();
-                passwordResetVersion = SecurityEditVersion.forPasswordReset(security);
+                passwordResetVersion = SecurityEditVersion.forPasswordReset(
+                        securityDao.findForUpdate(security.getSecurityNo()));
             }
         }
 

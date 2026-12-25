@@ -190,6 +190,58 @@ class OneIdDirectLoginProofIntegrationTest extends CarlosTestBase {
                 .isNull();
     }
 
+    @Test
+    @DisplayName("should save the new password when the same login also answers its MFA code")
+    void shouldSaveTheNewPassword_whenTheLoginAlsoAnswersItsMfaCode() throws Exception {
+        changeLogin(login -> {
+            login.setForcePasswordReset(Boolean.TRUE);
+            login.setMfaSecret(encrypted(TOTP_SECRET));
+        });
+
+        OneIdDirectLoginService.DirectLoginOutcome outcome = submit(proof(CURRENT_PASSWORD, NEW_PASSWORD, code()));
+
+        assertThat(outcome.reasonCode()).isEqualTo("PASSWORD_UPDATED");
+        assertThat(outcome.status()).isEqualTo(OneIdDirectLoginService.OutcomeStatus.PASSWORD_UPDATED);
+        Security saved = storedLogin();
+        assertThat(saved.isForcePasswordReset()).isFalse();
+        assertThat(securityManager.matchesPassword(NEW_PASSWORD, saved.getPassword())).isTrue();
+        assertThat(lastUsedStep()).as("the code cannot be used again").isEqualTo(NOW.getEpochSecond() / 30);
+    }
+
+    @Test
+    @DisplayName("should set up MFA and save the new password in one step when the login needs both")
+    void shouldSetUpMfaAndSaveTheNewPassword_whenTheLoginNeedsBoth() throws Exception {
+        changeLogin(login -> login.setForcePasswordReset(Boolean.TRUE));
+        request.getSession().setAttribute(OneIdDirectLoginService.SESSION_PENDING_MFA_ENROLL_SECRET, TOTP_SECRET);
+
+        OneIdDirectLoginService.DirectLoginOutcome outcome = submit(proof(CURRENT_PASSWORD, NEW_PASSWORD, code()));
+
+        assertThat(outcome.reasonCode()).isEqualTo("PASSWORD_UPDATED");
+        Security saved = storedLogin();
+        assertThat(saved.isForcePasswordReset()).isFalse();
+        assertThat(EncryptionUtils.decrypt(saved.getMfaSecret())).isEqualTo(TOTP_SECRET);
+        assertThat(securityManager.matchesPassword(NEW_PASSWORD, saved.getPassword())).isTrue();
+    }
+
+    @Test
+    @DisplayName("should keep the password and count the attempt when the MFA code is wrong")
+    void shouldKeepThePassword_whenTheMfaCodeIsWrong() {
+        changeLogin(login -> {
+            login.setForcePasswordReset(Boolean.TRUE);
+            login.setMfaSecret(encrypted(TOTP_SECRET));
+        });
+
+        OneIdDirectLoginService.DirectLoginOutcome outcome =
+                submit(proof(CURRENT_PASSWORD, NEW_PASSWORD, "not-a-code"));
+
+        assertThat(outcome.status()).isEqualTo(OneIdDirectLoginService.OutcomeStatus.RETRYABLE_PROOF_ERROR);
+        assertThat(outcome.reasonCode()).isEqualTo("INVALID_MFA_CODE");
+        Security saved = storedLogin();
+        assertThat(saved.isForcePasswordReset()).isTrue();
+        assertThat(securityManager.matchesPassword(CURRENT_PASSWORD, saved.getPassword())).isTrue();
+        assertThat(saved.recentMfaFailures(System.currentTimeMillis())).isEqualTo(1);
+    }
+
     private OneIdDirectLoginService.DirectLoginOutcome submit(OneIdDirectLoginService.ChallengeSubmission proof) {
         return service.submitLocalProof(request, new MockHttpServletResponse(), config, profile, proof, REMOTE_IP);
     }

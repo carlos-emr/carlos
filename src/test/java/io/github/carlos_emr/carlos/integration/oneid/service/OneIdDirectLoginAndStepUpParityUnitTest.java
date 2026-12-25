@@ -183,6 +183,8 @@ class OneIdDirectLoginAndStepUpParityUnitTest extends CarlosUnitTestBase {
         when(epochDao.findBySecurityNo(any())).thenReturn(Optional.empty());
         when(securityDao.recordMfaAttempt(any(), any())).thenAnswer(invocation ->
                 invocation.getArgument(1) != null ? SecurityDao.MfaAttempt.ACCEPTED : SecurityDao.MfaAttempt.INVALID);
+        when(securityDao.recordMfaAttemptBeforeForcedReset(any(), any())).thenAnswer(invocation ->
+                invocation.getArgument(1) != null ? SecurityDao.MfaAttempt.ACCEPTED : SecurityDao.MfaAttempt.INVALID);
     }
 
     @Test
@@ -971,9 +973,14 @@ class OneIdDirectLoginAndStepUpParityUnitTest extends CarlosUnitTestBase {
             when(revocationService.resetPasswordAndRevoke(eq(404), any(), eq("$2a$10$newhash"))).thenReturn(true);
             // Enrollment stamps the locked row, which this transaction's copy of the login shares.
             org.mockito.Mockito.doAnswer(invocation -> {
-                security.setLastUpdateDate(Date.from(NOW.plusSeconds(1)));
+                security.setLastUpdateDate(Date.from(NOW.plusMillis(1_640)));
                 return null;
             }).when(mfaManager).saveMfaSecret(any(LoggedInInfo.class), eq(security), eq(ENROLL_SECRET_A));
+            // Reading the row again brings back what the database kept of that time: whole seconds.
+            when(securityDao.findForUpdate(404)).thenAnswer(invocation -> {
+                security.setLastUpdateDate(Date.from(NOW.plusSeconds(1)));
+                return security;
+            });
             MockHttpServletRequest request = preAuthRequest("revoked-handle");
             request.getSession().setAttribute(OneIdDirectLoginService.SESSION_PENDING_MFA_ENROLL_SECRET, ENROLL_SECRET_A);
 
@@ -988,6 +995,7 @@ class OneIdDirectLoginAndStepUpParityUnitTest extends CarlosUnitTestBase {
             ArgumentCaptor<String> resetVersion = ArgumentCaptor.forClass(String.class);
             order.verify(revocationService).resetPasswordAndRevoke(eq(404), resetVersion.capture(), eq("$2a$10$newhash"));
             // The reset is bound to the row as the enrollment left it, not to the proof-time row.
+            security.setLastUpdateDate(Date.from(NOW.plusSeconds(1)));
             assertThat(resetVersion.getValue())
                     .isEqualTo(SecurityEditVersion.forPasswordReset(security))
                     .isNotEqualTo(proofVersion);
