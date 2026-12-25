@@ -280,4 +280,35 @@ class PhsStarUploadIntegrationTest extends LabUploadPageTestBase {
                     assertThat(cell.getValue()).contains("0102");
                 });
     }
+
+    private String temporaryNumber(Demographic patient) {
+        return tx.execute(status -> OtherIdManager.getDemoOtherId(patient.getDemographicNo(), "TMR"));
+    }
+
+    @Test
+    void shouldFindThePatientByTheTemporaryNumber_afterAnUpdateNamedIt() throws Exception {
+        Demographic patient = storedPatient();
+        String temporary = "T" + chartNo;
+
+        assertThat(upload("PHS", adt("A08", mrn() + "~" + temporary + "^^^TEST^TMR", "FAKE-STORED^FAKE-Chart",
+                "19500203|F"))).isEqualTo("COMPLETED");
+        assertThat(temporaryNumber(patient)).isEqualTo(temporary);
+
+        assertThat(upload("PHS", adt("A08", temporary + "^^^TEST^TMR", "FAKE-SECOND^FAKE-Chart", "19500203|F")))
+                .isEqualTo("COMPLETED");
+        assertThat(chart(patient).getLastName()).isEqualTo("FAKE-SECOND");
+    }
+
+    @Test
+    void shouldReplaceTheTemporaryNumber_whenAnUpdateNamesAnother() throws Exception {
+        Demographic patient = storedPatient();
+        String update = adt("A08", mrn() + "~T1" + chartNo + "^^^TEST^TMR", "FAKE-STORED^FAKE-Chart", "19500203|F");
+
+        assertThat(upload("PHS", update)).isEqualTo("COMPLETED");
+        assertThat(upload("PHS", update.replace("~T1", "~T2"))).isEqualTo("COMPLETED");
+        assertThat(upload("PHS", update.replace("~T1" + chartNo + "^^^TEST^TMR", "")))
+                .as("an update without a temporary number").isEqualTo("COMPLETED");
+
+        assertThat(temporaryNumber(patient)).isEqualTo("T2" + chartNo);
+    }
 }

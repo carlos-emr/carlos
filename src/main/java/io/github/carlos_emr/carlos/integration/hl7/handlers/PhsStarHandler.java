@@ -344,16 +344,10 @@ public class PhsStarHandler extends BasePhsStarHandler {
         PatientPhoneCompanions.record(SpringUtils.getBean(DemographicExtDao.class), demo.getDemographicNo(),
                 demo.getProviderNo(), null, List.of(home, work));
 
-        //save temporary MRN (might want to check to see if this key already exists)
+        //save temporary MRN; one that is already stored is kept, another one replaces it
         PatientId tempMrn = internalIds.get("TMR");
-        if (tempMrn != null && OtherIdManager.getDemoOtherId(demographicNo, "TMR") == null) {
-            if (OtherIdManager.getDemoOtherId(demographicNo, "TMR") != null) {
-                OtherIdManager.saveIdDemographic(demographicNo, "TMR", tempMrn.getId());
-            } else {
-                OtherId oid = OtherIdManager.getDemoOtherIdAsOtherId(demographicNo, "TMR");
-                oid.setOtherId(tempMrn.getId());
-                OtherIdManager.merge(oid);
-            }
+        if (tempMrn != null) {
+            OtherIdManager.saveIdDemographic(demographicNo, "TMR", tempMrn.getId());
         }
 
     }
