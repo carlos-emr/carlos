@@ -646,6 +646,8 @@ async function workflow(s) {
       { waitUntil: 'domcontentloaded', timeout: 20000 });
     await opened.waitForLoadState('domcontentloaded', { timeout: 20000 });
     await waitForNavbars(opened, 30000);
+    // The chart asks for its note once the page stands; until then the form names no note.
+    await opened.locator('textarea[name="caseNote_note"]').first().waitFor({ state: 'visible', timeout: 20000 });
     const committedId = write.headers()['x-carlos-encounter-note-id'];
     h.assert(/^[1-9]\d*$/.test(committedId)
       && await opened.locator('#caseManagementEntryForm [name="noteId"]').inputValue() === committedId
