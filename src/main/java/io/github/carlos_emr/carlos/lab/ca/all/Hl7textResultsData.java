@@ -78,6 +78,7 @@ import io.github.carlos_emr.carlos.lab.ca.all.parsers.ExcellerisOntarioHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.OlisHl7DisplayHandler;
+import io.github.carlos_emr.carlos.lab.ca.all.util.ReferenceRange;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
@@ -452,7 +453,7 @@ public class Hl7textResultsData {
 
                 String olis_status = h.getOBXResultStatus(i, j);
                 String sourceFlag = h.getOBXAbnormalFlag(i, j);
-                String[] refRange = splitRefRange(h.getOBXReferenceRange(i, j));
+                String[] refRange = ReferenceRange.split(h.getOBXReferenceRange(i, j));
                 String blocked = h.isTestResultBlocked(i, j) ? "BLOCKED" : null;
                 String comments = "";
                 for (int l = 0; l < h.getOBXCommentCount(i, j); l++) {
@@ -1313,40 +1314,5 @@ public class Hl7textResultsData {
         }
 
         return labResults;
-    }
-
-    private static String[] splitRefRange(String refRangeTxt) {
-        refRangeTxt = refRangeTxt.trim();
-        String[] refRange = {"", "", ""};
-        String numeric = "-. 0123456789";
-        boolean textual = false;
-        if (refRangeTxt == null || refRangeTxt.length() == 0) return refRange;
-
-        for (int i = 0; i < refRangeTxt.length(); i++) {
-            if (!numeric.contains(refRangeTxt.subSequence(i, i + 1))) {
-                if (i > 0 || (refRangeTxt.charAt(i) != '>' && refRangeTxt.charAt(i) != '<')) {
-                    textual = true;
-                    break;
-                }
-            }
-        }
-        if (textual) {
-            refRange[0] = refRangeTxt;
-        } else {
-            if (refRangeTxt.charAt(0) == '>') {
-                refRange[1] = refRangeTxt.substring(1).trim();
-            } else if (refRangeTxt.charAt(0) == '<') {
-                refRange[2] = refRangeTxt.substring(1).trim();
-            } else {
-                String[] tmp = refRangeTxt.split("-");
-                if (tmp.length == 2) {
-                    refRange[1] = tmp[0].trim();
-                    refRange[2] = tmp[1].trim();
-                } else {
-                    refRange[0] = refRangeTxt;
-                }
-            }
-        }
-        return refRange;
     }
 }

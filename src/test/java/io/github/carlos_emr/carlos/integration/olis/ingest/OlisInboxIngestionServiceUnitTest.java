@@ -897,6 +897,21 @@ class OlisInboxIngestionServiceUnitTest {
         assertThat(storedMeasurements).hasSize(filed);
     }
 
+    @ParameterizedTest
+    @CsvSource({
+            "3.6-6.0, 3.6, 6.0, ''", "3.6 - 6.0, 3.6, 6.0, ''", "<6.1, '', 6.1, ''", "> 60, 60, '', ''",
+            "FAKE-Negative, '', '', FAKE-Negative", "'', '', '', ''"})
+    void shouldStoreTheReferenceLimitsLikeOtherLabs_forTheMeasurementGraph(
+            String printed, String minimum, String maximum, String text) {
+        service.ingestNormalizedReport(new OlisHl7v251ResponseParser().parseSingleReport(
+                namedReport("", "").rawHl7Message().replace("|3.6-6.0|", "|" + printed + "|")), 501, null, "SYSTEM");
+
+        assertThat(storedMeasurements).hasSize(1);
+        assertThat(extension("minimum")).isEqualTo(minimum);
+        assertThat(extension("maximum")).isEqualTo(maximum);
+        assertThat(extension("range")).isEqualTo(text);
+    }
+
     @Test
     void shouldDeliverTheStoredReportToASecondDoctor_whenItIsFetchedAgain() {
         OlisNormalizedReport report = namedReport("", "");

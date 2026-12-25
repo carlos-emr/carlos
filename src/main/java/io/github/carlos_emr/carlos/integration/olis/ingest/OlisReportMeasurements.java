@@ -36,6 +36,7 @@ import io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingDto.ReportedRe
 import io.github.carlos_emr.carlos.lab.ca.all.LabMeasurementFilingDto;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.OlisHl7DisplayHandler;
+import io.github.carlos_emr.carlos.lab.ca.all.util.ReferenceRange;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import java.util.ArrayList;
@@ -230,7 +231,10 @@ public final class OlisReportMeasurements {
         extensions.put("datetime", observed.text());
         putIfStated(extensions, "request_datetime", OlisObservationTime.storedText(request.specimenCollectedAt()));
         putIfStated(extensions, "unit", result.units());
-        putIfStated(extensions, "range", result.referenceRange());
+        String[] range = ReferenceRange.split(result.referenceRange());
+        putIfStated(extensions, "range", range[0]);
+        putIfStated(extensions, "minimum", range[1]);
+        putIfStated(extensions, "maximum", range[2]);
         if (result.sensitiveOverride() || report.overrideApplied()) {
             extensions.put("sensitive_override", "true");
         }
