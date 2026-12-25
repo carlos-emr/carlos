@@ -25,7 +25,7 @@
 				ie: WHERE demographic.provider_no = ${provider}
 			-->
 			<parameter id="provider" name="provider_no" value="loggedInProvider" />
-			<parameter id="prevention" name="prevention_code" value="'flu'" />
+			<parameter id="prevention" name="prevention_code" value="Inf,Flu,Influenza" />
 			<parameter id="pstatus" name="Patient Status" value="'%AC%'" />
 			<parameter id="rosterstatus" name="Patient Roster Status" value="'%RO%'" />	
 			<parameter id="ageasof" name="Patient Age As Of Date" value="STR_TO_DATE( CONCAT( '31,', '12,', ( YEAR( NOW() ) - 1 )  ),'%d,%m,%Y')" />	
@@ -64,11 +64,12 @@
 					JOIN (
 						SELECT MAX(id) AS id2
 						FROM preventions
-						WHERE prevention_type = ${prevention}
+						WHERE prevention_type IN ${prevention}
 						AND demographic_no > 0
 						AND deleted = 0
-						AND refused = 0
-						AND DATE(prevention_date) BETWEEN DATE_SUB( ${upperLimit.date}, INTERVAL ${lowerLimit.date} MONTH ) AND STR_TO_DATE( CONCAT( '31,', '12,', ( YEAR( NOW() ) - 1 )  ),'%d,%m,%Y')
+						-- 0 = given here, 3 = given elsewhere, for example at a pharmacy or at work
+						AND refused IN (0, 3)
+						AND DATE(prevention_date) BETWEEN DATE_SUB( ${upperLimit.date}, INTERVAL ${lowerLimit.date} MONTH ) AND ${upperLimit.date}
 						GROUP BY demographic_no
 					)p2
 					ON(p2.id2 = p.id)
@@ -94,7 +95,7 @@
 			<parameter id="provider" name="provider_no" value="loggedInProvider" />
 			<parameter id="serviceCode" name="billing_service_codes" value="G590A,G591A,Q690A,Q691A" />
 			<parameter id="trackingCode" name="billing_tracking_codes" value="'Q130A'" />
-			<parameter id="prevention" name="prevention_code" value="'flu'" />
+			<parameter id="prevention" name="prevention_code" value="Inf,Flu,Influenza" />
 			<parameter id="pstatus" name="Patient Status" value="'%AC%'" />
 			<parameter id="rosterstatus" name="Patient Roster Status" value="'%RO%'" />	
 			<parameter id="ageasof" name="Patient Age As Of Date" value="STR_TO_DATE( CONCAT( '31,', '12,', YEAR( NOW() ) - 1   ),'%d,%m,%Y')" />	
@@ -118,10 +119,10 @@
 			<column id="status" name="CASE 
 					WHEN IFNULL(FLU.refused, -1) = -1
 					THEN 'Not Done'		
-					WHEN IFNULL(FLU.refused, -1) = 0 
+					WHEN IFNULL(FLU.refused, -1) IN (0, 3)
 						AND ( DATE(FLU.prevention_date) BETWEEN DATE_SUB( ${upperLimit.date}, INTERVAL ${lowerLimit.date} MONTH ) AND ${upperLimit.date} )
 					THEN 'Eligible'			
-					WHEN IFNULL(FLU.refused, -1) = 0 
+					WHEN IFNULL(FLU.refused, -1) IN (0, 3)
 						AND ( DATE(FLU.prevention_date) > ${upperLimit.date} )
 					THEN 'Done'			
 					WHEN IFNULL(FLU.refused, -1) = 1
@@ -155,11 +156,11 @@
 					WHEN IFNULL(FLU.refused, -1) = -1
 					THEN 'Not Done'
 			
-					WHEN IFNULL(FLU.refused, -1) = 0 
+					WHEN IFNULL(FLU.refused, -1) IN (0, 3)
 						AND ( DATE(FLU.prevention_date) BETWEEN DATE_SUB( ${upperLimit.date}, INTERVAL ${lowerLimit.date} MONTH ) AND ${upperLimit.date} )
 					THEN 'Eligible'
 			
-					WHEN IFNULL(FLU.refused, -1) = 0 
+					WHEN IFNULL(FLU.refused, -1) IN (0, 3)
 						AND ( DATE(FLU.prevention_date) > ${upperLimit.date} )
 					THEN 'Done'
 			
@@ -180,21 +181,33 @@
 				-- LOOK FOR MOST RECENT FLU IMMUNIZATIONS
 				LEFT JOIN ( 
 					SELECT p.demographic_no, p.id, p.prevention_date, p.refused
-					FROM preventions p	
-					JOIN (
-						SELECT MAX(id) AS id2
-						FROM preventions
-						WHERE prevention_type = ${prevention}
-						AND demographic_no > 0
-						AND deleted = 0
-						AND DATE(prevention_date) BETWEEN DATE_SUB( ${upperLimit.date}, INTERVAL ${lowerLimit.date} MONTH ) AND STR_TO_DATE( CONCAT( '31,', '12,', ( YEAR( NOW() ) - 1 )  ),'%d,%m,%Y')
-						GROUP BY demographic_no
-					)p2
-					ON(p2.id2 = p.id)
+					FROM (
+						-- The summary counts every shot given up to January 31, so such a shot goes first,
+						-- whatever was recorded after it. Then come an exclusion in that season, a shot given
+						-- since then, which the status shows as Done, and a refusal.
+						-- Within each, the latest by its own date, not the one typed in last; the id only
+						-- breaks a tie.
+						SELECT s.demographic_no, s.id, s.prevention_date, s.refused,
+							ROW_NUMBER() OVER ( PARTITION BY s.demographic_no
+								ORDER BY CASE WHEN s.refused = 1 THEN 3
+										WHEN DATE(s.prevention_date) > ${upperLimit.date} THEN 2
+										WHEN s.refused = 2 THEN 1
+										ELSE 0 END,
+									s.prevention_date DESC, s.id DESC ) AS recency
+						FROM preventions s
+						INNER JOIN demographic sd
+						ON ( sd.demographic_no = s.demographic_no )
+						WHERE s.prevention_type IN ${prevention}
+						AND s.demographic_no > 0
+						AND s.deleted = 0
+						AND ( DATE(s.prevention_date) BETWEEN DATE_SUB( ${upperLimit.date}, INTERVAL ${lowerLimit.date} MONTH ) AND ${upperLimit.date}
+							OR ( DATE(s.prevention_date) > ${upperLimit.date} AND s.refused IN (0, 3) ) )
+						-- ensure the patient was 65 at the time.
+						AND FLOOR( ABS( DATEDIFF( STR_TO_DATE( CONCAT(sd.year_of_birth,",",sd.month_of_birth,",",sd.date_of_birth), '%Y,%m,%d' ), s.prevention_date ) / 365.25 ) ) >= ${lowerLimit.age}
+					) p
+					WHERE p.recency = 1
 				) FLU 
-				-- ensure the patient was 65 at the time.
-				ON (d.demographic_no = FLU.demographic_no 
-				AND FLOOR( ABS( DATEDIFF( STR_TO_DATE( CONCAT(d.year_of_birth,",",d.month_of_birth,",",d.date_of_birth), '%Y,%m,%d' ), FLU.prevention_date ) / 365.25 ) ) >= ${lowerLimit.age} )
+				ON (d.demographic_no = FLU.demographic_no)
 			
 			
 				-- TRACKING/EXCLUSION CODE USED. A deleted claim or claim item (status D) does not count.

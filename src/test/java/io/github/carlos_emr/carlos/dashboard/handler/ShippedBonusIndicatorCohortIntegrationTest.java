@@ -82,7 +82,7 @@ class ShippedBonusIndicatorCohortIntegrationTest {
         connection = DriverManager.getConnection("jdbc:h2:mem:bonus_cohort_" + UUID.randomUUID()
                 + ";MODE=MySQL;DATABASE_TO_UPPER=false;CASE_INSENSITIVE_IDENTIFIERS=TRUE;IGNORECASE=TRUE", "sa", "");
         try (Statement ddl = connection.createStatement()) {
-            for (String function : List.of("STR_TO_DATE", "DATE_FORMAT", "DATE_SUB", "DATE_ADD", "DAYS_APART")) {
+            for (String function : List.of("STR_TO_DATE", "DATE_FORMAT", "DATE_SUB", "DATE_ADD", "DAYS_APART", "MONTHS_APART")) {
                 ddl.execute("CREATE ALIAS " + function + " FOR \"" + MariaDbDates.class.getName() + "."
                         + function.toLowerCase(java.util.Locale.ROOT) + "\"");
             }
@@ -366,6 +366,113 @@ class ShippedBonusIndicatorCohortIntegrationTest {
                 .containsEntry("FAKE-both-after", "2.6");
     }
 
+    @Test
+    @DisplayName("should count flu shots under every stored name, up to January 31 and wherever they were given")
+    void shouldCountFluShot_forEverySeasonalRecord() throws Exception {
+        prevention(patient("FAKE-november", BORN_1950), "Inf", "2025-11-10", COMPLETED);
+        prevention(patient("FAKE-retired-name", BORN_1950), "Flu", "2025-11-10", COMPLETED);
+        prevention(patient("FAKE-january", BORN_1950), "Inf", "2026-01-10", COMPLETED);
+        prevention(patient("FAKE-last-day", BORN_1950), "Inf", "2026-01-31", COMPLETED);
+        prevention(patient("FAKE-pharmacy", BORN_1950), "Inf", "2025-11-10", COMPLETED_EXTERNALLY);
+        int given = patient("FAKE-given-then-declined", BORN_1950);
+        prevention(given, "Inf", "2025-11-10", COMPLETED);
+        prevention(given, "Inf", "2026-01-10", DECLINED);
+        int noLonger = patient("FAKE-given-then-ineligible", BORN_1950);
+        prevention(noLonger, "Inf", "2025-11-10", COMPLETED);
+        prevention(noLonger, "Inf", "2026-01-10", INELIGIBLE);
+        int excluded = patient("FAKE-ineligible-then-given", BORN_1950);
+        prevention(excluded, "Inf", "2025-11-10", INELIGIBLE);
+        prevention(excluded, "Inf", "2026-02-01", COMPLETED);
+        int again = patient("FAKE-two-seasons", BORN_1950);
+        prevention(again, "Inf", "2025-11-10", COMPLETED);
+        prevention(again, "Inf", "2026-11-10", COMPLETED);
+        prevention(patient("FAKE-february", BORN_1950), "Inf", "2026-02-01", COMPLETED);
+        prevention(patient("FAKE-season-before", BORN_1950), "Inf", "2025-02-10", COMPLETED);
+        prevention(patient("FAKE-declined", BORN_1950), "Inf", "2025-11-10", DECLINED);
+        prevention(patient("FAKE-ineligible", BORN_1950), "Inf", "2025-11-10", INELIGIBLE);
+        prevention(patient("FAKE-other-vaccine", BORN_1950), "Pneu-P-23", "2025-11-10", COMPLETED);
+
+        String template = "flu_immunization_bonus.xml";
+        Summary counts = summary(template);
+        Map<String, String> statuses = column(template, "Status");
+        Map<String, String> dates = column(template, "Last FLU Date");
+        SoftAssertions.assertSoftly(softly -> {
+            softly.assertThat(counts).isEqualTo(new Summary(8, 6));
+            softly.assertThat(statuses).isEqualTo(Map.ofEntries(
+                    Map.entry("FAKE-november", "Eligible"), Map.entry("FAKE-retired-name", "Eligible"),
+                    Map.entry("FAKE-january", "Eligible"), Map.entry("FAKE-last-day", "Eligible"),
+                    Map.entry("FAKE-pharmacy", "Eligible"), Map.entry("FAKE-given-then-declined", "Eligible"),
+                    Map.entry("FAKE-given-then-ineligible", "Eligible"),
+                    Map.entry("FAKE-ineligible-then-given", "Ineligible"),
+                    Map.entry("FAKE-two-seasons", "Eligible"), Map.entry("FAKE-february", "Done"),
+                    Map.entry("FAKE-season-before", "Not Done"), Map.entry("FAKE-declined", "Refused"),
+                    Map.entry("FAKE-ineligible", "Ineligible"), Map.entry("FAKE-other-vaccine", "Not Done")));
+            softly.assertThat(dates).containsEntry("FAKE-two-seasons", "11-10-2025")
+                    .containsEntry("FAKE-given-then-declined", "11-10-2025")
+                    .containsEntry("FAKE-given-then-ineligible", "11-10-2025").containsEntry("FAKE-february", "02-01-2026");
+        });
+    }
+
+    @Test
+    @DisplayName("should ignore a deleted flu claim")
+    void shouldIgnoreFluCodes_whenClaimIsDeleted() throws Exception {
+        for (String code : List.of("Q130A", "G590A")) {
+            int patient = patient("FAKE-" + code, BORN_1950);
+            prevention(patient, "Inf", "2025-11-10", COMPLETED);
+            bill(patient, code, "2025-11-20", "D", "D");
+            int billed = patient("FAKE-billed-" + code, BORN_1950);
+            prevention(billed, "Inf", "2025-11-10", COMPLETED);
+            bill(billed, code, "2025-11-20");
+        }
+
+        assertThat(column("flu_immunization_bonus.xml", "Tracking Code")).isEqualTo(Map.of("FAKE-Q130A", "0",
+                "FAKE-G590A", "0", "FAKE-billed-Q130A", "Q130A", "FAKE-billed-G590A", "0"));
+        assertThat(column("flu_immunization_bonus.xml", "Service Code")).isEqualTo(Map.of("FAKE-Q130A", "0",
+                "FAKE-G590A", "0", "FAKE-billed-Q130A", "0", "FAKE-billed-G590A", "G590A"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({
+            "current names, Rota-1, Men-C-C, MMR, Var, 0",
+            "other current names, Rota-5, Men-C-C, MMR, Var, 0",
+            "unspecified rotavirus, Rota, Men-C-C, MMR, Var, 0",
+            "retired names, Rot, MenC-C, MMR, VZ, 0",
+            "combined vaccine, Rota-1, Men-C-C, MMR-Var, MMR-Var, 0",
+            "retired combined vaccine, Rota-1, Men-C-C, MMRV, MMRV, 0",
+            "given elsewhere, Rota-1, Men-C-C, MMR, Var, 3"
+    })
+    @DisplayName("should count a fully immunized child whatever names the vaccines are stored under")
+    void shouldCountImmunizedChild_forEveryStoredName(String label, String rotavirus, String meningococcal, String mmr,
+            String varicella, String refused) throws Exception {
+        immunize(patient("FAKE-child", "2023-03-15"), rotavirus, meningococcal, mmr, varicella, refused);
+        immunize(patient("FAKE-mmr-declined", "2023-03-15"), rotavirus, meningococcal, null, null, refused);
+        prevention(lastPatient, "MMR", "2024-04-01", DECLINED);
+        prevention(lastPatient, "Var", "2024-04-01", INELIGIBLE);
+
+        String template = "childhood_immunization_bonus.xml";
+        assertThat(summary(template)).isEqualTo(new Summary(1, 1));
+        assertThat(column(template, "Rot (2)")).isEqualTo(Map.of("FAKE-child", "2", "FAKE-mmr-declined", "2"));
+        assertThat(column(template, "MenC-C (1)")).isEqualTo(Map.of("FAKE-child", "1", "FAKE-mmr-declined", "1"));
+        assertThat(column(template, "MMR (1)")).isEqualTo(Map.of("FAKE-child", "1", "FAKE-mmr-declined", "refused"));
+        assertThat(column(template, "VZ (1)")).isEqualTo(Map.of("FAKE-child", "1", "FAKE-mmr-declined", "refused"));
+        assertThat(column(template, "DTaP (4)")).isEqualTo(Map.of("FAKE-child", "4", "FAKE-mmr-declined", "4"));
+    }
+
+    @Test
+    @DisplayName("should cover children who are 30 to 42 months old on March 31")
+    void shouldCoverChildren_from30To42Months() throws Exception {
+        patient("FAKE-29-months", "2023-10-01");
+        patient("FAKE-30-months", "2023-09-30");
+        patient("FAKE-42-months", "2022-09-01");
+        patient("FAKE-43-months", "2022-08-31");
+        patient("FAKE-50-months", "2022-01-31");
+
+        assertThat(summary("childhood_immunization_bonus.xml")).isEqualTo(new Summary(0, 2));
+        assertThat(column("childhood_immunization_bonus.xml", "MMR (1)").keySet())
+                .containsExactlyInAnyOrder("FAKE-30-months", "FAKE-42-months");
+    }
+
+    private static final String BORN_1950 = "1950-02-02";
     private static final String COMPLETED = "0";
     private static final String DECLINED = "1";
     private static final String INELIGIBLE = "2";
@@ -434,10 +541,12 @@ class ShippedBonusIndicatorCohortIntegrationTest {
                 .replace("NOW()", "DATE '" + TODAY + "'")
                 .replaceAll("\\bIF ?\\(", "CASEWHEN(")
                 .replaceAll("\\bDATEDIFF\\(", "DAYS_APART(")
+                .replace("TIMESTAMPDIFF( MONTH,", "MONTHS_APART(")
                 .replaceAll(", INTERVAL (\\d+) MONTH *\\)", ", $1)")
                 // MariaDB mixes text with the number 0 in one column; H2 would read the text as a number.
                 .replaceAll(", ?0 ?\\)", ", '0')")
-                .replaceAll("ELSE 0 END", "ELSE '0' END");
+                .replaceAll("ELSE 0 END", "ELSE '0' END")
+                .replaceAll("ELSE (IFNULL\\( \\w+\\.id, '0'\\)) END", "ELSE CAST($1 AS VARCHAR) END");
     }
 
     /** The MariaDB date functions the templates use, for the formats they use. */
@@ -470,6 +579,11 @@ class ShippedBonusIndicatorCohortIntegrationTest {
         public static Integer days_apart(String later, String earlier) {
             return later == null || earlier == null ? null
                     : (int) ChronoUnit.DAYS.between(day(earlier), day(later));
+        }
+
+        /** Completed months, as MariaDB counts them; H2 counts the month borders crossed. */
+        public static int months_apart(Date earlier, Date later) {
+            return (int) ChronoUnit.MONTHS.between(earlier.toLocalDate(), later.toLocalDate());
         }
 
         private static LocalDate day(String value) {
@@ -508,6 +622,26 @@ class ShippedBonusIndicatorCohortIntegrationTest {
     private void prevention(int patient, String type, String date, String refused) throws SQLException {
         update("INSERT INTO preventions (demographic_no, prevention_type, prevention_date, refused) VALUES (?, ?, ?, ?)",
                 patient, type, date + " 09:30:00", refused);
+    }
+
+    /** All doses the childhood report asks for; a null type is left out. */
+    private void immunize(int patient, String rotavirus, String meningococcal, String mmr, String varicella,
+            String refused) throws SQLException {
+        for (String date : List.of("2023-05-20", "2023-07-20", "2023-09-20", "2024-09-20")) {
+            prevention(patient, "DTaP-IPV-Hib", date, COMPLETED);
+        }
+        for (String date : List.of("2023-05-20", "2023-07-20", "2024-03-20")) {
+            prevention(patient, "Pneu-C-13", date, COMPLETED);
+        }
+        prevention(patient, rotavirus, "2023-05-20", refused);
+        prevention(patient, rotavirus, "2023-07-20", refused);
+        prevention(patient, meningococcal, "2024-03-20", refused);
+        if (mmr != null) {
+            prevention(patient, mmr, "2024-04-01", refused);
+        }
+        if (varicella != null && !varicella.equals(mmr)) {
+            prevention(patient, varicella, "2024-06-20", refused);
+        }
     }
 
     private void measurement(int patient, String type, String date) throws SQLException {

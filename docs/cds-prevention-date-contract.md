@@ -118,8 +118,9 @@ inspections finds `preventions` as a table: `SqlTableReferences` scans MariaDB t
 positions (after `FROM`, `JOIN` or a comma of a `FROM` list) under MariaDB's lexical rules
 for quoting, qualified names and comments. It checks the statements produced by executable
 comment version gates across supported MariaDB versions. JSqlParser inspects the statement
-structurally. JSqlParser alone cannot parse either shipped influenza
-dashboard query, in which MariaDB resolves `preventions` (#6344). Columns, aliases, literals
+structurally. JSqlParser alone cannot parse either influenza dashboard query as shipped
+before version 12-25-2026 of that template, which a clinic keeps until it imports the
+template again; MariaDB resolves `preventions` in both (#6344). Columns, aliases, literals
 and look-alike tables such as `preventionsExt` are not the table. SQL that names no
 prevention table keeps its original SQL execution boundary; a parser failure logs a debug
 diagnostic without the query text and refuses nothing.

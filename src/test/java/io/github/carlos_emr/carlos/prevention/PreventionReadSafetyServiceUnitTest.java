@@ -40,9 +40,10 @@ import static org.mockito.Mockito.*;
 /**
  * Outcomes of the prevention-table classifier and the patient-scoped date guard built on it.
  *
- * <p>The shipped influenza dashboard queries are legal MariaDB that JSqlParser 5.3 cannot parse
- * (issue #6344). MariaDB 11.8 resolves the {@code preventions} table in both, so the classifier must
- * as well; the dashboard itself never consults it, and a population caller passes no patient.</p>
+ * <p>The influenza dashboard queries shipped before their version 12-25-2026 are legal MariaDB that
+ * JSqlParser 5.3 cannot parse (issue #6344). MariaDB 11.8 resolves the {@code preventions} table in
+ * both, so the classifier must as well; the dashboard itself never consults it, and a population
+ * caller passes no patient.</p>
  */
 @Tag("unit")
 class PreventionReadSafetyServiceUnitTest {
@@ -53,8 +54,9 @@ class PreventionReadSafetyServiceUnitTest {
 
     /**
      * A select list MariaDB accepts and JSqlParser 5.3 rejects: the upper bound of {@code BETWEEN} is a
-     * call with several arguments, one of them nesting another call, written as the shipped influenza
-     * templates write it. Put before a {@code FROM} clause, it leaves the definition to the
+     * call with several arguments, one of them nesting another call, written as the influenza bonus
+     * template wrote it before its version 12-25-2026. A clinic keeps the copy it imported until it
+     * imports the template again. Put before a {@code FROM} clause, it leaves the definition to the
      * table-reference scan alone.
      */
     private static final String LEGACY_SELECT = "SELECT NOW() BETWEEN NOW()"
@@ -83,12 +85,10 @@ class PreventionReadSafetyServiceUnitTest {
     }
 
     @Test
-    void shouldClassifyWithScanAlone_whenParserRejectsLegacyShape() throws Exception {
+    void shouldClassifyWithScanAlone_whenParserRejectsLegacyShape() {
         // If a JSqlParser upgrade accepts these, the legacy-shape cases below no longer isolate the scan:
         // replace LEGACY_SELECT with a shape the new parser still rejects.
-        for (String sql : new String[] {
-                shippedFluQuery(INDICATOR_QUERY), shippedFluQuery(DRILL_DOWN_QUERY), LEGACY_SELECT + "preventions",
-                PATIENT_LEGACY_SQL}) {
+        for (String sql : new String[] {LEGACY_SELECT + "preventions", PATIENT_LEGACY_SQL}) {
             String inspection = sql.replaceAll("\\$\\{[^}]+}", "?");
             assertThatThrownBy(() -> CCJSqlParserUtil.parse(inspection)).isInstanceOf(JSQLParserException.class);
         }
