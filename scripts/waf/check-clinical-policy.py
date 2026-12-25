@@ -499,10 +499,10 @@ def credential_cases():
                                       signatures=("942100",)))
         # A rule outside the exempt families can still refuse one of these fields; its message repeats the
         # value, and the audit log must not keep it.
-        secret = f"FAKEsecret{form}"
-        cases.append(request_case(f"credential-{form}-refused-not-logged", 7483, route, field, secret + "/../../etc/passwd",
+        refused_text = f"FAKEsecret{form}"
+        cases.append(request_case(f"credential-{form}-refused-not-logged", 7483, route, field, refused_text + "/../../etc/passwd",
                                   extra=settings, expect="inbound", signatures=("930100", "930110", "930120"),
-                                  withheld=(secret,), recorded=True))
+                                  withheld=(refused_text,), recorded=True))
     return cases
 
 

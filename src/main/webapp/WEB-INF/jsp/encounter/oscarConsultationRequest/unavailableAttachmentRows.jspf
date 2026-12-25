@@ -9,6 +9,7 @@
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
+<fmt:setBundle basename="oscarResources"/>
 <c:forEach items="${unavailableRecords}" var="unavailableRecord">
     <tr id="entry_${unavailableField}${unavailableRecord.key}">
         <td>
