@@ -4,7 +4,7 @@ The release team should verify two ways of reopening a record after an edit. Ope
 
 ## Format 8 transfer and restored charts
 
-The [provincial results](evidence/format-8-transfer.json) cover 47 native workflows with imported records. The test used [carlos-ctl 1.5.5](https://github.com/carlos-emr/carlos-ctl/commit/33df9914aad9ed783987454cd8776abfda1d7766) and [CARLOS f7b8314](https://github.com/carlos-emr/carlos/commit/f7b831403c0c4732f7d25c7a5285bcf03e33de49) with the [qualification catalogue](qualification-catalog.json). Use synthetic charts only. These were form-level P4 and P7 runs on schema copies, followed by transactional loads into disposable CARLOS applications. The test did not migrate a whole clinic.
+The [provincial results](evidence/format-8-transfer.json) cover 47 native workflows with imported records. The test used [carlos-ctl 1.5.5](https://github.com/carlos-emr/carlos-ctl/commit/33df9914aad9ed783987454cd8776abfda1d7766) and [CARLOS f7b8314](https://github.com/carlos-emr/carlos/commit/f7b831403c0c4732f7d25c7a5285bcf03e33de49) with the historical format-2 qualification catalogue (since retired in favour of format-1 `authoring/grants.json` and generation `policy.json`). Use synthetic charts only. These were form-level P4 and P7 runs on schema copies, followed by transactional loads into disposable CARLOS applications. The test did not migrate a whole clinic.
 
 | Profile | Workflows | Imported revisions | Original cells | Saves | Latest links |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -22,7 +22,7 @@ Repeat the [database and XML checks](#current-xml-restore-rehearsal) after every
 
 ## What the earlier format 7 installation proved
 
-These trials used synthetic records only. The application was built from `e7a038cf1591ccaf9428639552a29d16d113c79c` with WAR SHA-256 `0568aa0e507fb23a2503990205f2bdd2372e62f5436aaf389d95917e7adea6f5`. The [qualification catalogue](qualification-catalog.json) had SHA-256 `f6f30dddf9f980c1c925961a63f3d892fcf61ece3ef9a9df5e0269a04a59cf88`. The time check described below was added after this trial. Repeat it on the proposed release artifact.
+These trials used synthetic records only. The application was built from `e7a038cf1591ccaf9428639552a29d16d113c79c` with WAR SHA-256 `0568aa0e507fb23a2503990205f2bdd2372e62f5436aaf389d95917e7adea6f5`. The retired format-2 qualification catalogue used in that historical trial had SHA-256 `f6f30dddf9f980c1c925961a63f3d892fcf61ece3ef9a9df5e0269a04a59cf88`; current qualification uses format-1 `authoring/grants.json` and generation `policy.json`. The time check described below was added after this trial. Repeat it on the proposed release artifact.
 
 | Installed application | Imported workflows | Original rows | Cells preserved | Browser saves | Configured latest links checked |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -107,7 +107,7 @@ Test the approved ZIP on a clean copy, compare every field using the legacy XML 
 
 ## Current XML restore rehearsal
 
-The [read-only companion](../../scripts/native-forms-recovery/README.md) covers the ledger and standard row copies. A full backup remains the source of truth for exact row IDs, associations, clinical side effects, notes, attachments and unpinned history.
+The [read-only stored-records check](../../scripts/native-forms-check/README.md) (`StoredForms.java`) covers the ledger and standard row copies. A full backup remains the source of truth for exact row IDs, associations, clinical side effects, notes, attachments and unpinned history.
 
 With the revised Java 25 importer, 52 files from 45 physical MariaDB tables restored without adding the four direct menu registrations. All 13,661 non-ID values matched, including 2,312 SQL nulls. This run regenerated XML from the original SQL rows using the new explicit null markers. Replaying the complete ZIP and individual entries left exactly 52 rows. The same test with the original XML still lost 1,006 text nulls. The earlier encoding contains no information that can recover those values.
 

@@ -62,7 +62,6 @@ Files: database/mysql/migration/bc/V1.0.59.109__widen_birth_types_of_antenatal_2
        scripts/native-forms-acceptance.test.js
        scripts/native-forms-check/README.md
        scripts/native-forms-check/StoredForms.java
-       scripts/native-forms-recovery/*
        scripts/native-forms/*
        scripts/rourke-head-chart.test.js
        scripts/test-native-form-history-migrations.py

@@ -4,7 +4,7 @@
 /*
  * Browser tests of the native form runtime with two invented forms and a small backend.
  *
- *   node --test scripts/native-form-browser/browser.test.js
+ *   node --test scripts/native-form-browser/native-form-browser-checks.js
  *
  * Needs Playwright with Chromium. CARLOS, Tomcat and a database are not needed.
  */
@@ -2397,7 +2397,7 @@ describe('a window for entries', () => {
         assert.equal(backend.requests.length, 0);
         await dialog(page).getByRole('button', {name: 'Choose a date: FAKE date'}).click();
         await dialog(page).last().getByRole('button', {name: /June 9, 2026/}).click();
-        assert.equal(await entry(page, 'FAKE date').inputValue(), '2026-06-09');
+        await eventually(async () => assert.equal(await entry(page, 'FAKE date').inputValue(), '2026-06-09'));
     });
 
     it('stays open with everything in it when CARLOS refuses, and makes another request of the corrected one', async () => {
@@ -6695,7 +6695,7 @@ describe('printing and reports', () => {
             await fill(page, {line1: 'FAKE'});
             backend.next('nativeSave', ...replies);
             await button(page, 'Kept').click();
-            await waitForState(page, 'Unsaved changes');
+            await waitForState(page, name === 'was refused' ? 'Unsaved answers kept privately' : 'Unsaved changes');
             await eventually(async () => assert.match(await page.locator('#native-form').textContent(), new RegExp(words)));
             await page.waitForTimeout(300);
             assert.deepEqual([backend.bodies('nativeReport'), await page.locator('iframe').count()], [[], 0]);
@@ -6975,5 +6975,137 @@ describe('access for everybody', () => {
         const page = await openKite();
         const html = await page.content();
         assert.doesNotMatch(html.slice(0, html.indexOf('native-form-data')).replace(/style="[^"]*"/g, ''), /\son[a-z]+=|javascript:|<style/i);
+    });
+});
+
+describe('remediation regressions', () => {
+    it('treats a repeated HTML 403 after CSRF refresh as a refusal without signing the session out', async () => {
+        const page = await openWalk();
+        await completeWalk(page);
+        await fill(page, {guide: 'FAKE blocked'});
+        backend.next('nativeSave', () => [403, '<h1>Blocked by WAF</h1>'], () => [403, '<h1>Blocked by WAF</h1>']);
+        await button(page, 'Save').click();
+        await page.locator('.nf-notice', {hasText: 'not allowed to save'}).waitFor();
+        assert.equal(await page.locator('.nf-notice', {hasText: 'signed out'}).count(), 0);
+        assert.equal(await page.locator('.nf-sheet').evaluate(node => node.inert), false);
+        assert.equal(backend.bodies('nativeSave').length, 2);
+        await fill(page, {guide: 'FAKE plain'});
+        await button(page, 'Save').click();
+        await saved(page);
+        assert.equal(backend.bodies('nativeSave').length, 3);
+    });
+
+    it('updates a repeating-group plot and each list live when a cell inside a row is edited', async () => {
+        const data = pageData(directory('river-walk'));
+        data.plots.birdPlot = {
+            title: 'Birds plot',
+            x: {min: 0, max: 100, from: 40, to: 340, label: 'Count'},
+            y: {min: 0, max: 100, from: 240, to: 40, label: 'Pairs'},
+            series: [{
+                label: 'Sightings',
+                points: {
+                    from: {rows: 'birds'},
+                    x: {var: 'row', field: 'birdCount'},
+                    y: {var: 'row', field: 'birdPairs'},
+                    label: {value: {var: 'row', field: 'birdName'}}
+                }
+            }]
+        };
+        data.layout.pages[1].items.push(
+            {
+                kind: 'element', tag: 'ul', classes: ['bird-summary'],
+                items: [{
+                    kind: 'each', from: {rows: 'birds'}, as: 'one',
+                    items: [{kind: 'element', tag: 'li', items: [{kind: 'value', value: {var: 'one', field: 'birdName'}}, ': ', {kind: 'value', value: {var: 'one', field: 'birdCount'}}]}],
+                    empty: [{kind: 'element', tag: 'li', items: ['No birds yet']}]
+                }]
+            },
+            {kind: 'plot', plot: 'birdPlot', style: {width: '320px'}}
+        );
+        const page = await openData(data, {assets: directory('river-walk')});
+        await page.getByRole('tab', {name: 'Birds'}).click();
+        assert.deepEqual(await page.locator('.pk-bird-summary li').allTextContents(), ['No birds yet']);
+        await button(page, 'Add row').click();
+        await fill(page, {birdName: 'FAKE robin', birdCount: '12'});
+        await eventually(async () => assert.deepEqual(await page.locator('.pk-bird-summary li').allTextContents(), ['FAKE robin: 12']));
+        await eventually(async () => assert.equal(await page.locator('.nf-plot-point').count(), 1));
+        assert.match(await page.locator('.nf-plot').textContent(), /FAKE robin/);
+        await fill(page, {birdName: 'FAKE heron', birdCount: '20'});
+        await eventually(async () => assert.deepEqual(await page.locator('.pk-bird-summary li').allTextContents(), ['FAKE heron: 20']));
+        await eventually(async () => assert.match(await page.locator('.nf-plot').textContent(), /FAKE heron.*20/));
+    });
+
+    it('preserves encounterFormRecovery and keeps notices interactive when closing a read-only completed form', async () => {
+        const data = pageData(directory('river-walk'));
+        data.behaviour.lifecycle.encounterText = {text: 'noteText', with: {km: {item: 'distance'}}};
+        data.behaviour.lifecycle.submissions = {saveExit: {complete: true, then: 'exit', readOnlyAfter: true}};
+        data.messages.noteText = 'FAKE walk of {km} km';
+        const page = await openData(data, {assets: directory('river-walk')});
+        await page.evaluate(() => {
+            window.__sameDocument = true;
+            window.close = () => { document.body.dataset.closed = 'yes'; };
+        });
+        await completeWalk(page);
+        await button(page, 'Save and exit').click();
+        await answer(page, 'OK');
+        await page.locator('#encounterFormRecovery').waitFor();
+        await page.waitForTimeout(300);
+        assert.equal(await page.evaluate(() => window.__sameDocument), true);
+        assert.equal(await page.locator('body[data-closed]').count(), 0);
+        assert.equal(await page.locator('#encounterFormReference').inputValue(), 'FAKE walk of 10 km');
+        assert.equal(await page.locator('.nf-sheet').evaluate(node => node.inert), true);
+        await page.locator('#encounterFormReference').focus();
+        assert.equal(await page.evaluate(() => document.activeElement?.id), 'encounterFormReference');
+    });
+
+    it('does not double-send a draft when overlapping visibilitychange events fire', async () => {
+        const page = await openWalk();
+        await fill(page, {guide: 'FAKE overlapping draft'});
+        let release;
+        const entered = new Promise(resolve => {
+            backend.next('nativeDraft', async carryOut => {
+                resolve();
+                await new Promise(done => { release = done; });
+                return carryOut();
+            });
+        });
+        await page.evaluate(() => {
+            Object.defineProperty(document, 'visibilityState', {value: 'hidden', configurable: true});
+            document.dispatchEvent(new Event('visibilitychange'));
+            document.dispatchEvent(new Event('visibilitychange'));
+        });
+        await entered;
+        await page.waitForTimeout(100);
+        assert.equal(backend.bodies('nativeDraft').length, 1);
+        release();
+        await waitForState(page, 'kept privately');
+        assert.equal(backend.bodies('nativeDraft').length, 1);
+    });
+
+    it('keeps model.page in sync when switching between single pages and combined all-pages view', async () => {
+        const page = await openWalk();
+        await completeWalk(page);
+        await button(page, 'Save').click();
+        await saved(page);
+        assert.equal(backend.bodies('nativeSave').at(-1).page, 'walk');
+
+        await page.getByRole('tab', {name: 'Notes'}).click();
+        await fill(page, {homeTown: 'FAKE town'});
+        await button(page, 'Save').click();
+        await saved(page);
+        assert.equal(backend.bodies('nativeSave').at(-1).page, 'notes');
+
+        await page.getByRole('tab', {name: 'All'}).click();
+        await fill(page, {summary: 'FAKE combined'});
+        await button(page, 'Save').click();
+        await saved(page);
+        assert.equal(backend.bodies('nativeSave').at(-1).page, null);
+
+        await page.getByRole('tab', {name: 'Birds'}).click();
+        await button(page, 'Add row').click();
+        await fill(page, {birdName: 'FAKE wren'});
+        await button(page, 'Save').click();
+        await saved(page);
+        assert.equal(backend.bodies('nativeSave').at(-1).page, 'birds');
     });
 });

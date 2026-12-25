@@ -49,20 +49,87 @@ def capture(directory):
     return files
 
 
-def main():
+def _read_v1_document(path, label):
+    if path.is_symlink() or not path.is_file():
+        raise ValueError(f'{label} must be a regular JSON file')
+    document = json.loads(path.read_bytes())
+    if not isinstance(document, dict):
+        raise ValueError(f'{label} must be a JSON object')
+    fmt = document.get('format')
+    if fmt == 2 or 'releases' in document:
+        raise ValueError(f'{label} uses retired format 2; format 1 is required')
+    if type(fmt) is not int or fmt != 1:
+        raise ValueError(f'{label} must declare format 1')
+    packages = document.get('packages')
+    if not isinstance(packages, list) or not packages:
+        raise ValueError(f'{label} must contain a non-empty packages list')
+    return packages
+
+
+def load_grants_ids(paths):
+    ids = []
+    seen = set()
+    for path in paths:
+        for entry in _read_v1_document(path, f'Grants file {path}'):
+            if not isinstance(entry, dict):
+                raise ValueError(f'Grants file {path} contains a non-object package entry')
+            form_id = entry.get('id')
+            if not isinstance(form_id, str) or not form_id:
+                raise ValueError(f'Grants file {path} contains a package without a valid id')
+            if form_id in seen:
+                raise ValueError(f'Duplicate form ID in grants: {form_id}')
+            seen.add(form_id)
+            ids.append(form_id)
+    return ids
+
+
+def load_generation_ids(directory):
+    if not directory.is_dir() or directory.is_symlink():
+        raise ValueError('Generation path must be a regular directory')
+    packages = _read_v1_document(directory / 'policy.json', 'Generation policy.json')
+    ids = []
+    seen = set()
+    for entry in packages:
+        if not isinstance(entry, dict):
+            raise ValueError('Generation policy.json contains a non-object package entry')
+        form_id = entry.get('id')
+        state = entry.get('state')
+        if not isinstance(form_id, str) or not form_id:
+            raise ValueError('Generation policy.json contains a package without a valid id')
+        if state not in {'active', 'history', 'revoked'}:
+            raise ValueError(f'Generation policy.json has an invalid state for {form_id}')
+        if state != 'active':
+            continue
+        if form_id in seen:
+            raise ValueError(f'Duplicate active form ID in generation policy.json: {form_id}')
+        seen.add(form_id)
+        ids.append(form_id)
+    if not ids:
+        raise ValueError('Generation policy.json has no active packages')
+    return ids
+
+
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('reference', type=Path)
     parser.add_argument('candidate', type=Path)
-    parser.add_argument('--catalog', type=Path, help='Require exactly one initial screenshot per listed ID')
-    args = parser.parse_args()
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument('--grants', action='append', type=Path,
+                           help='Require one screenshot per package ID in one or more format 1 grants.json files')
+    selection.add_argument('--generation', type=Path,
+                           help='Require one screenshot per active package ID in <generation>/policy.json (format 1)')
+    args = parser.parse_args(argv)
     try:
         refs, targets = capture(args.reference), capture(args.candidate)
         if refs.keys() != targets.keys():
             raise ValueError('Reference and candidate screenshot names differ')
-        if args.catalog:
-            ids = [entry['id'] for entry in json.loads(args.catalog.read_bytes())['releases']]
-            if len(ids) != len(targets) or set(ids) != targets.keys():
-                raise ValueError('Missing, duplicate or extra form IDs')
+        expected = None
+        if args.grants:
+            expected = load_grants_ids(args.grants)
+        elif args.generation:
+            expected = load_generation_ids(args.generation)
+        if expected is not None and (len(expected) != len(targets) or set(expected) != targets.keys()):
+            raise ValueError('Missing, duplicate or extra form IDs')
         output = {}
         for key in sorted(refs):
             if refs[key].samefile(targets[key]):

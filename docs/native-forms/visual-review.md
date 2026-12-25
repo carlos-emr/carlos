@@ -6,7 +6,7 @@
 
 ## Which screen is which
 
-All replacement captures used the CARLOS Java 25 build with the [required FHIR layout](standards.md) and [format 2 test policy](qualification-catalog.json). Each of the 12 responses contained the modular form and its structured display payload. All 3,297 control keys matched the installed Questionnaire items. The delivered display matched the verified projection in every case after accounting for the English Internet Access page label. The two references used original JSPs in CARLOS d09ece3 and OSCAR Galaxy 19 build 5036.
+All replacement captures used the CARLOS Java 25 build with the [required FHIR layout](standards.md) and the historical format-2 qualification policy (since retired in favour of format-1 `authoring/grants.json` and generation `policy.json`). Each of the 12 responses contained the modular form and its structured display payload. All 3,297 control keys matched the installed Questionnaire items. The delivered display matched the verified projection in every case after accounting for the English Internet Access page label. The two references used original JSPs in CARLOS d09ece3 and OSCAR Galaxy 19 build 5036.
 
 [Measurements, capture hashes and package digests](evidence/fhir-r4-initial-screens.json) use a fresh synthetic clinical fixture, Chromium at 1280 × 960, 1× scale, en-CA, Toronto time and the initial viewport. Zero means every pixel matched. The comparison includes text, values, colors and controls with no masks. The counts do not measure clinical severity. No claim extends to off-screen content, other pages, print, other locales, the historical record view or the full entry workflow.
 
@@ -46,7 +46,9 @@ The remaining 49 workflows require integration. Validate every current and sourc
 Capture the same fixture in isolated systems using identical browser, fonts, viewport, time zone, locale and state. Put each pair in separate directories as `<package-id>.png`. Run the following from CARLOS with Python and Pillow.
 
 ```sh
-python3 scripts/native-form-pixel-check.py "$STOCK" "$CANDIDATE" --catalog docs/native-forms/qualification-catalog.json
+python3 scripts/native-form-pixel-check.py "$STOCK" "$CANDIDATE" --grants "$FORMS/authoring/grants.json" --grants "$ROURKE/authoring/grants.json"
+# or against an installed generation directory containing policy.json:
+python3 scripts/native-form-pixel-check.py "$STOCK" "$CANDIDATE" --generation "$GENERATION_DIR"
 ```
 
 The checker returns 0 for an exact match, 1 for visual differences and 2 for invalid or incomplete input. Run each source separately. Review every difference, including clinically approved corrections. Preserve the original baseline.

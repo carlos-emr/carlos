@@ -221,10 +221,11 @@ remain visible and survive unrelated edits. Set `CARLOS_FORMS_TEST_ROOT` to the 
 
 `java-native-rourke` separately runs four checks against the licensed 2017
 package. Set `CARLOS_RBR_TEST_ROOT` to the absolute path of the
-`carlos-forms-rourke` checkout. The loader uses the
-[qualification catalogue](../native-forms/qualification-catalog.json) in
-this CARLOS checkout. Keep both package roots and the private evidence
-directory separate. Neither package content nor reports belong in CI uploads.
+`carlos-forms-rourke` checkout. Package selection uses format-1
+`authoring/grants.json` installed into a generation `policy.json` (superseding
+the retired format-2 qualification catalogue). Keep both package roots and the
+private evidence directory separate. Neither package content nor reports belong
+in CI uploads.
 
 Use a fresh, isolated MariaDB 11.8 instance on loopback port 3306. Apply the
 Ontario CARLOS Flyway migrations to an empty `cds_export_test` reference

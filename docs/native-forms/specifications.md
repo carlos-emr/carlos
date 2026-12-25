@@ -4,7 +4,7 @@ The [inventory](matrix.md) covers **61 workflows**. The packages declare **95 fe
 
 Each link opens the package requirements on the working branch. The feature list describes what the workflow needs, including operations that CARLOS may still need to implement. An empty findings list leaves the shared clinical, historical data, licensing and release checks in place.
 
-The [qualification catalog](qualification-catalog.json) pins a historical candidate manifest for each workflow; the earlier three-route bundled bootstrap catalog has been retired. A catalog entry alone establishes neither a deployed installation nor approval to retire the legacy workflow.
+Each form repository publishes format-1 package grants (`authoring/grants.json`) installed into a generation `policy.json` (superseding the retired format-2 qualification catalogue and earlier three-route bundled bootstrap catalog). A grant entry alone establishes neither a deployed installation nor approval to retire the legacy workflow.
 
 ## Candidate adapters (60)
 

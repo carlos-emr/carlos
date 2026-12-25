@@ -269,6 +269,25 @@ class TestDocumentsInTheBackup(FakeSite):
         self.assertIn("1 of 4 documents have no file", self.output)
         self.assertNotIn("lost.pdf", self.output)
 
+    def test_decoy_files_outside_the_document_store_cannot_hide_missing_documents(self):
+        for number in range(2):
+            self.document(f"fake{number}.pdf")
+        # Remove documents from the store and place identically named decoys elsewhere in the backup.
+        shutil.rmtree(self.store)
+        self.store.mkdir()
+        (self.home / "etc/fake0.pdf").write_text("FAKE decoy", encoding="utf-8")
+        (self.forms / "fake1.pdf").write_text("FAKE decoy", encoding="utf-8")
+        self.both("has the files of only 0 of 2 documents")
+        # A pre-rename snapshot carrying legacy OscarDocument paths still counts.
+        files = self.home / "snapshots/files"
+        files.write_text(
+            f"{self.home}/etc/carlos.properties\n"
+            f"{self.home}/lib/OscarDocument/carlos/document/fake0.pdf\n"
+            f"{self.home}/lib/OscarDocument/carlos/document/fake1.pdf\n",
+            encoding="utf-8",
+        )
+        self.assertEqual(self.run_script("verify"), "")
+
 
 class TestFormPackagesInTheBackup(FakeSite):
     """A saved form opens only with the release that wrote it."""
@@ -299,7 +318,17 @@ class TestFormPackagesInTheBackup(FakeSite):
                 self.assertEqual(self.places(), ["lib/CarlosDocument", "etc", "new", "old", "old.archive", "old.json"])
         self.settings("carlos-emr.env", f'CARLOS_JAVA_OPTS="-Xmx2g -Dcarlos.forms.root=/no -Dcarlos.forms.root={self.home}/option"\n')
         self.passes()
-        self.assertEqual(self.places(), ["lib/CarlosDocument", "etc", "option", "old.json"])
+        self.assertEqual(self.places(), ["lib/CarlosDocument", "etc", "option", "old", "old.archive", "old.json"])
+        # When structured_forms_root is unset and -Dcarlos.forms.root is a pre-v1 layout (no CURRENT/generations),
+        # fall back to it and its .archive without duplicating the root directory itself.
+        (self.home / "option.archive").mkdir()
+        self.settings("carlos.properties", "")
+        self.passes()
+        self.assertEqual(self.places(), ["lib/CarlosDocument", "etc", "option", "option.archive"])
+        # Once the root has a v1 generations/ directory (and no earlier catalog), do not alias EARLIER_FORMS to it.
+        (self.home / "option/generations").mkdir()
+        self.passes()
+        self.assertEqual(self.places(), ["lib/CarlosDocument", "etc", "option"])
 
     def test_a_directory_that_a_setting_names_is_not_there(self):
         for name in ("carlos.forms.root", "structured_forms_root", "structured_forms_catalog"):
@@ -317,23 +346,42 @@ class TestFormPackagesInTheBackup(FakeSite):
 
     def test_a_missing_release_is_found(self):
         self.release("fake-visit", "1.0.0", "a" * 64)
-        self.releases = [("package", "fake-visit", "a" * 64)]
+        self.releases = [("package", "MOUNTED", "fake-visit", "a" * 64)]
         self.passes()
         (self.forms / f"generations/20260102030405-abcdefabcdef/packages/fake-visit/1.1.0-{'b' * 12}").mkdir()
-        self.releases += [("package", "fake-visit", "b" * 64), ("package", "fake-other", "a" * 64)]
+        self.releases += [("package", "MOUNTED", "fake-visit", "b" * 64), ("package", "MOUNTED", "fake-other", "a" * 64)]
         self.both(f"saved records need: fake-visit {'b' * 64}, fake-other {'a' * 64}")
+
+    def test_package_release_check_is_anchored_under_generations_and_rejects_decoys(self):
+        digest = "a" * 64
+        self.releases = [("package", "MOUNTED", "fake-visit", digest)]
+        # Decoys outside FORMS_DIR/generations/ or inside hidden staging must not satisfy the check.
+        for decoy in (
+            self.home / f"etc/generations/20260102030405-abcdefabcdef/packages/fake-visit/1.0.0-{digest[:12]}/manifest.json",
+            self.forms / f"packages/fake-visit/1.0.0-{digest[:12]}/manifest.json",
+            self.forms / f"generations/.staging/packages/fake-visit/1.0.0-{digest[:12]}/manifest.json",
+        ):
+            decoy.parent.mkdir(parents=True, exist_ok=True)
+            decoy.write_text("FAKE decoy", encoding="utf-8")
+        self.both(f"saved records need: fake-visit {digest}")
+        # A real package release under a symlinked FORMS_DIR succeeds on both run and verify.
+        self.release("fake-visit", "1.0.0", digest)
+        shutil.move(self.forms, self.home / "disk/native-forms")
+        self.forms.symlink_to(self.home / "disk/native-forms")
+        self.passes()
 
     def test_a_site_that_never_installed_a_form_package(self):
         """Its ledger has records of the forms that CARLOS had before. They are not in the directory of the packages."""
         used = self.earlier("before")
         digests = [hashlib.sha256(b"FAKE").hexdigest(), "c" * 64, "d" * 64]
-        self.releases = [("earlier", "fake-before", digest) for digest in digests]
+        self.releases = [("earlier", "CARLOS", "fake-before", digest) for digest in digests]
         for self.tables in ("0", "1", "3"):  # without the ledger, and before and after the migration of the packages
             self.passes()
         self.settings("carlos.properties", f"structured_forms_root={self.home}/before\n")
-        # The host has two of the three, so the backup must have them. Nobody can expect the third in it.
+        # The host has two of the three, so the backup must have them. The third emits a warning.
         self.earlier("before.archive/" + "c" * 64)
         self.passes()
+        self.assertIn(f"WARNING: unregistered CARLOS form release fake-before {digests[2]}", self.output)
         files = self.home / "snapshots/files"
         listing = files.read_text(encoding="utf-8")
         files.write_text(listing.replace(f"{used}\n", ""), encoding="utf-8")
@@ -344,10 +392,32 @@ class TestFormPackagesInTheBackup(FakeSite):
         (self.home / "before").symlink_to(self.home / "disk/before")
         self.passes()
 
+    def test_unregistered_oscar19_carlos_and_mounted_ledger_origins(self):
+        digest_pkg = "1" * 64
+        digest_absent = "2" * 64
+        # Unregistered OSCAR19 row whose release is installed under FORMS_DIR/generations/ passes when backed up,
+        # and fails when present on host yet missing from the backup snapshot.
+        self.release("fake-o19", "1.0.0", digest_pkg)
+        self.releases = [("earlier", "OSCAR19", "fake-o19", digest_pkg)]
+        self.passes()
+        files = self.home / "snapshots/files"
+        files.write_text(
+            "\n".join(line for line in files.read_text(encoding="utf-8").splitlines() if "fake-o19" not in line) + "\n",
+            encoding="utf-8",
+        )
+        self.assertIn(f"saved records need: fake-o19 {digest_pkg}", self.run_script("verify"))
+        # Unregistered OSCAR19 row absent from both stores on host warns explicitly without alerting.
+        self.releases = [("earlier", "OSCAR19", "fake-o19", digest_absent)]
+        self.passes()
+        self.assertIn(f"WARNING: unregistered OSCAR19 form release fake-o19 {digest_absent}", self.output)
+        # MOUNTED row absent from both stores fails closed.
+        self.releases = [("earlier", "MOUNTED", "fake-mounted", digest_absent)]
+        self.both(f"saved records need: fake-mounted {digest_absent}")
+
     def test_the_disk_of_the_earlier_forms_is_not_mounted(self):
         self.settings("carlos.properties", f"structured_forms_root={self.home}/disk\n")
         self.passes()
-        self.releases = [("earlier", "fake-before", "c" * 64)]
+        self.releases = [("earlier", "CARLOS", "fake-before", "c" * 64)]
         self.both("saved records need: fake-before " + "c" * 64)
 
 

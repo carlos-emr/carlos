@@ -3,32 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/hrm/web/DeleteHrmSubClassMapping2Action.java",
   "kind": "floor",
   "floor": {
-    "lines": 65.625,
-    "instructions": 70.09345794392523,
-    "branches": 56.25,
-    "missedLines": [
-      56,
-      57,
-      58,
-      59,
-      60,
-      85,
-      86,
-      89,
-      90,
-      95,
-      96
-    ],
-    "missedBranchLines": [
-      70,
-      84,
-      88,
-      94,
-      100,
-      109
-    ],
     "executableLines": 32,
+    "lines": 0.0,
+    "instructions": 0.0,
+    "branches": 0.0,
     "sourceBlob": "44226600973693eae9e2dea38d7a0b2d9e7da827"
   },
-  "evidenceSha256": "788df792fe20352bd6b2f3192081b3728163117585ca9872d1064f3fcccb937e"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

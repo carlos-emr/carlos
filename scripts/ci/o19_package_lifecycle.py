@@ -9,11 +9,13 @@ import subprocess
 
 from evidence_errors import EvidenceError
 from installed_package_state import query
+from lifecycle_baselines import candidate_cli
 from modsecurity_packages import install_paths as modsecurity_paths
 
 OSCAR_COMMIT = 'a7900d569d3faf741993e5e1da8c14021bbefede'
 STATE = Path('/var/lib/carlos-emr/o19-import')
 SCHEMA = Path('/usr/share/carlos-emr/schema/contracts')
+BASELINES = Path(__file__).resolve().parents[2] / 'docs/testing/release-2026.08-lifecycle-baselines.json'
 CANARY = 'OSCAR19 retained lab label'
 
 
@@ -119,7 +121,8 @@ def require_drugref_deferral(returncode, log_path):
 
 
 def require_candidate_packages(version, drugref_state):
-    expected = {'carlos-ctl': ('1.5.5', 'installed'), 'carlos-emr': (version, 'installed'),
+    cli_version = candidate_cli(json.loads(BASELINES.read_text()))['version']
+    expected = {'carlos-ctl': (cli_version, 'installed'), 'carlos-emr': (version, 'installed'),
                 'carlos-emr-drugref': (version, drugref_state)}
     rows = subprocess.check_output(['dpkg-query', '-W', '-f=${Package}\t${Version}\t${Status}\n',
                                     *expected], text=True, timeout=20).splitlines()

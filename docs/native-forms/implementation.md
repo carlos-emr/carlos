@@ -2,7 +2,7 @@
 
 **Scope.** Retain the CARLOS chart, existing session, chart permissions, patient and appointment context, names, bookmarks, print destinations and history. The two public form repositories contain separately versioned data. No patient record goes in either repository. No package can install controller code, supply an executable expression or specify a SQL query. eForms are excluded.
 
-The [capability review](capabilities.md) covers 55 registered destinations plus six direct workflows. The [dependency audit](dependencies.md) traces 108 original JSP sources. The [qualification catalogue](qualification-catalog.json) is a synthetic test fixture for 60 forms and 99 route names. The earlier isolated Rourke 2009 Ontario pilot used a separate application build and database (its standalone scripts were retired when `form/engine` replaced the prototype). No removal has passed the full clinical acceptance process.
+The [capability review](capabilities.md) covers 55 registered destinations plus six direct workflows. The [dependency audit](dependencies.md) traces 108 original JSP sources. Format-1 package grants (`authoring/grants.json` in `carlos-forms` and `carlos-forms-rourke`, installed into a generation `policy.json`) supersede the retired format-2 qualification catalogue. The earlier isolated Rourke 2009 Ontario pilot used a separate application build and database (its standalone scripts were retired when `form/engine` replaced the prototype). No removal has passed the full clinical acceptance process.
 
 ## Release 2026.08
 
@@ -193,19 +193,20 @@ The historical 2009 trial (retired when `form/engine` replaced the initial proto
 
 ## Reproduce the qualification stage
 
-Run from the CARLOS worktree using Java 25, after packaging. Set FORMS and ROURKE to the separate reviewed repositories. The qualification catalogue is for isolated synthetic data. Never copy it unchanged to a clinic.
+Run from the CARLOS worktree using Java 25, after packaging. Set FORMS and ROURKE to the separate reviewed repositories containing format-1 `authoring/grants.json`. Synthetic qualification grants are for isolated test data only; never copy them unchanged to a clinic.
 
 ```sh
 set -eu
-policy="$PWD/docs/native-forms/qualification-catalog.json"
 stage=$(mktemp -d)
-python3 - "$policy" "$stage" "$FORMS" "$ROURKE" <<'PY'
+python3 - "$stage" "$FORMS" "$ROURKE" <<'PY'
 import json, pathlib, shutil, sys
-policy, stage, regular, rourke = map(pathlib.Path, sys.argv[1:])
-for release in json.loads(policy.read_text())["releases"]:
-    name = release["id"]
-    package = (rourke if name.startswith("rourke-") else regular) / name
-    shutil.copytree(package, stage / name, symlinks=True)
+stage, regular, rourke = map(pathlib.Path, sys.argv[1:])
+for repo in (regular, rourke):
+    grants = json.loads((repo / "authoring/grants.json").read_text())
+    assert grants["format"] == 1
+    for package in grants["packages"]:
+        name = package["id"]
+        shutil.copytree(repo / name, stage / name, symlinks=True)
 PY
 lib=$(echo target/carlos-*/WEB-INF/lib)
 java -cp "target/classes:$lib/*" io.github.carlos_emr.carlos.form.engine.catalog.VerifyFormsMain check "$stage"/*

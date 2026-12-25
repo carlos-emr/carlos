@@ -290,7 +290,10 @@ export function drawPlot(view, plot, place) {
     }
     drawing.append(marks);
     const expressions = sources(plot);
-    view.watch(view.model.keysOf(expressions, {includeGroupCells: true, includeWritten: true}), () => {
+    let isEnded = false;
+    place.owner.add(() => { isEnded = true; });
+    const redraw = () => {
+        if (isEnded) return;
         const points = pointsOf(view, plot, place);
         const withValue = points.filter(point => point.words !== null);
         caption.textContent = view.wording(plot.title, place);
@@ -314,6 +317,10 @@ export function drawPlot(view, plot, place) {
         outside.textContent = [isLacking ? say('plot.unavailable') : withValue.length ? '' : say('plot.empty'),
             ...unshownBehind(view.model, expressions), missing.length ? say('plot.outside', {list: missing.map(point => point.words).join('; ')}) : ''].filter(Boolean).join(' ');
         outside.hidden = outside.textContent === '';
+    };
+    view.watch(view.model.keysOf(expressions, {includeGroupCells: true, includeWritten: true}), () => {
+        if (view.isPressing) view.afterPress(redraw);
+        else redraw();
     }, place.owner);
     return figure;
 }

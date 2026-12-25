@@ -701,3 +701,33 @@ test('runner closes views on errors and stops enter() once input kinds are exhau
     assert.equal(entry.saved.id, null);
 });
 
+test('acceptance CLI entrypoint reports usage errors cleanly and page-agent.js parses without syntax errors', t => {
+    const {spawnSync} = require('node:child_process');
+    const runScript = path.join(__dirname, 'native-forms/acceptance/run.js');
+    const pageAgent = path.join(__dirname, 'native-forms/acceptance/page-agent.js');
+
+    const syntax = spawnSync(process.execPath, ['--check', pageAgent], {encoding: 'utf8'});
+    assert.ifError(syntax.error);
+    assert.equal(syntax.status, 0, syntax.stderr);
+
+    const env = {...process.env};
+    delete env.NF_ACCEPTANCE_CONFIG;
+    const missingConfig = spawnSync(process.execPath, [runScript, 'summary'], {encoding: 'utf8', env});
+    assert.ifError(missingConfig.error);
+    assert.equal(missingConfig.status, 2);
+    assert.match(missingConfig.stderr, /NF_ACCEPTANCE_CONFIG/);
+
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nf-acceptance-cli-'));
+    t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
+    const configPath = path.join(dir, 'config.json');
+    fs.writeFileSync(configPath, JSON.stringify({evidence: path.join(dir, 'evidence'), programs: {}}));
+    const unknownVerb = spawnSync(process.execPath, [runScript, 'unknown-verb'], {
+        encoding: 'utf8',
+        env: {...env, NF_ACCEPTANCE_CONFIG: configPath}
+    });
+    assert.ifError(unknownVerb.error);
+    assert.equal(unknownVerb.status, 2);
+    assert.match(unknownVerb.stderr, /Acceptance harness/);
+});
+
+

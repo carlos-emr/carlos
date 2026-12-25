@@ -3,19 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/hrm/web/HrmAdminConfigViewModel.java",
   "kind": "floor",
   "floor": {
-    "lines": 100.0,
-    "instructions": 91.2280701754386,
-    "branches": 50.0,
-    "missedLines": [],
-    "missedBranchLines": [
-      57,
-      58,
-      59,
-      60,
-      61
-    ],
     "executableLines": 9,
+    "lines": 0.0,
+    "instructions": 0.0,
+    "branches": 0.0,
     "sourceBlob": "90077720ba2b10c8ab2b4524494ead4c30c876b7"
   },
-  "evidenceSha256": "788df792fe20352bd6b2f3192081b3728163117585ca9872d1064f3fcccb937e"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

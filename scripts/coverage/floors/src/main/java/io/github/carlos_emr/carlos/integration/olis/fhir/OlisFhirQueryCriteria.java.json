@@ -5,7 +5,7 @@
   "floor": {
     "executableLines": 227,
     "lines": 73.57,
-    "instructions": 68.03097345132744,
+    "instructions": 68.03,
     "branches": 44.83,
     "sourceBlob": "64968e6c34c7de19cbe66038a7cc839498be51c8"
   },

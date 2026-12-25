@@ -979,7 +979,7 @@ export class Session {
 
     async #keepDraftNow(isLast, isUnchecked = false) {
         const {model, view} = this;
-        if (!this.token || this.#isSending || this.#attempt || this.#isStopped || this.#isDiscarded || this.#isEnded || this.#isUndecided) return;
+        if (!this.token || this.#isSending || this.#isStopped || this.#isDiscarded || this.#isEnded || this.#isUndecided) return;
         if (!model.isDirty) return this.#dropDraftNow(isLast);
         const patch = this.#draftPatch();
         const changes = JSON.stringify(patch);
@@ -987,7 +987,7 @@ export class Session {
         const without = unfinished && ' ' + unfinished;
         // Keeping nothing would remove what was kept before.
         if (![patch.set, patch.rows].some(part => Object.keys(part).length)) {
-            if (!this.#isSending && !this.#attempt && model.isDirty) view.setState(say('state.unsaved') + without);
+            if (!this.#isSending && model.isDirty) view.setState(say('state.unsaved') + without);
             return;
         }
         if (changes !== this.#kept?.changes) {
@@ -1001,7 +1001,7 @@ export class Session {
             if (result.state !== 'ok') this.#kept = null;
             if (result.state === 'signedOut') {
                 this.#tellEnded();
-                if (!this.#isSending && !this.#attempt && model.isDirty) view.setState(say('state.unsaved') + without, true);
+                if (!this.#isSending && model.isDirty) view.setState(say('state.unsaved') + without, true);
                 return;
             }
             // Another window of this user keeps work of its own. That is told once, and tried again: it may be saved or closed by now.
@@ -1011,16 +1011,16 @@ export class Session {
                 view.notice('other-draft', {severity: 'warning', text: isBlocked ? result.error.message : undefined});
             }
             if (isBlocked) {
-                if (!this.#isSending && !this.#attempt && model.isDirty) view.setState(say('state.unsaved') + without, true);
+                if (!this.#isSending && model.isDirty) view.setState(say('state.unsaved') + without, true);
                 return;
             }
             if (result.state !== 'ok') {
-                if (!this.#isSending && !this.#attempt && model.isDirty) view.setState(say('state.draftFailed'), true);
+                if (!this.#isSending && model.isDirty) view.setState(say('state.draftFailed'), true);
                 return;
             }
             this.#kept = {changes, time: clock()};
         }
-        if (!this.#isSending && !this.#attempt && model.isDirty) view.setState(say(isUnchecked ? 'state.draftUnchecked' : 'state.draft', {time: this.#kept.time}) + without);
+        if (!this.#isSending && model.isDirty) view.setState(say(isUnchecked ? 'state.draftUnchecked' : 'state.draft', {time: this.#kept.time}) + without);
         return true;
     }
 
@@ -1048,7 +1048,7 @@ export class Session {
     }
 
     async #dropDraftNow(isLast) {
-        if (!this.#hasDraft || !this.token || this.#isSending || this.#attempt || this.#isStopped || this.#isDiscarded) return;
+        if (!this.#hasDraft || !this.token || this.#isSending || this.#isStopped || this.#isDiscarded) return;
         const {token} = this;
         const {state} = await this.#keep('discard', isLast);
         if (token !== this.token || this.#isStopped || this.#isDiscarded) return;
@@ -1059,7 +1059,7 @@ export class Session {
         this.#hasDraft = false;
         this.#kept = null;
         // The words of the save that left this draft stay.
-        if (!this.#isSending && !this.#attempt && !this.model.isDirty && this.view.state.textContent !== this.#savedWords) this.view.setState('');
+        if (!this.#isSending && !this.model.isDirty && this.view.state.textContent !== this.#savedWords) this.view.setState('');
     }
 
     #keep(action, isLast) {

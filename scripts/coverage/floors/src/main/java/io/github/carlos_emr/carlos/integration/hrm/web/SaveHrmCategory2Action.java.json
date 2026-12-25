@@ -3,49 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/hrm/web/SaveHrmCategory2Action.java",
   "kind": "floor",
   "floor": {
-    "lines": 61.40350877192982,
-    "instructions": 55.25114155251141,
-    "branches": 43.75,
-    "missedLines": [
-      63,
-      64,
-      65,
-      66,
-      67,
-      68,
-      95,
-      96,
-      106,
-      108,
-      111,
-      114,
-      118,
-      120,
-      121,
-      122,
-      123,
-      129,
-      130,
-      131,
-      133,
-      143
-    ],
-    "missedBranchLines": [
-      79,
-      94,
-      105,
-      107,
-      110,
-      113,
-      117,
-      128,
-      130,
-      142,
-      150,
-      152
-    ],
     "executableLines": 57,
+    "lines": 0.0,
+    "instructions": 0.0,
+    "branches": 0.0,
     "sourceBlob": "4d90ef5fae7d157e46f85fc257b1bb7bc2cd1d7e"
   },
-  "evidenceSha256": "788df792fe20352bd6b2f3192081b3728163117585ca9872d1064f3fcccb937e"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

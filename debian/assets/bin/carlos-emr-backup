@@ -53,19 +53,27 @@ java_option() {
     sed -n "s/^CARLOS_JAVA_OPTS=.*-D${1//./\\.}=\([^[:space:]\"']*\).*/\1/p" "${CONF_DIR}/carlos-emr.env" 2>/dev/null | tail -n 1 || true
 }
 # Installed form packages. The same setting tells CARLOS and carlos-ctl where they are.
-FORMS_DIR="$(java_option carlos.forms.root)"
-FORMS_DIR="${FORMS_DIR:-$(property carlos.forms.root)}"
+FORMS_JAVA_OPT="$(java_option carlos.forms.root)"
+FORMS_DIR="${FORMS_JAVA_OPT:-$(property carlos.forms.root)}"
 DEFAULT_FORMS_DIR=/var/lib/carlos-emr/native-forms
 FORMS_DIR="${FORMS_DIR:-${DEFAULT_FORMS_DIR}}"
 FORMS_DIR="${FORMS_DIR%/}"
 # The forms that CARLOS had before those packages: nothing, unless the site set them up. The releases
 # in use are in this directory, older ones that saved forms need are beside it in <directory>.archive.
-EARLIER_FORMS="$(java_option carlos.forms.root)"
-EARLIER_FORMS="${EARLIER_FORMS:-$(property structured_forms_root)}"
-EARLIER_FORMS="${EARLIER_FORMS%/}"
-EARLIER_ARCHIVE="${EARLIER_FORMS:+${EARLIER_FORMS}.archive}"
 EARLIER_CATALOG="$(java_option carlos.forms.catalog)"
 EARLIER_CATALOG="${EARLIER_CATALOG:-$(property structured_forms_catalog)}"
+EARLIER_FORMS="$(property structured_forms_root)"
+if [ -z "${EARLIER_FORMS}" ] && [ -n "${FORMS_JAVA_OPT}" ]; then
+    # Before v1 packages, -Dcarlos.forms.root could point to an earlier forms store. Fall back only
+    # when structured_forms_root is unset and either an earlier catalog is set or the path is pre-v1.
+    _forms_opt="${FORMS_JAVA_OPT%/}"
+    if [ -n "${EARLIER_CATALOG}" ] || { [ -d "${_forms_opt}" ] && [ ! -e "${_forms_opt}/CURRENT" ] && [ ! -d "${_forms_opt}/generations" ]; }; then
+        EARLIER_FORMS="${_forms_opt}"
+    fi
+    unset _forms_opt
+fi
+EARLIER_FORMS="${EARLIER_FORMS%/}"
+EARLIER_ARCHIVE="${EARLIER_FORMS:+${EARLIER_FORMS}.archive}"
 LOG_TAG=carlos-emr-backup
 
 log()  { printf '%s: %s\n' "${LOG_TAG}" "$*"; }
@@ -568,16 +576,26 @@ cmd_run() {
     # one of these is a link, the snapshot gets both, and the variable then
     # names the real directory, so that the exclusions below fit it.
     local -a targets=()
-    local name place before=""
+    local -A seen_places=()
+    local name place resolved
     for name in DOCS_DIR CONF_DIR O19_DIR FORMS_DIR EARLIER_FORMS EARLIER_ARCHIVE EARLIER_CATALOG; do
         place="${!name}"
-        [ "${place}" != "${before}" ] || continue
-        before="${place}"
-        if [ -e "${place}" ]; then
-            targets+=("${place}")
+        if [ -n "${place}" ] && [ -n "${seen_places[${place}]:-}" ]; then
             if [ -L "${place}" ]; then
                 printf -v "${name}" '%s' "$(readlink -f "${place}")"
-                targets+=("${!name}")
+            fi
+            continue
+        fi
+        if [ -e "${place}" ]; then
+            seen_places["${place}"]=1
+            targets+=("${place}")
+            if [ -L "${place}" ]; then
+                resolved="$(readlink -f "${place}")"
+                printf -v "${name}" '%s' "${resolved}"
+                if [ -z "${seen_places[${resolved}]:-}" ]; then
+                    seen_places["${resolved}"]=1
+                    targets+=("${resolved}")
+                fi
             fi
             continue
         fi
@@ -702,7 +720,7 @@ document_files() {
           WHERE status <> 'D' AND docfilename <> '' AND TRIM(COALESCE(docxml, '')) = ''"
 }
 
-# Each release that a saved form in the database $1 needs: who wrote the record, the form, the digest.
+# Each release that a saved form in the database $1 needs: kind (package/earlier), origin, form, digest.
 needed_releases() {
     local tables query
     tables="$(mariadb "${MYSQL_ARGS[@]}" -N -B -e \
@@ -711,21 +729,71 @@ needed_releases() {
     case "${tables}" in
         0) return 0 ;;
         # Both write the ledger. Only the form packages register their release with every record.
-        3) query="SELECT DISTINCT IF(r.manifest_sha256 IS NULL, 'earlier', 'package'), l.form_key, LOWER(HEX(l.manifest_sha256))
+        3) query="SELECT DISTINCT IF(r.manifest_sha256 IS NULL, 'earlier', 'package'), l.origin, l.form_key, LOWER(HEX(l.manifest_sha256))
                     FROM native_form_ledger l LEFT JOIN native_form_release r ON r.manifest_sha256 = l.manifest_sha256
-                   UNION SELECT 'package', form_key, LOWER(HEX(manifest_sha256)) FROM native_form_draft" ;;
-        *) query="SELECT DISTINCT 'earlier', form_key, LOWER(HEX(manifest_sha256)) FROM native_form_ledger" ;;
+                   UNION SELECT 'package', 'MOUNTED', form_key, LOWER(HEX(manifest_sha256)) FROM native_form_draft" ;;
+        *) query="SELECT DISTINCT 'earlier', origin, form_key, LOWER(HEX(manifest_sha256)) FROM native_form_ledger" ;;
     esac
     mariadb "${MYSQL_ARGS[@]}" -N -B "$1" -e "${query}"
 }
 
+# Whether the file listing in $3 contains the package release ($1, $2) strictly under ${FORMS_DIR}/generations/.
+has_package_release() {
+    local form="$1" digest="$2" files_list="$3"
+    local root1 root2
+    root1="${FORMS_DIR%/}"
+    root2="$(readlink -f "${FORMS_DIR}" 2>/dev/null || true)"
+    root2="${root2%/}"
+    CARLOS_R1="${root1}" CARLOS_R2="${root2}" CARLOS_FORM="${form}" CARLOS_SHORT="${digest:0:12}" \
+    LC_ALL=C awk '
+        BEGIN {
+            r1 = ENVIRON["CARLOS_R1"]; r2 = ENVIRON["CARLOS_R2"]
+            mid = "/packages/" ENVIRON["CARLOS_FORM"] "/"
+            suffix = "-" ENVIRON["CARLOS_SHORT"] "/manifest.json"
+            found = 0
+        }
+        function matches_root(line, root,    pref, rest, slash, gen, after, tail, rel) {
+            if (root == "") return 0
+            pref = root "/generations/"
+            if (index(line, pref) != 1) return 0
+            rest = substr(line, length(pref) + 1)
+            slash = index(rest, "/")
+            if (slash <= 1) return 0
+            gen = substr(rest, 1, slash - 1)
+            if (substr(gen, 1, 1) == ".") return 0
+            after = substr(rest, slash)
+            if (index(after, mid) != 1) return 0
+            tail = substr(after, length(mid) + 1)
+            if (length(tail) <= length(suffix)) return 0
+            if (substr(tail, length(tail) - length(suffix) + 1) != suffix) return 0
+            rel = substr(tail, 1, length(tail) - length("/manifest.json"))
+            return index(rel, "/") == 0
+        }
+        {
+            if (matches_root($0, r1) || (r2 != "" && r2 != r1 && matches_root($0, r2))) {
+                found = 1
+            }
+        }
+        END { exit(found ? 0 : 1) }' <<< "${files_list}"
+}
+
+# Whether this host has the package release ($1, $2) under ${FORMS_DIR}/generations/.
+host_has_package_release() {
+    local form="$1" digest="$2" path
+    [ -n "${FORMS_DIR}" ] || return 1
+    for path in "${FORMS_DIR}/generations"/*/packages/"${form}"/*-"${digest:0:12}"/manifest.json; do
+        [ -f "${path}" ] && return 0
+    done
+    return 1
+}
+
 # Whether the file listing in $2 has the release of the earlier forms with the digest $1.
-# A release that this host itself does not have can be in no backup: that is no fault of it.
-# A host that has nothing at all where the setting points has lost its directory: that is one.
+# Returns 0 if found on host and present in $2, 1 if the configured earlier directory is empty/unmounted
+# or the host has the release yet $2 lacks it, and 2 if the host does not hold this release there.
 has_earlier_release() {
     local path found=0
-    [ -n "${EARLIER_FORMS}" ] || return 0
-    [ -n "$(ls -A "${EARLIER_FORMS}" 2>/dev/null)" ] || return 1
+    [ -n "${EARLIER_FORMS}" ] || return 2
+    [ -n "$(ls -A "${EARLIER_FORMS}/" 2>/dev/null)" ] || return 1
     for path in "${EARLIER_ARCHIVE}/$1"/*/manifest.json "${EARLIER_FORMS}"/*/manifest.json; do
         [ -f "${path}" ] || continue
         case "${path}" in
@@ -737,19 +805,35 @@ has_earlier_release() {
             *$'\n'"$(readlink -f "${path}")"$'\n'*) return 0 ;;
         esac
     done
-    return "${found}"
+    [ "${found}" = 1 ] && return 1
+    return 2
 }
 
 # Prints each release of $1 that the file listing in $2 lacks.
 missing_forms() {
-    local writer form digest
+    local kind origin form digest rc
     [ -n "$1" ] || return 0
-    while IFS=$'\t' read -r writer form digest; do
-        if [ "${writer}" = earlier ]; then
-            has_earlier_release "${digest}" "$2" && continue
+    while IFS=$'\t' read -r kind origin form digest; do
+        if [ "${kind}" = package ]; then
+            has_package_release "${form}" "${digest}" "$2" && continue
+        elif [ "${origin}" = OSCAR19 ] || [ "${origin}" = CARLOS ]; then
+            has_package_release "${form}" "${digest}" "$2" && continue
+            if host_has_package_release "${form}" "${digest}"; then
+                printf '%s %s\n' "${form}" "${digest}"
+                continue
+            fi
+            rc=0
+            has_earlier_release "${digest}" "$2" || rc=$?
+            if [ "${rc}" -eq 0 ]; then
+                continue
+            elif [ "${rc}" -eq 2 ]; then
+                warn "unregistered ${origin} form release ${form} ${digest} is not present in ${FORMS_DIR} or an earlier forms store on this host"
+                continue
+            fi
         else
-            # The directory of a release ends in the first 12 digits of its digest.
-            [[ "$2" == *"/packages/${form}/"*"-${digest:0:12}/manifest.json"* ]] && continue
+            # MOUNTED (and any unrecognized origin): fail closed unless present in the package store or earlier store.
+            has_package_release "${form}" "${digest}" "$2" && continue
+            has_earlier_release "${digest}" "$2" && continue
         fi
         printf '%s %s\n' "${form}" "${digest}"
     done <<< "$1"
@@ -758,7 +842,18 @@ missing_forms() {
 # Looks for the document files of $1 in the file listing in $2. Prints how many there are, how many
 # the listing has, and how many of the others this host has. No name: a file name can name a patient.
 count_documents() {
-    LC_ALL=C awk '{ sub(/.*\//, "") }
+    local docs_prefix resolved_prefix legacy_prefix
+    docs_prefix="${DOCS_DIR%/}/"
+    resolved_prefix="$(readlink -f "${DOCS_DIR}" 2>/dev/null || true)"
+    resolved_prefix="${resolved_prefix:+${resolved_prefix%/}/}"
+    legacy_prefix="/var/lib/carlos-emr/OscarDocument/"
+    CARLOS_P1="${docs_prefix}" CARLOS_P2="${resolved_prefix}" CARLOS_P3="${legacy_prefix}" \
+    LC_ALL=C awk '
+         BEGIN { p1 = ENVIRON["CARLOS_P1"]; p2 = ENVIRON["CARLOS_P2"]; p3 = ENVIRON["CARLOS_P3"] }
+         part == 2 {
+             if (index($0, p1) != 1 && (p2 == "" || index($0, p2) != 1) && index($0, p3) != 1) next
+         }
+         { sub(/.*\//, "") }
          part == 1 { if ($0 != "" && !($0 in wanted)) { wanted[$0]; total++ } next }
          $0 in wanted { if (part == 2) stored[$0]; else here[$0] }
          END { for (name in wanted) { if (name in stored) found++; else if (name in here) left++ }

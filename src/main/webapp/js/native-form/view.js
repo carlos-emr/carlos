@@ -133,6 +133,13 @@ export class FormView {
     #usualPrint = null;
     #isPressing = false;
     #waiting = new Set();
+    #afterPress = new Set();
+
+    /** Whether a pointer button is currently held down, so layout-shifting notices should wait for release. */
+    get isPressing() { return this.#isPressing; }
+
+    /** Runs {@code work} once the current pointer press ends, avoiding button shift between pointerdown and click. */
+    afterPress(work) { this.#afterPress.add(work); }
     #placedRemarks = new WeakSet();
     /** Selectors of what the package leaves out on paper. */
     #paperless = [];
@@ -1277,6 +1284,9 @@ export class FormView {
             const cells = [...this.#waiting];
             this.#waiting.clear();
             cells.forEach(cell => this.#showError(cell));
+            const deferred = [...this.#afterPress];
+            this.#afterPress.clear();
+            deferred.forEach(work => work());
         });
         for (const type of ['pointerup', 'pointercancel', 'dragend', 'blur']) addEventListener(type, event => { if (type !== 'blur' || event.target === window) release(); }, true);
         addEventListener('resize', () => {
