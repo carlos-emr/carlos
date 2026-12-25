@@ -45,7 +45,7 @@
     }
 %>
 
-<%@ page import="java.math.*, java.util.*, java.sql.*, io.github.carlos_emr.*"
+<%@ page import="java.util.*, java.sql.*, io.github.carlos_emr.*"
          errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@page import="io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanAmount" %>
 <%@page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
