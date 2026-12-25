@@ -201,12 +201,21 @@
         return '';
     }
 
-    function renderObservationRows(tbody, obs, depth) {
-        var redacted = !!obs.blocked && !obs.sensitiveOverride;
+    /** OLIS withholds the result until the patient agrees; the page says so in its place. */
+    function isWithheld(obs) {
+        return !!obs.blocked && !obs.sensitiveOverride;
+    }
+
+    function isDocument(obs) {
+        return String(obs.valueType || '').toUpperCase() === 'ED';
+    }
+
+    function renderObservationRows(tbody, obs, depth, order) {
+        var redacted = isWithheld(obs);
         var tr = createTextNodeElement('tr', redacted ? '' : severityClass(obs.severity), null);
         var indent = depth > 0 ? new Array(depth + 1).join('  ') + '\u2514 ' : '';
         var obsLabel = obs.observationName || obs.observationCode || '';
-        var isEd = !redacted && obs.valueType && String(obs.valueType).toUpperCase() === 'ED';
+        var isEd = !redacted && isDocument(obs);
         var displayVal = redacted
                 ? '[BLOCKED - Patient Consent Required]'
                 : (isEd ? '[Embedded Document — import or print PDF to view]' : (obs.value || ''));
@@ -215,7 +224,7 @@
         tr.appendChild(createTextNodeElement('td', '', redacted ? '' : (obs.units || '')));
         tr.appendChild(createTextNodeElement('td', '', redacted ? '' : (obs.referenceRange || '')));
         tr.appendChild(createTextNodeElement('td', '', redacted ? '' : (obs.abnormalFlag || '')));
-        tr.appendChild(createTextNodeElement('td', '', obs.resultStatus || ''));
+        tr.appendChild(createTextNodeElement('td', '', resultStatusWord(obs.resultStatus || '')));
         tbody.appendChild(tr);
 
         if (!redacted && Array.isArray(obs.observationNotes) && obs.observationNotes.length > 0) {
@@ -230,8 +239,8 @@
             });
         }
 
-        (obs.childObservations || []).forEach(function (child) {
-            renderObservationRows(tbody, child, depth + 1);
+        inOrder(obs.childObservations, order).forEach(function (child) {
+            renderObservationRows(tbody, child, depth + 1, order);
         });
     }
 
@@ -246,9 +255,21 @@
         return word('status-' + code.toLowerCase()) || code;
     }
 
+    /** The status of a single result in words. OLIS gives some of the codes another meaning than for a test request. */
+    function resultStatusWord(code) {
+        return word('result-' + code.toLowerCase()) || statusWord(code);
+    }
+
     /** A time to the minute; a date without a time stays a date. */
     function shownTime(time) {
         return String(time || '').replace(/^(\d{4}-\d\d-\d\d \d\d:\d\d):\d\d$/, '$1');
+    }
+
+    /** Results that belong to another one, such as the drugs tested on an organism, follow it. */
+    function withNested(observations) {
+        return (observations || []).reduce(function (all, obs) {
+            return all.concat(obs, withNested(obs.childObservations));
+        }, []);
     }
 
     /** One row for each test request, with what the list is sorted and filtered by. */
@@ -261,6 +282,7 @@
                 rows.push({
                     report: report,
                     request: request,
+                    results: withNested(req.observations),
                     collected: /^\d{4}/.test(req.specimenCollectedAt || '') ? req.specimenCollectedAt : '',
                     test: req.requestName || req.requestCode || '',
                     status: req.resultStatus || '',
@@ -275,12 +297,57 @@
         return rows;
     }
 
-    /** The order chosen on the page. What is unknown comes last, and equal rows keep the laboratory's order. */
-    function rowOrder(by) {
-        function known(x, y, compare) {
-            return x && y ? compare(x, y) : (x ? 0 : 1) - (y ? 0 : 1);
+    /** Compares two things that may be unknown. What is unknown comes last. */
+    function known(x, y, compare) {
+        return x && y ? compare(x, y) : (x ? 0 : 1) - (y ? 0 : 1);
+    }
+
+    function byAlphabet(x, y) {
+        return x.localeCompare(y, undefined, { numeric: true });
+    }
+
+    /** What a single result is sorted by. */
+    var RESULT_KEYS = {
+        result: function (obs) { return obs.observationName || obs.observationCode; },
+        value: resultValue,
+        units: function (obs) { return obs.units; },
+        flag: function (obs) {
+            return obs.abnormalFlag && ({ CRITICAL: '1', ABNORMAL: '2' }[obs.severity] || '3') + obs.abnormalFlag;
+        },
+        resultStatus: function (obs) { return resultStatusWord(obs.resultStatus || ''); }
+    };
+
+    /** The value as text. A withheld result and a document have none that can be compared. */
+    function resultValue(obs) {
+        return isWithheld(obs) || isDocument(obs) ? '' : String(obs.value || '');
+    }
+
+    /** Numbers by their size, with "<5" before 5 and ">5" after it, and then everything else by the alphabet. */
+    function byValue(x, y) {
+        function number(text) {
+            var parts = /^\s*([<>]?)=?\s*(-?\d+(?:\.\d+)?)/.exec(text);
+            return parts && { size: Number(parts[2]), side: { '<': -1, '>': 1 }[parts[1]] || 0 };
         }
 
+        return known(number(x), number(y), function (a, b) {
+            return a.size - b.size || a.side - b.side;
+        }) || byAlphabet(x, y);
+    }
+
+    /** The order of single results that is chosen on the page, or null when tests are sorted and not results. */
+    function resultOrder(by) {
+        var key = RESULT_KEYS[by];
+        return key ? function (a, b) {
+            return known(key(a), key(b), by === 'value' ? byValue : byAlphabet);
+        } : null;
+    }
+
+    function inOrder(observations, order) {
+        return order ? (observations || []).slice().sort(order) : observations || [];
+    }
+
+    /** The order chosen on the page. What is unknown comes last, and equal rows keep the laboratory's order. */
+    function rowOrder(by) {
         function oldestFirst(x, y) {
             return x === y ? 0 : (x < y ? -1 : 1);
         }
@@ -304,6 +371,16 @@
                 return known(a.collected, b.collected, oldestFirst);
             };
         }
+        var order = resultOrder(by);
+        if (order) {
+            // A test stands where the first of its results belongs.
+            var firsts = new Map(state.rows.map(function (row) {
+                return [row, inOrder(row.results, order)[0]];
+            }));
+            return function (a, b) {
+                return known(firsts.get(a), firsts.get(b), order) || newest(a, b);
+            };
+        }
         if (!texts[by]) {
             return newest;
         }
@@ -320,8 +397,30 @@
         olisFilterStatus: function (row) { return [row.status]; },
         olisFilterPractitioner: function (row) { return row.practitioners; },
         olisFilterLab: function (row) { return [row.lab]; },
-        olisFilterPatient: function (row) { return [row.patient]; }
+        olisFilterPatient: function (row) { return [row.patient]; },
+        olisFilterFlag: function (row) { return [].concat.apply([], row.results.map(flags)); },
+        olisFilterResultStatus: function (row) {
+            return row.results.map(function (obs) { return obs.resultStatus; });
+        }
     };
+
+    /** OLIS may send more than one flag for a result. */
+    function flags(obs) {
+        return (obs.abnormalFlag || '').split('~');
+    }
+
+    /** One and the same result has to meet the filters on results: a high glucose is no answer to "high potassium". */
+    function holdsWantedResult(row) {
+        var flag = controlValue('olisFilterFlag');
+        var status = controlValue('olisFilterResultStatus');
+        var wanted = controlValue('olisFilterText').trim().toLowerCase();
+        var req = row.request || {};
+        return (row.results.length > 0 ? row.results : [{}]).some(function (obs) {
+            return (!flag || flags(obs).indexOf(flag) >= 0) && (!status || obs.resultStatus === status)
+                    && [req.requestCode, req.requestName, obs.observationCode, obs.observationName, resultValue(obs),
+                        obs.units].join('\n').toLowerCase().indexOf(wanted) >= 0;
+        });
+    }
 
     function controlValue(id) {
         return (el(id) && el(id).value) || '';
@@ -335,12 +434,12 @@
         return (!from || day >= from) && (!to || day <= to) && Object.keys(FILTERS).every(function (id) {
             var chosen = controlValue(id);
             return !chosen || FILTERS[id](row).indexOf(chosen) >= 0;
-        });
+        }) && holdsWantedResult(row);
     }
 
     /** Offers the values of the new results and drops the choices made for the earlier ones. */
     function resetFilters() {
-        ['olisFilterFrom', 'olisFilterTo'].forEach(function (id) {
+        ['olisFilterFrom', 'olisFilterTo', 'olisFilterText'].forEach(function (id) {
             if (el(id)) {
                 el(id).value = '';
             }
@@ -360,6 +459,9 @@
             function text(value) {
                 if (id === 'olisFilterStatus') {
                     return statusWord(value);
+                }
+                if (id === 'olisFilterResultStatus') {
+                    return resultStatusWord(value);
                 }
                 return id === 'olisFilterPatient' ? word(value) : value;
             }
@@ -433,7 +535,7 @@
         return body;
     }
 
-    function appendRequest(body, req) {
+    function appendRequest(body, req, order) {
         var reqLabel = ((req.requestCode || '') + ' ' + (req.requestName || '')).trim();
         body.appendChild(createTextNodeElement('h3', 'h6 mt-2 mb-1', reqLabel || 'Test Request'));
 
@@ -463,8 +565,8 @@
         table.appendChild(thead);
 
         var tbody = document.createElement('tbody');
-        (req.observations || []).forEach(function (obs) {
-            renderObservationRows(tbody, obs, 0);
+        inOrder(req.observations, order).forEach(function (obs) {
+            renderObservationRows(tbody, obs, 0, order);
         });
         table.appendChild(tbody);
         body.appendChild(table);
@@ -478,14 +580,15 @@
         }
         clearChildren(container);
 
-        var rows = state.rows.filter(passesFilters).sort(rowOrder(controlValue('olisSortBy')));
+        var by = controlValue('olisSortBy');
+        var rows = state.rows.filter(passesFilters).sort(rowOrder(by));
         var body = null;
         rows.forEach(function (row, index) {
             if (index === 0 || rows[index - 1].report !== row.report) {
                 body = appendReportCard(container, row);
             }
             if (row.request) {
-                appendRequest(body, row.request);
+                appendRequest(body, row.request, resultOrder(by));
             }
         });
         if (rows.length === 0) {
@@ -815,6 +918,9 @@
                 el(id).addEventListener('change', showRows);
             }
         });
+        if (el('olisFilterText')) {
+            el('olisFilterText').addEventListener('input', showRows);
+        }
 
         if (form) {
             form.addEventListener('submit', function (evt) {

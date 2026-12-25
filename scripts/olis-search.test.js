@@ -19,7 +19,8 @@ const VIEWLET = 'https://viewlet.example.test';
 const LANGUAGES = ['en', 'es', 'fr', 'pl', 'pt_BR'];
 const WORDS = ['collected', 'issued', 'discipline', 'status', 'specimen', 'ordered-by', 'attending', 'admitting',
     'copied-to', 'all', 'patient', 'matched', 'unmatched', 'not-stated', 'shown', 'none-match', 'searching',
-    ...['a', 'c', 'e', 'f', 'i', 'o', 'p', 'x'].map((code) => `status-${code}`)];
+    ...['a', 'c', 'e', 'f', 'i', 'o', 'p', 'x'].map((code) => `status-${code}`),
+    ...['n', 'w', 'x', 'z'].map((code) => `result-${code}`)];
 const PAGE_TEXTS = ['no-answer', 'import-unknown'];
 const TEXTS = ['cancelled', 'failed', 'partly', 'none', 'not-recorded'];
 
@@ -69,7 +70,8 @@ function searchPage(answers = {}) {
     elements.olisResultWords = new FakeElement(Object.fromEntries(
         WORDS.map((name) => [`data-${name}`, name === 'shown' ? 'FAKE {0} of {1}' : `[${name}]`])));
     for (const id of ['olisSortBy', 'olisFilterFrom', 'olisFilterTo', 'olisFilterDiscipline', 'olisFilterStatus',
-        'olisFilterPractitioner', 'olisFilterLab', 'olisFilterPatient', 'olisResultTools', 'olisShownCount',
+        'olisFilterPractitioner', 'olisFilterLab', 'olisFilterPatient', 'olisFilterText', 'olisFilterFlag',
+        'olisFilterResultStatus', 'olisResultTools', 'olisShownCount',
         'olisQueryForm', 'olisConsentPanel', 'olisConsentNotice', 'olisStatusBanner',
         'olisConsentContinueBtn', 'olisConsentRefuseBtn', 'olisConsentCancelBtn', 'olisPcoiFrameContainer',
         'olisPcoiFrame', 'olisResultsContainer', 'olisImportBtn', 'olisPrintPdfBtn', 'olisReauthBanner',
@@ -110,7 +112,7 @@ function searchPage(answers = {}) {
         shown: () => elements.olisResultsContainer.text(),
         choose(id, value) {
             elements[id].value = value;
-            elements[id].fire('change');
+            elements[id].fire(id === 'olisFilterText' ? 'input' : 'change');
         },
     };
 }
@@ -219,6 +221,94 @@ for (const [id, value, left] of [
         assert.equal(page.elements.olisShownCount.textContent, `FAKE ${left.length} of 5`);
     });
 }
+
+const result = (observationName, value, units, abnormalFlag = '', severity = 'NORMAL', resultStatus = 'F', more = {}) => (
+    {observationName, value, units, abnormalFlag, severity, resultStatus, ...more});
+/** Two panels and a culture; the panels are the newer, the culture has its finding below another result. */
+const PANELS = {...HEMATOLOGY, testRequests: [
+    {...request('FAKE Renal panel', 'Chemistry', '2026-12-18'), requestCode: 'TR-FAKE-1', observations: [
+        result('FAKE Potassium', '10.2', 'mmol/L', 'HH', 'CRITICAL', 'P'), result('FAKE Glucose', '<9.5', 'mmol/L'),
+        result('FAKE Albumin', '9.5', 'g/L', 'L', 'ABNORMAL', 'C'), result('FAKE Comment', 'see below', '')]},
+    {...request('FAKE Culture', 'Microbiology', '2026-12-01'), observations: [
+        result('FAKE Organism', 'FAKE coli', '', '', 'NORMAL', 'F', {childObservations: [
+            result('FAKE Drug', '>8', 'ug/mL', 'R~A', 'ABNORMAL')]}),
+        result('FAKE Withheld', '[BLOCKED]', '', '', 'NORMAL', 'F', {blocked: true}),
+        result('FAKE Second swab', '', '', '', 'NORMAL', 'N')]}]};
+const resultNames = (page) => page.shown().map((line) => line.replace(/^[\s\u2514]+/, ''))
+    .filter((line) => /^FAKE (Potassium|Glucose|Albumin|Comment|Organism|Drug|Withheld|Second swab)$/.test(line));
+
+for (const [order, ...names] of [
+    // Until a result is asked for, the laboratory's order is kept.
+    ['newest', 'Potassium', 'Glucose', 'Albumin', 'Comment', 'Organism', 'Drug', 'Withheld', 'Second swab'],
+    ['result', 'Albumin', 'Comment', 'Glucose', 'Potassium', 'Organism', 'Drug', 'Second swab', 'Withheld'],
+    // Numbers by size and not by their digits, then words; what is withheld or empty comes last.
+    ['value', 'Organism', 'Drug', 'Withheld', 'Second swab', 'Glucose', 'Albumin', 'Potassium', 'Comment'],
+    ['units', 'Albumin', 'Potassium', 'Glucose', 'Comment', 'Organism', 'Drug', 'Withheld', 'Second swab'],
+    ['flag', 'Potassium', 'Albumin', 'Glucose', 'Comment', 'Organism', 'Drug', 'Withheld', 'Second swab'],
+    ['resultStatus', 'Second swab', 'Organism', 'Drug', 'Withheld', 'Albumin', 'Glucose', 'Comment', 'Potassium']]) {
+    test(`sorts the single results by ${order} and leaves each below its own`, async () => {
+        const page = await pageWith(PANELS);
+
+        page.choose('olisSortBy', order);
+
+        assert.deepEqual(resultNames(page), names.map((name) => `FAKE ${name}`));
+    });
+}
+
+test('a value below or above a limit stands beside that limit', async () => {
+    const page = await pageWith({...HEMATOLOGY, testRequests: [{...request('FAKE Limits', 'Chemistry', '2026-12-18'),
+        observations: ['>5', '5', '10', '<5', '4'].map((value) => result('FAKE Value', value, 'FAKE units'))}]});
+
+    page.choose('olisSortBy', 'value');
+
+    assert.deepEqual(page.shown().filter((line) => /^[<>]?\d+$/.test(line)), ['4', '<5', '5', '>5', '10']);
+});
+
+for (const [name, chosen, ...left] of [
+    ['a part of a result name', {olisFilterText: ' potas '}, 'Renal panel'],
+    ['a result below another', {olisFilterText: 'drug'}, 'Culture'],
+    ['a test name', {olisFilterText: 'CULTURE'}, 'Culture'],
+    ['a test code', {olisFilterText: 'tr-fake-1'}, 'Renal panel'],
+    ['a value', {olisFilterText: 'coli'}, 'Culture'],
+    ['units', {olisFilterText: 'mmol'}, 'Renal panel'],
+    ['nothing that is there', {olisFilterText: 'zinc'}],
+    ['a flag', {olisFilterFlag: 'HH'}, 'Renal panel'],
+    ['one of two flags', {olisFilterFlag: 'A'}, 'Culture'],
+    ['a result status', {olisFilterResultStatus: 'N'}, 'Culture'],
+    ['a flag and a name of the same result', {olisFilterText: 'potassium', olisFilterFlag: 'HH'}, 'Renal panel'],
+    ['a flag and a name of two results', {olisFilterText: 'glucose', olisFilterFlag: 'HH'}],
+    ['a flag and a test name', {olisFilterText: 'renal', olisFilterFlag: 'HH'}, 'Renal panel']]) {
+    test(`finds the tests by ${name}`, async () => {
+        const page = await pageWith(PANELS);
+
+        for (const [id, value] of Object.entries(chosen)) {
+            page.choose(id, value);
+        }
+
+        assert.deepEqual(page.shown().map((line) => line.replace('TR-FAKE-1 ', ''))
+            .filter((line) => /^FAKE (Renal panel|Culture)$/.test(line)), left.map((test) => `FAKE ${test}`));
+        // A test is shown with all its results, so none can be missed inside it.
+        assert.equal(resultNames(page).length, 4 * left.length);
+    });
+}
+
+test('flags and result statuses are offered as the table shows them', async () => {
+    const page = await pageWith(PANELS);
+    const offered = (id) => page.elements[id].children.map((option) => [option.value, option.textContent]);
+
+    assert.deepEqual(offered('olisFilterFlag').map(([value]) => value), ['', 'A', 'HH', 'L', 'R']);
+    assert.deepEqual(offered('olisFilterResultStatus'), [['', '[all]'], ['N', '[result-n]'], ['C', '[status-c]'],
+        ['F', '[status-f]'], ['P', '[status-p]']]);
+    for (const shown of ['[result-n]', '[status-c]', '[status-f]', '[status-p]']) {
+        assert.ok(page.shown().includes(shown), shown);
+    }
+
+    page.choose('olisFilterText', 'zinc');
+    page.press('olisQueryForm');
+    await page.settled();
+    assert.equal(page.elements.olisFilterText.value, '');
+    assert.equal(resultNames(page).length, 8);
+});
 
 test('tests of one report can belong to different disciplines', async () => {
     const page = await pageWith({...CHEMISTRY, testRequests: [request('FAKE Potassium', 'Chemistry', '2026-12-18'),

@@ -284,6 +284,11 @@
                         <option value="practitioner"><fmt:message key="olis.search.results.practitioner"/></option>
                         <option value="lab"><fmt:message key="olis.search.results.lab"/></option>
                         <option value="patient"><fmt:message key="olis.search.results.sort.patient"/></option>
+                        <option value="result"><fmt:message key="olis.search.results.sort.result"/></option>
+                        <option value="value"><fmt:message key="olis.search.results.sort.value"/></option>
+                        <option value="units"><fmt:message key="olis.search.results.sort.units"/></option>
+                        <option value="flag"><fmt:message key="olis.search.results.sort.flag"/></option>
+                        <option value="resultStatus"><fmt:message key="olis.search.results.resultStatus"/></option>
                     </select>
                 </div>
                 <div class="col-6 col-md-3">
@@ -314,6 +319,18 @@
                     <label for="olisFilterPatient" class="form-label small mb-1"><fmt:message key="olis.search.results.patient"/></label>
                     <select id="olisFilterPatient" class="form-select form-select-sm"></select>
                 </div>
+                <div class="col-6 col-md-3">
+                    <label for="olisFilterText" class="form-label small mb-1"><fmt:message key="olis.search.results.contains"/></label>
+                    <input id="olisFilterText" type="search" class="form-control form-control-sm" autocomplete="off"/>
+                </div>
+                <div class="col-6 col-md-3">
+                    <label for="olisFilterFlag" class="form-label small mb-1"><fmt:message key="olis.search.results.flag"/></label>
+                    <select id="olisFilterFlag" class="form-select form-select-sm"></select>
+                </div>
+                <div class="col-6 col-md-3">
+                    <label for="olisFilterResultStatus" class="form-label small mb-1"><fmt:message key="olis.search.results.resultStatus"/></label>
+                    <select id="olisFilterResultStatus" class="form-select form-select-sm"></select>
+                </div>
                 <p id="olisShownCount" class="col-12 small mb-0" role="status" aria-live="polite"></p>
             </div>
             <%-- The words that olis-search.js puts beside the results. --%>
@@ -342,7 +359,11 @@
                  data-status-f="<fmt:message key="olis.search.status.final"/>"
                  data-status-c="<fmt:message key="olis.search.status.amended"/>"
                  data-status-x="<fmt:message key="olis.search.status.cancelled"/>"
-                 data-status-e="<fmt:message key="olis.search.status.expired"/>"></div>
+                 data-status-e="<fmt:message key="olis.search.status.expired"/>"
+                 data-result-n="<fmt:message key="olis.search.resultStatus.notPerformed"/>"
+                 data-result-w="<fmt:message key="olis.search.resultStatus.notValid"/>"
+                 data-result-x="<fmt:message key="olis.search.resultStatus.notObtained"/>"
+                 data-result-z="<fmt:message key="olis.search.resultStatus.orderInformation"/>"></div>
             <div id="olisResultsContainer" class="small text-body-secondary">
                 <fmt:message key="olis.search.empty"/>
             </div>
