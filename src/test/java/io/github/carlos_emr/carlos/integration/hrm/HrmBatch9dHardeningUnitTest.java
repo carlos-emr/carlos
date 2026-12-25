@@ -314,7 +314,7 @@ class HrmBatch9dHardeningUnitTest extends CarlosUnitTestBase {
         when(spyCreds.getRemoteDirectory()).thenReturn("Test");
         when(spyCreds.getKnownHostsEntry()).thenReturn("sftp.fake.invalid ssh-ed25519 AAAAFAKE");
         when(spyCreds.getAesDecryptionKeyHex()).thenReturn(FAKE_AES_HEX);
-        when(spyCreds.getMaxFileSizeBytes()).thenReturn(ReadHRMFile.MAX_HRM_FILE_BYTES);
+        when(spyCreds.getMaxFileSizeBytes()).thenReturn(HrmSftpConfig.DEFAULT_MAX_FILE_SIZE_BYTES);
         when(spyCreds.copySshPrivateKeyBytes()).thenReturn(capturedKeyCopy);
         when(spyCreds.copySshPassphraseBytes()).thenReturn(capturedPassCopy);
 
@@ -513,7 +513,7 @@ class HrmBatch9dHardeningUnitTest extends CarlosUnitTestBase {
         req.setSftpUsername("fakeuser");
         req.setRemoteDirectory("Test");
         req.setPollIntervalMinutes(30);
-        req.setMaxFileSizeBytes(ReadHRMFile.MAX_HRM_FILE_BYTES);
+        req.setMaxFileSizeBytes(HrmSftpConfig.DEFAULT_MAX_FILE_SIZE_BYTES);
         req.setOutageAlertThreshold(3);
         req.setDemoMatchingMode("FOUR_WAY");
         req.setDeleteRemoteAfterCommit(true);

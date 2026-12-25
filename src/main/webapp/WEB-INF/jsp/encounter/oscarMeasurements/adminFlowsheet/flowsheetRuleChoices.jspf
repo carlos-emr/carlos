@@ -10,6 +10,9 @@
 
   @since 2026-12-25
 --%>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <c:set var="ruleChoiceListed" value="${empty ruleChoice}"/>
 <c:forTokens items="${ruleChoices}" delims="," var="choice">
     <c:if test="${choice eq ruleChoice}"><c:set var="ruleChoiceListed" value="${true}"/></c:if>
