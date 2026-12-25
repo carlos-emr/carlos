@@ -512,7 +512,7 @@ public final class Login2Action extends ActionSupport {
             if (!oldPasswordMatched) {
                 int failedAttempts = incrementForcedResetOldPasswordAttempts();
                 if (failedAttempts >= MAX_FORCE_PASSWORD_RESET_OLD_PASSWORD_ATTEMPTS) {
-                    auditForcedPasswordResetFailure(userName, "old_password_mismatch_limit");
+                    auditForcedPasswordResetFailure(cached, "old_password_mismatch_limit");
                     LoginCredentialCache.getInstance().invalidate(credsToken);
                     removeAttributesFromSession(request);
                     response.sendRedirect(loginFailedRedirectUrl(message(
@@ -523,7 +523,7 @@ public final class Login2Action extends ActionSupport {
                 clearForcedResetOldPasswordAttempts();
             }
 
-            String errorStr = errorHandling(userName, newPassword, confirmPassword, oldPassword,
+            String errorStr = errorHandling(cached, newPassword, confirmPassword, oldPassword,
                     oldPasswordMatched);
 
             // Retryable validation failures keep the token; terminal submits consume it.
@@ -543,7 +543,7 @@ public final class Login2Action extends ActionSupport {
 
             try {
                 if (!persistNewPassword(terminalCredentials, newPassword)) {
-                    auditForcedPasswordResetFailure(userName, "stale_credential_version");
+                    auditForcedPasswordResetFailure(terminalCredentials, "stale_credential_version");
                     removeAttributesFromSession(request);
                     response.sendRedirect(loginFailedRedirectUrl(message("provider.providerchangepassword.errorSessionExpired")));
                     return NONE;
@@ -551,7 +551,7 @@ public final class Login2Action extends ActionSupport {
             } catch (RuntimeException e) {
                 logger.error("Forced password reset failed before password persistence completed", e);
                 try {
-                    auditForcedPasswordResetFailure(userName, "persistence_failure");
+                    auditForcedPasswordResetFailure(terminalCredentials, "persistence_failure");
                     removeAttributesFromSession(request);
                 } catch (RuntimeException secondary) {
                     logger.error("Unable to cleanly report forced password reset persistence failure: user={}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
@@ -571,7 +571,7 @@ public final class Login2Action extends ActionSupport {
                 // The password is already changed; re-authenticating in a damaged session can mislead
                 // users into retrying the old password and tripping lockout counters.
                 try {
-                    auditForcedPasswordResetCompletion(userName, "cleanup_failure_relogin");
+                    auditForcedPasswordResetCompletion(terminalCredentials, "cleanup_failure_relogin");
                 } catch (RuntimeException auditFailure) {
                     logger.error("Unable to audit forced password reset cleanup failure: user={}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
                             LogSafe.sanitize(userName), auditFailure);
@@ -606,8 +606,9 @@ public final class Login2Action extends ActionSupport {
             if (nextPage != null && !nextPage.isEmpty()) {
                 logger.warn("Rejected facility selection on CSRF-exempt login route: user={}, nextPage={}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
                         LogSafe.sanitize(userName), LogSafe.sanitize(nextPage));
-                LogAction.addLog(userName, LogConst.LOGIN, LogConst.CON_LOGIN,
-                        "facility_selection_on_login_rejected", ip);
+                // Nobody has signed in yet, so the row has no provider; the typed name is its content id.
+                LogAction.addLog("", LogConst.LOGIN, LogConst.CON_LOGIN, userName, ip, null,
+                        "facility_selection_on_login_rejected");
                 response.sendRedirect(loginFailedRedirectUrl(message("login.errorUnableToProcess")));
                 return NONE;
             }
@@ -687,7 +688,7 @@ public final class Login2Action extends ActionSupport {
             Provider p = providerDao.getProvider(strAuth[0]);
             if (p == null || (p.getStatus() != null && p.getStatus().equals("0"))) {
                 logger.info("{} Inactive: {}", LOG_PRE, LogSafe.sanitize(userName)); // NOSONAR javasecurity:S5145 - sanitized with LogSafe
-                LogAction.addLog(strAuth[0], "login", "failed", "inactive");
+                LogAction.addLog(strAuth[0], "login", "failed", userName, ip, null, "inactive");
 
                 String newURL = loginFailedRedirectUrl(message("login.errorAccountInactive"));
 
@@ -1743,6 +1744,7 @@ public final class Login2Action extends ActionSupport {
         // only the opaque token in the session. See LoginCredentialCache for details.
         LoginCredentialCache.LoginCredentials credentials = new LoginCredentialCache.LoginCredentials(
                 userName, securityManager.encodePassword(password), pin, validatedNextPage, security.getId(),
+                security.getProviderNo(),
                 io.github.carlos_emr.carlos.www.admin.SecurityEditVersion.forPasswordReset(security));
 
         // Invalidate any previously issued token on this session before minting a new one,
@@ -1778,7 +1780,7 @@ public final class Login2Action extends ActionSupport {
      * all validations pass. Each rejection emits a PHI-safe audit reason so direct POST probing is
      * visible to operators without recording password material.
      *
-     * @param userName provider login name used only for PHI-safe audit context
+     * @param login staged login, used only for PHI-safe audit context
      * @param newPassword String the new password entered by the user
      * @param confirmPassword String the confirmation of the new password
      * @param oldPassword String the old password entered by the user for verification
@@ -1786,29 +1788,29 @@ public final class Login2Action extends ActionSupport {
      * @return String empty string if validation passes, or an error message if validation fails
      * @see SecurityManager#matchesPassword for password comparison logic
      */
-    private String errorHandling(String userName, String newPassword, String confirmPassword,
+    private String errorHandling(LoginCredentialCache.LoginCredentials login, String newPassword, String confirmPassword,
                                  String oldPassword, boolean oldPasswordMatched) {
 
         // Verify old password matches the password from the staged successful login.
         if (!oldPasswordMatched) {
-            return rejectForcedPasswordReset(userName, "old_password_mismatch",
+            return rejectForcedPasswordReset(login, "old_password_mismatch",
                     "provider.providerchangepassword.errorOldPasswordMismatch");
         }
         // Verify new password and confirmation match
         else if (newPassword == null || confirmPassword == null || !Objects.equals(newPassword, confirmPassword)) {
-            return rejectForcedPasswordReset(userName, "confirm_password_mismatch",
+            return rejectForcedPasswordReset(login, "confirm_password_mismatch",
                     "provider.providerchangepassword.errorConfirmPasswordMismatch");
         }
         // Verify new password is different from old password (unless requirement is disabled)
         else if (!Boolean.parseBoolean(CarlosProperties.getInstance().getProperty("IGNORE_PASSWORD_REQUIREMENTS"))
                 && Objects.equals(newPassword, oldPassword)) {
-            return rejectForcedPasswordReset(userName, "new_password_same_as_old",
+            return rejectForcedPasswordReset(login, "new_password_same_as_old",
                     "provider.providerchangepassword.errorNewPasswordSameAsOld");
         }
 
         PasswordPolicyResult policyResult = validatePasswordPolicy(newPassword);
         if (!policyResult.isValid()) {
-            auditForcedPasswordResetFailure(userName, policyResult.auditReason());
+            auditForcedPasswordResetFailure(login, policyResult.auditReason());
         }
         return policyResult.errorMessage();
     }
@@ -1819,13 +1821,14 @@ public final class Login2Action extends ActionSupport {
      * <p>Keep password material out of {@code auditReason}; callers pass stable symbolic reasons so
      * operators can distinguish probing patterns without exposing submitted credentials.</p>
      *
-     * @param userName provider login name used only for PHI-safe audit context
+     * @param login staged login, used only for PHI-safe audit context
      * @param auditReason stable symbolic rejection reason
      * @param messageKey resource-bundle key for the user-facing rejection message
      * @return localized display-safe rejection message
      */
-    private String rejectForcedPasswordReset(String userName, String auditReason, String messageKey) {
-        auditForcedPasswordResetFailure(userName, auditReason);
+    private String rejectForcedPasswordReset(LoginCredentialCache.LoginCredentials login, String auditReason,
+                                             String messageKey) {
+        auditForcedPasswordResetFailure(login, auditReason);
         return message(messageKey);
     }
 
@@ -1875,29 +1878,32 @@ public final class Login2Action extends ActionSupport {
     /**
      * Records forced password-reset validation failures through both the application log and audit log.
      *
-     * <p>The audit event intentionally stores only the provider login name and a symbolic reason.
-     * Old/new password values and password-policy details beyond the failure class must never be
-     * logged.</p>
+     * <p>The audit event names the provider that owns the staged login, the login name (as content id,
+     * because the provider column holds ten characters and a login name up to thirty), the client
+     * address and a symbolic reason. Old/new password values and password-policy details beyond the
+     * failure class must never be logged.</p>
      *
-     * @param userName provider login name associated with the staged reset attempt
+     * @param login staged login whose password was to be replaced
      * @param auditReason stable symbolic rejection reason
      */
-    private void auditForcedPasswordResetFailure(String userName, String auditReason) {
+    private void auditForcedPasswordResetFailure(LoginCredentialCache.LoginCredentials login, String auditReason) {
         logger.info("Forced password reset rejected: user={}, reason={}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
-                LogSafe.sanitize(userName), auditReason);
-        LogAction.addLog(userName, "login", "forced_password_reset_failed", auditReason);
+                LogSafe.sanitize(login.getUserName()), auditReason);
+        LogAction.addLog(login.getProviderNo(), "login", "forced_password_reset_failed", login.getUserName(),
+                request.getRemoteAddr(), null, auditReason);
     }
 
     /**
      * Records forced password-reset completion events that need a forensic marker.
      *
-     * @param userName provider login name associated with the staged reset attempt
+     * @param login staged login whose password was replaced
      * @param auditReason stable symbolic completion condition
      */
-    private void auditForcedPasswordResetCompletion(String userName, String auditReason) {
+    private void auditForcedPasswordResetCompletion(LoginCredentialCache.LoginCredentials login, String auditReason) {
         logger.info("Forced password reset completed with follow-up action: user={}, reason={}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
-                LogSafe.sanitize(userName), auditReason);
-        LogAction.addLog(userName, "login", "forced_password_reset_completed", auditReason);
+                LogSafe.sanitize(login.getUserName()), auditReason);
+        LogAction.addLog(login.getProviderNo(), "login", "forced_password_reset_completed", login.getUserName(),
+                request.getRemoteAddr(), null, auditReason);
     }
 
     /**
