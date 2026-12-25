@@ -58,7 +58,9 @@ export class Server {
      */
     async send(url, body, {isLast, isRepeated} = {}) {
         try {
-            const headers = {'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'CSRF-TOKEN': await this.#csrf(isRepeated)};
+            const csrf = await this.#csrf(isRepeated);
+            if (isRepeated && !csrf) return {state: 'signedOut'};
+            const headers = {'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'CSRF-TOKEN': csrf};
             const response = await fetch(url, {method: 'POST', headers, body: JSON.stringify(body), credentials: 'same-origin', redirect: 'manual',
                 keepalive: isLast === true, signal: isLast ? undefined : AbortSignal.timeout(PATIENCE)});
             const type = response.headers.get('Content-Type') ?? '';
@@ -77,9 +79,9 @@ export class Server {
                 const isRefused = data?.error?.code && (response.status < 500 || response.status === 503);
                 return isRefused ? {state: 'refused', error: data.error} : {state: 'unknown'};
             }
-            // The sign-in page and the CSRF filter answer with a page.
+            // The sign-in page answers 200; a stale CSRF token answers 403 and recovers after a fresh token; a repeated 403 is a refusal (such as the WAF).
             if (response.ok) return {state: 'signedOut'};
-            if (response.status === 403) return isRepeated ? {state: 'signedOut'} : this.send(url, body, {isLast, isRepeated: true});
+            if (response.status === 403) return isRepeated ? {state: 'refused', error: {code: 'denied'}, isPage: true} : this.send(url, body, {isLast, isRepeated: true});
             return response.status < 500 ? {state: 'refused', error: {code: 'invalid'}, isPage: true} : {state: 'unknown'};
         } catch {
             return {state: 'unknown'};

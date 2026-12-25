@@ -28,11 +28,6 @@ import io.github.carlos_emr.carlos.utility.ResponseDefaultsFilter;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.nio.file.Files;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 import java.util.Optional;
 
 /**
@@ -67,7 +62,7 @@ public class NativeFormAsset2Action extends FormRouteAction {
             response.setStatus(HttpServletResponse.SC_NOT_MODIFIED);
             return;
         }
-        byte[] content = read(asset);
+        byte[] content = asset.readVerified();
         immutable(response, tag);
         response.setContentType(asset.contentType());
         response.setContentLength(content.length);
@@ -82,24 +77,5 @@ public class NativeFormAsset2Action extends FormRouteAction {
         response.setHeader("Cache-Control", "private, max-age=31536000, immutable");
         response.setHeader("X-Content-Type-Options", "nosniff");
         response.setHeader("ETag", tag);
-    }
-
-    private static byte[] read(FormPlan.Asset asset) {
-        byte[] content;
-        try {
-            content = Files.readAllBytes(asset.file());
-        } catch (IOException unreadable) {
-            throw new UncheckedIOException(unreadable);
-        }
-        if (!HexFormat.of().formatHex(sha256(content)).equals(asset.sha256())) throw new IllegalStateException("A form asset differs from its approved digest");
-        return content;
-    }
-
-    private static byte[] sha256(byte[] content) {
-        try {
-            return MessageDigest.getInstance("SHA-256").digest(content);
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException(impossible);
-        }
     }
 }

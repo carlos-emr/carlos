@@ -188,7 +188,7 @@ class NativeFormViewsUnitTest {
                 "form/nativeSave NativeFormSave2Action", "form/nativeWindow NativeFormWindow2Action");
     }
 
-    /** The router must run for a signed-in user only, and before Struts picks an old page. */
+    /** The router must run after login and LoggedInUserFilter so audit sees LoggedInInfo, and before Struts executes an old page. */
     @Test
     void shouldAskTheRouter_behindTheLoginAndBeforeStruts() throws Exception {
         String web = Files.readString(WEBAPP.resolve("WEB-INF/web.xml"));
@@ -196,8 +196,11 @@ class NativeFormViewsUnitTest {
 
         List<String> order = Pattern.compile("<filter-mapping>\\s*<filter-name>([^<]+)</filter-name>").matcher(mappings).results().map(match -> match.group(1)).toList();
 
-        assertThat(order.indexOf("nativeFormAddresses")).isGreaterThan(order.indexOf("LoginFilter")).isLessThan(order.indexOf("struts2-prepare"));
         assertThat(order.indexOf("LoginFilter")).isNotNegative();
+        assertThat(order.indexOf("LoggedInUserFilter")).isGreaterThan(order.indexOf("LoginFilter"));
+        assertThat(order.indexOf("nativeFormAddresses"))
+                .isGreaterThan(order.indexOf("LoggedInUserFilter"))
+                .isLessThan(order.indexOf("struts2-execute"));
         assertThat(order).filteredOn("nativeFormAddresses"::equals).hasSize(1);
     }
 

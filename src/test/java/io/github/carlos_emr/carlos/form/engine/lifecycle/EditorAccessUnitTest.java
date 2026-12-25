@@ -306,6 +306,25 @@ class EditorAccessUnitTest {
         site.lifecycle.requireSame(site.user, site.session, "FAKE", FORM, FakeClinic.PATIENT);
     }
 
+    @Test
+    void shouldRefuseUnsavedReport_whenAddressDoesNotMatchOrEditorIsReadOnly() throws FormRefusal {
+        install();
+        String editable = site.save(edit(site.open(FORM, "new").token()).set("note", "FAKE")).token();
+
+        assertThat(refusal(() -> site.lifecycle.report(site.user, site.session,
+                new ReportCommand("fake-other", FakeClinic.PATIENT, null, null, editable, null, "print", null))).code()).isEqualTo(Code.NOT_FOUND);
+        assertThat(refusal(() -> site.lifecycle.report(site.user, site.session,
+                new ReportCommand(FORM, FakeClinic.OTHER_PATIENT, null, null, editable, null, "print", null))).code()).isEqualTo(Code.NOT_FOUND);
+
+        OpenedForm readOnly = site.lifecycle.open(site.user, site.session,
+                new OpenRequest(FORM, FakeClinic.PATIENT, "1", null, null, null, null, Map.of(), true));
+        assertThat(readOnly.token()).isNull();
+        assertThat(readOnly.readingToken()).isNotNull();
+        assertThat(refusal(() -> site.lifecycle.report(site.user, site.session,
+                new ReportCommand(FORM, FakeClinic.PATIENT, null, null, readOnly.readingToken(), null, "print", null))).code()).isEqualTo(Code.DENIED);
+        assertThat(site.printed).isEmpty();
+    }
+
     /** A right can be withdrawn while a window is open. */
     @Test
     void shouldAskForTheRightsAgain_withEveryRequestOfAnEditor() throws FormRefusal {

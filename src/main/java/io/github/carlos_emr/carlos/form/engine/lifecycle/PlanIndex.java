@@ -63,7 +63,6 @@ record PlanIndex(Set<String> facts, Set<String> browserFacts, Set<String> result
                  Map<String, Set<String>> loaded, Set<String> deciding, Set<String> givenByTheForm) {
     // Compares plans by identity: the hash of a plan would read the whole package.
     private static final Cache<FormPlan, PlanIndex> KNOWN = Caffeine.newBuilder().weakKeys().build();
-    private static final Set<String> CHANGING_STEPS = Set.of("assign", "clear", "calculate", "rows");
 
     static PlanIndex of(FormPlan plan) {
         return KNOWN.get(plan, PlanIndex::build);
@@ -71,12 +70,8 @@ record PlanIndex(Set<String> facts, Set<String> browserFacts, Set<String> result
 
     private static PlanIndex build(FormPlan plan) {
         var browserFacts = new HashSet<String>();
-        var targets = new HashSet<String>();
         var scan = (Consumer<JsonNode>) node -> {
             if (node.size() == 1 && node.path("fact").isTextual()) browserFacts.add(node.path("fact").asText());
-            if (CHANGING_STEPS.contains(node.path("do").asText())) collectTargets(node, targets);
-            // A command with an item argument changes the question that each use names.
-            if (node.has("name") && node.path("with").isObject()) node.path("with").forEach(value -> addText(value, targets));
         };
         visit(plan.behaviour().browser(), scan);
         visit(plan.layout(), scan);
@@ -84,7 +79,6 @@ record PlanIndex(Set<String> facts, Set<String> browserFacts, Set<String> result
             visit(plan.reports().plots(), scan);
             plan.reports().reports().values().forEach(report -> visit(report.source(), scan));
         }
-        targets.retainAll(plan.questions().keySet());
 
         var facts = new HashSet<>(browserFacts);
         if (plan.reports() != null) facts.addAll(ReportRenderer.IDENTITY);
@@ -111,7 +105,7 @@ record PlanIndex(Set<String> facts, Set<String> browserFacts, Set<String> result
         if (plan.reports() != null) plan.reports().expressions().forEach((pointer, expression) -> { if (pointer.startsWith(Reports.PLOTS)) plotted.put(pointer, expression); });
         var deciding = new HashSet<String>();
         behaviour.effects().forEach(effect -> results(behaviour, effect.when(), effect.input()).forEach(name -> addWithSources(name, loaded, deciding)));
-        return new PlanIndex(Set.copyOf(facts), Set.copyOf(browserFacts), Set.copyOf(results), results(behaviour, null, plotted), Set.copyOf(targets), Collections.unmodifiableMap(byItem),
+        return new PlanIndex(Set.copyOf(facts), Set.copyOf(browserFacts), Set.copyOf(results), results(behaviour, null, plotted), behaviour.commandTargets(), Collections.unmodifiableMap(byItem),
                 Collections.unmodifiableMap(loaded), Set.copyOf(deciding), Set.copyOf(given));
     }
 
@@ -274,17 +268,6 @@ record PlanIndex(Set<String> facts, Set<String> browserFacts, Set<String> result
     private static void nested(Object value, Collection<Expression> found) {
         if (value instanceof Expression expression) found.add(expression);
         if (value instanceof Map<?, ?> map) map.values().forEach(each -> nested(each, found));
-    }
-
-    private static void collectTargets(JsonNode step, Set<String> targets) {
-        JsonNode assign = step.path("assign");
-        if (assign.isArray()) assign.forEach(each -> addText(each.path("item"), targets));
-        else if (assign.isObject()) assign.fieldNames().forEachRemaining(targets::add);
-        step.path("items").forEach(item -> addText(item, targets));
-    }
-
-    private static void addText(JsonNode node, Set<String> found) {
-        if (node.isTextual()) found.add(node.asText());
     }
 
     private static void visit(JsonNode node, Consumer<JsonNode> each) {

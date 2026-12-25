@@ -279,24 +279,30 @@ public class PreventionData {
         }
     }
 
-    /** The type that prevention {@code id} is recorded as, or null when there is no such record. */
+    /** The type that active prevention {@code id} is recorded as, or null when missing or deleted. */
     public static String storedPreventionType(int id) {
         Prevention prevention = preventionDao.find(id);
-        return prevention == null ? null : prevention.getPreventionType();
+        return prevention == null || prevention.isDeleted() ? null : prevention.getPreventionType();
+    }
+
+    /** The owning patient demographic id of active prevention {@code id}, or null when missing or deleted. */
+    public static Integer storedPreventionDemographicId(int id) {
+        Prevention prevention = preventionDao.find(id);
+        return prevention == null || prevention.isDeleted() ? null : prevention.getDemographicId();
     }
 
     /**
-     * Throws unless prevention {@code id} is recorded as {@code preventionType}. prevention/AddPrevention
+     * Throws unless prevention {@code id} is active and recorded as {@code preventionType}. prevention/AddPrevention
      * accepts the RH form's type though no Preventions-page item lists it (issue #4992); an RH edit or
      * delete must reach only an RH record, never another type's record in the same chart.
      *
      * @param id             int: the prevention record id
      * @param preventionType String: the type the request was posted as
-     * @throws IllegalArgumentException when the record is missing or of another type
+     * @throws IllegalArgumentException when the record is missing, deleted, or of another type
      */
     public static void requirePreventionType(int id, String preventionType) {
         Prevention prevention = preventionDao.find(id);
-        if (prevention == null || !Objects.equals(prevention.getPreventionType(), preventionType)) {
+        if (prevention == null || prevention.isDeleted() || !Objects.equals(prevention.getPreventionType(), preventionType)) {
             throw new IllegalArgumentException("Prevention record is not of the posted type");
         }
     }

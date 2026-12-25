@@ -31,15 +31,35 @@ import java.util.Set;
  * @param order link ids of calculations and {@code derived:name} entries in evaluation order
  * @param browser the parts of the file that the browser interprets
  * @param lookups what commands take from the rows of an operation for answers that nobody can type
+ * @param commandTargets questions that a reachable, non-read-only command can change directly
  */
 public record Behaviour(List<Prefill> prefill, Map<String, Expression> live, ChartRefresh chartRefresh,
                         Map<String, Expression> derived, Map<String, Calculation> calculations, List<Choice> choices,
                         List<Dependency> dependencies, List<Copy> copies, List<Check> checks,
                         Map<String, OperationUse> operations, List<Effect> effects, Map<String, Submission> submissions,
-                        Lifecycle lifecycle, Map<String, Link> links, List<String> order, JsonNode browser, List<Lookup> lookups) {
+                        Lifecycle lifecycle, Map<String, Link> links, List<String> order, JsonNode browser, List<Lookup> lookups,
+                        Set<String> commandTargets) {
+    public Behaviour {
+        commandTargets = commandTargets == null ? Set.of() : Set.copyOf(commandTargets);
+    }
+
+    /** Behaviour without compiled command targets (defaults to empty). */
+    public Behaviour(List<Prefill> prefill, Map<String, Expression> live, ChartRefresh chartRefresh,
+                     Map<String, Expression> derived, Map<String, Calculation> calculations, List<Choice> choices,
+                     List<Dependency> dependencies, List<Copy> copies, List<Check> checks,
+                     Map<String, OperationUse> operations, List<Effect> effects, Map<String, Submission> submissions,
+                     Lifecycle lifecycle, Map<String, Link> links, List<String> order, JsonNode browser, List<Lookup> lookups) {
+        this(prefill, live, chartRefresh, derived, calculations, choices, dependencies, copies, checks, operations, effects, submissions,
+                lifecycle, links, order, browser, lookups, Set.of());
+    }
+
     public Behaviour with(List<Lookup> lookups) {
+        return with(lookups, commandTargets);
+    }
+
+    public Behaviour with(List<Lookup> lookups, Set<String> commandTargets) {
         return new Behaviour(prefill, live, chartRefresh, derived, calculations, choices, dependencies, copies, checks, operations, effects, submissions,
-                lifecycle, links, order, browser, lookups);
+                lifecycle, links, order, browser, lookups, commandTargets);
     }
 
     public record Prefill(String item, Expression value, Expression when, String record, String overflow, Message missing) { }

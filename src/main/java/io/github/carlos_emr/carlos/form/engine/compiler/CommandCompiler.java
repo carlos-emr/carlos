@@ -66,6 +66,11 @@ final class CommandCompiler {
     /** Questions that are given to a command as an argument. */
     private final Set<String> arguments = new HashSet<>();
     private final ArrayDeque<Use> waiting = new ArrayDeque<>();
+    private final Map<String, Map<String, Set<String>>> itemBindings = new HashMap<>();
+    private final List<BindingEdge> bindingEdges = new ArrayList<>();
+    private boolean tracking = true;
+    private String activeCommand;
+    private Set<String> reachable = Set.of();
     private NodeCompiler pages;
 
     /** Other parts of the package that a step can refer to. */
@@ -73,6 +78,8 @@ final class CommandCompiler {
                  Set<String> submissions, Cursor reports) { }
 
     private record Use(Cursor place, Cursor command, PackageScope scope) { }
+
+    private record BindingEdge(String fromCommand, String fromArg, String toCommand, String toArg) { }
 
     CommandCompiler(Checker check, Cursor commands, Parts parts) throws SpecException {
         this.check = check;
@@ -120,6 +127,15 @@ final class CommandCompiler {
             if (argument.text().equals("item")) {
                 var question = target(value, scope);
                 arguments.add(question.linkId());
+                if (tracking) {
+                    if (activeCommand != null && !value.node().isTextual()) {
+                        bindingEdges.add(new BindingEdge(activeCommand, value.text("var", ""), command.key(), argument.key()));
+                    } else {
+                        itemBindings.computeIfAbsent(command.key(), _ -> new HashMap<>())
+                                .computeIfAbsent(argument.key(), _ -> new HashSet<>())
+                                .add(question.linkId());
+                    }
+                }
                 variables.put(argument.key(), Variable.of(question));
                 signature.append('|').append(kind(question));
             } else {
@@ -156,6 +172,8 @@ final class CommandCompiler {
         this.pages = pages;
         // A command can have its only button in the help window of another one. So the used ones come first, then those that nothing uses.
         checkWaiting(operations);
+        reachable = Set.copyOf(used);
+        tracking = false;
         for (var command : commands.entries()) {
             var arguments = command.at("arguments").entries();
             if (used.contains(command.key()) || arguments.stream().anyMatch(argument -> argument.text().equals("item"))) continue;
@@ -170,14 +188,90 @@ final class CommandCompiler {
         }
     }
 
+    /** Questions that a reachable, non-read-only command can change directly via assign, clear, calculate, or rows. */
+    Set<String> targets() {
+        var resolved = new HashMap<String, Map<String, Set<String>>>();
+        itemBindings.forEach((command, args) -> {
+            var copy = new HashMap<String, Set<String>>();
+            args.forEach((arg, items) -> copy.put(arg, new HashSet<>(items)));
+            resolved.put(command, copy);
+        });
+        boolean changed;
+        do {
+            changed = false;
+            for (var edge : bindingEdges) {
+                var fromArgs = resolved.get(edge.fromCommand);
+                if (fromArgs == null) continue;
+                var sourceItems = fromArgs.get(edge.fromArg);
+                if (sourceItems == null || sourceItems.isEmpty()) continue;
+                var targetItems = resolved.computeIfAbsent(edge.toCommand, _ -> new HashMap<>())
+                        .computeIfAbsent(edge.toArg, _ -> new HashSet<>());
+                if (targetItems.addAll(sourceItems)) changed = true;
+            }
+        } while (changed);
+
+        var targets = new LinkedHashSet<String>();
+        for (String name : reachable) {
+            var command = commands.at(name);
+            if (!command.exists() || command.flag("readOnly", false)) continue;
+            var bound = resolved.getOrDefault(name, Map.of());
+            for (var step : command.at("steps").entries()) {
+                switch (step.text("do", "")) {
+                    case "assign" -> {
+                        for (var assignment : step.at("assign").entries()) {
+                            addTarget(assignment.at("item"), bound, targets);
+                        }
+                    }
+                    case "clear" -> {
+                        for (var item : step.at("items").entries()) {
+                            addTarget(item, bound, targets);
+                        }
+                    }
+                    case "calculate" -> {
+                        var items = step.at("items");
+                        if (!items.exists()) {
+                            targets.addAll(parts.calculations);
+                        } else {
+                            for (var item : items.entries()) {
+                                addTarget(item, bound, targets);
+                            }
+                        }
+                    }
+                    case "rows" -> {
+                        for (var value : step.at("assign").entries()) {
+                            targets.add(value.key());
+                        }
+                    }
+                    default -> { }
+                }
+            }
+        }
+        return Set.copyOf(targets);
+    }
+
+    private static void addTarget(Cursor target, Map<String, Set<String>> bound, Set<String> targets) {
+        if (target.node().isTextual()) {
+            targets.add(target.text());
+        } else {
+            var items = bound.get(target.text("var", ""));
+            if (items != null) targets.addAll(items);
+        }
+    }
+
     private void checkWaiting(Map<String, OperationUse> operations) throws SpecException {
         while (!waiting.isEmpty()) {
             var use = waiting.remove();
-            check.attempt(use.place == use.command ? null : use.place, () -> {
-                use.scope.names().read().startCommand();
-                steps(use.command, use.scope);
-                requireReasons(use, operations);
-            });
+            String previous = activeCommand;
+            activeCommand = tracking && used.contains(use.command.key()) ? use.command.key() : null;
+            try {
+                check.attempt(use.place == use.command ? null : use.place, () -> {
+                    use.scope.names().read().startCommand();
+                    steps(use.command, use.scope);
+                    requireReasons(use, operations);
+                });
+            } finally {
+                activeCommand = previous;
+            }
         }
     }
 

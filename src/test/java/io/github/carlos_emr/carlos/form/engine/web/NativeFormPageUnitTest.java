@@ -84,6 +84,11 @@ class NativeFormPageUnitTest {
     void setUp() {
         site.active.put("fake-visit", plan);
         when(history.form(any(), anyInt(), anyString())).thenReturn(new ChartForms(List.of(), List.of(), List.of()));
+        when(site.security.hasPrivilege(any(), anyString(), anyString(), anyString()))
+                .thenAnswer(call -> site.grants.contains(call.getArgument(1) + ":" + call.getArgument(2))
+                        && !site.locked.contains(Integer.valueOf(call.getArgument(3))));
+        when(site.security.isAllowedAccessToPatientRecord(any(), anyInt()))
+                .thenAnswer(call -> !site.locked.contains(call.getArgument(1)));
     }
 
     @AfterEach
@@ -94,7 +99,7 @@ class NativeFormPageUnitTest {
     private String open(String... parameters) throws Exception {
         exchange = Exchange.get("/form/native", parameters);
         var pages = new FormPageAssembler(mock(FactSource.class), mock(OperationCatalogue.class));
-        return new NativeForm2Action(forms, pages, history, site, site.access(), audit).execute();
+        return new NativeForm2Action(forms, pages, history, site, site.access(), site.security, audit).execute();
     }
 
     private void refuse(FormRefusal.Code code, String message) throws Exception {
@@ -229,10 +234,9 @@ class NativeFormPageUnitTest {
         assertThat(explanation(503).patient()).isEqualTo(PATIENT);
         assertThat(explanation(503).links()).isNotEmpty();
 
-        open("form", "fake-visit", "demographic_no", "7");
-        assertThat(explanation(503).form()).isNull();
-        assertThat(explanation(503).patient()).isZero();
-        assertThat(explanation(503).links()).isEmpty();
+        assertThatThrownBy(() -> open("form", "fake-visit", "demographic_no", "7")).isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_form)");
+        assertThat(exchange.response.getForwardedUrl()).isNull();
     }
 
     @Test
@@ -298,14 +302,56 @@ class NativeFormPageUnitTest {
     }
 
     @Test
-    void shouldNotNameThePatient_whenTheChartIsClosedToTheUser() throws Exception {
+    void shouldDenyAndAudit_whenTheChartIsClosedToTheUser() {
         site.locked.add(PATIENT);
-        refuse(FormRefusal.Code.NOT_FOUND, "FAKE");
 
-        open("form", "fake-visit", "demographic_no", "7", "formId", "1");
+        assertThatThrownBy(() -> open("form", "fake-visit", "demographic_no", "7", "formId", "1"))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_demographic)");
 
-        assertThat(explanation(404).patient()).isZero();
-        assertThat(explanation(404).links()).isEmpty();
+        verify(site.security).hasPrivilege(WebFixture.USER, "_demographic", "r", "7");
+        verify(audit).write(same(WebFixture.USER), eq(FormAudit.Event.REFUSED), eq(new FormAddress("fake-visit", null, 7, "1")), eq("denied"));
+        assertThat(exchange.response.getForwardedUrl()).isNull();
+        verifyNoInteractions(forms, history);
+    }
+
+    @Test
+    void shouldDenyAndAudit_whenOpeningBySourceForBlockedPatient() {
+        site.locked.add(PATIENT);
+
+        assertThatThrownBy(() -> open("source", "fakeSource", "demographic_no", "7", "formId", "41"))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_demographic)");
+
+        verify(site.security).hasPrivilege(WebFixture.USER, "_demographic", "r", "7");
+        verify(audit).write(same(WebFixture.USER), eq(FormAudit.Event.REFUSED), eq(new FormAddress(null, "fakeSource", 7, "41")), eq("denied"));
+        verifyNoInteractions(forms, history);
+    }
+
+    @Test
+    void shouldDenyAndAudit_whenInvalidViewTargetsBlockedPatient() {
+        site.locked.add(PATIENT);
+
+        assertThatThrownBy(() -> open("form", "fake-visit", "demographic_no", "7", "view", "raw"))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_demographic)");
+
+        verify(site.security).hasPrivilege(WebFixture.USER, "_demographic", "r", "7");
+        verify(audit).write(same(WebFixture.USER), eq(FormAudit.Event.REFUSED), eq(new FormAddress("fake-visit", null, 7, null)), eq("denied"));
+        assertThat(exchange.response.getForwardedUrl()).isNull();
+        verifyNoInteractions(forms, history);
+    }
+
+    @Test
+    void shouldDenyAndAudit_whenPatientRecordAccessIsDeniedOnSourceOpen() {
+        when(site.security.isAllowedAccessToPatientRecord(WebFixture.USER, PATIENT)).thenReturn(false);
+
+        assertThatThrownBy(() -> open("source", "fakeSource", "demographic_no", "7", "formId", "41"))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("Patient record access denied");
+
+        verify(audit).write(same(WebFixture.USER), eq(FormAudit.Event.REFUSED), eq(new FormAddress(null, "fakeSource", 7, "41")), eq("denied"));
+        verifyNoInteractions(forms, history);
     }
 
     @Test
@@ -379,7 +425,7 @@ class NativeFormPageUnitTest {
         exchange = Exchange.get("/form/native", "form", "fake-visit", "demographic_no", "7");
         exchange.request.setMethod(method);
 
-        assertThat(new NativeForm2Action(forms, null, history, site, site.access(), audit).execute()).isEqualTo("none");
+        assertThat(new NativeForm2Action(forms, null, history, site, site.access(), site.security, audit).execute()).isEqualTo("none");
 
         assertThat(exchange.response.getStatus()).isEqualTo(405);
         verifyNoInteractions(forms, history, audit);

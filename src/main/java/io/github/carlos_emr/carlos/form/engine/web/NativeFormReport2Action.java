@@ -67,6 +67,7 @@ public class NativeFormReport2Action extends FormRouteAction {
             throw new RequestRefused("A saved record is printed as it is stored.");
         }
         String report = body.requiredText("report", 128);
+        if (token != null) requireSame(forms, call, token);
         byte[] document = forms.report(call.user(), call.session(), new ReportCommand(address.form(), address.patient(), record, address.source(),
                 token, patch, refresh, report, body.text("selection", SELECTION)));
         if (document == null || document.length < PDF.length || !Arrays.equals(document, 0, PDF.length, PDF, 0, PDF.length)) {

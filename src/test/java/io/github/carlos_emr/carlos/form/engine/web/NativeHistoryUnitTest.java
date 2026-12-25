@@ -27,7 +27,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -60,7 +59,11 @@ class NativeHistoryUnitTest {
 
     @BeforeEach
     void setUp() {
-        when(site.security.hasPrivilege(any(), anyString(), anyString(), anyInt())).thenReturn(true);
+        when(site.security.hasPrivilege(any(), anyString(), anyString(), anyString()))
+                .thenAnswer(call -> site.grants.contains(call.getArgument(1) + ":" + call.getArgument(2))
+                        && !site.locked.contains(Integer.valueOf(call.getArgument(3))));
+        when(site.security.isAllowedAccessToPatientRecord(any(), anyInt()))
+                .thenAnswer(call -> !site.locked.contains(call.getArgument(1)));
         when(providers.getProviderName("101")).thenReturn("FAKE Author ");
         when(providers.getProviderName("102")).thenReturn("");
     }
@@ -104,6 +107,7 @@ class NativeHistoryUnitTest {
                         "/form/nativeExport?form=one&demographic_no=7&formId=1"));
         assertThat(exchange.response.getHeader("Cache-Control")).isEqualTo("no-store");
         assertThat(exchange.response.getHeader("Content-Security-Policy")).contains("script-src 'self'");
+        verify(audit).write(WebFixture.USER, FormAudit.Event.OPENED, "one", null, null, 7, "history");
     }
 
     @Test
@@ -199,7 +203,6 @@ class NativeHistoryUnitTest {
         site.installFor("_billing", "bill", "b");
         site.install("one");
         site.row("b", 1, "2025-01-01");
-        when(site.security.hasPrivilege(any(), eq("_form"), anyString(), anyInt())).thenReturn(false);
         site.grants.remove("_form:r");
         site.grants.add("_billing:r");
 
@@ -207,15 +210,27 @@ class NativeHistoryUnitTest {
         assertThat(page("b").rows()).hasSize(1);
         assertThatThrownBy(() -> ask("form", "one", "demographic_no", "7")).isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_form)");
 
-        when(site.security.hasPrivilege(any(), anyString(), anyString(), anyInt())).thenAnswer(call -> call.getArgument(1).equals("_form"));
+        site.grants.remove("_billing:r");
+        site.grants.add("_form:r");
         assertThatThrownBy(() -> ask("form", "bill", "demographic_no", "7")).isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_billing)");
     }
 
     @Test
     void shouldRefuseAndAudit_whenThePatientIsBlocked() {
-        when(site.security.hasPrivilege(any(), anyString(), anyString(), anyInt())).thenReturn(false);
+        site.locked.add(CHART);
 
-        assertThatThrownBy(() -> ask("form", "one", "demographic_no", "7")).isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_form)");
+        assertThatThrownBy(() -> ask("form", "one", "demographic_no", "7")).isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_demographic)");
+        verify(site.security).hasPrivilege(WebFixture.USER, "_demographic", "r", "7");
+        verify(audit).write(WebFixture.USER, FormAudit.Event.REFUSED, new FormAddress("one", null, 7, null), "denied");
+    }
+
+    @Test
+    void shouldRefuseAndAudit_whenPatientRecordAccessIsDenied() {
+        when(site.security.isAllowedAccessToPatientRecord(WebFixture.USER, CHART)).thenReturn(false);
+
+        assertThatThrownBy(() -> ask("form", "one", "demographic_no", "7")).isInstanceOf(SecurityException.class)
+                .hasMessage("Patient record access denied");
         verify(audit).write(WebFixture.USER, FormAudit.Event.REFUSED, new FormAddress("one", null, 7, null), "denied");
     }
 
@@ -223,7 +238,8 @@ class NativeHistoryUnitTest {
     void shouldRefuseAndAudit_withoutDemographicAccess() {
         site.grants.remove("_demographic:r");
 
-        assertThatThrownBy(() -> ask("form", "one", "demographic_no", "7")).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> ask("form", "one", "demographic_no", "7")).isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_demographic)");
         verify(audit).write(WebFixture.USER, FormAudit.Event.REFUSED, new FormAddress("one", null, 7, null), "denied");
     }
 

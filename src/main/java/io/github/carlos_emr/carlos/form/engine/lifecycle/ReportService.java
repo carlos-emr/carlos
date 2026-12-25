@@ -89,9 +89,12 @@ public class ReportService {
     byte[] unsaved(LoggedInInfo user, Editor editor, ReportCommand command) throws FormRefusal {
         Opening opening = editor.opening();
         // The address and the editor must be the same form and patient.
-        if (!opening.plan().id().equals(command.formId()) || opening.demographicNo() != command.demographicNo()) throw records.notFound(user);
+        if (!opening.plan().id().equals(command.formId()) || opening.demographicNo() != command.demographicNo()) {
+            throw refusal(opening, Code.NOT_FOUND, "refusal.notFound");
+        }
         records.requireAccess(user, opening.demographicNo(), opening.plan().right(), "r");
         if (!records.mayRead(user, opening.demographicNo(), opening.plan(), opening.record())) throw records.denied(user);
+        if (opening.readOnly()) throw refusal(opening, Code.DENIED, "refusal.readOnly");
         Reports.Report report = report(opening, command);
         var resolved = edits.resolve(opening, command.patch() == null ? AnswerPatch.NONE : command.patch(), command.refresh(), null);
         var answers = resolved.work().current().answers().answers();
@@ -228,6 +231,10 @@ public class ReportService {
             throw new FormRefusal(Code.INVALID, messages.engine(opening.language(), "refusal.invalid"));
         }
         return report;
+    }
+
+    private FormRefusal refusal(Opening opening, Code code, String key) {
+        return new FormRefusal(code, messages.engine(opening.language(), key));
     }
 
     private FormRefusal refusal(Opening opening, String key, List<Issue> issues) {

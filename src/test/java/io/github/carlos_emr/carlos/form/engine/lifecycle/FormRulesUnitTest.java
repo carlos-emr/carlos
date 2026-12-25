@@ -361,4 +361,44 @@ class FormRulesUnitTest {
         }
         assertThat(save(start().set("reason", "FAKE line\r\nnext \uD83D\uDE00"))).containsEntry("reason", Answer.of("FAKE line\r\nnext \uD83D\uDE00"));
     }
+
+    @Test
+    void shouldRefuseReadOnlyAnswer_whenOnlyNonMutatingOrUnusedCommandNamesIt() throws FormRefusal {
+        site.install("""
+                {"id": "fake-rules", "pages": [{"items": [
+                   {"id": "trigger", "type": "string", "text": "FAKE trigger"},
+                   {"id": "fixed", "type": "string", "text": "FAKE fixed", "readOnly": true},
+                   {"id": "unusedTarget", "type": "string", "text": "FAKE unused", "readOnly": true}]}],
+                 "behaviour": {
+                   "commands": {
+                     "focusOnly": {"readOnly": true, "arguments": {"target": "item"}, "steps": [{"do": "focus", "item": {"var": "target"}}]},
+                     "deadWrite": {"steps": [{"do": "assign", "assign": [{"item": "unusedTarget", "value": "FAKE"}]}]}},
+                   "events": [{"on": "change", "items": ["trigger"], "command": {"name": "focusOnly", "with": {"target": "fixed"}}}]}}
+                """);
+
+        assertThat(site.refused(start().set("fixed", "FAKE forged")).issues())
+                .containsExactly(new Issue("fixed", null, "FAKE fixed cannot be changed.", false));
+        assertThat(site.refused(start().set("unusedTarget", "FAKE forged")).issues())
+                .containsExactly(new Issue("unusedTarget", null, "FAKE unused cannot be changed.", false));
+    }
+
+    @Test
+    void shouldAllowReadOnlyAnswer_whenReachableCommandTargetsItViaItemBinding() throws FormRefusal {
+        site.install("""
+                {"id": "fake-rules", "pages": [{"items": [
+                   {"id": "firstReadOnly", "type": "string", "text": "FAKE first", "readOnly": true},
+                   {"id": "secondReadOnly", "type": "string", "text": "FAKE second", "readOnly": true},
+                   {"id": "untouchedReadOnly", "type": "string", "text": "FAKE untouched", "readOnly": true}]}],
+                 "behaviour": {
+                   "commands": {
+                     "fillOne": {"arguments": {"target": "item"}, "steps": [{"do": "assign", "assign": [{"item": {"var": "target"}, "value": "FAKE filled"}]}]}},
+                   "events": [{"on": "change", "items": ["firstReadOnly", "secondReadOnly"], "command": {"name": "fillOne", "with": {"target": {"var": "item"}}}}]}}
+                """);
+
+        assertThat(save(start().set("firstReadOnly", "FAKE one").set("secondReadOnly", "FAKE two")))
+                .containsEntry("firstReadOnly", Answer.of("FAKE one"))
+                .containsEntry("secondReadOnly", Answer.of("FAKE two"));
+        assertThat(site.refused(start().set("untouchedReadOnly", "FAKE forged")).issues())
+                .containsExactly(new Issue("untouchedReadOnly", null, "FAKE untouched cannot be changed.", false));
+    }
 }

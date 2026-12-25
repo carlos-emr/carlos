@@ -152,7 +152,8 @@ public class AddPrevention2Action extends ActionSupport {
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public String execute() {
 
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_prevention", "w", null)) {
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_prevention", "w", null)) {
             throw new SecurityException("missing required sec object (_prevention)");
         }
 
@@ -177,23 +178,16 @@ public class AddPrevention2Action extends ActionSupport {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
-        PatientRecordAccess.require(securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request),
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo,
                 demographicNo, "_prevention", "w");
         String id = request.getParameter("id");
         if ("null".equals(id) || "".equals(id)) id = null;
         String delete = request.getParameter("delete");
         boolean deleting = delete != null;
-        // The type in the request only says which page sent it. The stored type decides whether this is an RH injection,
-        // so that a request without a type, or with another one, cannot delete or replace an injection unchecked.
-        boolean storedInjection = isStoredInjection(id);
-        boolean injection = storedInjection || RH_INJECTION_TYPE.equals(preventionType);
-        if (storedInjection && !RH_INJECTION_TYPE.equals(preventionType)) {
-            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            return NONE;
-        }
-        if (injection) {
+        boolean requestedInjection = RH_INJECTION_TYPE.equals(preventionType);
+        if (requestedInjection) {
             // An injection is part of the RH form of a pregnancy, whichever page writes it.
-            PatientRecordAccess.require(securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request),
+            PatientRecordAccess.require(securityInfoManager, loggedInInfo,
                     demographicNo, "_form", "w");
         }
 
@@ -328,6 +322,41 @@ public class AddPrevention2Action extends ActionSupport {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
+        // Only inspect the stored row after validate() proves chart ownership, preventing cross-chart type oracles.
+        boolean storedInjection = false;
+        if (id != null) {
+            storedInjection = isStoredInjection(id);
+            Integer ownerDemographicId = storedPreventionDemographicId(id);
+            if (ownerDemographicId != null && !String.valueOf(ownerDemographicId).equals(demographicNo)) {
+                String ownerDemographicNo = PatientRecordAccess.canonicalizePositiveDemographicNo(String.valueOf(ownerDemographicId));
+                if (ownerDemographicNo == null) {
+                    closeClaim(claim);
+                    response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                    return NONE;
+                }
+                try {
+                    PatientRecordAccess.require(securityInfoManager, loggedInInfo, ownerDemographicNo, "_prevention", "w");
+                    if (requestedInjection || storedInjection) {
+                        PatientRecordAccess.require(securityInfoManager, loggedInInfo, ownerDemographicNo, "_form", "w");
+                    }
+                } catch (SecurityException denied) {
+                    closeClaim(claim);
+                    throw denied;
+                }
+            }
+            if (storedInjection && !requestedInjection) {
+                try {
+                    PatientRecordAccess.require(securityInfoManager, loggedInInfo, demographicNo, "_form", "w");
+                } catch (SecurityException denied) {
+                    closeClaim(claim);
+                    throw denied;
+                }
+                closeClaim(claim);
+                response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                return NONE;
+            }
+        }
+        boolean injection = requestedInjection || storedInjection;
         if (staleSubmission) {
             return refuseSubmission("oscarprevention.addpreventiondata.submitStale");
         }
@@ -364,7 +393,7 @@ public class AddPrevention2Action extends ActionSupport {
                 // learns whether the write committed or rolled back.
                 preventionId = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class))
                         .execute(status -> {
-                            if (injection) lockPregnancy(demographicNo, recordId, deleting);
+                            if (injection) lockPregnancy(loggedInInfo, demographicNo, recordId, deleting);
                             if (reservation != null) reservation.storageStarted();
                             return save.get();
                         });
@@ -506,6 +535,15 @@ public class AddPrevention2Action extends ActionSupport {
         }
     }
 
+    private static Integer storedPreventionDemographicId(String id) {
+        if (id == null) return null;
+        try {
+            return PreventionData.storedPreventionDemographicId(Integer.parseInt(id));
+        } catch (NumberFormatException notARecord) {
+            return null;
+        }
+    }
+
     /**
      * An RH injection is added or changed only while the pregnancy that it belongs to is open. This holds with and without
      * an installed RH package, and the pregnancy stays locked until the injection is stored, so it cannot be closed meanwhile.
@@ -515,7 +553,7 @@ public class AddPrevention2Action extends ActionSupport {
      * @throws ConcurrentModificationException when the pregnancy is closed, unknown, of another chart, or not the
      *         one the stored injection belongs to
      */
-    private void lockPregnancy(String demographicNo, String recordId, boolean deleting) {
+    private void lockPregnancy(LoggedInInfo loggedInInfo, String demographicNo, String recordId, boolean deleting) {
         String posted = request.getParameter("workflowId");
         String workflowId = recordId == null ? posted : PreventionData.getPreventionKeyValues(recordId).get("workflowId");
         boolean moved = recordId != null && !deleting && !Objects.equals(posted, workflowId);
@@ -524,15 +562,28 @@ public class AddPrevention2Action extends ActionSupport {
         if (deleting) return;
         if (pregnancy == null || !WorkFlowState.RHWORKFLOW.equals(pregnancy.getWorkflowType())
                 || pregnancy.getCurrentState() == null || CLOSED.equals(pregnancy.getCurrentState())
-                || !isInChart(pregnancy.getDemographicNo(), demographicNo)) {
+                || !isInChart(loggedInInfo, pregnancy.getDemographicNo(), demographicNo)) {
             throw new ConcurrentModificationException();
         }
     }
 
     /** The patient of this chart, or one whose chart was merged into it. */
-    private boolean isInChart(String patient, String demographicNo) {
-        return demographicNo.equals(patient) || demographicDao.getMergedDemographics(Integer.parseInt(demographicNo)).stream()
-                .anyMatch(merged -> String.valueOf(merged).equals(patient));
+    private boolean isInChart(LoggedInInfo loggedInInfo, String patient, String demographicNo) {
+        if (demographicNo.equals(patient)) {
+            return true;
+        }
+        String canonicalPatient = PatientRecordAccess.canonicalizePositiveDemographicNo(patient);
+        if (canonicalPatient == null) {
+            return false;
+        }
+        boolean merged = demographicDao.getMergedDemographics(Integer.parseInt(demographicNo)).stream()
+                .anyMatch(id -> String.valueOf(id).equals(canonicalPatient));
+        if (!merged) {
+            return false;
+        }
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo, canonicalPatient, "_prevention", "w");
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo, canonicalPatient, "_form", "w");
+        return true;
     }
 
     private List<String> validate(String preventionType, String demographicNo, String id, boolean deleting) {

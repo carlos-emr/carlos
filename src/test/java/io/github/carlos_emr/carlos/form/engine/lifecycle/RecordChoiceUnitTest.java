@@ -399,6 +399,28 @@ class RecordChoiceUnitTest {
         assertThat(site.drafts()).isEmpty();
     }
 
+    @Test
+    void shouldRefuseUnsavedReport_whenEditorIsReadOnly() throws FormRefusal {
+        plan = site.install("""
+                {"id": "fake-choice", "pages": [{"items": [{"id": "note", "type": "text", "text": "FAKE note"}]}],
+                 "behaviour": {"operations": {"rate": {"operation": "fake.rate@1", "load": "demand"}}},
+                 "reports": {"reports": {"print": {"shows": "current"}}}}
+                """);
+        site.existing(plan, values("note", "FAKE saved"), Map.of());
+        site.forms.grants.remove("_form:w");
+        OpenedForm opened = site.open(FORM, "1");
+        assertThat(opened.token()).isNull();
+        String readingToken = opened.readingToken();
+        assertThat(readingToken).isNotNull();
+        site.forms.grants.add("_form:w");
+
+        FormRefusal denied = refusal(() -> site.lifecycle.report(site.user, site.session,
+                new ReportCommand(FORM, FakeClinic.PATIENT, null, null, readingToken, new AnswerPatch(values("note", "FAKE forged"), Map.of()), "print", null)));
+
+        assertThat(denied.code()).isEqualTo(Code.DENIED);
+        assertThat(site.printed).isEmpty();
+    }
+
     // Open windows
 
     @Test

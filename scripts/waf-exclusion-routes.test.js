@@ -977,6 +977,30 @@ test('shouldKeepFhirSearchTermsOutOfTheAuditLog_forEveryAddressForm', () => {
   }
 });
 
+test('shouldKeepNativeFormEndpointsOutOfTheAuditLog_forEveryRoute', () => {
+  const rule = allRules().find((entry) => entry.id === '1410');
+  assert.ok(rule, 'missing rule 1410');
+  assert.equal(rule.shape, 'exact');
+  const expected = ['form/native', 'form/nativeSave', 'form/nativeDraft', 'form/nativeInvoke',
+    'form/nativeWindow', 'form/nativeReport', 'form/nativeExport', 'form/nativeHistory'];
+  assert.deepEqual(expandRoutePattern(rule.route).map((entry) => entry.text).sort(), [...expected].sort());
+  // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- built from repository WAF exclusion rule
+  const pattern = new RegExp(`^${CONTEXT}${rule.route}${TERMINATOR}`);
+  for (const route of expected) {
+    for (const suffix of ['', '?form=fake&demographic_no=7', ';jsessionid=abc']) {
+      assert.ok(pattern.test(`${CONTEXT}${route}${suffix}`), `${route}${suffix} would reach the audit log`);
+    }
+    for (const suffix of ['Extra', '/Other', '/../../admin']) {
+      assert.equal(pattern.test(`${CONTEXT}${route}${suffix}`), false, `${route}${suffix} is another address`);
+    }
+    assert.equal(pattern.test(`/other/${route}`), false);
+    assert.equal(pattern.test(`${CONTEXT}${route.toUpperCase()}`), false);
+  }
+  for (const other of ['form/nativeAsset', 'form/nativeHandlers', 'form/formname']) {
+    assert.equal(pattern.test(`${CONTEXT}${other}`), false, `${other} is not covered by rule 1410`);
+  }
+});
+
 test('shouldExpandAlternationsAndOptionalGroups_intoRequiredRoutes', () => {
   const required = (pattern) => expandRoutePattern(pattern).filter((route) => !route.optional).map((route) => route.text);
   assert.deepEqual(required('eform/addEForm'), ['eform/addEForm']);

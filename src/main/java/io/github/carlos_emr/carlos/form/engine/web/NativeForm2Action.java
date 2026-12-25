@@ -33,9 +33,11 @@ import io.github.carlos_emr.carlos.form.engine.lifecycle.OpenRequest;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.OpenedForm;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.store.StoredRecord;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.ResponseDefaultsFilter;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -74,14 +76,17 @@ public class NativeForm2Action extends ActionSupport {
     private final transient FormHistory history;
     private final transient FormCatalog catalog;
     private final transient FormAccess access;
+    private final transient SecurityInfoManager security;
     private final transient FormAudit audit;
 
-    public NativeForm2Action(FormLifecycle forms, FormPageAssembler pages, FormHistory history, FormCatalog catalog, FormAccess access, FormAudit audit) {
+    public NativeForm2Action(FormLifecycle forms, FormPageAssembler pages, FormHistory history, FormCatalog catalog, FormAccess access,
+                             SecurityInfoManager security, FormAudit audit) {
         this.forms = forms;
         this.pages = pages;
         this.history = history;
         this.catalog = catalog;
         this.access = access;
+        this.security = security;
         this.audit = audit;
     }
 
@@ -102,6 +107,8 @@ public class NativeForm2Action extends ActionSupport {
         try {
             address = FormAddress.of(request);
             if (address.patient() == 0) throw new RequestRefused("The address does not name a patient.");
+            // Enforces host chart privileges and locks the session on blocked patients before source lookup or explanations.
+            requireAccess(user, address);
             if (address.form() == null) return openBySource(address, user, request, response);
             String view = view(request);
             // Without a number this would be a new form or another record than the one that was meant.
@@ -179,6 +186,12 @@ public class NativeForm2Action extends ActionSupport {
             LOGGER.warn("The name of a form could not be found ({})", LogSafe.exceptionTrace(unknown));
             return null;
         }
+    }
+
+    private void requireAccess(LoggedInInfo user, FormAddress address) {
+        String patient = Integer.toString(address.patient());
+        PatientRecordAccess.require(security, user, patient, "_demographic", SecurityInfoManager.READ);
+        PatientRecordAccess.require(security, user, patient, address.right(catalog), SecurityInfoManager.READ);
     }
 
     private void explain(FormExplanation.Reason reason, String form, String sentence, FormAddress address, LoggedInInfo user, HttpServletRequest request,

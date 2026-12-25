@@ -428,6 +428,10 @@ def body_smuggling_targets(repo):
         "waitinglist/SetupDisplayWaitingList": ("waitingListBean[0].note", ()),
         "documentManager/SaveAnnotatedDocument": ("json.annotations.array_0.text", ()),
         "setProviderStaleDate": ("labMacroJSON.value", (("method", "saveLabMacroPrefs"),)),
+        "form/nativeSave": ("json.set.note", ()),
+        "form/nativeDraft": ("json.set.note", ()),
+        "form/nativeReport": ("json.set.note", ()),
+        "form/nativeInvoke": ("json.input.note", ()),
     }
     generated = (repo / "debian/assets/modsecurity/REQUEST-901-FORM-PROSE-EXCLUSIONS-BEFORE-CRS.conf").read_text()
     first_argument = {}
@@ -701,7 +705,8 @@ def build_cases(phrases, corpus, repo=ROOT):
         cases.append(request_case(f"body-smuggling-{slug}-wrong-PUT", 6910, target, field,
                                   SMUGGLING_SHAPES[1][1], "PUT", extra=extra, **smuggling))
         if route not in ("encounter/Measurements", "oscarMDS/SubmitLab", "demographic/Contact",
-                         "waitinglist/SetupDisplayWaitingList", "documentManager/SaveAnnotatedDocument"):
+                         "waitinglist/SetupDisplayWaitingList", "documentManager/SaveAnnotatedDocument",
+                         "form/nativeSave", "form/nativeDraft", "form/nativeReport", "form/nativeInvoke"):
             cases.append(request_case(f"body-smuggling-{slug}-wrong-GET", 6910, target, field,
                                       SMUGGLING_SHAPES[1][1], "GET", extra=extra, **smuggling))
         cases.append(request_case(f"body-smuggling-{slug}-argument-name", 6910, target, "post /admin\nx", "1",
@@ -854,6 +859,50 @@ def build_cases(phrases, corpus, repo=ROOT):
                       expect="inbound", signatures=("941100", "941110")))
     cases.append(Case("annotation-save-non-text-field-inspected", 6910, "POST", ann_route,
                       ann_other_field_rfi, request_content_type="application/json", **inbound))
+
+    # Native forms engine JSON prose (AFTER-CRS patterns + Rule 1099): clinical prose passes in
+    # set.<linkId>, rows.<group>[i].set.<linkId>, and input.<arg>, while XSS and non-prose fields
+    # (token, submission, operation, row keys, uppercase lookalikes) stay inspected.
+    prose_bundle = corpus + "\n" + shape_text + "\n" + SMUGGLING_SHAPES[1][1]
+    for slug, route in (
+        ("native-save", "/carlos/form/nativeSave"),
+        ("native-draft", "/carlos/form/nativeDraft"),
+        ("native-report", "/carlos/form/nativeReport"),
+    ):
+        payload = json.dumps({
+            "token": "t",
+            "set": {"note": prose_bundle},
+            "rows": {"items": [{"key": "new-1", "set": {"itemNote": prose_bundle}}]},
+        })
+        cases.append(Case(f"{slug}-json-prose", 7414, "POST", route, payload, request_content_type="application/json"))
+        cases.append(Case(f"{slug}-json-set-xss", 7414, "POST", route,
+                          json.dumps({"token": "t", "set": {"note": XSS}}),
+                          request_content_type="application/json", expect="inbound", signatures=("941100", "941110")))
+        cases.append(Case(f"{slug}-json-row-xss", 7414, "POST", route,
+                          json.dumps({"token": "t", "rows": {"items": [{"key": "new-1", "set": {"itemNote": XSS}}]}}),
+                          request_content_type="application/json", expect="inbound", signatures=("941100", "941110")))
+        cases.append(Case(f"{slug}-json-token-rfi", 7414, "POST", route,
+                          json.dumps({"token": RFI, "set": {"note": "ok"}}),
+                          request_content_type="application/json", **inbound))
+        cases.append(Case(f"{slug}-json-row-key-rfi", 7414, "POST", route,
+                          json.dumps({"token": "t", "rows": {"items": [{"key": RFI, "set": {"itemNote": "ok"}}]}}),
+                          request_content_type="application/json", **inbound))
+        cases.append(Case(f"{slug}-json-uppercase-set-rfi", 7414, "POST", route,
+                          json.dumps({"token": "t", "SET": {"note": RFI}}),
+                          request_content_type="application/json", **inbound))
+    invoke_route = "/carlos/form/nativeInvoke"
+    cases.append(Case("native-invoke-json-prose", 7414, "POST", invoke_route,
+                      json.dumps({"token": "t", "operation": "search", "input": {"query": prose_bundle}}),
+                      request_content_type="application/json"))
+    cases.append(Case("native-invoke-json-input-xss", 7414, "POST", invoke_route,
+                      json.dumps({"token": "t", "operation": "search", "input": {"query": XSS}}),
+                      request_content_type="application/json", expect="inbound", signatures=("941100", "941110")))
+    cases.append(Case("native-invoke-json-operation-rfi", 7414, "POST", invoke_route,
+                      json.dumps({"token": "t", "operation": RFI, "input": {"query": "ok"}}),
+                      request_content_type="application/json", **inbound))
+    cases.append(Case("native-invoke-json-uppercase-input-rfi", 7414, "POST", invoke_route,
+                      json.dumps({"token": "t", "operation": "search", "INPUT": {"query": RFI}}),
+                      request_content_type="application/json", **inbound))
 
     # Issue #6910 (W3B-D04-03): Add/Edit HTML Document and Link Document redirect HTML saves (1086).
     redirect_html = (

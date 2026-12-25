@@ -21,7 +21,15 @@ package io.github.carlos_emr.carlos.form.engine.plan;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -80,5 +88,55 @@ public record FormPlan(String id, String edition, String release, String specifi
     public record Asset(String path, String sha256, String contentType, Path file) {
         /** Most pixels of a picture, for the installation and for the paper: a Letter page at 600 dpi. */
         public static final long MAX_PIXELS = 34_000_000;
+        /** Largest file a package can carry (16 MiB), matching {@code StrictJson.MAX_BYTES}. */
+        public static final int MAX_BYTES = 16 * 1024 * 1024;
+
+        /**
+         * Reads the approved media file without following symlinks, enforcing a plain regular file of at most
+         * {@link #MAX_BYTES} bytes and comparing its SHA-256 digest in constant time against {@link #sha256()}.
+         *
+         * @return byte[] verified bytes of the approved asset
+         * @throws UncheckedIOException if the file cannot be read
+         * @throws IllegalStateException if the file is not a regular file, exceeds {@link #MAX_BYTES}, or fails digest verification
+         */
+        public byte[] readVerified() {
+            if (sha256 == null || sha256.length() != 64) {
+                throw new IllegalStateException("A form asset has an invalid digest");
+            }
+            byte[] expected;
+            try {
+                expected = HexFormat.of().parseHex(sha256);
+            } catch (IllegalArgumentException invalid) {
+                throw new IllegalStateException("A form asset has an invalid digest", invalid);
+            }
+            byte[] content;
+            try {
+                BasicFileAttributes attrs = Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+                if (!attrs.isRegularFile()) {
+                    throw new IllegalStateException("A form asset is not a plain file");
+                }
+                if (attrs.size() > MAX_BYTES) {
+                    throw new IllegalStateException("A form asset exceeds its allowed size");
+                }
+                try (var input = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
+                    content = input.readNBytes(MAX_BYTES + 1);
+                }
+            } catch (IOException unreadable) {
+                throw new UncheckedIOException(unreadable);
+            }
+            if (content.length > MAX_BYTES) {
+                throw new IllegalStateException("A form asset exceeds its allowed size");
+            }
+            byte[] actual;
+            try {
+                actual = MessageDigest.getInstance("SHA-256").digest(content);
+            } catch (NoSuchAlgorithmException impossible) {
+                throw new IllegalStateException(impossible);
+            }
+            if (!MessageDigest.isEqual(actual, expected)) {
+                throw new IllegalStateException("The form asset " + path + " differs from its approved digest");
+            }
+            return content;
+        }
     }
 }

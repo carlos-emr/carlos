@@ -30,6 +30,7 @@ import static org.mockito.Mockito.*;
 class AddPrevention2ActionUnitTest extends CarlosWebTestBase {
     private MockedStatic<PreventionData> data;
     private MockedStatic<PreventionDisplayConfig> display;
+    private DemographicDao demographic;
     private PreventionManager manager;
     private WorkFlowDao workflows;
 
@@ -44,7 +45,7 @@ class AddPrevention2ActionUnitTest extends CarlosWebTestBase {
         mockRequest.setParameter("prevDate", "2026-09");
         mockRequest.setParameter("provider", "999998");
         mockRequest.setParameter("given", "given");
-        DemographicDao demographic = mock(DemographicDao.class);
+        demographic = mock(DemographicDao.class);
         when(demographic.clientExists(42)).thenReturn(true);
         replaceSpringUtilsBean(DemographicDao.class, demographic);
         manager = mock(PreventionManager.class);
@@ -54,6 +55,7 @@ class AddPrevention2ActionUnitTest extends CarlosWebTestBase {
             data = mockStatic(PreventionData.class);
             display = mockStatic(PreventionDisplayConfig.class);
         }
+        data.when(() -> PreventionData.storedPreventionDemographicId(anyInt())).thenReturn(42);
         PreventionDisplayConfig config = mock(PreventionDisplayConfig.class);
         when(config.getPrevention("Flu")).thenReturn(new HashMap<>());
         display.when(PreventionDisplayConfig::getInstance).thenReturn(config);
@@ -584,5 +586,88 @@ class AddPrevention2ActionUnitTest extends CarlosWebTestBase {
                 .isInstanceOf(SecurityException.class);
         data.verifyNoInteractions();
         verifyNoInteractions(manager);
+    }
+
+    @Test
+    void shouldNotRevealStoredRhType_whenRecordBelongsToAnotherChart() throws Exception {
+        // Record 999 is an RH injection belonging to another patient; caller has no _form:w privilege.
+        when(mockSecurityInfoManager.hasPrivilege(any(), eq("_form"), eq("w"), any())).thenReturn(false);
+        mockRequest.setParameter("id", "999");
+        mockRequest.setParameter("prevention", "Flu");
+        data.when(() -> PreventionData.storedPreventionType(999)).thenReturn("RH");
+        data.when(() -> PreventionData.requirePreventionInChart(999, 42))
+                .thenThrow(new IllegalArgumentException("unrelated patient"));
+
+        assertThat(executeAction(new AddPrevention2Action())).isEqualTo("none");
+        assertThat(mockResponse.getStatus()).isEqualTo(400);
+        data.verify(() -> PreventionData.storedPreventionType(999), never());
+        data.verify(() -> PreventionData.storedPreventionDemographicId(999), never());
+        assertNothingWritten();
+    }
+
+    @Test
+    void shouldRequireFormWritePrivilege_whenDeletingStoredRhInjectionWithoutRhType() {
+        when(mockSecurityInfoManager.hasPrivilege(any(), eq("_form"), eq("w"), any())).thenReturn(false);
+        storedInjection();
+        mockRequest.setParameter("delete", "delete");
+        mockRequest.removeParameter("prevention");
+
+        var action = new AddPrevention2Action();
+        assertThatThrownBy(() -> executeAction(action))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_form)");
+        assertNothingWritten();
+    }
+
+    @Test
+    void shouldRefuseEditingMergedChildPrevention_whenMergedChildChartIsBlocked() {
+        mockRequest.setParameter("id", "100");
+        data.when(() -> PreventionData.storedPreventionDemographicId(100)).thenReturn(43);
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), eq(43))).thenReturn(false);
+
+        var action = new AddPrevention2Action();
+        assertThatThrownBy(() -> executeAction(action))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("Patient record access denied");
+        assertNothingWritten();
+    }
+
+    @Test
+    void shouldRefuseEditingMergedChildRhInjection_whenMergedChildFormPrivilegeIsDenied() {
+        rhRequest();
+        storedInjection();
+        data.when(() -> PreventionData.storedPreventionDemographicId(100)).thenReturn(43);
+        when(mockSecurityInfoManager.hasPrivilege(any(), eq("_form"), eq("w"), eq("43"))).thenReturn(false);
+
+        var action = new AddPrevention2Action();
+        assertThatThrownBy(() -> executeAction(action))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_form)");
+        assertNothingWritten();
+    }
+
+    @Test
+    void shouldRefuseRhInjectionOnMergedChildPregnancy_whenMergedChildChartIsBlocked() {
+        WorkFlow pregnancy = rhRequest();
+        pregnancy.setDemographicNo("43");
+        when(demographic.getMergedDemographics(42)).thenReturn(List.of(43));
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), eq(43))).thenReturn(false);
+
+        var action = new AddPrevention2Action();
+        assertThatThrownBy(() -> executeAction(action))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("Patient record access denied");
+        assertNothingWritten();
+    }
+
+    @Test
+    void shouldRejectRhInjectionOnMergedChildPregnancy_whenWorkflowDemographicIsNonCanonical() throws Exception {
+        WorkFlow pregnancy = rhRequest();
+        pregnancy.setDemographicNo("043");
+        when(demographic.getMergedDemographics(42)).thenReturn(List.of(43));
+
+        assertThat(executeAction(new AddPrevention2Action())).isEqualTo("none");
+        assertThat(mockResponse.getStatus()).isEqualTo(409);
+        assertNothingWritten();
     }
 }

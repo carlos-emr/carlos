@@ -23,11 +23,7 @@ import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import com.github.benmanes.caffeine.cache.Cache;
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.nio.file.Files;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.HashMap;
-import java.util.HexFormat;
 import java.util.Map;
 import org.openpdf.text.Image;
 import org.openpdf.text.Rectangle;
@@ -71,19 +67,7 @@ final class Artwork {
     }
 
     byte[] content(String path) {
-        return contents.computeIfAbsent(path, key -> {
-            FormPlan.Asset asset = asset(key);
-            try {
-                byte[] bytes = Files.readAllBytes(asset.file());
-                if (!HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes)).equals(asset.sha256()))
-                    throw new IllegalStateException(key + " is not the reviewed file");
-                return bytes;
-            } catch (IOException error) {
-                throw new UncheckedIOException(error);
-            } catch (NoSuchAlgorithmException error) {
-                throw new IllegalStateException(error);
-            }
-        });
+        return contents.computeIfAbsent(path, key -> asset(key).readVerified());
     }
 
     String contentType(String path) {

@@ -357,18 +357,6 @@
         <dispatcher>REQUEST</dispatcher>
     </filter-mapping>
 
-    <!-- Original addresses of the encounter forms that an installed native form takes over (form/engine/web). After
-         LoginFilter and before Struts, so that neither an old form page nor an old writer runs for such a form. -->
-    <filter>
-        <filter-name>nativeFormAddresses</filter-name>
-        <filter-class>org.springframework.web.filter.DelegatingFilterProxy</filter-class>
-    </filter>
-    <filter-mapping>
-        <filter-name>nativeFormAddresses</filter-name>
-        <url-pattern>/*</url-pattern>
-        <dispatcher>REQUEST</dispatcher>
-    </filter-mapping>
-
 	<filter>
 		<filter-name>struts2-prepare</filter-name>
 		<filter-class>org.apache.struts2.dispatcher.filter.StrutsPrepareFilter</filter-class>
@@ -385,6 +373,18 @@
          authenticated-session context before action invocation. -->
     <filter-mapping>
         <filter-name>LoggedInUserFilter</filter-name>
+        <url-pattern>/*</url-pattern>
+        <dispatcher>REQUEST</dispatcher>
+    </filter-mapping>
+    <!-- Original addresses of the encounter forms that an installed native form takes over (form/engine/web). After
+         LoginFilter and LoggedInUserFilter so audit and locale see LoggedInInfo, and before struts2-execute so that
+         neither an old form page nor an old writer runs for such a form. -->
+    <filter>
+        <filter-name>nativeFormAddresses</filter-name>
+        <filter-class>org.springframework.web.filter.DelegatingFilterProxy</filter-class>
+    </filter>
+    <filter-mapping>
+        <filter-name>nativeFormAddresses</filter-name>
         <url-pattern>/*</url-pattern>
         <dispatcher>REQUEST</dispatcher>
     </filter-mapping>

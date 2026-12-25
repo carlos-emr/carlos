@@ -339,11 +339,12 @@ class NativeFormRoutesUnitTest {
         doThrow(new FormRefusal(FormRefusal.Code.NOT_FOUND, "FAKE")).when(forms).requireSame(any(), any(), eq("t"), eq("fake-visit"), eq(WebFixture.PATIENT));
 
         for (Exchange exchange : List.of(save(SAVE), draft("{'token':'t','action':'discard'}"), window("{'token':'t','open':true}"),
-                invoke("{'token':'t','receipt':'" + WebFixture.RECEIPT + "','operation':'recent'}"))) {
+                invoke("{'token':'t','receipt':'" + WebFixture.RECEIPT + "','operation':'recent'}"),
+                report("{'token':'t','report':'sheet'}"))) {
             assertRefused(exchange, 404, "notFound");
         }
 
-        verify(forms, times(4)).requireSame(same(WebFixture.USER), any(), eq("t"), eq("fake-visit"), eq(WebFixture.PATIENT));
+        verify(forms, times(5)).requireSame(same(WebFixture.USER), any(), eq("t"), eq("fake-visit"), eq(WebFixture.PATIENT));
         verifyNoMoreInteractions(forms);
     }
 
@@ -458,6 +459,7 @@ class NativeFormRoutesUnitTest {
 
         Exchange exchange = report("{'token':'t','report':'sheet','set':{'note':'x'},'refresh':['size','seen']}");
 
+        verify(forms).requireSame(same(WebFixture.USER), any(), eq("t"), eq("fake-visit"), eq(12));
         verify(forms).report(same(WebFixture.USER), any(), eq(new ReportCommand("fake-visit", 12, null, null, "t", new AnswerPatch(Map.of("note", Answer.of("x")), Map.of()),
                 List.of("size", "seen"), "sheet", null)));
         assertThat(exchange.response.getHeader("Content-Disposition")).isEqualTo("inline; filename=\"form.pdf\"");

@@ -188,4 +188,20 @@ class NativeFormAddressFilterUnitTest {
 
         assertThat(chain.getRequest()).isSameAs(request);
     }
+
+    @Test
+    void shouldRefuseWriteWithoutAudit_whenLoggedInInfoIsAbsentFromSession() throws Exception {
+        claimed();
+        var request = new MockHttpServletRequest("POST", "/carlos/form/formname");
+        request.setContextPath("/carlos");
+        request.setServletPath("/form/formname");
+        var response = new MockHttpServletResponse();
+
+        filter(request, response);
+
+        assertThat(chain.getRequest()).isNull();
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/form/engine/unavailable.jsp");
+        verifyNoInteractions(audit);
+    }
 }

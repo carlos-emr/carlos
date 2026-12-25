@@ -22,6 +22,7 @@ package io.github.carlos_emr.carlos.form.engine.operation;
 import io.github.carlos_emr.carlos.commn.dao.WorkFlowDao;
 import io.github.carlos_emr.carlos.commn.model.WorkFlow;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
+import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import java.util.Date;
 import java.util.List;
@@ -74,6 +75,7 @@ class EpisodeAdvanceOperation extends ClinicalOperation {
             // The database driver reads a zero date as a day of the year 1. The update would write that day into the chart.
             else if (stored != null && stored.getYear() <= 1) episode.setCompletionDate(null);
             episodes.merge(episode);
+            audit(context, LogConst.UPDATE, LogConst.CON_WORKFLOW, id);
             return List.of(new Row().text("id", id).text("state", episode.getCurrentState()).map());
         }
         var patient = Integer.toString(context.demographicNo());
@@ -88,6 +90,7 @@ class EpisodeAdvanceOperation extends ClinicalOperation {
         episode.setCompletionDate(due);
         episode.setCreateDateTime(new Date());
         episodes.persist(episode);
+        audit(context, LogConst.ADD, LogConst.CON_WORKFLOW, episode.getId());
         return List.of(new Row().text("id", episode.getId().toString()).text("state", state).map());
     }
 

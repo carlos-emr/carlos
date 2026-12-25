@@ -20,6 +20,7 @@
 package io.github.carlos_emr.carlos.form.engine.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -28,6 +29,7 @@ import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.web.WebFixture.Exchange;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -142,6 +144,35 @@ class NativeFormAssetUnitTest {
         assertThat(exchange.response.getStatus()).isEqualTo(500);
         assertThat(exchange.response.getContentAsString()).doesNotContain("<svg");
         assertThat(exchange.response.getHeader("ETag")).isNull();
+    }
+
+    @Test
+    void shouldNotServeASymlink_evenWhenTargetMatchesApprovedDigest() throws Exception {
+        Path target = Files.write(folder.resolve("target.svg"), PICTURE);
+        Files.delete(file);
+        Files.createSymbolicLink(file, target);
+
+        Exchange exchange = request(WebFixture.MANIFEST, "assets/body.svg", null);
+
+        assertThat(exchange.response.getStatus()).isEqualTo(500);
+        assertThat(exchange.response.getContentAsString()).doesNotContain("<svg");
+        assertThat(exchange.response.getHeader("ETag")).isNull();
+        var asset = new FormPlan.Asset("assets/body.svg", digest(PICTURE), "image/svg+xml", file);
+        assertThatThrownBy(asset::readVerified).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void shouldNotServeAnOversizedFile_whenAssetExceedsSizeLimit() throws Exception {
+        try (var big = new RandomAccessFile(file.toFile(), "rw")) {
+            big.setLength(FormPlan.Asset.MAX_BYTES + 1L);
+        }
+
+        Exchange exchange = request(WebFixture.MANIFEST, "assets/body.svg", null);
+
+        assertThat(exchange.response.getStatus()).isEqualTo(500);
+        assertThat(exchange.response.getHeader("ETag")).isNull();
+        var asset = new FormPlan.Asset("assets/body.svg", digest(PICTURE), "image/svg+xml", file);
+        assertThatThrownBy(asset::readVerified).isInstanceOf(IllegalStateException.class);
     }
 
     @Test

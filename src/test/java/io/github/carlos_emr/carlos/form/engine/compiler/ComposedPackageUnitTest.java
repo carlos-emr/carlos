@@ -681,4 +681,36 @@ class ComposedPackageUnitTest {
         if (fits) assertThatCode(() -> compile(locked)).doesNotThrowAnyException();
         else assertThat(refusal(locked)).startsWith("COVERAGE").contains("/prefill/3: needs");
     }
+
+    @Test
+    @DisplayName("should collect commandTargets only from reachable mutating commands across item bindings and help dialogs")
+    void shouldCollectCommandTargets_fromReachableMutatingCommandsOnly() throws SpecException {
+        var content = SamplePackage.of("visit-check")
+                // Unused command mutates patientName: must never widen commandTargets.
+                .set("behaviour", "/commands/unusedAssign", "{'steps': [{'do': 'assign', 'assign': [{'item': 'patientName', 'value': 'FAKE'}]}]}")
+                // Read-only command and non-mutating focus command naming changeNote: must never widen commandTargets.
+                .set("behaviour", "/commands/lookAt", "{'readOnly': true, 'arguments': {'target': 'item'}, 'steps': [{'do': 'focus', 'item': {'var': 'target'}}]}")
+                // Reachable mutating command called twice with same-kind item args (deduplicated by signature) and forwarding through help.
+                .set("behaviour", "/commands/innerClear", "{'arguments': {'dst': 'item'}, 'steps': [{'do': 'clear', 'items': [{'var': 'dst'}]}]}")
+                .set("behaviour", "/commands/openHelp", """
+                        {'arguments': {'src': 'item'}, 'steps': [
+                          {'do': 'help', 'title': 'FAKE', 'items': [
+                            {'kind': 'button', 'label': 'Clear', 'command': {'name': 'innerClear', 'with': {'dst': {'var': 'src'}}}}]}]}""")
+                // Calculate without items targets all calculated questions (totalScore).
+                .set("behaviour", "/commands/recalc", "{'steps': [{'do': 'calculate'}]}")
+                // Rows step assigning medicineDose targets medicineDose only.
+                .set("behaviour", "/commands/addMed", "{'steps': [{'do': 'rows', 'group': 'medicines', 'action': 'add', 'assign': {'medicineDose': '5 mg'}}]}")
+                // Attach reachable buttons on page 0.
+                .set("layout", "/pages/0/items/-", "{'kind': 'button', 'label': 'Focus', 'command': {'name': 'lookAt', 'with': {'target': 'changeNote'}}}")
+                .set("layout", "/pages/0/items/-", "{'kind': 'button', 'label': 'Help1', 'command': {'name': 'openHelp', 'with': {'src': 'comments'}}}")
+                .set("layout", "/pages/0/items/-", "{'kind': 'button', 'label': 'Help2', 'command': {'name': 'openHelp', 'with': {'src': 'visitDate'}}}")
+                .set("layout", "/pages/0/items/-", "{'kind': 'button', 'label': 'Recalc', 'command': 'recalc'}")
+                .set("layout", "/pages/0/items/-", "{'kind': 'button', 'label': 'AddMed', 'command': 'addMed'}");
+
+        var targets = compile(content).behaviour().commandTargets();
+
+        assertThat(targets)
+                .containsExactlyInAnyOrder("comments", "visitDate", "totalScore", "medicineDose")
+                .doesNotContain("patientName", "changeNote", "medicineName");
+    }
 }

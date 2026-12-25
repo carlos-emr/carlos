@@ -23,9 +23,15 @@ import static io.github.carlos_emr.carlos.form.engine.operation.OperationFixture
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mockStatic;
 
 import io.github.carlos_emr.carlos.commn.dao.WorkFlowDaoImpl;
 import io.github.carlos_emr.carlos.commn.model.WorkFlow;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
 import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
@@ -38,6 +44,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.MockedStatic;
 import org.springframework.dao.DataAccessException;
 
 /** Zero dates of old workflow rows, and changes by another screen while a form is saved. */
@@ -50,16 +57,22 @@ class EpisodeDatesIntegrationTest {
     private final OperationFixture fixture = new OperationFixture();
     private MappedChart chart;
     private WorkFlowDaoImpl episodes;
+    private MockedStatic<LogAction> audit;
 
     @BeforeEach
     void open() throws Exception {
+        audit = mockStatic(LogAction.class);
         chart = new MappedChart(WorkFlow.class);
         episodes = chart.connect(new WorkFlowDaoImpl());
     }
 
     @AfterEach
     void rollBack() throws Exception {
-        chart.close();
+        try {
+            if (chart != null) chart.close();
+        } finally {
+            if (audit != null) audit.close();
+        }
     }
 
     private void episode(String due) {
@@ -87,6 +100,8 @@ class EpisodeDatesIntegrationTest {
                 .containsExactly(Map.of("id", EPISODE, "state", "1", "closed", false, "providerNumber", "101", "startDate", LocalDate.of(2026, 1, 2)));
         advance();
         assertThat(storedDueDate()).isNull();
+        audit.verify(() -> LogAction.addLogStrict(eq(OperationFixture.USER), eq(LogConst.UPDATE), eq(LogConst.CON_WORKFLOW), eq(EPISODE),
+                any(), eq(Integer.toString(OperationFixture.PATIENT)), isNull()));
     }
 
     @Test

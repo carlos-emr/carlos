@@ -21,6 +21,7 @@ package io.github.carlos_emr.carlos.form.engine.web;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.ResponseDefaultsFilter;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -59,14 +60,15 @@ public class NativeHistory2Action extends ActionSupport {
         FormAddress address = FormAddress.NONE;
         try {
             address = FormAddress.of(request).requirePatientAndForm();
-            // This check also locks the session of somebody who tries the chart of a blocked patient.
+            // These checks also lock the session of somebody who tries the chart of a blocked patient.
+            String patient = Integer.toString(address.patient());
             String right = pages.right(address);
-            if (!security.hasPrivilege(user, right, SecurityInfoManager.READ, address.patient())) {
-                throw new SecurityException("missing required sec object (" + right + ")");
-            }
+            PatientRecordAccess.require(security, user, patient, "_demographic", SecurityInfoManager.READ);
+            PatientRecordAccess.require(security, user, patient, right, SecurityInfoManager.READ);
             Integer page = FormAddress.positive(request, "page");
             request.setAttribute(ATTRIBUTE, pages.page(user, locale, address.patient(), address.form(), page == null ? 1 : page));
             request.setAttribute(PageTexts.CONFIDENTIALITY, PageTexts.confidentiality());
+            audit.write(user, FormAudit.Event.OPENED, address.form(), null, null, address.patient(), "history");
             return SUCCESS;
         } catch (RequestRefused refusal) {
             audit.write(user, FormAudit.Event.REFUSED, address, "invalid");

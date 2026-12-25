@@ -74,7 +74,8 @@ class ClinicalProseWafExclusionRegressionTest {
      */
     private static final List<String> PER_ROW_PROSE_ROUTES = List.of(
             "encounter/Measurements", "oscarMDS/SubmitLab", "demographic/Contact",
-            "waitinglist/SetupDisplayWaitingList", "documentManager/SaveAnnotatedDocument");
+            "waitinglist/SetupDisplayWaitingList", "documentManager/SaveAnnotatedDocument",
+            "form/nativeSave", "form/nativeDraft", "form/nativeReport", "form/nativeInvoke");
     /** The rules that may drop CRS 921110 from the raw body: the two editor uploads, the prose routes, and FHIR $process-message. */
     private static final Set<String> BODY_SMUGGLING_EXCLUSION_IDS = Set.of("1050", "1085", "1099", "1315");
     /**
@@ -88,6 +89,11 @@ class ClinicalProseWafExclusionRegressionTest {
             "^contact_[0-9]+[.]note$",
             "^waitingListBean[[][0-9]+[]][.]note$",
             "^json[.]annotations(?:[.]array_[0-9]+)?[.]text$");
+    /** Native forms engine JSON prose paths: case-sensitive and \z-anchored, retaining attack-xss. */
+    private static final List<String> NATIVE_FORM_PROSE_PATTERNS = List.of(
+            "^(?-i:json[.]set[.][A-Za-z_][A-Za-z0-9_.-]{0,190})\\z",
+            "^(?-i:json[.]rows[.][A-Za-z_][A-Za-z0-9_.-]{0,190}(?:[.]array_[0-9]+)?[.]set[.][A-Za-z_][A-Za-z0-9_.-]{0,190})\\z",
+            "^(?-i:json[.]input[.][A-Za-z][A-Za-z0-9_.-]{0,127})\\z");
     /** Rx Save Only: exempt exactly the four observed families; retain SQLi, protocol and XSS. */
     private static final List<String> RX_CARD_PROSE_PATTERNS = List.of(
             "^(?-i:drugName_[0-9]+)\\z", "^(?-i:instructions_[0-9]+)\\z", "^(?-i:rxComment_[0-9]+)\\z");
@@ -752,6 +758,14 @@ class ClinicalProseWafExclusionRegressionTest {
                     .as("per-row field %s is exempted from exactly the six content-attack tags", pattern)
                     .containsExactlyInAnyOrder(CONTENT_ATTACK_TAGS);
         }
+        for (String pattern : NATIVE_FORM_PROSE_PATTERNS) {
+            String target = "!ARGS:/" + pattern + "/";
+            assertThat(pattern).as("native form pattern %s is case-sensitive and \\z-anchored", pattern)
+                    .startsWith("^(?-i:").endsWith("\\z");
+            assertThat(tagsByTarget.get(target))
+                    .as("native form field %s is exempted from exactly the six content-attack tags", pattern)
+                    .containsExactlyInAnyOrder(CONTENT_ATTACK_TAGS);
+        }
         for (String pattern : RX_CARD_PROSE_PATTERNS) {
             assertThat(tagsByTarget.get("!ARGS:/" + pattern + "/"))
                     .as("Rx card field %s exempts only its four observed families", pattern)
@@ -759,15 +773,60 @@ class ClinicalProseWafExclusionRegressionTest {
         }
         Set<String> allowedTargets = new HashSet<>(AFTER_CRS_INFRASTRUCTURE_TARGETS);
         PER_ROW_PROSE_PATTERNS.forEach(pattern -> allowedTargets.add("!ARGS:/" + pattern + "/"));
+        NATIVE_FORM_PROSE_PATTERNS.forEach(pattern -> allowedTargets.add("!ARGS:/" + pattern + "/"));
         RX_CARD_PROSE_PATTERNS.forEach(pattern -> allowedTargets.add("!ARGS:/" + pattern + "/"));
         assertThat(tagsByTarget.keySet())
-                .as("exactly the session cookie, four per-row fields and three Rx card fields")
+                .as("exactly the session cookie, per-row fields, native form JSON prose fields, and Rx card fields")
                 .isEqualTo(allowedTargets);
         assertThat(after)
                 .doesNotContain("\"!ARGS\"")
                 .doesNotContain("!ARGS:/^[^/]*[^$]/\"")
                 .doesNotContain("SecRuleRemoveByTag")
                 .doesNotContain("SecRuleRemoveById");
+    }
+
+    @Test
+    @DisplayName("native form JSON patterns should match exact paths only and rule 1410 should suppress clinical audit parts")
+    void shouldLimitNativeFormPatterns_andSuppressClinicalAuditParts() throws IOException {
+        Pattern setPattern = Pattern.compile(NATIVE_FORM_PROSE_PATTERNS.get(0), Pattern.CASE_INSENSITIVE);
+        for (String valid : List.of("json.set.note", "json.set._flag", "json.set.page1.note-2")) {
+            assertThat(setPattern.matcher(valid).find()).as("valid set field %s", valid).isTrue();
+        }
+        for (String invalid : List.of("JSON.set.note", "json.SET.note", "json.set.note\n", "json.set.1bad",
+                "json.set.", "json.token", "xjson.set.note")) {
+            assertThat(setPattern.matcher(invalid).find()).as("non-matching set field %s", invalid).isFalse();
+        }
+
+        Pattern rowsPattern = Pattern.compile(NATIVE_FORM_PROSE_PATTERNS.get(1), Pattern.CASE_INSENSITIVE);
+        for (String valid : List.of("json.rows.items.array_0.set.note", "json.rows.items.set.note",
+                "json.rows.med_list.array_12.set.med.dose-1")) {
+            assertThat(rowsPattern.matcher(valid).find()).as("valid row set field %s", valid).isTrue();
+        }
+        for (String invalid : List.of("json.rows.items.array_0.key", "json.rows.items.array_0.SET.note",
+                "JSON.rows.items.array_0.set.note", "json.rows.items.array_0.set.note\n", "json.rows.items.array_0.set.1bad")) {
+            assertThat(rowsPattern.matcher(invalid).find()).as("non-matching row field %s", invalid).isFalse();
+        }
+
+        Pattern inputPattern = Pattern.compile(NATIVE_FORM_PROSE_PATTERNS.get(2), Pattern.CASE_INSENSITIVE);
+        for (String valid : List.of("json.input.query", "json.input.text_1", "json.input.items.array_0")) {
+            assertThat(inputPattern.matcher(valid).find()).as("valid input field %s", valid).isTrue();
+        }
+        for (String invalid : List.of("JSON.input.query", "json.INPUT.query", "json.input.query\n",
+                "json.input.1bad", "json.input._bad", "json.operation")) {
+            assertThat(inputPattern.matcher(invalid).find()).as("non-matching input field %s", invalid).isFalse();
+        }
+
+        String exclusions = read();
+        int idPos = exclusions.indexOf("id:1410,");
+        assertThat(idPos).as("rule 1410 is present").isGreaterThanOrEqualTo(0);
+        int ruleStart = exclusions.lastIndexOf("SecRule REQUEST_URI", idPos);
+        int ruleEnd = exclusions.indexOf("\n\n", idPos);
+        String rule1410 = exclusions.substring(ruleStart, ruleEnd < 0 ? exclusions.length() : ruleEnd);
+        assertThat(rule1410)
+                .contains("SecRule REQUEST_URI \"@rx ^/carlos/form/(?:native|nativeSave|nativeDraft|nativeInvoke|nativeWindow|nativeReport|nativeExport|nativeHistory)(?:[;?]|$)\"")
+                .contains("\"id:1410,phase:1,pass,nolog,t:none,\\")
+                .contains("ctl:auditLogParts=-ABCEFIH\"")
+                .doesNotContain("ruleRemove");
     }
 
     @Test
