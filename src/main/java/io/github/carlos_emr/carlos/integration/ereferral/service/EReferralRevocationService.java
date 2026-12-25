@@ -43,7 +43,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.function.Consumer;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -56,9 +55,11 @@ import org.springframework.transaction.annotation.Transactional;
  *       {@code pending_correction_json} (set to {@code null})</li>
  *   <li>{@code ereferral_communication.message_text} (set to {@code null}, {@code payload_redacted = true})</li>
  *   <li>{@code ereferral_questionnaire_response.response_json} and {@code narrative_html} (set to {@code null})</li>
- *   <li>Any staged revocation-scoped attachment blobs via an optional cleanup hook</li>
  *   <li>Pending outbound retry queue rows for the revoked referral and any linked {@link ConsultationRequest}</li>
  * </ul>
+ *
+ * <p>Attachments that wait for Ocean stay: an attachment batch names only the patient, so it can belong to another
+ * referral that is still going out.</p>
  *
  * <p>Strictly non-PHI tombstone metadata ({@code fhirServiceRequestId}, {@code status = REVOKED},
  * {@code taskStatus = cancelled}, {@code revoked = true}, {@code revokedAt}, correlation audit row)
@@ -84,7 +85,6 @@ public class EReferralRevocationService {
     private final Clock clock;
     private EReferralMessageLogDao messageLogDao;
     private ConsultationRequestDao consultationRequestDao;
-    private Consumer<Long> stagedAttachmentPurger = ignored -> { };
 
     public EReferralRevocationService(
             EReferralRequestDao requestDao,
@@ -98,15 +98,6 @@ public class EReferralRevocationService {
                 questionnaireResponseDao, "questionnaireResponseDao");
         this.auditService = auditService;
         this.clock = clock != null ? clock : Clock.systemUTC();
-    }
-
-    /**
-     * Registers an optional hook to purge staged revocation-scoped attachment blobs for a request id.
-     *
-     * @param stagedAttachmentPurger Consumer&lt;Long&gt; cleanup hook receiving {@code ereferral_request.id}
-     */
-    public void setStagedAttachmentPurger(Consumer<Long> stagedAttachmentPurger) {
-        this.stagedAttachmentPurger = stagedAttachmentPurger != null ? stagedAttachmentPurger : ignored -> { };
     }
 
     /** Injects {@link EReferralMessageLogDao} to cancel pending retries and stage outbound revocations. */
@@ -251,10 +242,6 @@ public class EReferralRevocationService {
                 consult.setLastUpdateDate(Date.from(now.toInstant(ZoneOffset.UTC)));
                 consultationRequestDao.merge(consult);
             }
-        }
-
-        if (reqId != null) {
-            stagedAttachmentPurger.accept(reqId);
         }
 
         recordAudit(actorUser, req.getDemographicNo(), clientId, "REVOKED_PHI_ERASED", correlationId, null);

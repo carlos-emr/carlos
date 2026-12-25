@@ -23,18 +23,36 @@
 package io.github.carlos_emr.carlos.integration.ereferral;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
+import io.github.carlos_emr.carlos.commn.dao.EReferAttachmentDao;
+import io.github.carlos_emr.carlos.commn.dao.EReferAttachmentDataDao;
+import io.github.carlos_emr.carlos.commn.model.EReferAttachment;
+import io.github.carlos_emr.carlos.commn.model.EReferAttachmentData;
+import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicationDao;
+import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao;
+import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralQuestionnaireResponseDao;
+import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestDao;
+import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
+import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralRevocationService;
+import io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService;
 import java.beans.Introspector;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Stream;
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
@@ -44,7 +62,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectFactory;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.beans.factory.config.ObjectFactoryCreatingFactoryBean;
+import org.springframework.beans.factory.support.DefaultListableBeanFactory;
+import org.springframework.beans.factory.xml.XmlBeanDefinitionReader;
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
+import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.type.filter.AnnotationTypeFilter;
 import org.springframework.stereotype.Component;
 import org.springframework.stereotype.Repository;
@@ -145,11 +166,46 @@ class ApplicationContextEReferralWiringUnitTest {
         assertThat(directChildren(localBeans.get("smartAuditService"), "constructor-arg")).hasSize(2);
         assertThat(localBeans).containsKeys(
                 "smartReplayProtectionService",
-                "eReferralStagedAttachmentPurger",
                 "eReferralOutboundRetryDeliveryHandler",
                 "eReferralMaintenanceActiveSupplier",
                 "eReferralRetryScheduler",
                 "eReferralRetryBootstrap");
+    }
+
+    @Test
+    @DisplayName("should leave the attachments that wait for Ocean alone when an eReferral is revoked")
+    void shouldLeaveOceanAttachmentsWaiting_whenReferralIsRevoked() {
+        EReferralRequest referral = new EReferralRequest();
+        referral.setId(7L);
+        referral.setFhirServiceRequestId("FAKE-sr-7");
+        referral.setDemographicNo(1001);
+        EReferralRequestDao requestDao = mock(EReferralRequestDao.class);
+        when(requestDao.find(7L)).thenReturn(referral);
+        when(requestDao.findByFhirServiceRequestIdForUpdate("FAKE-sr-7")).thenReturn(Optional.of(referral));
+        EReferAttachment batch = new EReferAttachment(1001);
+        batch.setId(505);
+        batch.setAttachments(List.of(new EReferAttachmentData(batch, 777, "D")));
+        EReferAttachmentDao batchDao = mock(EReferAttachmentDao.class);
+        when(batchDao.getRecentByDemographic(any(), any())).thenReturn(batch, (EReferAttachment) null);
+        when(batchDao.find(Integer.valueOf(505))).thenReturn(batch);
+        EReferAttachmentDataDao documentDao = mock(EReferAttachmentDataDao.class);
+        DefaultListableBeanFactory beans = new DefaultListableBeanFactory();
+        new XmlBeanDefinitionReader(beans).loadBeanDefinitions(new FileSystemResource(EREFERRAL_CONTEXT));
+        beans.registerSingleton("eReferralRequestDao", requestDao);
+        beans.registerSingleton("eReferralCommunicationDao", mock(EReferralCommunicationDao.class));
+        beans.registerSingleton("eReferralQuestionnaireResponseDao", mock(EReferralQuestionnaireResponseDao.class));
+        beans.registerSingleton("eReferralMessageLogDao", mock(EReferralMessageLogDao.class));
+        beans.registerSingleton("smartAuditService", mock(SmartAuditService.class));
+        beans.registerSingleton("smartClock", Clock.systemUTC());
+        beans.registerSingleton("consultationRequestDao", mock(ConsultationRequestDao.class));
+        beans.registerSingleton("jpaEReferAttachmentDao", batchDao);
+        beans.registerSingleton("EReferAttachmentDataDaoImpl", documentDao);
+
+        beans.getBean(EReferralRevocationService.class).revokeAndErasePhi("FAKE-sr-7", "999998", null, "corr", true);
+
+        assertThat(referral.isRevoked()).isTrue();
+        assertThat(batch.isArchived()).as("nothing says which referral the batch belongs to").isFalse();
+        verifyNoInteractions(documentDao);
     }
 
     @Test

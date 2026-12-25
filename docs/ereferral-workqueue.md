@@ -88,6 +88,15 @@ else ends the wait, except revoking the referral, which erases the waiting chang
 A message about a patient who has another chart here is refused with 409 and changes nothing. The
 same holds when only a form in the message is about that patient.
 
+## Revoking a referral
+
+**Revoke** on the details page erases what CARLOS holds of the referral: the reason, the forms, the
+messages and the appointments. The patient's chart and documents stay.
+
+Documents that wait for Ocean stay as well. They are put there from a consultation request, and
+CARLOS knows only whose they are, not which referral they are for. So revoking an eReferral does
+not remove them, and the PDF of an eReferral does not list them.
+
 ## What a partner system can rely on
 
 This is for the person who connects a partner system. It says how CARLOS treats the messages that

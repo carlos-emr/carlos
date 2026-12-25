@@ -533,29 +533,7 @@ class EReferralDirectMessagingAndRevocationUnitTest {
     }
 
     @Test
-    void shouldEnforceSmartPatientIsolation3903AuthAnd409RevokedImmutability_andPurgeStagedAttachments() {
-        // Phase C M3 & NEW-BLOCKER-2: wire real EReferralStagedAttachmentPurger with EReferAttachmentDataDao
-        // and an UNMODIFIABLE attachments list so calling staged.getAttachments().clear() would immediately fail!
-        io.github.carlos_emr.carlos.commn.dao.EReferAttachmentDao attDao =
-                mock(io.github.carlos_emr.carlos.commn.dao.EReferAttachmentDao.class);
-        io.github.carlos_emr.carlos.commn.dao.EReferAttachmentDataDao attDataDao =
-                mock(io.github.carlos_emr.carlos.commn.dao.EReferAttachmentDataDao.class);
-        io.github.carlos_emr.carlos.commn.model.EReferAttachment stagedBatch =
-                new io.github.carlos_emr.carlos.commn.model.EReferAttachment();
-        stagedBatch.setId(505);
-        stagedBatch.setDemographicNo(1001);
-        stagedBatch.setArchived(false);
-        io.github.carlos_emr.carlos.commn.model.EReferAttachmentData childRow =
-                new io.github.carlos_emr.carlos.commn.model.EReferAttachmentData(stagedBatch, 777, "DOC");
-        stagedBatch.setAttachments(List.of(childRow));
-        when(attDao.getRecentByDemographic(org.mockito.ArgumentMatchers.eq(1001), any()))
-                .thenReturn(stagedBatch)
-                .thenReturn(null);
-        when(attDao.find(Integer.valueOf(505))).thenReturn(stagedBatch);
-        revocationService.setStagedAttachmentPurger(
-                new io.github.carlos_emr.carlos.integration.ereferral.service.EReferralStagedAttachmentPurger(
-                        requestDao, attDao, attDataDao));
-
+    void shouldEnforcePatientIsolationAndChartAccess_andRefuseChangesToRevokedReferral() {
         // Phase C B3a: patient/* SMART token bound to 1001 MUST NOT create or mutate Patient 2002
         SmartAuthorizationService.SmartPrincipal pat1001Principal = new SmartAuthorizationService.SmartPrincipal(
                 "g-pat-1001", "client-1", "999998", 1, 1001, null, null,
@@ -579,7 +557,7 @@ class EReferralDirectMessagingAndRevocationUnitTest {
                 .isInstanceOf(EReferralMessageValidationException.class)
                 .satisfies(ex -> assertThat(((EReferralMessageValidationException) ex).getHttpStatus()).isEqualTo(403));
 
-        // Create and revoke a valid referral for Patient 1001 -> child removed via EReferAttachmentDataDao & parent archived
+        // Create and revoke a valid referral for Patient 1001
         String srId = "fake-sr-immut-1";
         ServiceRequest sr = buildFakeServiceRequest(srId, "eReferral");
         Patient pat1001 = buildFakePatient("1001");
@@ -597,9 +575,6 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         messagingService.processInboundMessage(
                 EReferralMessageBundleBuilder.encode(revBundle), pat1001Principal, "corr-immut-rev");
         assertThat(requestStore.get(srId).isRevoked()).isTrue();
-        assertThat(stagedBatch.isArchived()).isTrue();
-        verify(attDataDao).removeFromPendingQueue(childRow);
-        verify(attDao).merge(stagedBatch);
 
         // Phase C B3c: ALL inbound mutations against already-revoked ServiceRequest MUST fail closed with 409!
         Bundle reAdd = EReferralMessageBundleBuilder.buildServiceRequestBundle(

@@ -258,14 +258,6 @@
         <constructor-arg ref="smartClock"/>
     </bean>
 
-    <bean id="eReferralStagedAttachmentPurger"
-          class="io.github.carlos_emr.carlos.integration.ereferral.service.EReferralStagedAttachmentPurger"
-          lazy-init="true">
-        <constructor-arg ref="eReferralRequestDao"/>
-        <constructor-arg ref="jpaEReferAttachmentDao"/>
-        <constructor-arg ref="EReferAttachmentDataDaoImpl"/>
-    </bean>
-
     <bean id="eReferralRevocationService"
           class="io.github.carlos_emr.carlos.integration.ereferral.service.EReferralRevocationService"
           lazy-init="true">
@@ -274,7 +266,6 @@
         <constructor-arg ref="eReferralQuestionnaireResponseDao"/>
         <constructor-arg ref="smartAuditService"/>
         <constructor-arg ref="smartClock"/>
-        <property name="stagedAttachmentPurger" ref="eReferralStagedAttachmentPurger"/>
         <property name="messageLogDao" ref="eReferralMessageLogDao"/>
         <property name="consultationRequestDao" ref="consultationRequestDao"/>
     </bean>
