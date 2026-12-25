@@ -33,6 +33,9 @@ package io.github.carlos_emr.carlos.prescript.pageUtil;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 
 import java.io.IOException;
+import java.time.YearMonth;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -71,9 +74,11 @@ public final class RxAddAllergy2Action extends ActionSupport {
      * An amendment ({@code allergyToArchive}) of an allergy that is no longer active returns
      * HTTP 409 and {@link #NONE} without writing anything (issue #4410).
      * An {@code atc} parameter that is not an ATC class code returns HTTP 400 and {@link #NONE};
-     * a valid one is stored for an ATC class allergen (type 8, issue #4576). The exact identity an
-     * old Penicillin or Sulfa shortcut posted (its fixed DrugRef id, type 10 and its description) is
-     * saved as that shortcut's ATC class allergen instead.
+     * a valid one is stored for an ATC class allergen (type 8, issue #4576). A start date that is not
+     * a real {@code yyyy}, {@code yyyy-mm} or {@code yyyy-mm-dd}, and a new age of onset that is not a
+     * whole number, also return HTTP 400; {@code X-Allergy-Invalid-Field} names the refused field.
+     * The exact identity an old Penicillin or Sulfa shortcut posted (its fixed DrugRef id, type 10 and its
+     * description) is saved as that shortcut's ATC class allergen instead.
      * Valid add and amendment requests return {@link #SUCCESS}.
      */
     public String execute() throws IOException, ServletException {
@@ -112,7 +117,7 @@ public final class RxAddAllergy2Action extends ActionSupport {
         String type = request.getParameter("type");
         String description = request.getParameter("reactionDescription");
 
-        String startDate = java.util.Objects.toString(request.getParameter("startDate"), "");
+        String startDate = StringUtils.trimToEmpty(request.getParameter("startDate"));
         String ageOfOnset = request.getParameter("ageOfOnset");
         String severityOfReaction = request.getParameter("severityOfReaction");
         String onSetOfReaction = request.getParameter("onSetOfReaction");
@@ -149,6 +154,16 @@ public final class RxAddAllergy2Action extends ActionSupport {
         if (atc != null && AllergyAtcClass.classCode(atc) == null) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
+        }
+
+        // The dates are read leniently below, which would file another real date (or none) under
+        // the one that was typed.
+        if (!isStartDate(startDate)) {
+            return refuseField("startDate");
+        }
+        // An imported allergy can hold other text; an amendment that leaves it alone keeps it.
+        if (!isAgeOfOnset(ageOfOnset) && (original == null || !ageOfOnset.equals(original.getAgeOfOnset()))) {
+            return refuseField("ageOfOnset");
         }
 
         // Retry safety (#3488): the dialogue keeps its entries after a failed save and resubmits
@@ -355,6 +370,38 @@ public final class RxAddAllergy2Action extends ActionSupport {
             return false;
         }
         return Integer.parseInt(formValue.trim()) == demographicNo;
+    }
+
+    /**
+     * Refuses the save because of one entry. The dialogue reads the header to name the entry in the
+     * user's language; the saveToken is not claimed, so the corrected form can be sent again.
+     */
+    private String refuseField(String field) throws IOException {
+        response.setHeader("X-Allergy-Invalid-Field", field);
+        response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+        return NONE;
+    }
+
+    /** Whether the start date is empty or a real year, year and month, or day of the calendar. */
+    private static boolean isStartDate(String value) {
+        if (value.isEmpty()) {
+            return true;
+        }
+        Matcher parts = START_DATE.matcher(value);
+        if (!parts.matches()) {
+            return false;
+        }
+        int year = Integer.parseInt(parts.group(1));
+        int month = parts.group(2) == null ? 1 : Integer.parseInt(parts.group(2));
+        int day = parts.group(3) == null ? 1 : Integer.parseInt(parts.group(3));
+        return year > 0 && month >= 1 && month <= 12 && YearMonth.of(year, month).isValidDay(day);
+    }
+
+    private static final Pattern START_DATE = Pattern.compile("(\\d{4})(?:-(\\d{1,2})(?:-(\\d{1,2}))?)?");
+
+    /** Whether the age of onset is empty or the whole number of at most three digits the form asks for. */
+    private static boolean isAgeOfOnset(String value) {
+        return StringUtils.isBlank(value) || value.trim().matches("\\d{1,3}");
     }
 
     private int getCharOccur(String str, char ch) {
