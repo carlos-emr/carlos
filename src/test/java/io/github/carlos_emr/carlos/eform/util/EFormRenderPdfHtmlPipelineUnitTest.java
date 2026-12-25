@@ -35,6 +35,7 @@ import io.github.carlos_emr.carlos.eform.data.EForm;
 import io.github.carlos_emr.carlos.managers.NioFileManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import java.io.IOException;
+import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -43,6 +44,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
@@ -426,6 +428,9 @@ class EFormRenderPdfHtmlPipelineUnitTest extends CarlosUnitTestBase {
                 "cache.lookup('clinic_key_1', 'extra'); var cfg = { VALUES: ['clinic_key_2', \"clinic_key_3\"] };",
                 StandardCharsets.UTF_8);
         Files.write(tempDir.resolve("consult_sig_999998.png"), new byte[] {1, 2, 3, 4});
+        // The names really hold a plus; without such files a + in an address is a space, as on screen.
+        Files.write(tempDir.resolve("scan+1 (copy).png"), new byte[] {1});
+        Files.write(tempDir.resolve("hdr+logo.png"), new byte[] {1});
 
         String quirksHtml = "<html><head><title>Quirks Form</title>"
                 + "<script src=\"${oscar_image_path}/editControl2.js\"></script>"
@@ -463,7 +468,7 @@ class EFormRenderPdfHtmlPipelineUnitTest extends CarlosUnitTestBase {
 
             // Preserves Quirks Mode (no synthetic DOCTYPE)
             assertThat(composed.trim().toLowerCase(java.util.Locale.ROOT)).doesNotStartWith("<!doctype");
-            // Rewrites resource attributes & encodes '+' to %2B
+            // Rewrites resource attributes & encodes the '+' of a file name to %2B
             assertThat(composed)
                     .contains("/carlos/EFormImageViewForPdfGenerationServlet?imagefile=scan%2B1%20%28copy%29.png")
                     .contains("/carlos/EFormImageViewForPdfGenerationServlet?imagefile=hdr%2Blogo.png")
@@ -501,6 +506,39 @@ class EFormRenderPdfHtmlPipelineUnitTest extends CarlosUnitTestBase {
         } finally {
             restoreProperty(EFORM_IMAGES_DIR_PROP, previousDir);
         }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+            "<img src=\"${oscar_image_path}Lab+Req.png\">",
+            "<img src=\"../eform/displayImage.do?imagefile=Lab+Req.png\">",
+            "<div style=\"background:url('${oscar_image_path}Lab+Req.png')\"></div>",
+            "<style>body{background:url(${oscar_image_path}Lab+Req.png)}</style>",
+            "<script>document.getElementById('bg').src = '${oscar_image_path}Lab+Req.png';</script>"})
+    void shouldReadPlusAsSpace_inPictureAddress(String markup, @TempDir Path images) throws IOException {
+        Files.write(images.resolve("Lab Req.png"), new byte[] {1});
+
+        Composed form = compose("<!DOCTYPE html><html><body>" + markup + "</body></html>", images);
+
+        assertThat(form.requestedFiles()).containsExactly("Lab Req.png");
+        assertThat(form.grant().allowsAsset("Lab Req.png")).isTrue();
+    }
+
+    @ParameterizedTest(name = "{0} -> {1}")
+    @CsvSource({
+            "Lab+Req.png, Lab+Req.png",
+            "'Lab+Req.png,Lab Req.png', Lab Req.png"})
+    void shouldKeepPlusOfFileName_whenNoFileHasSpaceInstead(
+            String filesInFolder, String requested, @TempDir Path images) throws IOException {
+        for (String file : filesInFolder.split(",")) {
+            Files.write(images.resolve(file), new byte[] {1});
+        }
+
+        Composed form = compose("<!DOCTYPE html><html><body><img src=\"${oscar_image_path}Lab+Req.png\"></body></html>",
+                images);
+
+        assertThat(form.requestedFiles()).containsExactly(requested);
+        assertThat(form.grant().allowsAsset(requested)).isTrue();
     }
 
     @Test
@@ -555,6 +593,37 @@ class EFormRenderPdfHtmlPipelineUnitTest extends CarlosUnitTestBase {
         Set<String> keys = EFormRenderPdfHtmlComposer.referencedApCacheKeys(source);
         assertThat(keys).contains("patient_name", "hin_number", "clinic_name", "doctor_ohip");
         assertThat(keys).doesNotContain("mismatched");
+    }
+
+    /** A composed page and the files that the render browser may load for it. */
+    private record Composed(String html, EFormRenderTokenService.RenderGrant grant) {
+
+        private static final Pattern PICTURE_ADDRESS =
+                Pattern.compile("/carlos/EFormImageViewForPdfGenerationServlet\\?imagefile=([^\"'`\\\\)<>&#\\s]*)");
+
+        /** The file names the image servlet reads from the picture addresses of the page, in page order. */
+        List<String> requestedFiles() {
+            return PICTURE_ADDRESS.matcher(html).results()
+                    .map(address -> URLDecoder.decode(address.group(1), StandardCharsets.UTF_8))
+                    .toList();
+        }
+    }
+
+    /** Composes a stored form as the PDF renderer does, with {@code images} as the eForm image folder. */
+    private static Composed compose(String storedHtml, Path images) {
+        EForm eForm = new EForm();
+        eForm.setFormHtml(storedHtml);
+        eForm.setFid("12");
+        eForm.setProviderNo("999998");
+        String previousDir = CarlosProperties.getInstance().getProperty(EFORM_IMAGES_DIR_PROP);
+        CarlosProperties.getInstance().setProperty(EFORM_IMAGES_DIR_PROP, images.toString());
+        EFormRenderTokenService tokenService = EFormRenderTokenService.getInstance();
+        try (EFormRenderTokenService.RenderLease lease = tokenService.lease(891, "999998")) {
+            String html = EFormPdfHtmlPipeline.compose(891, eForm, List.of(), "/carlos", lease.token());
+            return new Composed(html, tokenService.peek(lease.token()));
+        } finally {
+            restoreProperty(EFORM_IMAGES_DIR_PROP, previousDir);
+        }
     }
 
     private static EFormValue storedSignature() {

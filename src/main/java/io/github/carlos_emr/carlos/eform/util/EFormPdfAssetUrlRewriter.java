@@ -25,6 +25,8 @@ package io.github.carlos_emr.carlos.eform.util;
 
 import io.github.carlos_emr.carlos.eform.actions.DisplayImage2Action;
 import java.io.File;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -64,9 +66,10 @@ final class EFormPdfAssetUrlRewriter {
 
     /**
      * Filename characters percent-encoded after {@code ?imagefile=} so Tomcat request-target
-     * parsing, CSS {@code url(...)} parsing, and query-string {@code +} decoding round-trip cleanly.
+     * parsing and CSS {@code url(...)} parsing round-trip cleanly. A {@code +} is a space there, as
+     * in the viewer, unless {@link #plusBelongsToFileName} finds a file whose name holds the plus.
      */
-    private static final String HOSTILE_FILENAME_CHARS = "+[]{}|\\^ ()\"'";
+    private static final String HOSTILE_FILENAME_CHARS = "[]{}|\\^ ()\"'";
 
     private static final Pattern RELATIVE_DISPLAY_IMAGE_DO =
             Pattern.compile("\\.\\./eform/displayImage\\.do", Pattern.CASE_INSENSITIVE);
@@ -343,13 +346,14 @@ final class EFormPdfAssetUrlRewriter {
 
     private static int encodeHostileSlice(
             StringBuilder out, int start, int end, boolean encodeParens) {
+        boolean encodePlus = plusBelongsToFileName(out.substring(start, end));
         int delta = 0;
         for (int i = start; i < end + delta; i++) {
             char c = out.charAt(i);
             if (!encodeParens && (c == '(' || c == ')')) {
                 continue;
             }
-            if (HOSTILE_FILENAME_CHARS.indexOf(c) >= 0) {
+            if (HOSTILE_FILENAME_CHARS.indexOf(c) >= 0 || (c == '+' && encodePlus)) {
                 String encoded = String.format(Locale.ROOT, "%%%02X", (int) c);
                 out.replace(i, i + 1, encoded);
                 delta += encoded.length() - 1;
@@ -357,6 +361,25 @@ final class EFormPdfAssetUrlRewriter {
             }
         }
         return delta;
+    }
+
+    /**
+     * Whether the {@code +} of an address stands for itself. In a query it means a space, and the
+     * viewer reads it so. A picture whose own name holds a plus is found only when the plus is
+     * encoded, so that is done when the eForm folder has that file and none with the space.
+     */
+    private static boolean plusBelongsToFileName(String authoredName) {
+        if (authoredName.indexOf('+') < 0) {
+            return false;
+        }
+        try {
+            return !EFormAssetReferences.isServableAsset(URLDecoder.decode(authoredName, StandardCharsets.UTF_8))
+                    && EFormAssetReferences.isServableAsset(
+                            URLDecoder.decode(authoredName.replace("+", "%2B"), StandardCharsets.UTF_8));
+        } catch (IllegalArgumentException _) {
+            // A malformed escape names no file.
+            return false;
+        }
     }
 
     private static void hideDoNotPrintElements(Document document) {

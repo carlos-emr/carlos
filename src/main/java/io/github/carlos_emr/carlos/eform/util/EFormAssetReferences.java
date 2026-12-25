@@ -564,7 +564,7 @@ public final class EFormAssetReferences {
      * Emptiness counts as absence for the reason the render composer already treats it that way:
      * a zero-byte asset loads with a 200 and satisfies every gate while showing nothing.</p>
      */
-    private static boolean isServableAsset(String name) {
+    static boolean isServableAsset(String name) {
         try {
             PathValidationUtils.validatePathComponent(name, "eform asset reference");
             File asset = DisplayImage2Action.getImageFile(name);
