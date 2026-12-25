@@ -180,7 +180,7 @@ public class OlisQueryGateway {
         String submitterName = loggedInInfo.getLoggedInProvider() != null
                 ? loggedInInfo.getLoggedInProvider().getFormattedName()
                 : providerNo;
-        return dispatchHl7Soap(request, providerNo, submitterName, "PRACTITIONER");
+        return dispatchHl7Soap(request, providerNo, providerNo, submitterName, "PRACTITIONER");
     }
 
     /**
@@ -195,12 +195,13 @@ public class OlisQueryGateway {
         Objects.requireNonNull(request, "request");
         requireOntarioAvailable();
         String safeActor = (actor == null || actor.isBlank()) ? "SYSTEM" : actor.trim();
-        return dispatchHl7Soap(request, safeActor, safeActor, "SYSTEM");
+        return dispatchHl7Soap(request, safeActor, request.getRequestingPractitioner(), safeActor, "SYSTEM");
     }
 
     private OlisSoapResponse dispatchHl7Soap(
             OlisHl7QueryRequest request,
             String actor,
+            String requestingPractitioner,
             String submitterFullName,
             String submitterRole) {
         if (request.isConsentOverrideActive() && request.getDemographicNo() == null) {
@@ -229,6 +230,7 @@ public class OlisQueryGateway {
 
             OlisTransactionLog txRow = auditLogService.recordTransaction(
                     actor,
+                    requestingPractitioner,
                     request.getDemographicNo(),
                     OlisTransactionLog.Transport.HL7_SOAP,
                     request.getProfile().getCode(),
@@ -261,6 +263,7 @@ public class OlisQueryGateway {
                     : OlisTransactionLog.Outcome.TRANSPORT_ERROR;
             auditLogService.recordTransaction(
                     actor,
+                    requestingPractitioner,
                     request.getDemographicNo(),
                     OlisTransactionLog.Transport.HL7_SOAP,
                     request.getProfile().getCode(),

@@ -68,9 +68,39 @@ public class OlisAuditLogService {
     }
 
     /**
+     * Records what a clinician did on their own behalf: the acting provider is also the one OLIS was asked for.
+     *
+     * @return OlisTransactionLog persisted audit entity
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public OlisTransactionLog recordTransaction(
+            String providerNo,
+            Integer demographicNo,
+            OlisTransactionLog.Transport transport,
+            String queryProfile,
+            OlisTransactionLog.Outcome outcome,
+            Integer httpStatus,
+            String xRequestId,
+            String xCorrelationId,
+            String xGtwyTxId,
+            String xLobTxId,
+            String consentBlockCode,
+            boolean consentOverrideUsed,
+            int resultCount,
+            long durationMs,
+            String errorCategory,
+            String diagnosticCode) {
+        return recordTransaction(providerNo, providerNo, demographicNo, transport, queryProfile, outcome, httpStatus,
+                xRequestId, xCorrelationId, xGtwyTxId, xLobTxId, consentBlockCode, consentOverrideUsed, resultCount,
+                durationMs, errorCategory, diagnosticCode);
+    }
+
+    /**
      * Persists a structured, PHI-free OLIS transaction log entry in a new independent transaction.
      *
      * @param providerNo          String acting provider number or {@code SYSTEM}
+     * @param requestingPractitioner String provider number, licence or facility OLIS was asked for (nullable);
+     *                            differs from {@code providerNo} for an automatic or manual download
      * @param demographicNo       Integer chart demographic ID (nullable for clinic polls)
      * @param transport           OlisTransactionLog.Transport FHIR_R4 or HL7_SOAP
      * @param queryProfile        String {@code FHIR_DIAGNOSTIC_REPORT} or {@code Z01}..{@code Z50}
@@ -91,6 +121,7 @@ public class OlisAuditLogService {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public OlisTransactionLog recordTransaction(
             String providerNo,
+            String requestingPractitioner,
             Integer demographicNo,
             OlisTransactionLog.Transport transport,
             String queryProfile,
@@ -112,6 +143,7 @@ public class OlisAuditLogService {
         OlisTransactionLog log = new OlisTransactionLog();
         log.setCreatedAt(now);
         log.setProviderNo(actor);
+        log.setRequestingPractitioner(truncate(sanitizeToken(requestingPractitioner, null), 96));
         log.setDemographicNo(demographicNo);
         log.setTransport(Objects.requireNonNull(transport, "transport").name());
         log.setQueryProfile(truncate(sanitizeToken(queryProfile, "UNKNOWN"), 32));

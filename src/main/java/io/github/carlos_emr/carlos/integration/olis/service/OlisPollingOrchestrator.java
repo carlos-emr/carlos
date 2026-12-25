@@ -433,6 +433,7 @@ public class OlisPollingOrchestrator {
         }
         return OlisHl7QueryRequest.builder(OlisHl7QueryProfile.Z04)
                 .practitioner(target.getLicenseNumber(), target.getLicenseType())
+                .requestingProviderNo(target.getProviderNo())
                 .startTimestamp(windowStart)
                 .endTimestamp(windowEnd)
                 .continuationPointer(continuationPointer)

@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "1888615fe883ffad88dc2547839022215e7dfe06ed65c739c442f9f9e5de45a4",
+ "migration_sha256": "0ed4efb1422856daebbd3ae4c8a4ab09a1b631cdf267aa077eae6283e4cd8b84",
  "province": "on",
  "schema": {
   "checks": [
@@ -126904,6 +126904,18 @@
     "utf8mb4_general_ci",
     null,
     6
+   ],
+   [
+    "olis_transaction_log",
+    "requesting_practitioner",
+    "varchar(96)",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    21
    ],
    [
     "olis_transaction_log",

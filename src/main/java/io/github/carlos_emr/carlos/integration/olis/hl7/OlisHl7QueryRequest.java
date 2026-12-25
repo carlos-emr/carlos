@@ -57,6 +57,7 @@ public final class OlisHl7QueryRequest {
     private final String practitionerLicenseType;
     private final String destinationLabLicense;
     private final String facilityId;
+    private final String requestingProviderNo;
     private final String specimenCollectionCenter;
     private final String specialQueryCategory;
     private final Instant startTimestamp;
@@ -87,6 +88,7 @@ public final class OlisHl7QueryRequest {
         this.practitionerLicenseType = normalizeUpper(b.practitionerLicenseType);
         this.destinationLabLicense = trimToNull(b.destinationLabLicense);
         this.facilityId = trimToNull(b.facilityId);
+        this.requestingProviderNo = trimToNull(b.requestingProviderNo);
         this.specimenCollectionCenter = trimToNull(b.specimenCollectionCenter);
         this.specialQueryCategory = trimToNull(b.specialQueryCategory);
         this.startTimestamp = b.startTimestamp;
@@ -251,6 +253,20 @@ public final class OlisHl7QueryRequest {
         return facilityId;
     }
 
+    /**
+     * For whom OLIS is asked, for the transaction log. It is not part of the message.
+     *
+     * @return String the provider number of the practitioner or, when none was given, the practitioner's licence
+     *         ({@code MDL:12345}) or the facility of the message; {@code null} when the message names neither
+     */
+    public String getRequestingPractitioner() {
+        if (requestingProviderNo != null) {
+            return requestingProviderNo;
+        }
+        return practitionerLicenseNumber != null
+                ? practitionerLicenseType + ":" + practitionerLicenseNumber : facilityId;
+    }
+
     public String getSpecimenCollectionCenter() {
         return specimenCollectionCenter;
     }
@@ -359,6 +375,7 @@ public final class OlisHl7QueryRequest {
         private String practitionerLicenseType;
         private String destinationLabLicense;
         private String facilityId;
+        private String requestingProviderNo;
         private String specimenCollectionCenter;
         private String specialQueryCategory;
         private Instant startTimestamp;
@@ -428,6 +445,17 @@ public final class OlisHl7QueryRequest {
 
         public Builder facilityId(String facilityId) {
             this.facilityId = facilityId;
+            return this;
+        }
+
+        /**
+         * Names the practitioner for whom CARLOS asks, for the transaction log.
+         *
+         * @param requestingProviderNo String provider number (nullable)
+         * @return Builder this builder
+         */
+        public Builder requestingProviderNo(String requestingProviderNo) {
+            this.requestingProviderNo = requestingProviderNo;
             return this;
         }
 
