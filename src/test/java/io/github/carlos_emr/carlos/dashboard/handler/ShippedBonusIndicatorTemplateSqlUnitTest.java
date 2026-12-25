@@ -111,18 +111,20 @@ class ShippedBonusIndicatorTemplateSqlUnitTest extends CarlosUnitTestBase {
             "colorectal_cancer_bonus.xml | (fin.colo>0ANDfin.coloRefusedIN(0,3))OR(fin.fobt>0ANDfin.fobtRefusedIN(0,3))ORfin.fobtm>0"
                     + " | fin.coloRefused=2ORfin.fobtRefused=2ORfin.dxexclusion>0ORfin.bexclusionLIKE${exclusionCode}"
     })
-    @DisplayName("should count each patient once, so Eligible and Ineligible add up to the patient count")
+    @DisplayName("should count each patient once at most, and an excluded patient in neither column")
     void shouldCountEachPatientOnce_forScreeningBonusIndicators(String template, String screened, String excluded)
             throws Exception {
         String sql = WHITESPACE.matcher(load(template).getIndicatorQuery()).replaceAll("");
         String eligible = "(" + screened + ")ANDNOT(" + excluded + ")";
+        // The coverage rate of the bonus takes excluded patients out of the target population.
+        String ineligible = "NOT(" + screened + ")ANDNOT(" + excluded + ")";
 
         // The old arithmetic subtracted every excluded patient from the screened count and added
         // them to the unscreened count, so an excluded patient with no test was counted twice.
         assertThat(sql).doesNotContain("))-SUM(IF(");
         assertThat(sql).doesNotContain("))+SUM(IF(");
         assertThat(sql).contains("IF(COUNT(fin.patient)>0,SUM(IF(" + eligible + ",1,0)),0)AS\"%Eligible\"");
-        assertThat(sql).contains("IF(COUNT(fin.patient)>0,SUM(IF(" + eligible + ",0,1)),0)AS\"%Ineligible\"");
+        assertThat(sql).contains("IF(COUNT(fin.patient)>0,SUM(IF(" + ineligible + ",1,0)),0)AS\"%Ineligible\"");
     }
 
     @ParameterizedTest(name = "{0} {1} {2}")

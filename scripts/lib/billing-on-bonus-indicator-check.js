@@ -212,9 +212,10 @@ async function stepD8(s) {
   try {
     const schedule = await h.login(context, { ...s.config, testUser: login.username }, s.recorder);
     const failures = [];
+    // An excluded patient is on the list but in neither count: the bonus rate leaves her out.
     const expected = [
-      ['breast', [0, 1], [roster.breast]],
-      ['colorectal', [1, 2], [roster.breast, roster.colorectal, roster.colonoscopy]],
+      ['breast', [0, 0], [roster.breast]],
+      ['colorectal', [1, 1], [roster.breast, roster.colorectal, roster.colonoscopy]],
       ['childhood', [0, 1], [roster.childhood]],
     ];
     let dashboard = await openIndicatorDashboard(s, context, schedule);
@@ -229,7 +230,7 @@ async function stepD8(s) {
       const rows = await readDrilldown(dashboard, id);
       if (JSON.stringify(rows.map(row => row.id).sort()) !== JSON.stringify([...ids].sort())) failures.push(key + ' drill-down has the wrong roster');
       // An in-window, non-refused prevention with a registry exclusion: since ac53d625886 the drill-down's status
-      // checks exclusions first, so it reads Ineligible, agreeing with the plot it is counted in.
+      // checks exclusions first, so it reads Ineligible.
       if (key === 'breast' && !rows.some(row => row.id === roster.breast && row.status === 'Ineligible')) {
         failures.push('breast drill-down does not show the excluded patient as Ineligible');
       }

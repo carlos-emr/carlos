@@ -29,6 +29,7 @@ import java.util.regex.Pattern;
 
 import javax.xml.parsers.DocumentBuilderFactory;
 
+import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -132,6 +133,67 @@ class ShippedBonusIndicatorCohortIntegrationTest {
         assertThat(summary(template)).isEqualTo(new Summary(2, 1));
         assertThat(column(template, "Status")).isEqualTo(Map.of(
                 "FAKE-external", "Eligible", "FAKE-both", "Eligible", "FAKE-declined", "Refused"));
+    }
+
+    @ParameterizedTest(name = "{0} {1}")
+    @CsvSource({
+            "breast_cancer_bonus.xml, MAM, Q141A, V4571",
+            "cervical_cancer_bonus.xml, PAP, Q140A, V4577",
+            "colorectal_cancer_bonus.xml, FOBT, Q142A, V1005"
+    })
+    @DisplayName("should leave an excluded patient out of both columns, screened or not")
+    void shouldCountExcludedPatientInNeitherColumn_forScreeningBonus(
+            String template, String type, String exclusionCode, String exclusionDiagnosis) throws Exception {
+        prevention(patient("FAKE-screened"), type, "2025-06-01", COMPLETED);
+        patient("FAKE-unscreened");
+        prevention(patient("FAKE-declined"), type, "2025-06-01", DECLINED);
+
+        diagnosis(patient("FAKE-diagnosis"), exclusionDiagnosis);
+        int screenedAndDiagnosis = patient("FAKE-screened-diagnosis");
+        prevention(screenedAndDiagnosis, type, "2025-06-01", COMPLETED);
+        diagnosis(screenedAndDiagnosis, exclusionDiagnosis);
+        prevention(patient("FAKE-marked"), type, "2025-06-01", INELIGIBLE);
+        bill(patient("FAKE-billed"), exclusionCode, "2025-02-01");
+        int billedAfterTest = patient("FAKE-billed-after-test");
+        prevention(billedAfterTest, type, "2025-06-01", COMPLETED);
+        bill(billedAfterTest, exclusionCode, "2025-08-15");
+        // A refusal is no screening, so its date says nothing about an exclusion billed before it.
+        int billedThenDeclined = patient("FAKE-billed-then-declined");
+        bill(billedThenDeclined, exclusionCode, "2025-02-01");
+        prevention(billedThenDeclined, type, "2025-06-01", DECLINED);
+
+        Summary counts = summary(template);
+        Map<String, String> statuses = column(template, "Status");
+        Map<String, String> codes = column(template, "Tracking / Exclusion Code");
+        SoftAssertions.assertSoftly(softly -> {
+            softly.assertThat(counts).isEqualTo(new Summary(1, 2));
+            softly.assertThat(statuses).isEqualTo(Map.of(
+                    "FAKE-screened", "Eligible", "FAKE-unscreened", "No Test", "FAKE-declined", "Refused",
+                    "FAKE-diagnosis", "Ineligible", "FAKE-screened-diagnosis", "Ineligible", "FAKE-marked", "Ineligible",
+                    "FAKE-billed", "Ineligible", "FAKE-billed-after-test", "Ineligible",
+                    "FAKE-billed-then-declined", "Ineligible"));
+            softly.assertThat(codes)
+                    .containsEntry("FAKE-billed", exclusionCode)
+                    .containsEntry("FAKE-billed-after-test", exclusionCode)
+                    .containsEntry("FAKE-billed-then-declined", exclusionCode)
+                    .containsEntry("FAKE-unscreened", "0");
+        });
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({
+            "breast_cancer_bonus.xml, MAM, Q141A",
+            "cervical_cancer_bonus.xml, PAP, Q140A"
+    })
+    @DisplayName("should keep a screening that follows an exclusion code billed before it")
+    void shouldCountScreening_whenExclusionWasBilledBeforeIt(String template, String type, String exclusionCode)
+            throws Exception {
+        int patient = patient("FAKE-screened-later");
+        bill(patient, exclusionCode, "2025-02-01");
+        prevention(patient, type, "2025-06-01", COMPLETED);
+
+        assertThat(summary(template)).isEqualTo(new Summary(1, 0));
+        assertThat(column(template, "Status")).isEqualTo(Map.of("FAKE-screened-later", "Eligible"));
     }
 
     private static final String COMPLETED = "0";
@@ -276,6 +338,21 @@ class ShippedBonusIndicatorCohortIntegrationTest {
     private void prevention(int patient, String type, String date, String refused) throws SQLException {
         update("INSERT INTO preventions (demographic_no, prevention_type, prevention_date, refused) VALUES (?, ?, ?, ?)",
                 patient, type, date + " 09:30:00", refused);
+    }
+
+    private void diagnosis(int patient, String code) throws SQLException {
+        update("INSERT INTO dxresearch VALUES (?, ?, 'A')", patient, code);
+    }
+
+    private void bill(int patient, String serviceCode, String date) throws SQLException {
+        bill(patient, serviceCode, date, "B", "B");
+    }
+
+    private void bill(int patient, String serviceCode, String date, String claimStatus, String itemStatus)
+            throws SQLException {
+        update("INSERT INTO billing_on_cheader1 VALUES (?, ?, ?)", ++lastBill, patient, claimStatus);
+        update("INSERT INTO billing_on_item (ch1_id, service_code, service_date, status) VALUES (?, ?, ?, ?)",
+                lastBill, serviceCode, Date.valueOf(date), itemStatus);
     }
 
     private void update(String sql, Object... values) throws SQLException {

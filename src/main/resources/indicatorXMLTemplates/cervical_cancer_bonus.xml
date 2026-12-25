@@ -9,7 +9,7 @@
 		<definition>Target population: consists of enrolled female patients who are between 21 and 69 years of age, inclusive, as of March 31st of the fiscal year for which the bonus is being claimed. Note: only patients who are sexually active should be used in the calculation for the bonus Service Period: by 42 months prior to March 31st of the fiscal year for which the bonus is being claimed. Service Codes reported: G365A, L713A, L643A, E430A, E431A, Q678A, tracking code Q011A and exclusion code Q140A</definition>
 		<framework>Based on and adapted from HQO's PCPM: Priority Measures for System and Practice Levels (Oct 2015)</framework>
 		<frameworkVersion>10-01-2015</frameworkVersion>
-		<notes></notes>
+		<notes>Excluded patients are counted neither in % Eligible nor in % Ineligible, as in the coverage rate of the bonus. The patient list shows them with the status Ineligible.</notes>
 	</heading>
 	<indicatorQuery>
 		<version>12-25-2026</version>
@@ -45,15 +45,15 @@
 
 				-- refused 0 is a screening done in the clinic and 3 one completed externally:
 				-- the patient has received both. 1 is declined, 2 is ineligible.
-				-- Counted once per patient: a screened patient who is not excluded is eligible;
-				-- every other patient (unscreened or excluded) is ineligible, so the two columns
-				-- always add up to the patient count.
+				-- Counted once per patient: a screened patient who is not excluded is eligible, an
+				-- unscreened one who is not excluded is ineligible. The bonus rate takes excluded
+				-- patients out of the target population, so they are in neither column.
 				IF ( COUNT(fin.patient) > 0,
 					 SUM( IF( ( fin.pap > 0 AND fin.refused IN (0, 3) ) AND NOT ( fin.refused = 2 OR fin.dxexclusion > 0 OR fin.bexclusion LIKE ${exclusionCode} ), 1, 0) )
 				,0 ) AS "% Eligible",
 			
 				IF ( COUNT(fin.patient) > 0,
-					 SUM( IF( ( fin.pap > 0 AND fin.refused IN (0, 3) ) AND NOT ( fin.refused = 2 OR fin.dxexclusion > 0 OR fin.bexclusion LIKE ${exclusionCode} ), 0, 1) )
+					 SUM( IF( NOT ( fin.pap > 0 AND fin.refused IN (0, 3) ) AND NOT ( fin.refused = 2 OR fin.dxexclusion > 0 OR fin.bexclusion LIKE ${exclusionCode} ), 1, 0) )
 				,0 ) AS "% Ineligible"
 			
 			FROM (
@@ -90,6 +90,7 @@
 					AND FLOOR( ABS( DATEDIFF( STR_TO_DATE( CONCAT(d.year_of_birth,",",d.month_of_birth,",",d.date_of_birth), '%Y,%m,%d' ), PAP.prevention_date ) / 365.25 ) ) >= ${lowerLimit.age})
 			
 				-- TRACKING/EXCLUSION CODE USED.
+				-- Only a screening done after an exclusion sets the exclusion aside; a refusal does not.
 				LEFT JOIN ( 
 					SELECT boc.demographic_no, MAX(boi.service_code) AS service_code, MAX(boi.service_date) AS service_date
 					FROM billing_on_cheader1 boc 
@@ -99,7 +100,7 @@
 					GROUP BY boc.demographic_no 
 				) TRACK
 				ON (d.demographic_no = TRACK.demographic_no 
-					AND DATE(TRACK.service_date) >= DATE(PAP.prevention_date) )
+					AND ( IFNULL(PAP.refused, 1) = 1 OR DATE(TRACK.service_date) >= DATE(PAP.prevention_date) ) )
 			
 				WHERE d.patient_status LIKE ${pstatus}
 				-- the patient must have been rostered
@@ -147,7 +148,8 @@
 			<column id="status" name="CASE
 					WHEN IFNULL(PAP.refused, -1) = 2
 						OR dxr.dxresearch_code IS NOT NULL
-						OR DATE(TRACK.exclusion_date) >= DATE(PAP.prevention_date)
+						OR ( TRACK.exclusion_date IS NOT NULL
+							AND ( IFNULL(PAP.refused, 1) = 1 OR DATE(TRACK.exclusion_date) >= DATE(PAP.prevention_date) ) )
 					THEN 'Ineligible'
 					WHEN PAP.refused IS NULL
 					THEN 'No Test'		
@@ -181,7 +183,8 @@
 				CASE
 					WHEN IFNULL(PAP.refused, -1) = 2
 						OR dxr.dxresearch_code IS NOT NULL
-						OR DATE(TRACK.exclusion_date) >= DATE(PAP.prevention_date)
+						OR ( TRACK.exclusion_date IS NOT NULL
+							AND ( IFNULL(PAP.refused, 1) = 1 OR DATE(TRACK.exclusion_date) >= DATE(PAP.prevention_date) ) )
 					THEN 'Ineligible'
 					WHEN PAP.refused IS NULL
 					THEN 'No Test'
@@ -229,6 +232,7 @@
 			AND FLOOR( ABS( DATEDIFF( STR_TO_DATE( CONCAT(d.year_of_birth,",",d.month_of_birth,",",d.date_of_birth), '%Y,%m,%d' ), PAP.prevention_date ) / 365.25 ) ) >= ${lowerLimit.age})
 		
 			-- TRACKING/EXCLUSION CODE USED.
+			-- Only a screening done after an exclusion sets the exclusion aside; a refusal does not.
 			LEFT JOIN ( 
 				SELECT boc.demographic_no, MAX(boi.service_code) AS service_code, MAX(boi.service_date) AS service_date,
 					MAX(CASE WHEN boi.service_code LIKE ${exclusionCode} THEN boi.service_date END) AS exclusion_date
@@ -239,7 +243,7 @@
 				GROUP BY boc.demographic_no
 			) TRACK
 			ON (d.demographic_no = TRACK.demographic_no 
-				AND DATE(TRACK.service_date) >= DATE(PAP.prevention_date) )
+				AND ( IFNULL(PAP.refused, 1) = 1 OR DATE(TRACK.service_date) >= DATE(PAP.prevention_date) ) )
 		
 			-- SERVICE CODE USED
 			LEFT JOIN ( 

@@ -9,7 +9,7 @@
 		<definition>Target population: consists of enrolled patients who are between 50 and 74 years of age, inclusive; on March 31st of the fiscal year for which the bonus is being claimed. Service Period: is 30 months prior to March 31st of the fiscal year for which the bonus is being claimed. Service Codes reported: G004A, L179A, L181A, Q700A, tracking codes Q133A and exclusion codes Q142A</definition>
 		<framework>Based on and adapted from CIHI’s 2012 Indicator Technical Specifications (Nov 2012)</framework>
 		<frameworkVersion>11-01-2012</frameworkVersion>
-		<notes></notes>
+		<notes>Excluded patients are counted neither in % Eligible nor in % Ineligible, as in the coverage rate of the bonus. The patient list shows them with the status Ineligible.</notes>
 	</heading>
 	<indicatorQuery>
 		<version>12-25-2026</version>
@@ -50,15 +50,15 @@
 
 				-- refused 0 is a screening done in the clinic and 3 one completed externally:
 				-- the patient has received both. 1 is declined, 2 is ineligible.
-				-- Counted once per patient: a screened patient who is not excluded is eligible;
-				-- every other patient (unscreened or excluded) is ineligible, so the two columns
-				-- always add up to the patient count.
+				-- Counted once per patient: a screened patient who is not excluded is eligible, an
+				-- unscreened one who is not excluded is ineligible. The bonus rate takes excluded
+				-- patients out of the target population, so they are in neither column.
 				IF ( COUNT(fin.patient) > 0,
 					 SUM( IF( ( (fin.colo > 0 AND fin.coloRefused IN (0, 3)) OR (fin.fobt > 0 AND fin.fobtRefused IN (0, 3)) OR fin.fobtm > 0 ) AND NOT ( fin.coloRefused = 2 OR fin.fobtRefused = 2 OR fin.dxexclusion > 0 OR fin.bexclusion LIKE ${exclusionCode} ), 1, 0) )
 				,0 ) AS "% Eligible",
 			
 				IF ( COUNT(fin.patient) > 0,
-					 SUM( IF( ( (fin.colo > 0 AND fin.coloRefused IN (0, 3)) OR (fin.fobt > 0 AND fin.fobtRefused IN (0, 3)) OR fin.fobtm > 0 ) AND NOT ( fin.coloRefused = 2 OR fin.fobtRefused = 2 OR fin.dxexclusion > 0 OR fin.bexclusion LIKE ${exclusionCode} ), 0, 1) )
+					 SUM( IF( NOT ( (fin.colo > 0 AND fin.coloRefused IN (0, 3)) OR (fin.fobt > 0 AND fin.fobtRefused IN (0, 3)) OR fin.fobtm > 0 ) AND NOT ( fin.coloRefused = 2 OR fin.fobtRefused = 2 OR fin.dxexclusion > 0 OR fin.bexclusion LIKE ${exclusionCode} ), 1, 0) )
 				,0 ) AS "% Ineligible"
 				
 			FROM (
