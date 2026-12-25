@@ -60,6 +60,7 @@ import io.github.carlos_emr.carlos.integration.hrm.sftp.HrmRemoteFile;
 import io.github.carlos_emr.carlos.integration.hrm.sftp.HrmSftpClient;
 import io.github.carlos_emr.carlos.integration.hrm.sftp.HrmSftpException;
 import io.github.carlos_emr.carlos.integration.hrm.sftp.HrmSftpException.Category;
+import java.io.File;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -168,6 +169,28 @@ class HrmIngestionPipelineServiceUnitTest {
         assertThat(forced).hasSize(2);
         assertThat(forced.get(0).getParent()).as("first the contents").isEqualTo(tempDocDir);
         assertThat(forced.get(1)).as("then the name").isEqualTo(tempDocDir);
+    }
+
+    @ParameterizedTest(name = "stored as {0}")
+    @CsvSource(nullValues = "none", value = {
+            "present.xml, none", "/former/server/present.xml, none", "gone.xml, gone.xml",
+            "/former/server/gone.xml, gone.xml", "none, new", "../present.xml, new", "sub/present.xml, new",
+            "empty.xml, empty.xml", ".hidden, new"})
+    @DisplayName("a report's file is written again only when it is gone, and never over another report")
+    void shouldRestoreOnlyAMissingFile_forEveryFormOfStoredName(String stored, String expected) throws Exception {
+        Files.writeString(tempDocDir.resolve("present.xml"), "FAKE other report");
+        Files.createFile(tempDocDir.resolve("empty.xml"));
+        HrmDocumentStorageHelper storage = new HrmDocumentStorageHelper(tempDocDir::toFile, Clock.systemUTC());
+
+        File restored = storage.restoreIfMissing(stored, "<OmdCds>FAKE</OmdCds>".getBytes(StandardCharsets.UTF_8));
+
+        if (expected == null) {
+            assertThat(restored).isNull();
+        } else {
+            assertThat(restored).hasParent(tempDocDir.toFile()).hasContent("<OmdCds>FAKE</OmdCds>");
+            assertThat(restored.getName()).matches("new".equals(expected) ? "HRM_\\d+_\\w+\\.xml" : expected);
+        }
+        assertThat(tempDocDir.resolve("present.xml")).hasContent("FAKE other report");
     }
 
     private HrmIngestionPipelineService pipelineWith(

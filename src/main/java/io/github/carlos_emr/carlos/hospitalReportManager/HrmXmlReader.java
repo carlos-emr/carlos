@@ -189,19 +189,35 @@ final class HrmXmlReader {
         }
     }
 
-    @edu.umd.cs.findbugs.annotations.SuppressFBWarnings(
-            value = "PATH_TRAVERSAL_IN",
-            justification = "rawLocation is rejected on traversal segments and strictly contained inside DOCUMENT_DIR via PathValidationUtils.validateExistingPath / validatePathComponent")
-    static File resolveContainedReportFile(String rawLocation) {
-        if (containsTraversalSegment(rawLocation)) {
-            throw new SecurityException("HRM report path contains traversal segment");
+    static boolean isStored(String hrmReportFileLocation, File documentDirectory) {
+        if (hrmReportFileLocation == null || hrmReportFileLocation.isBlank()) {
+            return false;
         }
+        try {
+            File stored = resolveContainedReportFile(hrmReportFileLocation.trim(), documentDirectory);
+            return stored != null && stored.length() > 0;
+        } catch (SecurityException e) {
+            return false;
+        }
+    }
+
+    static File resolveContainedReportFile(String rawLocation) {
         String configuredDocDir = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
         if (configuredDocDir == null || configuredDocDir.isBlank()) {
             configuredDocDir = CarlosProperties.getInstance().getDocumentDirectory();
         }
-        File docDir = PathValidationUtils.resolveConfiguredDirectory(configuredDocDir, "DOCUMENT_DIR");
+        return resolveContainedReportFile(
+                rawLocation, PathValidationUtils.resolveConfiguredDirectory(configuredDocDir, "DOCUMENT_DIR"));
+    }
 
+    @edu.umd.cs.findbugs.annotations.SuppressFBWarnings(
+            value = "PATH_TRAVERSAL_IN",
+            justification = "rawLocation is rejected on traversal segments and strictly contained inside docDir via PathValidationUtils.validateExistingPath / validatePathComponent")
+    // rawLocation is checked for traversal segments, and every candidate is contained in docDir before it is used.
+    static File resolveContainedReportFile(String rawLocation, File docDir) {
+        if (containsTraversalSegment(rawLocation)) {
+            throw new SecurityException("HRM report path contains traversal segment");
+        }
         File directCandidate = new File(rawLocation);
         if (directCandidate.isAbsolute() || rawLocation.startsWith("/") || rawLocation.startsWith("\\")) {
             // Try direct containment first (existing file inside DOCUMENT_DIR).

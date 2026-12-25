@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.integration.hrm.ingest;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportParser;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import java.io.File;
@@ -35,7 +36,6 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.time.Clock;
-import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.Objects;
@@ -95,11 +95,45 @@ public class HrmDocumentStorageHelper {
             throw new IOException("HRM XML bytes must not be empty");
         }
         File docDir = resolveDocumentDirectory();
-        Instant now = clock.instant();
-        String randomToken = UUID.randomUUID().toString().replace("-", "").substring(0, 12);
-        String generatedName = "HRM_" + FILE_TIMESTAMP.format(now) + "_" + randomToken + ".xml";
-        File destination = PathValidationUtils.validatePath(generatedName, docDir);
+        return write(validatedXmlBytes, newReportFile(docDir), docDir);
+    }
 
+    /**
+     * Writes a stored report again when its file is gone, just as durably. The file gets its former name back:
+     * when it only seems lost because a disk is not mounted, the stored name is right with and without that disk.
+     *
+     * @param storedLocation    String {@code HRMDocument.reportFile}: a filename, or a path from an earlier system
+     * @param validatedXmlBytes byte[] validated UTF-8 XML payload bytes of the same report
+     * @return File the file written, whose name can differ from an unusable stored one, or {@code null} when the
+     *         report's file is there
+     * @throws IOException if {@code DOCUMENT_DIR} is unavailable or writing/moving fails
+     */
+    public File restoreIfMissing(String storedLocation, byte[] validatedXmlBytes) throws IOException {
+        File docDir = resolveDocumentDirectory();
+        if (HRMReportParser.isStored(storedLocation, docDir)) {
+            return null;
+        }
+        return write(validatedXmlBytes, formerReportFile(storedLocation, docDir), docDir);
+    }
+
+    private File formerReportFile(String storedLocation, File docDir) {
+        try {
+            File former = PathValidationUtils.validatePath(
+                    storedLocation == null ? null : storedLocation.trim(), docDir);
+            // The last part of a stored path can be the name of another report.
+            return former.length() == 0 ? former : newReportFile(docDir);
+        } catch (SecurityException unusableName) {
+            return newReportFile(docDir);
+        }
+    }
+
+    private File newReportFile(File docDir) {
+        String randomToken = UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+        String generatedName = "HRM_" + FILE_TIMESTAMP.format(clock.instant()) + "_" + randomToken + ".xml";
+        return PathValidationUtils.validatePath(generatedName, docDir);
+    }
+
+    private static File write(byte[] validatedXmlBytes, File destination, File docDir) throws IOException {
         Path stagingPath = null;
         try {
             stagingPath = Files.createTempFile(docDir.toPath(), ".hrm-stage-", ".tmp");
@@ -154,7 +188,8 @@ public class HrmDocumentStorageHelper {
 
     /**
      * Best-effort cleanup of a newly written HRM file when a surrounding database transaction
-     * rolls back, ensuring no orphaned files remain in {@code DOCUMENT_DIR}.
+     * rolls back, ensuring no orphaned files remain in {@code DOCUMENT_DIR}. Not for a commit that
+     * failed without an answer: the report can be stored then.
      *
      * @param file File file previously returned by {@link #writeValidatedXmlAtomically(byte[])}
      */

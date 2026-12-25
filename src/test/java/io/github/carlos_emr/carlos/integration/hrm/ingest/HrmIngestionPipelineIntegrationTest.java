@@ -1,0 +1,357 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GNU Affero General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program; if not, see <https://www.gnu.org/licenses/>.
+ *
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.integration.hrm.ingest;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
+import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.IncomingLabRulesDao;
+import io.github.carlos_emr.carlos.commn.model.OscarLog;
+import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMCategoryDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HrmFacilitySubClassRuleRepository;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HrmReportSubClassAssignmentRepository;
+import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMCategory;
+import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
+import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentComment;
+import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentSubClass;
+import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
+import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
+import io.github.carlos_emr.carlos.hospitalReportManager.model.HrmFacilitySubClassRule;
+import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmRoutingService;
+import io.github.carlos_emr.carlos.integration.hrm.crypto.HrmPayloadDecryptor;
+import io.github.carlos_emr.carlos.integration.hrm.model.HrmPollItem.Outcome;
+import io.github.carlos_emr.carlos.integration.hrm.sftp.HrmRemoteFile;
+import io.github.carlos_emr.carlos.integration.hrm.sftp.HrmSftpClient;
+import io.github.carlos_emr.carlos.test.base.IsolatedJpaTestDatabase;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.EntityManagerFactory;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.HashMap;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
+import javax.crypto.Cipher;
+import javax.crypto.spec.SecretKeySpec;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.orm.jpa.JpaTransactionManager;
+import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
+import org.springframework.orm.jpa.SharedEntityManagerCreator;
+import org.springframework.orm.jpa.persistenceunit.PersistenceManagedTypes;
+import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.TransactionException;
+import org.springframework.transaction.TransactionStatus;
+
+/**
+ * Receives hospital reports from a pretend hospital server into a real database, with the real repositories,
+ * routing and stored files. Only the clinic's provider and patient tables are stand-ins.
+ */
+@Tag("integration")
+@Tag("hrm")
+@DisplayName("HRM reports received into the database")
+class HrmIngestionPipelineIntegrationTest {
+
+    private static final String KEY = "00112233445566778899aabbccddeeff";
+    private static final int MAXIMUM_SIZE = 25 * 1024 * 1024;
+
+    @TempDir
+    Path documentDirectory;
+
+    /** File name to content, as the hospital server holds them. */
+    private final Map<String, byte[]> server = new HashMap<>();
+    private final ProviderDao providers = mock(ProviderDao.class);
+    private final DemographicDao patients = mock(DemographicDao.class);
+    private final HrmSftpClient hospital = mock(HrmSftpClient.class);
+    private final CommitWithoutReply transactions = new CommitWithoutReply();
+
+    private IsolatedJpaTestDatabase database;
+    private LocalContainerEntityManagerFactoryBean factoryBean;
+    private EntityManager entityManager;
+    private HRMDocumentDao documents;
+    private HRMDocumentToDemographicDao patientLinks;
+    private HRMDocumentToProviderDao routes;
+    private HrmIngestionPipelineService pipeline;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        database = new IsolatedJpaTestDatabase("hrm_ingestion");
+        factoryBean = new LocalContainerEntityManagerFactoryBean();
+        factoryBean.setDataSource(database.dataSource());
+        factoryBean.setManagedTypes(PersistenceManagedTypes.of(HRMDocument.class.getName(),
+                HRMDocumentToDemographic.class.getName(), HRMDocumentToProvider.class.getName(),
+                HRMDocumentSubClass.class.getName(), HRMDocumentComment.class.getName(), HRMCategory.class.getName(),
+                HrmFacilitySubClassRule.class.getName(), OscarLog.class.getName()));
+        factoryBean.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
+        factoryBean.setJpaPropertyMap(database.jpaProperties());
+        factoryBean.afterPropertiesSet();
+        EntityManagerFactory factory = factoryBean.getObject();
+        entityManager = SharedEntityManagerCreator.createSharedEntityManager(factory);
+        transactions.real = new JpaTransactionManager(factory);
+
+        documents = bind(new HRMDocumentDao());
+        patientLinks = bind(new HRMDocumentToDemographicDao());
+        routes = bind(new HRMDocumentToProviderDao());
+        HrmReportSubClassAssignmentRepository subClasses = bind(new HrmReportSubClassAssignmentRepository());
+        pipeline = new HrmIngestionPipelineService(new HrmPayloadDecryptor(), new HrmSchemaValidator(),
+                documents, patientLinks, routes, bind(new HrmFacilitySubClassRuleRepository()), bind(new HRMCategoryDao()),
+                new HrmRoutingService(documents, routes, subClasses, providers, patients, mock(DemographicCustDao.class),
+                        mock(IncomingLabRulesDao.class), transactions),
+                new HrmDocumentStorageHelper(documentDirectory::toFile, Clock.systemUTC()), transactions,
+                Clock.fixed(Instant.parse("2026-12-20T12:00:00Z"), ZoneOffset.UTC));
+
+        when(hospital.downloadFile(anyString(), anyString(), anyInt()))
+                .thenAnswer(call -> server.get(call.<String>getArgument(1)));
+        doAnswer(call -> server.remove(call.<String>getArgument(1))).when(hospital).deleteFile(anyString(), anyString());
+        practitioner("FAKE-A", "123456");
+    }
+
+    @AfterEach
+    void tearDown() throws Exception {
+        factoryBean.destroy();
+        database.close();
+    }
+
+    @Test
+    @DisplayName("a report whose commit went through keeps its file when only the reply is lost")
+    void shouldKeepTheStoredFile_whenOnlyTheReplyToTheCommitIsLost() throws Exception {
+        transactions.replyLost = true;
+
+        HrmIngestionResult result = receive(report("FAKE-1").xml());
+
+        HRMDocument stored = onlyDocument();
+        assertThat(documentDirectory.resolve(stored.getReportFile())).hasContent(report("FAKE-1").xml());
+        assertThat(result.outcome()).isEqualTo(Outcome.INGESTED);
+        assertThat(result.hrmDocumentId()).isEqualTo(stored.getId());
+        assertThat(server).isEmpty();
+    }
+
+    @Test
+    void shouldKeepTheStoredFile_whenTheDatabaseCannotBeAskedAfterALostReply() throws Exception {
+        transactions.replyLost = true;
+        transactions.databaseGone = true;
+
+        HrmIngestionResult result = receive(report("FAKE-1").xml());
+
+        assertThat(result.outcome()).isEqualTo(Outcome.PERSIST_FAILED);
+        assertThat(server).hasSize(1);
+        transactions.databaseGone = false;
+        assertThat(documentDirectory.resolve(onlyDocument().getReportFile())).hasContent(report("FAKE-1").xml());
+
+        assertThat(receive(report("FAKE-1").xml()).outcome()).isEqualTo(Outcome.DUPLICATE_EXACT);
+        assertThat(server).isEmpty();
+    }
+
+    @Test
+    void shouldRemoveTheWrittenFile_whenTheTransactionIsRolledBack() throws Exception {
+        transactions.refuseCommit = true;
+
+        assertThat(receive(report("FAKE-1").xml()).outcome()).isEqualTo(Outcome.PERSIST_FAILED);
+
+        assertThat(server).hasSize(1);
+        assertThat(documentDirectory).isEmptyDirectory();
+        assertThat(all("SELECT d FROM HRMDocument d", HRMDocument.class)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("a stored report whose file is gone gets it back before the hospital's copy is deleted")
+    void shouldRestoreTheMissingFile_whenTheSameReportIsSentAgain() throws Exception {
+        receive(report("FAKE-1").xml());
+        Path file = documentDirectory.resolve(onlyDocument().getReportFile());
+        Files.delete(file);
+
+        assertThat(receive(report("FAKE-1").xml()).outcome()).isEqualTo(Outcome.DUPLICATE_EXACT);
+
+        assertThat(documentDirectory.resolve(onlyDocument().getReportFile())).isEqualTo(file)
+                .hasContent(report("FAKE-1").xml());
+        assertThat(server).isEmpty();
+    }
+
+    @Test
+    void shouldRestoreTheMissingFile_whenAnotherRecipientsCopyArrives() throws Exception {
+        practitioner("FAKE-B", "654321");
+        receive(report("FAKE-1").xml());
+        Files.delete(documentDirectory.resolve(onlyDocument().getReportFile()));
+        String copy = report("FAKE-1").to("D654321").xml();
+
+        assertThat(receive(copy).outcome()).isEqualTo(Outcome.ROUTED_EXISTING);
+
+        assertThat(documentDirectory.resolve(onlyDocument().getReportFile())).hasContent(copy);
+        assertThat(server).isEmpty();
+    }
+
+    @Test
+    void shouldLeaveTheHospitalsCopy_whenTheMissingFileCannotBeRestored() throws Exception {
+        receive(report("FAKE-1").xml());
+        Files.delete(documentDirectory.resolve(onlyDocument().getReportFile()));
+        Files.delete(documentDirectory);
+
+        assertThat(receive(report("FAKE-1").xml()).outcome()).isEqualTo(Outcome.STORAGE_FAILED);
+
+        assertThat(server).hasSize(1);
+        assertThat(onlyDocument().getNumDuplicatesReceived()).isZero();
+        Files.createDirectory(documentDirectory);
+    }
+
+    /** Puts one report on the hospital server and receives it. */
+    private HrmIngestionResult receive(String xml) throws Exception {
+        Cipher cipher = Cipher.getInstance("AES/ECB/PKCS5Padding");
+        cipher.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(HexFormat.of().parseHex(KEY), "AES"));
+        byte[] encrypted = cipher.doFinal(xml.getBytes(StandardCharsets.UTF_8));
+        server.put("FAKE-report.enc", encrypted);
+        return pipeline.ingestRemoteFile(hospital, "Test",
+                new HrmRemoteFile("FAKE-report.enc", encrypted.length, 1_700_000_000L), KEY, MAXIMUM_SIZE, true, 1L);
+    }
+
+    private void practitioner(String providerNo, String licence) {
+        Provider provider = new Provider();
+        provider.setProviderNo(providerNo);
+        provider.setStatus("1");
+        when(providers.getProvider(providerNo)).thenReturn(provider);
+        when(providers.getProvidersByPractitionerNo(licence)).thenReturn(List.of(provider));
+    }
+
+    private HRMDocument onlyDocument() {
+        List<HRMDocument> stored = all("SELECT d FROM HRMDocument d", HRMDocument.class);
+        assertThat(stored).hasSize(1);
+        return stored.getFirst();
+    }
+
+    private <T> List<T> all(String jpql, Class<T> type) {
+        return entityManager.createQuery(jpql, type).getResultList();
+    }
+
+    private <T> T bind(T dao) {
+        // The provider route repository hides the field of its base class with one of its own.
+        ReflectionTestUtils.setField(dao, "entityManager", entityManager);
+        ReflectionTestUtils.setField(dao, AbstractDaoImpl.class, "entityManager", entityManager, EntityManager.class);
+        return dao;
+    }
+
+    private static Report report(String number) {
+        return new Report(number, "FAKE-First", "FAKE-Last", "<cdsd:FullDate>1985-06-15</cdsd:FullDate>",
+                "9999999999", "D123456", "2026-12-01", "S");
+    }
+
+    /** One hospital report; {@code birthDate} is the XML of a full or partial date, or {@code null}. */
+    private record Report(String number, String firstName, String lastName, String birthDate, String healthNumber,
+            String deliverTo, String eventDate, String status) {
+
+        Report to(String recipient) {
+            return new Report(number, firstName, lastName, birthDate, healthNumber, recipient, eventDate, status);
+        }
+
+        String xml() {
+            return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                    + "<OmdCds xmlns=\"cds\" xmlns:cdsd=\"cds_dt\"><PatientRecord><Demographics>"
+                    + "<Names><cdsd:LegalName namePurpose=\"L\"><cdsd:FirstName><cdsd:Part>" + firstName
+                    + "</cdsd:Part><cdsd:PartType>GIV</cdsd:PartType></cdsd:FirstName><cdsd:LastName><cdsd:Part>" + lastName
+                    + "</cdsd:Part><cdsd:PartType>FAMC</cdsd:PartType></cdsd:LastName></cdsd:LegalName></Names>"
+                    + (birthDate == null ? "" : "<DateOfBirth>" + birthDate + "</DateOfBirth>")
+                    + (healthNumber == null ? "" : "<HealthCard><cdsd:Number>" + healthNumber + "</cdsd:Number>"
+                            + "<cdsd:Version>AB</cdsd:Version><cdsd:ProvinceCode>CA-ON</cdsd:ProvinceCode></HealthCard>")
+                    + "<Gender>F</Gender><UniqueVendorIdSequence>1</UniqueVendorIdSequence>"
+                    + "<PersonStatusCode>A</PersonStatusCode></Demographics><ReportsReceived>"
+                    + "<Media>Download</Media><Format>Text</Format><FileExtensionAndVersion>.txt</FileExtensionAndVersion>"
+                    + "<Content><cdsd:TextContent>FAKE body " + number + " " + status + "</cdsd:TextContent></Content>"
+                    + "<Class>Medical Records Report</Class><SubClass>Discharge Summary</SubClass>"
+                    + "<EventDateTime><cdsd:FullDate>" + eventDate + "</cdsd:FullDate></EventDateTime>"
+                    + "<SendingFacility>FAKE</SendingFacility><SendingFacilityReportNumber>" + number
+                    + "</SendingFacilityReportNumber><ResultStatus>" + status + "</ResultStatus></ReportsReceived>"
+                    + "<TransactionInformation><MessageUniqueID>FAKE-MSG-" + number + "-" + deliverTo + "</MessageUniqueID>"
+                    + "<DeliverToUserID>" + deliverTo + "</DeliverToUserID><Provider><cdsd:FirstName>FAKE-Clin</cdsd:FirstName>"
+                    + "<cdsd:LastName>FAKE-Doc</cdsd:LastName></Provider></TransactionInformation></PatientRecord></OmdCds>\n";
+        }
+    }
+
+    /** The database, with a connection that can fail at the moment of a commit. */
+    private static final class CommitWithoutReply implements PlatformTransactionManager {
+
+        private PlatformTransactionManager real;
+        private boolean refuseCommit;
+        private boolean replyLost;
+        private boolean databaseGone;
+        private boolean failed;
+
+        @Override
+        public TransactionStatus getTransaction(TransactionDefinition definition) throws TransactionException {
+            if (failed && databaseGone) {
+                throw new DataAccessResourceFailure();
+            }
+            return real.getTransaction(definition);
+        }
+
+        @Override
+        public void commit(TransactionStatus status) throws TransactionException {
+            if (status.isNewTransaction() && refuseCommit) {
+                refuseCommit = false;
+                real.rollback(status);
+                throw new DataAccessResourceFailure();
+            }
+            real.commit(status);
+            if (status.isNewTransaction() && replyLost) {
+                replyLost = false;
+                failed = true;
+                throw new DataAccessResourceFailure();
+            }
+        }
+
+        @Override
+        public void rollback(TransactionStatus status) throws TransactionException {
+            real.rollback(status);
+        }
+    }
+
+    private static final class DataAccessResourceFailure extends DataAccessResourceFailureException {
+        private static final long serialVersionUID = 1L;
+
+        DataAccessResourceFailure() {
+            super("FAKE connection lost");
+        }
+    }
+}

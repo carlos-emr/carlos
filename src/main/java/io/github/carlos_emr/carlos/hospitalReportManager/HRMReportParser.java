@@ -26,6 +26,7 @@ package io.github.carlos_emr.carlos.hospitalReportManager;
 import io.github.carlos_emr.carlos.hospitalReportManager.xsd.OmdCds;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.xml.bind.JAXBException;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.text.SimpleDateFormat;
@@ -105,6 +106,17 @@ public final class HRMReportParser {
      */
     public static boolean isTooLarge(String hrmReportFileLocation) {
         return HrmXmlReader.isTooLarge(hrmReportFileLocation);
+    }
+
+    /**
+     * Tells whether {@link #parseReport} would find a file with content for a stored location. The file is not read.
+     *
+     * @param hrmReportFileLocation String filename or stored path of the XML report
+     * @param documentDirectory     File the {@code DOCUMENT_DIR} to look in
+     * @return boolean {@code false} also when the location is blank or lies outside the directory
+     */
+    public static boolean isStored(String hrmReportFileLocation, File documentDirectory) {
+        return HrmXmlReader.isStored(hrmReportFileLocation, documentDirectory);
     }
 
     /**

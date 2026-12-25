@@ -65,7 +65,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <p><strong>Fail-closed ordering invariant:</strong> remote SFTP {@code deleteFile} is NEVER
  * invoked until decryption, schema validation, durable local file write, and the surrounding
  * database transaction commit have ALL succeeded. If the database commit rolls back, any newly
- * written local file is cleaned up and the remote file remains untouched on the server.</p>
+ * written local file is cleaned up and the remote file remains untouched on the server. When a
+ * commit fails without saying whether it took effect, the stored row decides.</p>
  *
  * @since 2026-12-20
  */
@@ -201,22 +202,24 @@ public class HrmIngestionPipelineService {
         HrmReportDigests digests = HrmDigestCalculator.compute(decryptedXmlBytes);
 
         // 5. Execute atomic DB persistence + durable DOCUMENT_DIR write inside REQUIRES_NEW transaction.
-        AtomicReference<File> writtenFileRef = new AtomicReference<>();
+        Attempt attempt = new Attempt();
         CommittedPersistence committed;
         try {
-            committed = persistAtomically(report, decryptedXmlBytes, digests, writtenFileRef);
+            committed = persistAtomically(report, decryptedXmlBytes, digests, attempt);
         } catch (UncheckedIOException ioEx) {
-            storageHelper.deleteQuietly(writtenFileRef.get());
+            storageHelper.deleteQuietly(attempt.writtenFile);
             logger.warn("HRM pollRun={} durable DOCUMENT_DIR write failed for remote file hash={}",
                     pollRunId, filenameHash);
             return new HrmIngestionResult(
                     Outcome.STORAGE_FAILED, null, null, filenameHash, digests.payloadSha256(), false, "DOCUMENT_DIR_WRITE_FAILED");
         } catch (RuntimeException dbEx) {
-            storageHelper.deleteQuietly(writtenFileRef.get());
-            logger.warn("HRM pollRun={} transactional persistence rolled back for remote file hash={} type={}",
+            logger.warn("HRM pollRun={} transactional persistence failed for remote file hash={} type={}",
                     pollRunId, filenameHash, dbEx.getClass().getSimpleName());
-            return new HrmIngestionResult(
-                    Outcome.PERSIST_FAILED, null, null, filenameHash, digests.payloadSha256(), false, "DB_COMMIT_FAILED");
+            committed = settleFailedTransaction(attempt, pollRunId, filenameHash);
+            if (committed == null) {
+                return new HrmIngestionResult(
+                        Outcome.PERSIST_FAILED, null, null, filenameHash, digests.payloadSha256(), false, "DB_COMMIT_FAILED");
+            }
         }
 
         // 6. STRICTLY POST-COMMIT: remote SFTP rm executes only after TransactionTemplate commit returned.
@@ -258,35 +261,84 @@ public class HrmIngestionPipelineService {
         }
     }
 
+    /** What a transaction has done outside the database, to be settled when it fails. */
+    private static final class Attempt {
+        private File writtenFile;
+        /** The report the written file belongs to; it has an identifier once it was sent to the database. */
+        private HRMDocument document;
+        private boolean restored;
+    }
+
     private CommittedPersistence persistAtomically(
             HRMReport report,
             byte[] decryptedXmlBytes,
             HrmReportDigests digests,
-            AtomicReference<File> writtenFileRef) {
+            Attempt attempt) {
+        return java.util.Objects.requireNonNull(
+                newTransaction().execute(status -> persistWithinTransaction(report, decryptedXmlBytes, digests, attempt)),
+                "HRM persistence transaction returned null outcome");
+    }
+
+    private TransactionTemplate newTransaction() {
         TransactionTemplate template = new TransactionTemplate(transactionManager);
         template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         template.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        return template;
+    }
 
-        return java.util.Objects.requireNonNull(
-                template.execute(status -> persistWithinTransaction(report, decryptedXmlBytes, digests, writtenFileRef)),
-                "HRM persistence transaction returned null outcome");
+    /**
+     * Removes the file of a transaction that was rolled back. A connection lost during the commit raises the same
+     * kind of exception although the report can be in the database, and its file must not be deleted then. The
+     * locking read waits for a commit that the server is still working on.
+     *
+     * @return CommittedPersistence the new report when it is stored after all, otherwise {@code null}
+     */
+    private CommittedPersistence settleFailedTransaction(Attempt attempt, Long pollRunId, String filenameHash) {
+        if (attempt.writtenFile == null) {
+            return null;
+        }
+        Integer documentId = attempt.document == null ? null : attempt.document.getId();
+        AtomicReference<Boolean> stored = new AtomicReference<>(documentId == null ? Boolean.FALSE : null);
+        if (documentId != null) {
+            try {
+                newTransaction().executeWithoutResult(status -> {
+                    HRMDocument row = hrmDocumentDao.findForUpdate(documentId.intValue());
+                    stored.set(row != null && attempt.writtenFile.getName().equals(row.getReportFile()));
+                });
+            } catch (RuntimeException lookupEx) {
+                logger.warn("HRM pollRun={} lookup after the failed transaction of remote file hash={} failed: type={}",
+                        pollRunId, filenameHash, lookupEx.getClass().getSimpleName());
+            }
+        }
+        if (stored.get() == null) {
+            logger.warn("HRM pollRun={} cannot tell whether the report of remote file hash={} was stored; "
+                    + "its local file is kept", pollRunId, filenameHash);
+            return null;
+        }
+        if (!stored.get()) {
+            storageHelper.deleteQuietly(attempt.writtenFile);
+            return null;
+        }
+        // The row of a file that was only written again proves nothing about the rest of the transaction.
+        return attempt.restored ? null : new CommittedPersistence(Outcome.INGESTED, documentId);
     }
 
     private CommittedPersistence persistWithinTransaction(
             HRMReport report,
             byte[] decryptedXmlBytes,
             HrmReportDigests digests,
-            AtomicReference<File> writtenFileRef) {
+            Attempt attempt) {
         HrmReportDigests formerStyle = HrmDigestCalculator.computeFormerImporterStyle(decryptedXmlBytes);
 
         // Case A: Exact duplicate (full-document MD5 match).
-        CommittedPersistence exactDuplicate = handleExactDuplicateIfPresent(digests);
+        CommittedPersistence exactDuplicate = handleExactDuplicateIfPresent(digests, decryptedXmlBytes, attempt);
         if (exactDuplicate != null) {
             return exactDuplicate;
         }
 
         // Case B: Same clinical report addressed to another clinic recipient (transaction-free MD5 match).
-        CommittedPersistence routedExisting = handleTransactionFreeDuplicateIfPresent(report, digests, formerStyle);
+        CommittedPersistence routedExisting =
+                handleTransactionFreeDuplicateIfPresent(report, digests, formerStyle, decryptedXmlBytes, attempt);
         if (routedExisting != null) {
             return routedExisting;
         }
@@ -303,11 +355,12 @@ public class HrmIngestionPipelineService {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
-        writtenFileRef.set(storedFile);
+        attempt.writtenFile = storedFile;
 
         Date now = Date.from(clock.instant());
         HRMDocument document = buildDocumentEntity(report, digests, storedFile.getName(), parentReportId, now);
         document.setIndependent(version.independent());
+        attempt.document = document;
         hrmDocumentDao.persist(document);
         hrmDocumentDao.flush();
 
@@ -319,7 +372,8 @@ public class HrmIngestionPipelineService {
         return new CommittedPersistence(Outcome.INGESTED, documentId);
     }
 
-    private CommittedPersistence handleExactDuplicateIfPresent(HrmReportDigests digests) {
+    private CommittedPersistence handleExactDuplicateIfPresent(
+            HrmReportDigests digests, byte[] decryptedXmlBytes, Attempt attempt) {
         List<Integer> exactMatches = hrmDocumentDao.findByHash(digests.fullReportMd5());
         if (exactMatches == null || exactMatches.isEmpty()) {
             return null;
@@ -332,12 +386,36 @@ public class HrmIngestionPipelineService {
         int currentCount = existing.getNumDuplicatesReceived() == null
                 ? 0 : existing.getNumDuplicatesReceived().intValue();
         existing.setNumDuplicatesReceived(Integer.valueOf(currentCount + 1));
+        restoreMissingFile(existing, decryptedXmlBytes, attempt);
         hrmDocumentDao.merge(existing);
         return new CommittedPersistence(Outcome.DUPLICATE_EXACT, existingId);
     }
 
+    /**
+     * Writes the file of a stored report again when it is gone. The hospital's copy, which is deleted next, would
+     * otherwise be the last one. Another recipient's copy differs only in the transaction information.
+     */
+    private void restoreMissingFile(HRMDocument existing, byte[] decryptedXmlBytes, Attempt attempt) {
+        File restored;
+        try {
+            restored = storageHelper.restoreIfMissing(existing.getReportFile(), decryptedXmlBytes);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        if (restored == null) {
+            return;
+        }
+        attempt.writtenFile = restored;
+        attempt.document = existing;
+        attempt.restored = true;
+        existing.setReportFile(truncate(restored.getName(), 255));
+        logger.warn("HRM documentId={} had lost its stored file; it is written again from the copy just received",
+                existing.getId());
+    }
+
     private CommittedPersistence handleTransactionFreeDuplicateIfPresent(
-            HRMReport report, HrmReportDigests digests, HrmReportDigests formerStyle) {
+            HRMReport report, HrmReportDigests digests, HrmReportDigests formerStyle,
+            byte[] decryptedXmlBytes, Attempt attempt) {
         List<HRMDocument> txFreeMatches = hrmDocumentDao.findByTransactionFreeHash(digests.transactionFreeMd5());
         if (txFreeMatches == null || txFreeMatches.isEmpty()) {
             txFreeMatches = hrmDocumentDao.findByTransactionFreeHash(formerStyle.transactionFreeMd5());
@@ -351,6 +429,10 @@ public class HrmIngestionPipelineService {
         // would get it as a report still to be reviewed.
         if (!hrmRoutingService.deliverToProviders(existingId, report)) {
             recordUnmatchedRecipient(existing, report);
+        }
+        restoreMissingFile(existing, decryptedXmlBytes, attempt);
+        if (attempt.restored) {
+            hrmDocumentDao.merge(existing);
         }
         return new CommittedPersistence(Outcome.ROUTED_EXISTING, existingId);
     }
