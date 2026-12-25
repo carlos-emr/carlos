@@ -1847,3 +1847,109 @@ test('autoQty async callback does not clobber manual quantity typed in flight, a
   assert.equal(submissions.length, 2);
   assert.match(submissions[1], /for 30\s*Days[\s\S]*Qty:30/);
 });
+
+test('M1: explicit user selection of a strength unit is preserved and sent as doseUnitUserSelected=true', () => {
+  assert.match(jsp, /id="legacyDoseUnit"[^>]*data-user-selected="false"/);
+  assert.match(jsp, /id="legacyDoseUnit"[^>]*userSelected\s*=\s*'true'/);
+
+  // Catalog-seeded MG (userSelected='false') still resolves to server administrationUnit 'Tabs'.
+  const seededUnit = {
+    selectedIndex: 0,
+    value: 'mg',
+    options: [{text: 'mg', value: 'mg'}],
+    dataset: {strengthUnit: 'MG', administrationUnit: 'Tabs', userSelected: 'false'},
+  };
+  assert.deepEqual(RxLegacySig.resolveAdministrationUnit(seededUnit), {ok: true, unit: 'Tabs'});
+
+  // Once explicitly selected by the prescriber, MG is NOT rewritten to Tabs and marks tablets incompatible.
+  seededUnit.dataset.userSelected = 'true';
+  assert.deepEqual(RxLegacySig.resolveAdministrationUnit(seededUnit), {ok: true, unit: 'mg'});
+
+  const frm = {
+    takeMin: {value: '1'}, takeMax: {value: '1'},
+    frequencyCode: {selectedIndex: 0, value: 'OD', options: [{value: 'OD', dataset: {dailyMin: '1', dailyMax: '1'}}]},
+    duration: {value: '30'}, durationUnit: {value: 'D'},
+    unit: seededUnit,
+    unitName: {value: 'tablets'},
+    quantity: {value: '', dataset: {dispensingSites: '1', calendarDependent: 'false'}},
+    autoQty: {checked: false},
+  };
+  assert.equal(RxLegacySig.quantitySuggestionUnavailable(frm), true,
+    'explicitly selected mg must fail closed against dispensing unit tablets');
+  const params = RxLegacySig.buildPreviewParams(frm, [1], [1]);
+  assert.equal(params.get('doseUnitUserSelected'), 'true');
+});
+
+test('M2: preview XHR failure surfaces an accessible alert and aborts submitForm instead of submitting stale quantity', () => {
+  const {frm, context, submissions} = legacyEditorForRedraw('Test Drug\nTake 1 Tabs PO OD for 7 Days\nQty:7 Repeats:0');
+  const ajax = stubPreviewServer({frm, async: true, failStatus: 500});
+  let alertRole = 'status';
+  let alertCalls = [];
+  const noticeEl = {
+    textContent: '',
+    dataset: {previewError: 'Suggested quantity could not be calculated right now.'},
+    setAttribute(name, value) { if (name === 'role') alertRole = value; },
+  };
+  context.CarlosAjax = ajax;
+  context.alert = msg => { alertCalls.push(msg); };
+  context.document = {forms: {frm}, getElementById: id => id === 'legacyQuantityNotice' ? noticeEl : {hidden: true}};
+  frm.autoQty.checked = true;
+  frm._rxWrittenPrescription = context.writtenPrescription();
+
+  // Edit duration while autoQty is checked; async request starts, then user immediately clicks Save.
+  frm.cmbDuration.value = '30';
+  context.calcQty();
+  assert.equal(RxLegacySig.hasPendingPreview(frm, context.freqMin, context.freqMax), true);
+
+  // Sync flush fails with HTTP 500: must alert, switch notice role to alert, focus quantity, and abort submit.
+  context.submitForm('updateAndPrint');
+  assert.equal(submissions.length, 0, 'failed autoQty sync flush must abort submitForm instead of submitting stale Qty:7');
+  assert.equal(frm.autoQty.checked, false);
+  assert.equal(alertRole, 'alert');
+  assert.ok(noticeEl.textContent.length > 0, 'preview failure must surface a visible notice');
+  assert.equal(alertCalls.length, 1);
+  assert.equal(frm.quantity.focused, true);
+});
+
+test('M3: invalidatePreview and in-flight unavailability guard discard stale async responses', () => {
+  const frm = {
+    getAttribute: name => name === 'action' ? '/carlos/rx/writeScript' : null,
+    demographicNo: {value: '42'}, randomId: {value: '99'}, draftRevision: {value: 'r7'},
+    takeMin: {value: '1'}, takeMax: {value: '1'},
+    frequencyCode: {selectedIndex: 0, value: 'OD', options: [{value: 'OD', dataset: {dailyMin: '1', dailyMax: '1'}}]},
+    duration: {value: '14'}, durationUnit: {value: 'D'},
+    unit: {selectedIndex: 0, value: 'tab', options: [{text: 'Tabs', value: 'tab'}], dataset: {userSelected: 'false'}},
+    unitName: {value: ''},
+    quantity: {value: '', dataset: {dispensingSites: '1', calendarDependent: 'false'}},
+    autoQty: {checked: true},
+    sugQtyMin: {value: ''}, sugQtyMax: {value: ''},
+  };
+  const ajax = stubPreviewServer({frm, async: true});
+  let applied = 0;
+  let cleared = 0;
+
+  // Case 1: invalidatePreview cancels an in-flight preview so late arrival does not apply.
+  RxLegacySig.requestQuantityPreview({
+    frm, CarlosAjax: ajax, freqMin: [1], freqMax: [1], autoUpdateQuantity: true,
+    applySuggestion: () => { applied += 1; },
+    clearSuggestion: () => { cleared += 1; },
+  });
+  assert.equal(ajax.pending.length, 1);
+  RxLegacySig.invalidatePreview(frm);
+  ajax.pending[0].deliver();
+  assert.equal(applied, 0, 'invalidated in-flight preview must be discarded on arrival');
+  assert.equal(frm.sugQtyMax.value, '');
+
+  // Case 2: form becomes unavailable (incompatible supply unit) while async preview is in flight.
+  RxLegacySig.requestQuantityPreview({
+    frm, CarlosAjax: ajax, freqMin: [1], freqMax: [1], autoUpdateQuantity: true,
+    applySuggestion: () => { applied += 1; },
+    clearSuggestion: () => { cleared += 1; },
+  });
+  assert.equal(ajax.pending.length, 2);
+  frm.unitName.value = 'bottle';
+  ajax.pending[1].deliver();
+  assert.equal(applied, 0, 'response arriving after form became unavailable must not apply');
+  assert.equal(cleared, 1);
+  assert.equal(frm.sugQtyMax.value, '');
+});

@@ -48,11 +48,17 @@ var RxLegacySig = (function () {
         return STRENGTH_UNITS.has(normalizeStrengthUnitToken(base));
     }
 
+    function isDoseUnitUserSelected(unitSelect) {
+        return Boolean(unitSelect && unitSelect.dataset && unitSelect.dataset.userSelected === 'true');
+    }
+
     /**
      * Resolves the dose unit to print when redrawing directions from structured fields (S14).
-     * Never prints a DrugRef strength or concentration unit alongside a converted administration count;
-     * trusts server-provided {@code data-administration-unit} verbatim and refuses redraw (fails closed)
-     * when no safe administration unit is known.
+     * Never prints a DrugRef-seeded strength or concentration unit alongside a converted administration
+     * count; trusts server-provided {@code data-administration-unit} verbatim and refuses redraw (fails
+     * closed) when no safe administration unit is known. When the prescriber explicitly chose a
+     * non-concentration unit from the dropdown ({@code data-user-selected="true"}), preserves that
+     * explicit selection so it is never silently rewritten to a tablet/capsule count.
      */
     function resolveAdministrationUnit(unitSelect) {
         const selected = unitSelect && unitSelect.options ? unitSelect.options[unitSelect.selectedIndex] : null;
@@ -63,12 +69,14 @@ var RxLegacySig = (function () {
         const normalizedValue = normalizeStrengthUnitToken(unitValue);
         const normalizedStrength = normalizeStrengthUnitToken(strengthUnit);
 
-        const isStrengthUnit = Boolean(doseUnitText.trim()) && (
+        const isConcentrationUnit = Boolean(doseUnitText.trim()) && (
             (doseUnitText.includes('/') && isKnownStrengthUnit(doseUnitText))
             || (unitValue.includes('/') && isKnownStrengthUnit(unitValue))
-            || (Boolean(normalizedStrength) && isKnownStrengthUnit(strengthUnit)
-                && (normalizedText === normalizedStrength || normalizedValue === normalizedStrength))
         );
+        const matchesCatalogStrength = !isDoseUnitUserSelected(unitSelect)
+            && Boolean(normalizedStrength) && isKnownStrengthUnit(strengthUnit)
+            && (normalizedText === normalizedStrength || normalizedValue === normalizedStrength);
+        const isStrengthUnit = isConcentrationUnit || matchesCatalogStrength;
         if (!isStrengthUnit) {
             return { ok: true, unit: doseUnitText };
         }
@@ -116,6 +124,21 @@ var RxLegacySig = (function () {
             state.debounceTimer = null;
             state.clearTimer = null;
         }
+    }
+
+    /**
+     * Cancels any pending debounced request, advances the sequence guard so in-flight responses are
+     * discarded on arrival, and clears cached preview state for {@code frm}.
+     */
+    function invalidatePreview(frm) {
+        const state = getFormState(frm);
+        if (!state) return;
+        cancelPendingDebounce(state);
+        state.seq += 1;
+        state.inFlight = false;
+        state.cachedCalcKey = null;
+        state.cachedFullKey = null;
+        state.cachedResult = null;
     }
 
     function isIncompatibleSupplyUnit(frm) {
@@ -169,6 +192,7 @@ var RxLegacySig = (function () {
         const calendarDependent = frm.quantity && frm.quantity.dataset && frm.quantity.dataset.calendarDependent === 'true'
             ? 'true' : 'false';
         const autoQty = Boolean(frm.autoQty && frm.autoQty.checked);
+        const doseUnitUserSelected = isDoseUnitUserSelected(frm.unit);
 
         const params = new URLSearchParams();
         params.set('parameterValue', 'previewLegacyQuantity');
@@ -185,6 +209,7 @@ var RxLegacySig = (function () {
         params.set('duration', frm.duration && frm.duration.value != null ? String(frm.duration.value) : '');
         params.set('durationUnit', frm.durationUnit && frm.durationUnit.value != null ? String(frm.durationUnit.value) : '');
         params.set('doseUnit', doseUnit);
+        params.set('doseUnitUserSelected', String(doseUnitUserSelected));
         params.set('unitName', frm.unitName && frm.unitName.value != null ? String(frm.unitName.value) : '');
         params.set('quantity', frm.quantity && frm.quantity.value != null ? String(frm.quantity.value) : '');
         params.set('sites', sites);
@@ -266,28 +291,18 @@ var RxLegacySig = (function () {
         const useCached = Boolean(env && env.useCached === true);
         const autoUpdateQuantity = Boolean(env && env.autoUpdateQuantity === true);
         const debounceMs = !synchronous && env && Number(env.debounceMs) > 0 ? Number(env.debounceMs) : 0;
+        const previewErrorMessage = env && typeof env.previewErrorMessage === 'string' ? env.previewErrorMessage : '';
         const state = getFormState(frm);
 
         if (quantitySuggestionUnavailable(frm)) {
-            if (state) {
-                cancelPendingDebounce(state);
-                state.seq += 1;
-                state.inFlight = false;
-                state.cachedCalcKey = null;
-                state.cachedFullKey = null;
-                state.cachedResult = null;
-            }
+            invalidatePreview(frm);
             const clearPayload = isIncompatibleSupplyUnit(frm) ? { quantityNotice: '' } : undefined;
             clear(clearPayload);
             return undefined;
         }
         if (!ajax || typeof ajax.request !== 'function') {
-            if (state) {
-                cancelPendingDebounce(state);
-                state.seq += 1;
-                state.inFlight = false;
-            }
-            clear();
+            invalidatePreview(frm);
+            clear({ previewError: true, quantityNotice: previewErrorMessage });
             return undefined;
         }
 
@@ -326,11 +341,29 @@ var RxLegacySig = (function () {
                     if (state) {
                         state.inFlight = false;
                     }
+                    if (quantitySuggestionUnavailable(frm)) {
+                        if (state) {
+                            state.cachedCalcKey = null;
+                            state.cachedFullKey = null;
+                            state.cachedResult = null;
+                        }
+                        clear(isIncompatibleSupplyUnit(frm) ? { quantityNotice: '' } : undefined);
+                        return;
+                    }
                     const result = parsePreviewPayload(transport);
                     if (result && typeof result.administrationUnit === 'string' && frm.unit && frm.unit.dataset) {
                         frm.unit.dataset.administrationUnit = result.administrationUnit;
                     }
-                    if (!result || result.available !== true
+                    if (!result) {
+                        if (state) {
+                            state.cachedCalcKey = null;
+                            state.cachedFullKey = null;
+                            state.cachedResult = null;
+                        }
+                        clear({ previewError: true, quantityNotice: previewErrorMessage });
+                        return;
+                    }
+                    if (result.available !== true
                             || !Number.isSafeInteger(result.suggestedMin) || result.suggestedMin <= 0
                             || !Number.isSafeInteger(result.suggestedMax) || result.suggestedMax < result.suggestedMin) {
                         if (state) {
@@ -363,7 +396,7 @@ var RxLegacySig = (function () {
                         state.cachedFullKey = null;
                         state.cachedResult = null;
                     }
-                    clear();
+                    clear({ previewError: true, quantityNotice: previewErrorMessage });
                 }
             });
             dispatching = false;
@@ -374,7 +407,7 @@ var RxLegacySig = (function () {
                     state.cachedFullKey = null;
                     state.cachedResult = null;
                 }
-                clear();
+                clear({ previewError: true, quantityNotice: previewErrorMessage });
             }
         };
 
@@ -420,6 +453,7 @@ var RxLegacySig = (function () {
         buildPreviewParams: buildPreviewParams,
         seedInitialPreview: seedInitialPreview,
         markManualQuantityEdit: markManualQuantityEdit,
+        invalidatePreview: invalidatePreview,
         hasPendingPreview: hasPendingPreview,
         requestQuantityPreview: requestQuantityPreview
     };
