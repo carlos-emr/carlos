@@ -955,6 +955,7 @@ export class Session {
             this.#hasDraft = true;
             const result = await this.#keep('keep', isLast);
             if (result.state === 'refused') this.#hasDraft = had;
+            if (result.state !== 'ok') this.#kept = null;
             if (result.state === 'signedOut') {
                 this.#tellEnded();
                 return view.setState(say('state.unsaved') + without, true);
@@ -995,6 +996,7 @@ export class Session {
     async #dropDraft(isLast) {
         if (!this.#hasDraft) return;
         const {state} = await this.#keep('discard', isLast);
+        if (state !== 'ok') this.#kept = null;
         if (state === 'signedOut') return this.#tellEnded();
         // The next time tries it again.
         if (state !== 'ok') return;

@@ -102,7 +102,23 @@ public class DraftService {
         KeptDraft before = opening.drafts().stream().filter(own -> Objects.equals(own.base(), base)).findFirst().orElse(null);
         // The database keeps microseconds. The moment has to be the same when it is read again.
         LocalDateTime now = LocalDateTime.now(clock).truncatedTo(ChronoUnit.MICROS);
-        var draft = new Draft(base, opening.record() == null ? null : opening.record().fingerprint(), plan.manifest(), opening.day(), now, patch);
+        String fingerprint = opening.record() == null ? null : opening.record().fingerprint();
+        String manifest = plan.manifest();
+        AnswerPatch storedPatch = patch;
+        boolean stillPartly = false;
+        if (before != null && before.isPartly()) {
+            Draft existing = drafts.find(editor.securityNo(), opening.demographicNo(), plan.id()).stream()
+                    .filter(candidate -> Objects.equals(candidate.base(), base) && candidate.kept().equals(before.kept()))
+                    .findFirst()
+                    .orElseThrow(() -> new FormRefusal(Code.CONFLICT, messages.engine(opening.language(), "refusal.otherDraft")));
+            storedPatch = preserveExcluded(plan, existing.patch(), patch);
+            stillPartly = !storedPatch.equals(usable(plan, storedPatch, true));
+            if (stillPartly) {
+                fingerprint = existing.fingerprint();
+                manifest = existing.manifest();
+            }
+        }
+        var draft = new Draft(base, fingerprint, manifest, opening.day(), now, storedPatch);
         if (!drafts.keep(editor.securityNo(), editor.providerNo(), opening.demographicNo(), plan.id(), draft, before == null ? null : before.kept())) {
             throw new FormRefusal(Code.CONFLICT, messages.engine(opening.language(), "refusal.otherDraft"));
         }
@@ -113,8 +129,24 @@ public class DraftService {
             if (other.isPartly()) own.add(other);
             else discard(drafts, editor, other);
         }
-        own.add(new KeptDraft(base, now, false));
+        own.add(new KeptDraft(base, now, stillPartly));
         return own;
+    }
+
+    /** Keeps excluded values and rows of an existing partial draft alongside new edits until replaced or saved/discarded. */
+    private static AnswerPatch preserveExcluded(FormPlan plan, AnswerPatch existing, AnswerPatch current) {
+        AnswerPatch usableBefore = usable(plan, existing, true);
+        var values = new LinkedHashMap<String, Answer>();
+        existing.values().forEach((item, answer) -> {
+            if (!usableBefore.values().containsKey(item)) values.put(item, answer);
+        });
+        values.putAll(current.values());
+        var rows = new LinkedHashMap<String, List<Answers.Row>>();
+        existing.rows().forEach((group, list) -> {
+            if (!usableBefore.rows().containsKey(group)) rows.put(group, list);
+        });
+        rows.putAll(current.rows());
+        return new AnswerPatch(values, rows);
     }
 
     /** Removes the drafts of one window, after its answers were saved or thrown away. */
@@ -136,6 +168,7 @@ public class DraftService {
      */
     static List<KeptDraft> discardSaved(DraftStore drafts, Editor editor, SaveRequest request) {
         Opening opening = editor.opening();
+        RecordRef base = opening.record() == null ? null : opening.record().ref();
         var saved = new HashMap<>(request.patch().values());
         // Of a chart value that was taken over, the request has only the name.
         request.refreshItems().forEach(item -> saved.putIfAbsent(item, opening.refresh().get(item)));
@@ -143,8 +176,9 @@ public class DraftService {
         for (Draft draft : drafts.find(editor.securityNo(), opening.demographicNo(), opening.plan().id())) {
             KeptDraft kept = opening.drafts().stream().filter(own -> Objects.equals(own.base(), draft.base()) && own.kept().equals(draft.kept())).findFirst().orElse(null);
             if (kept == null) continue;
-            boolean isSaved = saved.entrySet().containsAll(draft.patch().values().entrySet())
-                    && request.patch().rows().entrySet().containsAll(draft.patch().rows().entrySet());
+            AnswerPatch expected = kept.isPartly() ? usable(opening.plan(), draft.patch(), Objects.equals(draft.base(), base)) : draft.patch();
+            boolean isSaved = saved.entrySet().containsAll(expected.values().entrySet())
+                    && request.patch().rows().entrySet().containsAll(expected.rows().entrySet());
             if (isSaved) discard(drafts, editor, kept);
             else left.add(kept);
         }

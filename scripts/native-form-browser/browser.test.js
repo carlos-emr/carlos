@@ -4251,6 +4251,40 @@ describe('drafts and timed saves', () => {
         assert.deepEqual(backend.bodies('nativeSave')[0].set, {guide: 'FAKE kept', walkDate: '2026-06-01', wet: true, rain: 'everywhere'});
     });
 
+    it('keeps a reverted answer again after a lost draft response', async () => {
+        const data = pageData(directory('river-walk'));
+        data.behaviour.lifecycle.autosave.seconds = 1;
+        const page = await openData(data);
+        await fill(page, {guide: 'FAKE A'});
+        await waitForState(page, 'kept privately');
+        backend.next('nativeDraft', lost);
+        await fill(page, {guide: 'FAKE B'});
+        await waitForState(page, 'could not be kept');
+        await fill(page, {guide: 'FAKE A'});
+        await eventually(() => assert.deepEqual(
+            backend.bodies('nativeDraft').map(({action, set}) => [action, set.guide ?? null]),
+            [['keep', 'FAKE A'], ['keep', 'FAKE B'], ['keep', 'FAKE A']]
+        ), 5000);
+        await waitForState(page, 'kept privately');
+    });
+
+    it('keeps a re-entered answer again after a lost draft discard response', async () => {
+        const data = pageData(directory('river-walk'));
+        data.behaviour.lifecycle.autosave.seconds = 1;
+        const page = await openData(data);
+        await fill(page, {guide: 'FAKE A'});
+        await waitForState(page, 'kept privately');
+        backend.next('nativeDraft', lost);
+        await fill(page, {guide: ''});
+        await eventually(() => assert.equal(backend.bodies('nativeDraft').length, 2), 5000);
+        await fill(page, {guide: 'FAKE A'});
+        await eventually(() => assert.deepEqual(
+            backend.bodies('nativeDraft').map(({action, set}) => [action, set.guide ?? null]),
+            [['keep', 'FAKE A'], ['discard', null], ['keep', 'FAKE A']]
+        ), 5000);
+        await waitForState(page, 'kept privately');
+    });
+
     describe('when an uncertain save is confirmed at its repeat', () => {
         /** A form whose save was carried out without a word of it, and the later entries of the clinician. */
         const uncertain = async (mode, later) => {

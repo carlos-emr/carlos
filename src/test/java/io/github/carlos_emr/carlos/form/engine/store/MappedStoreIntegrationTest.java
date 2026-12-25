@@ -894,6 +894,27 @@ class MappedStoreIntegrationTest {
         assertThat(database.one("SELECT COUNT(*) FROM formFakeWide")).isEqualTo("1");
     }
 
+    @Test
+    void shouldRecoverWritableWithoutCacheReset_afterTableEngineIsRepaired() throws Exception {
+        database.table(FakePlans.WIDE_TABLE.replace("ENGINE=InnoDB", "ENGINE=MyISAM"));
+        database.grant(FakePlans.source("fakeWide", WIDE, "append"));
+        FormPlan plan = FakePlans.wide();
+        var base = read(plan, legacyWideRow());
+
+        // Read-only checks cache the non-transactional table; verify refuses writes.
+        database.mapped.verifyReadable(plan);
+        assertThatThrownBy(() -> database.mapped.verify(plan)).isInstanceOfSatisfying(StorageMismatch.class, mismatch -> assertThat(mismatch.reason()).isEqualTo(StorageMismatch.Reason.ENGINE));
+        database.mapped.verifyReadable(plan);
+
+        // Repair the engine in MariaDB without calling database.tables.forget() or restarting.
+        database.sql("ALTER TABLE formFakeWide ENGINE=InnoDB");
+
+        database.mapped.verify(plan);
+        var saved = save(plan, base, Map.of("w_int", Answer.of("3")), Map.of());
+        assertThat(saved.answers().values().get("w_int")).isEqualTo(Answer.of("3"));
+        assertThat(database.one("SELECT COUNT(*) FROM formFakeWide")).isEqualTo("2");
+    }
+
     /** A save that fails later could not take back what it has written here: the marks would stay without their record. */
     @ParameterizedTest
     @CsvSource({"formFakeShapeMarks,MyISAM", "formFakeShapeMarks,Aria", "formFakeShapeMarks,VIEW", "formFakeShapeCells,MyISAM", "formFakeShapeCells,Aria", "formFakeShapeCells,VIEW"})

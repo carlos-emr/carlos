@@ -68,6 +68,20 @@ class GenericStore implements FormBackend {
 
     void verifyTables() throws StorageMismatch {
         try {
+            checkTables();
+        } catch (StorageMismatch stale) {
+            tables.forget();
+            try {
+                checkTables();
+            } catch (StorageMismatch persisted) {
+                tables.forget();
+                throw persisted;
+            }
+        }
+    }
+
+    private void checkTables() throws StorageMismatch {
+        try {
             tables.load(RevisionDao.TABLES);
             for (String name : RevisionDao.TABLES) {
                 LiveTable table = tables.find(name).orElseThrow(() -> new StorageMismatch(Reason.RELATION_MISSING, "Relation " + name + " does not exist"));

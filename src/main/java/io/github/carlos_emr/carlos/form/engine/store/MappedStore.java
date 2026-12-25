@@ -71,7 +71,20 @@ class MappedStore implements FormBackend {
 
     @Override
     public void verify(FormPlan plan) throws StorageMismatch {
-        var layout = layout(plan);
+        try {
+            verifyLayout(plan, layout(plan));
+        } catch (StorageMismatch stale) {
+            tables.forget();
+            try {
+                verifyLayout(plan, layout(plan));
+            } catch (StorageMismatch persisted) {
+                tables.forget();
+                throw persisted;
+            }
+        }
+    }
+
+    private void verifyLayout(FormPlan plan, MappedLayout layout) throws StorageMismatch {
         MappedLayout.requireWritable(plan.storage(), layout.source().write(), layout.source().key());
         for (LiveTable table : layout.tables()) {
             if (!table.transactional()) throw new StorageMismatch(Reason.ENGINE, "Relation " + table.name() + " cannot take part in a transaction");
@@ -85,6 +98,10 @@ class MappedStore implements FormBackend {
             }
         }
         MappedRowPersister.verifyDefaults(layout);
+    }
+
+    void forgetTables() {
+        tables.forget();
     }
 
     /** An original relation does not tell how a row was saved, so without a column for it a finished record could be edited again. */
@@ -119,7 +136,12 @@ class MappedStore implements FormBackend {
                 return MappedLayout.resolve(plan, source, tables);
             } catch (StorageMismatch stale) {
                 tables.forget();
-                return MappedLayout.resolve(plan, source, tables);
+                try {
+                    return MappedLayout.resolve(plan, source, tables);
+                } catch (StorageMismatch persisted) {
+                    tables.forget();
+                    throw persisted;
+                }
             }
         } catch (StoreRefusal database) {
             throw new StorageMismatch(Reason.UNAVAILABLE, database.getMessage());

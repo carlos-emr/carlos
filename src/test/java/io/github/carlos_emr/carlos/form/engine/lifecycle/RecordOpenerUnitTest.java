@@ -847,6 +847,137 @@ class RecordOpenerUnitTest {
         assertThat(site.open(FORM, "new").draft().notice()).isEqualTo(UNUSABLE + GONE);
     }
 
+    @Test
+    void shouldPreserveExcludedFieldsOfPartialDraft_whenNewFormIsEditedAndAutosaved() throws FormRefusal {
+        String wider = """
+                {"id": "fake-order", "pages": [{"items": [
+                   {"id": "note", "type": "text", "text": "FAKE note"},
+                   {"id": "phone", "type": "string", "text": "FAKE phone", "maxLength": 30},
+                   {"id": "legacy", "type": "string", "text": "FAKE legacy"}]}]}
+                """;
+        String narrower = """
+                {"id": "fake-order", "pages": [{"items": [
+                   {"id": "note", "type": "text", "text": "FAKE note"},
+                   {"id": "phone", "type": "string", "text": "FAKE phone", "maxLength": 8}]}]}
+                """;
+        site.install(wider);
+        draft(site.open(FORM, "new").token(), "note", "FAKE first", "phone", "far too long for v2", "legacy", "FAKE kept");
+        site.install(narrower);
+        site.day("2026-03-12");
+
+        OpenedForm reopened = site.open(FORM, "new");
+        assertThat(reopened.draft().patch().values()).isEqualTo(values("note", "FAKE first"));
+        assertThat(reopened.draft().notice()).isEqualTo(PARTLY + " The part left out has answers to: FAKE phone. Enter them again if you still need them." + GONE);
+
+        // Editing the usable field and autosaving must keep the excluded answers and notice intact.
+        draft(reopened.token(), "note", "FAKE updated");
+        String keptToday = PARTLY.replace("2026-03-10", "2026-03-12");
+
+        OpenedForm afterAutosave = site.open(FORM, "new");
+        assertThat(afterAutosave.draft().patch().values()).isEqualTo(values("note", "FAKE updated"));
+        assertThat(afterAutosave.draft().notice()).isEqualTo(keptToday + " The part left out has answers to: FAKE phone. Enter them again if you still need them." + GONE);
+
+        // Replacing phone with a valid answer drops phone from the excluded list, while removed legacy stays protected.
+        draft(afterAutosave.token(), "note", "FAKE updated", "phone", "555-1234");
+        OpenedForm afterPhoneFixed = site.open(FORM, "new");
+        assertThat(afterPhoneFixed.draft().patch().values()).isEqualTo(values("note", "FAKE updated", "phone", "555-1234"));
+        assertThat(afterPhoneFixed.draft().notice()).isEqualTo(keptToday + GONE);
+
+        // Explicit save removes the partial draft completely.
+        site.save(edit(afterPhoneFixed.token()).set("note", "FAKE updated").set("phone", "555-1234"));
+        assertThat(site.drafts()).isEmpty();
+    }
+
+    @Test
+    void shouldUpgradePartialNewFormDraft_whenClinicianReplacesEveryExcludedField() throws FormRefusal {
+        String wider = """
+                {"id": "fake-order", "pages": [{"items": [
+                   {"id": "note", "type": "text", "text": "FAKE note"},
+                   {"id": "phone", "type": "string", "text": "FAKE phone", "maxLength": 30}]}]}
+                """;
+        String narrower = """
+                {"id": "fake-order", "pages": [{"items": [
+                   {"id": "note", "type": "text", "text": "FAKE note"},
+                   {"id": "phone", "type": "string", "text": "FAKE phone", "maxLength": 8}]}]}
+                """;
+        site.install(wider);
+        draft(site.open(FORM, "new").token(), "note", "FAKE first", "phone", "far too long for v2");
+        site.install(narrower);
+
+        OpenedForm reopened = site.open(FORM, "new");
+        assertThat(reopened.draft().notice()).contains("FAKE phone");
+
+        draft(reopened.token(), "note", "FAKE updated", "phone", "555-1234");
+
+        OpenedForm upgraded = site.open(FORM, "new");
+        assertThat(upgraded.draft().patch().values()).isEqualTo(values("note", "FAKE updated", "phone", "555-1234"));
+        assertThat(upgraded.draft().notice()).isNull();
+    }
+
+    @Test
+    void shouldPreserveExcludedRowsOfPartialDraft_andRefuseConcurrentOverwrite() throws FormRefusal {
+        String widerRows = """
+                {"id": "fake-order", "pages": [{"items": [{"id": "note", "type": "text", "text": "FAKE note"},
+                   {"id": "drugs", "type": "group", "text": "FAKE drugs", "items": [{"id": "drug", "type": "string", "text": "FAKE drug", "maxLength": 30}]}]}]}
+                """;
+        String narrowerRows = """
+                {"id": "fake-order", "pages": [{"items": [{"id": "note", "type": "text", "text": "FAKE note"},
+                   {"id": "drugs", "type": "group", "text": "FAKE drugs", "items": [{"id": "drug", "type": "string", "text": "FAKE drug", "maxLength": 8}]}]}]}
+                """;
+        site.install(widerRows);
+        site.lifecycle.draft(site.user, site.session, site.open(FORM, "new").token(),
+                new AnswerPatch(values("note", "FAKE note"), Map.of("drugs", List.of(row("new-1", "drug", "FAKE far too long drug")))));
+        site.install(narrowerRows);
+
+        OpenedForm firstWindow = site.open(FORM, "new");
+        OpenedForm secondWindow = site.open(FORM, "new");
+        assertThat(firstWindow.draft().patch()).isEqualTo(new AnswerPatch(values("note", "FAKE note"), Map.of()));
+        assertThat(firstWindow.draft().notice()).contains("FAKE drugs");
+
+        // Editing note in window 1 preserves the excluded drugs rows.
+        draft(firstWindow.token(), "note", "FAKE edited");
+        OpenedForm afterFirst = site.open(FORM, "new");
+        assertThat(afterFirst.draft().patch()).isEqualTo(new AnswerPatch(values("note", "FAKE edited"), Map.of()));
+        assertThat(afterFirst.draft().notice()).contains("FAKE drugs");
+
+        // Window 2 still holds the old kept timestamp, so autosaving there is refused with CONFLICT.
+        assertThatThrownBy(() -> draft(secondWindow.token(), "note", "FAKE stale window"))
+                .isInstanceOfSatisfying(FormRefusal.class, refusal -> assertThat(refusal.code()).isEqualTo(Code.CONFLICT));
+    }
+
+    @Test
+    void shouldPreserveExcludedFieldsOfPartialDraft_onSameSavedRevisionAfterUpgrade() throws FormRefusal {
+        String storage = ", \"storage\": {\"backend\": \"mapped\", \"source\": \"fakeOrders\", \"record\": {\"id\": \"ID\", \"patient\": \"demographic_no\"}, "
+                + "\"fields\": {\"note\": {\"column\": \"note\"}, \"phone\": {\"column\": \"phone\"}}}";
+        String wider = """
+                {"id": "fake-order", "pages": [{"items": [
+                   {"id": "note", "type": "text", "text": "FAKE note"},
+                   {"id": "phone", "type": "string", "text": "FAKE phone", "maxLength": 30}]}]""" + storage + "}";
+        String narrower = """
+                {"id": "fake-order", "pages": [{"items": [
+                   {"id": "note", "type": "text", "text": "FAKE note"},
+                   {"id": "phone", "type": "string", "text": "FAKE phone", "maxLength": 8}]}]""" + storage + "}";
+        site.install(wider);
+        site.inSource("fakeOrders", 1, values("note", "FAKE saved"));
+        site.forms.row("fakeOrders", 1, "2020-01-02");
+        draft(site.open(FORM, "1").token(), "note", "FAKE draft", "phone", "far too long for v2");
+        FormPlan upgradedPlan = site.install(narrower);
+        site.forms.granted.put(upgradedPlan.manifest(), java.util.Set.of("fakeOrders"));
+
+        OpenedForm reopened = site.open(FORM, "1");
+        assertThat(reopened.draft().patch().values()).isEqualTo(values("note", "FAKE draft"));
+        assertThat(reopened.draft().notice()).contains("FAKE phone");
+
+        draft(reopened.token(), "note", "FAKE draft edited");
+
+        OpenedForm afterAutosave = site.open(FORM, "1");
+        assertThat(afterAutosave.draft().patch().values()).isEqualTo(values("note", "FAKE draft edited"));
+        assertThat(afterAutosave.draft().notice()).contains("FAKE phone");
+
+        site.save(edit(afterAutosave.token()).set("note", "FAKE draft edited"));
+        assertThat(site.drafts()).isEmpty();
+    }
+
     /** A form that was only read, or whose changes were all taken back, leaves nothing that would be offered at the next opening. */
     @Test
     void shouldKeepNoDraft_whenNothingIsChanged() throws FormRefusal {

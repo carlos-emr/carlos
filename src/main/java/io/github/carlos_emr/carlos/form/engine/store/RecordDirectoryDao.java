@@ -167,6 +167,20 @@ class RecordDirectoryDao implements RecordDirectory {
     }
 
     private Listable listable(HistorySource source) throws StorageMismatch {
+        try {
+            return resolveListable(source);
+        } catch (StorageMismatch stale) {
+            tables.forget();
+            try {
+                return resolveListable(source);
+            } catch (StorageMismatch persisted) {
+                tables.forget();
+                throw persisted;
+            }
+        }
+    }
+
+    private Listable resolveListable(HistorySource source) throws StorageMismatch {
         Relation relation = source.relations().get("record");
         LiveTable table = tables.find(relation.table()).orElseThrow(() -> new StorageMismatch(Reason.RELATION_MISSING, "Relation " + relation.table() + " does not exist"));
         var exact = new Relation(relation.table(), spelled(table, relation.id()), spelled(table, relation.patient()), null, null, null, null, relation.match());

@@ -60,7 +60,17 @@ class ContinuedStore implements FormBackend {
 
     @Override
     public void verify(FormPlan plan) throws StorageMismatch {
-        MappedStore.verifyComplete(layout(plan));
+        try {
+            MappedStore.verifyComplete(layout(plan));
+        } catch (StorageMismatch stale) {
+            mapped.forgetTables();
+            try {
+                MappedStore.verifyComplete(layout(plan));
+            } catch (StorageMismatch persisted) {
+                mapped.forgetTables();
+                throw persisted;
+            }
+        }
         generic.verifyTables();
     }
 
