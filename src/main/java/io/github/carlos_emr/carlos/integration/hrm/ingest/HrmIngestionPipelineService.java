@@ -24,6 +24,8 @@ package io.github.carlos_emr.carlos.integration.hrm.ingest;
 
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReport;
+import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportParser;
+import io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionOrdering;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMCategoryDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
@@ -49,9 +51,12 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.text.Normalizer;
 import java.time.Clock;
+import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
 import org.apache.logging.log4j.Logger;
@@ -333,21 +338,19 @@ public class HrmIngestionPipelineService {
         HrmReportDigests formerStyle = HrmDigestCalculator.computeFormerImporterStyle(decryptedXmlBytes);
 
         // Case A: Exact duplicate (full-document MD5 match).
-        CommittedPersistence exactDuplicate = handleExactDuplicateIfPresent(digests, decryptedXmlBytes, attempt);
-        if (exactDuplicate != null) {
-            return exactDuplicate;
-        }
-
         // Case B: Same clinical report addressed to another clinic recipient (transaction-free MD5 match).
-        CommittedPersistence routedExisting =
-                handleTransactionFreeDuplicateIfPresent(report, digests, formerStyle, decryptedXmlBytes, attempt);
-        if (routedExisting != null) {
-            return routedExisting;
+        KnownContent known = findKnownContent(report, digests, formerStyle);
+        if (known != null && !known.sentAnew()) {
+            return known.exactCopy()
+                    ? countExactDuplicate(known.version(), decryptedXmlBytes, attempt)
+                    : routeToAnotherRecipient(known.version(), report, decryptedXmlBytes, attempt);
         }
 
         // Resolve patient demographic before version-chain lookup so parent matching is patient-scoped.
         Demographic matchedDemo = hrmRoutingService.matchDemographic(report);
-        VersionLink version = resolveVersionLink(report, digests, formerStyle, matchedDemo);
+        VersionLink version = known == null
+                ? resolveVersionLink(report, digests, formerStyle, matchedDemo)
+                : versionOf(rootIdOf(known.version()));
         Integer parentReportId = version.originalId();
 
         // Durable atomic write to DOCUMENT_DIR immediately prior to persisting the new HRMDocument row.
@@ -374,23 +377,105 @@ public class HrmIngestionPipelineService {
         return new CommittedPersistence(Outcome.INGESTED, documentId);
     }
 
-    private CommittedPersistence handleExactDuplicateIfPresent(
-            HrmReportDigests digests, byte[] decryptedXmlBytes, Attempt attempt) {
-        List<Integer> exactMatches = hrmDocumentDao.findByHash(digests.fullReportMd5());
-        if (exactMatches == null || exactMatches.isEmpty()) {
-            return null;
+    /**
+     * The stored version whose content a message repeats.
+     *
+     * @param version   the newest stored version with this content
+     * @param exactCopy whether only the message number differs, otherwise the message is another recipient's copy
+     * @param sentAnew  whether another version, such as a cancellation, replaced {@code version}, and the message is
+     *                  newer than that one. It is a version of its own then: as a mere copy, it would leave the
+     *                  report shown as cancelled.
+     */
+    private record KnownContent(HRMDocument version, boolean exactCopy, boolean sentAnew) { }
+
+    /** Returns {@code null} when no stored version has the content of the message. */
+    private KnownContent findKnownContent(
+            HRMReport report, HrmReportDigests digests, HrmReportDigests formerStyle) {
+        Map<Integer, HRMDocument> exactCopies = new LinkedHashMap<>();
+        for (Integer id : hrmDocumentDao.findByHash(digests.fullReportMd5())) {
+            HRMDocument stored = hrmDocumentDao.findForUpdate(id.intValue());
+            if (stored != null) {
+                exactCopies.put(id, stored);
+            }
         }
-        Integer existingId = exactMatches.get(0);
-        HRMDocument existing = hrmDocumentDao.findForUpdate(existingId.intValue());
-        if (existing == null) {
-            return null;
+        Map<Integer, HRMDocument> sameContent = new LinkedHashMap<>(exactCopies);
+        for (String hash : List.of(digests.transactionFreeMd5(), formerStyle.transactionFreeMd5())) {
+            for (HRMDocument stored : hrmDocumentDao.findByTransactionFreeHash(hash)) {
+                sameContent.putIfAbsent(stored.getId(), stored);
+            }
         }
+
+        // Rows with the same content are one report, except those that a user has marked as independent.
+        Map<Integer, List<HRMDocument>> reports = new LinkedHashMap<>();
+        for (HRMDocument stored : sameContent.values()) {
+            reports.computeIfAbsent(stored.isIndependent() ? rootIdOf(stored) : null, first -> new ArrayList<>())
+                    .add(stored);
+        }
+        KnownContent replaced = null;
+        for (List<HRMDocument> copies : reports.values()) {
+            List<HrmVersionOrdering.VersionKey> newestFirst = newestVersionFirst(copies);
+            HRMDocument repeated = newestFirst.stream().map(key -> sameContent.get(key.documentId()))
+                    .filter(Objects::nonNull).findFirst().orElseThrow();
+            HrmVersionOrdering.VersionKey newest = newestFirst.getFirst();
+            boolean current = newest.documentId().equals(repeated.getId());
+            KnownContent content = new KnownContent(repeated, exactCopies.containsKey(repeated.getId()),
+                    !current && isNewer(report, newest));
+            if (current) {
+                return content;
+            }
+            if (replaced == null) {
+                replaced = content;
+            }
+        }
+        return replaced;
+    }
+
+    /**
+     * The versions of a report in the order the reader sees them.
+     *
+     * @param copies the stored versions that have the content of the message
+     */
+    private List<HrmVersionOrdering.VersionKey> newestVersionFirst(List<HRMDocument> copies) {
+        Map<Integer, HRMDocument> versions = new LinkedHashMap<>();
+        copies.forEach(copy -> versions.put(copy.getId(), copy));
+        for (Integer original : copies.stream().map(HrmIngestionPipelineService::rootIdOf).distinct().toList()) {
+            HRMDocument first = hrmDocumentDao.find(original.intValue());
+            if (first != null) {
+                versions.putIfAbsent(original, first);
+            }
+            hrmDocumentDao.findChildrenOfParent(original)
+                    .forEach(version -> versions.putIfAbsent(version.getId(), version));
+        }
+        List<HrmVersionOrdering.VersionKey> keys = new ArrayList<>();
+        versions.forEach((id, version) -> {
+            // A single version needs no date, and its file can be large.
+            HRMReport stored = versions.size() == 1 ? null : HRMReportParser.parseReport(null, version.getReportFile());
+            // A version that cannot be read is no newest version. A copy still counts: the message has its content,
+            // and can replace its file.
+            if (stored != null || copies.contains(version)) {
+                keys.add(HrmVersionOrdering.VersionKey.of(id, stored));
+            }
+        });
+        return HrmVersionOrdering.newestFirst(keys, key -> key);
+    }
+
+    /**
+     * Whether a date says that the message follows a stored version. Without that, it may be a copy that arrives late
+     * or a file that is read again: having no document ID, it comes last where no date decides.
+     */
+    private static boolean isNewer(HRMReport report, HrmVersionOrdering.VersionKey version) {
+        HrmVersionOrdering.VersionKey received = HrmVersionOrdering.VersionKey.of(null, report);
+        return HrmVersionOrdering.newestFirst(List.of(version, received), key -> key).getFirst() == received;
+    }
+
+    private CommittedPersistence countExactDuplicate(
+            HRMDocument existing, byte[] decryptedXmlBytes, Attempt attempt) {
         int currentCount = existing.getNumDuplicatesReceived() == null
                 ? 0 : existing.getNumDuplicatesReceived().intValue();
         existing.setNumDuplicatesReceived(Integer.valueOf(currentCount + 1));
         restoreMissingFile(existing, decryptedXmlBytes, attempt);
         hrmDocumentDao.merge(existing);
-        return new CommittedPersistence(Outcome.DUPLICATE_EXACT, existingId);
+        return new CommittedPersistence(Outcome.DUPLICATE_EXACT, existing.getId());
     }
 
     /**
@@ -415,17 +500,8 @@ public class HrmIngestionPipelineService {
                 existing.getId());
     }
 
-    private CommittedPersistence handleTransactionFreeDuplicateIfPresent(
-            HRMReport report, HrmReportDigests digests, HrmReportDigests formerStyle,
-            byte[] decryptedXmlBytes, Attempt attempt) {
-        List<HRMDocument> txFreeMatches = hrmDocumentDao.findByTransactionFreeHash(digests.transactionFreeMd5());
-        if (txFreeMatches == null || txFreeMatches.isEmpty()) {
-            txFreeMatches = hrmDocumentDao.findByTransactionFreeHash(formerStyle.transactionFreeMd5());
-        }
-        if (txFreeMatches == null || txFreeMatches.isEmpty()) {
-            return null;
-        }
-        HRMDocument existing = txFreeMatches.get(0);
+    private CommittedPersistence routeToAnotherRecipient(
+            HRMDocument existing, HRMReport report, byte[] decryptedXmlBytes, Attempt attempt) {
         Integer existingId = existing.getId();
         // Only the version that was sent: the original may be filed to another patient, and this recipient
         // would get it as a report still to be reviewed.

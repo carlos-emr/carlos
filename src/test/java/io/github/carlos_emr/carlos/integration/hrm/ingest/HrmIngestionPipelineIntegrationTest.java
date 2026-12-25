@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.integration.hrm.ingest;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -32,6 +33,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
@@ -145,9 +147,12 @@ class HrmIngestionPipelineIntegrationTest {
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
     private HrmReportMutationService staff;
     private Object formerAuditLog;
+    private String formerDocumentDirectory;
 
     @BeforeEach
     void setUp() throws Exception {
+        formerDocumentDirectory = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
+        CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", documentDirectory.toString());
         database = new IsolatedJpaTestDatabase("hrm_ingestion");
         factoryBean = new LocalContainerEntityManagerFactoryBean();
         factoryBean.setDataSource(database.dataSource());
@@ -191,6 +196,11 @@ class HrmIngestionPipelineIntegrationTest {
 
     @AfterEach
     void tearDown() throws Exception {
+        if (formerDocumentDirectory == null) {
+            CarlosProperties.getInstance().remove("DOCUMENT_DIR");
+        } else {
+            CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", formerDocumentDirectory);
+        }
         ReflectionTestUtils.setField(LogAction.class, "oscarLogDao", formerAuditLog);
         factoryBean.destroy();
         database.close();
@@ -321,6 +331,171 @@ class HrmIngestionPipelineIntegrationTest {
         List<HRMDocument> stored = all("SELECT d FROM HRMDocument d ORDER BY d.id", HRMDocument.class);
         assertThat(stored).hasSize(2);
         assertThat(stored.getLast().getParentReport()).isEqualTo(stored.getFirst().getId());
+    }
+
+    @Test
+    @DisplayName("a report sent again after its cancellation is its newest version, stored once for all recipients")
+    void shouldStoreANewVersion_whenAReportIsSentAgainAfterItsCancellation() throws Exception {
+        practitioner("FAKE-B", "654321");
+        Integer original = receive(sent("202612010800", report("FAKE-1"))).hrmDocumentId();
+        Integer cancellation = receive(sent("202612020800", report("FAKE-1").withStatus("C"))).hrmDocumentId();
+
+        HrmIngestionResult again = receive(sent("202612030800", report("FAKE-1")));
+
+        assertThat(again.outcome()).isEqualTo(Outcome.INGESTED);
+        Integer reissued = again.hrmDocumentId();
+        assertThat(versionsNewestFirst()).containsExactly(reissued + " S", cancellation + " C", original + " S");
+        assertThat(newestDocument().getParentReport()).isEqualTo(original);
+        assertThat(routes.findByHrmDocumentId(reissued))
+                .extracting(HRMDocumentToProvider::getProviderNo, HRMDocumentToProvider::getSignedOff)
+                .containsExactly(tuple("FAKE-A", 0));
+        assertThat(server).isEmpty();
+
+        for (String messageDate : List.of("202612030800", "202612040800", "202612010800")) {
+            HrmIngestionResult copy = receive(sent(messageDate, report("FAKE-1")));
+            assertThat(copy.outcome()).as(messageDate).isEqualTo(Outcome.DUPLICATE_EXACT);
+            assertThat(copy.hrmDocumentId()).isEqualTo(reissued);
+            copy = receive(sent(messageDate, report("FAKE-1").to("D654321")));
+            assertThat(copy.outcome()).as(messageDate).isEqualTo(Outcome.ROUTED_EXISTING);
+            assertThat(copy.hrmDocumentId()).isEqualTo(reissued);
+        }
+        assertThat(versionsNewestFirst()).hasSize(3);
+        assertThat(documents.find(reissued).getNumDuplicatesReceived()).isEqualTo(3);
+        assertThat(routes.findByHrmDocumentId(reissued)).extracting(HRMDocumentToProvider::getProviderNo)
+                .containsExactlyInAnyOrder("FAKE-A", "FAKE-B");
+
+        HrmIngestionResult cancelledAgain = receive(sent("202612050800", report("FAKE-1").withStatus("C")));
+        assertThat(cancelledAgain.outcome()).isEqualTo(Outcome.INGESTED);
+        assertThat(versionsNewestFirst()).hasSize(4).first().isEqualTo(cancelledAgain.hrmDocumentId() + " C");
+    }
+
+    @Test
+    void shouldGiveBothRecipientsOneNewVersion_whenTheOtherRecipientsCopyArrivesFirst() throws Exception {
+        practitioner("FAKE-B", "654321");
+        receive(sent("202612010800", report("FAKE-1")));
+        receive(sent("202612020800", report("FAKE-1").withStatus("C")));
+
+        HrmIngestionResult again = receive(sent("202612030800", report("FAKE-1").to("D654321")));
+        assertThat(again.outcome()).isEqualTo(Outcome.INGESTED);
+        HrmIngestionResult copy = receive(sent("202612030800", report("FAKE-1")));
+
+        assertThat(copy.outcome()).isEqualTo(Outcome.ROUTED_EXISTING);
+        assertThat(copy.hrmDocumentId()).isEqualTo(again.hrmDocumentId());
+        assertThat(versionsNewestFirst()).hasSize(3).first().isEqualTo(again.hrmDocumentId() + " S");
+        assertThat(routes.findByHrmDocumentId(again.hrmDocumentId())).extracting(HRMDocumentToProvider::getProviderNo)
+                .containsExactlyInAnyOrder("FAKE-A", "FAKE-B");
+    }
+
+    /** The message ID starts with the date on which HRM processed the message; the hospital's date is the sixth part. */
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(textBlock = """
+            its late copy with the old date,          20261201080100000^^^^^202612010800, 202612020800, false
+            the same day and processed before,        20261202080001000^^^^^202612020800, 202612020800, false
+            the same day and processed after,         20261202120000000^^^^^202612020800, 202612020800, true
+            a later date and no date of processing,   ^^^^^202612030800,                  202612020800, true
+            no date at all,                           FAKE-MSG,                           202612020800, false
+            dated and the cancellation has no date,   20261203080100000^^^^^202612030800, '',           false
+            """)
+    @DisplayName("only a later date makes a report with known content a new version")
+    void shouldAddAVersion_onlyWhenADateShowsThatItFollowsTheCancellation(
+            String description, String messageId, String cancelled, boolean added) throws Exception {
+        practitioner("FAKE-B", "654321");
+        Integer original = receive(sent("202612010800", report("FAKE-1"))).hrmDocumentId();
+        Integer cancellation = receive(cancelled.isEmpty()
+                ? report("FAKE-1").withStatus("C").xml()
+                : sent(cancelled, report("FAKE-1").withStatus("C"))).hrmDocumentId();
+
+        HrmIngestionResult toFirst = receive(withMessageId(messageId, report("FAKE-1")));
+        HrmIngestionResult toSecond = receive(withMessageId(messageId, report("FAKE-1").to("D654321")));
+
+        assertThat(List.of(toFirst.outcome(), toSecond.outcome())).containsExactly(
+                added ? Outcome.INGESTED : Outcome.DUPLICATE_EXACT, Outcome.ROUTED_EXISTING);
+        assertThat(toSecond.hrmDocumentId()).isEqualTo(toFirst.hrmDocumentId());
+        assertThat(versionsNewestFirst()).hasSize(added ? 3 : 2)
+                .first().isEqualTo(added ? toFirst.hrmDocumentId() + " S" : cancellation + " C");
+        assertThat(toFirst.hrmDocumentId().equals(original)).isEqualTo(!added);
+    }
+
+    @Test
+    void shouldStoreANewVersion_whenOnlyTheOriginalHasNoDate() throws Exception {
+        receive(withMessageId("FAKE-MSG", report("FAKE-1")));
+        receive(sent("202612020800", report("FAKE-1").withStatus("C")));
+
+        HrmIngestionResult again = receive(sent("202612030800", report("FAKE-1")));
+
+        assertThat(again.outcome()).isEqualTo(Outcome.INGESTED);
+        assertThat(versionsNewestFirst()).hasSize(3).first().isEqualTo(again.hrmDocumentId() + " S");
+    }
+
+    @Test
+    @DisplayName("an earlier importer stored the report twice, and only one of the two rows has the cancellation")
+    void shouldStoreANewVersion_whenTheReportHadBeenStoredTwice() throws Exception {
+        Integer original = receive(sent("202612010800", report("FAKE-1"))).hrmDocumentId();
+        receive(sent("202612020800", report("FAKE-1").withStatus("C")));
+        HRMDocument first = documents.find(original);
+        HRMDocument second = new HRMDocument();
+        second.setReportFile(first.getReportFile());
+        second.setReportStatus(first.getReportStatus());
+        second.setReportHash(first.getReportHash());
+        second.setReportLessTransactionInfoHash(first.getReportLessTransactionInfoHash());
+        second.setReportLessDemographicInfoHash(first.getReportLessDemographicInfoHash());
+        second.setTimeReceived(first.getTimeReceived());
+        inTransaction(() -> documents.persist(second));
+
+        assertThat(receive(sent("202612010800", report("FAKE-1"))).outcome()).isEqualTo(Outcome.DUPLICATE_EXACT);
+        HrmIngestionResult again = receive(sent("202612030800", report("FAKE-1")));
+
+        assertThat(again.outcome()).isEqualTo(Outcome.INGESTED);
+        assertThat(versionsNewestFirst()).hasSize(4).first().isEqualTo(again.hrmDocumentId() + " S");
+    }
+
+    @Test
+    void shouldRestoreTheFileOfTheNewestVersion_whenItIsMissing() throws Exception {
+        receive(sent("202612010800", report("FAKE-1")));
+        receive(sent("202612020800", report("FAKE-1").withStatus("C")));
+        Integer reissued = receive(sent("202612030800", report("FAKE-1"))).hrmDocumentId();
+        Path file = documentDirectory.resolve(documents.find(reissued).getReportFile());
+        Files.delete(file);
+
+        HrmIngestionResult copy = receive(sent("202612030800", report("FAKE-1")));
+
+        assertThat(copy.outcome()).isEqualTo(Outcome.DUPLICATE_EXACT);
+        assertThat(copy.hrmDocumentId()).isEqualTo(reissued);
+        assertThat(file).exists();
+        assertThat(versionsNewestFirst()).hasSize(3).first().isEqualTo(reissued + " S");
+    }
+
+    @Test
+    void shouldCountACopyOnTheIndependentReport_whenAUserSeparatedIt() throws Exception {
+        receive(sent("202612010800", report("FAKE-1")));
+        receive(sent("202612020800", report("FAKE-1").withStatus("C")));
+        Integer reissued = receive(sent("202612030800", report("FAKE-1"))).hrmDocumentId();
+        HRMDocument separated = documents.find(reissued);
+        separated.setParentReport(null);
+        separated.setIndependent(true);
+        inTransaction(() -> documents.merge(separated));
+
+        HrmIngestionResult copy = receive(sent("202612030800", report("FAKE-1")));
+
+        assertThat(copy.outcome()).isEqualTo(Outcome.DUPLICATE_EXACT);
+        assertThat(copy.hrmDocumentId()).isEqualTo(reissued);
+        assertThat(versionsNewestFirst()).hasSize(3);
+    }
+
+    @Test
+    void shouldStoreANewVersion_whenTheHospitalTakesACorrectionOfThePatientBack() throws Exception {
+        patient(CHART, "FAKE-Last", "1985-06-15", "F", "9999999999");
+        patient(OTHER_CHART, "FAKE-Right", "1990-02-03", "F", "8888888888");
+        Report first = report("FAKE-1").of("FAKE", "FAKE-Last", "1985-06-15", "9999999999");
+        Integer original = receive(sent("202612010800", first)).hrmDocumentId();
+        receive(sent("202612020800", report("FAKE-1").of("FAKE", "FAKE-Right", "1990-02-03", "8888888888")));
+
+        HrmIngestionResult again = receive(sent("202612030800", first));
+
+        assertThat(again.outcome()).isEqualTo(Outcome.INGESTED);
+        assertThat(newestDocument().getParentReport()).isEqualTo(original);
+        assertThat(chartsOf(again.hrmDocumentId())).containsExactly(CHART);
+        assertThat(versionsNewestFirst()).hasSize(3).first().isEqualTo(again.hrmDocumentId() + " S");
     }
 
     @ParameterizedTest(name = "copies to {0} and {1}")
@@ -547,6 +722,22 @@ class HrmIngestionPipelineIntegrationTest {
 
     private List<Integer> chartsOf(Integer report) {
         return patientLinks.findByHrmDocumentId(report).stream().map(HRMDocumentToDemographic::getDemographicNo).toList();
+    }
+
+    /** ID and status of every stored version, in the order in which the report page lists them. */
+    private List<String> versionsNewestFirst() {
+        return new HrmVersionService(documents, patientLinks, security)
+                .newestFirst(all("SELECT d FROM HRMDocument d", HRMDocument.class)).stream()
+                .map(stored -> stored.getId() + " " + stored.getReportStatus()).toList();
+    }
+
+    private static String sent(String messageDate, Report report) {
+        return withMessageId(messageDate + "05000^FAKE^FAKE^MR^1^" + messageDate + "^P", report);
+    }
+
+    private static String withMessageId(String messageId, Report report) {
+        return report.xml().replaceFirst("<MessageUniqueID>.*</MessageUniqueID>",
+                "<MessageUniqueID>" + messageId + "</MessageUniqueID>");
     }
 
     private HRMDocument newestDocument() {
