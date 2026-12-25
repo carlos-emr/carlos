@@ -475,15 +475,22 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
     @Test
     void shouldRefuseLegacyBillingHandoff_whenTheChartReferencesAnUnavailableWcbPackage() {
         makeWcbSource();
-        jdbc.update("""
-                INSERT INTO native_form_ledger (native_table, demographic_no, record_id, form_key, edition,
-                    manifest_sha256, origin, security_no, provider_no, lastUpdateUser)
-                VALUES ('wcb', 985560, ?, 'bc-wcb', '1', ?, 'CARLOS', 60, 'BC60', 'BC60')
-                """, wcbId, new byte[32]);
+        byte[] manifest = new byte[32];
+        java.util.Arrays.fill(manifest, (byte) 0x7a);
         try {
+            jdbc.update("""
+                    INSERT INTO native_form_release (form_key, edition, form_release, specification,
+                        language_tag, label, access_policy, manifest_sha256, lastUpdateUser)
+                    VALUES ('bc-wcb', '1', '1.0.0', '1', 'en', 'FAKE WCB', '{}', ?, 'BC60')
+                    """, manifest);
+            jdbc.update("""
+                    INSERT INTO native_form_ledger (native_table, demographic_no, record_id, form_key, edition,
+                        manifest_sha256, origin, security_no, provider_no, editor_id, source_id, command_sha256, lastUpdateUser)
+                    VALUES ('wcb', 985560, ?, 'bc-wcb', '1', ?, 'MOUNTED', 60, 'BC60', ?, 0, ?, 'BC60')
+                    """, wcbId, manifest, java.util.UUID.randomUUID().toString(), manifest);
             var refused = postWcb("saveandbill", "19951");
             assertThat(refused.result()).isEqualTo(org.apache.struts2.ActionSupport.NONE);
-            assertThat(refused.response().getStatus()).isEqualTo(503);
+            assertThat(refused.response().getStatus()).isEqualTo(409);
             assertThat(refused.request().getAttribute("WCBFormId")).isNull();
             assertThat(refused.request().getAttribute("billingcodes")).isNull();
             assertThat(jdbc.queryForObject("SELECT id FROM wcb WHERE demographic_no=985560", Integer.class))
@@ -493,6 +500,11 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
         } finally {
             jdbc.update("DELETE FROM native_form_ledger WHERE native_table='wcb' AND demographic_no=985560 AND record_id=?",
                     wcbId);
+            jdbc.update("DELETE FROM native_form_release WHERE form_key='bc-wcb' AND manifest_sha256=?",
+                    manifest);
+            Object directory = org.springframework.test.util.AopTestUtils.getUltimateTargetObject(
+                    SpringUtils.getBean(io.github.carlos_emr.carlos.form.engine.store.RecordDirectory.class));
+            ((java.util.Set<?>) ReflectionTestUtils.getField(directory, "written")).remove("wcb");
         }
     }
 

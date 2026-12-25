@@ -29,10 +29,21 @@ const webInf = path.join(__dirname, '../src/main/webapp/WEB-INF');
 const read = name => fs.readFileSync(path.join(webInf, name), 'utf8');
 const tag = read('tags/legacyRourkeAge.tag');
 
-const scripts = [...tag.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
-assert.equal(scripts.length, 1, 'expected one age script in the shared tag');
-assert.doesNotMatch(scripts[0][1], /\bsrc\s*=/i, 'the age script must be inline');
-const cycle = scripts[0][2];
+const lowerTag = tag.toLowerCase();
+const openIndex = lowerTag.indexOf('<script');
+assert.notEqual(openIndex, -1, 'expected one age script in the shared tag');
+assert.match(tag[openIndex + 7] || '', /[\s>]/, 'expected well-formed script start tag');
+assert.equal(lowerTag.indexOf('<script', openIndex + 7), -1, 'expected one age script in the shared tag');
+const attrEnd = tag.indexOf('>', openIndex + 7);
+assert.notEqual(attrEnd, -1, 'expected closing bracket on age script start tag');
+const closeIndex = lowerTag.indexOf('</script', attrEnd + 1);
+assert.notEqual(closeIndex, -1, 'expected closing age script tag');
+const closeEnd = tag.indexOf('>', closeIndex + 8);
+assert.notEqual(closeEnd, -1, 'expected closing bracket on age script end tag');
+assert.equal(tag.slice(closeIndex + 8, closeEnd).trim(), '', 'expected clean script end tag');
+assert.equal(lowerTag.indexOf('</script', closeEnd + 1), -1, 'expected one age script in the shared tag');
+assert.doesNotMatch(tag.slice(openIndex + 7, attrEnd), /\bsrc\s*=/i, 'the age script must be inline');
+const cycle = tag.slice(attrEnd + 1, closeIndex);
 const unitNames = ['day', 'week', 'month', 'year'];
 
 function expectedAgeLabels(counts) {
