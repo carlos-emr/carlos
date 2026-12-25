@@ -40,8 +40,8 @@
       (RxSessionBeanResolver). With no bean for that patient the page redirects
       to error.html instead of rendering.
     - The prescription text and practitioner number are encoded for their
-      context (html or htmlAttribute) (#3873). Some older clinic header fields
-      are still written unencoded and need the same treatment.
+      context (html or htmlAttribute) (#3873), and so are the clinic header
+      fields. Only RX_FOOTER, table rows from the server's settings, is HTML.
     - The hidden rx_no_newlines field carries the plain-text prescription that
       ViewScript2.jsp copies into the encounter note when pasting to the eChart.
 
@@ -431,7 +431,7 @@
                                         %>
                                         <input type="hidden" name="clinicName"
                                                value="${carlos:forHtmlAttribute(infirmaryView_programAddress)}"/>
-                                        <input type="hidden" name="clinicPhone" value="<%=finalPhone%>"/>
+                                        <input type="hidden" name="clinicPhone" value="<%= SafeEncode.forHtmlAttribute(finalPhone) %>"/>
                                         <input type="hidden" id="finalFax" name="clinicFax" value=""/>
                                     </c:otherwise>
                                 </c:choose>
@@ -459,9 +459,9 @@
                                        value="<carlos:encode value='<%= patientCityPostal %>' context="htmlAttribute"/>"/>
                                 <input type="hidden" name="patientHIN"
                                        value="<carlos:encode value='<%= patientHin %>' context="htmlAttribute"/>"/>
-                                <input type="hidden" name="bandNumber" value="${ bandNumber }"/>
+                                <input type="hidden" name="bandNumber" value="${carlos:forHtmlAttribute(bandNumber)}"/>
                                 <input type="hidden" name="patientPhone"
-                                       value="<fmt:message key="RxPreview.msgTel"/>: <carlos:encode value='<%= patientPhone %>' context="html"/>"/>
+                                       value="<fmt:message key="RxPreview.msgTel"/>: <carlos:encode value='<%= patientPhone %>' context="htmlAttribute"/>"/>
                                 <input type="hidden" name="rxDate"
                                        value="<carlos:encode value='<%= RxUtil.DateToString(rxDate, "MMMM d, yyyy") %>' context="htmlAttribute"/>"/>
                                 <input type="hidden" name="sigDoctorName"
@@ -473,10 +473,10 @@
                                 </b><br>
                                 <c:choose>
                                     <c:when test="${empty infirmaryView_programAddress}">
-                                        <%= provider.getClinicName().replaceAll("\\(\\d{6}\\)", "") %><br>
-                                        <%= provider.getClinicAddress() %><br>
-                                        <%= provider.getClinicCity() %>&nbsp;&nbsp;<%=provider.getClinicProvince()%>&nbsp;&nbsp;
-                                        <%= provider.getClinicPostal() %>
+                                        <%= SafeEncode.forHtmlContent(provider.getClinicName().replaceAll("\\(\\d{6}\\)", "")) %><br>
+                                        <%= SafeEncode.forHtmlContent(provider.getClinicAddress()) %><br>
+                                        <%= SafeEncode.forHtmlContent(provider.getClinicCity()) %>&nbsp;&nbsp;<%= SafeEncode.forHtmlContent(provider.getClinicProvince()) %>&nbsp;&nbsp;
+                                        <%= SafeEncode.forHtmlContent(provider.getClinicPostal()) %>
                                         <% if (provider.getPractitionerNo() != null && !provider.getPractitionerNo().equals("")) { %>
                                         <br><fmt:message key="RxPreview.PractNo"/>:<carlos:encode value='<%= provider.getPractitionerNo() %>'/>
                                         <% } %>
@@ -501,9 +501,9 @@
                                             request.setAttribute("phone", finalPhone);
 
                                         %>
-                                        <fmt:message key="RxPreview.msgTel"/>: <%= finalPhone %><br>
+                                        <fmt:message key="RxPreview.msgTel"/>: <%= SafeEncode.forHtmlContent(finalPhone) %><br>
                                         <oscar:oscarPropertiesCheck property="RXFAX" value="yes">
-                                            <fmt:message key="RxPreview.msgFax"/>: <%= finalFax %><br>
+                                            <fmt:message key="RxPreview.msgFax"/>: <%= SafeEncode.forHtmlContent(finalFax) %><br>
                                         </oscar:oscarPropertiesCheck>
                                     </c:when>
                                     <c:otherwise>
@@ -528,10 +528,10 @@
                                             request.setAttribute("phone", finalPhone);
 
                                         %>
-                                        ${infirmaryView_programAddress}<br>
-                                        <fmt:message key="RxPreview.msgTel"/>: <%=finalPhone %><br>
+                                        ${carlos:forHtmlContent(infirmaryView_programAddress)}<br>
+                                        <fmt:message key="RxPreview.msgTel"/>: <%= SafeEncode.forHtmlContent(finalPhone) %><br>
                                         <oscar:oscarPropertiesCheck property="RXFAX" value="yes">
-                                            <fmt:message key="RxPreview.msgFax"/>: <%=finalFax %>
+                                            <fmt:message key="RxPreview.msgFax"/>: <%= SafeEncode.forHtmlContent(finalFax) %>
                                         </oscar:oscarPropertiesCheck>
                                     </c:otherwise>
                                 </c:choose>
@@ -658,7 +658,7 @@
                         <% if (io.github.carlos_emr.CarlosProperties.getInstance().getProperty("FORMS_PROMOTEXT") != null && io.github.carlos_emr.CarlosProperties.getInstance().getProperty("FORMS_PROMOTEXT").length() > 0) { %>
                         <tr valign=bottom align="center">
                             <td height=25px colspan="2" style="font-size: 9px"></br>
-                                <%= io.github.carlos_emr.CarlosProperties.getInstance().getProperty("FORMS_PROMOTEXT") %>
+                                <%= SafeEncode.forHtmlContent(io.github.carlos_emr.CarlosProperties.getInstance().getProperty("FORMS_PROMOTEXT")) %>
                             </td>
                         </tr>
                         <% } %>
