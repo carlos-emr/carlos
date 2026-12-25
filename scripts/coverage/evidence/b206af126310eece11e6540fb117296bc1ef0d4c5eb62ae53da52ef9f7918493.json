@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "530b44f072f572978388e5b99bf00b5d2755d01d",
+  "comparisonSha256": "0ce09aa843a9ec90f2f39415261b0a740e1b6cee1b9ea0f4ce0100691ad6d9bc",
+  "baselineCommit": "a6296bdecfd6d39c9d55b28aa3f68442978697b5",
+  "baselineSourceTree": "530b44f072f572978388e5b99bf00b5d2755d01d",
+  "baselineReportSha256": "e4ff4045a754c170723e23f63fe9a3d5a1b154af11f5a061ecbc39e4d62a79cf",
+  "baselineLane": "merged MedicationBlockLoader and EctDisplayRx2Action JaCoCo measurement",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/MedicationBlockLoader.java": {
+      "executableLines": 60,
+      "lines": 98.33333333333333,
+      "instructions": 96.96969696969697,
+      "branches": 92.5,
+      "sourceBlob": "111f0138a28f2cf22e522ec2aa870693d5ffc766"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayRx2Action.java": {
+      "executableLines": 100,
+      "lines": 79.0,
+      "instructions": 78.21576763485477,
+      "branches": 63.75,
+      "sourceBlob": "3ac0a92ec93069e7b8b0653004c0f1386f394908"
+    }
+  }
+}
