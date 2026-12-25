@@ -1,12 +1,16 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.lab.ca.on;
 
+import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MdsZMNDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
+import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
 import io.github.carlos_emr.carlos.commn.model.MdsMSH;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
+import java.util.Base64;
 import java.util.List;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -163,5 +167,32 @@ class CommonLabTestValuesUnitTest extends CarlosUnitTestBase {
         var rows = CommonLabTestValues.findValuesForTest("MDS", 17, "GLUCOSE");
         assertThat(rows).extracting(row -> row.get("lab_no")).containsExactly("504", "503", "502", "501");
         assertThat(rows.getLast().get("collDateDate")).isNull();
+    }
+
+    /** Results without a test code all share the empty code, so only their name says which history they belong to. */
+    @Test
+    void shouldListOnlyTheNamedTest_whenResultsHaveNoCode() {
+        var message = new Hl7TextMessage();
+        message.setType("HL7");
+        message.setBase64EncodedeMessage(Base64.getEncoder().encodeToString((
+                "MSH|^~\\&|FAKE|FAKELAB|CARLOS|CLINIC|20261001101500||ORU^R01|FAKE8|P|2.3\r"
+                + "PID|1||9999999999||FAKE^PATIENT||19800102|F\r"
+                + "OBR|1||FAKE8|CHEM^Chemistry|||20261001100000\r"
+                + "OBX|1|NM|^Haemoglobin||140|g/L|120-160||||F\r"
+                + "OBX|2|NM|^Potassium||4.1|mmol/L|3.5-5.0||||F\r"
+                + "OBX|3|NM|||77.7|U/L|0-99||||F\r"
+                + "OBX|4|NM|NA^Sodium||139|mmol/L|135-145||||F\r").getBytes(StandardCharsets.UTF_8)));
+        when(createAndRegisterMock(Hl7TextMessageDao.class).find(901)).thenReturn(message);
+        var dao = createAndRegisterMock(MeasurementDao.class);
+        when(dao.findLabNumbers(17, "")).thenReturn(List.of("901"));
+        when(dao.findLabNumbers(17, "NA")).thenReturn(List.of("901"));
+
+        assertThat(CommonLabTestValues.findValuesForTest("HL7", 17, "Potassium", ""))
+                .extracting(row -> row.get("result")).containsExactly("4.1");
+        assertThat(CommonLabTestValues.findValuesForTest("HL7", 17, "Unnamed test", "")).isEmpty();
+        assertThat(CommonLabTestValues.findValuesForTest("HL7", 17, "", "")).isEmpty();
+        // A code is enough: the laboratory may have renamed the test.
+        assertThat(CommonLabTestValues.findValuesForTest("HL7", 17, "Sodium serum", "NA"))
+                .extracting(row -> row.get("result")).containsExactly("139");
     }
 }
