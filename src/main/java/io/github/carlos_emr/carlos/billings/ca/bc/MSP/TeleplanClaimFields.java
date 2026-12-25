@@ -106,6 +106,19 @@ public final class TeleplanClaimFields {
         return Misc.forwardZero(claimAmount(dollars).movePointRight(2).toBigIntegerExact().toString(), 7);
     }
 
+    /**
+     * Whether a patient's health card type names an insurer other than the clinic's own province. A
+     * missing or empty type names nobody: a claim without an insurer code (P100) is a BC claim, and
+     * that needs the patient's own health number (P14).
+     *
+     * @param cardType the card type of the chart, may be {@code null}
+     * @param billRegion the clinic's own province
+     * @return {@code true} when the claim must name the other insurer
+     */
+    public static boolean namesOtherInsurer(String cardType, String billRegion) {
+        return StringUtils.isNotBlank(cardType) && !cardType.trim().equals(StringUtils.trimToEmpty(billRegion));
+    }
+
     /** §2.4.1 P14–P18. Other insurers use the registration in P102 instead. */
     static String patientFields(Billingmaster bm) {
         if (!bm.getOinInsurerCode().isBlank()) {

@@ -285,6 +285,12 @@
             <c:when test="${requestScope.saveFailed}">
                 <fmt:message key="billing.bc.quickBilling.msgSaveFailed" var="saveFailedMessage"/>
                 ${carlos:forHtml(saveFailedMessage)}
+                <c:if test="${not empty requestScope.unsavedBills}">
+                    <fmt:message key="billing.bc.quickBilling.msgNotSaved" var="notSavedMessage">
+                        <fmt:param value="${requestScope.unsavedBills}"/>
+                    </fmt:message>
+                    ${carlos:forHtml(notSavedMessage)}
+                </c:if>
             </c:when>
             <c:otherwise>${carlos:forHtml(requestScope.saved)} Invoice(s) Saved</c:otherwise>
         </c:choose>

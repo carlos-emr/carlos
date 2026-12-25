@@ -968,7 +968,7 @@ public class BillingSaveBilling2Action extends ActionSupport {
         bill.setFacilitySubNo(bean.getFacilitySubNum());
         bill.setPaymentMethod(paymentMethod);
 
-        if (bean.getPatientHCType() != null && !bean.getPatientHCType().isEmpty() && !bean.getBillRegion().trim().equals(bean.getPatientHCType().trim())) {
+        if (TeleplanClaimFields.namesOtherInsurer(bean.getPatientHCType(), bean.getBillRegion())) {
 
             bill.setOinInsurerCode(bean.getPatientHCType());
             bill.setOinRegistrationNo(bean.getPatientPHN());

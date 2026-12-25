@@ -45,6 +45,7 @@ import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.commn.model.Billing;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.ProviderData;
+import io.github.carlos_emr.carlos.entities.Billingmaster;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -59,6 +60,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -378,6 +383,66 @@ class QuickBillingBCSessionFormUnitTest extends CarlosUnitTestBase {
         verify(invoicePersister, times(1)).saveInvoice(any(Billing.class), any(), anyString(), anyString());
     }
 
+
+    /** One patient without a card type, or with an empty one, is billed as a BC patient, like an ordinary bill. */
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", " ", "BC"})
+    void shouldKeepHealthNumber_whenCardTypeNamesNoOtherProvince(String cardType) throws Exception {
+        Billingmaster claim = savedClaim(cardType);
+
+        assertThat(claim.getPhn()).isEqualTo("9876543210");
+        assertThat(claim.getBirthDate()).isEqualTo("19800102");
+        assertThat(claim.getOinInsurerCode()).isBlank();
+        assertThat(claim.getOinRegistrationNo()).isBlank();
+    }
+
+    @Test
+    void shouldNameOtherInsurer_whenCardTypeIsAnotherProvince() throws Exception {
+        Billingmaster claim = savedClaim("AB");
+
+        assertThat(claim.getOinInsurerCode()).isEqualTo("AB");
+        assertThat(claim.getOinRegistrationNo()).isEqualTo("9876543210");
+        assertThat(claim.getPhn()).isEqualTo("0000000000");
+        assertThat(claim.getBirthDate()).isEqualTo("00000000");
+    }
+
+    private Billingmaster savedClaim(String cardType) throws Exception {
+        Demographic patient = patient("1");
+        patient.setHcType(cardType);
+        when(demographicManager.getDemographic(any(LoggedInInfo.class), eq("1"))).thenReturn(patient);
+        add("1", PROVIDER_NO);
+
+        assertThat(save()).isEqualTo(1);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<Billingmaster>> lines = ArgumentCaptor.forClass(List.class);
+        verify(invoicePersister).saveInvoice(any(Billing.class), lines.capture(), anyString(), anyString());
+        assertThat(lines.getValue()).hasSize(1);
+        return lines.getValue().get(0);
+    }
+
+    @Test
+    void shouldSaveTheOtherBillsAndNameTheFailedOne_whenOneBillFails() throws Exception {
+        add("1", PROVIDER_NO);
+        add("2", PROVIDER_NO);
+        add("3", PROVIDER_NO);
+        doAnswer(invocation -> {
+            if (invocation.getArgument(0, Billing.class).getDemographicNo() == 2) {
+                throw new IllegalStateException("Invoice rejected");
+            }
+            return null;
+        }).when(invoicePersister).saveInvoice(any(Billing.class), any(), anyString(), anyString());
+        request = new MockHttpServletRequest("POST", "/saveQuickBillingBC");
+        request.setSession(session);
+
+        assertThat(new QuickBillingBCSave2Action().execute()).isEqualTo("error");
+
+        assertThat(form().getBillingData()).extracting("patientNo").containsExactly("2");
+        assertThat(request.getAttribute("saveFailed")).isEqualTo(Boolean.TRUE);
+        assertThat(request.getAttribute("unsavedBills")).isEqualTo("FAKE-Patient2, Quick");
+        verify(invoicePersister, times(3)).saveInvoice(any(Billing.class), any(), anyString(), anyString());
+    }
 
     @Test
     void shouldRetainBillsAndHeader_whenPersistenceFails() throws Exception {
