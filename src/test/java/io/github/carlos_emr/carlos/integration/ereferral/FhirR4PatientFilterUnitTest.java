@@ -311,6 +311,23 @@ class FhirR4PatientFilterUnitTest {
                 .containsExactly("task-fake-sr-2");
     }
 
+    @ParameterizedTest(name = "Task?code={0}")
+    @CsvSource({
+            "process-request, task-fake-sr-1 task-fake-sr-2",
+            "https://ehealthontario.ca/fhir/CodeSystem/task-code|process-request, task-fake-sr-1 task-fake-sr-2",
+            "process-request-consult, ''",
+            "https://ehealthontario.ca/fhir/CodeSystem/task-code|process-request-consult, ''",
+            "https://other.example.test/codes|process-request, ''",
+            "|process-request, ''",
+            "EREFERRAL, ''"})
+    @DisplayName("should find a Task by the code it is returned with")
+    void shouldFindATask_byItsReturnedCode(String code, String expectedIds) {
+        assertThat(String.join(" ", ids(search(TOKEN_WITHOUT_PATIENT, "Task", Map.of("code", code)))))
+                .isEqualTo(expectedIds);
+        assertThat(search(USER_TOKEN, "Task", Map.of("_id", "task-fake-sr-2", "code", code)).getTotal())
+                .isEqualTo(expectedIds.isEmpty() ? 0 : 1);
+    }
+
     private Bundle search(SmartAuthorizationService.SmartPrincipal token, String type, Map<String, String> params) {
         return rest.searchResources(token, type, params, BASE, "corr-filter");
     }
@@ -355,6 +372,7 @@ class FhirR4PatientFilterUnitTest {
                 .filter(r -> criteria[0] == null || criteria[0].equals(r.getDemographicNo()))
                 .filter(r -> criteria[1] == null || criteria[1].equals(r.getStatus()))
                 .filter(r -> criteria[2] == null || criteria[2].equals(r.getTaskStatus()))
+                .filter(r -> criteria[3] == null || r.getWorkflowKind().equalsIgnoreCase((String) criteria[3]))
                 .toList();
     }
 

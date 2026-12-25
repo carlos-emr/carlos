@@ -6,15 +6,11 @@ package io.github.carlos_emr.carlos.integration.ereferral.service;
 
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
 import io.github.carlos_emr.carlos.commn.model.ConsultationRequest;
-import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralMessageBundleBuilder;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import java.util.List;
 import java.util.Objects;
 import java.util.stream.Stream;
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
 import org.hl7.fhir.r4.model.Annotation;
-import org.hl7.fhir.r4.model.Bundle;
 import org.hl7.fhir.r4.model.CodeableConcept;
 import org.hl7.fhir.r4.model.Coding;
 import org.hl7.fhir.r4.model.ServiceRequest;
@@ -29,8 +25,6 @@ import org.hl7.fhir.r4.model.ServiceRequest;
  * @since 2026-12-24
  */
 public final class EReferralClinicalDetailLoader {
-
-    private static final Logger LOG = LogManager.getLogger(EReferralClinicalDetailLoader.class);
 
     private final ConsultationRequestDao consultationRequestDao;
 
@@ -64,7 +58,7 @@ public final class EReferralClinicalDetailLoader {
      *         newest message about the referral
      */
     public ClinicalDetails load(EReferralRequest referral) {
-        ServiceRequest sent = readServiceRequest(referral);
+        ServiceRequest sent = EReferralStoredRequest.read(referral).request();
         String consultationReason = readConsultationReason(referral.getConsultationRequestId());
         List<String> reasons = consultationReason != null
                 ? List.of(consultationReason)
@@ -85,30 +79,6 @@ public final class EReferralClinicalDetailLoader {
         }
         ConsultationRequest consultation = consultationRequestDao.find(consultationRequestId);
         return consultation == null ? null : trimToNull(consultation.getReasonForReferral());
-    }
-
-    /** Returns an empty request when no message is stored or none in it describes this referral. */
-    private static ServiceRequest readServiceRequest(EReferralRequest referral) {
-        String message = referral.getPayloadJson();
-        if (message == null || message.isBlank()) {
-            return new ServiceRequest();
-        }
-        Bundle bundle;
-        try {
-            bundle = EReferralMessageBundleBuilder.parseBundle(message);
-        } catch (RuntimeException unreadable) {
-            LOG.warn("Stored eReferral message cannot be read ({})", unreadable.getClass().getSimpleName());
-            return new ServiceRequest();
-        }
-        // A message can carry other requests as well, for example the one this referral follows from.
-        return bundle.getEntry().stream()
-                .map(Bundle.BundleEntryComponent::getResource)
-                .filter(ServiceRequest.class::isInstance)
-                .map(ServiceRequest.class::cast)
-                .filter(request -> Objects.equals(referral.getFhirServiceRequestId(),
-                        EReferralDirectMessagingService.extractResourceId(request)))
-                .findFirst()
-                .orElseGet(ServiceRequest::new);
     }
 
     /** The sender's own words, else the name of the code, else the code itself. */

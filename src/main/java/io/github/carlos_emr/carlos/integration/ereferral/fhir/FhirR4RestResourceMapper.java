@@ -33,6 +33,7 @@ import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralCommunic
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralQuestionnaireResponse;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralAppointments;
+import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralStoredRequest;
 import io.github.carlos_emr.carlos.integration.launch.service.ContextualLaunchService;
 import java.time.ZoneOffset;
 import java.util.Date;
@@ -86,6 +87,12 @@ public final class FhirR4RestResourceMapper {
 
     /** Canonical FHIR HealthcareService id for the local CARLOS eReferral service. */
     public static final String LOCAL_HEALTHCARE_SERVICE_ID = "hs-carlos-ereferral";
+
+    /** Code system of the Ontario eReferral guide that tells the two workflows apart, in {@code Task.code}. */
+    static final String TASK_CODE_SYSTEM = "https://ehealthontario.ca/fhir/CodeSystem/task-code";
+
+    static final String TASK_CODE_EREFERRAL = "process-request";
+    static final String TASK_CODE_ECONSULT = "process-request-consult";
 
     private static final String DATA_ABSENT_REASON = "http://hl7.org/fhir/StructureDefinition/data-absent-reason";
 
@@ -198,10 +205,7 @@ public final class FhirR4RestResourceMapper {
         if (req.getPlacerIdentifier() != null && !req.getPlacerIdentifier().isBlank()) {
             sr.addIdentifier(new Identifier().setValue(req.getPlacerIdentifier()));
         }
-        sr.addCategory(new CodeableConcept().addCoding(new Coding(
-                "http://ehealthontario.ca/fhir/CodeSystem/process-request-code",
-                req.getWorkflowKind(),
-                req.getWorkflowKind())));
+        EReferralStoredRequest.read(req).request().getCategory().forEach(category -> sr.addCategory(category.copy()));
         if (req.getDemographicNo() != null && req.getDemographicNo() > 0) {
             sr.setSubject(new Reference("Patient/" + req.getDemographicNo()));
         }
@@ -223,9 +227,10 @@ public final class FhirR4RestResourceMapper {
         if (req.getDemographicNo() != null && req.getDemographicNo() > 0) {
             task.setFor(new Reference("Patient/" + req.getDemographicNo()));
         }
-        String codeVal = EReferralRequest.WORKFLOW_ECONSULT.equals(req.getWorkflowKind()) ? "eConsult" : "eReferral";
-        task.setCode(new CodeableConcept().addCoding(new Coding(
-                "http://ehealthontario.ca/fhir/CodeSystem/process-request-code", codeVal, codeVal)));
+        task.setCode(new CodeableConcept().addCoding(new Coding()
+                .setSystem(TASK_CODE_SYSTEM)
+                .setCode(EReferralRequest.WORKFLOW_ECONSULT.equals(req.getWorkflowKind())
+                        ? TASK_CODE_ECONSULT : TASK_CODE_EREFERRAL)));
         if (req.getLastUpdateDate() != null) {
             task.setLastModified(Date.from(req.getLastUpdateDate().toInstant(ZoneOffset.UTC)));
         }
@@ -381,10 +386,6 @@ public final class FhirR4RestResourceMapper {
                 ? clinic.getClinicName().trim() + " eReferral Service"
                 : "CARLOS EMR eReferral Service";
         hs.setName(name);
-        hs.addCategory(new CodeableConcept().addCoding(new Coding(
-                "http://ehealthontario.ca/fhir/CodeSystem/process-request-code",
-                "eReferral",
-                "Ontario eReferral")));
         return hs;
     }
 

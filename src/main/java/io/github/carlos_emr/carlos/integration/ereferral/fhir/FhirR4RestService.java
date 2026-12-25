@@ -115,6 +115,7 @@ public class FhirR4RestService {
     private static final String PARAM_FAMILY = "family";
     private static final String PARAM_FOCUS = "focus";
     private static final String TYPE_PATIENT = "Patient";
+    private static final String NO_SUCH_WORKFLOW = "";
 
     /** The record number of the referral, then the id the partner gave the appointment. */
     private static final Pattern APPOINTMENT_ID = Pattern.compile("appt-([1-9][0-9]{0,17})-.+");
@@ -804,20 +805,44 @@ public class FhirR4RestService {
         String focusId = focusRef != null ? focusRef.substring(focusRef.lastIndexOf('/') + 1) : null;
         String id = params.get(PARAM_ID);
         String filterStatus = normalize(params.get(PARAM_STATUS));
-        String filterCode = normalize(params.get("code"));
+        String workflow = readTaskWorkflow(params.get("code"));
+        if (NO_SUCH_WORKFLOW.equals(workflow)) {
+            return new SearchPage(List.of(), 0);
+        }
         if (focusId != null || id != null) {
             // The id of a Task is the id of its referral behind a prefix, so both name one referral.
             String referralId = focusId != null ? focusId : id.replaceFirst("^task-", "");
             return slicePage(findNamedReferral(referralId, principal, scopeCtx, targetDemo).stream()
                     .filter(req -> id == null || id.equals("task-" + req.getFhirServiceRequestId()))
                     .filter(req -> matchesCode(filterStatus, req.getTaskStatus()))
-                    .filter(req -> matchesCode(filterCode, req.getWorkflowKind()))
+                    .filter(req -> matchesCode(workflow, req.getWorkflowKind()))
                     .map(req -> (Resource) FhirR4RestResourceMapper.toFhirTask(req)).toList(),
                     offset, count);
         }
         return searchActiveReferralsPage(
-                principal, scopeCtx, targetDemo, null, filterStatus, filterCode, null,
+                principal, scopeCtx, targetDemo, null, filterStatus, workflow, null,
                 count, offset, FhirR4RestResourceMapper::toFhirTask);
+    }
+
+    /**
+     * Translates a search for {@code Task.code} into the workflow a referral is stored with.
+     *
+     * @return String the stored word in lower case, null when the search names no code, or
+     *         {@link #NO_SUCH_WORKFLOW} for a code no Task here is returned with
+     */
+    private static String readTaskWorkflow(String token) {
+        if (token == null) {
+            return null;
+        }
+        int pipe = token.indexOf('|');
+        if (pipe >= 0 && !FhirR4RestResourceMapper.TASK_CODE_SYSTEM.equals(token.substring(0, pipe).trim())) {
+            return NO_SUCH_WORKFLOW;
+        }
+        return switch (token.substring(pipe + 1).trim().toLowerCase(Locale.ROOT)) {
+            case FhirR4RestResourceMapper.TASK_CODE_EREFERRAL -> normalize(EReferralRequest.WORKFLOW_EREFERRAL);
+            case FhirR4RestResourceMapper.TASK_CODE_ECONSULT -> normalize(EReferralRequest.WORKFLOW_ECONSULT);
+            default -> NO_SUCH_WORKFLOW;
+        };
     }
 
     /** The referral with this id, unless it is revoked, of another patient or not for this caller. */
@@ -866,7 +891,7 @@ public class FhirR4RestService {
 
         // Bounded batch scan for user-scoped queries without patient filter: avoids unbounded
         // maxResults=0 while computing exact authorized totals without leaking denied-patient counts.
-        List<Resource> authorized = new ArrayList<>();
+        List<EReferralRequest> authorized = new ArrayList<>();
         int scanned = 0;
         while (scanned < MAX_UNSCOPED_SCAN) {
             List<EReferralRequest> batch = requestDao.searchActive(
@@ -877,7 +902,7 @@ public class FhirR4RestService {
             for (EReferralRequest req : batch) {
                 if (req != null && !req.isRevoked()
                         && isPatientAllowed(principal, scopeCtx, req.getDemographicNo())) {
-                    authorized.add(mapper.apply(req));
+                    authorized.add(req);
                 }
             }
             if (batch.size() < SCAN_BATCH_SIZE) {
@@ -885,7 +910,10 @@ public class FhirR4RestService {
             }
             scanned += batch.size();
         }
-        return slicePage(authorized, offset, count);
+        // Only the rows of this page are turned into resources, because that reads their stored message.
+        int from = Math.min(offset, authorized.size());
+        int to = Math.min(from + count, authorized.size());
+        return new SearchPage(authorized.subList(from, to).stream().map(mapper).toList(), authorized.size());
     }
 
     private SearchPage directSqlActiveReferralsPage(
