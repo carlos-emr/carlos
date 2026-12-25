@@ -30,6 +30,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -171,6 +172,34 @@ class HrmBatch9dHardeningUnitTest extends CarlosUnitTestBase {
                 .contains("default-lazy-init=\"true\"")
                 .contains("id=\"hrmSftpPollingBootstrap\"")
                 .contains("lazy-init=\"false\"");
+    }
+
+    @Test
+    void shouldKeepPolling_whenTheServerClockIsSetBack() {
+        HrmSftpPollingOrchestrator orchestrator = mock(HrmSftpPollingOrchestrator.class);
+        when(orchestrator.getActivePollIntervalMinutes()).thenReturn(30);
+        AtomicReference<Instant> serverTime = new AtomicReference<>(Instant.parse("2026-12-20T15:00:00Z"));
+        Clock clock = mock(Clock.class);
+        when(clock.instant()).thenAnswer(ignored -> serverTime.get());
+        HrmSftpPollingScheduler scheduler =
+                new HrmSftpPollingScheduler(new HrmFeatureAvailability(() -> "ON"), orchestrator, clock);
+
+        scheduler.tick();
+        serverTime.set(Instant.parse("2026-12-20T15:29:00Z"));
+        scheduler.tick();
+        verify(orchestrator, times(1)).runScheduledPoll();
+
+        serverTime.set(Instant.parse("2026-12-18T15:30:00Z"));
+        scheduler.tick();
+        verify(orchestrator, times(2)).runScheduledPoll();
+
+        // From here the interval counts from the corrected time: no more than one poll in 30 minutes.
+        serverTime.set(Instant.parse("2026-12-18T15:59:00Z"));
+        scheduler.tick();
+        verify(orchestrator, times(2)).runScheduledPoll();
+        serverTime.set(Instant.parse("2026-12-18T16:00:00Z"));
+        scheduler.tick();
+        verify(orchestrator, times(3)).runScheduledPoll();
     }
 
     @Test
