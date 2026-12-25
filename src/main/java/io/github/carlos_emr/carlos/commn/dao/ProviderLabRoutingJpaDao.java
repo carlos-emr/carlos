@@ -306,13 +306,27 @@ public class ProviderLabRoutingJpaDao
                         + "LEFT JOIN mdsZFR zfr ON zfr.segmentID = plr.lab_no "
                         + "LEFT JOIN mdsOBR obr ON obr.segmentID = plr.lab_no "
                         + "LEFT JOIN mdsZRG zrg ON zrg.segmentID = plr.lab_no "
-                        + "WHERE plr.lab_type = 'MDS' "
-                        + "AND COALESCE(plr.status, '') LIKE :status "
-                        + "AND plr.provider_no LIKE :providerNo");
+                        + "WHERE plr.lab_type = 'MDS'");
 
         Map<String, Object> params = new LinkedHashMap<>();
-        params.put("status", "%" + (status == null ? "" : status) + "%");
-        params.put("providerNo", (providerNo == null || providerNo.isBlank()) ? "%" : providerNo);
+        if (status != null && !status.isEmpty()) {
+            if (status.length() == 1 && !"%".equals(status) && !"_".equals(status)) {
+                sql.append(" AND plr.status = :status");
+                params.put("status", status);
+            } else if (!"%".equals(status)) {
+                sql.append(" AND COALESCE(plr.status, '') LIKE :status");
+                params.put("status", "%" + status + "%");
+            }
+        }
+        if (providerNo == null || providerNo.isBlank() || "%".equals(providerNo)) {
+            sql.append(" AND plr.provider_no IS NOT NULL");
+        } else if (providerNo.indexOf('%') == -1 && providerNo.indexOf('_') == -1) {
+            sql.append(" AND plr.provider_no = :providerNo");
+            params.put("providerNo", providerNo);
+        } else {
+            sql.append(" AND plr.provider_no LIKE :providerNo");
+            params.put("providerNo", providerNo);
+        }
 
         // Omit blank mdsPID predicates so LEFT JOIN is never collapsed into an INNER JOIN.
         if (patientLastName != null && !patientLastName.isBlank()) {

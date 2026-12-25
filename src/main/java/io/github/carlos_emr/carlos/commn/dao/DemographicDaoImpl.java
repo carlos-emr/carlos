@@ -2958,18 +2958,34 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
 
         if (searchRequest.getMode() == SEARCHMODE.Name) {
             if (searchRequest.getKeyword().indexOf(",") == -1) {
-                fieldname = "lower(d.last_name)";
+                fieldname = "d.last_name";
             } else if (searchRequest.getKeyword().indexOf(",") == (searchRequest.getKeyword().length() - 1)) {
-                fieldname = "lower(d.last_name)";
+                fieldname = "d.last_name";
                 params.put(PARAM_KEYWORD,
                     searchRequest.getKeyword().substring(0, searchRequest.getKeyword().length() - 1).trim());
             } else if (searchRequest.getKeyword().indexOf(",") == 0) {
-                fieldname = "lower(d.first_name)";
+                fieldname = "d.first_name";
                 params.put(PARAM_KEYWORD, searchRequest.getKeyword().substring(1).trim());
             } else {
-                params.put("extraKeyword", searchRequest.getKeyword().split(",")[0].trim());
-                params.put(PARAM_KEYWORD, searchRequest.getKeyword().split(",")[1].trim());
-                fieldname = "lower(d.last_name) " + regularexp + " :extraKeyword" + " and lower(d.first_name) ";
+                String lastKw = searchRequest.getKeyword().split(",")[0].trim();
+                String firstKw = searchRequest.getKeyword().split(",")[1].trim();
+                String lastOp = regularexp;
+                if ("regexp".equals(lastOp) && isAnchoredLiteralRegex(lastKw)) {
+                    lastOp = "like";
+                    lastKw = lastKw.substring(1) + "%";
+                }
+                params.put("extraKeyword", lastKw);
+                params.put(PARAM_KEYWORD, firstKw);
+                fieldname = "d.last_name " + lastOp + " :extraKeyword" + " and d.first_name ";
+            }
+        }
+
+        if ("regexp".equals(regularexp) && searchRequest.getMode() != SEARCHMODE.DOB
+                && searchRequest.getMode() != SEARCHMODE.Phone) {
+            Object kwObj = params.get(PARAM_KEYWORD);
+            if (kwObj instanceof String kw && isAnchoredLiteralRegex(kw)) {
+                regularexp = "like";
+                params.put(PARAM_KEYWORD, kw.substring(1) + "%");
             }
         }
 
@@ -3021,6 +3037,29 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
         return "select " + select
             + " from demographic d left join provider p on d.provider_no = p.provider_no left join demographic_merged dm on d.demographic_no = dm.demographic_no where "
             + fieldname + " " + regularexp + " :keyword " + ptstatusexp + domainRestriction + orderBy;
+    }
+
+    /**
+     * Returns true when {@code pattern} is an anchored literal prefix regex ({@code ^prefix}) with
+     * no regex or SQL LIKE metacharacters, so {@code LIKE 'prefix%'} is semantically equivalent and
+     * allows MariaDB to use B-tree indexes.
+     */
+    private static boolean isAnchoredLiteralRegex(String pattern) {
+        if (pattern == null || pattern.length() < 2 || pattern.charAt(0) != '^') {
+            return false;
+        }
+        for (int i = 1; i < pattern.length(); i++) {
+            char c = pattern.charAt(i);
+            switch (c) {
+                case '.', '*', '+', '?', '[', ']', '(', ')', '{', '}', '|', '\\', '$', '^', '%', '_' -> {
+                    return false;
+                }
+                default -> {
+                    // literal character
+                }
+            }
+        }
+        return true;
     }
 
     @Override

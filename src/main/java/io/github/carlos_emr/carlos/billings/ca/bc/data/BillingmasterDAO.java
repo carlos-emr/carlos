@@ -461,13 +461,8 @@ public class BillingmasterDAO {
             sb.append(" and b.provider_no = :providerNo");
         }
 
-        if (hasStartDate) {
-            sb.append(" and ( to_days(service_date) > to_days(:startDate)) ");
-        }
-
-        if (hasEndDate) {
-            sb.append(" and ( to_days(service_date) < to_days(:endDate)) ");
-        }
+        String startParam = appendServiceDateBound(sb, hasStartDate, startDate, true);
+        String endParam = appendServiceDateBound(sb, hasEndDate, endDate, false);
 
         Query query = entityManager.createNativeQuery(sb.toString());
 
@@ -479,15 +474,32 @@ public class BillingmasterDAO {
             query.setParameter("providerNo", providerNo.trim());
         }
 
-        if (hasStartDate) {
-            query.setParameter("startDate", startDate.trim());
+        if (startParam != null) {
+            query.setParameter("startDate", startParam);
         }
 
-        if (hasEndDate) {
-            query.setParameter("endDate", endDate.trim());
+        if (endParam != null) {
+            query.setParameter("endDate", endParam);
         }
 
         return query.getResultList();
+    }
+
+    private static String appendServiceDateBound(StringBuilder sb, boolean present, String rawDate, boolean lowerBound) {
+        if (!present) {
+            return null;
+        }
+        String ymd = toYyyyMmDdOrNull(rawDate);
+        if (lowerBound) {
+            sb.append(ymd != null
+                    ? " and bm.service_date > :startDate "
+                    : " and ( to_days(service_date) > to_days(:startDate)) ");
+        } else {
+            sb.append(ymd != null
+                    ? " and bm.service_date >= '00010101' and bm.service_date < :endDate "
+                    : " and ( to_days(service_date) < to_days(:endDate)) ");
+        }
+        return ymd != null ? ymd : rawDate.trim();
     }
 
     // Use the same form on display and save. The explicit link can predate the invoice
@@ -555,15 +567,15 @@ public class BillingmasterDAO {
     }
 
     public List<Billingmaster> findByDemoNoCodeStatusesAndYear(Integer demoNo, Date date, String billingCode) {
-        // serviceDate is stored as String in yyyyMMdd format, so use SUBSTRING to extract the year
+        // serviceDate is stored as String in yyyyMMdd format; prefix LIKE is sargable on service_date
         java.util.Calendar cal = java.util.Calendar.getInstance();
         cal.setTime(date);
-        String yearStr = String.valueOf(cal.get(java.util.Calendar.YEAR));
+        String yearPrefix = cal.get(java.util.Calendar.YEAR) + "%";
 
         Query query = entityManager.createQuery(
-                "FROM Billingmaster bm WHERE bm.demographicNo = :demoNo AND bm.billingCode = :billingCode AND SUBSTRING(bm.serviceDate, 1, 4) = :year AND bm.billingstatus != 'D'");
+                "FROM Billingmaster bm WHERE bm.demographicNo = :demoNo AND bm.billingCode = :billingCode AND bm.serviceDate LIKE :yearPrefix AND bm.billingstatus != 'D'");
         query.setParameter("demoNo", demoNo);
-        query.setParameter("year", yearStr);
+        query.setParameter("yearPrefix", yearPrefix);
         query.setParameter("billingCode", billingCode);
         return query.getResultList();
     }
@@ -794,13 +806,31 @@ public class BillingmasterDAO {
             criteriaParams.add(account);
         }
         if (startDate != null && !startDate.trim().equalsIgnoreCase("")) {
-            criteriaQry += " and ( to_days(" + dateField + ") >= to_days(?)) ";
-            criteriaParams.add(startDate);
+            java.time.LocalDate parsed = parseLocalDateOrNull(startDate);
+            if (parsed != null && ("service_date".equals(dateField) || "t_payment".equals(dateField))) {
+                criteriaQry += " and " + dateField + " >= ? ";
+                criteriaParams.add(formatYyyyMmDd(parsed));
+            } else if (parsed != null && "creation_date".equals(dateField)) {
+                criteriaQry += " and " + dateField + " >= ? ";
+                criteriaParams.add(java.sql.Timestamp.valueOf(parsed.atStartOfDay()));
+            } else {
+                criteriaQry += " and ( to_days(" + dateField + ") >= to_days(?)) ";
+                criteriaParams.add(startDate);
+            }
         }
 
         if (endDate != null && !endDate.trim().equalsIgnoreCase("")) {
-            criteriaQry += " and ( to_days(" + dateField + ") <= to_days(?)) ";
-            criteriaParams.add(endDate);
+            java.time.LocalDate parsed = parseLocalDateOrNull(endDate);
+            if (parsed != null && ("service_date".equals(dateField) || "t_payment".equals(dateField))) {
+                criteriaQry += " and " + dateField + " >= '00010101' and " + dateField + " <= ? ";
+                criteriaParams.add(formatYyyyMmDd(parsed));
+            } else if (parsed != null && "creation_date".equals(dateField)) {
+                criteriaQry += " and " + dateField + " >= '0001-01-01 00:00:00' and " + dateField + " < ? ";
+                criteriaParams.add(java.sql.Timestamp.valueOf(parsed.plusDays(1).atStartOfDay()));
+            } else {
+                criteriaQry += " and ( to_days(" + dateField + ") <= to_days(?)) ";
+                criteriaParams.add(endDate);
+            }
         }
         //put this crap in a Map and use an 'in' clause instead
         if (excludeWCB) {
@@ -932,6 +962,36 @@ public class BillingmasterDAO {
                 rs.getString("t_exp5"),
                 rs.getString("t_exp6"),
                 rs.getString("t_dataseq")));
+    }
+
+    private static java.time.LocalDate parseLocalDateOrNull(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String trimmed = raw.trim();
+        try {
+            if (trimmed.length() == 10 && trimmed.charAt(4) == '-' && trimmed.charAt(7) == '-') {
+                return java.time.LocalDate.parse(trimmed);
+            }
+            if (trimmed.length() == 8 && trimmed.chars().allMatch(Character::isDigit)) {
+                return java.time.LocalDate.of(
+                        Integer.parseInt(trimmed.substring(0, 4)),
+                        Integer.parseInt(trimmed.substring(4, 6)),
+                        Integer.parseInt(trimmed.substring(6, 8)));
+            }
+        } catch (java.time.DateTimeException | NumberFormatException ignored) {
+            return null;
+        }
+        return null;
+    }
+
+    private static String formatYyyyMmDd(java.time.LocalDate date) {
+        return String.format("%04d%02d%02d", date.getYear(), date.getMonthValue(), date.getDayOfMonth());
+    }
+
+    private static String toYyyyMmDdOrNull(String raw) {
+        java.time.LocalDate parsed = parseLocalDateOrNull(raw);
+        return parsed == null ? null : formatYyyyMmDd(parsed);
     }
 
 }
