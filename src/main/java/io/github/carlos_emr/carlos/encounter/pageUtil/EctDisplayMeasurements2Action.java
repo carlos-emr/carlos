@@ -60,7 +60,6 @@ import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.Vector;
 
 public class EctDisplayMeasurements2Action extends EctDisplayAction {

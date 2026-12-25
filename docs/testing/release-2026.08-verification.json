@@ -2132,6 +2132,18 @@
             {
               "name": "shouldFindTheBillOfThePeriod_whenItsServiceDateWasStoredAsTyped",
               "container": ""
+            },
+            {
+              "name": "shouldGiveThePaymentReportsTheDay_whenTheServiceDateWasStoredAsTyped",
+              "container": ""
+            },
+            {
+              "name": "shouldKeepTheStoredServiceDate_whenTheInvoiceHasNoDate",
+              "container": ""
+            },
+            {
+              "name": "shouldDownloadEveryPdf_whenServiceDatesWereStoredAsTyped",
+              "container": ""
             }
           ]
         },
