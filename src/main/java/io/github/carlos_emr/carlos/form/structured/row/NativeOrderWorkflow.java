@@ -84,8 +84,16 @@ final class NativeOrderWorkflow {
         verifyAliases(order);
         for (var entry : LegacyLabOrder.controls(form.formClass).entrySet()) {
             var column = form.controls.get(entry.getKey());
-            if (column == null || column.kind() != entry.getValue()) throw incompatible();
+            if (column == null || !matchesKind(column.kind(), entry.getValue())) throw incompatible();
         }
+    }
+
+    private static boolean matchesKind(Kind kind, LegacyLabOrder.ControlKind expected) {
+        return switch (expected) {
+            case TEXT -> kind == Kind.TEXT;
+            case TEXTAREA -> kind == Kind.TEXTAREA;
+            case CHECKBOX -> kind == Kind.CHECKBOX;
+        };
     }
 
     private static void verifyAliases(JsonNode order) throws IOException {
@@ -123,7 +131,7 @@ final class NativeOrderWorkflow {
             String key = entry.getKey();
             String value = order.values().getProperty(key);
             if (value == null) continue;
-            if (entry.getValue() == Kind.CHECKBOX) {
+            if (entry.getValue() == LegacyLabOrder.ControlKind.CHECKBOX) {
                 var selected = LabOrderPresets.flag(value);
                 // LegacyLabOrder exposes an explicit warning for an unrecognized flag.
                 if (selected != null) {

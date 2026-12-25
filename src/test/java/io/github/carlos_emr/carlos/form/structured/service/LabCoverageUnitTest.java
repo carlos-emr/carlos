@@ -63,7 +63,8 @@ class LabCoverageUnitTest {
     @Test
     void shouldRefuseUnknownDeclarations_whenAClinicalOrderWouldBeIssued() {
         var invalid = Map.of("vitd_insured", "2");
-        LabCoverage.validateEdits("LabReq10", Set.of("otherTest"), invalid);
+        assertThrows(IllegalArgumentException.class,
+                () -> LabCoverage.validateEdits("LabReq10", Set.of("otherTest"), invalid));
         var requestedKeys = invalid.keySet();
         assertThrows(IllegalArgumentException.class,
                 () -> LabCoverage.validateEdits("LabReq10", requestedKeys, invalid));

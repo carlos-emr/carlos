@@ -105,27 +105,11 @@ public class FrmRecordHelp {
     }
 
     String readText(ResultSet rs, int index, String name) throws SQLException {
-        return preservedText.contains(name) ? java.util.Objects.toString(rs.getString(index), "")
+        return preservedText.contains(name) ? Objects.toString(rs.getString(index), "")
                 : Misc.getString(rs, index);
     }
 
     private static final Pattern INSERT_ROW_ID_FILTER = Pattern.compile("(?i)\\bID\\s*=\\s*0\\b");
-
-    private final Set<String> preservedText;
-
-    public FrmRecordHelp() {
-        this(Set.of());
-    }
-
-    /** Opt selected narrative fields out of the legacy trim-to-empty conversion. */
-    FrmRecordHelp(Set<String> preservedText) {
-        this.preservedText = Set.copyOf(preservedText);
-    }
-
-    String readText(ResultSet rs, int index, String name) throws SQLException {
-        return preservedText.contains(name) ? Objects.toString(rs.getString(index), "")
-                : Misc.getString(rs, index);
-    }
 
     /**
      * JDBC type names these legacy form tables report for the 1-bit columns the JSPs

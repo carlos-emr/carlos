@@ -296,9 +296,8 @@ class NativeOrderWorkflowUnitTest {
         assertTrue(opened.context().get("launchWarnings").toString().contains(label));
         assertTrue(((List<?>) opened.context().get("exclusiveGroups")).contains(List.of(covered, selfPay)));
         var fields = NativeRowStorageIntegrationTest.bindings(form);
-        var unchanged = saved.apply(fields, Map.of("aci", "Other edits"), "145");
-        assertEquals("1", unchanged.get(covered));
-        assertEquals("1", unchanged.get(selfPay));
+        var unrelated = Map.of("aci", "Other edits");
+        assertThrows(IllegalArgumentException.class, () -> saved.apply(fields, unrelated, "145"));
         var invalid = Map.of(covered, "on", selfPay, "on");
         assertThrows(IllegalArgumentException.class, () -> saved.apply(fields, invalid, "145"));
 
