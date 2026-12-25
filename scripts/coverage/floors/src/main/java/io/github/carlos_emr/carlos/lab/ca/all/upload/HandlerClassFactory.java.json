@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/upload/HandlerClassFactory.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 51,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "da092ad0b300fcf0ac96b81b83189d10ea140b9a"
+    "executableLines": 65,
+    "sourceBlob": "8a1483c317c4f95e48829e76b38f64488f2efe2e"
   },
-  "evidenceSha256": "06281a8ec0ff27e547dfa6b4d48f28854449938e24a02c6c5ca122cfb975b816"
+  "evidenceSha256": "a2eb4e2caac63bf3fdb7065f79951febcb43ae14468aa1740131a597f0b93364"
 }
