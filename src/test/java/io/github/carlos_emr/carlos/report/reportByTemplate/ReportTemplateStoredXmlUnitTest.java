@@ -28,6 +28,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -76,7 +77,7 @@ class ReportTemplateStoredXmlUnitTest extends CarlosUnitTestBase {
         }).when(dao).persist(any(ReportTemplates.class));
     }
 
-    /** Uploads through the same two calls the upload action makes and returns the stored text. */
+    /** Saves through the same two calls the editor makes and returns the stored text. */
     private String saveAndCapture(String xml) throws Exception {
         return saveAndCapture(xml, document -> { });
     }
@@ -115,8 +116,8 @@ class ReportTemplateStoredXmlUnitTest extends CarlosUnitTestBase {
     }
 
     /**
-     * The upload reader escapes {@code <![CDATA[} before parsing, so CDATA cannot arrive through
-     * uploaded text; a template document built in code is the only way to freeze how it is written.
+     * The reader keeps {@code <![CDATA[} as text and an upload replaces a section by its content, so CDATA
+     * cannot arrive through submitted text; a document built in code is the only way to freeze how it is written.
      * This is the one place the file builds CDATA.
      */
     private static void useCdataQuery(io.github.carlos_emr.carlos.utility.xml.tree.XmlDocument document) {
@@ -256,7 +257,7 @@ class ReportTemplateStoredXmlUnitTest extends CarlosUnitTestBase {
 
     /** The page submits the value of a choice, so a code left in it would match nothing in the database. */
     @ParameterizedTest
-    @org.junit.jupiter.params.provider.CsvSource(delimiter = '|', quoteCharacter = '`', value = {
+    @CsvSource(delimiter = '|', quoteCharacter = '`', value = {
             "Age &lt; 18 or &gt; 65 | Age < 18 or > 65",
             "&lt;18 | <18",
             "&gt;=65 | >=65",
@@ -308,7 +309,7 @@ class ReportTemplateStoredXmlUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @org.junit.jupiter.params.provider.CsvSource(delimiter = '|', quoteCharacter = '`', value = {
+    @CsvSource(delimiter = '|', quoteCharacter = '`', value = {
             "The &quot;first&quot; one | The \"first\" one", "Age &lt; 18 | Age < 18"})
     void shouldReadCharacterCodes_inThePromptOfAnEmptyParameter(String written, String meant) throws Exception {
         saveAndCapture("<report title='FAKE prompt' description='d'><type>SQL</type>"
@@ -318,6 +319,108 @@ class ReportTemplateStoredXmlUnitTest extends CarlosUnitTestBase {
         var parameter = (Parameter) new ReportManager().getReportTemplate(String.valueOf(stored.get().getId()))
                 .getParameters().getFirst();
         assertThat(parameter.getParamDescription()).isEqualTo(meant);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '`', value = {
+            "demographic_no &lt; 3 and last_name = 'A &amp; B' | demographic_no < 3 and last_name = 'A & B'",
+            "demographic_no &gt;= 3 and last_name = &quot;O&apos;Fake&quot; | demographic_no >= 3 and last_name = \"O'Fake\"",
+            "demographic_no &lt;&gt; 3 and last_name &lt;&gt; '&lt;b&gt;FAKE&lt;/b&gt;' | demographic_no <> 3 and last_name <> '<b>FAKE</b>'",
+            "demographic_no &lt; 3 and last_name = '&amp;lt;' | demographic_no < 3 and last_name = '&lt;'",
+            "demographic_no &#60; 3 and last_name <![CDATA[<> '<b>&amp;</b>']]> | demographic_no < 3 and last_name <> '<b>&amp;</b>'"})
+    void shouldReadCharacterCodes_inTheQueryOfAnUploadedFile(String written, String meant) {
+        String select = "select last_name from demographic where ";
+
+        assertThat(upload(report(select + written))).isEqualTo("Saved Successfully");
+
+        assertThat(stored.get().getTemplateSql()).isEqualTo(select + meant);
+        assertThat(stored.get().getTemplateXml()).contains("<query>" + select + meant + "</query>");
+        assertSavingUnchangedKeeps(select + meant, stored.get().getTemplateXml());
+    }
+
+    @Test
+    void shouldReadCdataSections_aroundEachStatement() throws Exception {
+        String query = "select concat('<b>',last_name,'</b>') from demographic where demographic_no < 3 && last_name <> '{pick}'";
+        String parameterQuery = "select last_name from demographic where demographic_no < 9";
+
+        assertThat(upload("<report title='FAKE cdata' description='d'><type>SQL</type>"
+                + "<query>\n<![CDATA[" + query + "]]>\n</query><param id='pick' type='list' description='Pick'>"
+                + "<param-query><![CDATA[" + parameterQuery + "]]></param-query></param></report>"))
+                .isEqualTo("Saved Successfully");
+
+        assertThat(stored.get().getTemplateSql()).isEqualTo("\n" + query + "\n");
+        assertThat(parameterQueryRun()).isEqualTo(parameterQuery);
+        assertSavingUnchangedKeeps("\n" + query + "\n", stored.get().getTemplateXml());
+    }
+
+    /** XML writers put a carriage return as a code, which the stored copy would show as text. */
+    @Test
+    void shouldReadLineEnds_writtenAsCodes() {
+        assertThat(upload(report("select last_name&#13;\nfrom demographic&#xD;&#xA;where demographic_no &lt; 3")))
+                .isEqualTo("Saved Successfully");
+
+        assertSavingUnchangedKeeps("select last_name\nfrom demographic\nwhere demographic_no < 3",
+                stored.get().getTemplateXml());
+    }
+
+    @Test
+    void shouldReadCharacterCodes_inTheLabelsOfAnUploadedFile() {
+        assertThat(upload("<report title=\"FAKE A &amp; B\" description=\"Age &lt; 18, &lt;b&gt;\"><type>SQL</type>"
+                + "<query>select '{pick}' from demographic</query>"
+                + "<param id=\"pick\" type=\"list\" description=\"A &amp; B\">"
+                + "<choice id=\"A &amp; B\">Age &gt;= 18</choice><choice id=\"tag\">&lt;/b&gt;</choice></param></report>"))
+                .isEqualTo("Saved Successfully");
+
+        String id = String.valueOf(stored.get().getId());
+        for (int save = 0; save < 2; save++) {
+            assertThat(stored.get().getTemplateTitle()).isEqualTo("FAKE A & B");
+            assertThat(stored.get().getTemplateDescription()).isEqualTo("Age < 18, <b>");
+            var parameter = (Parameter) new ReportManager().getReportTemplate(id).getParameters().getFirst();
+            assertThat(parameter.getParamDescription()).isEqualTo("A & B");
+            assertThat(((Choice) parameter.getParamChoices().get(0)).getChoiceId()).isEqualTo("A & B");
+            assertThat(((Choice) parameter.getParamChoices().get(0)).getChoiceText()).isEqualTo("Age >= 18");
+            assertThat(((Choice) parameter.getParamChoices().get(1)).getChoiceText()).isEqualTo("</b>");
+            assertThat(new ReportManager().updateTemplate(null, id, stored.get().getTemplateXml(), info))
+                    .isEqualTo("Saved Successfully");
+        }
+    }
+
+    /** Inside quotes the author may mean the code, as a file copied from the editor does. */
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "select last_name from demographic where last_name = 'A &amp; B'",
+            "select replace(last_name,'&lt;','<') from demographic where demographic_no < 3"})
+    void shouldKeepAndMentionTheCode_whenAnUploadedQueryHoldsItInsideQuotesOnly(String sql) {
+        assertThat(upload(report(sql))).startsWith("Saved Successfully").contains("exactly as written");
+
+        assertThat(stored.get().getTemplateSql()).isEqualTo(sql);
+        assertSavingUnchangedKeeps(sql, stored.get().getTemplateXml());
+    }
+
+    @Test
+    void shouldSayHowToWriteTheCharacter_whenACodeMakesTheQueryInvalid() {
+        String coded = report("select last_name from demographic where demographic_no &lt; 3");
+        String mixed = report("select last_name from demographic where demographic_no &lt; 3 and last_name < 'B'");
+
+        assertThat(new ReportManager().addTemplate(null, coded, info)).startsWith("Error").contains("as they are");
+        assertThat(upload(mixed)).startsWith("Error").contains("as they are");
+        assertThat(new ReportManager().addTemplate(null, report("<![CDATA[select last_name from demographic]]>"), info))
+                .startsWith("Error").contains("without CDATA");
+        // Refused for its table; the code inside quotes is right as it is.
+        assertThat(upload(report("select replace(user_name,'&lt;','<') from security")))
+                .startsWith("Error").doesNotContain("as they are");
+        assertThat(stored.get()).isNull();
+    }
+
+    @Test
+    void shouldRefuseTheUpload_whenAStatementHoldsItsOwnClosingTag() {
+        assertThat(upload(report("select '&lt;/query&gt;' from demographic where demographic_no &lt; 3")))
+                .startsWith("Error: The <query> was refused").contains("</query>");
+        assertThat(stored.get()).isNull();
+    }
+
+    private String upload(String xml) {
+        return new ReportManager().saveUploadedTemplate(null, xml, info);
     }
 
     private static String report(String sql) {

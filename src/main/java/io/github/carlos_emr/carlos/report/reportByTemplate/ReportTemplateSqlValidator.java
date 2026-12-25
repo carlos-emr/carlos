@@ -45,8 +45,6 @@ import io.github.carlos_emr.carlos.report.data.QueryByExampleSqlValidator;
  */
 public final class ReportTemplateSqlValidator {
 
-    private static final String TAGS_REFUSAL = "It contains tags, so part of the statement would be lost";
-
     private ReportTemplateSqlValidator() {
     }
 
@@ -66,8 +64,9 @@ public final class ReportTemplateSqlValidator {
             return null;
         }
         XmlElement queryElement = report.getChild("query");
-        if (holdsElements(queryElement)) {
-            return "Error: The <query> was refused: " + TAGS_REFUSAL;
+        String tagRefusal = queryElement == null ? null : tagRefusal(queryElement);
+        if (tagRefusal != null) {
+            return "Error: The <query> was refused: " + tagRefusal;
         }
         String query = queryElement == null ? null : queryElement.getText();
         if ((query == null || query.isBlank()) && runsAsSql(report)) {
@@ -94,7 +93,10 @@ public final class ReportTemplateSqlValidator {
             if (paramQuery == null) {
                 continue;
             }
-            String refusal = holdsElements(paramQuery) ? TAGS_REFUSAL : refusalFor(paramQuery.getText(), properties);
+            String refusal = tagRefusal(paramQuery);
+            if (refusal == null) {
+                refusal = refusalFor(paramQuery.getText(), properties);
+            }
             if (refusal != null) {
                 String id = param.getAttributeValue("id");
                 return "Error: The <param-query> of parameter '" + (id == null ? "" : id)
@@ -104,9 +106,13 @@ public final class ReportTemplateSqlValidator {
         return null;
     }
 
-    /** Only the text around an element is stored and run, so a statement that holds one is incomplete. */
-    private static boolean holdsElements(XmlElement sql) {
-        return sql != null && !sql.getChildren().isEmpty();
+    /** Why a statement cannot be stored whole, or null. Its text is kept raw and ends at its closing tag. */
+    private static String tagRefusal(XmlElement sql) {
+        if (!sql.getChildren().isEmpty()) {
+            return "It contains tags, so part of the statement would be lost";
+        }
+        String closingTag = "</" + sql.getName() + ">";
+        return sql.getText().contains(closingTag) ? "It cannot contain the text " + closingTag : null;
     }
 
     /** Returns the runtime JDBC statement shape, or null for an unclosed placeholder. */

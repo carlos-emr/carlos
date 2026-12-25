@@ -320,6 +320,21 @@ when the first statement passes validation. The template session uses the config
 deadline and row and query limits. Users see a specific message when the account is unavailable,
 at its connection limit, or refuses a query.
 
+### Writing the query of a template
+
+The text between the tags of `<query>` and `<param-query>` is SQL as it is typed. `<`, `>` and `&`
+stand for themselves, tags such as `<b>` are part of the text, and a code such as `&lt;` stays a
+code, because a query may need it. The editor and the stored template use only this form.
+
+In titles, prompts and choices the codes of XML are read as the characters they stand for, so
+`&lt;18` and `<18` give the same choice.
+
+An uploaded file may also write its queries as standard XML, with `&lt;` for `<` or in CDATA
+sections. When a query cannot run because a code or a CDATA section stands outside quotes, the
+upload reads the queries of that report as XML and stores them in the form above. When codes stand
+only inside quotes, the upload stores the query as it is written and says so. A file with a CDATA
+section in another element, such as a choice, is refused.
+
 ## Upgrading
 
 On a packaged upgrade the postinst runs `db-users` (account created, list applied to the existing

@@ -50,6 +50,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.xml.sax.SAXException;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
 import io.github.carlos_emr.carlos.utility.xml.tree.XmlAttribute;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlCdata;
 import io.github.carlos_emr.carlos.utility.xml.tree.XmlContent;
 import io.github.carlos_emr.carlos.utility.xml.tree.XmlCharacters;
 import io.github.carlos_emr.carlos.utility.xml.tree.XmlDocument;
@@ -548,7 +549,8 @@ public class ReportManager {
                 }
                 String sqlRefusal = ReportTemplateSqlValidator.validateReport(report);
                 if (sqlRefusal != null) {
-                    return sqlRefusal;
+                    return statements(report).stream().anyMatch(ReportManager::holdsXmlOutsideQuotes)
+                            ? sqlRefusal + HOW_TO_WRITE_A_QUERY : sqlRefusal;
                 }
                 String xml = storedCopy(report);
                 if (exceedsTextCapacity(xml)) {
@@ -567,6 +569,93 @@ public class ReportManager {
             return "Error: The report template could not be saved";
         }
         return "Saved Successfully";
+    }
+
+    /**
+     * Saves the reports of an uploaded file, which may be written as standard XML, with {@code &lt;} or CDATA
+     * sections. The editor's text and the stored copy are in the raw form instead and never pass through here:
+     * there a code is text the query needs, such as {@code replace(last_name, '&lt;', '<')}.
+     *
+     * @param templateId the template the file replaces, or {@code null} to add templates
+     * @param templateXML the content of the file
+     * @param loggedInInfo the acting template author
+     * @return a success status, which says so when a code was kept as text, or a user-facing refusal
+     * @throws SecurityException if the caller cannot author templates
+     */
+    public String saveUploadedTemplate(String templateId, String templateXML, LoggedInInfo loggedInInfo) {
+        ReportTemplateAuthoring.require(securityInfoManager, loggedInInfo);
+        XmlDocument document;
+        boolean keptCodes = false;
+        try {
+            document = readXml(templateXML);
+            for (XmlElement report : document.getRootElement().getChildren()) {
+                keptCodes |= readStandardXml(report);
+            }
+        } catch (Exception e) {
+            MiscUtils.getLogger().warn("Could not parse report template ({})", e.getClass().getSimpleName());
+            return "Error: The report template could not be read";
+        }
+        String result = addUpdateTemplate(null, templateId, document, loggedInInfo);
+        return keptCodes && !result.startsWith("Error") ? result + CODES_KEPT_AS_TEXT : result;
+    }
+
+    private static final java.util.regex.Pattern XML_SYNTAX =
+            java.util.regex.Pattern.compile("&(?:lt|gt|amp|quot|apos|#[0-9a-fA-Fx]++);|<!\\[CDATA\\[");
+
+    /** A quoted part of a statement. A doubled quote inside it reads as two quoted parts side by side. */
+    private static final java.util.regex.Pattern QUOTED_SQL =
+            java.util.regex.Pattern.compile("'[^']*+'|\"[^\"]*+\"");
+
+    private static final String HOW_TO_WRITE_A_QUERY =
+            ". Write the characters <, > and & as they are in a query, not as &lt;, &gt; and &amp;, and without CDATA.";
+
+    private static final String CODES_KEPT_AS_TEXT =
+            ". A query contains a code such as &amp; or &lt; inside quotes. It was saved exactly as written."
+                    + " If you meant the character itself, edit the template and write the character.";
+
+    /**
+     * Turns an uploaded report written as standard XML into the raw form. In a statement, a code or a CDATA
+     * section outside quotes is no SQL, so a statement that is refused with them was written as XML. One that
+     * is valid as it stands holds them inside quotes only, where the author may mean the code itself; it is
+     * left alone. The codes of titles, prompts and choices are read already, as they are in the editor's text.
+     *
+     * @return whether a statement was left with a code in it
+     */
+    private static boolean readStandardXml(XmlElement report) {
+        if (ReportTemplateSqlValidator.validateReport(report) == null) {
+            return statements(report).stream().anyMatch(sql -> XML_SYNTAX.matcher(sql.getText()).find());
+        }
+        for (XmlElement statement : statements(report)) {
+            if (statement.getChildren().isEmpty()) {
+                statement.setText(readText(statement.getText()));
+            }
+        }
+        return false;
+    }
+
+    /** The meaning of a text by the rules of XML, or the text as it is when it does not follow them. */
+    private static String readText(String raw) {
+        try {
+            XmlElement element = XmlUtils.createSecureXmlTreeParser()
+                    .parse(new StringReader("<text>" + raw + "</text>")).getRootElement();
+            boolean onlyText = element.getContent().stream()
+                    .allMatch(part -> part instanceof XmlText || part instanceof XmlCdata);
+            // The stored copy has no way to write a carriage return.
+            return onlyText ? element.getText().replaceAll("\r\n?", "\n") : raw;
+        } catch (SAXException | IOException notXml) {
+            return raw;
+        }
+    }
+
+    private static boolean holdsXmlOutsideQuotes(XmlElement statement) {
+        return XML_SYNTAX.matcher(QUOTED_SQL.matcher(statement.getText()).replaceAll("''")).find();
+    }
+
+    /** The elements of a report whose text is run as SQL. */
+    private static List<XmlElement> statements(XmlElement report) {
+        List<XmlElement> statements = new ArrayList<>(report.getChildren("query"));
+        report.getChildren("param").forEach(param -> statements.addAll(param.getChildren("param-query")));
+        return statements;
     }
 
     private static boolean exceedsCharacterLimit(String value, int limit) {
