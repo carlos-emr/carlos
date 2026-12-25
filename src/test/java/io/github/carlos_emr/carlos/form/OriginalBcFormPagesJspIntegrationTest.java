@@ -54,6 +54,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 class OriginalBcFormPagesJspIntegrationTest {
     private static final String PAGES = "/WEB-INF/jsp/form/";
     private static final String BCAR_2003 = PAGES + "formbcarpg1.jsp";
+    private static final String BCAR_2007 = PAGES + "formbcar2007pg1.jsp";
     private static final String BCAR_2007_VISITS = PAGES + "formbcar2007pg2.jsp";
     private static final String BCAR_2007_MORE_VISITS = PAGES + "formbcar2007pg3.jsp";
     private static final String BCAR_2012 = PAGES + "formbcar2012pg1.jsp";
@@ -88,7 +89,7 @@ class OriginalBcFormPagesJspIntegrationTest {
         var records2020 = mock(FormBCAR2020Dao.class);
         when(records2020.find(RECORD)).thenReturn(record2020);
         server = JspRenderServer.builder(directory)
-                .jsp(BCAR_2003, BCAR_2007_VISITS, BCAR_2007_MORE_VISITS, BCAR_2012, BCAR_2012_VISITS, BCAR_2012_MORE_VISITS, BCAR_2020, NEWBORN_2008,
+                .jsp(BCAR_2003, BCAR_2007, BCAR_2007_VISITS, BCAR_2007_MORE_VISITS, BCAR_2012, BCAR_2012_VISITS, BCAR_2012_MORE_VISITS, BCAR_2020, NEWBORN_2008,
                         NEWBORN_2008_INFANT, NEWBORN_1, NEWBORN_2, NEWBORN_3, BIRTH_SUMMARY_2008)
                 .grantRole("doctor", "x")
                 .bean(DataSource.class, database.source)
@@ -150,6 +151,7 @@ class OriginalBcFormPagesJspIntegrationTest {
     @ParameterizedTest
     @CsvSource({
             BCAR_2003 + ",             formBCAR,     pg1_disVBAC",
+            BCAR_2007 + ",             formBCAR2007, pg1_eddByUsPerf",
             BCAR_2007_VISITS + ",      formBCAR2007, ar2_topVBAC",
             BCAR_2007_VISITS + ",      formBCAR2007, pg2_FM1",
             BCAR_2007_VISITS + ",      formBCAR2007, pg2_FM16",
