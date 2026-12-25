@@ -122,6 +122,19 @@ public final class LabReportPages implements AutoCloseable {
         };
     }
 
+    /** A report of two orders with one result each: a potassium, and a high FAKE Troponin that has a name but no code. */
+    public static String singleResultWithoutCode(String type) {
+        String hl7 = unnamedResults(type);
+        String end = "MDS".equals(type) ? "\n" : "\r";
+        String potassium = hl7.substring(0, hl7.indexOf("OBX|2|"));
+        String order = potassium.substring(potassium.indexOf("OBR|"));
+        String section = order.substring(order.indexOf("Potassium|") + 10, order.indexOf("|4.1"));
+        return potassium + order.substring(0, order.indexOf("OBX|")).replace("OBR|1|", "OBR|2|")
+                .replace("CHEM^Chemistry^L^CHEM", "CARD^Cardiology^L^CARD")
+                + "OBX|1|NM|^FAKE Troponin|" + section + "|99.9|ng/L|0-14|HH|||F|||20261001110000" + end
+                + (hl7.contains("ZRG|") ? hl7.substring(hl7.indexOf("ZRG|")) : "");
+    }
+
     /** A report with one named result, the potassium, and rows without a name that the parser hides on purpose. */
     public static String hiddenRows(String type) {
         return switch (type) {

@@ -181,6 +181,20 @@ class LabViewerAndPreviewJspIntegrationTest {
         }
     }
 
+    /** An order often holds one result, and that one can come without a code like any other. */
+    @ParameterizedTest
+    @ValueSource(strings = {"ALPHA", "CDL", "GDML", "CML", "HL7", "PATHL7", "CLS", "Spire", "BIOTEST", "TRUENORTH",
+            "HHSEMR", "MDS", "ExcellerisON", "CARLOS-CDS", "EPSILON", "MEDITECH", "IHAPOI"})
+    void shouldShowTheOnlyResultOfAnOrder_whenItHasNoCode(String type) throws Exception {
+        int lab = pages.store(type, LabReportPages.singleResultWithoutCode(type));
+
+        for (Document page : List.of(pages.viewer(lab), pages.preview(lab))) {
+            assertThat(cell(page, "Potassium", 2)).isEqualTo("4.1");
+            assertThat(cell(page, "FAKE Troponin", 2)).isEqualTo("99.9");
+            assertThat(cell(page, "FAKE Troponin", 3)).isEqualTo("HH");
+        }
+    }
+
     /** Text rows that belong to one test show its name once; without a code only the name tells two tests apart. */
     @ParameterizedTest
     @CsvSource({"CLS, CHEM", "PATHL7, CHEM", "PATHL7, CELLPATH"})

@@ -456,12 +456,9 @@ public class PATHL7Handler implements MessageHandler {
         int count = 0;
         try {
             count = msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATIONReps();
-            // if count is 1 there may only be an nte segment and no obx segments so check
-            if (count == 1) {
-                String test = msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(0).getOBX().getObservationIdentifier().getIdentifier().getValue();
-                // logger.info("name: "+test);
-                if (test == null)
-                    count = 0;
+            // An order with a comment and no result can hold one empty OBX. OBX-3.1 is optional on a real result.
+            if (count == 1 && msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(0).getOBX().isEmpty()) {
+                count = 0;
             }
         } catch (Exception e) {
             logger.error("Error retrieving obx count", e);

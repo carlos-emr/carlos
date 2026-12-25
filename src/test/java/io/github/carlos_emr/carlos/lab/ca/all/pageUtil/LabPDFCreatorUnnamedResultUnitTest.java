@@ -54,6 +54,17 @@ class LabPDFCreatorUnnamedResultUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"ALPHA", "CDL", "GDML", "CML", "HL7", "PATHL7", "CLS", "Spire", "BIOTEST", "TRUENORTH",
+            "HHSEMR", "MDS", "ExcellerisON", "CARLOS-CDS", "EPSILON", "MEDITECH", "IHAPOI"})
+    void shouldPrintTheOnlyResultOfAnOrder_whenItHasNoCode(String type) throws Exception {
+        List<String> lines = print(type, LabReportPages.singleResultWithoutCode(type));
+
+        for (String result : List.of("Potassium 4.1 N ", "FAKE Troponin 99.9 HH ")) {
+            assertThat(lines).as("each result once").filteredOn(line -> line.startsWith(result)).hasSize(1);
+        }
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"GDML", "ALPHA", "MEDITECH"})
     void shouldNotAddRows_whenTheParserHidesAnUnnamedRowOnPurpose(String type) throws Exception {
         assertThat(print(type, LabReportPages.hiddenRows(type)))

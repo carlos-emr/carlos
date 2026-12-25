@@ -420,6 +420,15 @@ class MessageUploaderCleanIntegrationTest extends CarlosTestBase {
         assertThat(countInfos()).isEqualTo(1);
     }
 
+    /** OBX-3.1 is optional, so the reader of Excelleris must not take a result without a code for an empty order. */
+    @Test
+    void shouldStoreAndMarkTheReport_whenItsOnlyResultHasNoCode() throws Exception {
+        String report = report("2.3", "OBX|1|NM|^FAKE Troponin||99.9|ng/L|0-14|HH|||F\r");
+
+        assertThat(upload("PATHL7", report)).isEqualTo(FileUploadCheck.StoreOutcome.STORED);
+        assertThat(storedReport().getResultStatus()).as("marked abnormal in the inbox").isEqualTo("A");
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"", "NTE|1||Specimen received, no result yet\\r", "OBX|1|NM|K^Potassium|||mmol/L|3.5-5.0||||I\\r"})
     void shouldStoreTheReport_whenItHasNoResultYet(String pending) throws Exception {
