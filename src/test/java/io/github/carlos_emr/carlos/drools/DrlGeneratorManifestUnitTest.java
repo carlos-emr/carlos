@@ -36,6 +36,8 @@ class DrlGeneratorManifestUnitTest {
             "drools/RuleBaseFactory.java",
             "encounter/oscarMeasurements/FlowSheetItem.java",
             "encounter/oscarMeasurements/MeasurementFlowSheet.java",
+            // Hands an updated item the rules its flowsheet has compiled already; builds no rule text.
+            "encounter/oscarMeasurements/MeasurementTemplateFlowSheetConfig.java",
             "encounter/oscarMeasurements/util/Recommendation.java",
             "encounter/oscarMeasurements/util/RuleBaseCreator.java",
             "encounter/oscarMeasurements/util/TargetColour.java",
