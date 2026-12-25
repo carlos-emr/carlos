@@ -175,6 +175,13 @@ final class PassedText {
         boolean later = hasWord(from, to, LATER);
         boolean denied = hasWord(from, to, DENIED);
         boolean leftOut = hasWord(from, to, LEAVES_OUT);
+        boolean permitted = hasWord(from, to, CONDITIONS);
+        boolean eventHold = isEventHoldSentence(from, to);
+        boolean sentenceCondition = false;
+        for (int i = from; i < to; i++) {
+            sentenceCondition |= tokens.at(i).kind() == SigToken.Kind.COMPARISON
+                    || tokens.is(i, "if", "when", "unless");
+        }
         boolean condition = false;
         boolean verb = false;
         boolean course = false;
@@ -193,8 +200,8 @@ final class PassedText {
             boolean time = often != null && !often.phrase().isOnce()
                     || tokens.in(i, SigVocabulary.EVENT_DAYS) && tokens.is(i + 1, "day", "days")
                     || SigVocabulary.WEEKDAYS.containsKey(tokens.at(i).word());
-            boolean omittedTarget = leftOut
-                    && tokens.is(i, "dose", "doses", "tomorrow", "today", "tonight", "first", "next");
+            boolean omittedTarget = leftOut && !denied && !sentenceCondition && !permitted && !eventHold
+                    && tokens.is(i, "dose", "doses", "tomorrow", "today", "tonight", "first", "1st", "next");
             if (changed && (later || toAmount) && !denied
                     || time && (leftOut || condition || verb && (denied || later))
                     || omittedTarget
@@ -203,6 +210,20 @@ final class PassedText {
             }
         }
         return tokens.is(from, "then", "or", "and", "again");
+    }
+
+    private boolean isEventHoldSentence(int from, int to) {
+        for (int i = from; i < to; i++) {
+            if (tokens.is(i, "before", "prior", "until") || tokens.is(i, "on") && tokens.is(i + 1, "day", "the")) {
+                for (int next = i + 1; next < to; next++) {
+                    if (tokens.in(next, SigVocabulary.EVENTS) || tokens.in(next, SigVocabulary.MEASUREMENTS)
+                            || tokens.is(next, "lab", "labs", "bloodwork", "blood", "bw", "op", "preop", "postop")) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     /** Withholds the quantity when the passed text says something about the dose. */

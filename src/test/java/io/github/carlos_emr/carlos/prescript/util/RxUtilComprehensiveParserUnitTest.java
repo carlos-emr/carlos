@@ -285,7 +285,6 @@ class RxUtilComprehensiveParserUnitTest extends CarlosUnitTestBase {
                 "Take 1 tablet daily for 7 days. Withhold if systolic BP < 100.",
                 "Take 1 tablet daily for 7 days. Hold AM dose on day of surgery.",
                 "Take 1 tablet daily for 7 days. Hold therapy if bleeding occurs.",
-                "Take 1 tablet daily for 7 days. Skip tomorrow.",
                 "Take 1 tablet daily for 7 days. If dizzy, hold.",
                 "Take 1 tablet daily for 7 days. Hold in morning before labs.",
                 "Take 1 tablet daily for 7 days. Hold until INR < 3.0.",
@@ -298,12 +297,30 @@ class RxUtilComprehensiveParserUnitTest extends CarlosUnitTestBase {
                 "Take 1 tablet daily for 7 days. Hold the dose under 60 bpm.",
                 "Take 1 tablet daily for 7 days. Hold tablet under the tongue until seen by the doctor.",
                 "Take 1 tablet daily for 7 days. Hold tablets in the mouth if dizzy.",
-                "Take 1 tablet daily for 7 days. If you miss a dose, skip it. Hold the next dose."
+                "Take 1 tablet daily for 7 days. If you miss a dose, skip it. Hold the next dose.",
+                "Do not skip doses. Take 1 tablet daily for 7 days.",
+                "Omit next dose if HR < 60. Take 1 tablet daily for 7 days.",
+                "Hold next dose before bloodwork. Take 1 tablet daily for 7 days."
         })
         void shouldSupplyTheWrittenCourse_whenDirectionsHoldOrSkipADose(String directions) {
             // A held dose stays in the bottle: the course is supplied as written and never short, and
             // the hold is saved with the directions, as OSCAR 19 and CARLOS 2026.08 do.
             assertOneTabletDailyForAWeek(directions);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {
+                "Take 1 tablet daily for 7 days. Skip tomorrow.",
+                "Skip tomorrow. Take 1 tablet daily for 7 days.",
+                "Take 1 tablet daily for 7 days. Hold the next dose.",
+                "Hold the next dose. Take 1 tablet daily for 7 days.",
+                "Take 1 tablet daily for 7 days. Omit the first dose.",
+                "Take 1 tablet daily for 7 days. Skip 2 doses."
+        })
+        void shouldWithholdQuantity_whenUnconditionalSkipOrHoldDropsASpecificDose(String directions) {
+            var rx = parse(directions);
+            assertThat(rx.getQuantity()).isEqualTo("0");
+            assertThat(rx.getNoQuantityReason()).isIn(NoQuantityReason.MAY_CHANGE, NoQuantityReason.UNREAD_TEXT);
         }
 
         /** Days without a dose that come back every week make the course shorter, by how much is not written. */

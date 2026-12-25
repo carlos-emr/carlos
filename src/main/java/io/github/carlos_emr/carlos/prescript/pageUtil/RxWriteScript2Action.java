@@ -87,6 +87,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.Vector;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -132,6 +133,9 @@ public final class RxWriteScript2Action extends ActionSupport {
     private static final String UP_TO_NINE_DIGITS = "\\d{1,9}";
     /** Medication audit-log content prefix, followed by the drug id. */
     private static final String AUDIT_DRUG_ID = "drugid=";
+    private static final String FIELD_TAKE_MIN = "takeMin";
+    private static final String FIELD_TAKE_MAX = "takeMax";
+    private static final String FIELD_QUANTITY_NOTICE = "quantityNotice";
 
     /** The only {@code action} values {@link #updateReRxDrug()} will act on. */
     private static final Set<String> RE_RX_ACTIONS =
@@ -1464,8 +1468,8 @@ public final class RxWriteScript2Action extends ActionSupport {
         if (directions && calQuantity.isEmpty()) result.put("clearCalculatedQuantity", true);
         result.put("calculationSequence", sequence);
         result.put("method", rx.getMethod());
-        result.put("takeMin", rx.getTakeMin());
-        result.put("takeMax", rx.getTakeMax());
+        result.put(FIELD_TAKE_MIN, rx.getTakeMin());
+        result.put(FIELD_TAKE_MAX, rx.getTakeMax());
         result.put("duration", rx.getDuration());
         result.put("frequency", rx.getFrequencyCode());
         result.put("route", rx.getRoute());
@@ -1475,7 +1479,7 @@ public final class RxWriteScript2Action extends ActionSupport {
         result.put("unitName", rx.getUnitName());
         result.put("priceQuantity", DrugPriceEstimate.dispenseQuantity(rx.getQuantity(), rx.getUnitName(), rx.getDrugForm()));
         result.put("policyViolations", localizedPolicyViolations(rx));
-        result.put("quantityNotice", StagedSigCalculator.notice(rx, request));
+        result.put(FIELD_QUANTITY_NOTICE, StagedSigCalculator.notice(rx, request));
         return result;
     }
 
@@ -1513,13 +1517,13 @@ public final class RxWriteScript2Action extends ActionSupport {
             RxPrescriptionData.Prescription current = stagedCard(bean, request.getParameter("randomId"));
             String revision = request.getParameter("draftRevision");
             if (current == null || current.getPendingSubmission() != null
-                    || (revision != null && !current.getDraftRevision().equals(revision))) {
+                    || (revision != null && !Objects.equals(current.getDraftRevision(), revision))) {
                 refuseStaleStash();
                 return NONE;
             }
             StagedSigCalculator.LegacyQuantityRequest previewRequest = new StagedSigCalculator.LegacyQuantityRequest(
-                    request.getParameter("takeMin"),
-                    request.getParameter("takeMax"),
+                    request.getParameter(FIELD_TAKE_MIN),
+                    request.getParameter(FIELD_TAKE_MAX),
                     Boolean.parseBoolean(request.getParameter("useExactMin")),
                     Boolean.parseBoolean(request.getParameter("useExactMax")),
                     request.getParameter("frequencyCode"),
@@ -1531,7 +1535,8 @@ public final class RxWriteScript2Action extends ActionSupport {
                     request.getParameter("unitName"),
                     request.getParameter("quantity"),
                     parseOptionalSiteOverride(request.getParameter("sites")),
-                    parseOptionalBoolean(request.getParameter("calendarDependent")));
+                    parseOptionalBoolean(request.getParameter("calendarDependent")).orElse(null),
+                    Boolean.parseBoolean(request.getParameter("autoQty")));
             StagedSigCalculator.LegacyQuantityPreview preview =
                     StagedSigCalculator.previewLegacyQuantity(current, previewRequest, request);
             Map<String, Object> payload = new java.util.LinkedHashMap<>();
@@ -1540,7 +1545,7 @@ public final class RxWriteScript2Action extends ActionSupport {
             payload.put("suggestedMax", preview.suggestedMax());
             payload.put("administrationUnit", preview.administrationUnit());
             payload.put("canRedrawFromFields", preview.canRedrawFromFields());
-            payload.put("quantityNotice", preview.quantityNotice());
+            payload.put(FIELD_QUANTITY_NOTICE, preview.quantityNotice());
             byte[] body = objectMapper.writeValueAsBytes(payload);
             response.setContentType("application/json");
             response.getOutputStream().write(body); // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- JSON numeric/boolean/bundle preview payload; no request text is emitted
@@ -1560,11 +1565,11 @@ public final class RxWriteScript2Action extends ActionSupport {
         };
     }
 
-    private static Boolean parseOptionalBoolean(String value) {
+    private static Optional<Boolean> parseOptionalBoolean(String value) {
         if (org.apache.commons.lang3.StringUtils.isBlank(value)) {
-            return null;
+            return Optional.empty();
         }
-        return Boolean.parseBoolean(value.trim());
+        return Optional.of(Boolean.parseBoolean(value.trim()));
     }
 
     /**
@@ -1791,9 +1796,9 @@ public final class RxWriteScript2Action extends ActionSupport {
                 if (Set.of("frequency", "minimum", "maximum", "duration", "durationUnit", "prnVal").contains(strArr[0])) {
                     rx.markDosingFieldEdited();
                 }
-                payload.put("quantityNotice", StagedSigCalculator.notice(rx, request));
-                if ("minimum".equals(strArr[0])) payload.put("takeMin", DoseText.of(rx.getTakeMin()));
-                if (maximumUpdated || "maximum".equals(strArr[0])) payload.put("takeMax", DoseText.of(rx.getTakeMax()));
+                payload.put(FIELD_QUANTITY_NOTICE, StagedSigCalculator.notice(rx, request));
+                if ("minimum".equals(strArr[0])) payload.put(FIELD_TAKE_MIN, DoseText.of(rx.getTakeMin()));
+                if (maximumUpdated || "maximum".equals(strArr[0])) payload.put(FIELD_TAKE_MAX, DoseText.of(rx.getTakeMax()));
                 byte[] body = objectMapper.writeValueAsBytes(payload);
                 response.setContentType("application/json");
                 // Only server-generated numeric values are serialized, with an explicit JSON content type.

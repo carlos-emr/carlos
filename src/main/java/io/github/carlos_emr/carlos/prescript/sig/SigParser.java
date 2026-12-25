@@ -222,6 +222,163 @@ public final class SigParser {
 
     private static final int MAX_FREQUENCY_LENGTH = 256;
 
+    /**
+     * Maps a product's dosage form and strength context to the canonical administration unit used when redrawing
+     * structured directions ({@code Tabs}, {@code Caps}, {@code Drops}, {@code mL}, {@code Patch}, {@code Puffs},
+     * {@code Sprays}, {@code Supp}, {@code gm}), or empty string when no safe administration unit is known.
+     *
+     * @param product ProductContext the product, possibly {@code null}
+     * @return String canonical administration unit label, or empty string (fail closed)
+     */
+    public static String administrationUnit(ProductContext product) {
+        if (product == null) {
+            return "";
+        }
+        ProductForm form = ProductForm.of(product);
+        ProductStrength strength = ProductStrength.of(product);
+        boolean hasVolume = strength.volume() != null
+                || DoseUnit.isVolumeConcentrationUnitText(product.dosage())
+                || DoseUnit.isVolumeConcentrationUnitText(product.unit());
+        boolean hasActivity = DoseUnit.isActivityUnitText(product.dosage())
+                || DoseUnit.isActivityUnitText(product.unit())
+                || strength.ingredients().stream().anyMatch(part -> part.unit() == DoseUnit.INTERNATIONAL_UNIT);
+        boolean meteredActuation = DoseUnit.isActuationUnitText(product.dosage())
+                || DoseUnit.isActuationUnitText(product.unit());
+        return form.administrationUnit(hasVolume, hasActivity, meteredActuation);
+    }
+
+    /**
+     * Whether a DrugRef or written unit token represents a drug strength or concentration rather than an
+     * administration count.
+     *
+     * @param unit String unit label, possibly {@code null}
+     * @return boolean {@code true} for strength/concentration units such as {@code mg}, {@code µg}, {@code mg/5mL}
+     */
+    public static boolean isStrengthUnit(String unit) {
+        return DoseUnit.isStrengthUnitText(unit);
+    }
+
+    /**
+     * Normalizes a dose or dispensing unit label into a canonical comparable token.
+     *
+     * @param unit String unit label, possibly {@code null}
+     * @return String canonical comparable unit token
+     */
+    public static String comparableDispensingUnit(String unit) {
+        return DoseUnit.comparableDispensingUnit(unit);
+    }
+
+    /**
+     * Whether two dispensing or administration unit labels represent the same unit (including {@code squirt} and
+     * {@code spray}, {@code gm} and {@code g}, {@code supp} and {@code suppository}, and {@code inhalations} and
+     * {@code puff}).
+     *
+     * @param first  String first unit label, possibly {@code null}
+     * @param second String second unit label, possibly {@code null}
+     * @return boolean {@code true} when both represent the same unit
+     */
+    public static boolean isSameDispensingUnit(String first, String second) {
+        return DoseUnit.isSameDispensingUnit(first, second);
+    }
+
+    /**
+     * Computes the exact unrounded rational dispensing amount for a single-step legacy editor preview using the
+     * parser's own {@link Schedule}, {@link Course}, and {@link ExactAmount} arithmetic.
+     *
+     * @param dose              ExactAmount dose per administration at one site; must be positive
+     * @param sites             int administration site multiplier ({@code 1} or {@code 2})
+     * @param frequency         String frequency code or wording (e.g. {@code BID}, {@code Q4-6H}, {@code QOD})
+     * @param dailyRateOverride ExactAmount optional clinic {@code ctl_frequency} daily rate (used for custom clinic
+     *                          codes or the lower end of a ranged frequency such as {@code Q4-6H})
+     * @param duration          ExactAmount course length value; must be positive
+     * @param durationUnit      String duration unit ({@code D}, {@code W}, or {@code M})
+     * @param storedDirections  String optional stored directions to preserve schedule basis (such as {@code Q24H}
+     *                          stored under code {@code OD})
+     * @param product           ProductContext optional product context for parsing {@code storedDirections}
+     * @return ExactAmount exact unrounded dispense amount, or {@code null} when incalculable or calendar-dependent
+     */
+    public static ExactAmount dispenseAmount(ExactAmount dose, int sites, String frequency,
+                                             ExactAmount dailyRateOverride, ExactAmount duration, String durationUnit,
+                                             String storedDirections, ProductContext product) {
+        if (dose == null || dose.compareValueTo(ExactAmount.ZERO) <= 0
+                || (sites != 1 && sites != 2)
+                || duration == null || duration.compareValueTo(ExactAmount.ZERO) <= 0) {
+            return null;
+        }
+        int unitDays = Timetable.daysInUnit(durationUnit);
+        if (unitDays == 0) {
+            return null;
+        }
+        Course course = Course.of(duration, unitDays);
+        if (course.days().isAbove(Timetable.LONGEST)) {
+            return null;
+        }
+        String trimmedFreq = frequency == null ? "" : frequency.strip();
+        Schedule schedule = storedScheduleMatching(storedDirections, trimmedFreq, product);
+        if (schedule == null && !trimmedFreq.isEmpty()) {
+            schedule = scheduleOf(trimmedFreq);
+        }
+        ExactAmount administrations = administrationsForPreview(course, schedule, trimmedFreq, dailyRateOverride);
+        if (administrations == null || administrations.compareValueTo(ExactAmount.ZERO) <= 0) {
+            return null;
+        }
+        return dose.times(sites).times(administrations);
+    }
+
+    private static ExactAmount administrationsForPreview(Course course, Schedule schedule, String frequency,
+                                                         ExactAmount dailyRateOverride) {
+        boolean hasOverride = dailyRateOverride != null && dailyRateOverride.compareValueTo(ExactAmount.ZERO) > 0;
+        if (schedule == null) {
+            return hasOverride ? course.days().times(dailyRateOverride) : null;
+        }
+        if (schedule.calendarDependent()) {
+            return null;
+        }
+        if (hasOverride && isRangeFrequencyCode(frequency)) {
+            ExactAmount scheduleRate = ExactAmount.fraction(schedule.times(), schedule.days());
+            if (scheduleRate.isAbove(dailyRateOverride)) {
+                ExactAmount raw = course.days().times(dailyRateOverride);
+                if (schedule.isHourly()) {
+                    java.math.BigDecimal ceil = raw.numerator().divide(raw.denominator(), 0,
+                            java.math.RoundingMode.CEILING);
+                    return ExactAmount.of(ceil);
+                }
+                if (schedule.days() == 1) {
+                    return raw;
+                }
+            }
+        }
+        return course.administrations(schedule);
+    }
+
+    private static boolean isRangeFrequencyCode(String frequency) {
+        return frequency != null && (frequency.indexOf('-') >= 0 || frequency.indexOf('\u2013') >= 0);
+    }
+
+    private static Schedule storedScheduleMatching(String storedDirections, String frequency, ProductContext product) {
+        if (storedDirections == null || storedDirections.isBlank() || frequency.isEmpty()) {
+            return null;
+        }
+        SigText text = SigText.of(storedDirections);
+        if (text.text().isBlank() || text.tooLong()) {
+            return null;
+        }
+        ProductContext ctx = product == null ? ProductContext.ofForm("") : product;
+        ProductForm form = ProductForm.of(ctx);
+        ProductStrength strength = ProductStrength.of(ctx);
+        SigTokens tokens = MisspeltWords.mended(CombinedStrengths.joined(
+                ProductNames.of(ctx, strength).removedFrom(SigLexer.tokenize(text.text())), strength));
+        SigReading reading = SigStepComposer.compose(SigPhraseParser.parse(tokens, form));
+        if (reading.steps().size() != 1) {
+            return null;
+        }
+        Schedule stored = reading.steps().getFirst().schedule();
+        if (stored == null || !stored.isConvertible() || !SigText.sameAscii(stored.code(), frequency)) {
+            return null;
+        }
+        return stored;
+    }
+
     private static Schedule scheduleOf(String frequency) {
         if (frequency == null) {
             return null;

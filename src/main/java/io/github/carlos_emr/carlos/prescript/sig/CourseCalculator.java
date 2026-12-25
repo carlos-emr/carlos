@@ -26,7 +26,6 @@ package io.github.carlos_emr.carlos.prescript.sig;
 import java.time.DayOfWeek;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 import java.util.function.Consumer;
 
 /**
@@ -114,19 +113,22 @@ final class CourseCalculator {
             spans.add(new MaximumDoseValidator.StepSpan(step, starts.get(i), ends.get(i), resolved));
             amount = taken == null ? amount : amount.plus(taken);
         }
+        List<SigPhrase.Maximum> maxima = reading.maxima().stream().distinct().toList();
+        if (!maxima.isEmpty() && (reading.steps().size() > 1 || reading.cycles() > 1 || reading.again())) {
+            List<MaximumDoseValidator.StepSpan> courseSpans = expandSpans(spans, days);
+            ExactAmount courseDays = spanEnd(courseSpans);
+            for (SigPhrase.Maximum maximum : maxima) {
+                SigDoubt excess = maximums.checkCourse(courseSpans, courseDays, maximum, firstDay);
+                if (excess != null) {
+                    doubts.accept(excess);
+                }
+            }
+        }
         boolean counted = reading.steps().stream().flatMap(step -> step.doses().stream())
                 .anyMatch(dose -> dose.dose() != null);                            // not "apply BID x 7 d then daily"
         if (reading.steps().size() > 1 && counted
                 && !reading.steps().stream().allMatch(CourseCalculator::isWrittenInFull)) {
             doubts.accept(isOnlyTheLastStepOpen() ? SigDoubt.LAST_STEP_OPEN : SigDoubt.STEP_INCOMPLETE);
-        }
-        if (complete && reading.steps().size() > 1) {
-            for (SigPhrase.Maximum maximum : reading.maxima()) {
-                SigDoubt excess = maximums.checkCourse(spans, days, maximum, firstDay);
-                if (excess != null) {
-                    doubts.accept(excess);
-                }
-            }
         }
         if (reading.steps().stream().anyMatch(CourseCalculator::endsBeforeSecondDose)) {
             doubts.accept(SigDoubt.COURSE_TOO_SHORT);
@@ -142,6 +144,52 @@ final class CourseCalculator {
             doubts.accept(SigDoubt.UNITS_DIFFER);
         }
         return new Total(repeated(amount), totalDays, complete, complete ? List.copyOf(each) : List.of());
+    }
+
+    private List<MaximumDoseValidator.StepSpan> expandSpans(List<MaximumDoseValidator.StepSpan> baseSpans,
+                                                            ExactAmount passDays) {
+        List<MaximumDoseValidator.StepSpan> current = baseSpans;
+        int cycles = reading.cycles();
+        if (cycles > 1) {
+            ExactAmount cycleStep = passDays.plus(ExactAmount.of(reading.daysOff()));
+            if (cycles <= Timetable.LONGEST.wholeValue()
+                    && !cycleStep.times(cycles).isAbove(Timetable.LONGEST)) {
+                List<MaximumDoseValidator.StepSpan> expanded = new ArrayList<>(baseSpans.size() * cycles);
+                for (int c = 0; c < cycles; c++) {
+                    ExactAmount shift = cycleStep.times(c);
+                    for (MaximumDoseValidator.StepSpan span : baseSpans) {
+                        expanded.add(new MaximumDoseValidator.StepSpan(
+                                span.step(), span.start().plus(shift), span.end().plus(shift), span.units()));
+                    }
+                }
+                current = expanded;
+            }
+        }
+        if (reading.again()) {
+            ExactAmount end = spanEnd(current);
+            ExactAmount shift = reading.againAfter() != null ? reading.againAfter()
+                    : end.isZero() ? ExactAmount.ZERO : end;
+            if (!end.plus(shift).isAbove(Timetable.LONGEST)) {
+                List<MaximumDoseValidator.StepSpan> doubled = new ArrayList<>(current.size() * 2);
+                doubled.addAll(current);
+                for (MaximumDoseValidator.StepSpan span : current) {
+                    doubled.add(new MaximumDoseValidator.StepSpan(
+                            span.step(), span.start().plus(shift), span.end().plus(shift), span.units()));
+                }
+                current = doubled;
+            }
+        }
+        return current;
+    }
+
+    private static ExactAmount spanEnd(List<MaximumDoseValidator.StepSpan> spans) {
+        ExactAmount end = ExactAmount.ZERO;
+        for (MaximumDoseValidator.StepSpan span : spans) {
+            if (span.end().isAbove(end)) {
+                end = span.end();
+            }
+        }
+        return end;
     }
 
     /**
@@ -165,11 +213,14 @@ final class CourseCalculator {
         int whole = days % 30 == 0 ? 30 : days % 7 == 0 ? 7 : 1;
         ExactAmount most = supply != null ? supply : total().amount();
         ExactAmount finished = lengthOfFirst(reading.steps().size() - 1);
+        if (finished == null) {
+            return null;
+        }
         int low = 0;
         int high = Timetable.LONGEST.wholeValue() / whole;
         while (low < high) {
             int middle = (low + high + 1) / 2;
-            ExactAmount used = finished == null ? null : amountWithLastStepOf(middle * whole);
+            ExactAmount used = amountWithLastStepOf(middle * whole);
             if (used == null) {
                 return null;
             }
@@ -229,7 +280,7 @@ final class CourseCalculator {
         SigReading.Step only = reading.steps().getFirst();
         SigReading.TimedDose dose = reading.firstDose();
         boolean single = reading.steps().size() == 1 && only.doses().size() == 1 && only.course() == null
-                && dose.schedule() != null && dose.schedule().isOnce();
+                && dose != null && dose.schedule() != null && dose.schedule().isOnce();
         if (!single) {
             doubts.accept(SigDoubt.MAY_REPEAT);
         }
@@ -253,7 +304,11 @@ final class CourseCalculator {
         Course ofFourWeeks = Course.of(course.amount(), FOUR_WEEKS);
         return step.doses().stream().map(SigReading.TimedDose::schedule)
                 .anyMatch(schedule -> schedule != null && schedule.isCycleOfWeeks() && !schedule.calendarDependent()
-                        && !Objects.equals(course.administrations(schedule), ofFourWeeks.administrations(schedule)));
+                        && !sameValue(course.administrations(schedule), ofFourWeeks.administrations(schedule)));
+    }
+
+    private static boolean sameValue(ExactAmount first, ExactAmount second) {
+        return first == null ? second == null : second != null && first.sameValue(second);
     }
 
     /** Whether a step has every part, even when the strength of the product is not known. */
@@ -375,7 +430,7 @@ final class CourseCalculator {
         return schedule.isEveryFewMinutes() ? ExactAmount.ONE : daysOfDoses(schedule, step.doseCount());
     }
 
-    /** {@code daily x 5 doses}: 5 days; {@code every other day x 4 doses}: 8 days, for the next dose would be on the 9th. */
+    /** {@code daily x 5 doses}: 5 days; {@code every other day x 4 doses}: 8 days; {@code BID x 3 doses}: 2 days. */
     private static ExactAmount daysOfDoses(Schedule schedule, int doses) {
         int low = 0;
         int high = Timetable.LONGEST.wholeValue();
@@ -389,6 +444,13 @@ final class CourseCalculator {
             low = over ? low : middle;
             high = over ? middle - 1 : high;
         }
-        return low == 0 ? ExactAmount.ONE : ExactAmount.of(low);
+        if (low == 0) {
+            return ExactAmount.ONE;
+        }
+        ExactAmount covered = Course.of(ExactAmount.of(low), 1).administrations(schedule);
+        if (covered != null && ExactAmount.of(doses).isAbove(covered)) {
+            return ExactAmount.of(low + 1);
+        }
+        return ExactAmount.of(low);
     }
 }

@@ -474,11 +474,11 @@ final class CourseParser {
      * course.
      *
      * @param i int position
-     * @return int the position after it, or -1
+     * @return PhraseMatch of SigPhrase.Again with the parsed repeat delay and next token index, or {@code null}
      */
-    int again(int i) {
+    PhraseMatch<SigPhrase.Again> again(int i) {
         if (!tokens.is(i, "repeat", "repeated")) {
-            return -1;
+            return null;
         }
         int at = tokens.skip(i + 1, "dose", "the", "same", "treatment", "course", "regimen");
         boolean once = tokens.is(at, "once") || tokens.is(at, "x") && tokens.at(at + 1).wholeValue() == 1;
@@ -486,18 +486,21 @@ final class CourseParser {
             at = tokens.is(at, "x") ? at + 2 : at + 1;
         }
         if (tokens.is(at, "on") && tokens.is(at + 1, "day") && tokens.at(at + 2).wholeValue() > 1) {
-            return at + 3;
+            return new PhraseMatch<>(new SigPhrase.Again(ExactAmount.of(tokens.at(at + 2).wholeValue() - 1)), at + 3);
         }
         if (!tokens.is(at, "in", "after")) {
-            return once && !tokens.isNumber(at - 1) ? at : -1;
+            return once && !tokens.isNumber(at - 1) ? new PhraseMatch<>(new SigPhrase.Again(), at) : null;
         }
         AmountParser.Range wait = amounts.range(at + 1);
-        if (wait == null || !SigVocabulary.DAYS_IN.containsKey(tokens.at(wait.next()).word())
-                && !tokens.in(wait.next(), SigVocabulary.HOUR_WORDS)) {
-            return -1;
+        Integer unitDays = wait == null ? null : SigVocabulary.DAYS_IN.get(tokens.at(wait.next()).word());
+        boolean inHours = wait != null && unitDays == null && tokens.in(wait.next(), SigVocabulary.HOUR_WORDS);
+        if (wait == null || unitDays == null && !inHours) {
+            return null;
         }
+        ExactAmount after = inHours ? wait.min().dividedBy(ExactAmount.of(24)) : wait.min().times(unitDays);
         int next = wait.next() + 1;
-        return tokens.is(next, "once")
+        int end = tokens.is(next, "once")
                 ? next + 1 : tokens.is(next, "x") && tokens.at(next + 1).wholeValue() == 1 ? next + 2 : next;
+        return new PhraseMatch<>(new SigPhrase.Again(after), end);
     }
 }

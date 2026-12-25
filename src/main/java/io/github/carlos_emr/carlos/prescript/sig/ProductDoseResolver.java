@@ -47,8 +47,20 @@ final class ProductDoseResolver {
     private static final ExactAmount MOST_UNITS = ExactAmount.of(20);
     /** More than anyone takes at one time, even when it says how much each holds: {@code 25 x 50 mg tabs}. */
     private static final ExactAmount MOST_CHECKED_UNITS = ExactAmount.of(40);
+    /** Maximum single-administration drops, mL, or unstated eye/ear units (corpus max 5; preserves eye flushes). */
+    private static final ExactAmount MOST_EYE_OR_EAR_UNITS = ExactAmount.of(20);
+    /** Maximum oral or topical drops per administration (preserves oral psychiatric drops such as 100 gouttes). */
+    private static final ExactAmount MOST_ORAL_DROPS = ExactAmount.of(100);
     /** A bare number above this is no volume that anyone takes at once. */
     private static final ExactAmount MOST_MILLILITRES = ExactAmount.of(100);
+    /** Maximum explicit millilitres per administration outside eye/ear (preserves PEG boluses and bowel preps). */
+    private static final ExactAmount MOST_EXPLICIT_MILLILITRES = ExactAmount.of(1000);
+    /** Maximum direct grams per administration for topical or vaginal formulations. */
+    private static final ExactAmount MOST_GRAMS_TOPICAL = ExactAmount.of(100);
+    /** Maximum direct grams per administration for bulk oral powders (preserves 68 g and 238 g PEG cleanouts). */
+    private static final ExactAmount MOST_GRAMS_BULK_POWDER = ExactAmount.of(250);
+    /** Maximum single-administration sprays, pumps, vials, sachets, scoops, or applications. */
+    private static final ExactAmount MOST_SPRAYED_OR_PACKED = ExactAmount.of(10);
     /** More cream than a pump or an applicator holds: {@code 1 pump (30 g)} names the tube. */
     private static final ExactAmount MOST_GRAMS_OF_CREAM = ExactAmount.of(10);
     /** More powder than a scoop holds. */
@@ -86,6 +98,7 @@ final class ProductDoseResolver {
     private final boolean swallowed;
     private final boolean inhaled;
     private final boolean rectal;
+    private final boolean eyeOrEar;
     /** A liquid, a powder or a cream, of which a bare number says nothing. Drops for a named eye or ear are counted. */
     private final boolean isPoured;
     /** One amount of drug is prescribed, and its verb does not speak of puffs or vials. */
@@ -113,6 +126,10 @@ final class ProductDoseResolver {
                 || !injected && !tabletTaken && isPutOnTheBody(reading);
         this.rectal = reading.routes().contains("PR");
         this.inhaled = reading.routes().contains("INH") || INHALING.contains(reading.method().verb());
+        this.eyeOrEar = form.is(Trait.EYE) || form.is(Trait.EAR)
+                || reading.steps().stream().flatMap(step -> step.doses().stream())
+                        .anyMatch(dose -> dose.site() != null
+                                && (dose.site().organ() == Site.Organ.EYE || dose.site().organ() == Site.Organ.EAR));
         this.mayBeOneUnit = !product.requireKnownStrength() && !NEVER_ONE_UNIT.contains(reading.method().verb())
                 && hasOneAmountOfDrug(reading);
         this.hasAmountsOfDrug = reading.steps().stream().flatMap(step -> step.doses().stream())
@@ -183,9 +200,12 @@ final class ProductDoseResolver {
     private static boolean isPoured(ProductForm form, ProductStrength strength, SigReading reading) {
         boolean poured = form.is(Trait.LIQUID) || form.is(Trait.TOPICAL) || form.is(Trait.POWDER)
                 || form.isUnknown() && strength.volume() != null;
-        boolean dropped = form.is(Trait.EYE) || form.is(Trait.EAR) || form.is(Trait.DROPS) || form.is(Trait.SPRAYED)
+        // Ophthalmic ointments and gels are non-liquid semi-solids, so bare unitless numbers must be withheld.
+        boolean semiSolid = form.is(Trait.TOPICAL) && !form.is(Trait.LIQUID);
+        boolean dropped = !semiSolid && (form.is(Trait.EYE) || form.is(Trait.EAR) || form.is(Trait.DROPS)
+                || form.is(Trait.SPRAYED)
                 || reading.steps().stream().flatMap(step -> step.doses().stream())
-                        .anyMatch(dose -> dose.site() != null);
+                        .anyMatch(dose -> dose.site() != null));
         boolean inhaled = form.is(Trait.POWDER) && !form.is(Trait.LIQUID) && reading.routes().contains("INH");
         return poured && !dropped && !inhaled;                                     // "1 inh BID" of an inhaled powder
     }
@@ -243,7 +263,10 @@ final class ProductDoseResolver {
         }
         DoseUnit unit = dose.unit();
         if (unit == DoseUnit.GRAM && weighed && !injected) {
-            return new UnitCount(dose.min(), dose.max());
+            ExactAmount maxGrams = form.is(Trait.POWDER) || !form.is(Trait.TOPICAL) && !applied
+                    ? MOST_GRAMS_BULK_POWDER : MOST_GRAMS_TOPICAL;
+            return dose.max().isAbove(maxGrams)
+                    ? doubt(SigDoubt.IMPLAUSIBLE_COUNT) : new UnitCount(dose.min(), dose.max());
         }
         if (unit == DoseUnit.INTERNATIONAL_UNIT && (isActivityOfALiquid(dose) || isCountOrActivity(dose))) {
             return doubt(SigDoubt.DOSE_IN_UNITS);
@@ -442,8 +465,10 @@ final class ProductDoseResolver {
         boolean checked = beside != null && beside.unit().isStrength() && strength.isComparableWith(beside.unit());
         ExactAmount most = switch (dose.unit()) {
             case PATCH, SUPPOSITORY, APPLICATOR -> MOST_NAMED_UNITS;
-            case UNSTATED -> measured ? MOST_MILLILITRES : MOST_UNITS;
-            case MILLILITRE, DROP -> null;
+            case SPRAY, PUMP, VIAL, SACHET, SCOOP, APPLICATION -> MOST_SPRAYED_OR_PACKED;
+            case DROP -> eyeOrEar ? MOST_EYE_OR_EAR_UNITS : MOST_ORAL_DROPS;
+            case MILLILITRE -> eyeOrEar ? MOST_EYE_OR_EAR_UNITS : MOST_EXPLICIT_MILLILITRES;
+            case UNSTATED -> eyeOrEar ? MOST_EYE_OR_EAR_UNITS : measured ? MOST_MILLILITRES : MOST_UNITS;
             default -> checked ? MOST_CHECKED_UNITS : MOST_UNITS;
         };
         return most != null && dose.max().isAbove(most)
@@ -646,19 +671,45 @@ final class ProductDoseResolver {
      */
     ExactAmount drugIn(Dose dose, UnitCount units, DoseUnit unit, int ingredient) {
         if (dose.unit().isStrength()) {
+            if (dose.second() != null || isWrittenAsBothIngredients(dose)) {
+                List<ProductStrength> parts = strength.isComparableWith(unit) ? strength.parts(unit) : List.of();
+                if (units != null && strength.volume() == null && parts.size() > ingredient) {
+                    ProductStrength.Ingredient part = parts.get(ingredient).ingredients().getFirst();
+                    return part.unit().inBaseUnits(part.amount()).times(units.max());
+                }
+                if (dose.second() != null && ingredient == 1) {
+                    return dose.unit().measuresSameAs(unit) ? dose.unit().inBaseUnits(dose.second()) : null;
+                }
+            }
             return dose.unit().measuresSameAs(unit) ? dose.unit().inBaseUnits(dose.max()) : null;
         }
         if (strength.isComparableWith(unit) && !strength.hourly()) {
-            ProductStrength.Ingredient part = strength.parts(unit).get(ingredient).ingredients().getFirst();
-            ExactAmount amount = units != null ? units.max() : dose.max();
-            ExactAmount held = part.unit().inBaseUnits(part.amount()).times(amount);
-            return strength.volume() == null ? held : held.dividedBy(strength.volume());
+            List<ProductStrength> parts = strength.parts(unit);
+            if (parts.size() > ingredient) {
+                ProductStrength.Ingredient part = parts.get(ingredient).ingredients().getFirst();
+                ExactAmount amount = units != null ? units.max() : dose.max();
+                ExactAmount held = part.unit().inBaseUnits(part.amount()).times(amount);
+                if (strength.volume() == null) {
+                    return held;
+                }
+                boolean discreteContainer = dose.unit() == DoseUnit.VIAL
+                        || rectal && dose.unit() != DoseUnit.MILLILITRE;
+                if (discreteContainer) {
+                    // Per-1-mL concentration says nothing about container size; fall through to beside strength.
+                    if (!strength.volume().sameValue(ExactAmount.ONE)) {
+                        return held;
+                    }
+                } else if (quantityUnit(dose).equals("mL")) {
+                    return held.dividedBy(strength.volume());
+                }
+            }
         }
         Dose.Strength beside = dose.strength();
         if (beside == null || !beside.unit().measuresSameAs(unit)) {
             return null;
         }
-        ExactAmount amount = beside.unit().inBaseUnits(beside.amount());
+        ExactAmount raw = beside.second() != null && ingredient == 1 ? beside.second() : beside.amount();
+        ExactAmount amount = beside.unit().inBaseUnits(raw);
         boolean each = beside.scope() == Dose.Scope.EACH || beside.scope() == Dose.Scope.UNSAID;
         return each ? amount.times(dose.max()) : amount;
     }

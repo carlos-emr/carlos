@@ -254,8 +254,15 @@ sealed interface SigPhrase permits Dose, Schedule, Site, Course, SigPhrase.Metho
     record DayHeader(Course course) implements SigPhrase {
     }
 
-    /** {@code repeat in 7 days}: the course is taken once more. */
-    record Again() implements SigPhrase {
+    /**
+     * {@code repeat in 7 days}: the course is taken once more.
+     *
+     * @param after ExactAmount delay in days before the repeat starts, or {@code null} when unspecified
+     */
+    record Again(ExactAmount after) implements SigPhrase {
+        Again() {
+            this(null);
+        }
     }
 
     /**

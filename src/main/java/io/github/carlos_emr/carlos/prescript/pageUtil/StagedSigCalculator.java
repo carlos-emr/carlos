@@ -22,8 +22,8 @@
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData.Prescription;
+import io.github.carlos_emr.carlos.prescript.sig.ExactAmount;
 import io.github.carlos_emr.carlos.prescript.sig.NoQuantityReason;
 import io.github.carlos_emr.carlos.prescript.sig.ParsedSig;
 import io.github.carlos_emr.carlos.prescript.sig.SigClarification;
@@ -35,14 +35,11 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 
 import java.math.BigDecimal;
-import java.math.BigInteger;
-import java.text.Normalizer;
+import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -130,7 +127,8 @@ public final class StagedSigCalculator {
      * @param submittedQuantity String submitted quantity field text
      */
     public static void applyQuantityEdit(Prescription rx, String submittedQuantity) {
-        String normalizedQuantity = Strings.CI.equals("null", submittedQuantity) ? "" : submittedQuantity;
+        String normalizedQuantity = submittedQuantity == null || Strings.CI.equals("null", submittedQuantity)
+                ? "" : submittedQuantity;
         if (rx.isDurationFromMitte()) {
             rx.setDurationSpecifiedByUser(false);
         }
@@ -286,13 +284,13 @@ public final class StagedSigCalculator {
         if (calculated.isQuantitySuggested()) {
             boolean contradictsPrior = carriedCount != null && !carriedCount.equals(before.getQuantity());
             boolean own = carriedHasValue && (before.isQuantityTyped() || contradictsPrior);
-            if (own && !before.getQuantity().equals(calculated.getQuantity())) {
+            if (own && !Objects.equals(before.getQuantity(), calculated.getQuantity())) {
                 String counted = calculated.getQuantity();
                 calculated.copyDispenseFieldsFrom(before);
                 calculated.setNoQuantityReason(null, "");
                 calculated.setDirectionsCountedQuantity(counted);
             } else if (carriedHasValue && carriedCount != null && carriedCount.equals(before.getQuantity())
-                    && !before.getQuantity().equals(calculated.getQuantity())) {
+                    && !Objects.equals(before.getQuantity(), calculated.getQuantity())) {
                 calculated.setPreviousCarriedQuantity(before.getQuantity());
             }
             return;
@@ -470,6 +468,7 @@ public final class StagedSigCalculator {
      * @param quantity                  String current quantity field text, possibly empty
      * @param sitesOverride             Integer client-side site count override (only {@code 0} may downgrade), optional
      * @param calendarDependentOverride Boolean client-side calendar-dependency flag, optional
+     * @param autoQty                   boolean whether automatic quantity synchronization is checked
      * @since 2026-12-24
      */
     public record LegacyQuantityRequest(
@@ -486,7 +485,46 @@ public final class StagedSigCalculator {
             String unitName,
             String quantity,
             Integer sitesOverride,
-            Boolean calendarDependentOverride) {
+            Boolean calendarDependentOverride,
+            boolean autoQty) {
+
+        /**
+         * Creates a legacy quantity preview request with {@code autoQty} defaulted to {@code false}.
+         *
+         * @param takeMin                   String lower dose field value
+         * @param takeMax                   String upper dose field value
+         * @param useExactMin               boolean whether {@code takeMin} still matches the card's recorded minimum
+         * @param useExactMax               boolean whether {@code takeMax} still matches the card's recorded maximum
+         * @param frequencyCode             String selected frequency code
+         * @param dailyMin                  String clinic frequency table minimum daily rate, optional
+         * @param dailyMax                  String clinic frequency table maximum daily rate, optional
+         * @param duration                  String course duration value
+         * @param durationUnit              String course duration unit ({@code D}, {@code W}, or {@code M})
+         * @param doseUnit                  String currently selected dose unit display text
+         * @param unitName                  String dispensing unit text, possibly empty
+         * @param quantity                  String current quantity field text, possibly empty
+         * @param sitesOverride             Integer client-side site count override, optional
+         * @param calendarDependentOverride Boolean client-side calendar-dependency flag, optional
+         */
+        public LegacyQuantityRequest(
+                String takeMin,
+                String takeMax,
+                boolean useExactMin,
+                boolean useExactMax,
+                String frequencyCode,
+                String dailyMin,
+                String dailyMax,
+                String duration,
+                String durationUnit,
+                String doseUnit,
+                String unitName,
+                String quantity,
+                Integer sitesOverride,
+                Boolean calendarDependentOverride) {
+            this(takeMin, takeMax, useExactMin, useExactMax, frequencyCode, dailyMin, dailyMax,
+                    duration, durationUnit, doseUnit, unitName, quantity, sitesOverride,
+                    calendarDependentOverride, false);
+        }
     }
 
     /**
@@ -497,7 +535,7 @@ public final class StagedSigCalculator {
      * @param suggestedMax        Long upper suggested dispense count, or {@code null} when unavailable
      * @param administrationUnit  String administration unit mapped from the product's drug form, or empty
      * @param canRedrawFromFields boolean whether single-step controls can safely redraw the directions
-     * @param quantityNotice      String localized quantity notice for the staged card
+     * @param quantityNotice      String localized quantity notice for the current preview state
      * @since 2026-12-24
      */
     public record LegacyQuantityPreview(
@@ -509,28 +547,14 @@ public final class StagedSigCalculator {
             String quantityNotice) {
     }
 
-    private static final BigInteger MAX_SAFE_JS_INTEGER = BigInteger.valueOf(9_007_199_254_740_991L);
+    private record DispenseCalculation(Long count, NoQuantityReason reason) {
+    }
+
+    private static final BigDecimal MAX_SAFE_JS_INTEGER = BigDecimal.valueOf(9_007_199_254_740_991L);
     private static final int MAX_DECIMAL_TEXT_LENGTH = 64;
     private static final int MAX_EXPONENT_SCALE = 32;
     private static final Pattern PLAIN_DECIMAL = Pattern.compile("^(\\d+(?:\\.\\d+)?|\\.\\d+)$");
     private static final Pattern STAGED_DECIMAL = Pattern.compile("^(\\d+(?:\\.\\d+)?|\\.\\d+)(?:[Ee]([+-]?\\d{1,2}))?$");
-    private static final Pattern HOURLY_FREQUENCY = Pattern.compile("^Q(?:1|2|1-2|3-4|4|4-6|6|8|12)H$");
-    private static final Map<String, Long> PERIODIC_INTERVAL_DAYS = Map.of(
-            "Q1WEEK", 7L,
-            "Q2WEEK", 14L,
-            "Q1MONTH", 30L,
-            "Q3MONTH", 90L,
-            "TWICE WEEKLY", 7L);
-    private static final Map<String, Long> DURATION_UNIT_DAYS = Map.of("D", 1L, "W", 7L, "M", 30L);
-    private static final Pattern WHITESPACE_RUN = Pattern.compile("[ \\t]+");
-    private static final Pattern TAB_ALIAS = Pattern.compile("\\b(?:tabs?|tablets?)\\b");
-    private static final Pattern CAP_ALIAS = Pattern.compile("\\b(?:caps?|capsules?)\\b");
-    private static final Pattern PLURAL_UNIT = Pattern.compile(
-            "\\b(puff|drop|inhaler|bottle|tube|vial|syringe|pen|pack|sachet|spray|unit|day|week|month)s\\b");
-    private static final Pattern PLURAL_ES_UNIT = Pattern.compile("\\b(patch|box)es\\b");
-    private static final Pattern SUPPOSITORIES_UNIT = Pattern.compile("\\bsuppositories\\b");
-    private static final Set<String> STRENGTH_UNIT_TOKENS = Set.of(
-            "MG", "MCG", "MICG", "UG", "\u00B5G", "\u03BCG", "G", "GM", "%", "IU", "MEQ", "MMOL");
 
     /**
      * Derives the server-side metadata {@code WriteScript.jsp} needs for safe redraws and notices.
@@ -541,11 +565,64 @@ public final class StagedSigCalculator {
      * @return LegacyEditorView form metadata
      */
     public static LegacyEditorView legacyEditorView(Prescription rx, ParsedSig parsed, ServletRequest request) {
-        String form = rx == null ? "" : StringUtils.defaultString(rx.getDrugForm());
-        String adminUnit = administrationUnit(form);
+        String adminUnit = rx == null ? "" : RxUtil.administrationUnit(rx);
         boolean canRedraw = parsed == null || (!parsed.calendarDependent() && parsed.suggestionSites() != 0);
         String cardNotice = rx == null ? "" : notice(rx, request);
         return new LegacyEditorView(adminUnit, canRedraw, cardNotice);
+    }
+
+    /**
+     * Computes the initial server-rendered quantity preview for {@code WriteScript.jsp} so page load
+     * displays the exact suggested range, {@code autoQty} state, and localized notice with zero XHRs.
+     *
+     * @param rx            Prescription currently staged card, possibly {@code null}
+     * @param takeMin       String initial lower dose field value
+     * @param takeMax       String initial upper dose field value
+     * @param frequencyCode String initial frequency code
+     * @param dailyMin      String clinic frequency table minimum daily rate, optional
+     * @param dailyMax      String clinic frequency table maximum daily rate, optional
+     * @param duration      String initial duration value
+     * @param durationUnit  String initial duration unit ({@code D}, {@code W}, or {@code M})
+     * @param unitValue     String initial {@code <select name="unit">} option value
+     * @param unitName      String initial dispensing unit text
+     * @param quantity      String initial quantity field text
+     * @param request       ServletRequest providing the user's locale, possibly {@code null}
+     * @return LegacyQuantityPreview initial seeded preview
+     */
+    public static LegacyQuantityPreview initialLegacyPreview(
+            Prescription rx,
+            String takeMin,
+            String takeMax,
+            String frequencyCode,
+            String dailyMin,
+            String dailyMax,
+            String duration,
+            String durationUnit,
+            String unitValue,
+            String unitName,
+            String quantity,
+            ServletRequest request) {
+        boolean useExactMin = rx != null && StringUtils.isNotBlank(rx.getExactTakeMin())
+                && sameText(takeMin, rx.getTakeMinString());
+        boolean useExactMax = rx != null && StringUtils.isNotBlank(rx.getExactTakeMax())
+                && sameText(takeMax, rx.getTakeMaxString());
+        LegacyQuantityRequest initial = new LegacyQuantityRequest(
+                takeMin,
+                takeMax,
+                useExactMin,
+                useExactMax,
+                frequencyCode,
+                dailyMin,
+                dailyMax,
+                duration,
+                durationUnit,
+                legacyDoseUnitLabel(unitValue),
+                unitName,
+                quantity,
+                null,
+                null,
+                false);
+        return previewLegacyQuantity(rx, initial, request);
     }
 
     /**
@@ -554,47 +631,15 @@ public final class StagedSigCalculator {
      *
      * @param drugForm String drug form name (e.g. {@code TABLET}, {@code ORAL SUSPENSION}, {@code SOLUTION})
      * @return String administration unit label ({@code Tabs}, {@code Caps}, {@code Drops}, {@code mL},
-     *         {@code Patch}, {@code Puffs}, {@code Squirts}, {@code Supp}, {@code gm}), or empty string
+     *         {@code Patch}, {@code Puffs}, {@code Sprays}, {@code Supp}, {@code gm}), or empty string
      */
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of internal drug form names, not a security decision")
     public static String administrationUnit(String drugForm) {
-        String upper = StringUtils.defaultString(drugForm).trim().toUpperCase(Locale.ROOT);
-        if (upper.isEmpty()) {
-            return "";
-        }
-        if (containsAny(upper, "TABLET", "CAPLET", "LOZENGE", "WAFER")) {
-            return "Tabs";
-        }
-        if (upper.contains("CAPSULE")) {
-            return "Caps";
-        }
-        if (containsAny(upper, "OPHTHALMIC", "OTIC", "DROPS")) {
-            return "Drops";
-        }
-        if (containsAny(upper, "SUSPENSION", "SYRUP", "ELIXIR", "SOLUTION", "LIQUID", "TINCTURE")) {
-            return "mL";
-        }
-        if (upper.contains("PATCH")) {
-            return "Patch";
-        }
-        if (containsAny(upper, "AEROSOL", "INHALER", "INHALATION")) {
-            return "Puffs";
-        }
-        if (upper.contains("SPRAY")) {
-            return "Squirts";
-        }
-        if (upper.contains("SUPPOSITORY")) {
-            return "Supp";
-        }
-        if (containsAny(upper, "CREAM", "OINTMENT", "GEL", "LOTION", "PASTE", "POWDER")) {
-            return "gm";
-        }
-        return "";
+        return RxUtil.administrationUnit(drugForm);
     }
 
     /**
-     * Computes a non-mutating suggested dispense quantity range for {@code WriteScript.jsp} using
-     * exact rational arithmetic.
+     * Computes a non-mutating suggested dispense quantity range and live localized notice for
+     * {@code WriteScript.jsp} using exact rational arithmetic.
      *
      * @param rx      Prescription currently staged card (read-only), possibly {@code null}
      * @param input   LegacyQuantityRequest submitted form values
@@ -606,43 +651,59 @@ public final class StagedSigCalculator {
         ParsedSig stored = rx == null ? null : RxUtil.readStoredDirections(rx);
         LegacyEditorView view = legacyEditorView(rx, stored, request);
         if (input == null) {
-            return unavailablePreview(view);
+            return unavailablePreview(view, view.quantityNotice());
         }
+        boolean unchanged = matchesStagedFields(rx, stored, input);
+        boolean customNote = rx != null && rx.isCustomNote();
+        String quantity = StringUtils.trimToEmpty(input.quantity());
         boolean calendarDependent = Boolean.TRUE.equals(input.calendarDependentOverride())
                 || (stored != null && stored.calendarDependent());
         int storedSites = stored == null ? 1 : stored.suggestionSites();
         int effectiveSites = resolveEffectiveSites(rx != null, storedSites, input.sitesOverride());
-        if (calendarDependent || (effectiveSites != 1 && effectiveSites != 2)) {
-            return unavailablePreview(view);
+        if (calendarDependent) {
+            return unavailablePreview(view, resolveUnavailableNotice(
+                    unchanged, customNote, view, NoQuantityReason.DAYS_OFF, quantity, request));
         }
-        String quantity = StringUtils.trimToEmpty(input.quantity());
+        if (effectiveSites != 1 && effectiveSites != 2) {
+            NoQuantityReason siteReason = storedSites == 2 ? NoQuantityReason.SITES_UNCLEAR : NoQuantityReason.UNCLEAR;
+            return unavailablePreview(view, resolveUnavailableNotice(
+                    unchanged, customNote, view, siteReason, quantity, request));
+        }
         if (!quantity.isEmpty() && !RxUtil.isBareQuantity(quantity)) {
-            return unavailablePreview(view);
+            return unavailablePreview(view, unchanged ? view.quantityNotice() : "");
         }
         String supply = StringUtils.trimToEmpty(input.unitName());
         String doseUnit = StringUtils.trimToEmpty(input.doseUnit());
         if (!supply.isEmpty() && !isCompatibleDispensingUnit(supply, doseUnit, view.administrationUnit())) {
-            return unavailablePreview(view);
+            return unavailablePreview(view, unchanged ? view.quantityNotice() : "");
         }
 
         BigDecimal minVal = parsePositivePlainDecimal(input.takeMin());
         BigDecimal maxVal = parsePositivePlainDecimal(input.takeMax());
         if (minVal == null || maxVal == null || maxVal.compareTo(minVal) < 0) {
-            return unavailablePreview(view);
+            return unavailablePreview(view, resolveUnavailableNotice(
+                    unchanged, customNote, view, NoQuantityReason.NO_DOSE, quantity, request));
         }
 
         String exactMin = resolveRecordedExactDose(rx, input.takeMin(), input.useExactMin(), true);
         String exactMax = resolveRecordedExactDose(rx, input.takeMax(), input.useExactMax(), false);
 
-        Long suggestedMin = ceilDispenseQuantity(input.takeMin(), exactMin, input.dailyMin(),
-                input.duration(), input.frequencyCode(), input.durationUnit(), effectiveSites);
-        Long suggestedMax = ceilDispenseQuantity(input.takeMax(), exactMax, input.dailyMax(),
-                input.duration(), input.frequencyCode(), input.durationUnit(), effectiveSites);
-        if (suggestedMin == null || suggestedMax == null) {
-            return unavailablePreview(view);
+        DispenseCalculation minCalc = calculateDispenseQuantity(input.takeMin(), exactMin, input.dailyMin(),
+                input.duration(), input.frequencyCode(), input.durationUnit(), effectiveSites, rx);
+        DispenseCalculation maxCalc = calculateDispenseQuantity(input.takeMax(), exactMax, input.dailyMax(),
+                input.duration(), input.frequencyCode(), input.durationUnit(), effectiveSites, rx);
+        if (minCalc.count() == null || maxCalc.count() == null) {
+            NoQuantityReason reason = maxCalc.reason() != null ? maxCalc.reason() : minCalc.reason();
+            return unavailablePreview(view, resolveUnavailableNotice(
+                    unchanged, customNote, view,
+                    reason == null ? NoQuantityReason.UNCLEAR : reason, quantity, request));
         }
+        Long suggestedMin = minCalc.count();
+        Long suggestedMax = maxCalc.count();
+        String previewNoticeText = resolveAvailableNotice(
+                unchanged, customNote, view, input.autoQty(), quantity, suggestedMax, request);
         return new LegacyQuantityPreview(true, suggestedMin, suggestedMax,
-                view.administrationUnit(), view.canRedrawFromFields(), view.quantityNotice());
+                view.administrationUnit(), view.canRedrawFromFields(), previewNoticeText);
     }
 
     /**
@@ -658,45 +719,35 @@ public final class StagedSigCalculator {
      * @param sites         int administration site multiplier ({@code 1} or {@code 2})
      * @return Long positive safe-integer dispense count, or {@code null} when incalculable
      */
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of internal clinical duration and frequency codes, not a security decision")
     static Long ceilDispenseQuantity(String dose, String exactDose, String dailyRate, String duration,
                                      String frequencyCode, String durationUnit, int sites) {
-        if (sites != 1 && sites != 2) {
-            return null;
-        }
-        Long durationScale = DURATION_UNIT_DAYS.get(StringUtils.trimToEmpty(durationUnit).toUpperCase(Locale.ROOT));
-        if (durationScale == null) {
-            return null;
-        }
-        String code = StringUtils.trimToEmpty(frequencyCode).toUpperCase(Locale.ROOT);
-        Long periodicInterval = PERIODIC_INTERVAL_DAYS.get(code);
-        boolean hourly = HOURLY_FREQUENCY.matcher(code).matches();
+        return calculateDispenseQuantity(dose, exactDose, dailyRate, duration, frequencyCode, durationUnit, sites, null)
+                .count();
+    }
 
-        Rational doseRatio = parseDoseRatio(dose, exactDose);
-        Rational course = parseDecimalRational(duration, false);
-        Rational visits = resolveVisitsPerInterval(code, periodicInterval, dailyRate);
-        if (doseRatio == null || course == null || visits == null
-                || doseRatio.num().signum() <= 0 || course.num().signum() <= 0 || visits.num().signum() <= 0) {
-            return null;
+    private static DispenseCalculation calculateDispenseQuantity(
+            String dose, String exactDose, String dailyRate, String duration,
+            String frequencyCode, String durationUnit, int sites, Prescription rx) {
+        ExactAmount doseAmount = parseDoseAmount(dose, exactDose);
+        if (doseAmount == null) {
+            return new DispenseCalculation(null, NoQuantityReason.NO_DOSE);
         }
-
-        BigInteger administrations = BigInteger.valueOf(durationScale)
-                .multiply(visits.num())
-                .multiply(course.num());
-        BigInteger scale = BigInteger.valueOf(periodicInterval != null ? periodicInterval : 1L)
-                .multiply(visits.den())
-                .multiply(course.den());
-        if (periodicInterval != null || hourly) {
-            administrations = ceilDivide(administrations, scale);
-            scale = BigInteger.ONE;
+        ExactAmount durationAmount = parsePlainDecimalAmount(duration);
+        String unit = StringUtils.trimToEmpty(durationUnit).toUpperCase(Locale.ROOT);
+        if (durationAmount == null || (!"D".equals(unit) && !"W".equals(unit) && !"M".equals(unit))) {
+            return new DispenseCalculation(null, NoQuantityReason.NO_LENGTH);
         }
-        BigInteger numerator = BigInteger.valueOf(sites).multiply(doseRatio.num()).multiply(administrations);
-        BigInteger denominator = doseRatio.den().multiply(scale);
-        BigInteger result = ceilDivide(numerator, denominator);
-        if (result.signum() <= 0 || result.compareTo(MAX_SAFE_JS_INTEGER) > 0) {
-            return null;
+        ExactAmount rateOverride = parseDailyRateOverride(dailyRate);
+        ExactAmount total = RxUtil.previewDispenseAmount(
+                doseAmount, sites, frequencyCode, rateOverride, durationAmount, durationUnit, rx);
+        if (total == null) {
+            return new DispenseCalculation(null, NoQuantityReason.NO_FREQUENCY);
         }
-        return result.longValueExact();
+        BigDecimal ceiling = total.numerator().divide(total.denominator(), 0, RoundingMode.CEILING);
+        if (ceiling.signum() <= 0 || ceiling.compareTo(MAX_SAFE_JS_INTEGER) > 0) {
+            return new DispenseCalculation(null, NoQuantityReason.IMPLAUSIBLE);
+        }
+        return new DispenseCalculation(ceiling.longValueExact(), null);
     }
 
     /**
@@ -705,24 +756,100 @@ public final class StagedSigCalculator {
      * @param value String unit text, possibly {@code null}
      * @return String normalized unit key
      */
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of internal clinical unit names, not a security decision")
     static String comparableDispensingUnit(String value) {
-        String normalized = Normalizer.normalize(StringUtils.trimToEmpty(value), Normalizer.Form.NFC)
-                .toLowerCase(Locale.ROOT);
-        normalized = WHITESPACE_RUN.matcher(normalized).replaceAll(" ");
-        normalized = TAB_ALIAS.matcher(normalized).replaceAll("tablet");
-        normalized = CAP_ALIAS.matcher(normalized).replaceAll("capsule");
-        normalized = PLURAL_UNIT.matcher(normalized).replaceAll("$1");
-        normalized = PLURAL_ES_UNIT.matcher(normalized).replaceAll("$1");
-        return SUPPOSITORIES_UNIT.matcher(normalized).replaceAll("suppository");
+        return RxUtil.comparableDispensingUnit(value);
     }
 
-    private record Rational(BigInteger num, BigInteger den) {
-    }
-
-    private static LegacyQuantityPreview unavailablePreview(LegacyEditorView view) {
+    private static LegacyQuantityPreview unavailablePreview(LegacyEditorView view, String quantityNotice) {
         return new LegacyQuantityPreview(false, null, null,
-                view.administrationUnit(), view.canRedrawFromFields(), view.quantityNotice());
+                view.administrationUnit(), view.canRedrawFromFields(), quantityNotice);
+    }
+
+    private static boolean matchesStagedFields(Prescription rx, ParsedSig stored, LegacyQuantityRequest input) {
+        if (rx == null || input == null) {
+            return false;
+        }
+        int storedSites = stored == null ? 1 : stored.suggestionSites();
+        if (input.sitesOverride() != null && input.sitesOverride() != storedSites) {
+            return false;
+        }
+        boolean storedCalendar = stored != null && stored.calendarDependent();
+        if (Boolean.TRUE.equals(input.calendarDependentOverride()) && !storedCalendar) {
+            return false;
+        }
+        return sameText(input.takeMin(), rx.getTakeMinString())
+                && sameText(input.takeMax(), rx.getTakeMaxString())
+                && sameText(input.frequencyCode(), rx.getFrequencyCode())
+                && sameText(input.duration(), rx.getDuration())
+                && sameText(input.durationUnit(), rx.getDurationUnit())
+                && sameText(input.unitName(), rx.getUnitName())
+                && sameText(input.quantity(), Objects.toString(rx.getRecordedQuantity(), ""));
+    }
+
+    private static boolean sameText(String a, String b) {
+        return StringUtils.trimToEmpty(a).equals(StringUtils.trimToEmpty(b));
+    }
+
+    private static String legacyDoseUnitLabel(String unitValue) {
+        String trimmed = StringUtils.trimToEmpty(unitValue);
+        return switch (trimmed) {
+            case "tab" -> "Tabs";
+            case "sqrt" -> "Squirts";
+            case "micg" -> "\u00B5g";
+            case "drop" -> "Drops";
+            case "patc" -> "Patch";
+            case "puff" -> "Puffs";
+            case "units" -> "Units";
+            default -> trimmed;
+        };
+    }
+
+    private static String resolveAvailableNotice(
+            boolean unchanged,
+            boolean customNote,
+            LegacyEditorView view,
+            boolean autoQty,
+            String quantity,
+            long suggestedMax,
+            ServletRequest request) {
+        if (customNote) {
+            return "";
+        }
+        if (unchanged) {
+            return view.quantityNotice();
+        }
+        if (autoQty || quantity.isEmpty() || quantityMatchesCount(quantity, suggestedMax)) {
+            return "";
+        }
+        return LocaleUtils.getMessage(request, "WriteScript.quantityNotice.directionsComeTo")
+                .replace("{0}", Long.toString(suggestedMax));
+    }
+
+    private static String resolveUnavailableNotice(
+            boolean unchanged,
+            boolean customNote,
+            LegacyEditorView view,
+            NoQuantityReason reason,
+            String quantity,
+            ServletRequest request) {
+        if (customNote) {
+            return "";
+        }
+        if (unchanged) {
+            return view.quantityNotice();
+        }
+        String holds = quantity.isEmpty() ? "blank" : "kept";
+        String why = LocaleUtils.getMessage(request, "WriteScript.noQuantity." + reason);
+        return LocaleUtils.getMessage(request, "WriteScript.quantityNotice." + holds).replace("{0}", why);
+    }
+
+    private static boolean quantityMatchesCount(String quantity, long count) {
+        if (Long.toString(count).equals(quantity)) {
+            return true;
+        }
+        ExactAmount parsed = parseDailyRateOverride(quantity);
+        return parsed != null
+                && parsed.numerator().compareTo(BigDecimal.valueOf(count).multiply(parsed.denominator())) == 0;
     }
 
     private static int resolveEffectiveSites(boolean hasStagedCard, int storedSites, Integer sitesOverride) {
@@ -739,23 +866,11 @@ public final class StagedSigCalculator {
     }
 
     private static boolean isCompatibleDispensingUnit(String supply, String doseUnit, String adminUnit) {
-        String supplyKey = comparableDispensingUnit(supply);
-        if (supplyKey.equals(comparableDispensingUnit(doseUnit))) {
+        if (RxUtil.isSameDispensingUnit(supply, doseUnit)) {
             return true;
         }
-        return !adminUnit.isEmpty() && isStrengthUnitToken(doseUnit)
-                && supplyKey.equals(comparableDispensingUnit(adminUnit));
-    }
-
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of internal clinical strength unit tokens, not a security decision")
-    private static boolean isStrengthUnitToken(String unit) {
-        String trimmed = StringUtils.trimToEmpty(unit).toUpperCase(Locale.ROOT);
-        if (trimmed.isEmpty()) {
-            return false;
-        }
-        int slash = trimmed.indexOf('/');
-        String prefix = slash >= 0 ? trimmed.substring(0, slash).trim() : trimmed;
-        return slash >= 0 || STRENGTH_UNIT_TOKENS.contains(prefix);
+        return !adminUnit.isEmpty() && RxUtil.isStrengthUnit(doseUnit)
+                && RxUtil.isSameDispensingUnit(supply, adminUnit);
     }
 
     private static String resolveRecordedExactDose(Prescription rx, String submitted, boolean useExact, boolean min) {
@@ -781,77 +896,62 @@ public final class StagedSigCalculator {
         return parsed.signum() > 0 ? parsed : null;
     }
 
-    private static Rational parseDoseRatio(String dose, String exactDose) {
+    private static ExactAmount parsePlainDecimalAmount(String value) {
+        BigDecimal decimal = parsePositivePlainDecimal(value);
+        return decimal == null ? null : ExactAmount.of(decimal);
+    }
+
+    private static ExactAmount parseDoseAmount(String dose, String exactDose) {
         if (StringUtils.isBlank(exactDose)) {
-            return parseDecimalRational(dose, false);
+            return parsePlainDecimalAmount(dose);
         }
         String[] parts = exactDose.split("/", -1);
         if (parts.length != 2) {
             return null;
         }
-        Rational top = parseDecimalRational(parts[0], true);
-        Rational bottom = parseDecimalRational(parts[1], true);
-        if (top == null || bottom == null || bottom.num().signum() <= 0) {
+        BigDecimal top = parseStagedDecimal(parts[0]);
+        BigDecimal bottom = parseStagedDecimal(parts[1]);
+        if (top == null || bottom == null || top.signum() <= 0 || bottom.signum() <= 0) {
             return null;
         }
-        return new Rational(top.num().multiply(bottom.den()), top.den().multiply(bottom.num()));
+        return new ExactAmount(top, bottom);
     }
 
-    private static Rational parseDecimalRational(String value, boolean fromStage) {
+    private static ExactAmount parseDailyRateOverride(String dailyRate) {
+        String trimmed = StringUtils.trimToEmpty(dailyRate);
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        int slash = trimmed.indexOf('/');
+        if (slash >= 0) {
+            if (trimmed.indexOf('/', slash + 1) >= 0) {
+                return null;
+            }
+            BigDecimal top = parsePositivePlainDecimal(trimmed.substring(0, slash));
+            BigDecimal bottom = parsePositivePlainDecimal(trimmed.substring(slash + 1));
+            return top == null || bottom == null ? null : new ExactAmount(top, bottom);
+        }
+        return parsePlainDecimalAmount(trimmed);
+    }
+
+    private static BigDecimal parseStagedDecimal(String value) {
         String trimmed = StringUtils.trimToEmpty(value);
         if (trimmed.isEmpty() || trimmed.length() > MAX_DECIMAL_TEXT_LENGTH) {
             return null;
         }
-        Matcher match = (fromStage ? STAGED_DECIMAL : PLAIN_DECIMAL).matcher(trimmed);
+        Matcher match = STAGED_DECIMAL.matcher(trimmed);
         if (!match.matches()) {
             return null;
         }
         String mantissa = match.group(1);
-        int exp = fromStage && match.group(2) != null ? Integer.parseInt(match.group(2)) : 0;
+        int exp = match.group(2) != null ? Integer.parseInt(match.group(2)) : 0;
         int dot = mantissa.indexOf('.');
-        String whole = dot >= 0 ? mantissa.substring(0, dot) : mantissa;
-        String fraction = dot >= 0 ? mantissa.substring(dot + 1) : "";
-        int scale = fraction.length() - exp;
+        int fracLen = dot >= 0 ? mantissa.length() - dot - 1 : 0;
+        int scale = fracLen - exp;
         if (Math.abs(scale) > MAX_EXPONENT_SCALE) {
             return null;
         }
-        BigInteger digits = new BigInteger((whole.isEmpty() ? "0" : whole) + fraction);
-        if (scale >= 0) {
-            return new Rational(digits, BigInteger.TEN.pow(scale));
-        }
-        return new Rational(digits.multiply(BigInteger.TEN.pow(-scale)), BigInteger.ONE);
-    }
-
-    private static Rational resolveVisitsPerInterval(String code, Long periodicInterval, String dailyRate) {
-        if (periodicInterval != null) {
-            return new Rational(BigInteger.valueOf("TWICE WEEKLY".equals(code) ? 2L : 1L), BigInteger.ONE);
-        }
-        Rational explicit = parseDecimalRational(dailyRate, false);
-        if (explicit != null && explicit.num().signum() > 0) {
-            return explicit;
-        }
-        if (code.isEmpty()) {
-            return null;
-        }
-        Double perDay = RxUtil.findNPerDay(code);
-        if (perDay == null || !Double.isFinite(perDay) || perDay <= 0.0d) {
-            return null;
-        }
-        BigDecimal decimal = BigDecimal.valueOf(perDay).stripTrailingZeros();
-        return parseDecimalRational(decimal.toPlainString(), false);
-    }
-
-    private static BigInteger ceilDivide(BigInteger numerator, BigInteger denominator) {
-        return numerator.add(denominator).subtract(BigInteger.ONE).divide(denominator);
-    }
-
-    private static boolean containsAny(String haystack, String... needles) {
-        for (String needle : needles) {
-            if (haystack.contains(needle)) {
-                return true;
-            }
-        }
-        return false;
+        return new BigDecimal(trimmed);
     }
 
     private static String carriedCalculatedQuantity(Prescription carried) {

@@ -112,7 +112,7 @@ record SigText(String text) {
      */
     static boolean sameAscii(String first, String second) {
         if (first == null || second == null || first.length() != second.length()) {
-            return first == second;
+            return first == null && second == null;
         }
         for (int i = 0; i < first.length(); i++) {
             if (foldAsciiLower(first.charAt(i)) != foldAsciiLower(second.charAt(i))) {

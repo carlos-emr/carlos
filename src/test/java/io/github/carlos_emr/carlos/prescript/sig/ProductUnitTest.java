@@ -275,4 +275,183 @@ class ProductUnitTest {
 
         assertThat(result.suggestedQuantity()).isZero();
     }
+
+    @Test
+    void shouldEnrichOphthalmicAndOticForms_fromNamesAndAtcRouteHint() {
+        ProductContext lotemaxGel = new ProductContext("GEL", "0.5%", "", "", false, "LOTEMAX OPHTHALMIC GEL");
+        ParsedSig dropGel = SigParser.parse("Instill 1-2 drops affected eye QID x 14 days", lotemaxGel);
+        assertThat(dropGel.suggestedQuantity()).isEqualTo(112);
+
+        ProductContext lotemaxByAtc = new ProductContext("GEL", "0.5%", "", "", false, "LOTEMAX", false, "S01BA04");
+        assertThat(SigParser.parse("Instill 1-2 drops affected eye QID x 14 days", lotemaxByAtc).suggestedQuantity())
+                .isEqualTo(112);
+        assertThat(SigParser.parse("Apply 1 OU BID x 7 days", lotemaxByAtc).noQuantityReason())
+                .isEqualTo(NoQuantityReason.TWO_READINGS);
+
+        ProductContext eyeOintment = new ProductContext("OINTMENT", "0.5%", "", "", false,
+                "ERYTHROMYCIN OPHTHALMIC OINTMENT");
+        ParsedSig ribbonOdBid = SigParser.parse("Apply 1 cm ribbon OD BID x 7 days", eyeOintment);
+        assertThat(ribbonOdBid.route()).isEqualTo("OD");
+        assertThat(ribbonOdBid.frequencyCode()).isEqualTo("BID");
+        assertThat(ribbonOdBid.saveBlocker()).isNull();
+
+        ParsedSig ribbonOdAmbiguous = SigParser.parse("Apply 1 cm ribbon OD x 7 days", eyeOintment);
+        assertThat(ribbonOdAmbiguous.suggestedQuantity()).isZero();
+        assertThat(ribbonOdAmbiguous.saveBlocker()).isEqualTo(SigClarification.OD);
+
+        ParsedSig dropOnEyeOintment = SigParser.parse("Instill 1 drop OU BID x 7 days", eyeOintment);
+        assertThat(dropOnEyeOintment.suggestedQuantity()).isZero();
+        assertThat(dropOnEyeOintment.noQuantityReason()).isEqualTo(NoQuantityReason.DOSE_FORM);
+
+        ParsedSig bareOnEyeOintment = SigParser.parse("Apply 1 OU BID x 7 days", eyeOintment);
+        assertThat(bareOnEyeOintment.suggestedQuantity()).isZero();
+        assertThat(bareOnEyeOintment.noQuantityReason()).isEqualTo(NoQuantityReason.TWO_READINGS);
+
+        ProductContext xalatan = new ProductContext("SOLUTION", "0.005%", "", "", false, "XALATAN OPHTHALMIC SOLUTION");
+        ParsedSig xalatanOd = SigParser.parse("1 OD x 7 days", xalatan);
+        assertThat(xalatanOd.suggestedQuantity()).isZero();
+        assertThat(xalatanOd.saveBlocker()).isEqualTo(SigClarification.OD);
+
+        ProductContext oticOintment = ProductContext.ofForm("OTIC OINTMENT");
+        assertThat(SigParser.parse("Instill 2 drops AD BID x 7 days", oticOintment).noQuantityReason())
+                .isEqualTo(NoQuantityReason.DOSE_FORM);
+
+        ProductContext eyeInsert = ProductContext.ofForm("OPHTHALMIC INSERT");
+        assertThat(SigParser.parse("Instill 1 drop OU daily x 7 days", eyeInsert).noQuantityReason())
+                .isEqualTo(NoQuantityReason.DOSE_FORM);
+
+        ProductContext oralAcetazolamide = new ProductContext("TABLET", "250 mg", "", "", false, "DIAMOX", false,
+                "S01EC01");
+        assertThat(ProductForm.of(oralAcetazolamide).is(ProductForm.Trait.EYE)).isFalse();
+
+        ProductContext intravitreal = new ProductContext("SOLUTION FOR INJECTION", "10 mg/mL", "", "", false, "LUCENTIS",
+                false, "S01LA04");
+        assertThat(ProductForm.of(intravitreal).is(ProductForm.Trait.EYE)).isFalse();
+    }
+
+    @Test
+    void shouldApplyCorpusCalibratedCaps_acrossDropVolumeMassAndSprayUnits() {
+        ProductContext eyeDrops = ProductContext.ofForm("OPHTHALMIC SOLUTION");
+        assertThat(SigParser.parse("Instill 20 drops OS BID x 1 day", eyeDrops).suggestedQuantity()).isEqualTo(40);
+        assertThat(SigParser.parse("Instill 21 drops OS BID x 1 day", eyeDrops).noQuantityReason())
+                .isEqualTo(NoQuantityReason.IMPLAUSIBLE);
+        assertThat(SigParser.parse("Instill 21 OS BID x 1 day", eyeDrops).noQuantityReason())
+                .isEqualTo(NoQuantityReason.IMPLAUSIBLE);
+        assertThat(SigParser.parse("Instill 21 mL OS BID x 1 day", eyeDrops).noQuantityReason())
+                .isEqualTo(NoQuantityReason.IMPLAUSIBLE);
+
+        ProductContext oralDrops = ProductContext.ofForm("ORAL SOLUTION");
+        assertThat(SigParser.parse("Take 100 drops TID x 1 day", oralDrops).suggestedQuantity()).isEqualTo(300);
+        assertThat(SigParser.parse("Take 101 drops TID x 1 day", oralDrops).noQuantityReason())
+                .isEqualTo(NoQuantityReason.IMPLAUSIBLE);
+        assertThat(SigParser.parse("Take 250 mL QID x 1 day", oralDrops).suggestedQuantity()).isEqualTo(1000);
+        assertThat(SigParser.parse("Take 1001 mL daily x 1 day", oralDrops).noQuantityReason())
+                .isEqualTo(NoQuantityReason.IMPLAUSIBLE);
+
+        ProductContext cream = ProductContext.ofForm("CREAM");
+        assertThat(SigParser.parse("Apply 30 g BID x 7 days", cream).suggestedQuantity()).isEqualTo(420);
+        assertThat(SigParser.parse("Apply 101 g BID x 7 days", cream).noQuantityReason())
+                .isEqualTo(NoQuantityReason.IMPLAUSIBLE);
+
+        ProductContext powder = ProductContext.ofForm("POWDER");
+        assertThat(SigParser.parse("Take 238 g once", powder).suggestedQuantity()).isEqualTo(238);
+        assertThat(SigParser.parse("Take 251 g once", powder).noQuantityReason())
+                .isEqualTo(NoQuantityReason.IMPLAUSIBLE);
+
+        ProductContext nasalSpray = ProductContext.ofForm("NASAL SPRAY");
+        assertThat(SigParser.parse("2 squirts each nostril daily x 30 days", nasalSpray).suggestedQuantity())
+                .isEqualTo(120);
+        assertThat(SigParser.parse("11 sprays daily x 7 days", nasalSpray).noQuantityReason())
+                .isEqualTo(NoQuantityReason.IMPLAUSIBLE);
+    }
+
+    @Test
+    void shouldNormalizeUnitsRouteHintsAndNullContext_forProductClassification() {
+        // ProductContext null-field coercion & ProductForm null/routeHint/ATC coverage.
+        ProductContext withNulls = new ProductContext(null, null, null, null, false, null, false, null);
+        assertThat(withNulls.names()).isEmpty();
+        assertThat(withNulls.routeHint()).isEmpty();
+        assertThat(ProductForm.of((ProductContext) null)).isEqualTo(ProductForm.UNKNOWN);
+        assertThat(SigParser.administrationUnit(null)).isEmpty();
+
+        ProductContext oticAtc = new ProductContext("SOLUTION", "0.3%", "", "", false, "CIPRODEX", false, "S02AA01");
+        assertThat(ProductForm.of(oticAtc).is(ProductForm.Trait.EAR)).isTrue();
+        assertThat(SigParser.administrationUnit(oticAtc)).isEqualTo("Drops");
+
+        ProductContext combinedAtc = new ProductContext("SOLUTION", "", "", "", false, "SOFRADEX", false, "S03CA04");
+        assertThat(ProductForm.of(combinedAtc).is(ProductForm.Trait.EYE)).isTrue();
+        assertThat(ProductForm.of(combinedAtc).is(ProductForm.Trait.EAR)).isTrue();
+
+        ProductContext oticRoute = new ProductContext("SUSPENSION", "", "", "", false, "EAR DROP", false, "OTIC");
+        assertThat(ProductForm.of(oticRoute).is(ProductForm.Trait.EAR)).isTrue();
+
+        ProductContext oralRoute = new ProductContext("SOLUTION", "", "", "", false, "ORAL SOL", false, "ORAL");
+        assertThat(ProductForm.of(oralRoute).is(ProductForm.Trait.EYE)).isFalse();
+        assertThat(ProductForm.of(ProductContext.ofForm("---"))).isEqualTo(ProductForm.UNKNOWN);
+        ProductContext blankFormEye = new ProductContext("", "", "", "", false, "TIMOLOL", false, "OPHTHALMIC");
+        assertThat(ProductForm.of(blankFormEye).is(ProductForm.Trait.EYE)).isTrue();
+        for (String form : new String[] {
+                "DROP", "INHALANT", "NEBULIZATION", "INTRAVITREAL", "IMPLANT", "DERMAL", "JELLY", "PASTE",
+                "PASTILLE", "TROCHE", "WAFER", "SOFTGEL", "VAGINAL TABLET", "OPHTHALMIC OINTMENT",
+                "TOPICAL AEROSOL", "OPHTHALMIC INSERT", "TEST STRIPS"
+        }) {
+            assertThat(ProductForm.of(ProductContext.ofForm(form))).isNotNull();
+        }
+        assertThat(SigParser.administrationUnit(new ProductContext("VAGINAL TABLET", "100 mg", "mg", "", false, "CLOTRIMAZOLE")))
+                .isEmpty();
+        assertThat(SigParser.administrationUnit(new ProductContext("OPHTHALMIC OINTMENT", "0.5%", "%", "", false, "ERYTHROMYCIN")))
+                .isEmpty();
+        assertThat(SigParser.administrationUnit(new ProductContext("NASAL SPRAY", "50 mcg/act", "mcg/act", "", false, "FLUTICASONE")))
+                .isEqualTo("Sprays");
+        assertThat(SigParser.administrationUnit(new ProductContext("TOPICAL AEROSOL", "0.1%", "%", "", false, "FOAM")))
+                .isEmpty();
+        assertThat(SigParser.administrationUnit(new ProductContext("ORAL DROPS", "400 IU/mL", "IU/mL", "", false, "VIT D")))
+                .isEmpty();
+        assertThat(SigParser.administrationUnit(new ProductContext("ORAL DROPS", "50 mg/5 mL", "mg/5 mL", "", false, "DROPS")))
+                .isEmpty();
+        assertThat(SigParser.administrationUnit(new ProductContext("INHALATION POWDER", "100 mcg/act", "mcg/act", "", false, "DISKUS")))
+                .isEqualTo("Puffs");
+
+        // DoseUnit strength/activity/actuation/dispensing normalization helpers.
+        assertThat(DoseUnit.isStrengthUnitText(null)).isFalse();
+        assertThat(DoseUnit.isStrengthUnitText("")).isFalse();
+        assertThat(DoseUnit.isStrengthUnitText("/")).isFalse();
+        assertThat(DoseUnit.isStrengthUnitText("% w/v")).isTrue();
+        assertThat(DoseUnit.isStrengthUnitText("micg")).isTrue();
+        assertThat(DoseUnit.isStrengthUnitText("\u00B5g")).isTrue();
+        assertThat(DoseUnit.isStrengthUnitText("\u03BCg")).isTrue();
+        assertThat(DoseUnit.isStrengthUnitText("foo/bar")).isFalse();
+        assertThat(DoseUnit.isActivityUnitText("100 u/ml")).isTrue();
+        assertThat(DoseUnit.isActivityUnitText("400 IU/mL")).isTrue();
+        assertThat(DoseUnit.isActivityUnitText("500 mg")).isFalse();
+        assertThat(DoseUnit.isActuationUnitText("100 mcg/act")).isTrue();
+        assertThat(DoseUnit.isActuationUnitText("100 mcg/5mL")).isFalse();
+        assertThat(DoseUnit.isVolumeConcentrationUnitText("250 mg/5 mL")).isTrue();
+        assertThat(DoseUnit.isVolumeConcentrationUnitText("250 mg")).isFalse();
+
+        assertThat(DoseUnit.comparableDispensingUnit("  2   capsules ")).isEqualTo("2 capsule");
+        assertThat(DoseUnit.comparableDispensingUnit("bottles")).isEqualTo("bottle");
+        assertThat(DoseUnit.comparableDispensingUnit("patches")).isEqualTo("patch");
+        assertThat(DoseUnit.comparableDispensingUnit("lozenges")).isEqualTo("lozenge");
+        assertThat(DoseUnit.comparableDispensingUnit("sachets")).isEqualTo("sachet");
+        assertThat(DoseUnit.comparableDispensingUnit("applicators")).isEqualTo("applicator");
+        assertThat(DoseUnit.comparableDispensingUnit("applications")).isEqualTo("application");
+        assertThat(DoseUnit.comparableDispensingUnit("pumps")).isEqualTo("pump");
+        assertThat(DoseUnit.comparableDispensingUnit("scoops")).isEqualTo("scoop");
+        assertThat(DoseUnit.comparableDispensingUnit("5 mL")).isEqualTo("5 ml");
+        assertThat(DoseUnit.comparableDispensingUnit("1 tsp")).isEqualTo("1 tsp");
+        assertThat(DoseUnit.comparableDispensingUnit("units")).isEqualTo("unit");
+        assertThat(DoseUnit.comparableDispensingUnit("custom  unit")).isEqualTo("custom unit");
+        assertThat(DoseUnit.comparableDispensingUnit("")).isEmpty();
+        assertThat(DoseUnit.GRAM.symbol()).isEqualTo("g");
+        assertThat(DoseUnit.INTERNATIONAL_UNIT.symbol()).isEqualTo("units");
+        assertThat(DoseUnit.MILLIEQUIVALENT.symbol()).isEqualTo("meq");
+        assertThat(DoseUnit.MILLIMOLE.symbol()).isEqualTo("mmol");
+
+        // SigText null-safe ASCII equality and case folding.
+        assertThat(SigText.sameAscii(null, null)).isTrue();
+        assertThat(SigText.sameAscii(null, "OD")).isFalse();
+        assertThat(SigText.sameAscii("OD", null)).isFalse();
+        assertThat(SigText.sameAscii("od", "OD")).isTrue();
+    }
 }

@@ -81,6 +81,7 @@ final class SigStepComposer {
     private int cycles;
     private int daysOff;
     private boolean again;
+    private ExactAmount againAfter;
     private SigPhrase.StepDown stepDown;
     /** The step that the reduction starts from. */
     private StepDraft reduced;
@@ -217,7 +218,7 @@ final class SigStepComposer {
                 // "daily x 21 days, 7 days off": one course, and nothing says that it is taken again
                 daysOff += last && before instanceof Course ? 0 : off.days();
             }
-            case SigPhrase.Again _ -> addAgain();
+            case SigPhrase.Again repeat -> addAgain(repeat);
             case SigPhrase.WithMeals meals -> current.meals = meals;
             case SigPhrase.StepDown reduction -> {
                 stepDown = reduction;
@@ -900,11 +901,14 @@ final class SigStepComposer {
         cycles = count;
     }
 
-    private void addAgain() {
+    private void addAgain(SigPhrase.Again repeat) {
         if (again) {
             doubt(SigDoubt.MAY_REPEAT);
         }
         again = true;
+        if (againAfter == null) {
+            againAfter = repeat.after();
+        }
     }
 
     private void doubt(SigDoubt why) {
@@ -953,7 +957,7 @@ final class SigStepComposer {
         StepDraft second = steps.size() == 2 ? steps.getLast() : null;
         boolean unlinked = second != null && second.opening != Link.THEN && second.opening != Link.AND
                 && second.opening != Link.OR;
-        if (unlinked && second.maySayAgain(steps.getFirst())) {
+        if (unlinked && second != null && second.maySayAgain(steps.getFirst())) {
             doubt(SigDoubt.LENGTH_OPEN);
         }
         if (supply != null && steps.stream().allMatch(each -> each.course != null)) {
@@ -1016,6 +1020,6 @@ final class SigStepComposer {
             doubt(SigDoubt.MAXIMUM_NOT_COMPARABLE);                                // it limits the sum of both
         }
         return new SigReading(read, method, List.copyOf(routes), onBody, asNeeded, onOccasion, cycles, daysOff, again,
-                List.copyOf(maxima), dispensed, List.copyOf(doubts));
+                againAfter, List.copyOf(maxima), dispensed, List.copyOf(doubts));
     }
 }

@@ -15,14 +15,14 @@ What the card then does with its quantity depends on the directions and on who c
 
 | Result of reading the instructions | Number CARLOS chose | Number the prescriber chose |
 | --- | --- | --- |
-| A quantity can be calculated | Replaced by the calculated quantity | Replaced by the calculated quantity |
-| Only the length of treatment is missing | The default quantity comes back, with the notice “Default quantity: no length of treatment.” The field is blank if there is no default | Stays, without a notice |
-| Anything else is missing or unclear | The field is emptied, with a notice such as “Quantity not calculated: no clear dose.” | Stays, with the notice “Check the quantity, not calculated: …” |
+| A quantity can be calculated | Replaced by the calculated quantity | A prescriber-typed quantity (or a carried renewal whose prior number disagreed with its old directions) stays with the notice “Check the quantity: the directions come to {0}.” A carried renewal whose prior number matched its old directions is updated to the new count with “Quantity updated (was {0}).” |
+| Only the length of treatment is missing | The default quantity comes back, with the notice “Default quantity: no length of treatment.” The field is blank if there is no default | Stays, without a notice (a matching carried renewal falls back to the default or blanks) |
+| Anything else is missing or unclear | The field is emptied, with a notice such as “Quantity not calculated: no clear dose.” | Stays, with the notice “Check the quantity, not calculated: …” (a matching carried renewal is emptied) |
 | Eye or OD instructions need clarification | As above, and the question must be answered before the prescription is saved | As above, and the question must be answered before the prescription is saved |
 
 A notice never blocks saving. A blank quantity is stored as no quantity and the prescription is printed without a “Qty:” line. The reason is a [NoQuantityReason](../../src/main/java/io/github/carlos_emr/carlos/prescript/sig/NoQuantityReason.java), and its wording is in the language files under `WriteScript.noQuantity.*` and `WriteScript.quantityNotice.*`. A custom note, blank instructions and a quantity with a dispensing unit such as `1 bottle` get no notice, and such a quantity is never changed.
 
-The response gives the page four values. `calQuantity` is the number to show; `"0"` means that the page keeps the number it has. `clearCalculatedQuantity` is true when the field must be emptied, and `calQuantity` is then `""`. `quantityNotice` is the text for the status line. The request's `quantityTyped` tells the server that the number in the field was typed, even if it equals the default or its own request is still on the way. See also [dispensing units and staged edits](release-2026.08-recovery.md).
+The `parseInstructions` / `updateQty` JSON response returns the staged calculation fields (`calculationSequence`, `method`, `takeMin`, `takeMax`, `duration`, `frequency`, `route`, `durationUnit`, `prn`, `calQuantity`, `unitName`, `priceQuantity`, `policyViolations`, `quantityNotice`, plus `clearCalculatedQuantity` when a calculated count is emptied). `calQuantity` is the number to show (`"0"` tells the page to keep its current number; `clearCalculatedQuantity: true` with `calQuantity: ""` clears it). The request's `quantityTyped` tells the server that the number in the field was typed, even if it equals the default or its own request is still on the way. [rx-sig-card.js](../../src/main/webapp/share/javascript/rx-sig-card.js) guards updates by `calculationSequence`. See also [dispensing units and staged edits](release-2026.08-recovery.md).
 
 ### When the product changes
 
@@ -32,13 +32,13 @@ The parser requires compatible measures. IU and mass cannot be compared using a 
 
 ## How the directions are read
 
-`RxUtil` hands the directions and the product's form, strength, dispensing unit and names to the SIG parser in [`prescript.sig`](../../src/main/java/io/github/carlos_emr/carlos/prescript/sig/package-info.java). The [SIG parser guide](../sig-parser.md) explains how it reads and counts, lists every reason for giving no quantity with an example, and tells a developer how to teach it a new wording. The [behaviour ledger](sig-parser-behaviour-changes.md) lists, decision by decision, where it answers differently from release 2026.08.
+`RxUtil` hands the directions and the product's form, strength, dispensing unit, names and catalog route/ATC hint to the SIG parser in [`prescript.sig`](../../src/main/java/io/github/carlos_emr/carlos/prescript/sig/package-info.java). The [SIG parser guide](../sig-parser.md) explains how it reads and counts, lists every reason for giving no quantity with an example, and tells a developer how to teach it a new wording. The [behaviour ledger](sig-parser-behaviour-changes.md) lists, decision by decision, where it answers differently from release 2026.08.
 
 The suggested quantity is a suggestion that the prescriber confirms; it is not a check of the directions. It counts what is administered, not packages: how many bottles hold 28 drops, or how many tubes 56 g, stays with the prescriber.
 
 ## From quantity to length
 
-The quantity is the highest dose, times the number of places, times the number of administrations, added up over the steps and rounded up once at the end. The number of places comes from the words, not from the route. For a four-week course at twice weekly, all of these describe 16 drops.
+The quantity is the highest dose, times the number of places, times the number of administrations, added up over the steps with exact rational arithmetic. Counted forms (tablets, capsules, drops, puffs, patches, suppositories) round up once at the end; measured volumes (`mL`) and weights (`g`) keep their exact terminating decimal (Decision 7, `suggestedQuantityText`). The number of places comes from the words, not from the route. For a four-week course at twice weekly, all of these describe 16 drops.
 
 | Written amount | Stored dose | Multiplier | Arithmetic |
 | --- | ---: | ---: | --- |
@@ -47,7 +47,7 @@ The quantity is the highest dose, times the number of places, times the number o
 | 2 drops total (1 in each eye) | 1 | 2 | 1 × 2 × 28 × 2/7 |
 | 2 drops (split between both eyes) | 2 | 1 | 2 × 1 × 28 × 2/7 |
 
-When the prescriber edits the quantity, the calculation runs backwards. `wholeDurationUnits` uses the same number of places and rounds down to whole duration units. For a periodic schedule only complete doses contribute to the duration, so 16 drops of the example above last four weeks. A stated course takes precedence over this estimate. The card skips the estimate for as-needed orders, a dispensing unit or incomplete dose bounds. `SigParser` reads the saved frequency code back with the grammar of the parser.
+When the prescriber edits the quantity, the calculation runs backwards through `SigParser.lengthCoveredBy` (bridged by `RxUtil.wholeDurationUnits` and `RxUtil.findDuration`), using the same number of places and rounding down to whole duration units. For a periodic schedule only complete doses contribute to the duration, so 16 drops of the example above last four weeks. A stated course takes precedence over this estimate. The card skips the estimate for as-needed orders, a dispensing unit or incomplete dose bounds. `SigParser` reads the saved frequency code back with the grammar of the parser.
 
 For a taper the card stores the first step's dose and frequency with the length of the whole course, and does not recalculate from them.
 
@@ -55,19 +55,19 @@ A saved weekly rate loses the identity of the treatment days. For a partial week
 
 ## Reopening and saving
 
-- [WriteScript.jsp](../../src/main/webapp/WEB-INF/jsp/rx/WriteScript.jsp) renders `RxUtil.quantitySuggestionSites` as `data-dispensing-sites`. A value of 1 or 2 supplies the multiplier. Zero withholds a single-schedule suggestion for a taper or unclear directions. It never multiplies a dose by zero.
-- `refreshSuggestedQuantity`, `calcQty` and `useQtyMax` share `suggestedQuantityFor`. The browser uses the exact recorded dose while the value is unchanged, then uses the edited dose. `ceilDispenseQuantity` applies the multiplier before the final division using integer arithmetic. Opening the editor leaves the recorded quantity in place. A package or time unit that differs from the administered unit disables automatic replacement.
+- [WriteScript.jsp](../../src/main/webapp/WEB-INF/jsp/rx/WriteScript.jsp) renders `stagedDirections.suggestionSites()` as `data-dispensing-sites`, `legacyView.administrationUnit()` as `data-administration-unit`, and server-seeds initial `sugQtyMin`, `sugQtyMax`, `autoQty`, and `#legacyQuantityNotice` via `StagedSigCalculator.initialLegacyPreview` so initial page load requires zero XHRs. A site value of 1 or 2 supplies the multiplier; zero withholds a single-schedule suggestion for a taper or unclear directions.
+- `refreshSuggestedQuantity`, `calcQty`, `customQty` and `useQtyMax` delegate to SRI-pinned [rx-legacy-sig.js](../../src/main/webapp/share/javascript/rx-legacy-sig.js), which posts to `RxWriteScript2Action.previewLegacyQuantity` (`StagedSigCalculator.previewLegacyQuantity` → `RxUtil.previewDispenseAmount` → `SigParser.dispenseAmount`). Previews run asynchronously by default with keystroke debouncing (180 ms) and monotonic sequence discarding (never calling `xhr.abort()`), reusing the fresh cache on `useQtyMax()` and falling back to a synchronous POST only when `useQtyMax()` or `submitForm()` with `autoQty` checked encounters a stale or pending preview. The browser uses the exact recorded dose while unchanged, trusts server `data-administration-unit` verbatim (failing closed on ambiguous/unknown forms), and updates `#legacyQuantityNotice` live on valid and unavailable transitions. A package or time unit that differs from the administered unit disables automatic replacement.
 - Editing the free text, appending an instruction or switching between one and both eyes invalidates the suggestion and disables automatic replacement. The editor writes “in each eye”, “in each ear” or “in each nostril” for a dose per place and “total for both eyes” for a shared drop count, so the allocation survives reopening.
 - The legacy form includes the product heading and dispensing footer. `RxUtil.trimSpecial` removes recognized generated text before schedule validation. The server still checks the full text for dispensing conflicts. `updateAndPrint` checks the other prescriptions in the same submission before persistence.
-- `eyeDirectionClarification` checks each dosing step and any recognized drop allocation or course total. A failed check returns HTTP 400 with `AMBIGUOUS_RX_DIRECTIONS` and a message. Correct the written directions. A manual quantity does not bypass that check. A stale staged calculation is a separate HTTP 409 case covered in [RX recovery](release-2026.08-recovery.md).
+- `StagedSigCalculator.saveBlockerMessage` combines `RxUtil.eyeDirectionClarification` (checking each dosing step and recognized drop allocation or course total) and `RxInstructionPolicy.checkInstructions` (clinic forbidden-abbreviation rules). A failed check returns HTTP 400 with `AMBIGUOUS_RX_DIRECTIONS` and a message. Correct the written directions. A manual quantity does not bypass that check. A stale staged calculation is a separate HTTP 409 case covered in [RX recovery](release-2026.08-recovery.md).
 
 ## Regression checks
 
 Run from the repository root with the project's Java 25 and Node 22 toolchains.
 
 ```sh
-mvn -Dtest='Sig*UnitTest,RxUtil*UnitTest,StagedSig*UnitTest,RxPrescriptionDataDoseDisplayUnitTest,RxWriteScript2ActionCardCorrectionUnitTest' test
-node --test scripts/rx-legacy-editor-form.test.js scripts/rx-card-calculation-order.test.js
+mvn -Dtest='*ParserUnitTest,Sig*UnitTest,ExactAmountUnitTest,MisspeltWordsUnitTest,ProductUnitTest,RouteResolverUnitTest,ScheduleUnitTest,SpellingUnitTest,RxUtil*UnitTest,StagedSig*UnitTest,RxPrescriptionDataDoseDisplayUnitTest,RxWriteScript2ActionCardCorrectionUnitTest' test
+node --test scripts/rx-legacy-editor-form.test.js scripts/rx-card-calculation-order.test.js scripts/rx-sig-card.test.js
 ```
 
 - The tests of the parser itself are listed in the [SIG parser guide](../sig-parser.md#tests).

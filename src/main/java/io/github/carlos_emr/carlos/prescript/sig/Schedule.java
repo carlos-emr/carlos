@@ -705,6 +705,22 @@ record Schedule(String code, Basis basis, int times, int days, int timesADay, Se
                 : ExactAmount.of(timetable().between(from, from + length.ceilingUnits(), first).most());
     }
 
+    /**
+     * Precomputed prefix sums for this schedule's multi-day timetable over {@code [0, horizon)}, or {@code null}
+     * for hourly/daily schedules or schedules beyond {@link Timetable#LONGEST}.
+     *
+     * @param horizon int number of local days to cover
+     * @param first   DayOfWeek day 0 of this schedule, or {@code null} when unknown
+     * @return Timetable.Prefix precomputed prefix table, or {@code null}
+     */
+    Timetable.Prefix prefix(int horizon, DayOfWeek first) {
+        if (isHourly() || days == 1 || horizon < 0 || horizon > Timetable.LONGEST.wholeValue()
+                || ExactAmount.of(days).isAbove(Timetable.LONGEST)) {
+            return null;
+        }
+        return timetable().prefix(horizon, first);
+    }
+
     /** Counts administrations without a starting date. */
     ExactAmount administrations(ExactAmount course) {
         return doses(course, null);

@@ -961,6 +961,81 @@ public class RxUtil {
         return rx != null && SigParser.hasKnownStrength(productContextOf(rx));
     }
 
+    /**
+     * Resolves the canonical administration unit label ({@code Tabs}, {@code Caps}, {@code Drops}, {@code mL},
+     * {@code Patch}, {@code Puffs}, {@code Sprays}, {@code Supp}, {@code gm}, or empty string) from a staged
+     * prescription's full product context (form, strength, unit, names, and catalog route/ATC).
+     *
+     * @param rx Prescription staged card, possibly {@code null}
+     * @return String canonical administration unit label, or empty string when none is safe
+     */
+    public static String administrationUnit(RxPrescriptionData.Prescription rx) {
+        return rx == null ? "" : SigParser.administrationUnit(productContextOf(rx));
+    }
+
+    /**
+     * Resolves the canonical administration unit label from a raw drug form string alone.
+     *
+     * @param drugForm String drug form text, possibly {@code null}
+     * @return String canonical administration unit label, or empty string when none is safe
+     */
+    public static String administrationUnit(String drugForm) {
+        return StringUtils.isBlank(drugForm) ? "" : SigParser.administrationUnit(ProductContext.ofForm(drugForm));
+    }
+
+    /**
+     * Whether a unit label names a drug strength or concentration rather than an administration count.
+     *
+     * @param unit String unit label, possibly {@code null}
+     * @return boolean {@code true} for strength or concentration units
+     */
+    public static boolean isStrengthUnit(String unit) {
+        return SigParser.isStrengthUnit(unit);
+    }
+
+    /**
+     * Normalizes a dose or dispensing unit label into a canonical comparable token.
+     *
+     * @param unit String unit label, possibly {@code null}
+     * @return String canonical comparable unit token
+     */
+    public static String comparableDispensingUnit(String unit) {
+        return SigParser.comparableDispensingUnit(unit);
+    }
+
+    /**
+     * Whether two dispensing or administration unit labels represent the same unit.
+     *
+     * @param first  String first unit label, possibly {@code null}
+     * @param second String second unit label, possibly {@code null}
+     * @return boolean {@code true} when both normalize to the same canonical unit
+     */
+    public static boolean isSameDispensingUnit(String first, String second) {
+        return SigParser.isSameDispensingUnit(first, second);
+    }
+
+    /**
+     * Computes the exact unrounded rational dispense amount for a single-step legacy editor preview using the
+     * directions parser's own schedule and course arithmetic.
+     *
+     * @param dose              ExactAmount dose per administration at one site
+     * @param sites             int administration site multiplier ({@code 1} or {@code 2})
+     * @param frequency         String frequency code or wording
+     * @param dailyRateOverride ExactAmount optional clinic {@code ctl_frequency} daily rate
+     * @param duration          ExactAmount course length value
+     * @param durationUnit      String duration unit ({@code D}, {@code W}, or {@code M})
+     * @param rx                Prescription optional staged card supplying stored directions and product context
+     * @return ExactAmount exact unrounded dispense amount, or {@code null} when incalculable
+     */
+    public static ExactAmount previewDispenseAmount(ExactAmount dose, int sites, String frequency,
+                                                    ExactAmount dailyRateOverride, ExactAmount duration,
+                                                    String durationUnit, RxPrescriptionData.Prescription rx) {
+        String storedDirections = rx == null ? null : trimSpecial(rx);
+        ProductContext ctx = rx == null ? ProductContext.ofForm("") : productContextOf(rx);
+        return SigParser.dispenseAmount(dose, sites, frequency, dailyRateOverride, duration, durationUnit,
+                storedDirections, ctx);
+    }
+
     /** The only way into the parser: directions that it fails on count as directions that were not understood. */
     private static ParsedSig readDirections(String written, ProductContext product) {
         try {
@@ -985,7 +1060,26 @@ public class RxUtil {
                 .filter(StringUtils::isNotBlank).distinct().collect(Collectors.joining("\n"));
         return new ProductContext(
                 rx.getDrugForm(), rx.getDosage(), rx.getUnit(), rx.getUnitName(), rx.isCustomNote(), names,
-                rx.isKnownStrengthRequired());
+                rx.isKnownStrengthRequired(), catalogRouteHint(rx));
+    }
+
+    /**
+     * Extracts catalog-level ophthalmic/otic organ hints from immutable ATC codes ({@code S01*}, {@code S02*},
+     * {@code S03*}) and full DrugRef route names ({@code OPHTHALMIC}, {@code OTIC}), ignoring parsed SIG route
+     * abbreviations such as {@code OD}/{@code OS}/{@code OU} that can be overwritten during parsing.
+     */
+    private static String catalogRouteHint(RxPrescriptionData.Prescription rx) {
+        String atc = StringUtils.trimToEmpty(rx.getAtcCode());
+        String route = StringUtils.trimToEmpty(rx.getRoute()).toLowerCase(Locale.ROOT);
+        boolean ophthalmic = route.contains("ophthalmic");
+        boolean otic = route.contains("otic");
+        String organ = ophthalmic && otic ? "ophthalmic otic"
+                : ophthalmic ? "ophthalmic"
+                : otic ? "otic" : "";
+        if (atc.isEmpty()) {
+            return organ;
+        }
+        return organ.isEmpty() ? atc : atc + " " + organ;
     }
 
     private static void setEmptyValues(RxPrescriptionData.Prescription rx) {

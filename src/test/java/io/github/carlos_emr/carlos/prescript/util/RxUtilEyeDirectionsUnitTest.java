@@ -527,4 +527,20 @@ class RxUtilEyeDirectionsUnitTest extends CarlosUnitTestBase {
         assertThat(rx.getDurationUnit()).isEqualTo("D");
         assertThat(RxUtil.eyeDirectionClarification(text, prescription(text, FORM, ""))).isNull();
     }
+
+    @Test
+    void shouldPropagateDpdOphthalmicAtcAndCatalogRoute_whenDrugFormOmitsOphthalmic() {
+        Prescription vigamox = prescription("1 OD x 7 days", "SOLUTION", "0.5%");
+        vigamox.setBrandName("VIGAMOX");
+        vigamox.setAtcCode("S01AE07");
+        RxUtil.instrucParser(vigamox);
+        assertThat(vigamox.getQuantity()).isEqualTo("0");
+        assertThat(vigamox.getClarifications()).isNotEmpty();
+
+        Prescription lotemax = prescription("Instill 1-2 drops affected eye QID x 14 days", "GEL", "0.5%");
+        lotemax.setBrandName("LOTEMAX");
+        lotemax.setAtcCode("S01BA04");
+        RxUtil.instrucParser(lotemax);
+        assertThat(lotemax.getQuantity()).isEqualTo("112");
+    }
 }

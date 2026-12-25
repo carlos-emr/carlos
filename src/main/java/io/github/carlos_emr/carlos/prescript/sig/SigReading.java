@@ -45,18 +45,26 @@ import java.util.Map;
  * @param cycles     int how often the whole course is taken, or 0 when the direction does not say
  * @param daysOff    int days without a dose written after the course
  * @param again      boolean whether the course is repeated once
+ * @param againAfter ExactAmount delay in days before the repeat starts, or {@code null} when unspecified
  * @param maxima     List of Maximum the most that may be taken
  * @param dispensed  Dispensed the count written for the pharmacy, or {@code null}
  * @param doubts     List of Doubtful what stands in the way of a quantity; empty when nothing does
  * @since 2026-12-22
  */
 record SigReading(List<Step> steps, Method method, List<String> routes, boolean onBody, boolean asNeeded,
-        boolean onOccasion, int cycles, int daysOff, boolean again, List<Maximum> maxima, Dispensed dispensed,
-        List<Doubtful> doubts) {
+        boolean onOccasion, int cycles, int daysOff, boolean again, ExactAmount againAfter, List<Maximum> maxima,
+        Dispensed dispensed, List<Doubtful> doubts) {
+
+    SigReading(List<Step> steps, Method method, List<String> routes, boolean onBody, boolean asNeeded,
+            boolean onOccasion, int cycles, int daysOff, boolean again, List<Maximum> maxima, Dispensed dispensed,
+            List<Doubtful> doubts) {
+        this(steps, method, routes, onBody, asNeeded, onOccasion, cycles, daysOff, again, null, maxima, dispensed,
+                doubts);
+    }
 
     /** The reading of a direction that says nothing. */
     static final SigReading EMPTY = new SigReading(List.of(new Step(List.of(), null, 0, null, false, null)),
-            Method.NONE, List.of(), false, false, false, 0, 0, false, List.of(), null, List.of());
+            Method.NONE, List.of(), false, false, false, 0, 0, false, null, List.of(), null, List.of());
 
     /**
      * One step of a course.

@@ -59,36 +59,52 @@ function stubPreviewServer(options = {}) {
     const total = ceilDiv(BigInt(sites) * d[0] * admins, d[1] * denom);
     return total > 0n && total <= 9007199254740991n ? Number(total) : null;
   };
+  const pending = [];
   return {
     requests,
+    pending,
     request(url, opts) {
-      requests.push({url, options: opts});
+      const entry = {url, options: opts, synchronous: opts.synchronous};
+      requests.push(entry);
       assert.equal(opts.method, 'POST');
-      assert.equal(opts.synchronous, true);
       const p = new URLSearchParams(opts.parameters);
       assert.equal(p.get('parameterValue'), 'previewLegacyQuantity');
-      if (options.failStatus) {
-        if (typeof opts.onFailure === 'function') opts.onFailure({status: options.failStatus});
+      const finish = override => {
+        if (override && override.failStatus) {
+          if (typeof opts.onFailure === 'function') opts.onFailure({status: override.failStatus});
+          return;
+        }
+        if (options.failStatus) {
+          if (typeof opts.onFailure === 'function') opts.onFailure({status: options.failStatus});
+          return;
+        }
+        const sites = Number(p.get('sites') || '1');
+        const calDep = p.get('calendarDependent') === 'true';
+        const exactMin = p.get('useExactMin') === 'true' ? options.frm?.takeMin?.dataset?.exactDose : null;
+        const exactMax = p.get('useExactMax') === 'true' ? options.frm?.takeMax?.dataset?.exactDose : null;
+        const min = calDep ? null : computeOne(p.get('takeMin'), exactMin, p.get('dailyMin'), p.get('duration'), p.get('frequencyCode'), p.get('durationUnit'), sites);
+        const max = calDep ? null : computeOne(p.get('takeMax'), exactMax, p.get('dailyMax'), p.get('duration'), p.get('frequencyCode'), p.get('durationUnit'), sites);
+        const available = min !== null && max !== null && max >= min;
+        const base = {
+          available,
+          suggestedMin: available ? min : null,
+          suggestedMax: available ? max : null,
+          administrationUnit: options.administrationUnit || '',
+          canRedrawFromFields: !calDep && sites !== 0,
+        };
+        const notice = typeof options.quantityNotice === 'function'
+          ? options.quantityNotice(p, base)
+          : (options.quantityNotice || '');
+        const payload = {...base, quantityNotice: notice, ...(override && override.payload ? override.payload : {})};
+        if (typeof opts.onSuccess === 'function') {
+          opts.onSuccess({status: 200, responseJSON: payload, responseText: JSON.stringify(payload)});
+        }
+      };
+      if (options.async && opts.synchronous !== true) {
+        pending.push({url, opts, params: p, deliver: payload => finish({payload}), fail: status => finish({failStatus: status})});
         return;
       }
-      const sites = Number(p.get('sites') || '1');
-      const calDep = p.get('calendarDependent') === 'true';
-      const exactMin = p.get('useExactMin') === 'true' ? options.frm?.takeMin?.dataset?.exactDose : null;
-      const exactMax = p.get('useExactMax') === 'true' ? options.frm?.takeMax?.dataset?.exactDose : null;
-      const min = calDep ? null : computeOne(p.get('takeMin'), exactMin, p.get('dailyMin'), p.get('duration'), p.get('frequencyCode'), p.get('durationUnit'), sites);
-      const max = calDep ? null : computeOne(p.get('takeMax'), exactMax, p.get('dailyMax'), p.get('duration'), p.get('frequencyCode'), p.get('durationUnit'), sites);
-      const available = min !== null && max !== null && max >= min;
-      const payload = {
-        available,
-        suggestedMin: available ? min : null,
-        suggestedMax: available ? max : null,
-        administrationUnit: options.administrationUnit || '',
-        canRedrawFromFields: !calDep && sites !== 0,
-        quantityNotice: options.quantityNotice || '',
-      };
-      if (typeof opts.onSuccess === 'function') {
-        opts.onSuccess({status: 200, responseJSON: payload, responseText: JSON.stringify(payload)});
-      }
+      finish();
     },
   };
 }
@@ -180,7 +196,7 @@ function editorSubmission(quantity, duration = '7.0', unit = 'D', originalQuanti
     durationUnit: {value: unit}, rxDate: {value: '2026-09-28'},
     submit() { this.submission = {action: this.elements.action.value, repeat: this.repeat.value, quantity: this.quantity.value}; },
   };
-  const context = {frm, oscarLog() {}, document: {getElementById: id => errors[id]}};
+  const context = {frm, RxLegacySig, oscarLog() {}, document: {getElementById: id => errors[id]}};
   vm.runInNewContext(functionSource('submitForm', 'function changeDuration('), context);
   return {submit: context.submitForm, frm, errors};
 }
@@ -448,7 +464,6 @@ test('initial suggestions are calculated via server preview without changing sto
   const context = {frm, RxLegacySig, CarlosAjax: ajax, URLSearchParams,
     document: {getElementById: () => null}, freqMin: [1], freqMax: [2],
     calculateDuration: () => 14, setQuantity() { labels += 1; }};
-  vm.runInNewContext(functionSource('isBareQuantity', 'function changeDuration('), context);
   vm.runInNewContext(functionSource('quantitySuggestionUnavailable', 'function calcQty('), context);
   vm.runInNewContext(functionSource('refreshSuggestedQuantity', 'function pageLoad('), context);
   context.refreshSuggestedQuantity();
@@ -628,7 +643,7 @@ test('submitForm requires reconciling prescription text after quantity change on
       submit() { submitted = actionField.value; },
     };
     const context = {
-      frm, document: {getElementById: () => ({hidden: true})},
+      frm, RxLegacySig, document: {getElementById: () => ({hidden: true})},
       oscarLog() {},
       alert(msg) { alerts.push(msg); },
       clearWarning() { warnings.length = 0; },
@@ -686,7 +701,7 @@ test('submitForm requires reconciling prescription text after quantity change on
 
 test('legacy quantity redraw distinguishes grouped and comma-decimal amounts from dispensing notes', () => {
   const frm = {quantity: {value: '2'}, unitName: {value: 'mL'}, txtRepeat: {value: '0'}};
-  const context = {frm, getNoSubs: () => ''};
+  const context = {frm, RxLegacySig, getNoSubs: () => ''};
   vm.runInNewContext(functionSource('findInlineRepeatClause', 'function removePRNifNeeded('), context);
   for (const separator of ['\n', ' ']) {
     for (const quantity of ['1,000', '0,5', '1, 000']) {
@@ -1108,7 +1123,7 @@ test('a verified one-field dispensing line can be edited without losing the othe
     repeat: {value: '', defaultValue: ''}, txtRepeat: {value: ''}, nosubs: {checked: true},
     dataset: {qtyLabel: 'Qté/Mitte', repeatsLabel: 'Répétitions'},
     _rxWrittenPrescription: {quantity: '30', unitName: 'tabs', repeat: ''}};
-  const context = {frm, getNoSubs: () => frm.nosubs.checked ? ' No Subs' : ''};
+  const context = {frm, RxLegacySig, getNoSubs: () => frm.nosubs.checked ? ' No Subs' : ''};
   vm.runInNewContext(functionSource('findInlineRepeatClause', 'function removePRNifNeeded('), context);
   assert.equal(context.replaceQuantityAndRepeats(' Days\nQté/Mitte:30 tabs No Subs\nLU Code: 123'),
     ' Days\nQté/Mitte:45 tabs No Subs\nLU Code: 123');
@@ -1166,7 +1181,7 @@ test('legacy Save and Print edits a verified quantity or count without dropping 
 test('a duplicated or unverified standalone dispensing line keeps the original document for review', () => {
   const frm = {quantity: {value: '14'}, unitName: {value: 'mL'}, txtRepeat: {value: ''}, nosubs: {checked: false},
     _rxWrittenPrescription: {quantity: '7', unitName: 'mL', repeat: ''}};
-  const context = {frm, getNoSubs: () => ''};
+  const context = {frm, RxLegacySig, getNoSubs: () => ''};
   vm.runInNewContext(functionSource('findInlineRepeatClause', 'function removePRNifNeeded('), context);
   for (const tail of [' Days\nQty:7 mL\nQty:7 mL', ' Days\nQty:7 mL as needed', ' Days\nRepeats:2',
     ' Days\nQty:7 mL LU Code: call first', ' Days\nQty:7 mL LU Code: 123\nQty:2 mL']) {
@@ -1222,7 +1237,7 @@ test('an English dispensing label keeps its English companion in a translated ed
   const frm = {quantity: {value: '7'}, unitName: {value: ''}, txtRepeat: {value: '0'}, nosubs: {checked: true},
     dataset: {qtyLabel: 'Qté/Mitte', repeatsLabel: 'Répétitions'},
     _rxWrittenPrescription: {quantity: '7', unitName: '', repeat: ''}};
-  const context = {frm, getNoSubs: () => ' No Subs'};
+  const context = {frm, RxLegacySig, getNoSubs: () => ' No Subs'};
   vm.runInNewContext(functionSource('findInlineRepeatClause', 'function removePRNifNeeded('), context);
   for (const label of ['Qty/Mitte', 'Mitte']) {
     const line = ' Days\n' + label + ':7 No Subs\nLU Code: 123';
@@ -1487,7 +1502,7 @@ test('a dispensing unit written inside a historical quantity cannot become a bar
 });
 
 test('editing the dispensing unit clears incompatible suggestions and keeps compatible counts', () => {
-  assert.match(jsp, /name="unitName"[^>]*oninput="refreshSuggestedQuantity\(\);"/);
+  assert.match(jsp, /name="unitName"[^>]*oninput="refreshSuggestedQuantity\(\{debounceMs:\s*180\}\);"/);
   for (const [dose, dispense] of [['Drops', 'drop'], ['Tabs', 'tablets'], ['mL', 'ml'], ['Puffs', 'puff']]) {
     const {context, frm, select} = legacyEditorForRedraw('Test Drug\nTake 1 ' + dose + ' OD for 7 days\nQty:7 Repeats:0');
     frm.unit = select(dose);
@@ -1495,7 +1510,7 @@ test('editing the dispensing unit clears incompatible suggestions and keeps comp
     context.document.getElementById = () => ({hasChildNodes: () => false, appendChild() {}});
     context.document.createTextNode = value => value;
     vm.runInNewContext(functionSource('setQuantity', '</script>'), context);
-    vm.runInNewContext(functionSource('customQty', '// Preserve stored values'), context);
+    vm.runInNewContext(functionSource('customQty', 'function pageLoad('), context);
     frm.unitName.value = 'bottle';
     context.customQty('7');
     assert.equal(frm.sugQtyMax.value, '');
@@ -1585,11 +1600,14 @@ test('legacy RD redraw maps a DrugRef strength or concentration unit to the form
   for (const [drugForm, strengthUnit, optionValue, optionText, serverUnit, take, expectedUnit] of [
     ['TABLET', 'MG', 'MG', 'MG', 'Tabs', '2', 'Tabs'],
     ['ORAL SUSPENSION', 'mg/5mL', 'mg/5mL', 'mg/5mL', 'mL', '5', 'mL'],
-    ['ORAL SOLUTION', 'MG/ML', 'MG/ML', 'MG/ML', '', '5', 'mL'],
+    ['ORAL SOLUTION', 'MG/ML', 'MG/ML', 'MG/ML', 'mL', '5', 'mL'],
     ['CAPSULE', 'MG', 'MG', 'MG', 'Caps', '1', 'Caps'],
     ['OPHTHALMIC SOLUTION', '%', '%', '%', 'Drops', '1', 'Drops'],
+    ['NASAL SPRAY', 'MCG/ACT', 'MCG/ACT', 'MCG/ACT', 'Sprays', '2', 'Sprays'],
     ['TABLET', 'MCG', 'micg', '\u00B5g', 'Tabs', '1', 'Tabs'],
-    ['TRANSDERMAL PATCH', 'MCG', 'micg', '\u00B5g', '', '1', 'Patch'],
+    ['TABLET', '\u00B5g', 'micg', '\u00B5g', 'Tabs', '1', 'Tabs'],
+    ['TABLET', '\u03BCg', 'micg', '\u03BCg', 'Tabs', '1', 'Tabs'],
+    ['TRANSDERMAL PATCH', 'MCG', 'micg', '\u00B5g', 'Patch', '1', 'Patch'],
   ]) {
     const {frm, context} = legacyEditorForRedraw('');
     frm.unit = {
@@ -1610,24 +1628,43 @@ test('legacy RD redraw maps a DrugRef strength or concentration unit to the form
       `must not print converted dose count with strength unit ${optionText}`);
   }
 
-  // Unknown drugForm with a DrugRef strength unit refuses unsafe redraw and emits the localized warning.
-  const warnings = [];
-  const original = 'Test Drug\nTake 20 mg PO BID for 10 Days\nQty:40 Repeats:0';
-  const {frm, context} = legacyEditorForRedraw(original);
-  context.addWarning = msg => warnings.push(msg);
-  frm.unit = {
-    selectedIndex: 0,
-    value: 'MG',
-    dataset: {drugForm: 'CUSTOM COMPOUND', strengthUnit: 'MG', administrationUnit: ''},
-    options: [{text: 'MG', value: 'MG'}],
-  };
-  frm.take.value = frm.takeMin.value = frm.takeMax.value = '2';
-  context.first = false;
-  context.writeScriptDisplay();
-  assert.equal(frm.special.value, original);
-  assert.equal(frm._rxUnreconciledSpecial, original);
-  assert.equal(warnings.length, 1);
-  assert.equal(warnings[0], '${carlos:forJavaScript(rxMsgRedrawSelectUnit)}');
+  // Server fail-closed refusal (empty data-administration-unit) must NEVER fall back to client regex guessing.
+  for (const [drugForm, strengthUnit, optionValue, optionText] of [
+    ['CUSTOM COMPOUND', 'MG', 'MG', 'MG'],
+    ['SOLUTION', 'UNIT/ML', 'UNIT/ML', 'UNIT/ML'],
+    ['OPHTHALMIC GEL', '%', '%', '%'],
+    ['SOLUTION FOR INJECTION', 'MG/ML', 'MG/ML', 'MG/ML'],
+    ['POWDER', 'MG', 'MG', 'MG'],
+  ]) {
+    const warnings = [];
+    const original = 'Test Drug\nTake 20 mg PO BID for 10 Days\nQty:40 Repeats:0';
+    const {frm, context} = legacyEditorForRedraw(original);
+    context.addWarning = msg => warnings.push(msg);
+    frm.unit = {
+      selectedIndex: 0,
+      value: optionValue,
+      dataset: {drugForm, strengthUnit, administrationUnit: ''},
+      options: [{text: optionText, value: optionValue}],
+    };
+    frm.take.value = frm.takeMin.value = frm.takeMax.value = '2';
+    context.first = false;
+    context.writeScriptDisplay();
+    assert.equal(frm.special.value, original, `${drugForm} must fail closed`);
+    assert.equal(frm._rxUnreconciledSpecial, original);
+    assert.equal(warnings.length, 1);
+    assert.equal(warnings[0], '${carlos:forJavaScript(rxMsgRedrawSelectUnit)}');
+  }
+
+  // Unicode microgram normalization and squirt <-> spray equivalence.
+  assert.equal(RxLegacySig.normalizeStrengthUnitToken('\u00B5g'), 'MCG');
+  assert.equal(RxLegacySig.normalizeStrengthUnitToken('\u03BCg'), 'MCG');
+  assert.equal(RxLegacySig.normalizeStrengthUnitToken('\u039CG'), 'MCG');
+  assert.equal(RxLegacySig.comparableDispensingUnit('Squirts'), RxLegacySig.comparableDispensingUnit('Sprays'));
+  assert.equal(RxLegacySig.comparableDispensingUnit('squirt'), RxLegacySig.comparableDispensingUnit('spray'));
+  assert.equal(RxLegacySig.comparableDispensingUnit('gm'), RxLegacySig.comparableDispensingUnit('g'));
+  assert.equal(RxLegacySig.comparableDispensingUnit('Supp'), RxLegacySig.comparableDispensingUnit('suppositories'));
+  assert.equal(RxLegacySig.comparableDispensingUnit('Inhalations'), RxLegacySig.comparableDispensingUnit('puffs'));
+  assert.equal(RxLegacySig.administrationUnitForForm, undefined);
 
   // Server data-can-redraw="false" preserves complex/multi-step directions on redraw.
   const taper = 'Test Drug\nTake 2 Tabs daily x 5 days then 1 Tab daily x 5 days\nQty:15 Repeats:0';
@@ -1639,13 +1676,174 @@ test('legacy RD redraw maps a DrugRef strength or concentration unit to the form
   assert.equal(taperEditor.frm.special.value, taper);
 
   // Explicit user choice of an administration unit still redraws normally when canRedraw is true.
-  frm.unit = {
+  const explicit = legacyEditorForRedraw('');
+  explicit.frm.unit = {
     selectedIndex: 0,
     value: 'mL',
     dataset: {drugForm: 'CUSTOM COMPOUND', strengthUnit: 'MG', administrationUnit: ''},
     options: [{text: 'mL', value: 'mL'}],
   };
-  frm.quantity.dataset.canRedraw = 'true';
+  explicit.frm.take.value = explicit.frm.takeMin.value = explicit.frm.takeMax.value = '2';
+  explicit.frm.quantity.dataset.canRedraw = 'true';
+  explicit.context.first = false;
+  explicit.context.writeScriptDisplay();
+  assert.match(explicit.frm.special.value, /Take 2 mL PO OD for 7\s*Days/);
+});
+
+test('server-seeded WriteScript.jsp pageLoad makes zero XHRs and useQtyMax reuses cached preview', () => {
+  assert.match(jsp, /StagedSigCalculator\.initialLegacyPreview\(/);
+  assert.match(jsp, /data-preview-seeded="true"/);
+  assert.equal((jsp.match(/function\s+customQty\s*\(/g) || []).length, 1, 'duplicate inline customQty must be removed');
+  assert.doesNotMatch(legacySigSource, /\.abort\s*\(/, 'rx-legacy-sig.js must never call xhr.abort()');
+
+  const {frm, context} = legacyEditorForRedraw('Test Drug\nTake 1 Tabs PO OD for 7 Days\nQty:5 Repeats:0');
+  const ajax = stubPreviewServer({frm});
+  const noticeEl = {textContent: 'Check the quantity: the directions come to 7.'};
+  const controls = {ocheck: {checked: false}, otext: {style: {}}, legacyQuantityNotice: noticeEl};
+  frm.outsideProviderName = {value: ''};
+  frm.outsideProviderOhip = {value: ''};
+  frm.quantity.value = '5';
+  frm.quantity.dataset = {dispensingSites: '1', calendarDependent: 'false', previewSeeded: 'true'};
+  frm.sugQtyMin.value = '7';
+  frm.sugQtyMax.value = '7';
+  context.CarlosAjax = ajax;
+  context.document = {forms: {frm}, getElementById: id => controls[id] || {hidden: true}};
+  vm.runInNewContext(functionSource('pageLoad', 'function showHideOutsideProvider('), context);
+
+  context.pageLoad();
+  assert.equal(ajax.requests.length, 0, 'server-seeded pageLoad must issue zero XHRs');
+
+  // Clicking << immediately uses the cached seeded max with zero XHRs and clears the mismatch notice.
+  context.useQtyMax();
+  assert.equal(ajax.requests.length, 0, 'useQtyMax must reuse fresh seeded cache without XHR');
+  assert.equal(frm.quantity.value, '7');
+  assert.equal(noticeEl.textContent, '');
+});
+
+test('RxLegacySig defaults to async POST, coalesces debounced keystrokes, and discards out-of-order responses by seq', () => {
+  const frm = {
+    getAttribute: name => name === 'action' ? '/carlos/rx/writeScript' : null,
+    demographicNo: {value: '42'}, randomId: {value: '99'}, draftRevision: {value: 'r7'},
+    takeMin: {value: '1'}, takeMax: {value: '1'},
+    frequencyCode: {selectedIndex: 0, value: 'OD', options: [{value: 'OD', dataset: {dailyMin: '1', dailyMax: '1'}}]},
+    duration: {value: '7'}, durationUnit: {value: 'D'},
+    unit: {selectedIndex: 0, value: 'tab', options: [{text: 'Tabs', value: 'tab'}], dataset: {}},
+    unitName: {value: ''},
+    quantity: {value: '5', dataset: {dispensingSites: '1', calendarDependent: 'false'}},
+    autoQty: {checked: false},
+    sugQtyMin: {value: ''}, sugQtyMax: {value: ''},
+  };
+  const ajax = stubPreviewServer({
+    frm,
+    async: true,
+    quantityNotice: (p, base) => base.available
+      ? (p.get('autoQty') === 'true' || p.get('quantity') === String(base.suggestedMax)
+        ? '' : `Check the quantity: the directions come to ${base.suggestedMax}.`)
+      : 'Check the quantity, not calculated: no length of treatment.',
+  });
+  let notice = '';
+  const timers = new Map();
+  let nextTimerId = 1;
+  const fakeSetTimeout = (fn, ms) => {
+    const id = nextTimerId++;
+    timers.set(id, {fn, ms});
+    return id;
+  };
+  const fakeClearTimeout = id => { timers.delete(id); };
+
+  // Rapid debounced keystrokes coalesce into a single async POST.
+  for (const dur of ['1', '10', '14']) {
+    frm.duration.value = dur;
+    RxLegacySig.requestQuantityPreview({
+      frm, CarlosAjax: ajax, freqMin: [1], freqMax: [1], debounceMs: 180,
+      setTimeout: fakeSetTimeout, clearTimeout: fakeClearTimeout,
+      applySuggestion: res => { notice = res.quantityNotice; },
+      clearSuggestion: res => { if (res && typeof res.quantityNotice === 'string') notice = res.quantityNotice; },
+    });
+  }
+  assert.equal(ajax.requests.length, 0, 'debounced calls wait for timer');
+  assert.equal(timers.size, 1, 'earlier debounce timers were canceled');
+  [...timers.values()][0].fn();
+  assert.equal(ajax.requests.length, 1);
+  assert.equal(ajax.requests[0].synchronous, false, 'default preview transport must be asynchronous');
+  assert.equal(ajax.pending[0].params.get('duration'), '14');
+  assert.equal(ajax.pending[0].params.get('autoQty'), 'false');
+
+  // Fire a second immediate async request before the first resolves; deliver them out of order.
+  frm.duration.value = '30';
+  RxLegacySig.requestQuantityPreview({
+    frm, CarlosAjax: ajax, freqMin: [1], freqMax: [1],
+    applySuggestion: res => { notice = res.quantityNotice; },
+    clearSuggestion: res => { if (res && typeof res.quantityNotice === 'string') notice = res.quantityNotice; },
+  });
+  assert.equal(ajax.pending.length, 2);
+  ajax.pending[1].deliver();
+  assert.equal(frm.sugQtyMax.value, 30);
+  assert.equal(notice, 'Check the quantity: the directions come to 30.');
+  // Late first response (duration=14) must be ignored via monotonic seq.
+  ajax.pending[0].deliver();
+  assert.equal(frm.sugQtyMax.value, 30);
+  assert.equal(notice, 'Check the quantity: the directions come to 30.');
+
+  // Unavailable server response passes result to clearSuggestion so notice updates live.
+  frm.duration.value = '';
+  RxLegacySig.requestQuantityPreview({
+    frm, CarlosAjax: ajax, freqMin: [1], freqMax: [1],
+    applySuggestion: () => assert.fail('unavailable preview must not apply'),
+    clearSuggestion: res => {
+      frm.sugQtyMax.value = '';
+      if (res && typeof res.quantityNotice === 'string') notice = res.quantityNotice;
+    },
+  });
+  ajax.pending[2].deliver();
+  assert.equal(frm.sugQtyMax.value, '');
+  assert.equal(notice, 'Check the quantity, not calculated: no length of treatment.');
+});
+
+test('autoQty async callback does not clobber manual quantity typed in flight, and submitForm flushes sync only when pending', () => {
+  const {frm, context, submissions} = legacyEditorForRedraw('Test Drug\nTake 1 Tabs PO OD for 7 Days\nQty:7 Repeats:0');
+  const ajax = stubPreviewServer({frm, async: true});
+  const noticeEl = {textContent: ''};
+  context.CarlosAjax = ajax;
+  context.document = {forms: {frm}, getElementById: id => id === 'legacyQuantityNotice' ? noticeEl : {hidden: true}};
+  frm.autoQty.checked = true;
+  frm._rxWrittenPrescription = context.writtenPrescription();
+
+  // Edit duration -> async request #1 starts while autoQty is checked.
+  frm.cmbDuration.value = '14';
+  context.calcQty();
+  assert.equal(ajax.requests.length, 1);
+  assert.equal(ajax.requests[0].synchronous, false);
+  assert.equal(ajax.pending.length, 1);
+
+  // User manually types 10 in quantity before request #1 resolves.
+  frm.quantity.value = '10';
+  context.customQty('10', 0);
+  assert.equal(frm.autoQty.checked, false);
+  // Late response #1 must NOT overwrite manual quantity 10.
+  ajax.pending[0].deliver();
+  assert.equal(frm.quantity.value, '10');
+  ajax.pending[1].deliver();
+  assert.equal(frm.quantity.value, '10');
+  assert.equal(frm.sugQtyMax.value, 14);
+
+  // Submitting with autoQty unchecked performs zero synchronous XHRs.
   context.writeScriptDisplay();
-  assert.match(frm.special.value, /Take 2 mL PO OD for 7\s*Days/);
+  const reqCountBeforeManualSubmit = ajax.requests.length;
+  context.submitForm('update');
+  assert.equal(ajax.requests.length, reqCountBeforeManualSubmit);
+  assert.equal(submissions.length, 1);
+
+  // Re-check autoQty and start an in-flight edit; submitForm flushes synchronously so autoQty lands before submit.
+  frm.autoQty.checked = true;
+  frm.cmbDuration.value = '30';
+  context.calcQty();
+  assert.equal(ajax.requests.at(-1).synchronous, false);
+  assert.equal(RxLegacySig.hasPendingPreview(frm, context.freqMin, context.freqMax), true);
+
+  context.submitForm('updateAndPrint');
+  assert.equal(ajax.requests.at(-1).synchronous, true, 'submitForm must sync-flush only when autoQty has a pending preview');
+  assert.equal(frm.quantity.value, '30');
+  assert.equal(submissions.length, 2);
+  assert.match(submissions[1], /for 30\s*Days[\s\S]*Qty:30/);
 });

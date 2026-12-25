@@ -79,11 +79,14 @@ final class RepeatRules {
         if (!same && (unit == null || !unit.unit().isCounted())) {
             return null;
         }
-        Dose one = same ? scan.last(Dose.class) : Dose.of(ExactAmount.ONE, ExactAmount.ONE, unit.unit(), false);
+        Dose previous = scan.last(Dose.class);
+        Dose one = same ? previous : Dose.of(ExactAmount.ONE, ExactAmount.ONE, unit.unit(), false);
         long before = scan.phrases().stream().filter(Dose.class::isInstance).count();
         Schedule often = scan.last(Schedule.class);
-        boolean inOrder = before == number - 1 && (before == 0 ? scan.firstDose() == null
-                : one.equals(scan.last(Dose.class)) && often != null && !often.isDailyRate());
+        boolean sameDose = one != null && previous != null && one.sameAmount(previous)
+                && one.unit() == previous.unit() && one.reversed() == previous.reversed();
+        boolean inOrder = one != null && before == number - 1 && (before == 0 ? scan.firstDose() == null
+                : sameDose && often != null && !often.isDailyRate());
         return inOrder ? new PhraseMatch<>(one, at + 2) : null;
     }
 
@@ -97,6 +100,9 @@ final class RepeatRules {
             return null;
         }
         Dose before = scan.last(Dose.class);
+        if (before == null) {
+            return null;
+        }
         PhraseMatch<Dose> amount = scan.doses.dose(more.amount());
         boolean same = scan.tokens.is(more.next() - 1, "dose", "injection", "shot")
                 || before.min().sameValue(ExactAmount.ONE) && before.max().sameValue(ExactAmount.ONE);
@@ -120,13 +126,29 @@ final class RepeatRules {
             scan.add(later.phrase());
         } else if (scan.last() instanceof SigPhrase.Joint) {
             if (scan.phrases().stream().filter(Dose.class::isInstance).count() == 1) {
-                scan.add(new SigPhrase.Again());
+                ExactAmount after = laterDelay(scan, i, later);
+                scan.add(new SigPhrase.Again(after));
             } else {
                 scan.doubt(SigDoubt.MAY_REPEAT, i);
             }
         }
         scan.enter(Mode.DOSING);
         return later.next();
+    }
+
+    private static ExactAmount laterDelay(SigPhraseScan scan, int i, PhraseMatch<Schedule> later) {
+        int at = scan.tokens.skip(i, "again", "the", "on");
+        if (scan.tokens.is(at, "this", "later")) {
+            return ExactAmount.fraction(1, 2);
+        }
+        if (scan.tokens.is(at, "in", "after") || scan.tokens.is(later.next() - 1, "later")) {
+            int numAt = scan.tokens.is(at, "in", "after") ? at + 1 : at;
+            AmountParser.Range count = scan.amounts.range(numAt);
+            if (count != null && scan.tokens.in(count.next(), SigVocabulary.HOUR_WORDS)) {
+                return count.min().dividedBy(ExactAmount.of(24));
+            }
+        }
+        return ExactAmount.of(later.phrase().days());
     }
 
     /** {@code 1 drop at bedtime and again 5 minutes later}: a second dose that no frequency describes. */

@@ -70,11 +70,11 @@ final class CourseRules {
 
     /** {@code repeat in 7 days}: the course is taken once more. */
     static int again(SigPhraseScan scan, int i) {
-        int next = scan.hasStarted() && scan.isPrescribed() ? scan.courses.again(i) : NOT_MINE;
+        PhraseMatch<SigPhrase.Again> match = scan.hasStarted() && scan.isPrescribed() ? scan.courses.again(i) : null;
         boolean ofCourse = scan.lastBeforeJoint() instanceof Course
                 || scan.lastBeforeJoint() instanceof SigPhrase.DaysOff;
-        return next < 0 && ofCourse && scan.tokens.is(i, "repeat") ? repeatedFor(scan, i)
-                : scan.dosing(new SigPhrase.Again(), next);
+        return match == null && ofCourse && scan.tokens.is(i, "repeat") ? repeatedFor(scan, i)
+                : scan.dosing(match);
     }
 
     /**

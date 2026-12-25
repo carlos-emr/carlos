@@ -33,10 +33,12 @@ package io.github.carlos_emr.carlos.prescript.sig;
  * @param names                String the product's names, one per line. Directions may repeat a name, and a
  *                             hand-typed name often holds the strength.
  * @param requireKnownStrength boolean whether a product edit rules out assuming one unit for an amount of drug
+ * @param routeHint            String optional catalog route or WHO ATC hint (such as {@code OPHTHALMIC},
+ *                             {@code OTIC}, or {@code S01BA04}) when the drug database splits form and route
  * @since 2026-12-15
  */
 public record ProductContext(String drugForm, String dosage, String unit, String unitName, boolean customNote,
-        String names, boolean requireKnownStrength) {
+        String names, boolean requireKnownStrength, String routeHint) {
 
     /** Directions without a product. */
     public static final ProductContext EMPTY = new ProductContext("", "", "", "", false, "");
@@ -44,10 +46,33 @@ public record ProductContext(String drugForm, String dosage, String unit, String
     /**
      * A product for which a bare-numbered typed name ({@code Lipitor 20} with {@code 20 mg}) may still count as one
      * unit; bare strength doses with no product strength withhold with {@link NoQuantityReason#STRENGTH_UNKNOWN} (D5).
+     *
+     * @param drugForm   String dose form
+     * @param dosage     String strength
+     * @param unit       String database unit
+     * @param unitName   String prescriber dispensing unit
+     * @param customNote boolean whether this is a custom note
+     * @param names      String product names, one per line
      */
     public ProductContext(String drugForm, String dosage, String unit, String unitName, boolean customNote,
             String names) {
-        this(drugForm, dosage, unit, unitName, customNote, names, false);
+        this(drugForm, dosage, unit, unitName, customNote, names, false, "");
+    }
+
+    /**
+     * A product with an explicit {@code requireKnownStrength} policy and no separate route or ATC hint.
+     *
+     * @param drugForm             String dose form
+     * @param dosage               String strength
+     * @param unit                 String database unit
+     * @param unitName             String prescriber dispensing unit
+     * @param customNote           boolean whether this is a custom note
+     * @param names                String product names, one per line
+     * @param requireKnownStrength boolean whether a product edit rules out assuming one unit for a strength dose
+     */
+    public ProductContext(String drugForm, String dosage, String unit, String unitName, boolean customNote,
+            String names, boolean requireKnownStrength) {
+        this(drugForm, dosage, unit, unitName, customNote, names, requireKnownStrength, "");
     }
 
     /** Reads a missing text as an empty one. */
@@ -57,6 +82,7 @@ public record ProductContext(String drugForm, String dosage, String unit, String
         unit = unit == null ? "" : unit;
         unitName = unitName == null ? "" : unitName;
         names = names == null ? "" : names;
+        routeHint = routeHint == null ? "" : routeHint;
     }
 
     /**

@@ -693,16 +693,18 @@ final class SigPhraseScan {
     }
 
     /**
-     * Whether nothing but unknown words was read since the sentence began, so that a number may belong to the dose.
+     * Whether the scanner is currently inside a note opened by an unknown word, including after
+     * dosing phrases have already started.
      *
-     * @return boolean {@code true} for {@code 3} in {@code Metformin 3 xyz 1 tab BID}
+     * @return boolean {@code true} when currently inside a name-style unknown-word note
      */
     boolean isInNameNote() {
         return mode == Mode.NOTE && inName;
     }
 
     /**
-     * Whether nothing but unknown words was read since the sentence began, so that a number may belong to the dose.
+     * Whether nothing but unknown words has been read since the sentence began (before any dosing
+     * phrase has started), so that a following number may open the dose.
      *
      * @return boolean {@code true} for {@code 3} in {@code Metformin 3 xyz 1 tab BID}
      */

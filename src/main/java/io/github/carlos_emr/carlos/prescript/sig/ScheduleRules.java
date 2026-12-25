@@ -120,7 +120,11 @@ final class ScheduleRules {
         if (!named) {
             return NOT_MINE;
         }
-        DayMoment part = scan.last(Schedule.class).moments().iterator().next();
+        Schedule lastSchedule = scan.last(Schedule.class);
+        if (lastSchedule == null || lastSchedule.moments().isEmpty()) {
+            return NOT_MINE;
+        }
+        DayMoment part = lastSchedule.moments().iterator().next();
         int meal = tokens.skip(i + 1, "the", "your");
         DayMoment.Part eaten = SigVocabulary.DAY_PARTS.get(tokens.at(meal).word());
         boolean early = part == DayMoment.Part.MORNING && before && eaten == DayMoment.Part.NOON;
@@ -274,7 +278,7 @@ final class ScheduleRules {
         // "500 mg 2 per day" may be two tablets a day
         boolean counted = beside && (dose.unit().isCounted() || !comma && scan.tokens.is(often.next() - 2, "/"));
         ExactAmount times = counted ? ExactAmount.of(often.phrase().times()) : null;
-        boolean more = counted && (times.isAbove(dose.max()) || times.sameValue(ExactAmount.ONE)
+        boolean more = counted && times != null && (times.isAbove(dose.max()) || times.sameValue(ExactAmount.ONE)
                 && dose.max().sameValue(ExactAmount.ONE) || !dose.unit().isCounted());
         if (more && (comma || scan.tokens.is(often.next() - 2, "per")) && mayCountUnits(dose, times)) {
             scan.doubt(SigDoubt.TIMES_UNCLEAR, i);

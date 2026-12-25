@@ -48,7 +48,7 @@ They may stand in any order, in capitals or small letters, in words, digits or t
 
 ### How CARLOS counts
 
-The quantity is the dose, times the number of doses, times the number of eyes, ears or nostrils. CARLOS calculates with exact fractions and rounds up once, at the end.
+The quantity is the dose, times the number of doses, times the number of eyes, ears or nostrils. CARLOS calculates with exact fractions: counted dosage forms (tablets, capsules, drops, puffs, patches, suppositories) round up once at the end, while measured volumes (`mL`) and weights (`g`) keep their exact terminating decimal (such as `37.5` or `3.5`).
 
 #### Times of the day
 
@@ -133,7 +133,7 @@ Write the dose, the frequency and the length of each step. A step takes over wha
 
 #### As needed
 
-“As needed” beside a complete schedule does not change the count. If there is no schedule, CARLOS counts the most that the directions allow.
+“As needed” beside a complete schedule does not change the count. When an as-needed direction writes a daily, weekly, monthly, or course maximum (including a mass or strength cap such as `max 3 g/day` on a single-ingredient tablet), CARLOS converts the cap through the product strength, counts in whole doses up to the tightest written limit, and shows the card notice “At most N (as needed).” (`atMost`).
 
 | Directions | Quantity | Working |
 | --- | ---: | --- |
@@ -161,6 +161,8 @@ Write the dose, the frequency and the length of each step. A step takes over wha
 | 4 drops in the left ear QID x 7 days | ear drops | 112 | one ear |
 | 2 sprays in each nostril daily x 30 days | nasal spray | 120 | 2 sprays in 2 nostrils |
 | 1 cm ribbon in the lower lid of both eyes QID x 5 days | eye ointment | 40 | ribbons, not centimetres |
+
+Ophthalmic solutions, suspensions, emulsions, and gel-forming solutions count in drops (`Drops`), and are recognized both from the dosage form and from split catalog route/ATC hints (such as WHO ATC `S01*`). Ophthalmic ointments accept ribbons/applications (not drops); bimodal ophthalmic gels accept either drops or ribbons and fail closed without guessing a unit on redraw. Drops are never converted to millilitres or bottles because real drop volume varies by dropper tip, formulation viscosity, and instillation angle.
 
 #### Doses in milligrams, millilitres and grams
 
@@ -408,7 +410,7 @@ For eye directions a wrong eye or a wrong number of drops can do harm. If such d
 | 1 drop OU BID x 7 days for 2 weeks | eye drops | none | Write the dose, frequency and duration for every dosing step before calculating the quantity. |
 | 1 drop OU BID x 7 days (14 drops total) | eye drops | none | Check that the total drop count agrees with the dose and course duration. |
 
-For other products only two things stop the save.
+For other products only two save-blocking conditions (`saveBlocker`) stop the save.
 
 | Directions | Quantity | Question |
 | --- | --- | --- |
@@ -417,7 +419,8 @@ For other products only two things stop the save.
 
 ### A quantity you typed yourself
 
-- CARLOS keeps a quantity that you typed, or that came with a favourite or an earlier prescription, until the directions give another one. If the changed directions cannot be counted, your number stays and the card says “Check the quantity, not calculated: …”.
+- A quantity that you typed — or a carried quantity from a favourite or earlier prescription that disagreed with its old directions — is kept when changed directions calculate a different number, and the card shows “Check the quantity: the directions come to …”. If the changed directions cannot be counted, your number stays and the card says “Check the quantity, not calculated: …”.
+- A carried renewal whose old quantity matched its old directions is updated when new directions calculate a different count (with “Quantity updated (was …).”), and is emptied or reset to your default when new directions cannot be counted.
 - A number that CARLOS had calculated is removed when the directions can no longer be counted. It is never left behind without a word.
 - If only the length of treatment is missing, your default quantity is used, and the card says so.
 - If you typed a dispensing unit, such as “2 boxes”, the quantity is yours and CARLOS does not change it.
@@ -469,7 +472,8 @@ The guide [Checking prescription quantities](rx/prescribing-quantities.md) shows
 | --- | --- |
 | The parser | `src/main/java/io/github/carlos_emr/carlos/prescript/sig/`, described in its `package-info.java` |
 | The way in for the rest of CARLOS | `prescript/util/RxUtil.java`; a test makes sure that nothing else calls `SigParser` |
-| What the card does with an answer | `prescript/pageUtil/StagedSigCalculator.java` and `RxWriteScript2Action.java` |
+| What the card and editor do with an answer | `prescript/pageUtil/StagedSig.java`, `StagedSigCalculator.java`, and `RxWriteScript2Action.java` |
+| Browser card and full-page editor scripts | `src/main/webapp/share/javascript/rx-sig-card.js` and `rx-legacy-sig.js` |
 | The messages on the card | `src/main/resources/oscarResources_*.properties`, keys `WriteScript.noQuantity.*` and `WriteScript.quantityNotice.*` |
 | The tests | `src/test/java/io/github/carlos_emr/carlos/prescript/sig/` |
 | The answer key and the recorded answers | `src/test/resources/prescript/sig/`, described in its `README.md` |
@@ -494,7 +498,7 @@ $3 ==> UNREAD_TEXT
 
 ### The product
 
-The same words can mean different quantities for different products, so the parser is told what the card knows. `ProductContext` has these parts, all of which may be empty:
+The same words can mean different quantities for different products, so the parser is told what the card knows. `ProductContext` has these parts, all of which may be empty (or `false`):
 
 | Part | Example | Used for |
 | --- | --- | --- |
@@ -504,6 +508,8 @@ The same words can mean different quantities for different products, so the pars
 | `unitName` | `boxes` | the dispensing unit the prescriber typed; the caller then suggests nothing |
 | `customNote` | `true` | a note without a drug |
 | `names` | one name per line | taking the product's own name out of the directions; the strength of a drug typed in by hand |
+| `requireKnownStrength` | `true` | disables the bare-numbered typed-name fallback after a product edit strips a known strength |
+| `routeHint` | `OPHTHALMIC`, `OTIC`, `S01ED01` | optional catalog route or WHO ATC hint when the drug database splits dosage form and route |
 
 ### The answer
 
@@ -518,11 +524,16 @@ The same words can mean different quantities for different products, so the pars
 | `durationSpecifiedByUser` | whether the length is written, not derived |
 | `prn` | whether the drug is taken as needed |
 | `suggestedQuantity` | units to dispense, rounded up; 0 when there is no quantity |
+| `suggestedQuantityText` | exact decimal quantity for measured volumes (`mL`) or weights (`g`), or integer text for counted units; empty when there is no quantity |
+| `quantityUnit` | `mL` or `g` for measured quantities; empty for counted units or none |
+| `atMost` | whether the calculated quantity is an upper bound for an as-needed direction |
+| `skippedWords` | passed-text fragments containing dosing or numeric words set aside and surfaced in the card notice |
 | `noQuantityReason` | why there is none; `null` when there is one, or nothing was typed |
 | `unreadText` | the words that were not understood, as typed |
-| `clarifications`, `saveBlocker` | questions for the prescriber; `saveBlocker` is the one that stops the save |
+| `clarifications`, `saveBlocker` | `clarifications` holds all questions for the prescriber; `saveBlocker` is the single question that stops the save (or `null`) |
 | `suggestionSites` | by how many places the card multiplies when it converts between dose, length and quantity itself; 0 when it must not convert |
 | `pairedPlace` | `eye`, `ear` or `nostril` when the dose goes into both of a pair |
+| `calendarDependent` | whether the saved frequency code alone loses treatment days in a partial week (disables single-schedule redraw and preview) |
 
 The saved dose, frequency and length for a few directions:
 
@@ -551,8 +562,12 @@ The saved dose, frequency and length for a few directions:
 | `RxUtil.instrucParser(rx)` | reads the directions of a prescription into its fields when the card changes. It suggests a quantity only if no dispensing unit is set |
 | `RxUtil.readStoredDirections(rx)` | reads the directions of a saved prescription without changing it |
 | `RxUtil.eyeDirectionClarification(text, rx)` | the question that stops a save, or nothing |
-| `RxUtil.quantitySuggestionSites(rx)` | the multiplier for the arithmetic in the browser |
+| `RxUtil.quantitySuggestionSites(rx)` | the multiplier for single-schedule quantity preview and inverse duration |
 | `RxUtil.wholeDurationUnits(…)`, `RxUtil.findDuration(…)` | the length that follows from a typed quantity |
+| `RxUtil.administrationUnit(rx)` | canonical administration unit label (`Tabs`, `Caps`, `Drops`, `mL`, `Patch`, `Puffs`, `Sprays`, `Supp`, `gm`, or empty) for fail-closed redraws |
+| `RxUtil.previewDispenseAmount(…)` | exact rational dispense count for `WriteScript.jsp` legacy previews |
+| `RxUtil.hasKnownProductStrength(rx)` | whether the staged product supplies a known numeric strength for conversion and `requireKnownStrength` tracking |
+| `RxUtil.isStrengthUnit(…)`, `isBareQuantity(…)`, `comparableDispensingUnit(…)`, `isSameDispensingUnit(…)` | single source of truth for strength-unit and dispensing-unit compatibility |
 
 `SigParser` reads a saved frequency code back with the same grammar and converts between quantity and length through `Timetable`. `DispenseCountParser` finds a count of tablets written for the pharmacy.
 
@@ -563,8 +578,8 @@ Each stage works on the result of the one before. No stage goes back to the text
 | Stage | Class | Result |
 | --- | --- | --- |
 | 1. Text | `SigText` | one kind of white space; over 8,000 characters the directions are not read |
-| 2. Tokens | `SigLexer`, `WrittenNumbers`, `FrenchWords`, `ProductNames`, `CombinedStrengths`, `MisspeltWords` | words and numbers in one spelling, without the product's own name |
-| 3. Phrases | `SigPhraseParser` and the `*Rules` and `*Parser` classes | doses, schedules, places, lengths, limits, doubts |
+| 2. Tokens | `SigLexer`, `WrittenNumbers`, `FrenchWords`, `ProductNames`, `CombinedStrengths`, `WrittenStrengths`, `MisspeltWords` | words and numbers in one spelling, without the product's own name |
+| 3. Phrases | `SigPhraseParser`, `PassedText`, and the `*Rules` and `*Parser` classes | doses, schedules, places, lengths, limits, doubts, and skipped-text notices |
 | 4. Steps | `SigStepComposer`, `ImpliedPartResolver`, `RepeatedDoseResolver` | a `SigReading`: which dose goes with which schedule and length |
 | 5. Answer | `SigAnswerComposer`, `ProductDoseResolver`, `CombinationDoseResolver`, `CourseCalculator`, `MaximumDoseValidator`, `QuestionResolver`, `RouteResolver` | the `ParsedSig` |
 
@@ -646,11 +661,11 @@ A `SigDoubt` is one exact way in which a quantity could be wrong. The prescriber
 
 If a direction leaves several doubts, `SigAnswerComposer` shows the one that comes first. If only the use is open (`MAY_REPEAT`, `LIMITED_USE` and the like) and a count for the pharmacy is written, the count is the quantity.
 
-A question stops the save only for eye directions, for a reversed range and for a count of tablets that differs from the course. Eye directions are those with eye wording (“eye”, “drops”, “gtts”, “instill”) or an eye product. `QuestionResolver` decides this. Every other doubt shows its reason and lets the prescriber type the quantity.
+A question (`saveBlocker`) stops the save only for eye directions, for a reversed range (`REVERSED_BOUNDS`) and for a written dispensing count that differs from the course (`DISPENSING`). Eye directions are those with eye wording (“eye”, “eyes”, “drop”, “drops”, “gtt”, “gtts”, “instill”, `OD`/`OS`/`OU`), an ophthalmic dosage form, or a catalog ophthalmic route/ATC hint (`S01*`). `QuestionResolver` decides this. Every other doubt shows its reason and lets the prescriber type the quantity.
 
 ### Rules that decide an answer
 
-**Numbers.** `ExactAmount` is a fraction. Doses, rates and days are added and multiplied as fractions, and the quantity is rounded up once, at the very end. Schedules in hours, days, weeks and months count whole administrations. Other schedules stay exact.
+**Numbers.** `ExactAmount` is a fraction. Doses, rates and days are added and multiplied as fractions. For counted dosage forms (tablets, capsules, drops, puffs, patches, suppositories), the quantity rounds up once at the very end; for measured volumes (`mL`) and weights (`g`), `suggestedQuantityText` preserves the exact terminating decimal (Decision 7, such as `37.5` or `3.5`) while `suggestedQuantity` holds the rounded-up integer count. Schedules in hours, days, weeks and months count whole administrations. Other schedules stay exact.
 
 **Lengths.** A month is 30 days. For named weekdays the written start is day one. Count full weeks first, then the scheduled days in the remainder. If the number of treatment days depends on information the directions omit, withhold the quantity. An unresolved eye schedule also requires clarification before saving.
 
@@ -792,8 +807,8 @@ Never add a rule that turns a doubtful direction into a number because the numbe
 ### Tests
 
 ```sh
-# everything about directions
-mvn test -Dtest='Sig*UnitTest,RxUtil*UnitTest,StagedSig*UnitTest'
+# everything about directions (all prescript.sig tests plus card/util integration)
+mvn test -Dtest='*ParserUnitTest,Sig*UnitTest,ExactAmountUnitTest,MisspeltWordsUnitTest,ProductUnitTest,RouteResolverUnitTest,ScheduleUnitTest,SpellingUnitTest,RxUtil*UnitTest,StagedSig*UnitTest'
 # after a change that is meant to change answers: rewrite the recorded answers, then read the diff
 mvn test -Dtest='SigRecordedAnswersUnitTest' -Dcarlos.sig.record=true
 git diff src/test/resources/prescript/sig
@@ -808,8 +823,9 @@ git diff src/test/resources/prescript/sig
 | `SigRobustnessUnitTest` | random and very long texts: no exception, and time in proportion to the length |
 | `SigArchitectureUnitTest` | the layers, the public classes, no regular expression, only the JDK |
 | `SigParserGuideUnitTest` | the examples, messages and class names on this page |
-| `SigLexerUnitTest`, `SigPhraseParserUnitTest`, `SigStepComposerUnitTest`, … | one stage or class at a time |
-| `RxUtil*UnitTest`, `StagedSig*UnitTest` | what the card gets |
+| `SigLexerUnitTest`, `SigPhraseParserUnitTest`, `SigStepComposerUnitTest`, `SigParserUnitTest`, … | one stage or class at a time |
+| `AlternatingDoseParserUnitTest`, `DoseSumParserUnitTest`, `EventDoseParserUnitTest`, `ExactAmountUnitTest`, `MisspeltWordsUnitTest`, `NumberedWeekParserUnitTest`, `ProductUnitTest`, `RouteResolverUnitTest`, `ScheduleUnitTest`, `SpellingUnitTest` | dedicated unit suites for individual values, products, schedules, and phrase parsers |
+| `RxUtil*UnitTest`, `StagedSig*UnitTest` | what the card and full-page editor get |
 
 ### Published directions
 
@@ -855,7 +871,7 @@ A direction of ordinary length takes a fraction of a millisecond. The time grows
 
 ### Known limits
 
-- A product name alone cannot establish a conversion between IU and mass. For insulin and other injections, specify the dispensing quantity separately (issue #7335). Per Decision D5, a strength-written dose with no known product strength is withheld (`STRENGTH_UNKNOWN`); only a bare-numbered typed name matching the dose (`Lipitor 20` with `20 mg`) counts as one unit, and a product edit that removes a known strength disables that fallback as well.
+- A product name alone cannot establish a conversion between IU and mass. For insulin and other injections, specify the dispensing quantity separately (issue #7335). Under Decision 5 (also labelled `D5` in code comments, alongside Decision 3 for PRN up-to-maximum counts and Decision 7 for exact fractional `mL`/`g` totals in [`rx/sig-parser-behaviour-changes.md`](rx/sig-parser-behaviour-changes.md)), a strength-written dose with no known product strength is withheld (`STRENGTH_UNKNOWN`); only a bare-numbered typed name matching the dose (`Lipitor 20` with `20 mg`) counts as one unit, and a product edit that removes a known strength disables that fallback as well.
 - Doses by body weight, dates, tube feeding and pump rates are not calculated.
 - Only English and French are read.
 - The quantity counts units, not packages.

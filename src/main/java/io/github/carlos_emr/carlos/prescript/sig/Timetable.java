@@ -56,6 +56,83 @@ record Timetable(List<int[]> cycles, Set<DayOfWeek> weekdays, int some, int each
     }
 
     /**
+     * Precomputed prefix sums of a timetable over {@code [0, horizon)} for {@code O(1)} maximum-dose range queries.
+     *
+     * @param dailyPref    long[] prefix sums of daily administrations ({@code length == horizon + 1})
+     * @param blockCapPref long[] prefix sums of capped {@code each}-day blocks when {@code some > 0}, else empty
+     * @param some         int block cap when {@code > 0}, or 0 for additive schedules
+     * @param each         int block length in days
+     * @param horizon      int number of days covered
+     */
+    record Prefix(long[] dailyPref, long[] blockCapPref, int some, int each, int horizon) {
+
+        /** Whether daily contributions add up linearly across any integer window. */
+        boolean isAdditive() {
+            return some == 0;
+        }
+
+        /** Administrations scheduled on a single local day {@code day}. */
+        long onDay(int day) {
+            return day < 0 || day >= horizon ? 0 : dailyPref[day + 1] - dailyPref[day];
+        }
+
+        /**
+         * Largest number of doses allowed in local day range {@code [from, to)}, matching
+         * {@link Timetable#between(int, int, DayOfWeek)} {@code most()}.
+         *
+         * @param from int inclusive start day
+         * @param to   int exclusive end day
+         * @return long largest allowed administrations in {@code [from, to)}
+         */
+        long mostBetween(int from, int to) {
+            int lo = Math.max(0, from);
+            int hi = Math.min(horizon, to);
+            if (lo >= hi) {
+                return 0;
+            }
+            if (some == 0) {
+                return dailyPref[hi] - dailyPref[lo];
+            }
+            int firstBlock = lo / each;
+            int lastBlock = (hi - 1) / each;
+            if (firstBlock == lastBlock) {
+                return Math.min(some, dailyPref[hi] - dailyPref[lo]);
+            }
+            long firstPart = Math.min(some, dailyPref[(firstBlock + 1) * each] - dailyPref[lo]);
+            long middlePart = blockCapPref[lastBlock] - blockCapPref[firstBlock + 1];
+            long lastPart = Math.min(some, dailyPref[hi] - dailyPref[lastBlock * each]);
+            return firstPart + middlePart + lastPart;
+        }
+    }
+
+    /**
+     * Precomputes prefix sums over {@code [0, horizon)} when {@code first} fixes all weekday occurrences.
+     *
+     * @param horizon int number of days ({@code 0 .. LONGEST})
+     * @param first   DayOfWeek day 0 of this timetable, or {@code null} when unknown
+     * @return Prefix precomputed prefix table, or {@code null} if {@code horizon} is out of range or weekdays are unfixed
+     */
+    Prefix prefix(int horizon, DayOfWeek first) {
+        if (horizon < 0 || horizon > LONGEST.wholeValue() || first == null && !weekdays.isEmpty()) {
+            return null;
+        }
+        long[] dailyPref = new long[horizon + 1];
+        for (int day = 0; day < horizon; day++) {
+            dailyPref[day + 1] = dailyPref[day] + on(day, first);
+        }
+        if (some <= 0) {
+            return new Prefix(dailyPref, new long[0], 0, each, horizon);
+        }
+        int fullBlocks = horizon / each;
+        long[] blockCapPref = new long[fullBlocks + 1];
+        for (int b = 0; b < fullBlocks; b++) {
+            long blockTotal = dailyPref[(b + 1) * each] - dailyPref[b * each];
+            blockCapPref[b + 1] = blockCapPref[b] + Math.min(some, blockTotal);
+        }
+        return new Prefix(dailyPref, blockCapPref, some, each, horizon);
+    }
+
+    /**
      * Combines an outer day pattern with an inner timetable that starts anew in each outer cycle.
      *
      * @param inner Timetable the shorter pattern or daily rate
@@ -104,6 +181,9 @@ record Timetable(List<int[]> cycles, Set<DayOfWeek> weekdays, int some, int each
         int doses = weekdays.isEmpty() || weekdays.contains(first.plus(day)) ? 1 : 0;
         int left = day;
         for (int[] cycle : cycles) {
+            if (cycle.length == 0) {
+                return 0;
+            }
             left %= cycle.length;
             doses *= cycle[left];
         }

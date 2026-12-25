@@ -320,11 +320,82 @@ class StagedSigStateMachineUnitTest {
         assertThat(StagedSigCalculator.administrationUnit("SOLUTION")).isEqualTo("mL");
         assertThat(StagedSigCalculator.administrationUnit("TRANSDERMAL PATCH")).isEqualTo("Patch");
         assertThat(StagedSigCalculator.administrationUnit("METERED DOSE AEROSOL")).isEqualTo("Puffs");
-        assertThat(StagedSigCalculator.administrationUnit("NASAL SPRAY")).isEqualTo("Squirts");
+        assertThat(StagedSigCalculator.administrationUnit("NASAL SPRAY")).isEqualTo("Sprays");
         assertThat(StagedSigCalculator.administrationUnit("SUPPOSITORY")).isEqualTo("Supp");
         assertThat(StagedSigCalculator.administrationUnit("CREAM")).isEqualTo("gm");
         assertThat(StagedSigCalculator.administrationUnit("CUSTOM COMPOUND")).isEmpty();
         assertThat(StagedSigCalculator.administrationUnit(null)).isEmpty();
+
+        // Phase 2.1: word-tokenized form classification & fail-closed exclusions.
+        assertThat(StagedSigCalculator.administrationUnit("OPHTHALMIC SUSPENSION")).isEqualTo("Drops");
+        assertThat(StagedSigCalculator.administrationUnit("OPHTHALMIC EMULSION")).isEqualTo("Drops");
+        assertThat(StagedSigCalculator.administrationUnit("OPHTHALMIC SOLUTION, GEL FORMING")).isEqualTo("Drops");
+        assertThat(StagedSigCalculator.administrationUnit("OPHTHALMIC GEL")).isEmpty();
+        assertThat(StagedSigCalculator.administrationUnit("OPHTHALMIC OINTMENT")).isEmpty();
+        assertThat(StagedSigCalculator.administrationUnit("OTIC OINTMENT")).isEmpty();
+        assertThat(StagedSigCalculator.administrationUnit("OPHTHALMIC INSERT")).isEmpty();
+        assertThat(StagedSigCalculator.administrationUnit("OPHTHALMIC STRIP")).isEmpty();
+        assertThat(StagedSigCalculator.administrationUnit("OPHTHALMIC SPRAY")).isEqualTo("Sprays");
+        assertThat(StagedSigCalculator.administrationUnit("NASAL SPRAY, SUSPENSION")).isEqualTo("Sprays");
+        assertThat(StagedSigCalculator.administrationUnit("POWDER (METERED DOSE)")).isEqualTo("Puffs");
+        assertThat(StagedSigCalculator.administrationUnit("INHALATION SOLUTION")).isEqualTo("Puffs");
+        assertThat(StagedSigCalculator.administrationUnit("AEROSOL, SOLUTION")).isEqualTo("Puffs");
+        assertThat(StagedSigCalculator.administrationUnit("SOLUTION FOR INJECTION")).isEmpty();
+        assertThat(StagedSigCalculator.administrationUnit("POWDER FOR INJECTION")).isEmpty();
+        assertThat(StagedSigCalculator.administrationUnit("POWDER")).isEmpty();
+        assertThat(StagedSigCalculator.administrationUnit("CREAM (VAGINAL)")).isEmpty();
+        assertThat(StagedSigCalculator.administrationUnit("TOPICAL SPRAY")).isEmpty();
+        assertThat(StagedSigCalculator.administrationUnit("TOPICAL AEROSOL")).isEmpty();
+        assertThat(StagedSigCalculator.administrationUnit("LOTION")).isEmpty();
+        assertThat(StagedSigCalculator.administrationUnit("CAPSULE FOR INHALATION")).isEmpty();
+        assertThat(StagedSigCalculator.administrationUnit("ANTIBIOTIC TABLET")).isEqualTo("Tabs");
+        assertThat(StagedSigCalculator.administrationUnit("PROBIOTIC CAPSULE")).isEqualTo("Caps");
+        assertThat(StagedSigCalculator.administrationUnit("NARCOTIC")).isEmpty();
+        assertThat(StagedSigCalculator.administrationUnit("ANTIPSYCHOTIC")).isEmpty();
+        assertThat(StagedSigCalculator.administrationUnit("SOFTGEL")).isEqualTo("Caps");
+
+        // Context-aware fail-closed checks: insulin 100 UNIT/ML, pediatric drops mg/mL, reconstituted powder.
+        Prescription insulin = new Prescription(0, "999998", 1001);
+        insulin.setBrandName("HUMALOG");
+        insulin.setDrugForm("SOLUTION");
+        insulin.setDosage("100 UNIT/ML");
+        insulin.setUnit("UNIT/ML");
+        assertThat(StagedSigCalculator.legacyEditorView(insulin, null, request).administrationUnit()).isEmpty();
+
+        Prescription pedDrops = new Prescription(0, "999998", 1001);
+        pedDrops.setBrandName("TYLENOL INFANT");
+        pedDrops.setDrugForm("DROPS");
+        pedDrops.setDosage("80 mg/mL");
+        pedDrops.setUnit("MG/ML");
+        assertThat(StagedSigCalculator.legacyEditorView(pedDrops, null, request).administrationUnit()).isEmpty();
+
+        Prescription reconstWithVol = new Prescription(0, "999998", 1001);
+        reconstWithVol.setDrugForm("POWDER FOR ORAL SUSPENSION");
+        reconstWithVol.setDosage("250 mg/5 mL");
+        assertThat(StagedSigCalculator.legacyEditorView(reconstWithVol, null, request).administrationUnit())
+                .isEqualTo("mL");
+
+        Prescription reconstNoVol = new Prescription(0, "999998", 1001);
+        reconstNoVol.setDrugForm("POWDER FOR ORAL SUSPENSION");
+        reconstNoVol.setDosage("500 mg");
+        assertThat(StagedSigCalculator.legacyEditorView(reconstNoVol, null, request).administrationUnit()).isEmpty();
+
+        Prescription dpdOphth = new Prescription(0, "999998", 1001);
+        dpdOphth.setBrandName("TIMOPTIC");
+        dpdOphth.setDrugForm("SOLUTION");
+        dpdOphth.setAtcCode("S01ED01");
+        assertThat(StagedSigCalculator.legacyEditorView(dpdOphth, null, request).administrationUnit())
+                .isEqualTo("Drops");
+
+        // Synonym & Unicode unit compatibility.
+        assertThat(StagedSigCalculator.comparableDispensingUnit("Squirts"))
+                .isEqualTo(StagedSigCalculator.comparableDispensingUnit("Sprays"));
+        assertThat(StagedSigCalculator.comparableDispensingUnit("gm"))
+                .isEqualTo(StagedSigCalculator.comparableDispensingUnit("g"));
+        assertThat(StagedSigCalculator.comparableDispensingUnit("Supp"))
+                .isEqualTo(StagedSigCalculator.comparableDispensingUnit("suppository"));
+        assertThat(StagedSigCalculator.comparableDispensingUnit("Inhalations"))
+                .isEqualTo(StagedSigCalculator.comparableDispensingUnit("puffs"));
 
         Prescription simple = newTabletCard("METFORMIN", "500 mg", null);
         simple.setSpecial("Take 1 tab PO BID x 10 days");
@@ -348,9 +419,10 @@ class StagedSigStateMachineUnitTest {
 
     @Test
     void shouldCalculateExactLegacyQuantityPreviews_andRejectUnsafeOrIncompatibleInputs() {
-        // Exact decimal, hourly, and periodic course math migrated from WriteScript.jsp.
+        // Exact decimal, hourly, and periodic course math unified onto prescript.sig.
         assertThat(StagedSigCalculator.ceilDispenseQuantity("2", null, "3", "1.5", "Q8H", "D", 1)).isEqualTo(10L);
         assertThat(StagedSigCalculator.ceilDispenseQuantity("2", null, "6", "1.25", "Q4-6H", "D", 1)).isEqualTo(16L);
+        assertThat(StagedSigCalculator.ceilDispenseQuantity("2", null, "4", "1.25", "Q4-6H", "D", 1)).isEqualTo(10L);
         assertThat(StagedSigCalculator.ceilDispenseQuantity("2", null, "6", "1.25", " Q4-6H ", " D ", 1)).isEqualTo(16L);
         assertThat(StagedSigCalculator.ceilDispenseQuantity("2", null, "8", "1.05", "Q3-4H", "D", 1)).isEqualTo(18L);
         assertThat(StagedSigCalculator.ceilDispenseQuantity("2", null, "24", "0.1", "Q1-2H", "D", 1)).isEqualTo(6L);
@@ -365,11 +437,49 @@ class StagedSigStateMachineUnitTest {
         assertThat(StagedSigCalculator.ceilDispenseQuantity("2", null, null, "14", "Q2Week", "D", 1)).isEqualTo(2L);
         assertThat(StagedSigCalculator.ceilDispenseQuantity("2", null, null, "15", "Q2Week", "D", 1)).isEqualTo(4L);
         assertThat(StagedSigCalculator.ceilDispenseQuantity("2", null, null, "30", "Q1Week", "D", 1)).isEqualTo(10L);
-        assertThat(StagedSigCalculator.ceilDispenseQuantity("3", null, null, "31", "Q1Month", "D", 1)).isEqualTo(6L);
+        // Calendar-month Q1Month parity with SigParser: 31 D stays 1 month (3), 32 D crosses into 2nd month (6).
+        assertThat(StagedSigCalculator.ceilDispenseQuantity("3", null, null, "31", "Q1Month", "D", 1)).isEqualTo(3L);
+        assertThat(StagedSigCalculator.ceilDispenseQuantity("3", null, null, "32", "Q1Month", "D", 1)).isEqualTo(6L);
         assertThat(StagedSigCalculator.ceilDispenseQuantity("1.5", "3/2", null, "8", "Q1Week", "D", 1)).isEqualTo(3L);
         assertThat(StagedSigCalculator.ceilDispenseQuantity("2", null, null, "8", "twice weekly", "D", 1)).isEqualTo(6L);
         assertThat(StagedSigCalculator.ceilDispenseQuantity("1", null, null, "4", "twice weekly", "W", 1)).isEqualTo(8L);
         assertThat(StagedSigCalculator.ceilDispenseQuantity("1", null, null, "4", "unknown", "W", 1)).isNull();
+
+        // Phase 2.2 parity for schedules that previously drifted through floating-point fallback.
+        assertThat(StagedSigCalculator.ceilDispenseQuantity("1", null, null, "3", "QOD", "D", 1)).isEqualTo(2L);
+        assertThat(StagedSigCalculator.ceilDispenseQuantity("1", null, null, "3", "Q48H", "D", 1)).isEqualTo(2L);
+        assertThat(StagedSigCalculator.ceilDispenseQuantity("1", null, null, "3", "Q72H", "D", 1)).isEqualTo(1L);
+        assertThat(StagedSigCalculator.ceilDispenseQuantity("1", null, null, "4", "Q72H", "D", 1)).isEqualTo(2L);
+        assertThat(StagedSigCalculator.ceilDispenseQuantity("1", null, null, "7", "5 times weekly", "D", 1)).isEqualTo(5L);
+        assertThat(StagedSigCalculator.ceilDispenseQuantity("1", null, null, "8", "5 times weekly", "D", 1)).isEqualTo(6L);
+        assertThat(StagedSigCalculator.ceilDispenseQuantity("1", null, null, "22", "every 11 days", "D", 1)).isEqualTo(2L);
+        assertThat(StagedSigCalculator.ceilDispenseQuantity("1", null, null, "23", "every 11 days", "D", 1)).isEqualTo(3L);
+        assertThat(StagedSigCalculator.ceilDispenseQuantity("1", null, null, "30", "twice monthly", "D", 1)).isEqualTo(2L);
+        assertThat(StagedSigCalculator.ceilDispenseQuantity("1", null, null, "2", "Q13H", "D", 1)).isEqualTo(4L);
+        assertThat(StagedSigCalculator.ceilDispenseQuantity("1", null, null, "3", "BID every 2 days", "D", 1)).isEqualTo(4L);
+        // Raw rational dailyRateOverride from clinic ctl_frequency rows (e.g. custom clinic code with "1/7").
+        assertThat(StagedSigCalculator.ceilDispenseQuantity("1", null, "1/7", "28", "CUSTOM_WK", "D", 1)).isEqualTo(4L);
+
+        // Q24H stored as OD preserves Basis.HOURS when previewing fractional days.
+        Prescription q24hCard = newTabletCard("CEPHALEXIN", "500 mg", null);
+        q24hCard.setSpecial("Take 1 tab q24h x 3 days");
+        StagedSigCalculator.applyStagedInstructions(q24hCard, q24hCard.getSpecial());
+        var q24hPreview = StagedSigCalculator.previewLegacyQuantity(q24hCard,
+                new StagedSigCalculator.LegacyQuantityRequest(
+                        "1", "1", false, false, "OD", "1", "1", "1.5", "D", "Tabs", "", "", 1, false),
+                request);
+        assertThat(q24hPreview.available()).isTrue();
+        assertThat(q24hPreview.suggestedMax()).isEqualTo(2L);
+
+        // Unicode microgram strength unit ("µg") paired with "tablets" dispensing unit stays compatible.
+        Prescription mcgCard = newTabletCard("LEVOTHYROXINE", "50 mcg", null);
+        mcgCard.setUnit("\u00B5g");
+        var mcgPreview = StagedSigCalculator.previewLegacyQuantity(mcgCard,
+                new StagedSigCalculator.LegacyQuantityRequest(
+                        "1", "1", false, false, "OD", "1", "1", "30", "D", "\u00B5g", "tablets", "", 1, false),
+                request);
+        assertThat(mcgPreview.available()).isTrue();
+        assertThat(mcgPreview.suggestedMax()).isEqualTo(30L);
 
         // Exact staged 1/3 ratio yields 30 over 90 days; edited decimal 0.33333334 yields 31.
         Prescription thirdTab = newTabletCard("WARFARIN", "3 mg", null);
@@ -492,5 +602,171 @@ class StagedSigStateMachineUnitTest {
         atMostAndSkipped.setStagedSig(StagedSig.EMPTY.withSuggestedQuantity()
                 .withCalculationDetails("", true, "check BP twice weekly"));
         assertThat(StagedSigCalculator.notice(atMostAndSkipped, request)).contains("20").contains("check BP");
+    }
+
+    @Test
+    void shouldComputeLivePreviewNoticesAndInitialSeed_forLegacyEditor() {
+        // Card with missing length starts with NO_LENGTH notice on initial server render.
+        Prescription missingLength = newTabletCard("METFORMIN", "500 mg", null);
+        missingLength.leaveQuantityBlank();
+        editDirections(missingLength, "Take 1 tab PO BID");
+        var initial = StagedSigCalculator.initialLegacyPreview(
+                missingLength,
+                missingLength.getTakeMinString(),
+                missingLength.getTakeMaxString(),
+                missingLength.getFrequencyCode(),
+                "2", "2",
+                missingLength.getDuration(),
+                missingLength.getDurationUnit(),
+                "tab",
+                missingLength.getUnitName(),
+                java.util.Objects.toString(missingLength.getRecordedQuantity(), ""),
+                request);
+        assertThat(initial.available()).isFalse();
+        assertThat(initial.quantityNotice()).contains("no length of treatment");
+
+        // Adding a valid duration clears the stale NO_LENGTH notice when quantity is blank or autoQty=true.
+        var fixedBlank = StagedSigCalculator.previewLegacyQuantity(missingLength,
+                new StagedSigCalculator.LegacyQuantityRequest(
+                        "1", "1", false, false, "BID", "2", "2", "10", "D", "Tabs", "", "", 1, false, false),
+                request);
+        assertThat(fixedBlank.available()).isTrue();
+        assertThat(fixedBlank.suggestedMax()).isEqualTo(20L);
+        assertThat(fixedBlank.quantityNotice()).isEmpty();
+
+        // Manual mismatch emits directionsComeTo when autoQty=false, and clears when autoQty=true or quantity matches.
+        var manualMismatch = StagedSigCalculator.previewLegacyQuantity(missingLength,
+                new StagedSigCalculator.LegacyQuantityRequest(
+                        "1", "1", false, false, "BID", "2", "2", "10", "D", "Tabs", "", "15", 1, false, false),
+                request);
+        assertThat(manualMismatch.available()).isTrue();
+        assertThat(manualMismatch.quantityNotice()).contains("20");
+
+        var autoSynced = StagedSigCalculator.previewLegacyQuantity(missingLength,
+                new StagedSigCalculator.LegacyQuantityRequest(
+                        "1", "1", false, false, "BID", "2", "2", "10", "D", "Tabs", "", "15", 1, false, true),
+                request);
+        assertThat(autoSynced.quantityNotice()).isEmpty();
+
+        var manualMatch = StagedSigCalculator.previewLegacyQuantity(missingLength,
+                new StagedSigCalculator.LegacyQuantityRequest(
+                        "1", "1", false, false, "BID", "2", "2", "10", "D", "Tabs", "", "20", 1, false, false),
+                request);
+        assertThat(manualMatch.quantityNotice()).isEmpty();
+
+        // Unavailable edited states map cleanly to existing localized noQuantity.* messages (blank and kept).
+        Prescription valid = newTabletCard("METFORMIN", "500 mg", null);
+        valid.setSpecial("Take 1 tab PO BID x 10 days");
+        StagedSigCalculator.applyStagedInstructions(valid, valid.getSpecial());
+
+        var clearedDuration = StagedSigCalculator.previewLegacyQuantity(valid,
+                new StagedSigCalculator.LegacyQuantityRequest(
+                        "1", "1", false, false, "BID", "2", "2", "", "D", "Tabs", "", "20", 1, false, false),
+                request);
+        assertThat(clearedDuration.available()).isFalse();
+        assertThat(clearedDuration.quantityNotice()).contains("Check the quantity").contains("no length of treatment");
+
+        var unknownFreq = StagedSigCalculator.previewLegacyQuantity(valid,
+                new StagedSigCalculator.LegacyQuantityRequest(
+                        "1", "1", false, false, "BOGUS_FREQ", "", "", "10", "D", "Tabs", "", "", 1, false, false),
+                request);
+        assertThat(unknownFreq.available()).isFalse();
+        assertThat(unknownFreq.quantityNotice()).contains("Quantity not calculated").contains("no clear frequency");
+
+        var badDose = StagedSigCalculator.previewLegacyQuantity(valid,
+                new StagedSigCalculator.LegacyQuantityRequest(
+                        "2", "1", false, false, "BID", "2", "2", "10", "D", "Tabs", "", "", 1, false, false),
+                request);
+        assertThat(badDose.quantityNotice()).contains("no clear dose");
+
+        var daysOff = StagedSigCalculator.previewLegacyQuantity(valid,
+                new StagedSigCalculator.LegacyQuantityRequest(
+                        "1", "1", false, false, "BID", "2", "2", "10", "D", "Tabs", "", "", 1, true, false),
+                request);
+        assertThat(daysOff.quantityNotice()).contains("days without a dose cannot be counted");
+
+        var overflow = StagedSigCalculator.previewLegacyQuantity(valid,
+                new StagedSigCalculator.LegacyQuantityRequest(
+                        "9007199254740992", "9007199254740992", false, false, "OD", "1", "1", "1", "D",
+                        "Tabs", "", "", 1, false, false),
+                request);
+        assertThat(overflow.quantityNotice()).contains("unusually large");
+
+        var incompatiblePackage = StagedSigCalculator.previewLegacyQuantity(valid,
+                new StagedSigCalculator.LegacyQuantityRequest(
+                        "1", "1", false, false, "BID", "2", "2", "10", "D", "Tabs", "bottle", "1", 1, false, false),
+                request);
+        assertThat(incompatiblePackage.available()).isFalse();
+        assertThat(incompatiblePackage.quantityNotice()).isEmpty();
+
+        // French locale reuses existing translated keys cleanly.
+        org.springframework.mock.web.MockHttpServletRequest frRequest =
+                new org.springframework.mock.web.MockHttpServletRequest();
+        frRequest.addPreferredLocale(java.util.Locale.FRENCH);
+        var frMismatch = StagedSigCalculator.previewLegacyQuantity(missingLength,
+                new StagedSigCalculator.LegacyQuantityRequest(
+                        "1", "1", false, false, "BID", "2", "2", "10", "D", "Tabs", "", "15", 1, false, false),
+                frRequest);
+        assertThat(frMismatch.quantityNotice()).contains("20").doesNotContain("WriteScript.");
+
+        // Initial seed on exact staged fraction card computes exact range without mutating card.
+        Prescription third = newTabletCard("WARFARIN", "1 mg", null);
+        third.setSpecial("Take 1/3 tab PO OD x 90 days");
+        StagedSigCalculator.applyStagedInstructions(third, third.getSpecial());
+        var seededThird = StagedSigCalculator.initialLegacyPreview(
+                third, third.getTakeMinString(), third.getTakeMaxString(), "OD", "1", "1",
+                "90", "D", "tab", "", third.getQuantity(), request);
+        assertThat(seededThird.available()).isTrue();
+        assertThat(seededThird.suggestedMin()).isEqualTo(30L);
+        assertThat(seededThird.suggestedMax()).isEqualTo(30L);
+
+        // Cover all legacyDoseUnitLabel mappings and malformed dailyRateOverride parsing.
+        for (String[] pair : new String[][] {
+                {"sqrt", "sprays"}, {"micg", "tablets"}, {"drop", "drops"},
+                {"patc", "patch"}, {"puff", "puffs"}, {"units", "units"}, {"mL", "ml"}
+        }) {
+            var seeded = StagedSigCalculator.initialLegacyPreview(
+                    third, "1", "1", "OD", "1", "1", "7", "D", pair[0], pair[1], "7", request);
+            assertThat(seeded.available()).isTrue();
+        }
+        assertThat(StagedSigCalculator.ceilDispenseQuantity("1", null, "1/2/3", "7", "CUSTOM_BAD", "D", 1)).isNull();
+        assertThat(StagedSigCalculator.ceilDispenseQuantity("1", null, "1/0", "7", "CUSTOM_BAD", "D", 1)).isNull();
+        assertThat(StagedSigCalculator.ceilDispenseQuantity("1", "1".repeat(40) + "/1", "1", "7", "OD", "D", 1)).isNull();
+        assertThat(StagedSigCalculator.ceilDispenseQuantity("1", "abc/1", "1", "7", "OD", "D", 1)).isNull();
+
+        // Custom note preview never emits calculated quantity notices (available or unavailable).
+        Prescription note = newTabletCard("NOTE", "", null);
+        note.setCustomNote(true);
+        note.setRoute("null");
+        StagedSigCalculator.applyStagedInstructions(note, "");
+        assertThat(note.getRoute()).isEmpty();
+        StagedSigCalculator.applyQuantityEdit(note, "null");
+        assertThat(note.getDispenseQuantityText()).isEmpty();
+        assertThat(StagedSigCalculator.previewLegacyQuantity(note,
+                new StagedSigCalculator.LegacyQuantityRequest(
+                        "1", "1", false, false, "OD", "1", "1", "7", "D", "Tabs", "", "5", 1, false, false),
+                request).quantityNotice()).isEmpty();
+        assertThat(StagedSigCalculator.previewLegacyQuantity(note,
+                new StagedSigCalculator.LegacyQuantityRequest(
+                        "1", "1", false, false, "OD", "1", "1", "", "D", "Tabs", "", "5", 1, false, false),
+                request).quantityNotice()).isEmpty();
+
+        // Clearing route when updated directions omit route + RxUtil null/routeHint helper coverage.
+        Prescription withRoute = newTabletCard("METFORMIN", "500 mg", null);
+        withRoute.setRoute("PO");
+        StagedSigCalculator.applyStagedInstructions(withRoute, "Take 1 tab daily x 7 days");
+        assertThat(withRoute.getRoute()).isEmpty();
+
+        assertThat(io.github.carlos_emr.carlos.prescript.util.RxUtil.administrationUnit((Prescription) null)).isEmpty();
+        assertThat(io.github.carlos_emr.carlos.prescript.util.RxUtil.hasKnownProductStrength(null)).isFalse();
+        Prescription oticAndEye = new Prescription(0, "999998", 1001);
+        oticAndEye.setDrugForm("SOLUTION");
+        oticAndEye.setRoute("OPHTHALMIC OTIC");
+        oticAndEye.setAtcCode("S03CA04");
+        assertThat(io.github.carlos_emr.carlos.prescript.util.RxUtil.administrationUnit(oticAndEye)).isEqualTo("Drops");
+        Prescription oticOnly = new Prescription(0, "999998", 1001);
+        oticOnly.setDrugForm("SOLUTION");
+        oticOnly.setRoute("OTIC");
+        assertThat(io.github.carlos_emr.carlos.prescript.util.RxUtil.administrationUnit(oticOnly)).isEqualTo("Drops");
     }
 }

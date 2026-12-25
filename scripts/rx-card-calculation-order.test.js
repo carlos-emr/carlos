@@ -341,7 +341,7 @@ test('a returning calculation acknowledges its version but keeps Save blocked du
   f.field('maximum').value = '2';
   f.reply(f.requests[0], { takeMax: 1, duration: '30' });
   assert.equal(f.field('maximum').value, '2');
-  assert.equal(f.elements.get('calculationAck_11').value, 1);
+  assert.equal(f.elements.get('calculationAck_11').value, '1');
   assert.equal(f.field('set').attributes.get('data-calculation-blocked'), 'true');
 });
 
@@ -365,7 +365,7 @@ test('pending inline edits resume only after calculation fields and acknowledgem
   f.field('set')._rxNeedsReconciliation = true;
   f.field('set')._rxPendingPropertyEdits = {route: () => resumed.push([ack.value, f.field('duration').value])};
   f.reply(f.requests[0], {duration: '90'});
-  assert.deepEqual(resumed, [[1, '90']]);
+  assert.deepEqual(resumed, [['1', '90']]);
 });
 
 test('overlapping calculations preserve queued inline edits instead of overwriting them before resume', () => {

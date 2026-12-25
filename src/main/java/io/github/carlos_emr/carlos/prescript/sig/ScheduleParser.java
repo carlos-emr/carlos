@@ -158,7 +158,7 @@ final class ScheduleParser {
             // "q4h-q6h", "every 4 hours to every 6 hours"
             return new PhraseMatch<>(low.named("Q" + low.hours() + "-" + high.hours() + "H"), second.next());
         }
-        int week = SigVocabulary.DAYS_IN.get("week");
+        int week = SigVocabulary.DAYS_IN.getOrDefault("week", 7);
         if (low.days() > week && low.times() == 1 && high.days() <= week && high.times() > 1) {
             // "every 3 weeks / 3 times a week": one of the two is a slip
             return new PhraseMatch<>(low.doubted(SigDoubt.ALTERNATIVE_SCHEDULE), second.next());

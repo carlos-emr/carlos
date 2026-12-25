@@ -3994,6 +3994,36 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             assertThat(siteJson.path("available").asBoolean()).isEqualTo(siteValue.isEmpty());
         }
 
+        // Edited fields emit live mismatch notice when autoQty=false and clear it when autoQty=true.
+        card.setSpecial("Take 1 tab PO OD x 7 days");
+        RxUtil.instrucParser(card);
+        request.setParameter("takeMin", "1");
+        request.setParameter("takeMax", "1");
+        request.setParameter("frequencyCode", "BID");
+        request.setParameter("dailyMin", "2");
+        request.setParameter("dailyMax", "2");
+        request.setParameter("duration", "10");
+        request.setParameter("durationUnit", "D");
+        request.setParameter("doseUnit", "Tabs");
+        request.setParameter("quantity", "7");
+        request.setParameter("sites", "1");
+        request.setParameter("calendarDependent", "false");
+        request.setParameter("autoQty", "false");
+        response = new MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        assertThat(new RxWriteScript2Action(mockSignatureStampService).execute()).isEqualTo(ActionSupport.NONE);
+        var mismatchJson = new ObjectMapper().readTree(response.getContentAsString());
+        assertThat(mismatchJson.path("suggestedMax").asLong()).isEqualTo(20L);
+        assertThat(mismatchJson.path("quantityNotice").asText()).contains("20");
+
+        request.setParameter("autoQty", "true");
+        response = new MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        assertThat(new RxWriteScript2Action(mockSignatureStampService).execute()).isEqualTo(ActionSupport.NONE);
+        var autoJson = new ObjectMapper().readTree(response.getContentAsString());
+        assertThat(autoJson.path("suggestedMax").asLong()).isEqualTo(20L);
+        assertThat(autoJson.path("quantityNotice").asText()).isEmpty();
+
         // Stale draftRevision and missing card are refused with HTTP 409.
         response = new MockHttpServletResponse();
         servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);

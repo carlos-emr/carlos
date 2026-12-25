@@ -121,11 +121,48 @@ final class ProductForm {
             "patches", "supp", "suppository", "suppositories", "powder", "spray", "inhaler", "oral", "vaginal", "xr",
             "xl", "er", "sr", "cr", "ec");
 
+    private static final Set<String> NON_EYE_EAR_FORMS = Set.of("injection", "injectable", "infusion", "syringe",
+            "intravitreal", "implant", "nasal", "vaginal", "rectal", "sublingual", "buccal", "inhalation", "inhaler",
+            "puffer", "aerosol", "shampoo", "toothpaste", "mouthwash", "gargle", "enema", "douche");
+    private static final Set<String> EYE_NAME_WORDS = Set.of("ophthalmic", "ophth", "eye");
+    private static final Set<String> EAR_NAME_WORDS = Set.of("otic", "ear");
+
     private final Set<Trait> traits = EnumSet.noneOf(Trait.class);
     private final boolean unnamed;
+    private final boolean insert;
+    private final boolean tabletWord;
+    private final boolean capsuleWord;
+    private final boolean dropsWord;
+    private final boolean inhalationWord;
+    private final boolean meteredWord;
+    private final boolean injectionWord;
+    private final boolean sprayWord;
+    private final boolean aerosolWord;
+    private final boolean vaginalWord;
+    private final boolean topicalModifier;
+    private final boolean lotionOrFoamWord;
+    private final boolean semiSolidWord;
+    private final boolean stripWord;
 
     private ProductForm(List<String> words) {
         unnamed = words.isEmpty();
+        insert = words.contains("insert") || words.contains("inserts");
+        tabletWord = words.stream().anyMatch(ProductForm::isTabletWord);
+        capsuleWord = words.stream().anyMatch(ProductForm::isCapsuleWord);
+        dropsWord = words.contains("drop") || words.contains("drops");
+        inhalationWord = words.contains("inhalation") || words.contains("inhaler") || words.contains("puffer")
+                || words.contains("inhalant") || words.contains("nebulization");
+        meteredWord = words.contains("metered");
+        injectionWord = words.contains("injection") || words.contains("injectable") || words.contains("infusion")
+                || words.contains("syringe") || words.contains("intravitreal") || words.contains("implant");
+        sprayWord = words.contains("spray");
+        aerosolWord = words.contains("aerosol");
+        vaginalWord = words.contains("vaginal");
+        topicalModifier = words.contains("topical") || words.contains("cutaneous") || words.contains("dermal");
+        lotionOrFoamWord = words.contains("lotion") || words.contains("shampoo") || words.contains("foam");
+        semiSolidWord = words.contains("cream") || words.contains("ointment") || words.contains("gel")
+                || words.contains("jelly") || words.contains("paste");
+        stripWord = words.contains("strip") || words.contains("strips");
         for (String word : words) {
             addTraitsOf(word);
         }
@@ -133,10 +170,13 @@ final class ProductForm {
         if (tablet && words.stream().noneMatch(ProductForm::isUncut)) {
             traits.add(Trait.SPLITTABLE);
         }
+        if (is(Trait.LIQUID) && words.contains("forming")) {
+            traits.remove(Trait.TOPICAL);                                          // gel-forming ophthalmic solution
+        }
         if (is(Trait.EYE) || is(Trait.EAR)) {
             traits.remove(Trait.DROPS);
         }
-        if (is(Trait.ORAL_SOLID) && words.contains("vaginal")) {
+        if (is(Trait.ORAL_SOLID) && vaginalWord) {
             traits.add(Trait.SUPPOSITORY);                                        // "insert 1 supp" of a vaginal tablet
         }
         if (is(Trait.ORAL_SOLID)) {
@@ -146,6 +186,16 @@ final class ProductForm {
         if (words.contains("injection") || words.contains("injectable") || words.contains("infusion")) {
             traits.remove(Trait.POWDER);                                           // powder for injection / infusion
         }
+    }
+
+    private static boolean isTabletWord(String word) {
+        return word.equals("tab") || word.equals("tabs") || word.startsWith("tablet")
+                || word.startsWith("caplet") || word.startsWith("lozenge")
+                || word.startsWith("wafer") || word.startsWith("troche") || word.startsWith("pastille");
+    }
+
+    private static boolean isCapsuleWord(String word) {
+        return word.equals("cap") || word.equals("caps") || word.startsWith("capsule") || word.startsWith("softgel");
     }
 
     /**
@@ -164,16 +214,111 @@ final class ProductForm {
      * The form of a product.
      *
      * @param product ProductContext the product
-     * @return ProductForm the form on record or, for a drug that was typed in, the one in its name: {@code Amoxicillin
-     *         suspension}. Only whole words count there: captopril is no capsule.
+     * @return ProductForm the form on record (enriched with unambiguous eye/ear hints from product names, catalog
+     *         route, or WHO ATC {@code S01*}/{@code S02*}/{@code S03*} when the drug database splits form and route)
+     *         or, for a drug that was typed in, the one in its name: {@code Amoxicillin suspension}. Only whole words
+     *         count there: captopril is no capsule.
      */
     static ProductForm of(ProductContext product) {
-        if (!product.drugForm().isBlank()) {
-            return of(product.drugForm());
+        if (product == null) {
+            return UNKNOWN;
         }
-        List<String> words = wordsOf(SigText.lowerLetters(product.names())).stream()
-                .map(word -> SHORT_FORMS.getOrDefault(word, word)).filter(FORMS_IN_A_NAME::contains).toList();
-        return words.isEmpty() ? UNKNOWN : new ProductForm(words);
+        if (!product.drugForm().isBlank()) {
+            List<String> formWords = wordsOf(SigText.lowerLetters(product.drugForm()));
+            if (formWords.isEmpty()) {
+                return UNKNOWN;
+            }
+            ProductForm base = new ProductForm(formWords);
+            List<String> organHints = canEnrichEyeOrEar(base, formWords) ? eyeOrEarHints(product) : List.of();
+            if (organHints.isEmpty()) {
+                return base;
+            }
+            List<String> merged = new ArrayList<>(formWords.size() + organHints.size());
+            merged.addAll(formWords);
+            merged.addAll(organHints);
+            return new ProductForm(merged);
+        }
+        List<String> words = new ArrayList<>(wordsOf(SigText.lowerLetters(product.names())).stream()
+                .map(word -> SHORT_FORMS.getOrDefault(word, word)).filter(FORMS_IN_A_NAME::contains).toList());
+        ProductForm fromNames = words.isEmpty() ? UNKNOWN : new ProductForm(words);
+        if (canEnrichEyeOrEar(fromNames, words)) {
+            List<String> routeHints = eyeOrEarHintsFromRoute(product.routeHint());
+            if (!routeHints.isEmpty()) {
+                words.addAll(routeHints);
+                return new ProductForm(words);
+            }
+        }
+        return fromNames;
+    }
+
+    private static boolean canEnrichEyeOrEar(ProductForm base, List<String> formWords) {
+        if (base.is(Trait.EYE) || base.is(Trait.EAR) || base.is(Trait.ORAL) || base.is(Trait.ORAL_SOLID)
+                || base.is(Trait.PATCH) || base.is(Trait.SUPPOSITORY) || base.is(Trait.TEST_SUPPLY)) {
+            return false;
+        }
+        return formWords.stream().noneMatch(NON_EYE_EAR_FORMS::contains);
+    }
+
+    private static List<String> eyeOrEarHints(ProductContext product) {
+        boolean eye = false;
+        boolean ear = false;
+        for (String word : wordsOf(SigText.lowerLetters(product.names()))) {
+            eye |= EYE_NAME_WORDS.contains(word);
+            ear |= EAR_NAME_WORDS.contains(word);
+        }
+        for (String hint : eyeOrEarHintsFromRoute(product.routeHint())) {
+            eye |= hint.equals("ophthalmic");
+            ear |= hint.equals("otic");
+        }
+        if (!eye && !ear) {
+            return List.of();
+        }
+        List<String> hints = new ArrayList<>(2);
+        if (eye) {
+            hints.add("ophthalmic");
+        }
+        if (ear) {
+            hints.add("otic");
+        }
+        return hints;
+    }
+
+    private static List<String> eyeOrEarHintsFromRoute(String routeHint) {
+        if (routeHint == null || routeHint.isBlank()) {
+            return List.of();
+        }
+        boolean eye = false;
+        boolean ear = false;
+        String lower = SigText.lowerLetters(routeHint);
+        int start = -1;
+        for (int i = 0; i <= lower.length(); i++) {
+            boolean alnum = i < lower.length() && Character.isLetterOrDigit(lower.charAt(i));
+            if (alnum && start < 0) {
+                start = i;
+            } else if (!alnum && start >= 0) {
+                String token = lower.substring(start, i);
+                if (EYE_NAME_WORDS.contains(token) || token.startsWith("s01")) {
+                    eye = true;
+                } else if (EAR_NAME_WORDS.contains(token) || token.startsWith("s02")) {
+                    ear = true;
+                } else if (token.startsWith("s03")) {
+                    eye = true;
+                    ear = true;
+                }
+                start = -1;
+            }
+        }
+        if (!eye && !ear) {
+            return List.of();
+        }
+        List<String> hints = new ArrayList<>(2);
+        if (eye) {
+            hints.add("ophthalmic");
+        }
+        if (ear) {
+            hints.add("otic");
+        }
+        return hints;
     }
 
     private static List<String> wordsOf(String text) {
@@ -248,11 +393,79 @@ final class ProductForm {
      * @return boolean {@code false} for {@code 5 mL} of a tablet or {@code 1 tab} of a cream
      */
     boolean isTakenIn(DoseUnit unit) {
+        if ((unit == DoseUnit.DROP || unit == DoseUnit.VIAL)
+                && (is(Trait.EXTERNAL) && !is(Trait.LIQUID) || is(Trait.TEST_SUPPLY) || insert)) {
+            return false;
+        }
         Set<Trait> from = TAKEN_FROM.get(unit);
         boolean swallowed = is(Trait.LIQUID) && is(Trait.ORAL);
         return from == null || traits.stream().noneMatch(KINDS::contains)
                 || traits.stream().filter(KINDS::contains)
                         .map(kind -> swallowed && kind == Trait.LIQUID ? Trait.ORAL : kind).anyMatch(from::contains);
+    }
+
+    /**
+     * Maps this dosage form and product-strength characteristics to the canonical administration unit used when
+     * redrawing single-step structured directions ({@code Tabs}, {@code Caps}, {@code Drops}, {@code mL},
+     * {@code Patch}, {@code Puffs}, {@code Sprays}, {@code Supp}, {@code gm}), failing closed with an empty string
+     * whenever the administration unit is ambiguous or unsafe.
+     *
+     * @param hasVolume        boolean whether the product has a per-volume concentration (e.g. {@code mg/5 mL})
+     * @param hasActivity      boolean whether the product is measured in activity units (e.g. {@code 100 UNIT/mL})
+     * @param meteredActuation boolean whether the product strength is expressed per actuation/puff/dose
+     * @return String canonical administration unit label, or empty string
+     */
+    String administrationUnit(boolean hasVolume, boolean hasActivity, boolean meteredActuation) {
+        if (unnamed || injectionWord || insert || stripWord || is(Trait.TEST_SUPPLY)) {
+            return "";
+        }
+        if (capsuleWord && inhalationWord) {
+            return "";                                                             // capsule for inhalation != puff
+        }
+        if (tabletWord) {
+            return vaginalWord ? "" : "Tabs";
+        }
+        if (capsuleWord) {
+            return "Caps";
+        }
+        if (is(Trait.EYE) || is(Trait.EAR)) {
+            if (sprayWord) {
+                return "Sprays";
+            }
+            // Ophthalmic/otic solutions, suspensions, emulsions, gel-forming solutions, and drops -> Drops.
+            // Ophthalmic gels (bimodal drop vs ribbon) and ointments/creams fail closed.
+            return (is(Trait.LIQUID) || dropsWord) && !is(Trait.TOPICAL) ? "Drops" : "";
+        }
+        if (dropsWord) {
+            // Pediatric oral/concentrated drops (e.g. 80 mg/mL, 400 IU/mL) fail closed; plain drops -> Drops.
+            return hasVolume || hasActivity ? "" : "Drops";
+        }
+        if (is(Trait.PATCH)) {
+            return "Patch";
+        }
+        if (is(Trait.SUPPOSITORY)) {
+            return "Supp";
+        }
+        if (topicalModifier && (sprayWord || aerosolWord)) {
+            return "";                                                             // topical spray/aerosol
+        }
+        if (sprayWord) {
+            return "Sprays";
+        }
+        if (inhalationWord || aerosolWord || is(Trait.POWDER) && (meteredWord || meteredActuation)) {
+            return "Puffs";
+        }
+        if (is(Trait.POWDER)) {
+            // Reconstituted powder for solution/suspension needs a per-volume strength; plain powder fails closed.
+            return is(Trait.LIQUID) && hasVolume && !hasActivity ? "mL" : "";
+        }
+        if (is(Trait.LIQUID) && !is(Trait.TOPICAL) && !lotionOrFoamWord) {
+            return hasActivity ? "" : "mL";
+        }
+        if (semiSolidWord && !vaginalWord && !lotionOrFoamWord) {
+            return "gm";
+        }
+        return "";
     }
 
     /**

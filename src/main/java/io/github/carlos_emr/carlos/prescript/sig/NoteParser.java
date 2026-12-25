@@ -383,7 +383,7 @@ final class NoteParser {
             return new PhraseMatch<>(Schedule.once(), dayPart ? at + 2 : at + 1);
         }
         if (tokens.is(at, "next", "following") && (dayPart || tokens.is(at + 1, "day", "week", "month"))) {
-            int days = dayPart ? 1 : SigVocabulary.DAYS_IN.get(tokens.at(at + 1).word());
+            int days = dayPart ? 1 : SigVocabulary.DAYS_IN.getOrDefault(tokens.at(at + 1).word(), 1);
             return new PhraseMatch<>(Schedule.onceAfter(days), at + 2);
         }
         if (tokens.is(at, "this", "later") && dayPart) {
@@ -423,7 +423,11 @@ final class NoteParser {
      */
     Further furtherDose(int i) {
         boolean number = tokens.isNumber(i);
-        int at = number ? amounts.range(i).next() : tokens.is(i, "a", "an", "the", "your") ? i + 1 : i;
+        AmountParser.Range range = number ? amounts.range(i) : null;
+        if (number && range == null) {
+            return null;
+        }
+        int at = range != null ? range.next() : tokens.is(i, "a", "an", "the", "your") ? i + 1 : i;
         boolean named = number ? tokens.is(at, "more", "extra", "additional") : tokens.is(at, FURTHER);
         int unit = tokens.isNumber(at + 1) ? at + 2 : at + 1;
         AmountParser.Unit written = named ? amounts.unit(unit) : null;

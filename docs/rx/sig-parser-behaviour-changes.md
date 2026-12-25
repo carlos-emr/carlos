@@ -2,7 +2,7 @@
 
 > **Clinical review pending.** This ledger compares the `prescript.sig` parser on [PR #7327](https://github.com/carlos-emr/carlos/pull/7327) against release `2026.08` (`RxUtil` at `43a1cdf8fb`) across all **8,657 rows** in [`src/test/resources/prescript/sig/answer-key/`](../../src/test/resources/prescript/sig/answer-key/) and every reading rule in [`decisions.tsv`](../../src/test/resources/prescript/sig/decisions.tsv). All directions are synthetic or taken from publicly licensed corpora (no real patient records). Clinician and pharmacist review is required before treating these rules as clinically signed off.
 
-A dash (`—`) means the parser withholds a suggested quantity so the prescriber reviews and enters it manually. An eye clarification blocks issue until the directions are clear; other withholding reasons allow manual review and entry. See [How CARLOS reads prescription directions](../sig-parser.md) for the complete specification.
+A dash (`—`) means the parser withholds a suggested quantity so the prescriber reviews and enters it manually. An eye clarification blocks issue until the directions are clear; other withholding reasons allow manual review and entry. See the [SIG parser guide](../sig-parser.md) for the complete specification.
 
 ## Summary across all 8,657 answer-key rows
 
@@ -362,7 +362,7 @@ Every row in the 8,657-row answer key whose answer differs from release `2026.08
 
 ## Conservative parser gaps (`gap=none`)
 
-In **61** of the 8,657 answer-key rows, the true quantity and arithmetic are retained in the answer key (`quantity` and `working`), while the `gap=none` column records that the current parser conservatively withholds a quantity (`UNREAD_TEXT`) because the direction contains unparsed clinical remarks, conditional clauses, or unfamiliar wording. Never lowering an answer key's true quantity keeps these 61 gaps visible for future parser improvements while preventing unsafe guesses today.
+In **61** of the 8,657 answer-key rows, the true quantity and arithmetic are retained in the answer key (`quantity` and `working`), while the `gap=none` column records that the current parser conservatively withholds a quantity (`UNREAD_TEXT` or `MAY_CHANGE`) because the direction contains unparsed clinical remarks, conditional clauses, or unfamiliar wording. Never lowering an answer key's true quantity keeps these 61 gaps visible for future parser improvements while preventing unsafe guesses today.
 
 | File | Product | Directions | Key quantity | Parser now |
 | --- | --- | --- | ---: | --- |
@@ -380,4 +380,4 @@ In **61** of the 8,657 answer-key rows, the true quantity and arithmetic are ret
 | `development.tsv` | TABLET | `1 tab BID x 28 days. Do not take ibuprofen for 7 days` | 56 | — (`UNREAD_TEXT`) |
 | … | *(49 additional conservative-gap rows across the answer key)* | | | |
 
-[How CARLOS reads prescription directions](../sig-parser.md) describes the architecture, every withholding reason, and how to add new rules or test directions.
+The [SIG parser guide](../sig-parser.md) describes the architecture, every withholding reason, and how to add new rules or test directions.

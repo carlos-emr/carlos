@@ -1063,6 +1063,341 @@ class SigParserUnitTest {
         assertThat(creamCountedCap.suggestedQuantity()).isZero();
     }
 
+    @Test
+    void shouldDetectInteriorCrossStepWindowPeak_whenEveryThreeDaysMeetsDailyStep() {
+        // Window [12, 26) spans days 12 & 15 of step 1 (2*5=10) plus days 16..25 of step 2 (10*2=20) = 30 > 29.
+        ParsedSig over = tablets(
+                "Take 5 tabs every 3 days x 16 days, then take 2 tabs daily x 12 days, max 29 tabs per 2 weeks");
+        assertThat(over.suggestedQuantity()).isZero();
+        assertThat(over.noQuantityReason()).isEqualTo(NoQuantityReason.OVER_MAXIMUM);
+
+        ParsedSig exact = tablets(
+                "Take 5 tabs every 3 days x 16 days, then take 2 tabs daily x 12 days, max 30 tabs per 2 weeks");
+        assertThat(exact.suggestedQuantity()).isEqualTo(54);
+        assertThat(exact.noQuantityReason()).isNull();
+    }
+
+    @Test
+    void shouldEnforceMaxima_forCyclesRepeatsDoseCountStepsAndOpenLastStep() {
+        // Multi-cycle total exceeds whole-course maximum (10 * 3 = 30 > 20).
+        ParsedSig cyclesOver = tablets("Take 1 tab daily x 10 days x 3 cycles, max 20 tabs");
+        assertThat(cyclesOver.suggestedQuantity()).isZero();
+        assertThat(cyclesOver.noQuantityReason()).isEqualTo(NoQuantityReason.OVER_MAXIMUM);
+
+        // Repeat in 12 hours exceeds both whole-course and daily maxima, while repeat in 14 days respects weekly max.
+        ParsedSig repeatCourseOver = tablets("Take 2 tabs once, repeat in 12 hours, max 3 tabs");
+        assertThat(repeatCourseOver.suggestedQuantity()).isZero();
+        assertThat(repeatCourseOver.noQuantityReason()).isEqualTo(NoQuantityReason.OVER_MAXIMUM);
+
+        ParsedSig repeatDailyOver = tablets("Take 2 tabs once, repeat in 12 hours, max 3 tabs per day");
+        assertThat(repeatDailyOver.suggestedQuantity()).isZero();
+        assertThat(repeatDailyOver.noQuantityReason()).isEqualTo(NoQuantityReason.OVER_MAXIMUM);
+
+        ParsedSig repeatTwoWeeksWithin = tablets("Take 2 tabs once, repeat in 14 days, max 3 tabs per week");
+        assertThat(repeatTwoWeeksWithin.suggestedQuantity()).isEqualTo(4);
+        assertThat(repeatTwoWeeksWithin.noQuantityReason()).isNull();
+
+        // Zero-length doseCount-only multi-step course exceeds whole-course maximum (6 + 6 = 12 > 10).
+        ParsedSig doseCountOver = tablets("Take 3 tabs x 2 doses then 3 tabs x 2 doses. Max 10 tabs.");
+        assertThat(doseCountOver.suggestedQuantity()).isZero();
+        assertThat(doseCountOver.noQuantityReason()).isEqualTo(NoQuantityReason.OVER_MAXIMUM);
+
+        // Open last step with explicit Dispense must not bypass completed-prefix cross-step maximum check.
+        ParsedSig openLastStepOver = tablets(
+                "Take 5 tabs daily x 2 days then 5 tabs daily x 2 days then 1 tab daily. Dispense 100 tablets. Max 15 tabs per week.");
+        assertThat(openLastStepOver.suggestedQuantity()).isZero();
+        assertThat(openLastStepOver.noQuantityReason()).isEqualTo(NoQuantityReason.OVER_MAXIMUM);
+    }
+
+    @Test
+    void shouldValidateMaxima_forBareInhalersOneDoseSitesAndDrugIn() {
+        ProductContext inhaler = new ProductContext("AEROSOL", "100 mcg", "", "", false, "SALBUTAMOL 100 MCG");
+        assertThat(SigParser.parse("Inhale 200 mcg BID x 7 days, max 4 daily", inhaler).suggestedQuantity())
+                .isEqualTo(28);
+        assertThat(SigParser.parse("Inhale 200 mcg BID x 7 days, max 2 daily", inhaler).noQuantityReason())
+                .isEqualTo(NoQuantityReason.MAXIMUM_UNCLEAR);
+        assertThat(SigParser.parse("Inhale 200 mcg BID x 7 days, max 1 daily", inhaler).noQuantityReason())
+                .isEqualTo(NoQuantityReason.OVER_MAXIMUM);
+
+        // ONE_DOSE accounts for bilateral sites, parallel overlapping steps, and large bare numbers without unit.
+        ProductContext eyeDrops = ProductContext.ofForm("OPHTHALMIC SOLUTION");
+        assertThat(SigParser.parse("Instill 2 drops OU BID x 7 days, max 2 drops per dose", eyeDrops)
+                .noQuantityReason()).isEqualTo(NoQuantityReason.OVER_MAXIMUM);
+        assertThat(SigParser.parse("1 drop right eye BID x 7 days and 1 drop left eye BID x 14 days, max 1 drop per dose",
+                eyeDrops).noQuantityReason()).isEqualTo(NoQuantityReason.OVER_MAXIMUM);
+        assertThat(tablets("Take 1 tab BID x 7 days, max 500 per dose").noQuantityReason())
+                .isEqualTo(NoQuantityReason.MAXIMUM_UNCLEAR);
+
+        // Discrete ampoule/vial must not divide strength by container volume; per-1-mL concentration stays unclear.
+        ProductContext ampoule = new ProductContext("SOLUTION", "300 mg/5 mL", "", "", false, "AMIODARONE 300 MG/5 ML");
+        assertThat(SigParser.parse("Inject 1 ampoule BID x 3 days, max 300 mg daily", ampoule).noQuantityReason())
+                .isEqualTo(NoQuantityReason.OVER_MAXIMUM);
+        ProductContext perMl = new ProductContext("SOLUTION", "50 mg/mL", "", "", false, "DRUG 50 MG/ML");
+        assertThat(SigParser.parse("Inject 1 vial BID x 3 days, max 300 mg daily", perMl).noQuantityReason())
+                .isEqualTo(NoQuantityReason.MAXIMUM_UNCLEAR);
+
+        // Combination strength doses check both ingredients rather than ignoring dose.second().
+        ProductContext combo = new ProductContext("TABLET", "5 mg / 325 mg", "", "", false, "PERCOCET 5/325 MG");
+        assertThat(SigParser.parse("Take 5/325 mg QID x 7 days, max 1000 mg daily", combo).noQuantityReason())
+                .isEqualTo(NoQuantityReason.MAXIMUM_UNCLEAR);
+        assertThat(SigParser.parse("Take 5/325 mg QID x 7 days, max 15 mg daily", combo).noQuantityReason())
+                .isEqualTo(NoQuantityReason.OVER_MAXIMUM);
+        assertThat(SigParser.parse("Take 5/325 mg QID x 7 days, max 4 g daily", combo).suggestedQuantity())
+                .isEqualTo(28);
+    }
+
+    @Test
+    void shouldMatchTimetableBetweenMost_whenQueryingTimetablePrefixAcrossRanges() {
+        Timetable additive = Schedule.on(java.util.Set.of(java.time.DayOfWeek.MONDAY,
+                java.time.DayOfWeek.WEDNESDAY, java.time.DayOfWeek.FRIDAY)).timetable();
+        Timetable.Prefix addPref = additive.prefix(35, java.time.DayOfWeek.TUESDAY);
+        assertThat(addPref).isNotNull();
+        assertThat(addPref.isAdditive()).isTrue();
+        for (int from = 0; from <= 35; from++) {
+            for (int to = from; to <= 35; to++) {
+                assertThat(addPref.mostBetween(from, to))
+                        .isEqualTo(additive.between(from, to, java.time.DayOfWeek.TUESDAY).most());
+            }
+        }
+
+        Timetable capped = Schedule.daysAWeek(5).timetable();
+        Timetable.Prefix capPref = capped.prefix(35, java.time.DayOfWeek.MONDAY);
+        assertThat(capPref).isNotNull();
+        assertThat(capPref.isAdditive()).isFalse();
+        assertThat(capPref.onDay(-1)).isZero();
+        assertThat(capPref.onDay(35)).isZero();
+        for (int from = 0; from <= 35; from++) {
+            for (int to = from; to <= 35; to++) {
+                assertThat(capPref.mostBetween(from, to))
+                        .isEqualTo(capped.between(from, to, java.time.DayOfWeek.MONDAY).most());
+            }
+        }
+        assertThat(additive.prefix(-1, java.time.DayOfWeek.MONDAY)).isNull();
+        assertThat(additive.prefix(Timetable.LONGEST.wholeValue() + 1, java.time.DayOfWeek.MONDAY)).isNull();
+        assertThat(additive.prefix(35, null)).isNull();
+        assertThat(new Timetable(java.util.List.of(new int[0]), java.util.Set.of(), 0, 1)
+                .between(0, 1, null).most()).isZero();
+    }
+
+    @Test
+    void shouldHandleFractionalNonAdditiveAndSimultaneousMaxima_andPreviewEdgeCases() {
+        // Fractional rolling windows (hours / half-day repeats) + non-comparable fractional check.
+        assertThat(tablets("Take 1 tab now, then 1 tab in 12 hours, then 1 tab q6h x 2 days, max 3 tabs daily")
+                .noQuantityReason()).isEqualTo(NoQuantityReason.OVER_MAXIMUM);
+        assertThat(tablets("Take 1 tab now, then 1 tab in 12 hours, then 1 tab q12h x 2 days, max 4 tabs daily")
+                .suggestedQuantity()).isEqualTo(6);
+        assertThat(tablets("Take 1 tab now, then 1 tab in 12 hours, then 1 tab q12h x 2 days, max 5 mL daily")
+                .noQuantityReason()).isEqualTo(NoQuantityReason.MAXIMUM_UNCLEAR);
+        assertThat(tablets("Take 1 tab now, then 1 tab in 12 hours, then 1 tab every 2 days x 4 days, max 3 tabs daily")
+                .suggestedQuantity()).isEqualTo(4);
+
+        // Non-additive block-capped ActiveDose across steps (active window advancing, break, continue).
+        assertThat(tablets("Take 1 tab 3 times weekly x 4 weeks then 1 tab daily x 2 weeks, max 5 tabs weekly")
+                .noQuantityReason()).isEqualTo(NoQuantityReason.OVER_MAXIMUM);
+        assertThat(tablets("Take 1 tab 3 times weekly x 4 weeks then 1 tab 3 times weekly x 2 weeks, max 5 tabs weekly")
+                .suggestedQuantity()).isEqualTo(18);
+        assertThat(tablets("Take 1 tab x 3 doses then 1 tab daily x 3 days, max 2 tabs daily")
+                .noQuantityReason()).isEqualTo(NoQuantityReason.OVER_MAXIMUM);
+
+        // Simultaneous ONE_DOSE checks: parallel eyes, disjoint times, disjoint weekdays, DOSE unit, non-comparable.
+        ProductContext eye = ProductContext.ofForm("OPHTHALMIC SOLUTION");
+        assertThat(SigParser.parse("1 drop right eye BID x 7 days and 2 drops left eye BID x 7 days, max 2 drops per dose", eye)
+                .noQuantityReason()).isEqualTo(NoQuantityReason.OVER_MAXIMUM);
+        assertThat(tablets("1 tab in the morning x 7 days and 1 tab at bedtime x 7 days, max 1 tab per dose")
+                .suggestedQuantity()).isEqualTo(14);
+        assertThat(tablets("1 tab on Mondays x 4 weeks and 1 tab on Tuesdays x 4 weeks, max 1 tab per dose")
+                .suggestedQuantity()).isEqualTo(8);
+        assertThat(tablets("1 tab BID x 7 days then 1 tab daily x 7 days, max 5 mL per dose")
+                .noQuantityReason()).isEqualTo(NoQuantityReason.MAXIMUM_UNCLEAR);
+        assertThat(tablets("1 tab BID x 7 days then 1 tab daily x 7 days, max 1 dose per dose")
+                .suggestedQuantity()).isEqualTo(21);
+
+        // Volume-measured suspension, combination second ingredient, and rectal enema concentration.
+        ProductContext susp = new ProductContext("ORAL SUSPENSION", "250 mg / 5 mL", "mg/5mL", "", false, "AMOX");
+        assertThat(SigParser.parse("Take 10 mL TID x 7 days, max 1000 mg daily", susp).noQuantityReason())
+                .isEqualTo(NoQuantityReason.OVER_MAXIMUM);
+        assertThat(SigParser.parse("Take 5 mL TID x 7 days, max 1000 mg daily", susp).suggestedQuantity())
+                .isEqualTo(105);
+        ProductContext unknownCombo = new ProductContext("TABLET", "", "", "", false, "TYLENOL 3");
+        assertThat(SigParser.parse("Take 5/325 mg PO QID x 7 days, max 1000 mg daily", unknownCombo).noQuantityReason())
+                .isEqualTo(NoQuantityReason.STRENGTH);
+        ProductDoseResolver unknownResolver = new ProductDoseResolver(
+                unknownCombo, ProductForm.of(unknownCombo), ProductStrength.NONE, SigReading.EMPTY, doubt -> {});
+        assertThat(unknownResolver.drugIn(
+                Dose.ofCombination(ExactAmount.of(5), ExactAmount.of(325), DoseUnit.MILLIGRAM),
+                null, DoseUnit.MILLIGRAM, 1)).isEqualTo(ExactAmount.of(325));
+        ProductContext enema = new ProductContext("RECTAL ENEMA", "100 mg / 60 mL", "mg/60mL", "", false, "MESALAMINE");
+        assertThat(SigParser.parse("Insert 1 enema PR daily x 7 days, max 200 mg daily", enema).suggestedQuantity())
+                .isEqualTo(7);
+
+        // ConditionParser hold/skip edge cases & CourseCalculator repeat edge cases.
+        assertThat(tablets("Take 1 tab daily x 7 days. Skip next week.").suggestedQuantity()).isEqualTo(7);
+        assertThat(tablets("Hold the next dose. Take 1 tab daily x 7 days.").noQuantityReason())
+                .isEqualTo(NoQuantityReason.UNREAD_TEXT);
+        assertThat(tablets("Take 1 tab daily x 7 days. May skip tomorrow.").suggestedQuantity()).isEqualTo(7);
+        assertThat(tablets("Take 1 tab daily x 7 days. Hold next dose before surgery.").suggestedQuantity())
+                .isEqualTo(7);
+        assertThat(tablets("Take 1 tab daily x 7 days. Skip 2 doses.").noQuantityReason())
+                .isEqualTo(NoQuantityReason.MAY_CHANGE);
+        assertThat(tablets("Take 1 tab daily x 7 days. Hold next 2 doses.").noQuantityReason())
+                .isEqualTo(NoQuantityReason.MAY_CHANGE);
+        assertThat(tablets("Take 1 tab daily x 5 days, repeat").suggestedQuantity()).isEqualTo(5);
+        assertThat(tablets("Take 1 tab daily x 3 days, repeat x 50000 cycles").noQuantityReason())
+                .isEqualTo(NoQuantityReason.IMPLAUSIBLE);
+
+        // CourseCalculator conflicting weekday start days across sequential steps.
+        assertThat(tablets("Take 1 tab daily x 3 days starting Monday then 1 tab daily x 3 days starting Monday")
+                .noQuantityReason()).isEqualTo(NoQuantityReason.DAYS_OFF);
+
+        // SigParser.dispenseAmount boundary, ranged-daily, hourly/multi-day override, and stored-direction edge cases.
+        assertThat(SigParser.dispenseAmount(ExactAmount.ZERO, 1, "OD", null, ExactAmount.of(7), "D", null, null))
+                .isNull();
+        assertThat(SigParser.dispenseAmount(ExactAmount.ONE, 1, "OD", null, ExactAmount.of(7), "X", null, null))
+                .isNull();
+        assertThat(SigParser.dispenseAmount(ExactAmount.ONE, 1, "OD", null, ExactAmount.of(50000), "D", null, null))
+                .isNull();
+        assertThat(SigParser.dispenseAmount(ExactAmount.ONE, 1, "on Mon and Wed", null, ExactAmount.of(7), "D", null, null))
+                .isNull();
+        assertThat(SigParser.dispenseAmount(ExactAmount.ONE, 1, "BID-TID", ExactAmount.of(2), ExactAmount.of(7), "D",
+                null, null)).isEqualTo(ExactAmount.of(14));
+        assertThat(SigParser.dispenseAmount(ExactAmount.ONE, 1, "Q4H", ExactAmount.of(6), ExactAmount.of(2), "D",
+                null, null)).isEqualTo(ExactAmount.of(12));
+        assertThat(SigParser.dispenseAmount(ExactAmount.ONE, 1, "Q2D", ExactAmount.fraction(1, 2), ExactAmount.of(6), "D",
+                null, null)).isEqualTo(ExactAmount.of(3));
+        assertThat(SigParser.dispenseAmount(ExactAmount.ONE, 1, null, ExactAmount.of(1), ExactAmount.of(7), "D",
+                "", null)).isEqualTo(ExactAmount.of(7));
+        assertThat(SigParser.dispenseAmount(ExactAmount.ONE, 1, "OD", null, ExactAmount.of(7), "D",
+                "a".repeat(9000), null)).isEqualTo(ExactAmount.of(7));
+        assertThat(SigParser.dispenseAmount(ExactAmount.ONE, 1, "OD", null, ExactAmount.of(7), "D",
+                "Take 2 tabs daily x 3 days then 1 tab daily x 4 days", ProductContext.ofForm("TABLET")))
+                .isEqualTo(ExactAmount.of(7));
+    }
+
+    @Test
+    void shouldEvaluateCrossStepAndFractionalWindows_whenValidatingMaximumCourse() {
+        ProductContext tablet = ProductContext.ofForm("TABLET");
+        ProductDoseResolver resolver = new ProductDoseResolver(
+                tablet, ProductForm.of(tablet), ProductStrength.NONE, SigReading.EMPTY, doubt -> {});
+        MaximumDoseValidator validator = new MaximumDoseValidator(resolver);
+
+        Dose oneTab = Dose.of(ExactAmount.ONE, ExactAmount.ONE, DoseUnit.TABLET, false);
+        Dose zeroTab = Dose.of(ExactAmount.ZERO, ExactAmount.ZERO, DoseUnit.TABLET, false);
+        Dose fiveMl = Dose.of(ExactAmount.of(5), ExactAmount.of(5), DoseUnit.MILLILITRE, false);
+        Dose strengthDose = Dose.of(ExactAmount.of(500), ExactAmount.of(500), DoseUnit.MILLIGRAM, false);
+        UnitCount oneUnit = new UnitCount(ExactAmount.ONE, ExactAmount.ONE);
+        UnitCount zeroUnit = new UnitCount(ExactAmount.ZERO, ExactAmount.ZERO);
+        Schedule once = Schedule.once();
+        Schedule q12h = Schedule.everyHours(12);
+        Schedule q2d = Schedule.rate(1, 2);
+        Schedule q36h = Schedule.everyHours(36);
+        Schedule every5Min = Schedule.everyMinutes(5, 5);
+        Schedule capTable = Schedule.daysAWeek(3);
+
+        SigPhrase.Maximum max5Weekly = new SigPhrase.Maximum(ExactAmount.of(5), DoseUnit.TABLET, 7);
+        SigPhrase.Maximum max4Daily = new SigPhrase.Maximum(ExactAmount.of(4), DoseUnit.TABLET, 1);
+        SigPhrase.Maximum max1Dose = new SigPhrase.Maximum(ExactAmount.ONE, DoseUnit.TABLET, SigPhrase.Maximum.ONE_DOSE);
+        SigPhrase.Maximum max2Bare = new SigPhrase.Maximum(ExactAmount.of(2), DoseUnit.UNSTATED, SigPhrase.Maximum.ONE_DOSE);
+
+        // Empty spans and over-LONGEST horizon return null cleanly.
+        assertThat(validator.checkCourse(java.util.List.of(), ExactAmount.ONE, max4Daily, java.time.DayOfWeek.MONDAY))
+                .isNull();
+        SigReading.Step simpleStep = new SigReading.Step(
+                java.util.List.of(new SigReading.TimedDose(oneTab, q2d, null, false)),
+                null, 0, null, false, null);
+        assertThat(validator.checkCourse(
+                java.util.List.of(new MaximumDoseValidator.StepSpan(simpleStep, ExactAmount.ZERO,
+                        Timetable.LONGEST.plus(ExactAmount.ONE), java.util.List.of(oneUnit))),
+                Timetable.LONGEST.plus(ExactAmount.ONE), max4Daily, java.time.DayOfWeek.MONDAY)).isNull();
+
+        // Integer sweep with staggered non-additive ActiveDoses: null-schedule doseCount, capped Timetable.Prefix,
+        // rate-without-prefix, null dose, zero dose, and every-few-minutes skip -> exercises active window advancing,
+        // break on future start, continue on ended active, and all ActiveDose.administrationsIn branches.
+        SigReading.Step stepNullSched = new SigReading.Step(
+                java.util.List.of(
+                        new SigReading.TimedDose(null, q2d, null, false),
+                        new SigReading.TimedDose(oneTab, every5Min, null, false),
+                        new SigReading.TimedDose(zeroTab, q2d, null, false),
+                        new SigReading.TimedDose(oneTab, null, null, false)),
+                null, 2, null, false, null);
+        SigReading.Step stepCapped = new SigReading.Step(
+                java.util.List.of(new SigReading.TimedDose(oneTab, capTable, null, false)),
+                null, 0, null, false, null);
+        SigReading.Step stepQ36h = new SigReading.Step(
+                java.util.List.of(new SigReading.TimedDose(oneTab, q36h, null, false)),
+                null, 0, null, false, null);
+        java.util.List<MaximumDoseValidator.StepSpan> staggered = java.util.List.of(
+                new MaximumDoseValidator.StepSpan(stepNullSched, ExactAmount.ZERO, ExactAmount.of(3),
+                        java.util.List.of(oneUnit, oneUnit, zeroUnit, oneUnit)),
+                new MaximumDoseValidator.StepSpan(stepCapped, ExactAmount.of(1), ExactAmount.of(20),
+                        java.util.List.of(oneUnit)),
+                new MaximumDoseValidator.StepSpan(stepQ36h, ExactAmount.of(2), ExactAmount.of(4),
+                        java.util.List.of(oneUnit)),
+                new MaximumDoseValidator.StepSpan(stepQ36h, ExactAmount.of(14), ExactAmount.of(28),
+                        java.util.List.of(oneUnit)));
+        assertThat(validator.checkCourse(staggered, ExactAmount.of(28), max5Weekly, java.time.DayOfWeek.MONDAY))
+                .isEqualTo(SigDoubt.OVER_MAXIMUM);
+        assertThat(validator.checkCourse(staggered, ExactAmount.of(28),
+                new SigPhrase.Maximum(ExactAmount.of(12), DoseUnit.TABLET, 7), java.time.DayOfWeek.MONDAY)).isNull();
+
+        // Fractional sweep: wLen > totalDays clamping, null dose, null schedule with doseCount, every-few-minutes,
+        // non-hourly multi-day schedule (localFrom/localTo), and non-comparable fractional dose.
+        SigReading.Step fracStep1 = new SigReading.Step(
+                java.util.List.of(
+                        new SigReading.TimedDose(null, once, null, false),
+                        new SigReading.TimedDose(oneTab, once, null, false),
+                        new SigReading.TimedDose(oneTab, every5Min, null, false)),
+                null, 0, null, false, null);
+        SigReading.Step fracStep2 = new SigReading.Step(
+                java.util.List.of(
+                        new SigReading.TimedDose(oneTab, q2d, null, false),
+                        new SigReading.TimedDose(oneTab, null, null, false),
+                        new SigReading.TimedDose(fiveMl, q12h, null, false)),
+                null, 1, null, false, null);
+        java.util.List<MaximumDoseValidator.StepSpan> fractional = java.util.List.of(
+                new MaximumDoseValidator.StepSpan(fracStep1, ExactAmount.ZERO, ExactAmount.fraction(1, 2),
+                        java.util.List.of(oneUnit, oneUnit, oneUnit)),
+                new MaximumDoseValidator.StepSpan(fracStep2, ExactAmount.fraction(1, 2), ExactAmount.fraction(7, 2),
+                        java.util.List.of(oneUnit, oneUnit, oneUnit)));
+        assertThat(validator.checkCourse(fractional, ExactAmount.fraction(7, 2), max5Weekly, java.time.DayOfWeek.MONDAY))
+                .isEqualTo(SigDoubt.MAXIMUM_NOT_COMPARABLE);
+
+        // ONE_DOSE simultaneous sweep: null dose, disjoint isOnce starts, null schedule, and bare strength dose mode.
+        SigReading.Step onceStep0 = new SigReading.Step(
+                java.util.List.of(
+                        new SigReading.TimedDose(null, once, null, false),
+                        new SigReading.TimedDose(oneTab, once, null, false),
+                        new SigReading.TimedDose(oneTab, null, null, false)),
+                null, 0, null, false, null);
+        SigReading.Step onceStep1 = new SigReading.Step(
+                java.util.List.of(new SigReading.TimedDose(oneTab, once, null, false)),
+                null, 0, null, false, null);
+        assertThat(validator.checkCourse(java.util.List.of(
+                        new MaximumDoseValidator.StepSpan(onceStep0, ExactAmount.ZERO, ExactAmount.of(2),
+                                java.util.List.of(oneUnit, oneUnit, oneUnit)),
+                        new MaximumDoseValidator.StepSpan(onceStep1, ExactAmount.ONE, ExactAmount.of(2),
+                                java.util.List.of(oneUnit))),
+                ExactAmount.of(2), max1Dose, java.time.DayOfWeek.MONDAY)).isNull();
+
+        SigReading.Step bareStrengthStep = new SigReading.Step(
+                java.util.List.of(
+                        new SigReading.TimedDose(strengthDose, q12h, null, false),
+                        new SigReading.TimedDose(strengthDose, q12h, null, false)),
+                null, 0, null, false, null);
+        assertThat(validator.checkCourse(java.util.List.of(
+                        new MaximumDoseValidator.StepSpan(bareStrengthStep, ExactAmount.ZERO, ExactAmount.of(2),
+                                java.util.List.of(oneUnit, oneUnit))),
+                ExactAmount.of(2), max2Bare, java.time.DayOfWeek.MONDAY)).isNull();
+
+        // Period LCM cap in windowsIn (19 * 23 = 437 > MAX_PERIOD_SWEEP 366).
+        SigReading.Step coprimeStep = new SigReading.Step(
+                java.util.List.of(
+                        new SigReading.TimedDose(oneTab, Schedule.rate(1, 19), null, false),
+                        new SigReading.TimedDose(oneTab, Schedule.rate(1, 23), null, false)),
+                null, 0, null, false, null);
+        assertThat(validator.check(coprimeStep, java.util.List.of(oneUnit, oneUnit), max4Daily,
+                java.time.DayOfWeek.MONDAY)).isNull();
+    }
+
     private static ParsedSig tablets(String directions) {
         return SigParser.parse(directions, ProductContext.ofForm("TABLET"));
     }

@@ -75,7 +75,7 @@ enum DoseUnit {
         words(PATCH, 1, "patch patches");
         words(SUPPOSITORY, 1, "supp supps suppository suppositories");
         words(PUFF, 1, "puff puffs inhalation inhalations");
-        words(SPRAY, 1, "spray sprays spr sprs");
+        words(SPRAY, 1, "spray sprays spr sprs squirt squirts");
         words(DROP, 1, "drop drops gtt gtts gtte gttes");
         words(LOZENGE, 1, "lozenge lozenges troche troches pastille pastilles");
         words(SACHET, 1, "sachet sachets packet packets");
@@ -127,16 +127,17 @@ enum DoseUnit {
 
     /** The unit words that are worth recognising when a letter is wrong. */
     private static final Set<String> LONG_WORDS = Set.of("tablet", "tablets", "capsule", "capsules", "caplet",
-            "caplets", "puff", "puffs", "spray", "sprays", "drops", "patch", "patches", "inhalation", "inhalations",
-            "teaspoon", "teaspoons", "tablespoon", "tablespoons", "suppository", "suppositories", "lozenge", "lozenges",
-            "sachet", "sachets", "packet", "packets", "milligram", "milligrams", "microgram", "micrograms");
+            "caplets", "puff", "puffs", "spray", "sprays", "squirt", "squirts", "drops", "patch", "patches",
+            "inhalation", "inhalations", "teaspoon", "teaspoons", "tablespoon", "tablespoons", "suppository",
+            "suppositories", "lozenge", "lozenges", "sachet", "sachets", "packet", "packets", "milligram",
+            "milligrams", "microgram", "micrograms");
 
     /** Words for one unit of a product, as they stand in a strength: {@code 500 mg/tablet}. */
     private static final Set<String> FORMS_IN_A_STRENGTH = Set.of("tab", "tabs", "tablet", "tablets", "cap", "caps",
-            "capsule", "capsules", "pill", "pills", "puff", "puffs", "spray", "sprays", "drop", "drops", "gtt", "gtts",
-            "patch", "patches", "supp", "supps", "suppository", "suppositories", "sachet", "sachets", "packet",
-            "packets", "lozenge", "lozenges", "vial", "vials", "amp", "amps", "ampoule", "ampoules", "inhalation",
-            "inhalations");
+            "capsule", "capsules", "pill", "pills", "puff", "puffs", "spray", "sprays", "squirt", "squirts", "drop",
+            "drops", "gtt", "gtts", "patch", "patches", "supp", "supps", "suppository", "suppositories", "sachet",
+            "sachets", "packet", "packets", "lozenge", "lozenges", "vial", "vials", "amp", "amps", "ampoule",
+            "ampoules", "inhalation", "inhalations");
 
     /**
      * Whether an unknown word is a unit word with one or two letters wrong: {@code tabeltt}, {@code capsls}. Such a
@@ -269,5 +270,209 @@ enum DoseUnit {
      */
     ExactAmount inUnitOf(ExactAmount amount, DoseUnit other) {
         return this == other ? amount : inBaseUnits(amount).dividedBy(other.inBaseUnits(ExactAmount.ONE));
+    }
+
+    private static final Set<String> VOLUME_DENOMINATORS = Set.of(
+            "ml", "mls", "cc", "l", "milliliter", "milliliters", "millilitre", "millilitres");
+
+    private static final Set<String> ACTUATION_DENOMINATORS = Set.of(
+            "act", "acts", "actuation", "actuations", "puff", "puffs", "spray", "sprays", "squirt", "squirts",
+            "inh", "inhalation", "inhalations", "blister", "blisters", "metered", "dose", "doses");
+
+    private static final Map<String, String> SINGULAR_CONTAINERS = Map.ofEntries(
+            Map.entry("inhalers", "inhaler"),
+            Map.entry("bottles", "bottle"),
+            Map.entry("tubes", "tube"),
+            Map.entry("vials", "vial"),
+            Map.entry("ampoules", "ampoule"),
+            Map.entry("ampules", "ampule"),
+            Map.entry("amps", "amp"),
+            Map.entry("syringes", "syringe"),
+            Map.entry("pens", "pen"),
+            Map.entry("packs", "pack"),
+            Map.entry("boxes", "box"),
+            Map.entry("days", "day"),
+            Map.entry("weeks", "week"),
+            Map.entry("months", "month"));
+
+    /**
+     * Whether {@code text} represents a DrugRef or written strength/concentration unit (such as {@code MG},
+     * {@code µg}, {@code mg/5mL}, {@code %}, or {@code UNIT/ML}). Folds to lowercase before matching so Unicode
+     * micro signs ({@code \u00B5g}, {@code \u03BCg}) are never mangled to uppercase Greek Mu.
+     *
+     * @param text String unit text, possibly {@code null}
+     * @return boolean {@code true} when {@code text} is a recognized strength or concentration unit
+     */
+    static boolean isStrengthUnitText(String text) {
+        String lower = normalizeLower(text);
+        if (lower.isEmpty()) {
+            return false;
+        }
+        int slash = lower.indexOf('/');
+        String base = (slash >= 0 ? lower.substring(0, slash) : lower).strip();
+        if (base.isEmpty()) {
+            return false;
+        }
+        if (base.equals("%") || base.startsWith("% ") || base.equals("micg")) {
+            return true;
+        }
+        Written written = of(base);
+        return written != null && written.unit().isStrength();
+    }
+
+    /**
+     * Whether {@code text} contains an activity unit such as {@code IU}, {@code UNIT}, {@code UNITS}, or {@code U/mL}.
+     *
+     * @param text String dosage or unit text, possibly {@code null}
+     * @return boolean {@code true} when an activity unit token is present
+     */
+    static boolean isActivityUnitText(String text) {
+        String lower = normalizeLower(text);
+        if (lower.isEmpty()) {
+            return false;
+        }
+        int start = -1;
+        for (int i = 0; i <= lower.length(); i++) {
+            boolean letter = i < lower.length() && Character.isLetter(lower.charAt(i));
+            if (letter && start < 0) {
+                start = i;
+            } else if (!letter && start >= 0) {
+                String token = lower.substring(start, i);
+                if (token.equals("iu") || token.equals("unit") || token.equals("units")) {
+                    return true;
+                }
+                if (token.equals("u") && i < lower.length() && lower.charAt(i) == '/') {
+                    return true;
+                }
+                start = -1;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Whether {@code text} states a per-volume concentration such as {@code /mL}, {@code /5mL}, or {@code /L}.
+     *
+     * @param text String dosage or unit text, possibly {@code null}
+     * @return boolean {@code true} when a slash denominator names a liquid volume
+     */
+    static boolean isVolumeConcentrationUnitText(String text) {
+        return hasSlashDenominatorIn(text, VOLUME_DENOMINATORS);
+    }
+
+    /**
+     * Whether {@code text} states a metered actuation denominator such as {@code /act}, {@code /puff}, or {@code /dose}.
+     *
+     * @param text String dosage or unit text, possibly {@code null}
+     * @return boolean {@code true} when a slash denominator names a metered actuation
+     */
+    static boolean isActuationUnitText(String text) {
+        return hasSlashDenominatorIn(text, ACTUATION_DENOMINATORS);
+    }
+
+    private static boolean hasSlashDenominatorIn(String text, Set<String> allowed) {
+        String lower = normalizeLower(text);
+        int pos = lower.indexOf('/');
+        while (pos >= 0) {
+            int i = pos + 1;
+            while (i < lower.length() && (Character.isWhitespace(lower.charAt(i))
+                    || Character.isDigit(lower.charAt(i)) || lower.charAt(i) == '.')) {
+                i++;
+            }
+            int wordStart = i;
+            while (i < lower.length() && Character.isLetter(lower.charAt(i))) {
+                i++;
+            }
+            if (i > wordStart && allowed.contains(lower.substring(wordStart, i))) {
+                return true;
+            }
+            pos = lower.indexOf('/', pos + 1);
+        }
+        return false;
+    }
+
+    /**
+     * Normalizes a dose or dispensing unit label into a canonical singular token, equating clinical synonyms such as
+     * {@code squirt}/{@code squirts} with {@code spray}, {@code gm} with {@code g}, {@code supp} with
+     * {@code suppository}, and {@code inhalations} with {@code puff}.
+     *
+     * @param text String unit text, possibly {@code null}
+     * @return String canonical comparable unit key
+     */
+    static String comparableDispensingUnit(String text) {
+        String lower = normalizeLower(text);
+        if (lower.isEmpty()) {
+            return "";
+        }
+        StringBuilder out = new StringBuilder(lower.length());
+        int i = 0;
+        while (i < lower.length()) {
+            while (i < lower.length() && (lower.charAt(i) == ' ' || lower.charAt(i) == '\t')) {
+                i++;
+            }
+            if (i >= lower.length()) {
+                break;
+            }
+            int start = i;
+            while (i < lower.length() && lower.charAt(i) != ' ' && lower.charAt(i) != '\t') {
+                i++;
+            }
+            if (!out.isEmpty()) {
+                out.append(' ');
+            }
+            out.append(canonicalDispensingToken(lower.substring(start, i)));
+        }
+        return out.toString();
+    }
+
+    /**
+     * Whether two dispensing or administration unit labels represent the same unit.
+     *
+     * @param first  String first unit label, possibly {@code null}
+     * @param second String second unit label, possibly {@code null}
+     * @return boolean {@code true} when both normalize to the same canonical unit
+     */
+    static boolean isSameDispensingUnit(String first, String second) {
+        return comparableDispensingUnit(first).equals(comparableDispensingUnit(second));
+    }
+
+    private static String canonicalDispensingToken(String token) {
+        String container = SINGULAR_CONTAINERS.get(token);
+        if (container != null) {
+            return container;
+        }
+        Written written = of(token);
+        if (written == null) {
+            return token;
+        }
+        return switch (written.unit()) {
+            case TABLET -> "tablet";
+            case CAPSULE -> "capsule";
+            case PATCH -> "patch";
+            case SUPPOSITORY -> "suppository";
+            case PUFF -> "puff";
+            case SPRAY -> "spray";
+            case DROP -> "drop";
+            case LOZENGE -> "lozenge";
+            case SACHET -> "sachet";
+            case APPLICATOR -> "applicator";
+            case APPLICATION -> "application";
+            case PUMP -> "pump";
+            case SCOOP -> "scoop";
+            case MILLILITRE -> written.scale() == 1 ? "ml" : token;
+            case MILLIGRAM -> "mg";
+            case MICROGRAM -> "mcg";
+            case GRAM -> "g";
+            case INTERNATIONAL_UNIT -> "unit";
+            default -> token;
+        };
+    }
+
+    private static String normalizeLower(String text) {
+        if (text == null || text.isBlank()) {
+            return "";
+        }
+        String nfc = java.text.Normalizer.normalize(text.strip(), java.text.Normalizer.Form.NFC);
+        return SigText.lowerLetters(nfc);
     }
 }

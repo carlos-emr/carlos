@@ -190,7 +190,8 @@ final class ChangeRules {
         if (!scan.tokens.is(i, "hold", "withhold", "skip", "omit")) {
             return NOT_MINE;
         }
-        if (scan.hasStarted() && scan.conditions.leavesOutPartOfTheDay(i)) {
+        if (scan.hasStarted() && (scan.conditions.leavesOutPartOfTheDay(i)
+                || scan.conditions.leavesOutSpecificDose(i))) {
             scan.doubt(SigDoubt.DOSE_LEFT_OUT, i);
         } else if (scan.cycles.namesEventDays(i)) {
             scan.doubt(SigDoubt.DAYS_OFF, i);

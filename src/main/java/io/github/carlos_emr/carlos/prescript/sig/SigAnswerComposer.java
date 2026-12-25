@@ -52,6 +52,7 @@ final class SigAnswerComposer {
     private final Schedule often;
     private final Set<Doubtful> doubts = new LinkedHashSet<>();
     private final ProductDoseResolver resolver;
+    private final ProductDoseResolver readOnlyResolver;
     private final Total total;
 
     private SigAnswerComposer(SigTokens tokens, SigReading reading, ProductContext product, ProductForm form,
@@ -71,6 +72,7 @@ final class SigAnswerComposer {
             doubt.accept(SigDoubt.TOTAL_WITHOUT_SCHEDULE);
         }
         resolver = new ProductDoseResolver(product, form, strength, reading, doubt);
+        readOnlyResolver = new ProductDoseResolver(product, form, strength, reading, ignored -> { });
         if (!resolver.isInjected() && WrittenStrengths.contradict(tokens, strength, form)) {
             doubt.accept(SigDoubt.STRENGTH_CONTRADICTS_COUNT);
         }
@@ -159,12 +161,13 @@ final class SigAnswerComposer {
         String frequency = frequencyCode();
         boolean lasting = !length.equals("0");
         int places = asked.isEmpty() ? places() : 0;
+        Site firstSite = firstStep.doses().isEmpty() ? null : firstStep.doses().getFirst().site();
         return new ParsedSig(units == null ? ExactAmount.ZERO : units.min(),
                 units == null ? ExactAmount.ZERO : units.max(),
                 reading.method().text(), new RouteResolver(tokens, reading, doubts).route(), frequency,
                 length, lasting ? lengthUnit() : unitOfPeriod(frequency), lasting, reading.asNeeded(), quantity,
-                reason, reason == NoQuantityReason.UNREAD_TEXT ? why.text() : "", asked, blocker, places,
-                places > 1 ? firstStep.doses().getFirst().site().organ().word() : "",
+                reason, reason == NoQuantityReason.UNREAD_TEXT && why != null ? why.text() : "", asked, blocker, places,
+                places > 1 && firstSite != null ? firstSite.organ().word() : "",
                 reading.steps().stream().anyMatch(SigReading.Step::calendarDependent),
                 quantityText, quantityUnit, atMost, skipped);
     }
@@ -293,7 +296,7 @@ final class SigAnswerComposer {
             boolean agrees = counted == null || counted.amount().sameValue(total.amount())
                     || !onlyAtTheEnd && counted.amount().sameValue(total.steps().get(k));
             boolean sameThings = counted == null || steps.get(k).doses().stream()
-                    .allMatch(dose -> counted.countsSameAs(dose.dose().unit()));
+                    .allMatch(dose -> dose.dose() != null && counted.countsSameAs(dose.dose().unit()));
             if (!agrees || !sameThings) {
                 return false;
             }
@@ -319,9 +322,11 @@ final class SigAnswerComposer {
     /** The dose, or {@code null}. A range from high to low is saved as written, so that saving it is refused. */
     private UnitCount savedDose() {
         boolean certain = doubts.stream().noneMatch(doubt -> doubt.why().clearsDose());
-        Dose dose = certain && firstStep.hasOneAmount() ? reading.firstDose().dose() : null;
-        UnitCount units = resolver.resolve(dose);
-        boolean reversed = units != null && dose.reversed() && !dose.isPairOrRange() && !product.customNote();
+        TimedDose first = reading.firstDose();
+        Dose dose = certain && firstStep.hasOneAmount() && first != null ? first.dose() : null;
+        UnitCount units = readOnlyResolver.resolve(dose);
+        boolean reversed = units != null && dose != null && dose.reversed() && !dose.isPairOrRange()
+                && !product.customNote();
         return reversed ? new UnitCount(units.max(), units.min()) : units;
     }
 
@@ -339,7 +344,8 @@ final class SigAnswerComposer {
             return "";
         }
         // The times of several doses make one schedule only when everything was understood.
-        Schedule first = reading.regular().doses().getFirst().schedule();
+        SigReading.Step regular = reading.regular();
+        Schedule first = regular.doses().isEmpty() ? null : regular.doses().getFirst().schedule();
         boolean certain = doubts.isEmpty() || first != null && often.code().equals(first.code());
         boolean decided = doubts.stream().noneMatch(doubt -> doubt.why().clearsFrequency());
         return certain && decided ? often.code() : "";
@@ -378,7 +384,7 @@ final class SigAnswerComposer {
      * Without a length, the unit the card counts in when it turns a quantity into one: weeks for {@code twice weekly}.
      */
     private String unitOfPeriod(String frequency) {
-        if (frequency.isEmpty()) {
+        if (frequency.isEmpty() || often == null) {
             return "";
         }
         int days = often.basis() == Schedule.Basis.CYCLE ? 1 : often.days();
@@ -438,6 +444,6 @@ final class SigAnswerComposer {
             all = all == null ? site : all.and(site);
         }
         // The card has no words for "each knee", so that it could not write the directions again.
-        return all.places() > 1 && all.organ() == Site.Organ.ELSEWHERE ? 0 : all.places();
+        return all == null ? 1 : all.places() > 1 && all.organ() == Site.Organ.ELSEWHERE ? 0 : all.places();
     }
 }

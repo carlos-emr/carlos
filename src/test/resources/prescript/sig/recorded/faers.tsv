@@ -7760,7 +7760,7 @@ directions	quantity	reason	dose	frequency	length	question
 1500 MILLIGRAM, DAILY	none	STRENGTH_UNKNOWN		OD		
 1500 MILLIGRAM, ONCE A DAY	none	STRENGTH_UNKNOWN		OD		
 1500 MILLIGRAM, QD	none	STRENGTH_UNKNOWN		OD		
-1500 MILLILITER	none	NO_FREQUENCY	1500			
+1500 MILLILITER	none	IMPLAUSIBLE				
 1500 Milligram	none	STRENGTH_UNKNOWN				
 1500 Milligram Daily;	none	STRENGTH_UNKNOWN		OD		
 1500 U	none	UNREAD_TEXT: 1500 U				
@@ -7810,7 +7810,7 @@ directions	quantity	reason	dose	frequency	length	question
 1500 milligram, single	none	STRENGTH_UNKNOWN				
 1500 milligram, tid	none	STRENGTH_UNKNOWN		tid		
 1500 milligram, weekly	none	STRENGTH_UNKNOWN		Q1Week		
-1500 milliliter	none	NO_FREQUENCY	1500			
+1500 milliliter	none	IMPLAUSIBLE				
 1500.000mg	none	STRENGTH_UNKNOWN				
 1500.0mg ONCE/SINGLE ADMINISTRATION	none	STRENGTH_UNKNOWN				
 1500.0mg UNKNOWN	none	STRENGTH_UNKNOWN				
@@ -11113,8 +11113,8 @@ directions	quantity	reason	dose	frequency	length	question
 2000 MILLIGRAM, DAILY	none	STRENGTH_UNKNOWN		OD		
 2000 MILLIGRAM, ONCE A DAY	none	STRENGTH_UNKNOWN		OD		
 2000 MILLIGRAM, QD	none	STRENGTH_UNKNOWN		OD		
-2000 MILLILITER	none	NO_FREQUENCY	2000			
-2000 ML, UNK	none	NO_FREQUENCY	2000			
+2000 MILLILITER	none	IMPLAUSIBLE				
+2000 ML, UNK	none	IMPLAUSIBLE				
 2000 Milligram	none	STRENGTH_UNKNOWN				
 2000 Milligram Daily;	none	STRENGTH_UNKNOWN		OD		
 2000 OT, QD	none	UNREAD_TEXT: 2000 OT		OD		
@@ -11185,8 +11185,8 @@ directions	quantity	reason	dose	frequency	length	question
 2000 milligram, weekly	none	STRENGTH_UNKNOWN		Q1Week		
 2000 milligram/kilogram	none	NO_DOSE				
 2000 milligram/sq. meter	none	UNREAD_TEXT: 2000				
-2000 milliliter	none	NO_FREQUENCY	2000			
-2000 milliliter, qd	none	NO_LENGTH	2000	OD		
+2000 milliliter	none	IMPLAUSIBLE				
+2000 milliliter, qd	none	IMPLAUSIBLE		OD		
 2000 unit	none	STRENGTH_UNKNOWN				
 2000 unit, qd	none	STRENGTH_UNKNOWN		OD		
 2000 units	none	STRENGTH_UNKNOWN				

@@ -347,7 +347,7 @@ Take 250-500 mg PO once a day for 5 days	CAPSULE	250.0 mg		10		1-2	OD	5 D		500/2
 Take 0.75 g po q8h x 2/52	CAPSULE	250 mg		126		3	q8h	2 W		750/250*3*14	same		same		
 Take 20 mEq orally monthly x 3 months	TABLET	10.0meq		6		2	Q1Month	3 M		20/10*3	same		same		
 Take 0.2mL PO q8h x 2/52	SOLUTION	10mg/mL		8.4		0.2	q8h	2 W		0.2*3*14	same		9 (0.2, q8h, 2 W)	exact-volume	
-Take 1 tablet daily for 7 days. Skip tomorrow.				7		1	OD	7 D		1*7	1*6, unsure	A day that is skipped moves the course. There are still seven doses.	same		
+Take 1 tablet daily for 7 days. Skip tomorrow.				none	MAY_CHANGE	1		7 D			1*6, unsure	Unconditional skip of tomorrow leaves out a dose; matches front-sentence omission symmetry.	7 (1, OD, 7 D)	dose-may-change	
 Take 1/2mL PO 3 times per day x 10d	SUSPENSION	250mg/5mL		15		0.5	TID	10 D		1/2*3*10	same		same		
 Take 2.5 mL by mouth once every two weeks for 6 weeks		250 mg / 5 mL		7.5		2.5	Q2Week	6 W		2.5*3	same		8 (2.5, Q2Week, 6 W)	exact-volume	
 Take 1 tablet daily for 7 days. Hold in morning before labs.				7		1	OD	7 D		1*1*7	same		same		

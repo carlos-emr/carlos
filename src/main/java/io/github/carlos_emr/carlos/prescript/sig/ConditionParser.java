@@ -450,6 +450,76 @@ final class ConditionParser {
     }
 
     /**
+     * Whether an unconditional hold, skip or omit leaves out a specific upcoming dose or day:
+     * {@code Skip tomorrow}, {@code Hold the next dose}, {@code Omit the first 2 doses}, {@code Skip 2 doses}.
+     * Denied, conditional, permitted, one-day procedure/lab holds, and a singular {@code Hold the next dose}
+     * immediately following missed-dose advice are excluded.
+     *
+     * @param i int position of the verb that holds or skips the dose
+     * @return boolean {@code true} when an unconditional specific dose or day is omitted
+     */
+    boolean leavesOutSpecificDose(int i) {
+        if (isDenied(i) || isConditionalClause(i) || isPermittedInClause(i) || isOneDayEventHold(i)) {
+            return false;
+        }
+        int at = tokens.skip(i + 1, "the", "your", "this");
+        if (tokens.is(at, "tomorrow", "today", "tonight")) {
+            return true;
+        }
+        if (tokens.is(at, "first", "1st", "next")) {
+            int after = at + 1;
+            AmountParser.Range count = tokens.isNumber(after) ? amounts.range(after) : null;
+            int unit = count == null ? after : count.next();
+            if (!tokens.is(unit, "dose", "doses")) {
+                return false;
+            }
+            boolean bareSingularNext = count == null && tokens.is(at, "next") && tokens.is(unit, "dose");
+            return !(bareSingularNext && isAfterMissedDoseSentence(i));
+        }
+        AmountParser.Range count = tokens.isNumber(at) ? amounts.range(at) : null;
+        return count != null && tokens.is(count.next(), "dose", "doses");
+    }
+
+    private boolean isPermittedInClause(int i) {
+        for (int at = tokens.clauseStart(i); !tokens.isEnd(at) && !tokens.endsSentence(at) && !tokens.is(at, ")"); at++) {
+            if (tokens.is(at, "may", "can", "could", "prn")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean isOneDayEventHold(int i) {
+        for (int at = i + 1; !tokens.isEnd(at) && !tokens.endsSentence(at) && !tokens.is(at, ")"); at++) {
+            if (tokens.is(at, "before", "prior", "until") || tokens.is(at, "on") && tokens.is(at + 1, "day", "the")) {
+                for (int next = at + 1; !tokens.isEnd(next) && !tokens.endsSentence(next) && !tokens.is(next, ")"); next++) {
+                    if (tokens.in(next, SigVocabulary.EVENTS) || tokens.in(next, SigVocabulary.MEASUREMENTS)
+                            || tokens.is(next, VISITS) || tokens.is(next, "blood", "op", "preop", "postop")) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    private boolean isAfterMissedDoseSentence(int i) {
+        int end = i - 1;
+        while (end >= 0 && tokens.is(end, ".", ";", "\n", "!", "?")) {
+            end--;
+        }
+        if (end < 0 || end == i - 1) {
+            return false;
+        }
+        for (int at = end; at >= 0 && !tokens.endsSentence(at); at--) {
+            if (tokens.is(at, "miss", "missed", "forget", "forgot")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * Reads days on which the dose is left out: {@code skip on Sundays}, {@code hold on weekends}.
      *
      * @param i int position

@@ -466,8 +466,8 @@ final class SiteParser {
     }
 
     private PartClues partOf(int i) {
-        return cluesByClause.computeIfAbsent(startOfClause(i), this::partsOfClause).stream()
-                .filter(part -> i < part.next()).findFirst().orElseThrow();
+        List<PartClues> parts = cluesByClause.computeIfAbsent(startOfClause(i), this::partsOfClause);
+        return parts.stream().filter(part -> i < part.next()).findFirst().orElseGet(parts::getLast);
     }
 
     /** Goes back only to the position asked for last, so that a long text is not searched again for every word. */
