@@ -88,6 +88,9 @@ session alive. Its rules (issue #5305):
 - Public Struts action that renders `/WEB-INF/jsp/login/logout.jsp`
 - The JSP broadcasts the logout signal before redirecting to `/logout`
 - Includes `<meta http-equiv="refresh">` as no-JavaScript fallback
+- `/logout` itself forwards to the same JSP, instead of redirecting to the login page, when it ended
+  a session that held a ONE ID grant but could not take the browser through the ONE ID logout. The
+  page then says that the ONE ID session may still be open
 
 ### Injected JavaScript Behavior
 
