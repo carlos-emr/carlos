@@ -23,6 +23,7 @@ import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicationDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralQuestionnaireResponseDao;
+import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestCriteria;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestDao;
 import io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4RestService;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralCommunication;
@@ -36,7 +37,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.stream.Stream;
 import org.hl7.fhir.r4.model.Bundle;
 import org.hl7.fhir.r4.model.OperationOutcome;
 import org.junit.jupiter.api.BeforeEach;
@@ -87,10 +87,10 @@ class FhirR4PatientFilterUnitTest {
             when(requestDao.find(r.getId())).thenReturn(r);
             when(requestDao.findByFhirServiceRequestId(r.getFhirServiceRequestId())).thenReturn(Optional.of(r));
         });
-        when(requestDao.searchActive(any(), any(), any(), any(), any(), anyInt(), anyInt())).thenAnswer(call ->
-                (int) call.getArgument(5) > 0 ? List.of() : matching(referrals, call.getArguments()));
-        when(requestDao.countActive(any(), any(), any(), any(), any())).thenAnswer(call ->
-                (long) matching(referrals, call.getArguments()).size());
+        when(requestDao.searchActive(any(), anyInt(), anyInt())).thenAnswer(call ->
+                (int) call.getArgument(1) > 0 ? List.of() : matching(referrals, call.getArgument(0)));
+        when(requestDao.countActive(any())).thenAnswer(call ->
+                (long) matching(referrals, call.getArgument(0)).size());
 
         EReferralCommunicationDao communicationDao = mock(EReferralCommunicationDao.class);
         EReferralQuestionnaireResponseDao responseDao = mock(EReferralQuestionnaireResponseDao.class);
@@ -367,13 +367,8 @@ class FhirR4PatientFilterUnitTest {
                 .reduce((a, b) -> a + " | " + b).orElse(null);
     }
 
-    private static List<EReferralRequest> matching(List<EReferralRequest> rows, Object[] criteria) {
-        return Stream.of(rows).flatMap(List::stream)
-                .filter(r -> criteria[0] == null || criteria[0].equals(r.getDemographicNo()))
-                .filter(r -> criteria[1] == null || criteria[1].equals(r.getStatus()))
-                .filter(r -> criteria[2] == null || criteria[2].equals(r.getTaskStatus()))
-                .filter(r -> criteria[3] == null || r.getWorkflowKind().equalsIgnoreCase((String) criteria[3]))
-                .toList();
+    private static List<EReferralRequest> matching(List<EReferralRequest> rows, EReferralRequestCriteria wanted) {
+        return rows.stream().filter(wanted::matches).toList();
     }
 
     private static EReferralRequest referral(long id, int patient) {

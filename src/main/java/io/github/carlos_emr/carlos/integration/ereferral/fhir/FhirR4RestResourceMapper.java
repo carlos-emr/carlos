@@ -199,7 +199,7 @@ public final class FhirR4RestResourceMapper {
         }
         ServiceRequest sr = FhirR4ServiceRequestComposer.compose(req);
         sr.setId(req.getFhirServiceRequestId());
-        sr.setStatus(parseServiceRequestStatus(req.getStatus()));
+        sr.setStatus(FhirR4ReferralStatuses.ofServiceRequest(req.getStatus()));
         if (req.getPlacerIdentifier() != null && !req.getPlacerIdentifier().isBlank()) {
             sr.addIdentifier(new Identifier().setValue(req.getPlacerIdentifier()));
         }
@@ -210,7 +210,8 @@ public final class FhirR4RestResourceMapper {
         Task task = new Task();
         task.setId("task-" + req.getFhirServiceRequestId());
         task.setIntent(Task.TaskIntent.ORDER);
-        task.setStatus(parseTaskStatus(req.getTaskStatus(), req.isRevoked()));
+        task.setStatus(req.isRevoked()
+                ? Task.TaskStatus.CANCELLED : FhirR4ReferralStatuses.ofTask(req.getTaskStatus()));
         task.setFocus(new Reference("ServiceRequest/" + req.getFhirServiceRequestId()));
         if (req.getDemographicNo() != null && req.getDemographicNo() > 0) {
             task.setFor(new Reference("Patient/" + req.getDemographicNo()));
@@ -397,33 +398,5 @@ public final class FhirR4RestResourceMapper {
             populated = true;
         }
         return populated ? addr : null;
-    }
-
-    private static ServiceRequest.ServiceRequestStatus parseServiceRequestStatus(String raw) {
-        if (raw == null || raw.isBlank()) {
-            return ServiceRequest.ServiceRequestStatus.ACTIVE;
-        }
-        return switch (raw.trim().toLowerCase(Locale.ROOT)) {
-            case "draft" -> ServiceRequest.ServiceRequestStatus.DRAFT;
-            case "on-hold", "data-correction-pending" -> ServiceRequest.ServiceRequestStatus.ONHOLD;
-            case "revoked" -> ServiceRequest.ServiceRequestStatus.REVOKED;
-            case "completed" -> ServiceRequest.ServiceRequestStatus.COMPLETED;
-            case "entered-in-error" -> ServiceRequest.ServiceRequestStatus.ENTEREDINERROR;
-            default -> ServiceRequest.ServiceRequestStatus.ACTIVE;
-        };
-    }
-
-    private static Task.TaskStatus parseTaskStatus(String raw, boolean revoked) {
-        if (revoked) {
-            return Task.TaskStatus.CANCELLED;
-        }
-        if (raw == null || raw.isBlank()) {
-            return Task.TaskStatus.REQUESTED;
-        }
-        try {
-            return Task.TaskStatus.fromCode(raw.trim().toLowerCase(Locale.ROOT));
-        } catch (RuntimeException ignored) {
-            return Task.TaskStatus.INPROGRESS;
-        }
     }
 }

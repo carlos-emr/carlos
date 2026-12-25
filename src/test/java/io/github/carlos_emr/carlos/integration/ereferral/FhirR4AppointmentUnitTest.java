@@ -9,11 +9,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import ca.uhn.fhir.validation.FhirValidator;
 import ca.uhn.fhir.validation.SchemaBaseValidator;
+import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestCriteria;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestDao;
 import io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4RestService;
 import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralMessageBundleBuilder;
@@ -79,10 +81,10 @@ class FhirR4AppointmentUnitTest {
             when(requestDao.find(r.getId())).thenReturn(r);
             when(requestDao.findByFhirServiceRequestId(r.getFhirServiceRequestId())).thenReturn(Optional.of(r));
         });
-        when(requestDao.searchActive(any(), any(), any(), any(), any(), anyInt(), anyInt())).thenAnswer(call ->
+        when(requestDao.searchActive(any(), anyInt(), anyInt())).thenAnswer(call ->
                 referrals.stream()
-                        .filter(r -> call.getArgument(0) == null || call.getArgument(0).equals(r.getDemographicNo()))
-                        .skip((int) call.getArgument(5)).limit((int) call.getArgument(6)).toList());
+                        .filter(call.<EReferralRequestCriteria>getArgument(0)::matches)
+                        .skip((int) call.getArgument(1)).limit((int) call.getArgument(2)).toList());
         rest = new FhirR4RestService(ontario, null, null, null, requestDao, null, null, security, null);
     }
 
@@ -191,12 +193,12 @@ class FhirR4AppointmentUnitTest {
     void shouldFindTheAppointment_behindManyReferralsWithoutOne() {
         EReferralRequest without = referral(20L, 2, "active", "requested", null);
         EReferralRequest with = referral(21L, 2, "active", "accepted", ONE_VISIT);
-        when(requestDao.searchActive(eq(2), any(), any(), any(), any(), anyInt(), anyInt())).thenAnswer(call -> {
-            int offset = call.getArgument(5);
-            int size = call.getArgument(6);
+        doAnswer(call -> {
+            int offset = call.getArgument(1);
+            int size = call.getArgument(2);
             return java.util.stream.IntStream.range(offset, Math.min(offset + size, 701))
                     .mapToObj(row -> row == 700 ? with : without).toList();
-        });
+        }).when(requestDao).searchActive(eq(EReferralRequestCriteria.ofPatient(2)), anyInt(), anyInt());
 
         assertThat(ids(search(USER_TOKEN, Map.of("patient", "2")))).containsExactly("appt-21-fake-visit");
     }

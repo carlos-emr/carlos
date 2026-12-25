@@ -25,7 +25,13 @@ package io.github.carlos_emr.carlos.integration.ereferral.dao;
 import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import jakarta.persistence.TypedQuery;
+import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.CriteriaQuery;
+import jakarta.persistence.criteria.Expression;
+import jakarta.persistence.criteria.Predicate;
+import jakarta.persistence.criteria.Root;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -129,46 +135,25 @@ public class EReferralRequestDao extends AbstractDaoImpl<EReferralRequest> {
     }
 
     /**
-     * Searches non-revoked {@link EReferralRequest} rows with all FHIR search predicates applied in
-     * SQL before offset/limit pagination, so older records past 100 rows remain searchable and
-     * reachable across pages.
+     * Searches the referrals that are not revoked, the newest first. All criteria are applied before the page is
+     * cut, so older referrals stay reachable.
      *
-     * @param demographicNo Integer optional patient demographic number filter
-     * @param status        String optional lower-case ServiceRequest status filter
-     * @param taskStatus    String optional lower-case Task status filter
-     * @param workflowKind  String optional lower-case workflow kind filter
-     * @param identifier    String optional placer identifier or FHIR ServiceRequest id filter
-     * @param offset        int zero-based result offset
-     * @param maxResults    int maximum rows to return ({@code <= 0} returns all matching rows)
-     * @return List matching non-revoked {@link EReferralRequest} rows
+     * @param wanted     EReferralRequestCriteria what the referrals must match
+     * @param offset     int zero-based result offset
+     * @param maxResults int maximum rows to return ({@code <= 0} returns all matching rows)
+     * @return List matching {@link EReferralRequest} rows
      */
-    public List<EReferralRequest> searchActive(
-            Integer demographicNo,
-            String status,
-            String taskStatus,
-            String workflowKind,
-            String identifier,
-            int offset,
-            int maxResults) {
-        jakarta.persistence.criteria.CriteriaBuilder cb = entityManager.getCriteriaBuilder();
-        jakarta.persistence.criteria.CriteriaQuery<EReferralRequest> cq = cb.createQuery(EReferralRequest.class);
-        jakarta.persistence.criteria.Root<EReferralRequest> root = cq.from(EReferralRequest.class);
-        List<jakarta.persistence.criteria.Predicate> predicates = buildActivePredicates(
-                cb, root, demographicNo, status, taskStatus, workflowKind, identifier);
+    public List<EReferralRequest> searchActive(EReferralRequestCriteria wanted, int offset, int maxResults) {
+        CriteriaBuilder cb = entityManager.getCriteriaBuilder();
+        CriteriaQuery<EReferralRequest> cq = cb.createQuery(EReferralRequest.class);
+        Root<EReferralRequest> root = cq.from(EReferralRequest.class);
         cq.select(root)
-                .where(predicates.toArray(new jakarta.persistence.criteria.Predicate[0]))
+                .where(buildActivePredicates(cb, root, wanted))
                 .orderBy(cb.desc(root.get("createdAt")), cb.desc(root.get("id")));
         TypedQuery<EReferralRequest> query = entityManager.createQuery(cq);
-        if (identifier != null) {
+        if (wanted.identifiers() != null) {
             // Post-filter in Java for exact case- and accent-sensitive matching under MariaDB utf8mb4_general_ci.
-            List<EReferralRequest> candidates = query.getResultList();
-            List<EReferralRequest> exact = new java.util.ArrayList<>();
-            for (EReferralRequest row : candidates) {
-                if (identifier.equals(row.getPlacerIdentifier())
-                        || identifier.equals(row.getFhirServiceRequestId())) {
-                    exact.add(row);
-                }
-            }
+            List<EReferralRequest> exact = query.getResultList().stream().filter(wanted::matchesIdentifier).toList();
             int from = Math.max(0, Math.min(offset, exact.size()));
             int to = maxResults > 0 ? Math.min(from + maxResults, exact.size()) : exact.size();
             return exact.subList(from, to);
@@ -183,62 +168,54 @@ public class EReferralRequestDao extends AbstractDaoImpl<EReferralRequest> {
     }
 
     /**
-     * Counts non-revoked {@link EReferralRequest} rows matching the given FHIR search predicates.
+     * Counts the referrals that {@link #searchActive} finds without a page limit.
      *
-     * @param demographicNo Integer optional patient demographic number filter
-     * @param status        String optional lower-case ServiceRequest status filter
-     * @param taskStatus    String optional lower-case Task status filter
-     * @param workflowKind  String optional lower-case workflow kind filter
-     * @param identifier    String optional placer identifier or FHIR ServiceRequest id filter
-     * @return long total matching non-revoked rows
+     * @param wanted EReferralRequestCriteria what the referrals must match
+     * @return long total matching rows
      */
-    public long countActive(
-            Integer demographicNo,
-            String status,
-            String taskStatus,
-            String workflowKind,
-            String identifier) {
-        if (identifier != null) {
-            return searchActive(demographicNo, status, taskStatus, workflowKind, identifier, 0, 0).size();
+    public long countActive(EReferralRequestCriteria wanted) {
+        if (wanted.identifiers() != null) {
+            return searchActive(wanted, 0, 0).size();
         }
-        jakarta.persistence.criteria.CriteriaBuilder cb = entityManager.getCriteriaBuilder();
-        jakarta.persistence.criteria.CriteriaQuery<Long> cq = cb.createQuery(Long.class);
-        jakarta.persistence.criteria.Root<EReferralRequest> root = cq.from(EReferralRequest.class);
-        List<jakarta.persistence.criteria.Predicate> predicates = buildActivePredicates(
-                cb, root, demographicNo, status, taskStatus, workflowKind, null);
-        cq.select(cb.count(root)).where(predicates.toArray(new jakarta.persistence.criteria.Predicate[0]));
+        CriteriaBuilder cb = entityManager.getCriteriaBuilder();
+        CriteriaQuery<Long> cq = cb.createQuery(Long.class);
+        Root<EReferralRequest> root = cq.from(EReferralRequest.class);
+        cq.select(cb.count(root)).where(buildActivePredicates(cb, root, wanted));
         Long count = entityManager.createQuery(cq).getSingleResult();
         return count != null ? count : 0L;
     }
 
-    private static List<jakarta.persistence.criteria.Predicate> buildActivePredicates(
-            jakarta.persistence.criteria.CriteriaBuilder cb,
-            jakarta.persistence.criteria.Root<EReferralRequest> root,
-            Integer demographicNo,
-            String status,
-            String taskStatus,
-            String workflowKind,
-            String identifier) {
-        List<jakarta.persistence.criteria.Predicate> predicates = new java.util.ArrayList<>();
+    private static Predicate[] buildActivePredicates(
+            CriteriaBuilder cb, Root<EReferralRequest> root, EReferralRequestCriteria wanted) {
+        List<Predicate> predicates = new ArrayList<>();
         predicates.add(cb.isFalse(root.get("revoked")));
-        if (demographicNo != null) {
-            predicates.add(cb.equal(root.get("demographicNo"), demographicNo));
+        if (wanted.demographicNo() != null) {
+            predicates.add(cb.equal(root.get("demographicNo"), wanted.demographicNo()));
         }
-        if (status != null) {
-            predicates.add(cb.equal(cb.lower(root.get("status")), status));
+        if (wanted.status() != null) {
+            predicates.add(holds(cb, root.get("status"), wanted.status()));
         }
-        if (taskStatus != null) {
-            predicates.add(cb.equal(cb.lower(root.get("taskStatus")), taskStatus));
+        if (wanted.taskStatus() != null) {
+            predicates.add(holds(cb, root.get("taskStatus"), wanted.taskStatus()));
         }
-        if (workflowKind != null) {
-            predicates.add(cb.equal(cb.lower(root.get("workflowKind")), workflowKind));
+        if (wanted.workflowKinds() != null) {
+            predicates.add(root.get("workflowKind").in(wanted.workflowKinds()));
         }
-        if (identifier != null) {
+        if (wanted.identifiers() != null) {
             predicates.add(cb.or(
-                    cb.equal(root.get("placerIdentifier"), identifier),
-                    cb.equal(root.get("fhirServiceRequestId"), identifier)));
+                    root.get("placerIdentifier").in(wanted.identifiers()),
+                    root.get("fhirServiceRequestId").in(wanted.identifiers())));
         }
-        return predicates;
+        return predicates.toArray(new Predicate[0]);
+    }
+
+    private static Predicate holds(
+            CriteriaBuilder cb, Expression<String> column, EReferralRequestCriteria.StoredWords wanted) {
+        Expression<String> word = cb.lower(cb.trim(cb.coalesce(column, "")));
+        Predicate blank = cb.equal(word, "");
+        Predicate listed = wanted.words().isEmpty() ? cb.disjunction() : word.in(wanted.words());
+        Predicate accepted = cb.and(cb.not(blank), wanted.others() ? cb.not(listed) : listed);
+        return wanted.blank() ? cb.or(blank, accepted) : accepted;
     }
 
     public Optional<EReferralRequest> findByFhirServiceRequestIdForUpdate(String fhirServiceRequestId) {

@@ -26,6 +26,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -40,6 +41,7 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicationDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralQuestionnaireResponseDao;
+import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestCriteria;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestDao;
 import io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4RestEndpointDispatcher;
 import io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4RestService;
@@ -61,6 +63,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -332,7 +335,7 @@ class FhirR4RestAndRetryUnitTest {
         activeReq.setTaskStatus("accepted");
         activeReq.setRevoked(false);
         when(reqDao.findByFhirServiceRequestId("fake-sr-active")).thenReturn(Optional.of(activeReq));
-        when(reqDao.searchActive(eq(1001), eq(null), eq(null), eq(null), eq(null), eq(0), anyInt()))
+        when(reqDao.searchActive(eq(EReferralRequestCriteria.ofPatient(1001)), eq(0), anyInt()))
                 .thenReturn(List.of(activeReq));
 
         var qrRow = new io.github.carlos_emr.carlos.integration.ereferral.model.EReferralQuestionnaireResponse();
@@ -434,7 +437,7 @@ class FhirR4RestAndRetryUnitTest {
         referral.setRevoked("revoked".equals(status));
         EReferralRequestDao reqDao = mock(EReferralRequestDao.class);
         when(reqDao.findByFhirServiceRequestId("fake-sr-20")).thenReturn(Optional.of(referral));
-        when(reqDao.searchActive(any(), any(), any(), any(), any(), anyInt(), anyInt())).thenReturn(List.of(referral));
+        when(reqDao.searchActive(any(), anyInt(), anyInt())).thenReturn(List.of(referral));
         FhirR4RestService rest = new FhirR4RestService(
                 onAvail, mock(DemographicDao.class), mock(ProviderDao.class), mock(DocumentDao.class),
                 reqDao, mock(EReferralCommunicationDao.class), mock(EReferralQuestionnaireResponseDao.class),
@@ -829,8 +832,8 @@ class FhirR4RestAndRetryUnitTest {
         olderMatch2.setRevoked(false);
 
         EReferralRequestDao reqDao = mock(EReferralRequestDao.class);
-        when(reqDao.countActive(1001, "active", null, null, "EXT-OLD-150")).thenReturn(125L);
-        when(reqDao.searchActive(1001, "active", null, null, "EXT-OLD-150", 120, 2))
+        when(reqDao.countActive(argThat(FhirR4RestAndRetryUnitTest::asksForTheOldReferral))).thenReturn(125L);
+        when(reqDao.searchActive(argThat(FhirR4RestAndRetryUnitTest::asksForTheOldReferral), eq(120), eq(2)))
                 .thenReturn(List.of(olderMatch1, olderMatch2));
 
         FhirR4RestService rest = new FhirR4RestService(
@@ -885,8 +888,18 @@ class FhirR4RestAndRetryUnitTest {
                 .contains("identifier=urn%3Afake%7CEXT-OLD-150&patient=Patient%2F1001&status=active&_count=2&_offset=120")
                 .contains("identifier=urn%3Afake%7CEXT-OLD-150&patient=Patient%2F1001&status=active&_count=2&_offset=122");
 
-        verify(reqDao, org.mockito.Mockito.times(2)).countActive(1001, "active", null, null, "EXT-OLD-150");
-        verify(reqDao, org.mockito.Mockito.times(2)).searchActive(1001, "active", null, null, "EXT-OLD-150", 120, 2);
+        verify(reqDao, org.mockito.Mockito.times(2))
+                .countActive(argThat(FhirR4RestAndRetryUnitTest::asksForTheOldReferral));
+        verify(reqDao, org.mockito.Mockito.times(2))
+                .searchActive(argThat(FhirR4RestAndRetryUnitTest::asksForTheOldReferral), eq(120), eq(2));
         verify(reqDao, never()).findByDemographicNo(anyInt(), anyInt());
+    }
+
+    private static boolean asksForTheOldReferral(EReferralRequestCriteria wanted) {
+        // "active" stands for every stored word that has no status of its own, and for none.
+        return wanted != null && Integer.valueOf(1001).equals(wanted.demographicNo())
+                && wanted.status().others() && wanted.status().blank() && !wanted.status().words().contains("active")
+                && wanted.taskStatus() == null && wanted.workflowKinds() == null
+                && Set.of("EXT-OLD-150").equals(wanted.identifiers());
     }
 }
