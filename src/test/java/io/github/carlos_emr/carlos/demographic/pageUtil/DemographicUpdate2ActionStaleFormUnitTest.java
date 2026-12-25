@@ -389,6 +389,24 @@ class DemographicUpdate2ActionStaleFormUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"05/02/2026", "02-05-2026", "2026-02-31"})
+    void shouldRefuseBeforeAnyWrite_whenTheWaitingListDateIsNotACalendarDate(String date) throws Exception {
+        databaseAfterAnotherSave();
+        var available = mock(WaitingListAvailabilityService.class);
+        registerMock(WaitingListAvailabilityService.class, available);
+        when(available.isSelectable(null, 12)).thenReturn(true);
+        request.setParameter("list_id", "12");
+        request.setParameter("waiting_list_referral_date", date);
+
+        assertThat(new DemographicUpdate2Action().execute()).isEqualTo("validationError");
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(request.getAttribute("invalidWaitingListDate")).isEqualTo(true);
+        verify(demographics, never()).save(any(Demographic.class));
+        assertThat(transactions.commits).isZero();
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"fixture", "deleteConsent_fixture", "duplicate"})
     void shouldRejectInvalidConsentBeforeAnyWrite(String field) throws Exception {
         databaseAfterAnotherSave();

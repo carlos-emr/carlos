@@ -25,6 +25,7 @@ function part(pattern) {
 function fill(source, values = {}) {
   return source
     .replace(/<c:if test="\$\{noteRefusedHere\}">([\s\S]*?)<\/c:if>/g, (_, body) => (values.refused ? body : ''))
+    .replace(/<c:if test="\$\{noteRefusedHere and waitingListDateRefused\}">[\s\S]*?<\/c:if>/g, '')
     .replace(/<fmt:message key=(["'])(.*?)\1\/>/g, (_, quote, key) => key)
     .replace(/<%=[^%]*NOTE_MAX_LENGTH\s*%>/g, String(LIMIT))
     .replace(/<%=\s*request\.getContextPath\(\)\s*%>/g, '/carlos')

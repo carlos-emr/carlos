@@ -59,6 +59,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Date;
 import java.util.List;
+import java.util.ResourceBundle;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -114,7 +115,7 @@ public final class WLSetupDisplayWaitingList2Action extends ActionSupport {
 
     private Logger log = MiscUtils.getLogger();
 
-    /** Request attribute: why the page refused the posted note (#6141); DisplayWaitingList.jsp shows it. */
+    /** Request attribute: why the page refused the posted note (#6141) or date; DisplayWaitingList.jsp shows it. */
     static final String NOTE_ERRORS = "waitingListNoteErrors";
 
     /**
@@ -125,6 +126,8 @@ public final class WLSetupDisplayWaitingList2Action extends ActionSupport {
     static final String NOTE_SUBMITTED = "waitingListSubmittedNote";
     /** Submitted date belonging to the same refused row as {@link #NOTE_SUBMITTED}. */
     static final String DATE_SUBMITTED = "waitingListSubmittedDate";
+    /** Request attribute: true when {@link #NOTE_ERRORS} holds the refusal of the row's date. */
+    static final String DATE_REFUSED = "waitingListDateRefused";
 
     private final SecurityInfoManager securityInfoManager =
             SpringUtils.getBean(SecurityInfoManager.class);
@@ -263,9 +266,18 @@ public final class WLSetupDisplayWaitingList2Action extends ActionSupport {
 
             // A note longer than the column holds was cut there with only a warning while the page
             // reported success (#6141). It is refused before any row changes, and the page says why.
-            List<String> noteErrors = anySelector ? WLWaitingListUtil.noteLengthErrors(waitingListNote) : List.of();
+            // So is a date that cannot be read.
+            List<String> noteErrors = new ArrayList<>();
+            if (anySelector) {
+                noteErrors.addAll(WLWaitingListUtil.noteLengthErrors(waitingListNote));
+                if (WLWaitingListUtil.isInvalidOnListSince(onListSince)) {
+                    noteErrors.add(ResourceBundle.getBundle("oscarResources", request.getLocale())
+                            .getString("oscarwaitinglist.displayWaitingList.invalidDate"));
+                    request.setAttribute(DATE_REFUSED, Boolean.TRUE);
+                }
+            }
             if (!noteErrors.isEmpty()) {
-                log.warn("WLSetupDisplayWaitingList2Action/execute(): refused a waiting-list note over its length limit"); // NOSONAR javasecurity:S5145 — fixed text, no request data
+                log.warn("WLSetupDisplayWaitingList2Action/execute(): refused a waiting-list note over its length limit or an unreadable date"); // NOSONAR javasecurity:S5145 — fixed text, no request data
                 request.setAttribute(NOTE_ERRORS, noteErrors);
                 request.setAttribute(NOTE_SUBMITTED, waitingListNote);
                 request.setAttribute(DATE_SUBMITTED, onListSince);

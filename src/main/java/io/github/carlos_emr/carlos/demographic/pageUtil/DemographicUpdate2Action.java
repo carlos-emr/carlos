@@ -130,6 +130,9 @@ public class DemographicUpdate2Action extends ActionSupport {
     private static final String DEMO_NUMBER_ATTRIBUTE = "demographicNo";
     private static final String WAITING_LIST_NOTE = "waiting_list_note";
 
+    /** The form's date of request for the waiting list. */
+    private static final String WAITING_LIST_DATE = "waiting_list_referral_date";
+
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
 
@@ -253,6 +256,13 @@ public class DemographicUpdate2Action extends ActionSupport {
         }
         if (!fieldLengthValidationErrors.isEmpty()) {
             return refuseTooLong(fieldLengthValidationErrors);
+        }
+        // The list entry is written after the patient row; its date is checked before either.
+        if (waitingListChosen && WLWaitingListUtil.isInvalidOnListSince(request.getParameter(WAITING_LIST_DATE))) {
+            logger.warn("DemographicUpdate2Action: refused an unreadable waiting-list date");
+            request.setAttribute("invalidWaitingListDate", Boolean.TRUE);
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            return "validationError";
         }
 
         // The extension rows this form writes. Their ids are resolved from the patient's existing
@@ -462,7 +472,7 @@ public class DemographicUpdate2Action extends ActionSupport {
             // Records a new note/date row when the patient is already on the list; a
             // no-op otherwise, in which case the result page confirms and posts the add.
             WLWaitingListUtil.updateWaitingListRecord(listId, request.getParameter(WAITING_LIST_NOTE),
-                    demoNo, request.getParameter("waiting_list_referral_date"));
+                    demoNo, request.getParameter(WAITING_LIST_DATE));
 
             List<WaitingList> waitingListList = waitingListDao.findByWaitingListIdAndDemographicId(
                     waitingListId, demographicNo);
@@ -472,7 +482,7 @@ public class DemographicUpdate2Action extends ActionSupport {
                 request.setAttribute("wlDemoNo", demoNo);
                 request.setAttribute("wlListId", listId);
                 request.setAttribute("wlNote", StringUtils.noNull(request.getParameter(WAITING_LIST_NOTE)));
-                request.setAttribute("wlReferralDate", StringUtils.noNull(request.getParameter("waiting_list_referral_date")));
+                request.setAttribute("wlReferralDate", StringUtils.noNull(request.getParameter(WAITING_LIST_DATE)));
                 request.setAttribute("addToWl", Boolean.TRUE);
                 request.setAttribute("needsWlConfirm", Boolean.valueOf(!apptList.isEmpty()));
                 return SUCCESS;

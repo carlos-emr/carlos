@@ -122,7 +122,8 @@
           onload='window.resizeTo(900,400)'>
     <!--  -->
     <form action="${pageContext.request.contextPath}/waitinglist/SetupDisplayWaitingList?update=Y" method="post">
-        <%-- #6141: a note longer than the column holds is refused, and nothing on the list changes. --%>
+        <%-- #6141: a note longer than the column holds is refused, and so is a date that cannot be read;
+             nothing on the list changes. --%>
         <c:if test="${not empty waitingListNoteErrors}">
             <div role="alert" data-carlos-waiting-list-note-error="true" style="color: #b00020; font-weight: bold; margin: 4px;">
                 <c:forEach var="noteError" items="${waitingListNoteErrors}">
@@ -253,7 +254,7 @@ ${noteRefusedHere ? carlos:forHtmlContent(waitingListSubmittedNote) : carlos:for
                                         </td>
                                         <td class="${styleClass}">
                                             <fmt:message key="oscarwaitinglist.displayWaitingList.dateOfRequest" var="waitingListDateLabel"/>
-                                            <input type="text" name="waitingListBean[${ctr.index}].onListSince" value="${carlos:forHtmlAttribute(noteRefusedHere ? waitingListSubmittedDate : waitingListBean.onListSince)}" id="waitingListOnListSince_${ctr.index}" aria-label="${carlos:forHtmlAttribute(waitingListDateLabel)}" class="data3"/>
+                                            <input type="text" name="waitingListBean[${ctr.index}].onListSince" value="${carlos:forHtmlAttribute(noteRefusedHere ? waitingListSubmittedDate : waitingListBean.onListSince)}" id="waitingListOnListSince_${ctr.index}" aria-label="${carlos:forHtmlAttribute(waitingListDateLabel)}"<c:if test="${noteRefusedHere and waitingListDateRefused}"> aria-invalid="true" aria-describedby="waitingListNoteError_${ctr.index}"</c:if> class="data3"/>
                                             <img src="<%= request.getContextPath() %>/images/cal.gif" id="referral_date_cal_${ctr.index}">
                                             <script type="text/javascript">
                                                 Calendar.setup({

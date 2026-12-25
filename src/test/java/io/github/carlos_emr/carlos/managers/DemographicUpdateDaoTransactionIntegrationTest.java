@@ -1192,6 +1192,7 @@ class DemographicUpdateDaoTransactionIntegrationTest {
     private DemographicTo1 put(Writes resource, DemographicTo1 data) {
         try (MockedStatic<SpringUtils> beans = mockStatic(SpringUtils.class)) {
             beans.when(() -> SpringUtils.getBean(WaitingListDao.class)).thenReturn(waitingLists);
+            beans.when(() -> SpringUtils.getBean(PlatformTransactionManager.class)).thenReturn(transactions);
             beans.when(() -> SpringUtils.getBean(DemographicDao.class)).thenReturn(patients);
             beans.when(() -> SpringUtils.getBean(PhoneOriginalDao.class)).thenReturn(phoneOriginals);
             return resource.updateDemographicData(data);

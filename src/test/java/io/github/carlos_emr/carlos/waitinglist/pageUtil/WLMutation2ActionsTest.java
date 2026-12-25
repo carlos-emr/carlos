@@ -256,6 +256,7 @@ class WLMutation2ActionsTest extends CarlosUnitTestBase {
             assertThat(mockResponse.getStatus()).isEqualTo(409);
             assertThat(mockResponse.getRedirectedUrl()).isNull();
             waitingListUtilMock.verify(() -> WLWaitingListUtil.noteLengthErrors("Needs evening slot"));
+            waitingListUtilMock.verify(() -> WLWaitingListUtil.isInvalidOnListSince("2026-04-14"));
             waitingListUtilMock.verifyNoMoreInteractions();
         }
 

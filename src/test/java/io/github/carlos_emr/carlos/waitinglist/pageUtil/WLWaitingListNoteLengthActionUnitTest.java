@@ -33,15 +33,19 @@ import static org.mockito.Mockito.when;
 import java.util.List;
 
 import org.apache.struts2.ActionSupport;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockedConstruction;
 import org.mockito.MockitoAnnotations;
+import org.springframework.transaction.PlatformTransactionManager;
 
 import io.github.carlos_emr.carlos.commn.dao.WaitingListDao;
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
@@ -86,6 +90,7 @@ class WLWaitingListNoteLengthActionUnitTest extends CarlosWebTestBase {
         replaceSpringUtilsBean(SecurityInfoManager.class, mockSecurityInfoManager);
         replaceSpringUtilsBean(WaitingListDao.class, mockWaitingListDao);
         replaceSpringUtilsBean(WaitingListAvailabilityService.class, mockAvailability);
+        replaceSpringUtilsBean(PlatformTransactionManager.class, org.mockito.Mockito.mock(PlatformTransactionManager.class));
         when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
         setSessionAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY", mockLoggedInInfo);
         setSessionAttribute("user", "999998");
@@ -128,6 +133,18 @@ class WLWaitingListNoteLengthActionUnitTest extends CarlosWebTestBase {
 
             assertThat(getMockResponse().getStatus()).isEqualTo(400);
             assertThat(getMockResponse().getErrorMessage()).isEqualTo(REFUSAL);
+            verifyNoInteractions(mockWaitingListDao);
+        }
+
+        @Test
+        void shouldRefuseWithBadRequest_whenTheDateIsNotACalendarDate() throws Exception {
+            addRequestParameter("waitingListNote", "FAKE note");
+            getMockRequest().setParameter("onListSince", "05/02/2026");
+
+            assertThat(executeAction(action)).isEqualTo(ActionSupport.NONE);
+
+            assertThat(getMockResponse().getStatus()).isEqualTo(400);
+            assertThat(getMockResponse().getErrorMessage()).contains("yyyy-mm-dd");
             verifyNoInteractions(mockWaitingListDao);
         }
 
@@ -197,6 +214,24 @@ class WLWaitingListNoteLengthActionUnitTest extends CarlosWebTestBase {
             assertThat(getMockRequest().getAttribute(WLSetupDisplayWaitingList2Action.NOTE_SUBMITTED))
                     .isEqualTo(draft);
             assertThat(getMockRequest().getAttribute(WLSetupDisplayWaitingList2Action.DATE_SUBMITTED)).isEqualTo(date);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"05/02/2026", "02-05-2026", "2026-02-31", "FAKE"})
+        void shouldRefuseTheDateOnThePageAndChangeNoRow_whenItIsNotACalendarDate(String date) throws Exception {
+            postRowEdit("FAKE typed");
+            getMockRequest().setParameter("waitingListBean[0].onListSince", date);
+
+            assertThat(runPage()).isEqualTo("continue");
+
+            assertThat(getMockResponse().getStatus()).isEqualTo(400);
+            assertThat(getMockRequest().getAttribute(WLSetupDisplayWaitingList2Action.NOTE_ERRORS))
+                    .asInstanceOf(InstanceOfAssertFactories.list(String.class)).singleElement().asString()
+                    .contains("Date of Request", "yyyy-mm-dd");
+            assertThat(getMockRequest().getAttribute(WLSetupDisplayWaitingList2Action.DATE_REFUSED)).isEqualTo(true);
+            assertThat(getMockRequest().getAttribute(WLSetupDisplayWaitingList2Action.NOTE_SUBMITTED)).isEqualTo("FAKE typed");
+            assertThat(getMockRequest().getAttribute(WLSetupDisplayWaitingList2Action.DATE_SUBMITTED)).isEqualTo(date);
+            verifyNoInteractions(mockWaitingListDao);
         }
 
         @Test
