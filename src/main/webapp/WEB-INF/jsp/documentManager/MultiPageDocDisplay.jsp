@@ -632,6 +632,12 @@
                                                 form.elements["observationDate"].focus();
                                                 return false;
                                             }
+                                            // Date() carries a day past the end of the month into the next month
+                                            if (new Date(regs[0], regs[1] - 1, regs[2]).getDate() !== Number(regs[2])) {
+                                                alert("Invalid value for day: " + regs[2]);
+                                                form.elements["observationDate"].focus();
+                                                return false;
+                                            }
                                             return true;
                                         }
 

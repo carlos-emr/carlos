@@ -535,6 +535,51 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
         assertThat(metadataTransactions.commits).isEqualTo(1);
     }
 
+    /**
+     * The viewer's date box is free text. The save is refused before the transaction, so a day that
+     * does not exist is never stored as a day of the next month, and a date nobody can read is never
+     * answered as saved.
+     */
+    @ParameterizedTest
+    @CsvSource({"ajax,2026-02-30", "legacy,2026-02-30", "fallback,2026-02-30", "ajax,2026-06-31", "ajax,2025/02/29",
+            "ajax,2026-13-45", "ajax,02-15-2026", "ajax,26-2-1", "ajax,Jan 5 2026", "ajax,''", "legacy,'  '", "ajax,"})
+    void shouldRefuseTheWholeMetadataSave_whenTheObservationDateIsNotARealDay(String route, String typed) throws Exception {
+        Document document = prepareMetadata();
+        var stored = java.sql.Date.valueOf("2026-01-09");
+        document.setObservationdate(stored);
+        if (typed == null) request.removeParameter("observationDate");
+        else request.setParameter("observationDate", typed);
+        request.setParameter("flagproviders", "999998");
+
+        metadata(route);
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertNoMetadataWrites();
+        verify(documentDao, Mockito.never()).findForPageMutation(anyInt());
+        assertThat(metadataTransactions.commits + metadataTransactions.rollbacks).isZero();
+        assertThat(document.getObservationdate()).isEqualTo(stored);
+        var json = new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString());
+        assertThat(json.path("success").asBoolean(true)).isFalse();
+        assertThat(json.path("accepted").asBoolean(true)).isFalse();
+        assertThat(json.path("observationDateInvalid").asBoolean()).isTrue();
+        assertThat(json.path("document").asInt()).isEqualTo(42);
+        assertThat(json.path("error").asText()).isEqualTo(java.util.ResourceBundle
+                .getBundle("oscarResources", request.getLocale()).getString("dms.error.observationDateInvalid"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"ajax,2026-02-03", "ajax,2026/02/03", "legacy,2026/02/03", "ajax,2026/2/3", "ajax,' 2026-2-3 '"})
+    void shouldStoreTheTypedObservationDate_withDashesOrSlashes(String route, String typed) {
+        Document document = prepareMetadata();
+        request.setParameter("observationDate", typed);
+
+        metadata(route);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(document.getObservationdate()).hasSameTimeAs(java.sql.Date.valueOf("2026-02-03"));
+        assertThat(metadataTransactions.commits).isEqualTo(1);
+    }
+
     @Test
     void shouldSaveMetadata_whenTheOptionalDescriptionIsOmitted() {
         Document document = prepareMetadata();
@@ -1772,6 +1817,67 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
         assertThat(payload.path("descriptionTooLong").asBoolean()).isTrue();
         assertThat(payload.path("error").asText()).isEqualTo(java.util.ResourceBundle
                 .getBundle("oscarResources", request.getLocale()).getString("dms.error.descriptionTooLong"));
+        assertThat(Files.readString(sourceFile)).isEqualTo("source-content");
+        assertThat(listStoredDocuments()).isEmpty();
+        assertThat(action.pageCountRequests).isZero();
+        verifyNoInteractions(providerInboxRoutingDao);
+        logActionMock.verifyNoInteractions();
+    }
+
+    /** The date box of Incoming Documents accepts both separators, so filing must read both. */
+    @ParameterizedTest
+    @ValueSource(strings = {"2026-02-03", "2026/02/03", "2026/2/3"})
+    void shouldFileTheIncomingDocumentUnderTheTypedDate_withDashesOrSlashes(String typed) throws Exception {
+        Path incomingDir = configureIncomingDocumentDirectories();
+        createIncomingSource(incomingDir, "dated.pdf", "source-content");
+        setupSuccessfulAddIncomingRequest("dated.pdf");
+        request.setParameter("observationDate", typed);
+        org.mockito.ArgumentCaptor<EDoc> filed = org.mockito.ArgumentCaptor.forClass(EDoc.class);
+
+        try (MockedStatic<EDocUtil> edocUtil = Mockito.mockStatic(EDocUtil.class, Mockito.CALLS_REAL_METHODS)) {
+            edocUtil.when(() -> EDocUtil.addDocumentSQL(Mockito.any(EDoc.class))).thenReturn("42");
+            assertThat(action.addIncomingDocument()).isEqualTo("nextIncomingDoc");
+            edocUtil.verify(() -> EDocUtil.addDocumentSQL(filed.capture()));
+        }
+
+        assertThat(filed.getValue().getObservationDate()).isEqualTo("2026/02/03");
+    }
+
+    /** A document filed without a date sinks to the end of the chart's list, so it is not filed at all. */
+    @ParameterizedTest
+    @CsvSource({"true,2026-02-30", "true,03-02-2026", "true,yesterday", "true,''", "true,", "false,2026-02-30"})
+    void shouldRefuseIncomingFilingBeforeMovingAnything_whenTheObservationDateIsNotARealDay(boolean contract, String typed)
+            throws Exception {
+        Path incomingDir = configureIncomingDocumentDirectories();
+        Path sourceFile = createIncomingSource(incomingDir, "undated.pdf", "source-content");
+        setupSuccessfulAddIncomingRequest("undated.pdf");
+        if (contract) request.addHeader("X-Carlos-Incoming-Filing", "bounded-v1");
+        if (typed == null) request.removeParameter("observationDate");
+        else request.setParameter("observationDate", typed);
+        request.setParameter("flagproviders", "999998");
+
+        try (MockedStatic<EDocUtil> edocUtil = Mockito.mockStatic(EDocUtil.class, Mockito.CALLS_REAL_METHODS)) {
+            edocUtil.when(() -> EDocUtil.addDocumentSQL(Mockito.any(EDoc.class))).thenReturn("42");
+            assertThat(action.addIncomingDocument()).isEqualTo(ActionSupport.NONE);
+            edocUtil.verify(() -> EDocUtil.addDocumentSQL(Mockito.any(EDoc.class)), Mockito.never());
+        }
+
+        assertThat(response.getStatus()).isEqualTo(422);
+        String message = java.util.ResourceBundle.getBundle("oscarResources", request.getLocale())
+                .getString("dms.error.observationDateInvalid");
+        if (contract) {
+            var payload = new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString());
+            assertThat(payload.path("success").asBoolean(true)).isFalse();
+            assertThat(payload.path("accepted").asBoolean(true)).isFalse();
+            assertThat(payload.path("retryable").asBoolean(true)).isFalse();
+            assertThat(payload.path("observationDateInvalid").asBoolean()).isTrue();
+            assertThat(payload.path("error").asText()).isEqualTo(message);
+        } else {
+            var html = org.jsoup.Jsoup.parse(response.getContentAsString());
+            assertThat(html.select("p[role=alert]").text()).isEqualTo(message);
+            assertThat(html.select("form,input,script")).isEmpty();
+            assertThat(html.select("a").attr("href")).contains("/documentManager/ViewIncomingDocs?queueId=1&pdfDir=Fax");
+        }
         assertThat(Files.readString(sourceFile)).isEqualTo("source-content");
         assertThat(listStoredDocuments()).isEmpty();
         assertThat(action.pageCountRequests).isZero();

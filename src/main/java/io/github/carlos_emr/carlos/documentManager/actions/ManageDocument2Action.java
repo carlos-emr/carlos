@@ -43,6 +43,7 @@ import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.rendering.ImageType;
 import org.apache.pdfbox.rendering.PDFRenderer;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
+import io.github.carlos_emr.carlos.PMmodule.utility.DateTimeFormatUtils;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteLink;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
@@ -359,6 +360,8 @@ public class ManageDocument2Action extends ActionSupport {
         String typedDescription = request.getParameter("documentDescription");
         String description = typedDescription == null ? null : typedDescription.trim();
         if (!Document.descriptionFits(description)) throw new DescriptionTooLongException();
+        Date observation = typedObservationDate(request.getParameter("observationDate"));
+        if (observation == null) throw new ObservationDateInvalidException();
         String sourceId = documentId;
         String requestedPatient = destination;
         String filedPatient = singleMetadataParameter("filedPatient");
@@ -396,8 +399,7 @@ public class ManageDocument2Action extends ActionSupport {
             }
             document.setDocdesc(description);
             document.setDoctype(request.getParameter("docType"));
-            Date observation = UtilDateUtilities.StringToDate(request.getParameter("observationDate"));
-            if (observation != null) document.setObservationdate(observation);
+            document.setObservationdate(observation);
             documentDao.merge(document);
             if (patient != null) routeMetadataPatient(info, document, primary, Integer.parseInt(patient));
             return new MetadataUpdate(sourceId, patient);
@@ -514,6 +516,26 @@ public class ManageDocument2Action extends ActionSupport {
         DescriptionTooLongException() { super("Document description is longer than its column"); }
     }
 
+    /** An observation date that is missing or not a calendar day; refused as the long description is. */
+    private static final class ObservationDateInvalidException extends IllegalArgumentException {
+        private static final long serialVersionUID = 1L;
+        ObservationDateInvalidException() { super("Observation date is missing or is not a calendar day"); }
+    }
+
+    /**
+     * Reads the observation date of the document forms, a free text box that takes dashes or slashes.
+     *
+     * @param typed String the submitted text; may be {@code null}
+     * @return Date the start of that day, or {@code null} when nothing was typed or no such day exists
+     */
+    private static Date typedObservationDate(String typed) {
+        try {
+            return DateTimeFormatUtils.getDateFromString(Objects.toString(typed, "").trim().replace('/', '-'));
+        } catch (IllegalStateException notACalendarDay) {
+            return null;
+        }
+    }
+
     private static final class MetadataWriteFailure extends RuntimeException {
         private static final long serialVersionUID = 1L;
         private final boolean accepted;
@@ -548,9 +570,12 @@ public class ManageDocument2Action extends ActionSupport {
         ObjectNode data = objectMapper.createObjectNode().put("success", false).put("accepted", accepted).put("retryable", false)
                 .put("error", accepted ? "Document outcome is unconfirmed; do not submit again" : "Document update was refused");
         if (cause instanceof DescriptionTooLongException) {
-            // The one refusal the user can correct in the form: say so in their language.
+            // The user can correct this in the form: say so in their language.
             data.put("descriptionTooLong", true).put("error", ResourceBundle.getBundle("oscarResources", request.getLocale())
                     .getString("dms.error.descriptionTooLong"));
+        } else if (cause instanceof ObservationDateInvalidException) {
+            data.put("observationDateInvalid", true).put("error", ResourceBundle.getBundle("oscarResources", request.getLocale())
+                    .getString("dms.error.observationDateInvalid"));
         }
         if (IncomingDocumentCapacityResponse.positiveId(documentId)) data.put("document", Integer.parseInt(documentId));
         try {
@@ -1674,6 +1699,12 @@ public class ManageDocument2Action extends ActionSupport {
             IncomingDocumentCapacityResponse.filingDescriptionTooLong(request, response);
             return NONE;
         }
+        // The chart lists documents by this date, so one without a readable date is not filed.
+        Date obDate = typedObservationDate(observationDate);
+        if (obDate == null) {
+            IncomingDocumentCapacityResponse.filingObservationDateInvalid(request, response);
+            return NONE;
+        }
 
         String incomingDocDir = CarlosProperties.getInstance().getProperty("INCOMINGDOCUMENT_DIR");
         File incomingDir = validateConfiguredDocumentDirectory(incomingDocDir, "INCOMINGDOCUMENT_DIR");
@@ -1698,7 +1729,6 @@ public class ManageDocument2Action extends ActionSupport {
             File saveDir = validateConfiguredDocumentDirectory(savePath, "DOCUMENT_DIR");
 
 
-            Date obDate = UtilDateUtilities.StringToDate(observationDate);
             String formattedDate = UtilDateUtilities.DateToString(obDate, EDocUtil.DMS_DATE_FORMAT);
             String source = "";
 

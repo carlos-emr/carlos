@@ -66,7 +66,7 @@ function fixture(host = 'inbox') {
         [Symbol.iterator]() { return this.entries[Symbol.iterator](); }
         forEach(callback) { this.entries.forEach(([key, value]) => callback(value, key)); }
     }
-    const messages = Object.fromEntries(['pending', 'rejected', 'uncertain', 'saved', 'queueRejected', 'queueUncertain', 'descriptionTooLong'].map(key => [key, 'Localized ' + key]));
+    const messages = Object.fromEntries(['pending', 'rejected', 'uncertain', 'saved', 'queueRejected', 'queueUncertain', 'descriptionTooLong', 'observationDateInvalid'].map(key => [key, 'Localized ' + key]));
     const context = {URLSearchParams, FormData: FormDataStub, console, contextpath: '/carlos', _in_window: host === 'popup',
         alert(message) { calls.push(['alert', message]); }, confirm() { return true; },
         jQuery(selector) { const item = nodes.get(selector.slice(1)); return {length: item ? 1 : 0, val: () => item && item.value}; },
@@ -95,7 +95,7 @@ function fixture(host = 'inbox') {
         fragment('oscarMDS/documentsInQueues.jsp', '        function removeLink(', '        function handleDocSave(');
         fragment('oscarMDS/documentsInQueues.jsp', '        function updateStatus(formid', '        function showPatientPreview');
     } else if (host === 'multipage') {
-        fragment('documentManager/MultiPageDocDisplay.jsp', '                                        updateDocument = function', '                                        function checkObservationDate');
+        fragment('documentManager/MultiPageDocDisplay.jsp', '                                        updateDocument = function', '                                    </script>');
         fragment('documentManager/MultiPageDocDisplay.jsp', '                                        updateStatus = function', '                                        function sendMRP');
     } else if (host === 'popup') {
         fragment('documentManager/showDocument.jsp', '        window.removeLink = function', '\n    }\n');
@@ -164,6 +164,19 @@ for (const host of ['inbox', 'queue', 'multipage', 'popup']) {
         assert.equal(new URLSearchParams(f.requests[0].options.body).get('documentDescription'), ' ' + EMOJI.repeat(255) + ' ');
     });
 }
+for (const host of ['inbox', 'queue', 'multipage', 'popup']) {
+    test(host + ': an observation date that does not exist in its month is refused before transport', () => {
+        const f = fixture(host);
+        for (const typed of ['2026-02-30', '2026-06-31', '2025/02/29']) {
+            f.form.elements.observationDate.value = typed; f.calls.length = 0;
+            assert.equal(f.save(), false); assert.equal(f.requests.length, 0, typed);
+            assert.deepEqual(f.calls, [['alert', 'Invalid value for day: ' + typed.slice(-2)]]);
+        }
+        f.form.elements.observationDate.value = '2024/02/29'; f.calls.length = 0;
+        f.save(); assert.equal(f.requests.length, 1); assert.deepEqual(f.calls, []);
+        assert.equal(new URLSearchParams(f.requests[0].options.body).get('observationDate'), '2024-02-29');
+    });
+}
 test('a no-break space at the edge counts, as ManageDocument2Action counts it after Java trim()', () => {
     // Java's trim() removes only U+0000..U+0020; JavaScript's trim() would also drop U+00A0 and
     // let through a description the server then refuses.
@@ -177,9 +190,16 @@ test('a server refusal of an over-long description shows the description message
     assert.equal(f.status(), f.messages.descriptionTooLong); assert.equal(f.nodes.get('save42').disabled, false);
     f.save(); assert.equal(f.requests.length, 2);
 });
-test('the shared include publishes the localized description message and the column length', () => {
+test('a server refusal of the observation date shows the date message and allows a corrected save', async () => {
+    const f = fixture(); f.save();
+    await f.answer(0, {status: 400, body: {...refused, observationDateInvalid: true, error: 'Server text'}}); unchanged(f);
+    assert.equal(f.status(), f.messages.observationDateInvalid); assert.equal(f.nodes.get('save42').disabled, false);
+    f.save(); assert.equal(f.requests.length, 2);
+});
+test('the shared include publishes the localized refusal messages and the column length', () => {
     const include = read('documentManager/documentMutationScripts.jspf');
     assert.match(include, /descriptionTooLong:[^\n]*SafeEncode\.forJavaScriptBlock\(documentMutationBundle\.getString\("dms\.error\.descriptionTooLong"\)\)/);
+    assert.match(include, /observationDateInvalid:[^\n]*SafeEncode\.forJavaScriptBlock\(documentMutationBundle\.getString\("dms\.error\.observationDateInvalid"\)\)/);
     assert.match(include, /CarlosDocumentDescriptionMaxLength = <%= io\.github\.carlos_emr\.carlos\.commn\.model\.Document\.DESCRIPTION_MAX_LENGTH %>/);
 });
 for (const [name, response] of [

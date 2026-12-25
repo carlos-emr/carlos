@@ -16,7 +16,8 @@
         uncertain: 'The document change could not be confirmed. Check the document before trying again.',
         queueRejected: 'The document queue update was not accepted. Try the action again.',
         queueUncertain: 'The document queue update could not be confirmed. Check the queue before trying again.',
-        descriptionTooLong: 'The description is too long: a document description can hold at most 255 characters. Shorten it and save again.'
+        descriptionTooLong: 'The description is too long: a document description can hold at most 255 characters. Shorten it and save again.',
+        observationDateInvalid: 'The observation date is missing or is not a real calendar date. Enter it as yyyy-mm-dd and save again.'
     }[name];
     // document.docdesc is a utf8mb4 VARCHAR(255): it counts code points, as Array.from does, so an
     // emoji is one character. The server stores the trimmed description and refuses a longer one
@@ -134,7 +135,10 @@
             if (response.redirected || !/^application\/json(?:\s*;|$)/i.test(response.headers.get('Content-Type') || '')) throw new Error('Unconfirmed response');
             const body = await response.json();
             if (!current(entry)) throw new Error('Document context changed');
-            if (rejected(body, entry) && !response.ok) { show(entry, body.descriptionTooLong === true ? 'descriptionTooLong' : 'rejected'); return; }
+            if (rejected(body, entry) && !response.ok) {
+                show(entry, ['descriptionTooLong', 'observationDateInvalid'].find(reason => body[reason] === true) || 'rejected');
+                return;
+            }
             if (!response.ok || (!options.acknowledgement && !accepted(body, entry)) || !validate(body)) throw new Error('Unconfirmed response');
             entry.metadataAccepted = options.metadata === true;
             show(entry, 'saved');

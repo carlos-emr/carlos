@@ -284,21 +284,37 @@ public final class IncomingDocumentCapacityResponse {
 
     /**
      * The typed description is longer than {@code document.docdesc}, which the packaged database would
-     * cut without an error. Called before the queued file is read, moved or filed, so nothing was
-     * accepted. The JSON contract keeps the page's input editable and shows the localized message;
-     * a native submission gets the message and a link back to the queued document, never a form
-     * that would post the same over-long text again.
+     * cut without an error.
+     */
+    public static void filingDescriptionTooLong(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        filingFieldRefused(request, response, "descriptionTooLong", "dms.error.descriptionTooLong");
+    }
+
+    /** The typed observation date is missing or is not a calendar day. */
+    public static void filingObservationDateInvalid(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        filingFieldRefused(request, response, "observationDateInvalid", "dms.error.observationDateInvalid");
+    }
+
+    /**
+     * One typed value the user has to correct. Called before the queued file is read, moved or filed,
+     * so nothing was accepted. The JSON contract keeps the page's input editable and shows the localized
+     * message; a native submission gets the message and a link back to the queued document, never a
+     * form that would post the same refused value again.
+     *
+     * @param reason String the JSON flag that names the refusal
+     * @param messageKey String the message shown to the user
      */
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "Localized message and validated read-only URL are OWASP encoded")
-    public static void filingDescriptionTooLong(HttpServletRequest request, HttpServletResponse response) throws IOException {
+    private static void filingFieldRefused(HttpServletRequest request, HttpServletResponse response,
+                                           String reason, String messageKey) throws IOException {
         ResourceBundle messages = ResourceBundle.getBundle("oscarResources", request.getLocale());
-        String message = messages.getString("dms.error.descriptionTooLong");
+        String message = messages.getString(messageKey);
         response.setStatus(HttpServletResponse.SC_UNPROCESSABLE_CONTENT);
         response.setHeader("Cache-Control", "no-store");
         if (usesContract(request)) {
             response.setContentType("application/json;charset=UTF-8");
             JSON.writeValue(response.getWriter(), Map.of("success", false, "accepted", false, "retryable", false,
-                    "descriptionTooLong", true, "error", message));
+                    reason, true, "error", message));
             return;
         }
         String back = readOnlyUrl(request, request.getParameter("queueId"), request.getParameter("pdfDir"),
