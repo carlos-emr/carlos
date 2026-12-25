@@ -539,6 +539,44 @@ class CarlosDataSourceUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldReleaseTheOnlySlot_whenCheckoutValidationFailsTwice() throws Exception {
+        var validations = new AtomicInteger();
+        try (var pool = new CarlosDataSource() {
+            @Override
+            protected CarlosConnectionFactory createConnectionFactory() throws SQLException {
+                var factory = super.createConnectionFactory();
+                return () -> {
+                    var physical = factory.createConnection();
+                    var connection = mock(Connection.class, delegatesTo(physical));
+                    // Target CARLOS checkout validation only, leaving Hikari's startup probe intact.
+                    doAnswer(call -> switch (validations.incrementAndGet()) {
+                        case 1 -> false;
+                        case 2 -> throw new SQLException("Second validation failed");
+                        default -> physical.isValid(17);
+                    }).when(connection).isValid(17);
+                    return connection;
+                };
+            }
+        }) {
+            pool.setUrl("jdbc:h2:mem:retry_" + UUID.randomUUID());
+            pool.setMaxTotal(1);
+            pool.setTestOnBorrow(true);
+            pool.setValidationQueryTimeout(java.time.Duration.ofSeconds(17));
+            pool.setRemoveAbandonedOnBorrow(true);
+            assertThatThrownBy(pool::getConnection).isInstanceOf(SQLException.class)
+                    .hasMessageContaining("Second validation failed");
+            assertThat(validations.get()).isEqualTo(2);
+            assertThat(pool.getNumActive()).isZero();
+            assertThat(CarlosDataSource.trackedConnectionCount()).isZero();
+            try (var recovered = pool.getConnection()) {
+                assertThat(recovered.isValid(1)).isTrue();
+                assertThat(pool.getNumActive()).isOne();
+            }
+            assertThat(pool.getNumActive()).isZero();
+        }
+    }
+
+    @Test
     void shouldRejectReturnedLease_withoutEvictingTheNextBorrower() throws Exception {
         try (var pool = new CarlosDataSource()) {
             pool.setUrl("jdbc:h2:mem:returned_" + UUID.randomUUID());

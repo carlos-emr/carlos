@@ -42,7 +42,15 @@ class CarlosHikariPoolBridgeUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldBackDataSourceWithHikariPool_whenBorrowingAndClosingConnections() throws Exception {
         try (CarlosDataSource pool = newH2Pool()) {
+            assertThat(pool.isWrapperFor(DataSource.class)).isTrue();
+            assertThat(pool.unwrap(DataSource.class)).isSameAs(pool);
+            assertThat(pool.isWrapperFor(HikariDataSource.class)).isFalse();
+            assertThatThrownBy(() -> pool.unwrap(HikariDataSource.class)).isInstanceOf(SQLException.class);
+            assertThat(pool.isPoolInitialized()).isFalse();
+
             DataSource delegate = pool.createDataSource();
+            assertThat(pool.isWrapperFor(HikariDataSource.class)).isTrue();
+            assertThat(pool.unwrap(HikariDataSource.class)).isSameAs(delegate);
             assertThat(delegate).isInstanceOf(HikariDataSource.class);
 
             HikariDataSource hikari = (HikariDataSource) delegate;
