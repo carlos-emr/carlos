@@ -30,6 +30,7 @@
 
 package io.github.carlos_emr.carlos.appointment.web;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -51,6 +52,7 @@ import io.github.carlos_emr.carlos.commn.model.ScheduleDate;
 import io.github.carlos_emr.carlos.commn.model.ScheduleTemplate;
 import io.github.carlos_emr.carlos.commn.model.ScheduleTemplateCode;
 import io.github.carlos_emr.carlos.commn.model.ScheduleTemplatePrimaryKey;
+import io.github.carlos_emr.carlos.schedule.workspace.ScheduleShiftLoader;
 import io.github.carlos_emr.carlos.schedule.workspace.ScheduleWallClock;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -163,6 +165,10 @@ public class NextAppointmentSearchHelper {
             logger.warn("no schedule found for providers " + providerNo + " on day " + day);
             return results;
         }
+        // A day marked as not worked keeps its template, but the schedule offers nothing on it.
+        if (!ScheduleShiftLoader.available(sd)) {
+            return results;
+        }
         //we have a schedule..lets check what template to use
         String templateName = sd.getHour();
         ScheduleTemplate template = null;
@@ -229,6 +235,9 @@ public class NextAppointmentSearchHelper {
                         templateCodeCache.put(slot, scheduleTemplateCodeDao.getByCode(slot));
                     }
                     ScheduleTemplateCode stc = templateCodeCache.get(slot);
+                    if (stc != null && !bookableOn(stc, ScheduleWallClock.localDate(day))) {
+                        continue;
+                    }
                     if (stc != null && stc.getDuration() != null && !stc.getDuration().isEmpty()) {
                         try {
                             duration = Integer.parseInt(stc.getDuration());
@@ -258,6 +267,20 @@ public class NextAppointmentSearchHelper {
             }
         }
         return results;
+    }
+
+    /**
+     * Whether a slot's code can be booked on a day, by the rule the schedule applies when a slot is
+     * clicked: a same-day code on the day itself, a same-week code less than a week ahead. A code
+     * that only asks for a confirmation stays bookable, as it is there.
+     */
+    private static boolean bookableOn(ScheduleTemplateCode code, LocalDate day) {
+        LocalDate now = LocalDate.now();
+        return switch (code.getConfirm() == null ? "" : code.getConfirm()) {
+            case "Day" -> day.equals(now);
+            case "Wk" -> day.isBefore(now.plusDays(7));
+            default -> true;
+        };
     }
 
     /**
