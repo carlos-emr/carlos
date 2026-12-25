@@ -53,21 +53,25 @@ public interface OneIdBrowserGrantDao extends AbstractDao<OneIdBrowserGrant> {
     List<OneIdBrowserGrant> findActiveBySecurityNo(Integer securityNo);
 
     /**
-     * Finds all active grants matching a byte-exact broker session id ({@code sid}).
+     * Finds the grants of a byte-exact broker session id ({@code sid}) that have not ended: the
+     * {@code ACTIVE} ones and every pending one. A sign-in that still waits for the local proof,
+     * the UAO or the facility becomes a session without a new sign-in at ONE ID, so a logout
+     * notice has to end it too.
      *
      * @param deploymentId   byte[] UTF-8 deployment id
      * @param brokerSidExact byte[] UTF-8 broker {@code sid}
-     * @return List&lt;OneIdBrowserGrant&gt; matching active grants
+     * @return List&lt;OneIdBrowserGrant&gt; matching grants that are neither revoked nor disconnected
      */
     List<OneIdBrowserGrant> findActiveByBrokerSid(byte[] deploymentId, byte[] brokerSidExact);
 
     /**
-     * Finds all active grants matching a byte-exact ONE ID identity.
+     * Finds the grants of a byte-exact ONE ID identity that have not ended, pending ones included
+     * (see {@link #findActiveByBrokerSid}).
      *
      * @param deploymentId byte[] UTF-8 deployment id
      * @param issuerExact  byte[] UTF-8 issuer URI
      * @param subjectExact byte[] UTF-8 subject id
-     * @return List&lt;OneIdBrowserGrant&gt; matching active grants
+     * @return List&lt;OneIdBrowserGrant&gt; matching grants that are neither revoked nor disconnected
      */
     List<OneIdBrowserGrant> findActiveByIdentity(
             byte[] deploymentId, byte[] issuerExact, byte[] subjectExact);

@@ -692,7 +692,7 @@ public class OneIdLogoutService {
      * {@code logout_token} (enforcing {@code iss}, {@code aud}, forbidden {@code nonce}, required
      * backchannel-logout {@code events} URI, and atomic {@code jti} replay insert) and revokes
      * matching {@code broker_sid_exact} and/or {@code (issuer_exact, subject_exact)} grants across
-     * all nodes.</p>
+     * all nodes, sign-ins that are not completed yet included.</p>
      *
      * @param rawLogoutToken String {@code logout_token} form parameter
      * @param remoteIp       String caller IP

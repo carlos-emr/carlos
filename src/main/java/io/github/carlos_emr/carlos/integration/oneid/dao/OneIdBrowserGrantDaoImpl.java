@@ -46,6 +46,8 @@ public class OneIdBrowserGrantDaoImpl extends AbstractDaoImpl<OneIdBrowserGrant>
 
     private static final String STATUS_ACTIVE = "ACTIVE";
     private static final String STATUS_REVOKED = "REVOKED";
+    /** The states in which a grant has ended. In every other state it is, or can still become, a session. */
+    private static final List<String> ENDED_STATUSES = List.of(STATUS_REVOKED, "DISCONNECTED");
 
     public OneIdBrowserGrantDaoImpl() {
         super(OneIdBrowserGrant.class);
@@ -87,11 +89,11 @@ public class OneIdBrowserGrantDaoImpl extends AbstractDaoImpl<OneIdBrowserGrant>
                 "SELECT g FROM OneIdBrowserGrant g "
                         + "WHERE g.deploymentId = :deploymentId "
                         + "AND g.brokerSidExact = :sid "
-                        + "AND g.status = :status",
+                        + "AND g.status NOT IN :ended",
                 OneIdBrowserGrant.class);
         query.setParameter("deploymentId", OneIdExactBytes.copy(deploymentId));
         query.setParameter("sid", OneIdExactBytes.copy(brokerSidExact));
-        query.setParameter("status", STATUS_ACTIVE);
+        query.setParameter("ended", ENDED_STATUSES);
         List<OneIdBrowserGrant> verified = new ArrayList<>();
         for (OneIdBrowserGrant candidate : query.getResultList()) {
             if (OneIdExactBytes.constantTimeEquals(candidate.getDeploymentId(), deploymentId)
@@ -113,12 +115,12 @@ public class OneIdBrowserGrantDaoImpl extends AbstractDaoImpl<OneIdBrowserGrant>
                         + "WHERE g.deploymentId = :deploymentId "
                         + "AND g.issuerExact = :issuer "
                         + "AND g.subjectExact = :subject "
-                        + "AND g.status = :status",
+                        + "AND g.status NOT IN :ended",
                 OneIdBrowserGrant.class);
         query.setParameter("deploymentId", OneIdExactBytes.copy(deploymentId));
         query.setParameter("issuer", OneIdExactBytes.copy(issuerExact));
         query.setParameter("subject", OneIdExactBytes.copy(subjectExact));
-        query.setParameter("status", STATUS_ACTIVE);
+        query.setParameter("ended", ENDED_STATUSES);
         List<OneIdBrowserGrant> verified = new ArrayList<>();
         for (OneIdBrowserGrant candidate : query.getResultList()) {
             if (OneIdExactBytes.constantTimeEquals(candidate.getDeploymentId(), deploymentId)

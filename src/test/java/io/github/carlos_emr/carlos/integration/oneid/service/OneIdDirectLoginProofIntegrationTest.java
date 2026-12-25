@@ -15,11 +15,13 @@ import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdAccountLinkDao;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdBrowserGrantDao;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdSecurityEpochDao;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdTokenCleanupQueueDao;
+import io.github.carlos_emr.carlos.integration.oneid.dto.OneIdVerifiedLogoutToken;
 import io.github.carlos_emr.carlos.integration.oneid.dto.OneIdVerifiedTokens;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdAccountLink;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdBrowserGrant;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdExactBytes;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdProfileConfig;
+import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdKeystoreAccess;
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdTokenValidator;
 import io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionService;
 import io.github.carlos_emr.carlos.integration.oneid.web.OneIdDirectChallenge2Action;
@@ -82,6 +84,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -323,6 +326,32 @@ class OneIdDirectLoginProofIntegrationTest extends CarlosTestBase {
         assertThat(waitingSignIns()).as("no sign-in is left waiting for the local proof").isEqualTo(waiting);
         verify(tokenCleanup).quarantineTokens(eq(DEPLOYMENT), isNull(), eq(securityNo), eq(1L), eq(profile), any(),
                 eq(false), any());
+    }
+
+    @Test
+    @DisplayName("should refuse the local proof once ONE ID has reported that the user logged out")
+    void shouldRefuseTheLocalProof_afterALogoutNoticeOfOneId() {
+        changeLogin(login -> login.setUsingMfa(Boolean.FALSE));
+        profile.setInboundBackchannelLogoutEnabled(true);
+        OneIdProfileRuntimeLoader loader = mock(OneIdProfileRuntimeLoader.class);
+        when(loader.loadActiveProfile())
+                .thenReturn(Optional.of(new OneIdProfileRuntimeLoader.LoadedProfile(config, profile)));
+        when(loader.decryptSecrets(config)).thenReturn(OneIdProfileRuntimeLoader.ProfileSecrets.EMPTY);
+        OneIdTokenValidator noticeValidator = mock(OneIdTokenValidator.class);
+        when(noticeValidator.validateLogoutToken(any(), anyLong(), any(), any(), any())).thenReturn(
+                new OneIdVerifiedLogoutToken(OneIdExactBytes.toUtf8Bytes("https://issuer.example.invalid"),
+                        OneIdExactBytes.toUtf8Bytes("synthetic-direct-subject"), null, "synthetic-jti",
+                        NOW, NOW.plusSeconds(300)));
+        OneIdLogoutService logout = transactional(new OneIdLogoutService(loader, grantDao, cleanupDao,
+                mock(OneIdTokenCleanupService.class), mock(OneIdAccountLinkService.class), noticeValidator,
+                mock(OneIdKeystoreAccess.class), new OneIdFederatedDenyLatch(), auditService, securityDao,
+                securityManager, null, Clock.fixed(NOW, ZoneOffset.UTC)));
+
+        assertThat(logout.handleBackchannelLogout("synthetic-notice", REMOTE_IP).httpStatus()).isEqualTo(200);
+
+        OneIdDirectLoginService.DirectLoginOutcome outcome = submit(proof(CURRENT_PASSWORD, null, null));
+        assertThat(outcome.status()).isEqualTo(OneIdDirectLoginService.OutcomeStatus.DENIED);
+        assertThat(outcome.reasonCode()).isEqualTo("NO_PENDING_CHALLENGE");
     }
 
     /** The user comes back from ONE ID, in a browser session of its own, with one organisation. */
