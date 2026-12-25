@@ -119,11 +119,19 @@ public class BillingCreateBilling2Action extends ActionSupport {
         }
         Demographic demo = new DemographicData().getDemographic(LoggedInInfo.getLoggedInInfoFromSession(request), bean.getPatientNo());
         this.patientDX = vldt.getPatientDxCodes(demo.getDemographicNo().toString());
-        ArrayList<BillingItem> billItem = bmanager.getDups2(service, other_service1,
-                other_service2, other_service3,
-                other_service1_unit,
-                other_service2_unit,
-                other_service3_unit);
+        ArrayList<BillingItem> billItem;
+        String codeWithoutPrice = null;
+        try {
+            billItem = bmanager.getDups2(service, other_service1,
+                    other_service2, other_service3,
+                    other_service1_unit,
+                    other_service2_unit,
+                    other_service3_unit);
+        } catch (BillingBillingManager.UnreadablePriceException noPrice) {
+            // Refused below, once the bill holds what the form shows again.
+            billItem = new ArrayList<>();
+            codeWithoutPrice = noPrice.getServiceCode();
+        }
         BillingFormData billform = new BillingFormData();
         keepChosenBillForm(bean, billform);
         String payMeth = this.getXml_encounter();
@@ -193,6 +201,11 @@ public class BillingCreateBilling2Action extends ActionSupport {
         // Store the updated bill again under its key (a mutated session value is not seen by a
         // container that persists or replicates sessions).
         BcBillStaging.save(request, bean);
+        if (codeWithoutPrice != null) {
+            // Not a warning that ignoreWarn may override: the bill has no amount.
+            addActionError(getText("oscar.billing.CA.BC.billingBC.error.codeWithoutPrice", new String[]{codeWithoutPrice}));
+            return refuse(bean, null);
+        }
         log.debug("Ignore warnings ? {}", LogSafe.sanitize(request.getParameter("ignoreWarn")));
         // Database availability is never a business warning that ignoreWarn may override.
         BillingServiceDao rules = SpringUtils.getBean(BillingServiceDao.class);

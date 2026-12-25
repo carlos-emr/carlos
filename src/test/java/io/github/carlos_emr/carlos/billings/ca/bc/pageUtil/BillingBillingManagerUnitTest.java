@@ -31,9 +31,13 @@ import io.github.carlos_emr.carlos.commn.model.BillingService;
 import io.github.carlos_emr.carlos.entities.Billingmaster;
 import io.github.carlos_emr.carlos.entities.WCB;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -141,6 +145,35 @@ class BillingBillingManagerUnitTest extends CarlosUnitTestBase {
 
         assertThat(items).extracting("serviceCode", "unit")
                 .containsExactly(tuple("00110", 1.0), tuple("00110", 1.0));
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"12,50", "12.5.0"})
+    void shouldNameTheServiceCode_whenItsListPriceIsNotAnAmount(String price) {
+        registerBill("Pri");
+        BillingService mistyped = service("AFAKE1", "FAKE private service", price);
+        when(SpringUtils.getBean(BillingServiceDao.class).findByServiceCodes(List.of("FAKE1", "AFAKE1")))
+                .thenReturn(List.of(mistyped));
+        BillingBillingManager manager = new BillingBillingManager();
+        manager.setBillTtype("Pri");
+
+        assertThatThrownBy(() -> manager.getDups2(new String[0], "FAKE1", "", "", "1", "", ""))
+                .isInstanceOf(BillingBillingManager.UnreadablePriceException.class)
+                .extracting("serviceCode").isEqualTo("AFAKE1");
+    }
+
+    /** A saved bill has its own amount, so a price mistyped since must not close it. */
+    @Test
+    void shouldStillShowASavedBill_whenTheListPriceIsNoLongerAnAmount() {
+        BillingmasterDAO billingmasterDao = registerBill("Pri");
+        BillingService mistyped = service("00110", "FAKE CONSULTATION", "12,50");
+        when(SpringUtils.getBean(BillingServiceDao.class).findByServiceCode("00110")).thenReturn(List.of(mistyped));
+        when(billingmasterDao.getBillingmasterByBillingNo(202)).thenReturn(List.of(line(9002, "00110", "1", "55.00")));
+
+        assertThat(new BillingBillingManager().getBillView("202"))
+                .extracting("description", "dispPrice", "dispLineTotal")
+                .containsExactly(tuple("FAKE CONSULTATION", "55.00", "55.00"));
     }
 
     /** Bill 202 of the given type, and a fee schedule with 00110 and 00120. */

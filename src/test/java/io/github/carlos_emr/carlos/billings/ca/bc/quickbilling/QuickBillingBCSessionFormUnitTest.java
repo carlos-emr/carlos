@@ -104,6 +104,7 @@ class QuickBillingBCSessionFormUnitTest extends CarlosUnitTestBase {
     private ProviderDataDao providerDao;
     private QuickBillingBCInvoicePersister invoicePersister;
     private DemographicManager demographicManager;
+    private String unreadablePriceCode;
     private final List<ProviderData> activeProviders = new ArrayList<>();
     private final List<BillingVisit> visitTypes = new ArrayList<>();
 
@@ -134,7 +135,12 @@ class QuickBillingBCSessionFormUnitTest extends CarlosUnitTestBase {
                 (formData, context) -> when(formData.getVisitType(QuickBillingBCHandler.BILLING_PROV)).thenReturn(visitTypes));
         billingManagerConstruction = mockConstruction(BillingBillingManager.class, (manager, context) -> {
             when(manager.getDups2(any(), anyString(), anyString(), anyString(), anyString(), anyString(), anyString()))
-                    .thenAnswer(invocation -> new ArrayList<>(List.of(line)));
+                    .thenAnswer(invocation -> {
+                        if (unreadablePriceCode != null) {
+                            throw new BillingBillingManager.UnreadablePriceException(unreadablePriceCode, null);
+                        }
+                        return new ArrayList<>(List.of(line));
+                    });
             when(manager.getGrandTotal(any())).thenReturn("33.70");
         });
 
@@ -253,6 +259,19 @@ class QuickBillingBCSessionFormUnitTest extends CarlosUnitTestBase {
         assertThat(form().getBillingData()).isEmpty();
 
         assertThat(add("1", PROVIDER_NO)).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(request.getAttribute(QuickBillingBC2Action.PATIENT_NOT_FOUND)).isNull();
+        assertThat(form().getBillingData()).extracting("patientNo").containsExactly("1");
+    }
+
+    @Test
+    void shouldRefuseAddNamingTheCode_whenItsPriceIsNotAnAmount() throws Exception {
+        openOrPost(null, null);
+        add("1", PROVIDER_NO);
+        unreadablePriceCode = "FAKE1";
+
+        assertThat(add("2", PROVIDER_NO)).isEqualTo(ActionSupport.SUCCESS);
+
+        assertThat(request.getAttribute(QuickBillingBC2Action.CODE_WITHOUT_PRICE)).isEqualTo("FAKE1");
         assertThat(request.getAttribute(QuickBillingBC2Action.PATIENT_NOT_FOUND)).isNull();
         assertThat(form().getBillingData()).extracting("patientNo").containsExactly("1");
     }

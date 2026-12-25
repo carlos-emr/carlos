@@ -41,7 +41,9 @@ import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
 import io.github.carlos_emr.carlos.commn.dao.DiagnosticCodeDao;
 import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO;
+import io.github.carlos_emr.carlos.commn.model.BillingService;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
@@ -64,6 +66,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
@@ -238,6 +241,34 @@ class BillingCreateBilling2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(staged.takeRefusalMessages()).containsExactly("A WCB Form must be selected.");
         assertThat(staged.getBillingType()).isEqualTo("WCB");
         verifyNoInteractions(billingmasterDao);
+    }
+
+    /** Even with the warnings confirmed: a bill whose price is not known cannot be made. */
+    @Test
+    void shouldReturnToTheBillFormNamingTheCode_whenItsPriceIsNotAnAmount() throws Exception {
+        String key = openBillForPatient(patient("9000000001", ""));
+        BillingService mistyped = new BillingService();
+        mistyped.setServiceCode("FAKE1");
+        mistyped.setValue("12,50");
+        mistyped.setGstFlag(false);
+        when(SpringUtils.getBean(BillingServiceDao.class).findByServiceCode("FAKE1")).thenReturn(List.of(mistyped));
+        BillingCreateBilling2Action action = continueBill("MSP");
+        doAnswer(call -> call.getArgument(0) + ": " + String.join(",", call.<String[]>getArgument(1))).when(action)
+                .getText(anyString(), any(String[].class));
+        action.setXml_other1("FAKE1");
+        action.setXml_other1_unit("1");
+        action.setXml_provider("999998");
+        action.setXml_appointment_date("2026-12-01");
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/billing?billKey=" + key);
+        BillingSessionBean staged = BcBillStaging.resume(request);
+        assertThat(staged.takeRefusalMessages())
+                .containsExactly("oscar.billing.CA.BC.billingBC.error.codeWithoutPrice: FAKE1");
+        // What the form shows again.
+        assertThat(staged.getBillingProvider()).isEqualTo("999998");
+        assertThat(staged.getServiceDate()).isEqualTo("2026-12-01");
     }
 
     @ParameterizedTest

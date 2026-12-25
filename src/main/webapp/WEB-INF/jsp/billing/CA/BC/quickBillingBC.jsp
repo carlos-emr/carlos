@@ -294,6 +294,12 @@
         <fmt:message key="billing.bc.quickBilling.msgPatientNotFound" var="patientNotFoundMessage"/>
         <div id="patientNotFound" role="alert">${carlos:forHtml(patientNotFoundMessage)}</div>
     </c:if>
+    <c:if test="${not empty requestScope.codeWithoutPrice}">
+        <fmt:message key="oscar.billing.CA.BC.billingBC.error.codeWithoutPrice" var="codeWithoutPriceMessage">
+            <fmt:param value="${requestScope.codeWithoutPrice}"/>
+        </fmt:message>
+        <div id="codeWithoutPrice" role="alert">${carlos:forHtml(codeWithoutPriceMessage)}</div>
+    </c:if>
 
     <div id="header" class="bgLilac">
         <ul>
