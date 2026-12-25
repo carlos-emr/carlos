@@ -1819,6 +1819,48 @@ class OlisWebActionsUnitTest {
         verifyNoInteractions(gateway);
     }
 
+    /** OLIS files these patients under their other number, so its "nothing found" would say nothing about them. */
+    @ParameterizedTest
+    @ValueSource(strings = {"BC", "NS", " bc ", "NF", "US-NY"})
+    void shouldNotAskOlis_whenCardIsFromAnotherProvince(String cardType) throws Exception {
+        OlisQueryGateway gateway = searchTheChartWithCardType(cardType);
+
+        verifyNoInteractions(gateway);
+        assertThat(response.getStatus()).isEqualTo(400);
+        JsonNode reply = new ObjectMapper().readTree(response.getContentAsString());
+        assertThat(reply.path("errorCode").asText()).isEqualTo("VALIDATION_ERROR");
+        assertThat(reply.path("message").asText())
+                .isEqualTo(LocaleUtils.getMessage(request, "olis.search.notOntarioCard"))
+                .contains("OLIS").doesNotContain("9999999901");
+    }
+
+    /** Old charts hold Ontario numbers without a card type, or with "Other". */
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "  ", "OT", "ON", "on", "CA-ON", "FAKE"})
+    void shouldStillAskOlis_whenCardTypeNamesNoOtherProvince(String cardType) throws Exception {
+        OlisQueryGateway gateway = searchTheChartWithCardType(cardType);
+
+        verify(gateway).executeFhirPatientQuery(any(), any(),
+                argThat(asked -> "9999999901".equals(asked.getPatientIdentifierValue())), isNull());
+        assertThat(response.getStatus()).isEqualTo(200);
+    }
+
+    private OlisQueryGateway searchTheChartWithCardType(String cardType) throws Exception {
+        when(securityInfoManager.hasPrivilege(any(), eq("_lab"), eq("r"), eq("1001"))).thenReturn(true);
+        Demographic patient = fakePatient();
+        patient.setHcType(cardType);
+        when(demographicDao.getDemographicById(1001)).thenReturn(patient);
+        OlisQueryGateway gateway = mock(OlisQueryGateway.class);
+        when(gateway.executeFhirPatientQuery(any(), any(), any(), isNull())).thenReturn(emptyAnswer());
+        request.setMethod("POST");
+        request.setParameter("demographicNo", "1001");
+        request.setParameter("startDate", "2026-01-01");
+
+        assertThat(queryAction(asReleased(), gateway).execute()).isEqualTo(ActionSupport.NONE);
+        return gateway;
+    }
+
     /** The transaction log names the chart only, so OLIS may only be asked about the person of that chart. */
     @ParameterizedTest
     @CsvSource(nullValues = "null", value = {

@@ -24,6 +24,8 @@ package io.github.carlos_emr.carlos.integration.cms.support;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.demographic.cds.contract.CdsHealthCardAuthority;
+import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -57,6 +59,23 @@ public final class OntarioHealthCards {
             return null;
         }
         return digits(patient.getHin());
+    }
+
+    /**
+     * Whether the record names another province or an American state as the issuer of the card. This is less
+     * than {@link #numberOf} asks for: old charts hold many Ontario numbers without a card type, or with
+     * "OT" (other), and a search for the patient's own results may still use those.
+     *
+     * @param patient Demographic the patient's record
+     * @return boolean {@code false} also when the card type is blank or names no known issuer
+     */
+    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
+    public static boolean isIssuedElsewhere(Demographic patient) {
+        String cardType = patient.getHcType() == null ? "" : patient.getHcType().trim().toUpperCase(Locale.ROOT);
+        // Older charts can hold "NF", the former code of Newfoundland and Labrador.
+        String issuer = CdsHealthCardAuthority.known("NF".equals(cardType) ? "NL" : cardType);
+        return issuer != null && !ONTARIO_CARD_TYPE.equals(issuer);
     }
 
     /**

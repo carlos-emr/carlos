@@ -16,6 +16,13 @@ The manual patient search over FHIR R4, with consent override, import into the i
 OLIS does not send the discipline of a test. The result list takes it from the test request nomenclature, so it reads
 "Not stated" until an administrator has uploaded that list.
 
+### Which health card a search needs
+
+CARLOS asks OLIS for the Ontario health card number of the chart. A chart whose card type names another province or an
+American state is refused before anything is sent, because OLIS would find nothing for that number. A chart with a blank
+card type, or with `OT` (other), can be searched, because old charts hold many Ontario numbers that way. The consent
+step is stricter: it needs `ON` as the card type.
+
 ### Which chart and inbox a report goes to
 
 - A report goes into a chart on its own only when health number, birth date, sex and the letters of the last name agree

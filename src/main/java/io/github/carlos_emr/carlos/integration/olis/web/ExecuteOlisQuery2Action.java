@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.integration.olis.web;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.integration.cms.support.OntarioHealthCards;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisPrivileges;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisTransportException;
@@ -670,6 +671,10 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
         }
         if (StringUtils.isBlank(patient.getHin())) {
             throw new OlisValidationException(LocaleUtils.getMessage(request, "olis.search.noHealthNumber"));
+        }
+        // OLIS files these patients under their other number, so its "nothing found" would say nothing about them.
+        if (OntarioHealthCards.isIssuedElsewhere(patient)) {
+            throw new OlisValidationException(LocaleUtils.getMessage(request, "olis.search.notOntarioCard"));
         }
         String chartHin = OlisPatientIdentity.healthNumber(patient.getHin());
         String submittedHin = request.getParameter("hin");
