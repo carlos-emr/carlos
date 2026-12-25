@@ -516,9 +516,11 @@ public class RxUtil {
         DispenseQuantity quantity = parseDispenseQuantity(typedQuantity);
         instrucParser(rx);
         boolean hasTypedUnit = hasUnitName(typedUnit);
+        boolean restoredTyped = false;
         if (quantity.text() != null && ((!suggested && !"0".equals(quantity.text()))
                 || calculatedNoQuantity(rx) || quantity.amount() == null
                 || quantity.unit() != null || hasTypedUnit)) {
+            restoredTyped = true;
             if (hasTypedUnit) {
                 rx.setQuantity(typedQuantity);
                 rx.setUnitName(typedUnit);
@@ -526,7 +528,7 @@ public class RxUtil {
                 applyQuantityText(rx, typedQuantity);
             }
             if (suggested) {
-                rx.setStagedSig(rx.getStagedSig().withQuantityOriginAndDefault(priorOrigin, priorDefault));
+                rx.restoreQuantityOriginAndDefault(priorOrigin, priorDefault);
             }
         }
         if (rx.isDurationSpecifiedByUser()) {
@@ -535,7 +537,7 @@ public class RxUtil {
         if (quantity.amount() == null || quantity.unit() != null || hasTypedUnit || rx.getPrn()) {
             return null;
         }
-        return wholeDurationUnits(typedQuantity, rx, rx.getDurationUnit());
+        return wholeDurationUnits(restoredTyped ? typedQuantity : rx.getQuantity(), rx, rx.getDurationUnit());
     }
 
     /** Finds the first numeric amount, including a decimal or simple fraction, in recorded quantity text. */
@@ -646,6 +648,22 @@ public class RxUtil {
     }
 
     /**
+     * Applies the prescriber's configured default quantity onto a staged prescription, splitting any
+     * embedded dispense unit (such as {@code "30 mL"}) while preserving {@link StagedSig.QuantityOrigin#DEFAULT}
+     * and the original trimmed default string.
+     *
+     * @param rx         RxPrescriptionData.Prescription staged prescription to update
+     * @param defaultQty String configured default quantity, possibly {@code null}
+     */
+    public static void applyDefaultQuantity(RxPrescriptionData.Prescription rx, String defaultQty) {
+        if (rx == null) {
+            return;
+        }
+        applyQuantityText(rx, defaultQty);
+        rx.restoreQuantityOriginAndDefault(StagedSig.QuantityOrigin.DEFAULT, StringUtils.trimToNull(defaultQty));
+    }
+
+    /**
      * Normalizes a carried-over prescription's stored quantity and unit before staging: splits a
      * clean embedded unit when {@code sourceUnitName} is blank (or matches the embedded unit),
      * normalizes pure numeric quantities with {@link DoseText#ofNumericText}, and preserves
@@ -738,7 +756,7 @@ public class RxUtil {
         ExactAmount minDose = effectiveDoseAmount(rx, directions, true);
         ExactAmount lowerDose = minDose != null && minDose.numerator().signum() > 0 && !minDose.isAbove(maxDose)
                 ? minDose : maxDose;
-        ExactAmount neededAtMin = lowerDose.equals(maxDose) ? neededAtMax
+        ExactAmount neededAtMin = lowerDose.sameValue(maxDose) ? neededAtMax
                 : previewDispenseAmount(lowerDose, sites, rx.getFrequencyCode(), null, courseLength, rx.getDurationUnit(), rx);
         if (neededAtMin == null || neededAtMin.numerator().signum() <= 0) {
             return false;
@@ -948,6 +966,28 @@ public class RxUtil {
         return eyeDirectionClarification(instructions, rx, resolved);
     }
 
+    private static final String UNREADABLE_CLARIFICATION_KEY = "WriteScript.clarification.UNREADABLE";
+    private static final String UNREADABLE_CLARIFICATION_FALLBACK =
+            "Directions could not be checked automatically. Review the written directions before saving.";
+
+    /**
+     * Returns the localized fail-closed message shown when directions could not be checked due to an
+     * unexpected parser failure ({@link ParsedSig#UNREADABLE}), falling back to English when the locale
+     * is {@code null} or the bundle lookup misses.
+     *
+     * @param locale Locale negotiated bundle locale, or {@code null} for English
+     * @return String localized fail-closed review message
+     */
+    public static String unreadableDirectionsMessage(Locale locale) {
+        if (locale == null) {
+            return UNREADABLE_CLARIFICATION_FALLBACK;
+        }
+        String localized = io.github.carlos_emr.carlos.utility.LocaleUtils.getMessage(
+                locale, UNREADABLE_CLARIFICATION_KEY);
+        return localized == null || localized.isBlank() || localized.equals(UNREADABLE_CLARIFICATION_KEY)
+                ? UNREADABLE_CLARIFICATION_FALLBACK : localized;
+    }
+
     /**
      * Localized variant of {@link #eyeDirectionClarification(String, RxPrescriptionData.Prescription)} using a
      * resolved {@link Locale} without requiring a servlet request.
@@ -960,8 +1000,14 @@ public class RxUtil {
      */
     public static String eyeDirectionClarification(String instructions, RxPrescriptionData.Prescription rx,
             Locale locale) {
-        SigClarification question = instructions == null
-                ? null : readDirections(instructions, productContextOf(rx)).saveBlocker();
+        if (instructions == null) {
+            return null;
+        }
+        ParsedSig parsed = readDirections(instructions, productContextOf(rx));
+        if (parsed == ParsedSig.UNREADABLE) {
+            return unreadableDirectionsMessage(locale);
+        }
+        SigClarification question = parsed.saveBlocker();
         return question == null ? null : clarificationMessage(question, locale);
     }
 
@@ -1019,16 +1065,26 @@ public class RxUtil {
         String written = special == null ? "" : special;
         ProductContext ctx = productContextOf(rx);
         ParsedSig parsed = readDirections(written, ctx);
+        boolean unreadable = parsed == ParsedSig.UNREADABLE;
 
         setEmptyValues(rx);
         rx.setSpecial(written);
-        rx.setNoQuantityReason(parsed.noQuantityReason(), parsed.unreadText());
-        rx.setCalculationDetails(parsed.quantityUnit(), parsed.atMost(), String.join("; ", parsed.skippedWords()));
-        rx.setClarifications(parsed.clarifications());
         List<String> policyViolations = new ArrayList<>(RxInstructionPolicy.checkInstructions(written.trim()));
+        if (unreadable) {
+            policyViolations.add(unreadableDirectionsMessage(Locale.ENGLISH));
+        }
         for (SigClarification clarification : parsed.clarifications()) {
             policyViolations.add(clarification.message());
         }
+        rx.recordParseFeedback(
+                parsed.noQuantityReason(),
+                parsed.unreadText(),
+                parsed.quantityUnit(),
+                parsed.atMost(),
+                String.join("; ", parsed.skippedWords()),
+                parsed.clarifications(),
+                policyViolations,
+                unreadable);
 
         rx.setTakeMax(parsed.maxDose().numerator(), parsed.maxDose().denominator());
         rx.setTakeMin(parsed.minDose().numerator(), parsed.minDose().denominator());
@@ -1049,7 +1105,6 @@ public class RxUtil {
             rx.setQuantity(null);
             rx.setUnitName(null);
         }
-        rx.setPolicyViolations(policyViolations);
     }
 
     /**
@@ -1157,6 +1212,9 @@ public class RxUtil {
     }
 
     private static ProductContext productContextOf(RxPrescriptionData.Prescription rx) {
+        if (rx == null) {
+            return ProductContext.ofForm("");
+        }
         String names = Stream.of(rx.getCustomName(), rx.getBrandName(), rx.getGenericName(), rx.getDrugPrescribed())
                 .filter(StringUtils::isNotBlank).distinct().collect(Collectors.joining("\n"));
         return new ProductContext(
@@ -1733,7 +1791,7 @@ public class RxUtil {
         if (rx.isCustomNote()) {
             rx.setQuantity("0");
         } else {
-            rx.suggestDefaultQuantity(defaultQuantity);
+            applyDefaultQuantity(rx, defaultQuantity);
         }
         rx.setRepeat(0);
 
@@ -2025,7 +2083,9 @@ public class RxUtil {
                     //p(""+prescript.isCustomNote());
                     //p(""+rxTemp.getRandomId());
                     //p(""+prescript.getRandomId());
-                    if (rxTemp.isCustom() && rxTemp.getCustomName().equals(rx.getCustomName()) && rxTemp.isCustomNote() == rx.isCustomNote() && rxTemp.getRandomId() != rx.getRandomId()) {
+                    if (rxTemp.isCustom() && StringUtils.isNotBlank(rx.getCustomName())
+                            && rx.getCustomName().equals(rxTemp.getCustomName())
+                            && rxTemp.isCustomNote() == rx.isCustomNote() && rxTemp.getRandomId() != rx.getRandomId()) {
                         p("1unique turning false");
                         unique = false;
                     }

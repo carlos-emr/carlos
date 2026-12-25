@@ -151,6 +151,7 @@ public final class RxChooseDrug2Action extends ActionSupport {
         rx.setAtcCode(monograph.atc);
         rx.setBrandName(monograph.product);
         rx.setRegionalIdentifier(monograph.regionalIdentifier);
+        StagedSigCalculator.applyMonographFormAndRoute(rx, monograph);
         request.setAttribute("components", monograph.components);
         if (monograph.components == null) {
             rx.setDosage("");

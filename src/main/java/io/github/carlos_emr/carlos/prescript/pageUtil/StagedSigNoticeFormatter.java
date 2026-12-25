@@ -23,8 +23,8 @@
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData.Prescription;
-import io.github.carlos_emr.carlos.prescript.data.StagedSig;
 import io.github.carlos_emr.carlos.prescript.sig.NoQuantityReason;
+import io.github.carlos_emr.carlos.prescript.sig.ParsedSig;
 import io.github.carlos_emr.carlos.prescript.sig.SigClarification;
 import io.github.carlos_emr.carlos.prescript.util.RxInstructionPolicy;
 import io.github.carlos_emr.carlos.prescript.util.RxUtil;
@@ -210,41 +210,44 @@ public final class StagedSigNoticeFormatter {
      * Returns localized instruction policy violations and parser clarification prompts for {@code locale}.
      *
      * @param rx     Prescription card whose directions and clarifications are localized
-     * @param locale Locale negotiated bundle locale, or {@code null} to return stored English violations
+     * @param locale Locale negotiated bundle locale, or {@code null} for English
      * @return List of localized blocking messages
      */
     public static List<String> localizedPolicyViolations(Prescription rx, Locale locale) {
         if (rx == null || rx.isCustomNote()) {
             return List.of();
         }
-        boolean unparsedFavorite = isUnparsedCarriedFavorite(rx);
-        if (locale == null && !unparsedFavorite) {
-            return rx.getPolicyViolations() == null ? List.of() : rx.getPolicyViolations();
-        }
+        Locale resolved = effectiveLocale(locale);
         String written = RxUtil.trimSpecial(rx).trim();
-        List<String> localized = new ArrayList<>(RxInstructionPolicy.checkInstructions(written, locale));
-        List<SigClarification> clarifications = unparsedFavorite
-                ? RxUtil.readStoredDirections(rx).clarifications()
-                : rx.getClarifications();
+        List<String> localized = new ArrayList<>(RxInstructionPolicy.checkInstructions(written, resolved));
+        boolean unreadable = rx.isDirectionsUnreadable();
+        List<SigClarification> clarifications;
+        if (needsLiveClarificationRead(rx)) {
+            ParsedSig live = RxUtil.readStoredDirections(rx);
+            unreadable = live == ParsedSig.UNREADABLE;
+            clarifications = live.clarifications();
+        } else {
+            clarifications = rx.getClarifications();
+        }
+        if (unreadable) {
+            localized.add(RxUtil.unreadableDirectionsMessage(resolved));
+        }
         for (SigClarification clarification : clarifications) {
-            localized.add(RxUtil.clarificationMessage(clarification, locale));
+            localized.add(RxUtil.clarificationMessage(clarification, resolved));
         }
         return localized;
     }
 
     /**
-     * Favorites staged via {@code RxUseFavorite2Action} carry their directions verbatim without running
-     * {@code RxUtil.instrucParser} on initial render, so their stored clarifications and policy violations
-     * are still empty at {@code calculationSequence == 0}. Checking them live keeps client rendering aligned
-     * with the server-side S19 {@code saveBlockerMessage} check without double-parsing edited cards.
+     * Cards staged verbatim (such as favorites or renewed drafts whose directions have not yet been parsed
+     * on this card) carry no parsed clarifications yet. Checking them live until directions are parsed keeps
+     * client rendering aligned with server-side S19 save blockers even after quantity-only edits advance
+     * {@code calculationSequence}.
      */
-    private static boolean isUnparsedCarriedFavorite(Prescription rx) {
-        return rx.getCardOrigin() == StagedSig.CardOrigin.FAVORITE_TEMPLATE
-                && rx.getCalculationSequence() == 0
-                && rx.hasCarriedDirections()
+    private static boolean needsLiveClarificationRead(Prescription rx) {
+        return !rx.isDirectionsParsed()
                 && rx.getClarifications().isEmpty()
-                && rx.getPolicyViolations().isEmpty()
-                && StringUtils.isNotBlank(rx.getSpecial());
+                && StringUtils.isNotBlank(RxUtil.trimSpecial(rx));
     }
 
     /**

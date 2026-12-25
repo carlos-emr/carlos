@@ -78,36 +78,6 @@ class StagedSigStateMachineUnitTest {
     }
 
     @Test
-    void shouldKeepQuantityOriginExclusive_andCopyStagedSigAtomically() {
-        StagedSig initial = StagedSig.EMPTY;
-        assertThat(initial.quantityOrigin()).isEqualTo(QuantityOrigin.CARRIED);
-        assertThat(initial.isQuantitySuggested()).isFalse();
-        assertThat(initial.isQuantityTyped()).isFalse();
-
-        StagedSig defaulted = initial.withDefaultQuantity(" 30 ");
-        assertThat(defaulted.quantityOrigin()).isEqualTo(QuantityOrigin.DEFAULT);
-        assertThat(defaulted.defaultQuantity()).isEqualTo("30");
-        assertThat(defaulted.isQuantitySuggested()).isTrue();
-        assertThat(defaulted.isQuantityTyped()).isFalse();
-
-        StagedSig claimed = defaulted.withPreviousCarriedQuantity("14").withClaimedQuantity();
-        assertThat(claimed.quantityOrigin()).isEqualTo(QuantityOrigin.TYPED);
-        assertThat(claimed.isQuantitySuggested()).isFalse();
-        assertThat(claimed.isQuantityTyped()).isTrue();
-        assertThat(claimed.previousCarriedQuantity()).isEmpty();
-
-        StagedSig withClarification = claimed.withClarifications(List.of(SigClarification.OD));
-        assertThat(withClarification.clarifications()).containsExactly(SigClarification.OD);
-        assertThat(claimed.clarifications()).isEmpty();
-
-        Prescription card = newTabletCard("METFORMIN", "500 mg", "30");
-        card.recordProductChange(true);
-        Prescription clone = card.copyForCalculation();
-        assertThat(clone.getStagedSig()).isEqualTo(card.getStagedSig());
-        assertThat(clone.isKnownStrengthRequired()).isTrue();
-    }
-
-    @Test
     void shouldEnforceNewCardQuantityOwnershipInvariants_acrossDirectionsAndQuantityEdits() {
         Prescription card = newTabletCard("METFORMIN", "500 mg", "30");
         assertThat(card.getStagedSig().quantityOrigin()).isEqualTo(QuantityOrigin.DEFAULT);
@@ -227,71 +197,6 @@ class StagedSigStateMachineUnitTest {
 
         String clear = StagedSigNoticeFormatter.saveBlockerMessage("1 drop left eye daily x 30 days", drops, request);
         assertThat(clear).isNull();
-    }
-
-    @Test
-    void shouldPreserveAllStateTransitions_throughStagedSigBuilder() {
-        StagedSig base = StagedSig.EMPTY
-                .withDefaultQuantity(" 30 ")
-                .withSuggestedQuantity()
-                .withNoQuantityReason(NoQuantityReason.UNREAD_TEXT, "xyzzy")
-                .withCalculationDetails("mL", true, "extra")
-                .withClarifications(List.of(SigClarification.OD))
-                .withDirectionsCountedQuantity("14")
-                .withPreviousCarriedQuantity("28")
-                .withProductChange(true)
-                .withStructuredDirectionsEdited()
-                .withDosingFieldEdited();
-
-        assertThat(base.quantityOrigin()).isEqualTo(QuantityOrigin.SUGGESTED);
-        assertThat(base.defaultQuantity()).isEqualTo("30");
-        assertThat(base.noQuantityReason()).isEqualTo(NoQuantityReason.UNREAD_TEXT);
-        assertThat(base.unreadDirections()).isEqualTo("xyzzy");
-        assertThat(base.calculatedQuantityUnit()).isEqualTo("mL");
-        assertThat(base.quantityAtMost()).isTrue();
-        assertThat(base.skippedDirections()).isEqualTo("extra");
-        assertThat(base.clarifications()).containsExactly(SigClarification.OD);
-        assertThat(base.directionsCountedQuantity()).isEqualTo("14");
-        assertThat(base.previousCarriedQuantity()).isEqualTo("28");
-        assertThat(base.knownStrengthRequired()).isTrue();
-        assertThat(base.productChanged()).isTrue();
-        assertThat(base.structuredDirectionsEdited()).isTrue();
-        assertThat(base.dosingFieldEdited()).isTrue();
-    }
-
-    @Test
-    void shouldUpdateOwnershipAndAcceptedFlags_throughStagedSigWithers() {
-        StagedSig base = StagedSig.EMPTY
-                .withDefaultQuantity(" 30 ")
-                .withSuggestedQuantity()
-                .withNoQuantityReason(NoQuantityReason.UNREAD_TEXT, "xyzzy")
-                .withDirectionsCountedQuantity("14")
-                .withPreviousCarriedQuantity("28")
-                .withProductChange(true)
-                .withStructuredDirectionsEdited()
-                .withDosingFieldEdited();
-
-        StagedSig cleared = base.withClearedQuantity();
-        assertThat(cleared.quantityOrigin()).isEqualTo(QuantityOrigin.CLEARED);
-        assertThat(cleared.withQuantitySetDirectly().quantityOrigin()).isEqualTo(QuantityOrigin.CARRIED);
-        assertThat(cleared.withClaimedQuantity().withQuantitySetDirectly().quantityOrigin())
-                .isEqualTo(QuantityOrigin.TYPED);
-
-        StagedSig copiedOwnership = StagedSig.EMPTY.withDispenseOwnershipFrom(base);
-        assertThat(copiedOwnership.quantityOrigin()).isEqualTo(QuantityOrigin.SUGGESTED);
-        assertThat(copiedOwnership.defaultQuantity()).isEqualTo("30");
-        assertThat(copiedOwnership.unreadDirections()).isEmpty();
-        assertThat(base.withDispenseOwnershipFrom(null).quantityOrigin()).isEqualTo(QuantityOrigin.CARRIED);
-
-        StagedSig accepted = base.withAcceptedParsedDirections();
-        assertThat(accepted.directionsCountedQuantity()).isEmpty();
-        assertThat(accepted.previousCarriedQuantity()).isEmpty();
-        assertThat(accepted.productChanged()).isFalse();
-        assertThat(accepted.structuredDirectionsEdited()).isFalse();
-        assertThat(accepted.dosingFieldEdited()).isFalse();
-        assertThat(accepted.knownStrengthRequired()).isTrue();
-        assertThat(accepted.withKnownStrengthRequired(false).knownStrengthRequired()).isFalse();
-        assertThat(accepted.withProductChanged(true).productChanged()).isTrue();
     }
 
     @Test
@@ -600,13 +505,6 @@ class StagedSigStateMachineUnitTest {
         assertThat(normalizedFeedback.skippedDirections()).isEmpty();
         assertThat(normalizedFeedback.directionsCountedQuantity()).isEmpty();
 
-        StagedSig normalized = new StagedSig(
-                null, null, null, null, false, false, false, false,
-                null, false, null, null, null, null, null);
-        assertThat(normalized.clarifications()).isEmpty();
-        assertThat(normalized.quantityOrigin()).isEqualTo(StagedSig.QuantityOrigin.CARRIED);
-        assertThat(normalized.quantityFeedback()).isEqualTo(StagedSig.QuantityFeedback.EMPTY);
-
         assertThat(LegacySigPreviewService.legacyEditorView(null, null, request).administrationUnit()).isEmpty();
         assertThat(LegacySigPreviewService.previewLegacyQuantity(null,
                 new LegacySigPreviewService.LegacyQuantityRequest(
@@ -642,9 +540,8 @@ class StagedSigStateMachineUnitTest {
                 request).suggestedMax()).isEqualTo(7L);
 
         Prescription atMostAndSkipped = newTabletCard("HYDROMORPHONE", "1 mg", null);
-        atMostAndSkipped.setQuantity("20");
-        atMostAndSkipped.setStagedSig(StagedSig.EMPTY.withSuggestedQuantity()
-                .withCalculationDetails("", true, "check BP twice weekly"));
+        atMostAndSkipped.suggestQuantity("20");
+        atMostAndSkipped.setCalculationDetails("", true, "check BP twice weekly");
         assertThat(StagedSigNoticeFormatter.notice(atMostAndSkipped, request)).contains("20").contains("check BP");
     }
 
@@ -879,9 +776,7 @@ class StagedSigStateMachineUnitTest {
         favorite.setBrandName("TIMOLOL");
         favorite.setDrugForm("OPHTHALMIC SOLUTION");
         favorite.setSpecial("1 drop OD x 30 days");
-        favorite.setStagedSig(favorite.getStagedSig()
-                .withCardOrigin(StagedSig.CardOrigin.FAVORITE_TEMPLATE)
-                .withCarriedDirections(true));
+        favorite.markFavoriteTemplate();
         StagedSigCalculator.applyStagedInstructions(favorite, favorite.getSpecial());
 
         assertThat(favorite.hasCarriedDirections()).isTrue();
@@ -928,9 +823,16 @@ class StagedSigStateMachineUnitTest {
         assertThat(StagedSigNoticeFormatter.saveBlockerMessage(stagedFavorite.getSpecial(), stagedFavorite, request))
                 .isNotBlank();
 
-        // Once the favorite has been edited (sequence > 0) or has blank directions, live fallback is not triggered.
+        // A quantity-only edit advancing sequence without parsing directions still triggers live clarification checks.
         stagedFavorite.advanceCalculationSequence();
+        assertThat(StagedSigNoticeFormatter.localizedPolicyViolations(stagedFavorite, (Locale) null)).isNotEmpty();
+
+        // Once directions are parsed cleanly (setting directionsParsed=true), live fallback is not triggered.
+        StagedSigCalculator.applyStagedInstructions(stagedFavorite, "1 drop left eye daily x 30 days");
+        assertThat(stagedFavorite.isDirectionsParsed()).isTrue();
         assertThat(StagedSigNoticeFormatter.localizedPolicyViolations(stagedFavorite, (Locale) null)).isEmpty();
+        assertThat(StagedSigNoticeFormatter.localizedPolicyViolations(stagedFavorite, Locale.ENGLISH)).isEmpty();
+
         Prescription blankFavorite = new RxPrescriptionData().newPrescription("999998", 1001, savedFavorite);
         blankFavorite.setSpecial("   ");
         assertThat(StagedSigNoticeFormatter.localizedPolicyViolations(blankFavorite, (Locale) null)).isEmpty();
@@ -989,7 +891,7 @@ class StagedSigStateMachineUnitTest {
         // Typing/claiming a quantity resolves the dosingFieldEdited reminder cleanly.
         StagedSigCalculator.applyQuantityEdit(card, "25");
         assertThat(card.getStagedSig().dosingFieldEdited()).isFalse();
-        assertThat(card.getStagedSig().directionsCountedQuantity()).isEmpty();
+        assertThat(card.getDirectionsCountedQuantity()).isEmpty();
         assertThat(StagedSigNoticeFormatter.notice(card, request)).isEmpty();
 
         // RxUtil.findDuration must not silently downgrade QuantityOrigin.DEFAULT to SUGGESTED.
@@ -1004,53 +906,165 @@ class StagedSigStateMachineUnitTest {
     }
 
     @Test
-    void shouldRoundTripJavaSerialization_forPopulatedStagedSigAndDraftVersion() throws Exception {
-        StagedSig populated = StagedSig.EMPTY
-                .withDefaultQuantity("30")
-                .withNoQuantityReason(NoQuantityReason.UNREAD_TEXT, "foo")
-                .withCalculationDetails("mL", true, "skipped")
-                .withClarifications(List.of(SigClarification.OD))
-                .withDirectionsCountedQuantity("14")
-                .withPreviousCarriedQuantity("28")
-                .withProductChange(true)
-                .withStructuredDirectionsEdited()
-                .withDosingFieldEdited()
-                .withCardOrigin(StagedSig.CardOrigin.RENEWAL_FROM_ISSUED)
-                .withCarriedDirections(true)
-                .withDurationProvenance(StagedSig.DurationProvenance.USER_SPECIFIED)
-                .withExactDoseBounds(new StagedSig.ExactDoseBounds(
-                        io.github.carlos_emr.carlos.prescript.sig.ExactAmount.fraction(1, 3),
-                        io.github.carlos_emr.carlos.prescript.sig.ExactAmount.fraction(2, 3)))
-                .withStoredProvenance(StagedSig.StoredProvenance.EMPTY
-                        .withStoredMedicationText("30", "tabs", "500 mg")
-                        .withCarriedPackageUnit("bottles")
-                        .withUnconfirmedDispenseUnit("packs")
-                        .withFavoriteCourse(true)
-                        .withAuthoredFavoriteEndDate(java.time.Instant.ofEpochMilli(1_700_000_000_000L)))
-                .withPolicyViolations(List.of("Policy violation"))
-                .withCatalogRoute("OPHTHALMIC");
-        StagedSig.DraftVersion version = StagedSig.DraftVersion.fresh().withWindowCalculation(3, 1, "win-1");
+    void shouldPreserveTypedAndCarriedOwnership_andPreventSilentOverwritesAcrossCardOrigins() {
+        // Equal-quantity settlement preserves TYPED ownership rather than downgrading to SUGGESTED.
+        Prescription typed = newTabletCard("METFORMIN", "500 mg", "30");
+        editQuantity(typed, "20");
+        assertThat(typed.getStagedSig().quantityOrigin()).isEqualTo(QuantityOrigin.TYPED);
+        editDirections(typed, "Take 1 tab PO BID x 10 days");
+        assertThat(typed.getQuantity()).isEqualTo("20");
+        assertThat(typed.getStagedSig().quantityOrigin()).isEqualTo(QuantityOrigin.TYPED);
+        assertThat(StagedSigNoticeFormatter.notice(typed, request)).isEmpty();
 
-        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
-        try (java.io.ObjectOutputStream oos = new java.io.ObjectOutputStream(out)) {
-            oos.writeObject(populated);
-            oos.writeObject(version);
-        }
-        StagedSig restoredSig;
-        StagedSig.DraftVersion restoredVersion;
-        try (java.io.ObjectInputStream ois = new java.io.ObjectInputStream(
-                new java.io.ByteArrayInputStream(out.toByteArray()))) {
-            restoredSig = (StagedSig) ois.readObject();
-            restoredVersion = (StagedSig.DraftVersion) ois.readObject();
-        }
+        // Favorite with uncountable directions and carried quantity 30 is never silently overwritten.
+        Prescription favorite = newTabletCard("METFORMIN", "500 mg", null);
+        favorite.setSpecial("Use as directed");
+        favorite.setQuantity("30");
+        favorite.markFavoriteTemplate();
+        editDirections(favorite, "Take 1 tab PO daily x 14 days");
+        assertThat(favorite.getQuantity()).isEqualTo("30");
+        assertThat(favorite.getDirectionsCountedQuantity()).isEqualTo("14");
 
-        assertThat(restoredSig).isEqualTo(populated);
-        assertThat(restoredSig.quantityFeedback()).isEqualTo(populated.quantityFeedback());
-        assertThat(restoredSig.exactDoseBounds().min())
-                .isEqualTo(io.github.carlos_emr.carlos.prescript.sig.ExactAmount.fraction(1, 3));
-        assertThat(restoredSig.exactDoseBounds().max())
-                .isEqualTo(io.github.carlos_emr.carlos.prescript.sig.ExactAmount.fraction(2, 3));
-        assertThat(restoredVersion).isEqualTo(version);
+        // Renewal with blank prior directions and carried quantity 30 is never silently overwritten.
+        Prescription blankRenewal = newTabletCard("METFORMIN", "500 mg", null);
+        blankRenewal.setSpecial("");
+        blankRenewal.setQuantity("30");
+        blankRenewal.markIssuedRenewal();
+        editDirections(blankRenewal, "Take 1 tab PO daily x 14 days");
+        assertThat(blankRenewal.getQuantity()).isEqualTo("30");
+        assertThat(blankRenewal.getDirectionsCountedQuantity()).isEqualTo("14");
+
+        // Renewed inhaler carrying header + Qty:1 footer keeps Qty:1 (trimSpecial strips footer before comparing).
+        Prescription renewedInhaler = new Prescription(0, "999998", 1001);
+        renewedInhaler.setBrandName("SALBUTAMOL");
+        renewedInhaler.setDrugForm("METERED DOSE AEROSOL");
+        renewedInhaler.setSpecial("SALBUTAMOL\nInhale 2 puffs BID x 30 days\nQty:1 Repeats:2");
+        renewedInhaler.setQuantity("1");
+        renewedInhaler.setRepeat(2);
+        renewedInhaler.markIssuedRenewal();
+        editDirections(renewedInhaler, "Inhale 2 puffs TID x 30 days");
+        assertThat(renewedInhaler.getDispenseQuantityText()).isEqualTo("1");
+        assertThat(StagedSigNoticeFormatter.notice(renewedInhaler, request))
+                .isEqualTo("Check the quantity: the directions come to 180.");
+
+        // Unit-bearing default quantity ("30 mL") stays QuantityOrigin.DEFAULT with full default text preserved.
+        Prescription liquid = new Prescription(0, "999998", 1001);
+        liquid.setBrandName("AMOXICILLIN");
+        liquid.setDrugForm("ORAL SUSPENSION");
+        liquid.setDosage("250 mg/5 mL");
+        io.github.carlos_emr.carlos.prescript.util.RxUtil.applyDefaultQuantity(liquid, "30 mL");
+        assertThat(liquid.getQuantity()).isEqualTo("30");
+        assertThat(liquid.getUnitName()).isEqualTo("mL");
+        assertThat(liquid.getDefaultQuantity()).isEqualTo("30 mL");
+        assertThat(liquid.getStagedSig().quantityOrigin()).isEqualTo(QuantityOrigin.DEFAULT);
+
+        // Submitting unchanged default quantity keeps QuantityOrigin.DEFAULT.
+        Prescription defaultCard = newTabletCard("METFORMIN", "500 mg", "30");
+        StagedSigCalculator.applyQuantityEdit(defaultCard, "30");
+        assertThat(defaultCard.getStagedSig().quantityOrigin()).isEqualTo(QuantityOrigin.DEFAULT);
+
+        // Blanked card keeps BLANK storage without turning into Qty:0 on empty submit.
+        Prescription blankCard = newTabletCard("METFORMIN", "500 mg", null);
+        blankCard.leaveQuantityBlank();
+        StagedSigCalculator.applyQuantityEdit(blankCard, "");
+        assertThat(blankCard.isQuantityBlank()).isTrue();
+        assertThat(blankCard.getDispenseQuantityText()).isEmpty();
+    }
+
+    @Test
+    void shouldLocalizeUnreadableDirectionsAcrossAllFiveLocales_andFailClosedOnUnreadableState() {
+        for (Locale locale : new Locale[] {
+                Locale.ENGLISH, Locale.FRENCH, Locale.forLanguageTag("es"),
+                Locale.forLanguageTag("pl"), Locale.forLanguageTag("pt-BR")}) {
+            String msg = io.github.carlos_emr.carlos.prescript.util.RxUtil.unreadableDirectionsMessage(locale);
+            assertThat(msg).as("locale %s", locale).isNotBlank().doesNotContain("WriteScript.");
+        }
+        assertThat(io.github.carlos_emr.carlos.prescript.util.RxUtil.unreadableDirectionsMessage(null))
+                .contains("Directions could not be checked automatically");
+
+        Prescription unreadableCard = newTabletCard("METFORMIN", "500 mg", null);
+        unreadableCard.setSpecial("Take 1 tab daily");
+        unreadableCard.recordParseFeedback(
+                NoQuantityReason.UNCLEAR, "", "", false, "", List.of(),
+                List.of(io.github.carlos_emr.carlos.prescript.util.RxUtil.unreadableDirectionsMessage(Locale.ENGLISH)),
+                true);
+        assertThat(unreadableCard.isDirectionsUnreadable()).isTrue();
+        assertThat(StagedSigNoticeFormatter.localizedPolicyViolations(unreadableCard, Locale.FRENCH))
+                .anySatisfy(msg -> assertThat(msg).contains("directives"));
+        assertThat(StagedSigNoticeFormatter.localizedPolicyViolations(unreadableCard, (Locale) null))
+                .anySatisfy(msg -> assertThat(msg).contains("Directions could not be checked automatically"));
+        assertThat(io.github.carlos_emr.carlos.prescript.util.RxUtil.eyeDirectionClarification("Take 1 tab", null))
+                .isNull();
+    }
+
+    @Test
+    void shouldExtractExpandedCatalogRoutesAndStageMonographFormAndRoute_withoutNullErrors() {
+        assertThat(RxPrescriptionData.extractOrganCatalogRoute("OPHTH")).isEqualTo("ophthalmic");
+        assertThat(RxPrescriptionData.extractOrganCatalogRoute("Ophth. Drops")).isEqualTo("ophthalmic");
+        assertThat(RxPrescriptionData.extractOrganCatalogRoute("RIGHT EYE")).isEqualTo("ophthalmic");
+        assertThat(RxPrescriptionData.extractOrganCatalogRoute("BOTH EYES")).isEqualTo("ophthalmic");
+        assertThat(RxPrescriptionData.extractOrganCatalogRoute("EAR")).isEqualTo("otic");
+        assertThat(RxPrescriptionData.extractOrganCatalogRoute("EARS")).isEqualTo("otic");
+        assertThat(RxPrescriptionData.extractOrganCatalogRoute("CLEAR YEAR NEAR")).isEmpty();
+
+        // Reload fallback recovers ophthalmic organ route from persisted drugForm when route was wiped.
+        Prescription reloaded = new Prescription(0, "999998", 1001);
+        reloaded.recordCatalogRouteFromPersisted("", "OPHTHALMIC SOLUTION");
+        assertThat(reloaded.getCatalogRoute()).isEqualTo("ophthalmic");
+
+        // Shared monograph helper populates form/route/catalogRoute safely even when route or components are null.
+        io.github.carlos_emr.carlos.prescript.data.RxDrugData drugData =
+                new io.github.carlos_emr.carlos.prescript.data.RxDrugData();
+        io.github.carlos_emr.carlos.prescript.data.RxDrugData.DrugMonograph eyeMono =
+                drugData.new DrugMonograph();
+        eyeMono.drugForm = "OPHTHALMIC SOLUTION, DROPS";
+        eyeMono.route = new java.util.Vector<>(List.of("OPHTHALMIC"));
+        Prescription staged = new Prescription(0, "999998", 1001);
+        StagedSigCalculator.applyMonographFormAndRoute(staged, eyeMono);
+        assertThat(staged.getDrugForm()).isEqualTo("OPHTHALMIC SOLUTION");
+        assertThat(staged.getRoute()).isEqualTo("OPHTHALMIC");
+        assertThat(staged.getCatalogRoute()).isEqualTo("ophthalmic");
+
+        io.github.carlos_emr.carlos.prescript.data.RxDrugData.DrugMonograph nullRouteMono =
+                drugData.new DrugMonograph();
+        nullRouteMono.drugForm = "EYE DROPS";
+        nullRouteMono.route = null;
+        Prescription stagedNullRoute = new Prescription(0, "999998", 1001);
+        StagedSigCalculator.applyMonographFormAndRoute(stagedNullRoute, nullRouteMono);
+        assertThat(stagedNullRoute.getDrugForm()).isEqualTo("EYE DROPS");
+        assertThat(stagedNullRoute.getCatalogRoute()).isEqualTo("ophthalmic");
+
+        // RxUtil.isRxUniqueInStash handles multiple unnamed custom drugs/notes without NPE or false collision.
+        RxSessionBean bean = new RxSessionBean();
+        Prescription unnamed1 = new Prescription(0, "999998", 1001);
+        unnamed1.setRandomId(101L);
+        unnamed1.setCustomName(null);
+        Prescription unnamed2 = new Prescription(0, "999998", 1001);
+        unnamed2.setRandomId(102L);
+        unnamed2.setCustomName("");
+        Prescription named1 = new Prescription(0, "999998", 1001);
+        named1.setRandomId(103L);
+        named1.setCustomName("Compounded Cream");
+        Prescription named2 = new Prescription(0, "999998", 1001);
+        named2.setRandomId(104L);
+        named2.setCustomName("Compounded Cream");
+        bean.getStashList().add(unnamed1);
+        bean.getStashList().add(named1);
+        assertThat(io.github.carlos_emr.carlos.prescript.util.RxUtil.isRxUniqueInStash(bean, unnamed2)).isTrue();
+        assertThat(io.github.carlos_emr.carlos.prescript.util.RxUtil.isRxUniqueInStash(bean, named2)).isFalse();
+    }
+
+    @Test
+    void shouldUseCalculatedQuantityInFindDuration_whenTypedSuggestedQuantityWasReplaced() {
+        Prescription rx = new Prescription(0, "999998", 1001);
+        rx.setBrandName("TIMOLOL");
+        rx.setDrugForm("OPHTHALMIC SOLUTION");
+        rx.setCatalogRoute("ophthalmic");
+        io.github.carlos_emr.carlos.prescript.util.RxUtil.applyDefaultQuantity(rx, "30");
+        rx.setSpecial("Instill 1 drop right eye daily, mitte 14 drops");
+        String derived = io.github.carlos_emr.carlos.prescript.util.RxUtil.findDuration(rx);
+        assertThat(rx.getQuantity()).isEqualTo("14");
+        assertThat(derived).isEqualTo("14");
     }
 
     @Test

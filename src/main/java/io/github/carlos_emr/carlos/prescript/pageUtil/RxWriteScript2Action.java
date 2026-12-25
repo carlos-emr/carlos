@@ -1225,39 +1225,14 @@ public final class RxWriteScript2Action extends ActionSupport {
 
             //there's a change there's multiple forms. Select the first one by default
             //save the list in a separate variable to make a drop down in the interface.
-            rx.setDrugForm(firstDrugForm(dmono.drugForm));
-            rx.setDrugFormList(dmono.drugForm);
-
-            // TO DO: cache the most used route from the drugs table.
-            // for now, check to see if ORAL present, if yes use that, if not use the first one.
-            boolean oral = false;
-            for (int i = 0; i < dmono.route.size(); i++) {
-                if (((String) dmono.route.get(i)).equalsIgnoreCase("ORAL")) {
-                    oral = true;
-                }
-            }
-            if (oral) {
-                rx.setRoute("ORAL");
-            } else if (!dmono.route.isEmpty()) {
-                rx.setRoute((String) dmono.route.get(0));
-                StringBuilder catalogRoutes = new StringBuilder();
-                for (int i = 0; i < dmono.route.size(); i++) {
-                    Object entry = dmono.route.get(i);
-                    if (entry instanceof String routeText && !routeText.isBlank()) {
-                        if (!catalogRoutes.isEmpty()) {
-                            catalogRoutes.append(' ');
-                        }
-                        catalogRoutes.append(routeText);
-                    }
-                }
-                rx.recordCatalogRouteIfOrgan(catalogRoutes.toString());
-            }
+            StagedSigCalculator.applyMonographFormAndRoute(rx, dmono);
             // if user specified route in instructions, it'll be changed to the one specified.
             String dosage = "";
             String unit = "";
             Vector comps = dmono.components;
             List<io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails.Component> components = new ArrayList<>();
-            for (int i = 0; i < comps.size(); i++) {
+            if (comps != null) {
+                for (int i = 0; i < comps.size(); i++) {
                 RxDrugData.DrugMonograph.DrugComponent drugComp = (RxDrugData.DrugMonograph.DrugComponent) comps.get(i);
                 components.add(new io.github.carlos_emr.carlos.webserv.rest.to.model.MedicationDetails.Component(
                         drugComp.getName(), drugComp.strength, drugComp.unit));
@@ -1279,6 +1254,7 @@ public final class RxWriteScript2Action extends ActionSupport {
 				}
 
 				dosage += (" " + strength.toLowerCase());
+                }
             }
             rx.setDosage(removeExtraChars(dosage));
             if (!components.isEmpty()) {

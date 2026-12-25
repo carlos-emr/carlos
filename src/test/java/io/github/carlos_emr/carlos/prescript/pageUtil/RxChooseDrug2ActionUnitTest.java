@@ -145,4 +145,36 @@ class RxChooseDrug2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         assertThat(bean.getStashSize()).isZero();
     }
+
+    @Test
+    @DisplayName("should stage drugForm, route, and catalogRoute from monograph even when components are null")
+    void shouldStageMonographFormAndCatalogRoute_whenComponentsAreNull() throws Exception {
+        io.github.carlos_emr.carlos.prescript.data.RxDrugData drugData =
+                new io.github.carlos_emr.carlos.prescript.data.RxDrugData();
+        io.github.carlos_emr.carlos.prescript.data.RxDrugData.DrugMonograph monograph =
+                drugData.new DrugMonograph();
+        monograph.product = "TIMOLOL";
+        monograph.name = "TIMOLOL MALEATE";
+        monograph.atc = "S01ED01";
+        monograph.regionalIdentifier = "02242900";
+        monograph.drugForm = "OPHTHALMIC SOLUTION, DROPS";
+        monograph.route = new java.util.Vector<>(java.util.List.of("OPHTHALMIC"));
+        monograph.components = null;
+
+        request.setParameter("BN", "TIMOLOL");
+        request.setParameter("drugId", "12345");
+        try (var mocked = org.mockito.Mockito.mockConstruction(
+                io.github.carlos_emr.carlos.prescript.data.RxDrugData.class,
+                (mock, ctx) -> when(mock.getDrug("12345")).thenReturn(monograph))) {
+            assertThat(new RxChooseDrug2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        }
+
+        assertThat(bean.getStashSize()).isEqualTo(1);
+        RxPrescriptionData.Prescription staged = bean.getStashItem(0);
+        assertThat(staged.getBrandName()).isEqualTo("TIMOLOL");
+        assertThat(staged.getGenericName()).isEqualTo("TIMOLOL MALEATE");
+        assertThat(staged.getDrugForm()).isEqualTo("OPHTHALMIC SOLUTION");
+        assertThat(staged.getRoute()).isEqualTo("OPHTHALMIC");
+        assertThat(staged.getCatalogRoute()).isEqualTo("ophthalmic");
+    }
 }

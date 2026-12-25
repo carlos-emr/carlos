@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.prescript.data.RxDrugData;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData.Prescription;
 import io.github.carlos_emr.carlos.prescript.data.StagedSig;
 import io.github.carlos_emr.carlos.prescript.sig.NoQuantityReason;
@@ -105,6 +106,55 @@ public final class StagedSigCalculator {
     }
 
     /**
+     * Applies DrugRef monograph dosage form and catalog route metadata onto a staged card, preferring
+     * {@code ORAL} when present and otherwise capturing any ophthalmic/otic catalog organ route hint.
+     * Null-safe on {@code monograph}, {@code monograph.drugForm}, and {@code monograph.route}.
+     *
+     * @param rx        Prescription card to populate
+     * @param monograph RxDrugData.DrugMonograph DrugRef monograph, possibly {@code null}
+     */
+    public static void applyMonographFormAndRoute(Prescription rx, RxDrugData.DrugMonograph monograph) {
+        if (rx == null || monograph == null) {
+            return;
+        }
+        String forms = monograph.drugForm;
+        String firstForm = forms == null ? "" : StringUtils.substringBefore(forms, ",").strip();
+        rx.setDrugForm(firstForm);
+        rx.setDrugFormList(forms);
+        if (monograph.route == null || monograph.route.isEmpty()) {
+            rx.recordCatalogRouteIfOrgan(firstForm);
+            return;
+        }
+        boolean oral = false;
+        String firstRoute = null;
+        StringBuilder catalogRoutes = new StringBuilder();
+        for (Object entry : monograph.route) {
+            if (entry instanceof String routeText) {
+                if (firstRoute == null) {
+                    firstRoute = routeText;
+                }
+                if (Strings.CI.equals("ORAL", routeText)) {
+                    oral = true;
+                }
+                if (!routeText.isBlank()) {
+                    if (!catalogRoutes.isEmpty()) {
+                        catalogRoutes.append(' ');
+                    }
+                    catalogRoutes.append(routeText);
+                }
+            }
+        }
+        if (oral) {
+            rx.setRoute("ORAL");
+        } else if (firstRoute != null) {
+            rx.setRoute(firstRoute);
+            rx.recordCatalogRouteFromPersisted(catalogRoutes.toString(), firstForm);
+        } else {
+            rx.recordCatalogRouteIfOrgan(firstForm);
+        }
+    }
+
+    /**
      * Applies a prescriber quantity submission onto {@code rx}, updates quantity ownership, and
      * re-derives duration when the prescriber has not explicitly pinned a course length.
      *
@@ -135,17 +185,23 @@ public final class StagedSigCalculator {
         boolean normalizeNewCount = !carriedDispensing && StringUtils.isBlank(rx.getUnitName())
                 && RxUtil.isBareQuantity(normalizedQuantity);
         boolean needsApply = normalizeNewCount
-                || (!carriedDispensing && displayedQuantity.isEmpty())
+                || (!carriedDispensing && !rx.isQuantityBlank() && displayedQuantity.isEmpty())
                 || !displayedQuantity.equals(normalizedQuantity);
         if (!needsApply) {
             return;
         }
-        boolean keepSuggested = rx.isQuantitySuggested() && displayedQuantity.equals(normalizedQuantity);
-        RxUtil.applyQuantityText(rx, normalizedQuantity);
-        if (keepSuggested) {
-            rx.suggestQuantity(rx.getQuantity());
+        StagedSig.QuantityOrigin priorOrigin = rx.getStagedSig().quantityOrigin();
+        String priorDefault = rx.getDefaultQuantity();
+        boolean keepSuggested = priorOrigin.isSuggested() && displayedQuantity.equals(normalizedQuantity);
+        if (keepSuggested && priorOrigin == StagedSig.QuantityOrigin.DEFAULT && priorDefault != null) {
+            RxUtil.applyDefaultQuantity(rx, priorDefault);
         } else {
-            rx.claimQuantity();
+            RxUtil.applyQuantityText(rx, normalizedQuantity);
+            if (keepSuggested) {
+                rx.restoreQuantityOriginAndDefault(priorOrigin, priorDefault);
+            } else {
+                rx.claimQuantity();
+            }
         }
     }
 
@@ -191,8 +247,7 @@ public final class StagedSigCalculator {
         }
         boolean counts = !RxUtil.hasUnitName(rx.getUnitName()) && !rx.getDispenseQuantityText().isEmpty();
         var length = rx.getPrn() || !counts ? null : RxUtil.lengthCoveredBy(rx);
-        rx.applyEstimatedDuration(length == null ? null : length.amount());
-        rx.setDurationUnit(length == null ? null : length.unit());
+        rx.applyEstimatedDuration(length == null ? null : length.amount(), length == null ? null : length.unit());
     }
 
     /**
@@ -297,24 +352,50 @@ public final class StagedSigCalculator {
 
     private static void settleSuggestedQuantity(Prescription before, Prescription calculated,
                                                 String carriedCount, boolean carriedHasValue) {
-        if (!carriedHasValue || Objects.equals(before.getQuantity(), calculated.getQuantity())) {
+        if (!carriedHasValue) {
+            return;
+        }
+        if (Objects.equals(before.getQuantity(), calculated.getQuantity())) {
+            calculated.copyDispenseFieldsFrom(before);
+            calculated.setNoQuantityReason(null, "");
             return;
         }
         boolean contradictsPrior = carriedCount != null && !carriedCount.equals(before.getQuantity());
         if (before.isQuantityTyped() || contradictsPrior) {
-            String counted = calculated.getQuantity();
-            calculated.copyDispenseFieldsFrom(before);
-            calculated.setNoQuantityReason(null, "");
-            calculated.setDirectionsCountedQuantity(counted);
-        } else if (isReplaceableCarriedQuantity(before, carriedCount)) {
-            calculated.setPreviousCarriedQuantity(before.getQuantity());
+            keepPriorQuantityWithNotice(before, calculated);
+            return;
         }
+        boolean keepPrior = switch (before.getCardOrigin()) {
+            case NEW -> {
+                if (carriedCount != null && carriedCount.equals(before.getQuantity())) {
+                    calculated.setPreviousCarriedQuantity(before.getQuantity());
+                }
+                yield false;
+            }
+            case RENEWAL_FROM_ISSUED, FAVORITE_TEMPLATE -> {
+                if (isReplaceableCarriedQuantity(before, carriedCount)) {
+                    calculated.setPreviousCarriedQuantity(before.getQuantity());
+                    yield false;
+                }
+                yield true;
+            }
+        };
+        if (keepPrior) {
+            keepPriorQuantityWithNotice(before, calculated);
+        }
+    }
+
+    private static void keepPriorQuantityWithNotice(Prescription before, Prescription calculated) {
+        String counted = calculated.getQuantity();
+        calculated.copyDispenseFieldsFrom(before);
+        calculated.setNoQuantityReason(null, "");
+        calculated.setDirectionsCountedQuantity(counted);
     }
 
     private static boolean isReplaceableCarriedQuantity(Prescription before, String carriedCount) {
         return (carriedCount != null && carriedCount.equals(before.getQuantity()))
                 || (before.getCardOrigin() == StagedSig.CardOrigin.RENEWAL_FROM_ISSUED
-                        && StringUtils.isNotBlank(before.getSpecial()));
+                        && StringUtils.isNotBlank(RxUtil.trimSpecial(before)));
     }
 
     private static void settleUncountedQuantity(Prescription before, Prescription calculated,
@@ -330,8 +411,7 @@ public final class StagedSigCalculator {
             return;
         }
         if (calculated.getNoQuantityReason() == NoQuantityReason.NO_LENGTH && calculated.getDefaultQuantity() != null) {
-            RxUtil.applyQuantityText(calculated, calculated.getDefaultQuantity());
-            calculated.suggestQuantity(calculated.getQuantity());
+            RxUtil.applyDefaultQuantity(calculated, calculated.getDefaultQuantity());
         } else {
             calculated.leaveQuantityBlank();
         }
@@ -341,7 +421,12 @@ public final class StagedSigCalculator {
         if (carried.isQuantitySuggested() || carried.getSpecial() == null || carried.getSpecial().isBlank()) {
             return null;
         }
+        String trimmed = RxUtil.trimSpecial(carried);
+        if (trimmed.isBlank()) {
+            return null;
+        }
         Prescription counted = carried.copyForCalculation();
+        counted.setSpecial(trimmed);
         RxUtil.instrucParser(counted);
         return counted.isQuantitySuggested() && !"0".equals(counted.getQuantity()) ? counted.getQuantity() : null;
     }
