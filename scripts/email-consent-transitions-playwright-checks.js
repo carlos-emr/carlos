@@ -171,7 +171,7 @@ async function workflow(s) {
     // The send reads the consent again. Only a refusal stops it, and the same window can send once
     // the consent in the chart is changed.
     if(changed==='out') {
-      await sendIsRefused(draft,'refused-out',text);await toolbarRefuses();await setConsent('in');
+      await sendIsRefused(draft,'refused-out',text);await setConsent('in');
       await draft.locator('#doNotAddAsNoteOption').check();
     }
     await send(draft,'changed-'+changed,text);

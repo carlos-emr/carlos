@@ -300,7 +300,8 @@ async function workflow(s) {
   // ── Schedule ▸ Report ▸ Day Sheet ───────────────────────────────────────────────────────────
   if (!admin.isClosed() && admin !== s.schedule) await admin.close();
   const { page: index } = await ui.clickOpensPopupOrNavigates(s.schedule,
-    s.schedule.locator("a[onclick*='/report/ViewReportindex']").first(),
+    // Administration can have opened in the schedule's own window; its menu carries the address in a data attribute.
+    s.schedule.locator("a[onclick*='/report/ViewReportindex'], a[data-menu-url*='/report/ViewReportindex']").first(),
     { context: s.context, recorder: s.recorder, label: 'report index', timeout: 20000 });
   await index.locator('#asdate').waitFor();
 

@@ -155,6 +155,8 @@ async function checkChartProgramStartup(s, { fixture, program, role, facility, s
           h.assert(response && response.status() === 200 && Object.hasOwn(response.headers(), h.APPLICATION_HEADER),
             `${kind}/${test.label}: native startup did not reach application200`);
           await waitForNavbars(page, 90000);
+          // The notes and their editor come on their own request, which can end after the side boxes have loaded.
+          await page.locator('#caseManagementEntryForm textarea').first().waitFor({ state: 'attached' });
           await page.waitForFunction(() => !window.autoSaveXhr && !window.autoSaveOperation);
           await page.evaluate(() => { if (typeof clearAutoSaveTimer === 'function') clearAutoSaveTimer(); });
           form = await page.evaluate(() => {

@@ -261,6 +261,8 @@ async function checkPrintProgramVisibility(s, { fixture }) {
     await chart.evaluate(() => { if (typeof clearAutoSaveTimer === 'function') clearAutoSaveTimer(); });
     token = await chart.locator('#caseManagementEntryForm input[name="chartContext"]').inputValue();
     h.assert(isProgramZeroContext(token, patient), 'The native chart opened with a configured program is not a program-0 context');
+    // The notes come on their own request, which can end after the side boxes have loaded.
+    await chart.getByText(clinicalToken(bodies.LOCAL)).filter({ visible: true }).first().waitFor();
     const visibleText = await chart.locator('body').innerText();
     const html = await chart.content();
     h.assert(['LOCAL', 'SHARED', 'HIDDEN'].every(key => visibleText.includes(clinicalToken(bodies[key])))
@@ -277,6 +279,7 @@ async function checkPrintProgramVisibility(s, { fixture }) {
     await otherChart.waitForFunction(() => !window.autoSaveXhr);
     await otherChart.evaluate(() => { if (typeof clearAutoSaveTimer === 'function') clearAutoSaveTimer(); });
     otherToken = await otherChart.locator('#caseManagementEntryForm input[name="chartContext"]').inputValue();
+    await otherChart.getByText(clinicalToken(bodies.HIDDEN)).filter({ visible: true }).first().waitFor();
     h.assert(isProgramZeroContext(otherToken, patient) && contextFields(otherToken)[2] !== contextFields(token)[2]
       && (await otherChart.locator('body').innerText()).includes(clinicalToken(bodies.HIDDEN)),
     'The second window is not its own program-0 context showing every note');

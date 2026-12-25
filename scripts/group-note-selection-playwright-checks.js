@@ -397,6 +397,8 @@ async function workflow(s) {
       providerNo: login.providerNo, programId: note.program.id })}`);
     await waitForNavbars(page, 90000);
     const editor = page.locator(`#caseNote_note${note.id}`);
+    // The notes come on their own request, which can end after the side boxes have loaded.
+    await editor.or(page.locator(`#edit${note.id}`)).filter({ visible: true }).first().waitFor();
     if (!(await editor.isVisible())) {
       const answer = page.waitForResponse(response => response.request().method() === 'POST'
         && new URL(response.url()).pathname.endsWith('/CaseManagementEntry')
