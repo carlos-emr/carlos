@@ -590,7 +590,8 @@ public class DmsInboxManage2Action extends ActionSupport {
             HRMResultsData hrmResult = new HRMResultsData();
             Collection<LabResultData> hrmDocuments = hrmResult.populateHRMdocumentsResultsData(
                     loggedInInfo,
-                    searchProviderNo,
+                    // "-1" searches every inbox here, but names the unclaimed reports in the HRM routes.
+                    "-1".equals(searchProviderNo) ? "" : searchProviderNo,
                     patientFirstName,
                     patientLastName,
                     patientHealthNumber,

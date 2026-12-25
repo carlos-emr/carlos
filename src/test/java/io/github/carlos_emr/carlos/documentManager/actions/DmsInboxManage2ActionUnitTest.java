@@ -30,6 +30,7 @@ import io.github.carlos_emr.carlos.documentManager.inbox.InboxPageViewModel;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
@@ -633,6 +634,39 @@ class DmsInboxManage2ActionUnitTest extends CarlosUnitTestBase {
             assertThat(page.pageFiltered()).isFalse();
             assertThat(page.endOfResults()).isTrue();
         });
+    }
+
+    /** "-1" asks for the inboxes of all providers, but is also stored as the provider of an unclaimed report. */
+    @ParameterizedTest
+    @CsvSource({"-1,1", "991821,1", "991822,0"})
+    void shouldListAReportRoutedToANamedProvider_whenAllProvidersAreSearched(String searched, int listed) {
+        request.getSession().setAttribute("userrole", "doctor");
+        request.getSession().setAttribute("user", "991820");
+        LoggedInInfo user = new LoggedInInfo();
+        user.setLoggedInProvider(new Provider("991820"));
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
+        request.setParameter("view", "hrms");
+        request.setParameter("searchProviderNo", searched);
+        registerMock(ProviderLabRoutingDao.class, mock(ProviderLabRoutingDao.class));
+        registerMock(DemographicManager.class, mock(DemographicManager.class));
+        registerMock(HRMDocumentToDemographicDao.class, mock(HRMDocumentToDemographicDao.class));
+        registerMock(io.github.carlos_emr.carlos.commn.service.InboxDateSearchTypeResolver.class,
+                mock(io.github.carlos_emr.carlos.commn.service.InboxDateSearchTypeResolver.class));
+        HRMDocument report = new HRMDocument();
+        report.setId(77);
+        var reports = mock(HRMDocumentDao.class);
+        lenient().when(reports.find(77)).thenReturn(report);
+        registerMock(HRMDocumentDao.class, reports);
+        HRMDocumentToProvider route = new HRMDocumentToProvider();
+        route.setHrmDocumentId(77);
+        route.setProviderNo("991821");
+        var routes = mock(HRMDocumentToProviderDao.class);
+        when(routes.findForInbox(any(), any(), any(), any(), any(), any(), any(), eq(true), eq(0), eq(20), any(), any()))
+                .thenAnswer(call -> List.of("%", route.getProviderNo()).contains(call.<String>getArgument(0))
+                        ? List.of(route) : List.of());
+        registerMock(HRMDocumentToProviderDao.class, routes);
+
+        assertThat(contentPage().rows()).hasSize(listed);
     }
 
     private InboxPageViewModel contentPage() {
