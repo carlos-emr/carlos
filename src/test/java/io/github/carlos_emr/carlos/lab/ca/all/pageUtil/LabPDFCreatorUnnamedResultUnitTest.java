@@ -101,6 +101,30 @@ class LabPDFCreatorUnnamedResultUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    /** The laboratory can comment on a line of text as well as on a measured result. */
+    @ParameterizedTest
+    @ValueSource(strings = {"MEDITECH", "IHAPOI"})
+    void shouldPrintTheComment_belowALineOfText(String type) throws Exception {
+        String hl7 = LabReportPages.unnamedResults(type);
+
+        assertThat(print(type, hl7.substring(0, hl7.indexOf("OBX|")) + "OBX|1|TX|||FAKE first line.||||||F\r"
+                + "NTE|1|L|FAKE comment on it\rNTE|2|L|FAKE second comment\rOBX|2|TX|||FAKE last line.||||||F\r"))
+                .containsSubsequence("FAKE first line.", "FAKE comment on it", "FAKE second comment", "FAKE last line.")
+                .containsOnlyOnce("FAKE comment on it", "FAKE second comment");
+    }
+
+    /** The column of a result is too narrow for the aligned lines of a microbiology report. */
+    @ParameterizedTest
+    @ValueSource(strings = {"MEDITECH", "IHAPOI"})
+    void shouldPrintTheLinesAcrossThePage_forTextOfOneNamedTest(String type) throws Exception {
+        String hl7 = LabReportPages.unnamedResults(type);
+        String line = "FAKE SOURCE: urine, midstream, collected by the patient at home on the same day";
+
+        assertThat(print(type, hl7.substring(0, hl7.indexOf("OBX|")) + "OBX|1|TX|UC^FAKE culture||FAKE opening line.||||||F\r"
+                + "OBX|2|TX|UC^FAKE culture||" + line + "||||||F\r")).containsOnlyOnce("FAKE culture", line)
+                .containsSubsequence("FAKE culture", line);
+    }
+
     /** A report that begins with a line of text is printed as text only when it holds nothing else. */
     @ParameterizedTest
     @ValueSource(strings = {"MEDITECH", "IHAPOI"})

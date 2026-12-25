@@ -268,6 +268,25 @@ class MEDITECHHandlerUnitTest {
         assertThat(handler.isNarrative(handler.getHeaders().get(1))).isEqualTo(narrative);
     }
 
+    /** Microbiology and pathology of Interior Health repeat the test on every line of its text. */
+    @ParameterizedTest
+    @CsvSource(delimiter = ';', value = {
+            "OBX|1|TX|UC^FAKE culture||FAKE line one|OBX|2|TX|UC^FAKE culture||FAKE line two; true",
+            "OBX|1|FT|RPT^FAKE report||FAKE text that needs more room than the narrow column for a single result has, so it runs across the page.; true",
+            "OBX|1|TX|HIV^FAKE screen||Negative; false",
+            "OBX|1|TX|HIV^FAKE screen||Negative|OBX|2|TX|HBS^FAKE antigen||Negative; false",
+            "OBX|1|TX|UC^FAKE culture||FAKE line one|OBX|2|TX|UC^FAKE culture||FAKE line two|||A; false",
+            "OBX|1|TX|UC^FAKE culture||FAKE line one|OBX|2|TX|||FAKE line two; false"})
+    @DisplayName("should call the lines of one named test narrative, but not a short result")
+    void shouldTellNarrativeHeadings_forTextOfOneNamedTest(String rows, boolean narrative) throws HL7Exception {
+        MEDITECHHandler handler = createHandler("MSH|^~\\&|LAB^2.0|FAKELAB|CARLOS|CLINIC|20261001101500||ORU^R01|FAKE7|P|2.3\r"
+                + "PID|1||9999999999|FAKE-ACC-7|FAKE^PATIENT^||19800102|F\r"
+                + "OBR|1|PL|FAKE-ACC-7|UC^FAKE order|R|20261001100000|20261001100000||||||||||||||||MIC|F\r"
+                + rows.replace("|OBX", "\rOBX") + "\r");
+
+        assertThat(handler.isNarrative(handler.getHeaders().get(0))).isEqualTo(narrative);
+    }
+
     @Test
     @DisplayName("should keep both exams' headings in a two-exam radiology report")
     void shouldKeepSeparateHeadings_forReportWhoseFirstExamHasNoResultLines() throws HL7Exception {

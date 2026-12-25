@@ -603,6 +603,10 @@ public class LabPDFCreator extends PdfPageEventHelper {
                             cell.setPadding(0);
                             cell.setPaddingLeft(10);
 
+                            if (handler instanceof MEDITECHHandler && k == 0 && !obxName.equals(header) && !obxName.equals(obrName)) {
+                                cell.setPhrase(PdfFonts.phrase(obxName, boldFont));
+                                table.addCell(cell);
+                            }
                             if (handler instanceof PATHL7Handler &&
                                     StringUtils.isEmpty(((PATHL7Handler) handler).getOBXSubId(j, k))) {
                                 PdfPTable infoTable = new PdfPTable(2);
@@ -887,6 +891,10 @@ public class LabPDFCreator extends PdfPageEventHelper {
                         table.setWidthPercentage(100);
                         cell.setPhrase(PdfFonts.phrase(resultText(handler, j, k).replaceAll("<br\\s*/*>", "\n"), font));
                         table.addCell(cell);
+                        for (int l = 0; l < handler.getOBXCommentCount(j, k); l++) {
+                            cell.setPhrase(PdfFonts.phrase(handler.getOBXComment(j, k, l).replaceAll("<br\\s*/*>", "\n"), font));
+                            table.addCell(cell);
+                        }
 
                         cell.setColspan(1);
                         cell.setBorder(Rectangle.BOTTOM);

@@ -2834,6 +2834,14 @@ input[id^='acklabel_']{
                 // narrative) takes the structured row below for its Download PDF link and preview;
                 // text keeps the narrative layout (and the CELLPATHR RTF rendering).
                 if (isUnstructuredDoc && !isEmbeddedDocumentResult && !isUndisplayableEmbeddedDocument) {
+                    // The lines of a named text stand below its name.
+                    if (handler instanceof MEDITECHHandler && k == 0 && !obxName.isEmpty()) {
+            %>
+            <tr class="NarrativeRes">
+                <td colspan="2" style="text-align:left"><a href="<carlos:encode value='<%= labValuesUrl %>' context="htmlAttribute"/>"
+                        onclick="popupStart('660','900',this.href); return false;"><carlos:encode value='<%= obxName %>' context="html"/></a></td>
+            </tr>
+            <%      }
             %>
             <tr style="background-color:<%=(linenum % 2 == 1 ? highlight : "white")%>;" class="<%="NarrativeRes"%>"><%
                                    			if(handler.getOBXIdentifier(j, k).equalsIgnoreCase(handler.getOBXIdentifier(j, k-1)) && (obxCount>1) && ! handler.getMsgType().equals("MEDITECH") ){%>

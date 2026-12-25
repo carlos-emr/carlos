@@ -237,6 +237,18 @@ class LabViewerAndPreviewJspIntegrationTest {
         }
     }
 
+    /** Microbiology and pathology of Interior Health repeat the test on every line of its text. */
+    @ParameterizedTest
+    @ValueSource(strings = {"MEDITECH", "IHAPOI"})
+    void shouldShowTheNameAboveItsLines_forTextOfOneNamedTest(String type) throws Exception {
+        int lab = pages.store(type, narrative("LAB", "UC^FAKE order")
+                + "OBX|1|TX|UC^FAKE culture||FAKE line one||||||F|||20261001110000\r"
+                + "OBX|2|TX|UC^FAKE culture||FAKE line two||||||F|||20261001110000\r");
+
+        assertThat(pages.viewer(lab).select("tr.NarrativeRes").eachText().stream().map(row -> row.replaceAll(" 2026.*", "")))
+                .containsExactly("FAKE culture", "FAKE line one", "FAKE line two");
+    }
+
     /** Imaging and pathology systems send measured results too, and lines of text can stand around them. */
     @ParameterizedTest
     @MethodSource("narrativeReports")

@@ -71,6 +71,9 @@ public class MEDITECHHandler implements MessageHandler {
 
     public static enum ORDER_STATUS {F, C, S, P, X, I} // complete(or final), corrected, signed, preliminary, cancelled, incomplete
 
+    /** A longer value is hard to read in the narrow column for results. */
+    private static final int LONGEST_COLUMN_VALUE = 100;
+
     //	public static final boolean USE_OBR_HEADERS_FOR_OBR_NAME = Boolean.TRUE;
     public static final String DEFAULT_LAB_NAME = "LAB";
     public static final String NORMAL_LAB = "N";
@@ -419,11 +422,15 @@ public class MEDITECHHandler implements MessageHandler {
      */
     @Override
     public boolean isOBXNameWithheld(int i, int j) {
+        return isText(i, j) && getOBXCode(i, j).isBlank();
+    }
+
+    /** Text without an abnormal flag, a range or a unit. */
+    private boolean isText(int i, int j) {
         String type = getOBXValueType(i, j);
         boolean text = OBX_DATA_TYPES.TX.name().equals(type) || OBX_DATA_TYPES.FT.name().equals(type)
                 || (isUnstructured() || isReportData()) && !isOBXEmbeddedDocument(i, j);
-        return text && !isOBXAbnormal(i, j)
-                && (getOBXCode(i, j) + getOBXReferenceRange(i, j) + getOBXUnits(i, j)).isBlank();
+        return text && !isOBXAbnormal(i, j) && (getOBXReferenceRange(i, j) + getOBXUnits(i, j)).isBlank();
     }
 
     @Override
@@ -520,12 +527,28 @@ public class MEDITECHHandler implements MessageHandler {
     public boolean isNarrative(String heading) {
         boolean narrative = isUnstructured();
         for (int i = 0; i < getOBRCount(); i++) {
-            for (int j = 0; heading.equals(getHeading(i)) && j < getOBXCount(i); j++) {
-                narrative = getOBXName(i, j).isBlank() && isOBXNameWithheld(i, j) || isOBXEmbeddedDocument(i, j);
-                if (!narrative) return false;
+            if (getOBXCount(i) > 0 && heading.equals(getHeading(i))) {
+                if (!isNarrative(i)) return false;
+                narrative = true;
             }
         }
         return narrative;
+    }
+
+    /**
+     * An order's rows are narrative when none of them has a name, or when they are the text of one test, which
+     * Interior Health repeats on every line. One short value of a named test is a result like any other.
+     */
+    private boolean isNarrative(int obr) {
+        int rows = getOBXCount(obr);
+        boolean unnamed = true;
+        boolean oneTest = rows > 1 || getOBXResult(obr, 0).length() > LONGEST_COLUMN_VALUE;
+        for (int j = 0; j < rows; j++) {
+            unnamed &= getOBXName(obr, j).isBlank() && isOBXNameWithheld(obr, j) || isOBXEmbeddedDocument(obr, j);
+            oneTest &= isText(obr, j) && getOBXIdentifier(obr, j).equals(getOBXIdentifier(obr, 0))
+                    && getOBXName(obr, j).equals(getOBXName(obr, 0));
+        }
+        return unnamed || oneTest;
     }
 
     @Override
