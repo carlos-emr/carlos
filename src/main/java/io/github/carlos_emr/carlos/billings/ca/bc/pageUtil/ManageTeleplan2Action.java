@@ -96,6 +96,7 @@ public class ManageTeleplan2Action extends ActionSupport {
 
     private static final String CHANGE_PASS = "changePass";
     private static final String CHECK_ELIG = "checkElig";
+    private static final String REMIT = "remit";
 
     private static final Set<String> WRITE_METHODS = Set.of(
             SET_USER_NAME,
@@ -106,7 +107,7 @@ public class ManageTeleplan2Action extends ActionSupport {
             GET_SEQUENCE_NUMBER,
             SET_SEQUENCE_NUMBER,
             "sendFile",
-            "remit",
+            REMIT,
             SET_PASS,
             CHANGE_PASS);
     /**
@@ -171,6 +172,11 @@ public class ManageTeleplan2Action extends ActionSupport {
                 && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin.billing", "w", null)) {
             throw new SecurityException("missing required sec object (_billing or _admin.billing)");
         }
+        // The page goes on to the remittance import (GenTa2Action), which needs this right. Without it the caller is
+        // refused here, before Teleplan hands over a remittance the import would then turn away.
+        if (REMIT.equals(method) && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin.billing", "w", null)) {
+            throw new SecurityException("missing required sec object (_admin.billing)");
+        }
         requireBillingSuperuser(method, loggedInInfo);
 
         //log.debug("UNSPECIFIED ACTION!");
@@ -190,7 +196,7 @@ public class ManageTeleplan2Action extends ActionSupport {
             return setSequenceNumber();
         } else if ("sendFile".equals(method)) {
             return sendFile();
-        } else if ("remit".equals(method)) {
+        } else if (REMIT.equals(method)) {
             return remit();
         } else if (SET_PASS.equals(method)) {
             return setPass();

@@ -155,11 +155,14 @@
             </form>
         </oscar:oscarPropertiesCheck>
 
+        <%-- The remittance import needs the billing administration right, as the action requires. --%>
+        <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin.billing" rights="w">
         <h4>Get Remittance</h4>
         <form action="${pageContext.request.contextPath}/billing/CA/BC/ManageTeleplan" method="post">
             <input type="hidden" name="method" value="remit"/>
             <input class="btn btn-secondary" type="submit" value="Get Remittance"/>
         </form>
+        </security:oscarSec>
         <%}%>
         </security:oscarSec>
     </div>

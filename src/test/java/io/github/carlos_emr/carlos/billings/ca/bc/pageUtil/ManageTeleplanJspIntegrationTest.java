@@ -1,0 +1,92 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (c) 2026 CARLOS Contributors
+ */
+package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
+import io.github.carlos_emr.carlos.commn.model.Property;
+import io.github.carlos_emr.carlos.test.web.JspAccountRights;
+import io.github.carlos_emr.carlos.test.web.JspRenderServer;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import org.jsoup.nodes.Document;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/** Renders Manage Teleplan as the billing superuser, for accounts that hold different billing rights. */
+@DisplayName("Manage Teleplan page")
+@Tag("integration")
+@Tag("billing")
+class ManageTeleplanJspIntegrationTest {
+
+    private static final String PAGE = "/WEB-INF/jsp/billing/CA/BC/teleplan/ManageTeleplan.jsp";
+
+    @TempDir
+    static Path directory;
+    private static JspRenderServer server;
+    private static String previousSuperuser;
+    private static final JspAccountRights ACCOUNT = new JspAccountRights();
+
+    @BeforeAll
+    static void startServer() throws Exception {
+        previousSuperuser = CarlosProperties.getInstance().getProperty("BILLING_SUPERUSER");
+        CarlosProperties.getInstance().setProperty("BILLING_SUPERUSER", JspAccountRights.PROVIDER_NO);
+        Property username = new Property();
+        username.setName("teleplan_username");
+        username.setValue("fake-user");
+        PropertyDao properties = mock(PropertyDao.class);
+        when(properties.findByName(anyString())).thenReturn(List.of());
+        when(properties.findByName("teleplan_username")).thenReturn(List.of(username));
+        server = ACCOUNT.register(JspRenderServer.builder(directory)).jsp(PAGE)
+                .bean(PropertyDao.class, properties)
+                .start();
+    }
+
+    @AfterAll
+    static void stopServer() throws Exception {
+        if (server != null) {
+            server.close();
+        }
+        if (previousSuperuser == null) {
+            CarlosProperties.getInstance().remove("BILLING_SUPERUSER");
+        } else {
+            CarlosProperties.getInstance().setProperty("BILLING_SUPERUSER", previousSuperuser);
+        }
+    }
+
+    /** The action refuses Get Remittance without the billing administration right, so the page does not offer it. */
+    @Test
+    void shouldNotOfferGetRemittance_whenTheAccountOnlyHoldsTheBillingRight() throws Exception {
+        assertThat(methodsOffered(render(Map.of("_billing", "w", "_admin.billing", "r"))))
+                .contains("updateBillingCodes", "updateExplanatoryCodesList", "updateteleplanICDCodesList")
+                .doesNotContain("remit");
+    }
+
+    @Test
+    void shouldOfferEveryForm_forTheBillingAdministrationRightAlone() throws Exception {
+        assertThat(methodsOffered(render(Map.of("_admin.billing", "w")))).containsExactlyInAnyOrder(
+                "setSequenceNumber", "setUserName", "getSequenceNumber", "updateBillingCodes",
+                "updateExplanatoryCodesList", "updateteleplanICDCodesList", "changePass", "setPass", "remit");
+    }
+
+    private static List<String> methodsOffered(Document page) {
+        return page.select("form input[name=method]").eachAttr("value");
+    }
+
+    private static Document render(Map<String, String> held) throws Exception {
+        ACCOUNT.hold(held::get);
+        return server.render(PAGE, ACCOUNT::signIn).assertOk().document();
+    }
+}

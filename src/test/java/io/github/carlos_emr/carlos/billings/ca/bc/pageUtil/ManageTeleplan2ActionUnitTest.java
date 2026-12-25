@@ -732,7 +732,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
             "remit, NONE"})
     @DisplayName("should say Teleplan did not answer when a download gets no reply")
     void shouldSayTeleplanDidNotAnswer_whenADownloadGetsNoReply(String method, String fileCode) throws Exception {
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.billing", "w", null)).thenReturn(true);
         var diagnosticCodes = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.DiagnosticCodeDao.class);
         try (var _ = mockConstruction(TeleplanUserPassDAO.class,
                 (dao, context) -> when(dao.getUsernamePassword()).thenReturn(new String[] {"fake-user", "fake-pass"}));
@@ -765,7 +765,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
     @DisplayName("should go on to Teleplan's reply when a download is answered")
     void shouldGoOnToTheReply_whenADownloadIsAnswered(String method, String fileCode, String result,
             @TempDir Path documents) throws Exception {
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.billing", "w", null)).thenReturn(true);
         var diagnosticCodes = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.DiagnosticCodeDao.class);
         TeleplanResponse reply = mock(TeleplanResponse.class);
         when(reply.getFile()).thenReturn(Files.createFile(documents.resolve("teleplan-synthetic-download")).toFile());
@@ -855,7 +855,7 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"remit", "getSequenceNumber"})
     @DisplayName("should say Teleplan cannot be reached when a download cannot log on")
     void shouldSayTeleplanCannotBeReached_whenADownloadCannotLogOn(String method) throws Exception {
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.billing", "w", null)).thenReturn(true);
         String previousDataCenter = CarlosProperties.getInstance().getProperty("dataCenterId");
         CarlosProperties.getInstance().setProperty("dataCenterId", "T0000");
         try (var _ = mockConstruction(TeleplanUserPassDAO.class,
@@ -1000,6 +1000,25 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
                     .hasMessageContaining("_billing or _admin.billing");
             assertThat(sequenceDao.constructed()).isEmpty();
             assertThat(userPassDao.constructed()).isEmpty();
+        }
+    }
+
+    /**
+     * The remittance import needs the billing administration right. Whether Teleplan offers a remittance it has already
+     * handed over again is not known, so a caller the import would turn away is refused before Teleplan is asked.
+     */
+    @Test
+    @DisplayName("should refuse Get Remittance before Teleplan is contacted without the billing administration right")
+    void shouldRefuseTheRemittanceBeforeContactingTeleplan_withoutTheBillingAdministrationRight() {
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.billing", "r", null)).thenReturn(true);
+        try (MockedConstruction<TeleplanUserPassDAO> userPassDao = mockConstruction(TeleplanUserPassDAO.class);
+             MockedConstruction<TeleplanService> service = mockConstruction(TeleplanService.class)) {
+            assertThatThrownBy(() -> postAs("999998", "999998", "remit"))
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage("missing required sec object (_admin.billing)");
+            assertThat(userPassDao.constructed()).isEmpty();
+            assertThat(service.constructed()).isEmpty();
         }
     }
 
