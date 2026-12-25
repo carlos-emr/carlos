@@ -8,7 +8,7 @@ const test = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { chromium } = require('playwright');
+const { launchTestChromium } = require('./lib/test-chromium');
 
 function openResolve(status = 'FAILED') {
   const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/admin/manageEmails.jsp'), 'utf8');
@@ -125,7 +125,7 @@ test('Reset forgets the patient of the last search', async () => {
   const reset = source.slice(start, source.indexOf('    </script>', start));
   const patient = source.match(/<input[^>]*id="demographic_no"[^>]*>/);
   assert.ok(start >= 0 && patient, 'The production reset function or patient field is unavailable');
-  const browser = await chromium.launch();
+  const browser = await launchTestChromium();
   try {
     const page = await browser.newPage();
     // A real browser: a form reset leaves a hidden field as it is, which a stand-in would not show.

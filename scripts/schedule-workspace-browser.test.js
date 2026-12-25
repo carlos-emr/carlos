@@ -8,12 +8,12 @@
 'use strict';
 const assert = require('node:assert/strict');
 const {after, before, test} = require('node:test');
-const {chromium} = require('playwright');
+const { launchTestChromium } = require('./lib/test-chromium');
 const {openWorkspace} = require('./lib/schedule-workspace-browser-page');
 const {rangeAnswer, appointment} = require('./lib/schedule-workspace-calendar-sandbox');
 
 let browser;
-before(async () => { browser = await chromium.launch(); });
+before(async () => { browser = await launchTestChromium(); });
 after(async () => { await browser?.close(); });
 
 const provider = (id, title, order, dates = ['2026-12-21']) =>

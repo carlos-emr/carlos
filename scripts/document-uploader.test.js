@@ -9,7 +9,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { after, before, test } = require('node:test');
-const { chromium } = require('playwright');
+const { launchTestChromium } = require('./lib/test-chromium');
 
 const ROOT = path.join(__dirname, '..');
 const LABELS = Object.fromEntries(fs.readFileSync(path.join(ROOT, 'src/main/resources/oscarResources_en.properties'), 'utf8')
@@ -40,7 +40,7 @@ function uploaderPage() {
 }
 
 let browser;
-before(async () => { browser = await chromium.launch(); });
+before(async () => { browser = await launchTestChromium(); });
 after(async () => { await browser?.close(); });
 
 async function withUploader(steps) {

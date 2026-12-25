@@ -349,8 +349,8 @@ test('APCache showLookupFailureNotice renders failure keys strictly via textCont
 });
 
 test('APCache lookup-failure notice leaves every part of the form where it was', async (t) => {
-  const { chromium } = require('playwright');
-  const browser = await chromium.launch();
+  const { launchTestChromium } = require('./lib/test-chromium');
+  const browser = await launchTestChromium();
   t.after(() => browser.close());
   const page = await browser.newPage();
   // A scanned page in the normal flow, with its fields placed relative to the page.
@@ -396,8 +396,8 @@ test('APCache lookup-failure notice leaves every part of the form where it was',
 });
 
 test('APCache lookup-failure notice stays off the printed form', async (t) => {
-  const { chromium } = require('playwright');
-  const browser = await chromium.launch();
+  const { launchTestChromium } = require('./lib/test-chromium');
+  const browser = await launchTestChromium();
   t.after(() => browser.close());
   const page = await browser.newPage();
   // The rule that the eForm generator writes into a form; a fixed box would be printed on every page.

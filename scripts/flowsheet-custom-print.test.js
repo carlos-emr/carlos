@@ -9,7 +9,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { after, before, beforeEach, afterEach, test } = require('node:test');
-const { chromium } = require('playwright');
+const { launchTestChromium } = require('./lib/test-chromium');
 
 const web = path.join(__dirname, '../src/main/webapp');
 const source = fs.readFileSync(path.join(web, 'WEB-INF/jsp/encounter/oscarMeasurements/TemplateFlowSheetPrint.jsp'), 'utf8');
@@ -21,7 +21,7 @@ const ITEMS = ['A1C', 'BP', 'LDL'];
 let browser;
 let page;
 
-before(async () => { browser = await chromium.launch(); });
+before(async () => { browser = await launchTestChromium(); });
 after(async () => { await browser?.close(); });
 afterEach(async () => { await page?.close(); });
 beforeEach(async () => {

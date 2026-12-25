@@ -11,7 +11,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { after, before, test } = require('node:test');
 const vm = require('node:vm');
-const { chromium } = require('playwright');
+const { launchTestChromium } = require('./lib/test-chromium');
 
 const web = path.join(__dirname, '../src/main/webapp');
 const read = (file) => fs.readFileSync(path.join(web, file), 'utf8');
@@ -113,7 +113,7 @@ function generatedForm() {
 }
 
 let browser;
-before(async () => { browser = await chromium.launch(); });
+before(async () => { browser = await launchTestChromium(); });
 after(async () => { await browser?.close(); });
 
 /** The page as the server draws it: a new form with its database fields filled in, or a saved copy with what was sent. */

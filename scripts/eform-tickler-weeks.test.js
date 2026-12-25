@@ -11,14 +11,14 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { after, before, test } = require('node:test');
-const { chromium } = require('playwright');
+const { launchTestChromium } = require('./lib/test-chromium');
 
 const web = path.join(__dirname, '../src/main/webapp');
 const toolbar = fs.readFileSync(path.join(web, 'eform/eformFloatingToolbar/eform_floating_toolbar.js'), 'utf8');
 const jquery = fs.readFileSync(path.join(web, 'library/jquery/jquery-3.7.1.min.js'), 'utf8');
 let browser;
 
-before(async () => { browser = await chromium.launch(); });
+before(async () => { browser = await launchTestChromium(); });
 after(async () => { await browser?.close(); });
 
 /** Opens a form as the eForm pages do, and returns the tickler fields a save would send. */

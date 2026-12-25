@@ -9,7 +9,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { after, before, test } = require('node:test');
-const { chromium } = require('playwright');
+const { launchTestChromium } = require('./lib/test-chromium');
 
 const web = path.join(__dirname, '../src/main/webapp');
 const source = fs.readFileSync(path.join(web, 'WEB-INF/jsp/admin/providerPrivilege.jsp'), 'utf8');
@@ -36,7 +36,7 @@ const markup = `<!DOCTYPE html><html><head><script src="/jquery.js"></script><sc
   <input type="text" name="object$Name1" value=""></form></body></html>`;
 
 let browser;
-before(async () => { browser = await chromium.launch(); });
+before(async () => { browser = await launchTestChromium(); });
 after(async () => { await browser?.close(); });
 
 /** Opens the page, runs the steps, presses the visible first Add and returns what was posted. */

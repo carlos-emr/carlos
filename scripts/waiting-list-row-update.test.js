@@ -9,7 +9,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { after, before, test } = require('node:test');
-const { chromium } = require('playwright');
+const { launchTestChromium } = require('./lib/test-chromium');
 
 const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/waitinglist/DisplayWaitingList.jsp'), 'utf8')
   .replace(/<%--[\s\S]*?--%>/g, '');
@@ -56,7 +56,7 @@ const TWO_ROWS = [
 ];
 
 let browser;
-before(async () => { browser = await chromium.launch(); });
+before(async () => { browser = await launchTestChromium(); });
 after(async () => { await browser?.close(); });
 
 /** Opens the rows, runs the steps, and returns the posted updates and the questions the page asked. */

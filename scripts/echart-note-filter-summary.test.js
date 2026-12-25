@@ -7,11 +7,11 @@
  */
 const {after, before, test} = require('node:test');
 const assert = require('node:assert/strict');
-const {chromium} = require('playwright');
+const { launchTestChromium } = require('./lib/test-chromium');
 const {openChart, chartNotesPanel, firstNotes} = require('./lib/echart-notes-page');
 
 let browser;
-before(async () => { browser = await chromium.launch(); });
+before(async () => { browser = await launchTestChromium(); });
 after(async () => { await browser?.close(); });
 
 async function chart() {

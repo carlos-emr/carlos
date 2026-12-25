@@ -9,7 +9,7 @@ const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
 const { after, before, test } = require('node:test');
-const { chromium } = require('playwright');
+const { launchTestChromium } = require('./lib/test-chromium');
 
 const WEBAPP = path.join(__dirname, '..', 'src/main/webapp');
 const PAGE = '/documentManager/ViewHtml5AddDocuments';
@@ -31,7 +31,7 @@ function uploadPage() {
 }
 
 let browser;
-before(async () => { browser = await chromium.launch(); });
+before(async () => { browser = await launchTestChromium(); });
 after(async () => { await browser?.close(); });
 
 /**

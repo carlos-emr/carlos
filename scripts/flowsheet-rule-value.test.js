@@ -9,7 +9,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { after, before, test } = require('node:test');
-const { chromium } = require('playwright');
+const { launchTestChromium } = require('./lib/test-chromium');
 
 const web = path.join(__dirname, '../src/main/webapp');
 const source = fs.readFileSync(path.join(web, 'WEB-INF/jsp/encounter/oscarMeasurements/adminFlowsheet/UpdateFlowsheet.jsp'), 'utf8');
@@ -20,7 +20,7 @@ let browser;
 let page;
 
 before(async () => {
-  browser = await chromium.launch();
+  browser = await launchTestChromium();
   page = await browser.newPage();
   page.on('pageerror', (error) => assert.fail(error));
   await page.addScriptTag({ path: path.join(web, 'library/jquery/jquery-3.7.1.min.js') });

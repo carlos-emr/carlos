@@ -8,7 +8,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { after, before, beforeEach, afterEach, test } = require('node:test');
-const { chromium } = require('playwright');
+const { launchTestChromium } = require('./lib/test-chromium');
 
 const GENERATOR = fs.readFileSync(
   path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/eform/eformGenerator.jsp'), 'utf8');
@@ -32,7 +32,7 @@ let browser;
 let page;
 let messages;
 let errors;
-before(async () => { browser = await chromium.launch(); });
+before(async () => { browser = await launchTestChromium(); });
 after(async () => { await browser?.close(); });
 beforeEach(async () => {
   page = await browser.newPage();

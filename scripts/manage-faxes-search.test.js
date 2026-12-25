@@ -9,7 +9,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
-const { chromium } = require('playwright');
+const { launchTestChromium } = require('./lib/test-chromium');
 
 const webapp = path.join(__dirname, '../src/main/webapp');
 const read = file => fs.readFileSync(path.join(webapp, file), 'utf8');
@@ -21,7 +21,7 @@ const LIBRARIES = ['library/jquery/jquery-3.7.1.min.js', 'library/jquery/jquery-
   'library/flatpickr/flatpickr.min.js', 'js/spinner.js'];
 
 let browser;
-test.before(async () => { browser = await chromium.launch(); });
+test.before(async () => { browser = await launchTestChromium(); });
 test.after(async () => { await browser?.close(); });
 
 /** The page with its own script; answer(form) decides what the server sends back for one fax request. */

@@ -205,7 +205,7 @@ const PLACEHOLDERS = {
 
 for (const [chart, placeholder] of Object.entries(PLACEHOLDERS)) {
   test(`the ${chart} says so when the Ocean toolbar cannot be shown`, async (t) => {
-    const browser = await require('playwright').chromium.launch();
+    const browser = await require('./lib/test-chromium').launchTestChromium();
     t.after(() => browser.close());
     /** Opens the chart with this Ocean address and answer to the toolbar's script; returns the text to read. */
     async function shown(host, answer) {

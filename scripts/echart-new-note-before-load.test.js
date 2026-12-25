@@ -8,7 +8,7 @@
  */
 const {after, before, test} = require('node:test');
 const assert = require('node:assert/strict');
-const {chromium} = require('playwright');
+const { launchTestChromium } = require('./lib/test-chromium');
 const {openChart, chartNotesPanel, firstNotes, olderNotes, noteIssues, messages} = require('./lib/echart-notes-page');
 
 const QUESTION = 'FAKE unsaved note warning';
@@ -16,7 +16,7 @@ const HIDDEN_DRAFT = messages['encounter.hiddenDraftWarning.msg'];
 const LOADED = {body: firstNotes()};
 const OLDER = {body: olderNotes()};
 let browser;
-before(async () => { browser = await chromium.launch(); });
+before(async () => { browser = await launchTestChromium(); });
 after(async () => { await browser?.close(); });
 
 /** Opens the chart; `notes` holds the answers to the requests for its notes, the last one for all further ones. */
