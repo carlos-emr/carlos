@@ -419,7 +419,9 @@ test('shouldLoadOn_afterEveryPreviewOnTheScreenIsFiled', async () => withInbox(
             previews.forEach(preview => { preview.firstElementChild.style.height = '900px'; });
             previews.forEach(preview => window.fileDoc(preview.dataset.segmentId));
         });
-        await endText(page).waitFor({state: 'visible'});
+        // Without a scroll: an empty list cannot be scrolled. The new previews may then reach past the window.
+        await page.waitForFunction(() => document.querySelector('#docViews [data-segment-id="120"]'));
+        await readToTheEnd(page);
         assert.deepEqual(await shownItems(page), items('DOC', 120, 5).map(keyOf));
     }));
 
