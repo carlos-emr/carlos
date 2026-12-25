@@ -44,7 +44,6 @@ import java.util.Hashtable;
 import java.util.List;
 import java.util.Map;
 
-import org.apache.commons.io.IOUtils;
 import org.apache.logging.log4j.Logger;
 import org.kie.api.KieBase;
 import org.xml.sax.SAXParseException;
@@ -477,6 +476,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
         FlowSheetUserCreatedDao flowSheetUserCreatedDao = (FlowSheetUserCreatedDao) SpringUtils.getBean(FlowSheetUserCreatedDao.class);
 
         flowsheets = new Hashtable<String, MeasurementFlowSheet>();
+        flowsheetFiles = new Hashtable<String, File>();
         flowsheetSettings = new HashMap<String, Flowsheet>();
 
         EctMeasurementTypeBeanHandler mType = new EctMeasurementTypeBeanHandler();
@@ -489,6 +489,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
                 is = new FileInputStream(flowSheet);
                 MeasurementFlowSheet d = createflowsheet(mType, is);
                 flowsheets.put(d.getName(), d);
+                flowsheetFiles.put(d.getName(), flowSheet);
 
                 // Categorize the flowsheet by its trigger type
                 if (d.isUniversal())
@@ -1250,8 +1251,8 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
      * </ol>
      *
      * <p>If no custom definition is found at any scope, the built-in (out-of-the-box)
-     * flowsheet is returned. Custom flowsheet XML has its legacy namespace stripped
-     * before parsing to ensure compatibility.</p>
+     * flowsheet is returned. A custom flowsheet without a definition that can be read is passed
+     * over: an empty sheet must not take the place of the flowsheet it was meant to replace.</p>
      *
      * @param flowsheetName String the internal name of the base flowsheet
      * @param providerNo String the provider number for provider-scope lookup
@@ -1263,34 +1264,41 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
         FlowSheetUserCreatedDao flowSheetUserCreatedDao = (FlowSheetUserCreatedDao) SpringUtils.getBean(FlowSheetUserCreatedDao.class);
 
         MeasurementFlowSheet m = null;
-        FlowSheetUserCreated fsuc = null;
 
         // Cascading scope resolution: patient -> provider -> clinic
         if (demographicNo != null) {
-            fsuc = flowSheetUserCreatedDao.findByPatientScope(flowsheetName, demographicNo);
-            if (fsuc == null) {
-                fsuc = flowSheetUserCreatedDao.findByProviderScope(flowsheetName, providerNo);
-                if (fsuc == null) {
-                    fsuc = flowSheetUserCreatedDao.findByClinicScope(flowsheetName);
-                }
+            m = storedDefinition(flowSheetUserCreatedDao.findByPatientScope(flowsheetName, demographicNo));
+            if (m == null) {
+                m = storedDefinition(flowSheetUserCreatedDao.findByProviderScope(flowsheetName, providerNo));
+            }
+            if (m == null) {
+                m = storedDefinition(flowSheetUserCreatedDao.findByClinicScope(flowsheetName));
             }
         }
 
-        if (fsuc != null) {
-            // Use the custom flowsheet, stripping the legacy XML namespace for compatibility
-            InputStream targetStream = IOUtils.toInputStream(fsuc.getXmlContent().replaceAll("<flowsheet xmlns=\"flowsheets.oscarehr.org\"", "<flowsheet"));
-            EctMeasurementTypeBeanHandler mType = new EctMeasurementTypeBeanHandler();
-            m = createflowsheet(mType, targetStream);
-            if (!m.itemRulesLoaded()) {
-                logRejectedRule("FlowSheetUserCreated", fsuc.getId());
-            }
+        // No custom definition found; fall back to the built-in flowsheet
+        return m != null ? m : getFlowSheet(flowsheetName);
+    }
 
-        } else {
-            // No custom definition found; fall back to the built-in flowsheet
-            m = getFlowSheet(flowsheetName);
+    /**
+     * Reads the definition a custom flowsheet's record holds.
+     *
+     * @param fsuc the record, or {@code null}
+     * @return the definition, or {@code null} when there is no record or it holds none that can be read
+     */
+    private MeasurementFlowSheet storedDefinition(FlowSheetUserCreated fsuc) {
+        if (fsuc == null || fsuc.getXmlContent() == null || fsuc.getXmlContent().isBlank()) {
+            return null;
         }
-
-        return m;
+        // The flowsheet manager stores the definition in a namespace the reader does not know.
+        String xml = fsuc.getXmlContent().replace("<flowsheet xmlns=\"flowsheets.oscarehr.org\"", "<flowsheet");
+        MeasurementFlowSheet m = createflowsheet(new EctMeasurementTypeBeanHandler(),
+                new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)));
+        if (!m.itemRulesLoaded()) {
+            logRejectedRule("FlowSheetUserCreated", fsuc.getId());
+        }
+        // For XML that cannot be read, createflowsheet logs the error and returns an empty sheet.
+        return m.getName() == null && m.getMeasurementList().isEmpty() ? null : m;
     }
 
     /**
@@ -1308,8 +1316,8 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
      * @param providerNo String the provider number for provider-scope lookup
      * @param demographicNo Integer the patient demographic number for patient-scope lookup;
      *        if {@code null}, scope resolution is skipped
-     * @return MeasurementFlowSheet the resolved custom flowsheet, or {@code null} if no
-     *         custom definition exists at any scope
+     * @return MeasurementFlowSheet the resolved custom flowsheet, empty when its record holds no
+     *         definition that can be read, or {@code null} if no record exists at any scope
      */
     public MeasurementFlowSheet getFlowSheetByName(String flowsheetName, String providerNo, Integer demographicNo) {
         FlowSheetUserCreatedDao flowSheetUserCreatedDao = (FlowSheetUserCreatedDao) SpringUtils.getBean(FlowSheetUserCreatedDao.class);
@@ -1329,14 +1337,12 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
         }
 
         if (fsuc != null) {
-            // Use the custom flowsheet, stripping the legacy XML namespace for compatibility
-            InputStream targetStream = IOUtils.toInputStream(fsuc.getXmlContent().replaceAll("<flowsheet xmlns=\"flowsheets.oscarehr.org\"", "<flowsheet"));
-            EctMeasurementTypeBeanHandler mType = new EctMeasurementTypeBeanHandler();
-            m = createflowsheet(mType, targetStream);
-            if (!m.itemRulesLoaded()) {
-                logRejectedRule("FlowSheetUserCreated", fsuc.getId());
+            m = storedDefinition(fsuc);
+            if (m == null) {
+                m = new MeasurementFlowSheet();
+                m.setName(fsuc.getName());
+                m.setDisplayName(fsuc.getDisplayName());
             }
-
         }
 
         return m;

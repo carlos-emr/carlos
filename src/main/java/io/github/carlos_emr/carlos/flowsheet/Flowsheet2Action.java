@@ -34,7 +34,9 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.StringReader;
 import java.io.StringWriter;
 import java.text.SimpleDateFormat;
@@ -42,6 +44,7 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Hashtable;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -51,7 +54,6 @@ import java.util.function.Consumer;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.commons.io.FileUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.xmlbeans.XmlOptions;
 import org.xml.sax.SAXException;
@@ -86,6 +88,7 @@ import io.github.carlos_emr.carlos.utility.XmlUtils;
 import io.github.carlos_emr.carlos.utility.xml.tree.XmlDocument;
 import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
 import io.github.carlos_emr.carlos.utility.xml.tree.XmlFormat;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlNamespace;
 
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig;
@@ -243,132 +246,64 @@ public class Flowsheet2Action extends ActionSupport {
         return fsuc;
     }
 
-    private FlowSheetUserCreated create2(FlowSheetUserCreated fsuc, Flowsheet flowsheet) {
+    /**
+     * Finds the full definition of a template: the file of a built-in flowsheet, or the loaded
+     * definition of an uploaded one or one of the clinic's own.
+     *
+     * @return the definition, or {@code null} when there is nothing to copy
+     */
+    private static XmlElement templateDefinition(String template) {
+        MeasurementTemplateFlowSheetConfig config = MeasurementTemplateFlowSheetConfig.getInstance();
+        File file = config.getFileMap().get(template);
+        if (file == null) {
+            MeasurementFlowSheet loaded = config.getFlowSheet(template);
+            XmlElement definition = loaded == null ? null : config.getExportFlowsheet(loaded);
+            return definition == null || definition.getDescendants("item").isEmpty() ? null : definition;
+        }
+        try (InputStream in = new FileInputStream(file)) {
+            XmlElement definition = XmlUtils.createSecureXmlTreeParser().parse(in).getRootElement();
+            return "flowsheet".equals(definition.getName()) ? definition : null;
+        } catch (SAXException | IOException e) {
+            MiscUtils.getLogger().error("Unable to read a flowsheet template file", e);
+            return null;
+        }
+    }
 
-        FlowsheetDocument fd = LegacyXmlBeans.newInstance(FlowsheetDocument.class, FlowsheetDocument.type);
-        Flowsheet fs = fd.addNewFlowsheet();
-        fs.setName(fsuc.getName());
-        fs.setDsRules("");
-        fs.setDxcodeTriggers(fsuc.getDxcodeTriggers());
-        fs.setDisplayName(fsuc.getDisplayName());
-        fs.setWarningColour(fsuc.getWarningColour());
-        fs.setRecommendationColour(fsuc.getRecommendationColour());
-        fs.setTopHTML("");
-
-
-        if (flowsheet.getIndicatorArray() != null) {
-            for (int x = 0; x < flowsheet.getIndicatorArray().length; x++) {
-                Indicator tmp = flowsheet.getIndicatorArray()[x];
-                Indicator i = fs.addNewIndicator();
-                i.setColour(tmp.getColour());
-                i.setKey(tmp.getKey());
+    /**
+     * Copies a template under the new flowsheet's own name, title, colours and triggers. Items and
+     * rules are taken over as they are, so nothing a template can say is lost on the way.
+     *
+     * @return the XML to store
+     */
+    private static String copyOf(XmlElement template, FlowSheetUserCreated fsuc) {
+        XmlElement copy = new XmlElement("flowsheet");
+        Map<String, String> attributes = new LinkedHashMap<>();
+        attributes.put("name", fsuc.getName());
+        attributes.put("display_name", fsuc.getDisplayName());
+        attributes.put("dxcode_triggers", fsuc.getDxcodeTriggers());
+        attributes.put("warning_colour", fsuc.getWarningColour());
+        attributes.put("recommendation_colour", fsuc.getRecommendationColour());
+        // Whom the template is offered to (is_universal, program_triggers) is not taken over.
+        for (String kept : List.of("ds_rules", "top_HTML", "is_medical")) {
+            attributes.put(kept, template.getAttributeValue(kept));
+        }
+        attributes.forEach((name, value) -> {
+            if (value != null) {
+                copy.setAttribute(name, value);
             }
-        }
+        });
 
-        if (flowsheet.getHeaderArray() != null) {
-            Header newHeader = fs.addNewHeader();
-            newHeader.setDisplayName("General");
-            for (int x = 0; x < flowsheet.getHeaderArray().length; x++) {
-                Header h = flowsheet.getHeaderArray()[x];
-                for (int y = 0; y < h.getItemArray().length; y++) {
-                    Item tmp = h.getItemArray()[y];
-                    Item i = newHeader.addNewItem();
-                    i.setDisplayName(tmp.getDisplayName());
-                    if (!StringUtils.isEmpty(tmp.getDsRules())) {
-                        i.setDsRules(tmp.getDsRules());
-                    }
-                    i.setGraphable(tmp.getGraphable());
-                    i.setGuideline(tmp.getGuideline());
-                    i.setValueName(tmp.getValueName());
-                    if (!StringUtils.isEmpty(tmp.getMeasurementType())) {
-                        i.setMeasurementType(tmp.getMeasurementType());
-                    }
-                    if (!StringUtils.isEmpty(tmp.getPreventionType())) {
-                        i.setPreventionType(tmp.getPreventionType());
-                    }
+        template.getChildren("indicator").forEach(indicator -> copy.addContent(indicator.detach()));
+        // The item editor reads the first header only, so every item goes there.
+        XmlElement header = new XmlElement("header").setAttribute("display_name", "General");
+        template.getDescendants("item").forEach(item -> header.addContent(item.detach()));
+        copy.addContent(header);
+        template.getChildren("measurement").forEach(measurement -> copy.addContent(measurement.detach()));
 
-                    if (tmp.getRules() != null) {
-                        Rules r = i.addNewRules();
-                        for (int z = 0; z < tmp.getRules().getRecommendationArray().length; z++) {
-                            Recommendation rec = tmp.getRules().getRecommendationArray()[z];
-                            Recommendation newRec = r.addNewRecommendation();
-                            if (rec.getCondition() != null) {
-                                Condition c = newRec.addNewCondition();
-                                c.setParam(rec.getCondition().getParam());
-                                c.setStringValue(rec.getCondition().getStringValue());
-                                c.setType(rec.getCondition().getType());
-                                c.setValue(rec.getCondition().getValue());
-                            }
-                            newRec.setStrength(rec.getStrength());
-                        }
-                    }
-
-                    if (tmp.getRuleset() != null) {
-                        Ruleset r = i.addNewRuleset();
-                        for (int z = 0; z < tmp.getRuleset().getRuleArray().length; z++) {
-                            Rule rule = tmp.getRuleset().getRuleArray()[z];
-                            Rule newRule = r.addNewRule();
-                            newRule.setIndicationColor(rule.getIndicationColor());
-                            for (int m = 0; m < rule.getConditionArray().length; m++) {
-                                FlowsheetDocument.Flowsheet.Header.Item.Ruleset.Rule.Condition c = rule.getConditionArray()[m];
-                                FlowsheetDocument.Flowsheet.Header.Item.Ruleset.Rule.Condition newC = newRule.addNewCondition();
-                                newC.setType(c.getType());
-                                newC.setParam(c.getParam());
-                                newC.setStringValue(c.getStringValue());
-                                newC.setValue(c.getValue());
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        if (flowsheet.getMeasurementArray() != null) {
-            for (int x = 0; x < flowsheet.getMeasurementArray().length; x++) {
-                Measurement tmp = flowsheet.getMeasurementArray()[x];
-                Measurement m = fs.addNewMeasurement();
-                m.setMeasuringInstrc(tmp.getMeasuringInstrc());
-                m.setType(tmp.getType());
-                m.setTypeDesc(tmp.getTypeDesc());
-                m.setTypeDisplayName(tmp.getTypeDisplayName());
-
-                if (tmp.getValidationRule() != null) {
-                    ValidationRule vr = m.addNewValidationRule();
-                    vr.setIsDate(tmp.getValidationRule().getIsDate());
-                    vr.setIsNumeric(tmp.getValidationRule().getIsNumeric());
-                    vr.setMaxLength(tmp.getValidationRule().getMaxLength());
-                    vr.setMaxValue(tmp.getValidationRule().getMaxValue());
-                    vr.setMinLength(tmp.getValidationRule().getMinLength());
-                    vr.setMinValue(tmp.getValidationRule().getMinValue());
-                    vr.setName(tmp.getValidationRule().getName());
-                }
-            }
-        }
-
-
-        XmlOptions options = new XmlOptions();
-        options.setSavePrettyPrint();
-        options.setCharacterEncoding("UTF-8");
-        options.setUseDefaultNamespace();
-
-        Map<String, String> dnsMap = new java.util.HashMap<String, String>();
-        dnsMap.put("", "flowsheets.oscarehr.org");
-        options.setSaveImplicitNamespaces(dnsMap);
-
-        String data = null;
-        try {
-            StringWriter writer = new StringWriter();
-            fd.save(writer, options);
-            data = writer.toString();
-        } catch (IOException e) {
-            MiscUtils.getLogger().error("Error", e);
-        }
-
-        if (data != null) {
-            fsuc.setXmlContent("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" + data.replaceAll("<flowsheet ", "<flowsheet xmlns=\"flowsheets.oscarehr.org\" "));
-        }
-
-        return fsuc;
+        XmlNamespace namespace = XmlNamespace.of("flowsheets.oscarehr.org");
+        copy.setNamespace(namespace);
+        copy.getDescendants(null).forEach(element -> element.setNamespace(namespace));
+        return new XmlDocument(copy).toXml(XmlFormat.raw());
     }
 
     static void applyBounds(ValidationRule rule, Validations validation) {
@@ -664,31 +599,13 @@ public class Flowsheet2Action extends ActionSupport {
         fsuc.setCreatedDate(new Date());
         fsuc.setCreatedBy(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo());
 
-        //load the file
-        File f = MeasurementTemplateFlowSheetConfig.getInstance().getFileMap().get(fsuc.getTemplate());
-        if (f != null) {
-
-            String fileData = FileUtils.readFileToString(f);
-            fileData = fileData.replaceAll("<flowsheet ", "<flowsheet xmlns=\"flowsheets.oscarehr.org\" ");
-
-            try {
-
-                FlowsheetDocument fd = LegacyXmlBeans.parse(FlowsheetDocument.class, FlowsheetDocument.type, new StringReader(fileData));
-                Flowsheet flowsheet = fd.getFlowsheet();
-
-
-                String xmlData = fsuc.getXmlContent();
-
-                if (xmlData == null) {
-                    fsuc = create2(fsuc, flowsheet);
-                }
-
-
-            } catch (Exception e) {
-                MiscUtils.getLogger().error("Error", e);
+        if (StringUtils.isNotBlank(template)) {
+            XmlElement definition = templateDefinition(template);
+            if (definition == null) {
+                return ruleSaveFailure(HttpServletResponse.SC_BAD_REQUEST, "Unable to copy the flowsheet template");
             }
+            fsuc.setXmlContent(copyOf(definition, fsuc));
         }
-
 
         flowsheetUserCreatedDao.persist(fsuc);
 

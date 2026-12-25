@@ -88,6 +88,15 @@ class FlowSheetEditorJspRegressionTest {
     }
 
     @Test
+    void shouldTellTheAdministrator_whenAFlowsheetOrItemCouldNotBeSaved() throws IOException {
+        for (String page : new String[] {"FlowsheetAdd.jsp"}) {
+            assertThat(Files.readString(EDIT_FLOWSHEET_JSP.resolveSibling(page), StandardCharsets.UTF_8)).as(page)
+                    .containsSubsequence(".fail(function", "getElementById('save-error').hidden = false",
+                            "id=\"save-error\" role=\"alert\" hidden");
+        }
+    }
+
+    @Test
     @DisplayName("flowsheet pages should reference the packaged context-relative favicon")
     void shouldReferencePackagedFavicon_forFlowsheetPages() throws IOException {
         assertThat(PACKAGED_FAVICON).isRegularFile();

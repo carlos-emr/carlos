@@ -19,15 +19,24 @@ import io.github.carlos_emr.carlos.utility.LegacyXmlBeans;
 import io.github.carlos_emr.carlos.flowsheets.FlowsheetDocument;
 import io.github.carlos_emr.carlos.commn.dao.ValidationsDao;
 import io.github.carlos_emr.carlos.commn.model.Validations;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.TargetColour;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 import io.github.carlos_emr.carlos.commn.dao.Icd9Dao;
 import io.github.carlos_emr.carlos.commn.model.Icd9;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlFormat;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import java.io.File;
 import java.io.StringReader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Collections;
 import java.util.Date;
+import java.util.Hashtable;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
@@ -41,10 +50,15 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.atMostOnce;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -345,6 +359,111 @@ class Flowsheet2ActionTest extends CarlosWebTestBase {
         assertThat(rules.getMaxValue()).isEqualTo("8.0");
     }
 
+
+    static Stream<Path> shippedTemplates() throws Exception {
+        try (var files = Files.list(Path.of("src/main/resources/oscar/encounter/oscarMeasurements/flowsheets"))) {
+            return files.filter(file -> file.toString().endsWith(".xml")).sorted().toList().stream();
+        }
+    }
+
+    @ParameterizedTest
+    @MethodSource("shippedTemplates")
+    void shouldCopyEveryItemAndRule_fromTheChosenTemplate(Path template) throws Exception {
+        XmlElement original = XmlUtils.createSecureXmlTreeParser()
+                .parse(new StringReader(Files.readString(template, StandardCharsets.UTF_8))).getRootElement();
+
+        String stored = addFromTemplate(Map.of("FAKE template", template.toFile()), null).getXmlContent();
+
+        assertThat(mockResponse.getContentAsString()).contains("\"success\":true");
+        assertThat(stored).as("the lookups by scope remove exactly this namespace")
+                .contains("<flowsheet xmlns=\"flowsheets.oscarehr.org\" ");
+        XmlElement copy = XmlUtils.createSecureXmlTreeParser().parse(new StringReader(
+                stored.replace(" xmlns=\"flowsheets.oscarehr.org\"", ""))).getRootElement();
+        assertThat(elements(copy, "item")).isEqualTo(elements(original, "item"));
+        assertThat(elements(copy, "measurement")).isEqualTo(elements(original, "measurement"));
+        assertThat(elements(copy, "indicator")).isEqualTo(elements(original, "indicator"));
+        assertThat(copy.getAttributeValue("ds_rules")).isEqualTo(original.getAttributeValue("ds_rules"));
+        assertThat(copy.getAttributeValue("display_name")).isEqualTo("FAKE custom sheet");
+        assertThat(copy.getAttributeValue("dxcode_triggers")).isEqualTo("icd9:250");
+        assertThat(copy.getAttributeValue("is_universal")).isNull();
+        // The item editor reads the first header only.
+        var editor = LegacyXmlBeans.parse(FlowsheetDocument.class, FlowsheetDocument.type, new StringReader(stored)).getFlowsheet();
+        assertThat(editor.getHeaderArray().length).isEqualTo(1);
+        assertThat(editor.getHeaderArray(0).getItemArray()).hasSameSizeAs(elements(original, "item"));
+        assertThat(editor.getMeasurementArray()).hasSameSizeAs(elements(original, "measurement"));
+    }
+
+    @Test
+    void shouldCopyFlowsheetThatIsNotAFile_fromItsLoadedDefinition() throws Exception {
+        // Uploaded flowsheets and the clinic's own ones are in the template list too.
+        XmlElement definition = XmlUtils.createSecureXmlTreeParser().parse(new StringReader(
+                "<flowsheet name=\"uploaded\" display_name=\"Uploaded\" ds_rules=\"diab.drl\"><item measurement_type=\"WT\"/></flowsheet>"))
+                .getRootElement();
+
+        String stored = addFromTemplate(Map.of(), definition).getXmlContent();
+
+        assertThat(mockResponse.getContentAsString()).contains("\"success\":true");
+        assertThat(stored).contains("measurement_type=\"WT\"").contains("ds_rules=\"diab.drl\"");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "<flowsheet", "<other/>"})
+    void shouldRefuseToSave_whenTheTemplateCannotBeCopied(String content) throws Exception {
+        File unreadable = Files.writeString(tempFile(), content).toFile();
+
+        assertThat(addFromTemplate(content.isEmpty() ? Map.of() : Map.of("FAKE template", unreadable), null)).isNull();
+
+        assertThat(mockResponse.getStatus()).isEqualTo(400);
+        assertThat(mockResponse.getContentAsString()).contains("\"success\":false");
+    }
+
+    @Test
+    void shouldStillAllowAnEmptyFlowsheet_whenNoTemplateIsChosen() throws Exception {
+        addRequestParameter("template", "");
+
+        assertThat(addFromTemplate(Map.of(), null).getXmlContent()).isNull();
+
+        assertThat(mockResponse.getContentAsString()).contains("\"success\":true");
+    }
+
+    /** Posts the Add New Custom Flowsheet form; the row stored, or {@code null} when none was. */
+    private FlowSheetUserCreated addFromTemplate(Map<String, File> files, XmlElement loaded) throws Exception {
+        allowPrivilege("_admin.flowsheet", "w");
+        if (mockRequest.getParameter("template") == null) {
+            addRequestParameter("template", "FAKE template");
+        }
+        addRequestParameters(Map.of("method", "addNewFlowsheet", "name", "FAKE custom sheet", "scope", "clinic",
+                "triggers", "icd9:250", "recommendationColour", "yellow", "warningColour", "#E00000"));
+        var config = mock(MeasurementTemplateFlowSheetConfig.class);
+        when(config.getFileMap()).thenReturn(new Hashtable<>(files));
+        if (loaded != null) {
+            var sheet = mock(MeasurementFlowSheet.class);
+            when(config.getFlowSheet("FAKE template")).thenReturn(sheet);
+            when(config.getExportFlowsheet(sheet)).thenReturn(loaded);
+        }
+        try (var configLookup = mockStatic(MeasurementTemplateFlowSheetConfig.class)) {
+            configLookup.when(MeasurementTemplateFlowSheetConfig::getInstance).thenReturn(config);
+            assertThat(executeAction(new Flowsheet2Action())).isEqualTo(ActionSupport.NONE);
+        }
+        var saved = ArgumentCaptor.forClass(FlowSheetUserCreated.class);
+        verify(mockFlowSheetUserCreatedDao, atMostOnce()).persist(saved.capture());
+        if (saved.getAllValues().isEmpty()) {
+            verify(config, never()).reloadFlowsheets();
+            return null;
+        }
+        verify(config).reloadFlowsheets();
+        return saved.getValue();
+    }
+
+    private static List<String> elements(XmlElement root, String name) {
+        return root.getDescendants(name).stream().map(element -> element.toXml(XmlFormat.raw())).toList();
+    }
+
+    private static Path tempFile() throws Exception {
+        Path file = Files.createTempFile("flowsheet", ".xml");
+        file.toFile().deleteOnExit();
+        return file;
+    }
 
     @Test
     void shouldEnableMissingExternalTemplate_whenTheAdminEnablesIt() {
