@@ -237,45 +237,172 @@ public class EncounterFormDaoImpl extends AbstractDaoImpl<EncounterForm> impleme
                 java.sql.Statement.RETURN_GENERATED_KEYS);
     }
 
+    private static final String ALL_KEY = "ef:all";
+    private static final String NOT_HIDDEN_KEY = "ef:notHidden";
+    private static final String BY_NAME_PREFIX = "ef:name:";
+    private static final String BY_TABLE_PREFIX = "ef:table:";
+
+    private org.springframework.cache.CacheManager cacheManager;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setCacheManager(org.springframework.cache.CacheManager cacheManager) {
+        this.cacheManager = cacheManager;
+    }
+
+    private org.springframework.cache.Cache formCache() {
+        return io.github.carlos_emr.carlos.config.DaoCacheSupport.resolveCache(
+                cacheManager, io.github.carlos_emr.carlos.config.CacheConfig.ENCOUNTER_FORMS);
+    }
+
     @SuppressWarnings("unchecked")
     @Override
     public List<EncounterForm> findAll() {
+        org.springframework.cache.Cache cache = formCache();
+        if (cache != null) {
+            org.springframework.cache.Cache.ValueWrapper wrapper = cache.get(ALL_KEY);
+            if (wrapper != null) {
+                return copyList((List<EncounterForm>) wrapper.get());
+            }
+        }
         Query query = entityManager.createQuery("SELECT x FROM " + modelClass.getSimpleName() + " x");
         List<EncounterForm> results = query.getResultList();
+        if (cache != null) {
+            cache.put(ALL_KEY, java.util.Collections.unmodifiableList(copyList(results)));
+            return copyList(results);
+        }
         return results;
     }
 
     @SuppressWarnings("unchecked")
     @Override
     public List<EncounterForm> findAllNotHidden() {
+        org.springframework.cache.Cache cache = formCache();
+        if (cache != null) {
+            org.springframework.cache.Cache.ValueWrapper wrapper = cache.get(NOT_HIDDEN_KEY);
+            if (wrapper != null) {
+                return copyList((List<EncounterForm>) wrapper.get());
+            }
+        }
         Query query = entityManager
                 .createQuery("SELECT x FROM " + modelClass.getSimpleName() + " x where x.displayOrder!=0");
         List<EncounterForm> results = query.getResultList();
+        if (cache != null) {
+            cache.put(NOT_HIDDEN_KEY, java.util.Collections.unmodifiableList(copyList(results)));
+            return copyList(results);
+        }
         return results;
     }
 
     @Override
+    @SuppressWarnings("unchecked")
     public List<EncounterForm> findByFormName(String formName) {
+        org.springframework.cache.Cache cache = formCache();
+        String cacheKey = null;
+        if (cache != null && formName != null) {
+            cacheKey = BY_NAME_PREFIX + formName;
+            org.springframework.cache.Cache.ValueWrapper wrapper = cache.get(cacheKey);
+            if (wrapper != null) {
+                return copyList((List<EncounterForm>) wrapper.get());
+            }
+        }
         Query query = entityManager
                 .createQuery("select x from " + modelClass.getSimpleName() + " x where x.formName=?1");
         query.setParameter(1, formName);
 
-        @SuppressWarnings("unchecked")
         List<EncounterForm> results = query.getResultList();
-
-        return (results);
+        if (cache != null && cacheKey != null) {
+            cache.put(cacheKey, java.util.Collections.unmodifiableList(copyList(results)));
+            return copyList(results);
+        }
+        return results;
     }
 
     @Override
+    @SuppressWarnings("unchecked")
     public List<EncounterForm> findByFormTable(String formTable) {
+        org.springframework.cache.Cache cache = formCache();
+        String cacheKey = null;
+        if (cache != null && formTable != null) {
+            cacheKey = BY_TABLE_PREFIX + formTable;
+            org.springframework.cache.Cache.ValueWrapper wrapper = cache.get(cacheKey);
+            if (wrapper != null) {
+                return copyList((List<EncounterForm>) wrapper.get());
+            }
+        }
         Query query = entityManager
                 .createQuery("select x from " + modelClass.getSimpleName() + " x where x.formTable=?1");
         query.setParameter(1, formTable);
 
-        @SuppressWarnings("unchecked")
         List<EncounterForm> results = query.getResultList();
-
-        return (results);
+        if (cache != null && cacheKey != null) {
+            cache.put(cacheKey, java.util.Collections.unmodifiableList(copyList(results)));
+            return copyList(results);
+        }
+        return results;
     }
+
+    private static List<EncounterForm> copyList(List<EncounterForm> source) {
+        if (source == null || source.isEmpty()) {
+            return new ArrayList<>(0);
+        }
+        List<EncounterForm> copies = new ArrayList<>(source.size());
+        for (EncounterForm item : source) {
+            copies.add(EncounterForm.copyOf(item));
+        }
+        return copies;
+    }
+
+    @org.springframework.cache.annotation.CacheEvict(value = io.github.carlos_emr.carlos.config.CacheConfig.ENCOUNTER_FORMS, allEntries = true)
+    @Override
+    public void persist(io.github.carlos_emr.carlos.commn.model.AbstractModel<?> o) { super.persist(o); }
+
+    @org.springframework.cache.annotation.CacheEvict(value = io.github.carlos_emr.carlos.config.CacheConfig.ENCOUNTER_FORMS, allEntries = true)
+    @Override
+    public void merge(io.github.carlos_emr.carlos.commn.model.AbstractModel<?> o) { super.merge(o); }
+
+    @org.springframework.cache.annotation.CacheEvict(value = io.github.carlos_emr.carlos.config.CacheConfig.ENCOUNTER_FORMS, allEntries = true)
+    @Override
+    public void remove(io.github.carlos_emr.carlos.commn.model.AbstractModel<?> o) { super.remove(o); }
+
+    @org.springframework.cache.annotation.CacheEvict(value = io.github.carlos_emr.carlos.config.CacheConfig.ENCOUNTER_FORMS, allEntries = true)
+    @Override
+    public boolean remove(Object id) { return super.remove(id); }
+
+    @org.springframework.cache.annotation.CacheEvict(value = io.github.carlos_emr.carlos.config.CacheConfig.ENCOUNTER_FORMS, allEntries = true)
+    @Override
+    public EncounterForm saveEntity(EncounterForm entity) { return super.saveEntity(entity); }
+
+    @org.springframework.cache.annotation.CacheEvict(value = io.github.carlos_emr.carlos.config.CacheConfig.ENCOUNTER_FORMS, allEntries = true, beforeInvocation = true)
+    @Override
+    public void batchPersist(List<EncounterForm> oList) { try { super.batchPersist(oList); } finally { io.github.carlos_emr.carlos.config.DaoCacheSupport.evictAll(cacheManager, io.github.carlos_emr.carlos.config.CacheConfig.ENCOUNTER_FORMS); } }
+
+    @org.springframework.cache.annotation.CacheEvict(value = io.github.carlos_emr.carlos.config.CacheConfig.ENCOUNTER_FORMS, allEntries = true, beforeInvocation = true)
+    @Override
+    public void batchPersist(List<EncounterForm> oList, int batchSize) { try { super.batchPersist(oList, batchSize); } finally { io.github.carlos_emr.carlos.config.DaoCacheSupport.evictAll(cacheManager, io.github.carlos_emr.carlos.config.CacheConfig.ENCOUNTER_FORMS); } }
+
+    @org.springframework.cache.annotation.CacheEvict(value = io.github.carlos_emr.carlos.config.CacheConfig.ENCOUNTER_FORMS, allEntries = true, beforeInvocation = true)
+    @Override
+    public void batchRemove(List<EncounterForm> oList) { try { super.batchRemove(oList); } finally { io.github.carlos_emr.carlos.config.DaoCacheSupport.evictAll(cacheManager, io.github.carlos_emr.carlos.config.CacheConfig.ENCOUNTER_FORMS); } }
+
+    @org.springframework.cache.annotation.CacheEvict(value = io.github.carlos_emr.carlos.config.CacheConfig.ENCOUNTER_FORMS, allEntries = true, beforeInvocation = true)
+    @Override
+    public void batchRemove(List<EncounterForm> oList, int batchSize) { try { super.batchRemove(oList, batchSize); } finally { io.github.carlos_emr.carlos.config.DaoCacheSupport.evictAll(cacheManager, io.github.carlos_emr.carlos.config.CacheConfig.ENCOUNTER_FORMS); } }
+
+    @org.springframework.cache.annotation.CacheEvict(value = io.github.carlos_emr.carlos.config.CacheConfig.ENCOUNTER_FORMS, allEntries = true)
+    @Override public void batchPersistAtomically(List<EncounterForm> list) { super.batchPersistAtomically(list); }
+    @org.springframework.cache.annotation.CacheEvict(value = io.github.carlos_emr.carlos.config.CacheConfig.ENCOUNTER_FORMS, allEntries = true)
+    @Override public void batchPersistAtomically(List<EncounterForm> list, int size) { super.batchPersistAtomically(list, size); }
+    @org.springframework.cache.annotation.CacheEvict(value = io.github.carlos_emr.carlos.config.CacheConfig.ENCOUNTER_FORMS, allEntries = true)
+    @Override public void batchRemoveAtomically(List<EncounterForm> list) { super.batchRemoveAtomically(list); }
+    @org.springframework.cache.annotation.CacheEvict(value = io.github.carlos_emr.carlos.config.CacheConfig.ENCOUNTER_FORMS, allEntries = true)
+    @Override public void batchRemoveAtomically(List<EncounterForm> list, int size) { super.batchRemoveAtomically(list, size); }
+    @org.springframework.cache.annotation.CacheEvict(value = io.github.carlos_emr.carlos.config.CacheConfig.ENCOUNTER_FORMS, allEntries = true, beforeInvocation = true)
+    @Override public void batchPersistWithIndependentCommits(List<EncounterForm> list) { try { super.batchPersistWithIndependentCommits(list); } finally { io.github.carlos_emr.carlos.config.DaoCacheSupport.evictAll(cacheManager, io.github.carlos_emr.carlos.config.CacheConfig.ENCOUNTER_FORMS); } }
+    @org.springframework.cache.annotation.CacheEvict(value = io.github.carlos_emr.carlos.config.CacheConfig.ENCOUNTER_FORMS, allEntries = true, beforeInvocation = true)
+    @Override public void batchPersistWithIndependentCommits(List<EncounterForm> list, int size) { try { super.batchPersistWithIndependentCommits(list, size); } finally { io.github.carlos_emr.carlos.config.DaoCacheSupport.evictAll(cacheManager, io.github.carlos_emr.carlos.config.CacheConfig.ENCOUNTER_FORMS); } }
+    @org.springframework.cache.annotation.CacheEvict(value = io.github.carlos_emr.carlos.config.CacheConfig.ENCOUNTER_FORMS, allEntries = true, beforeInvocation = true)
+    @Override public void batchRemoveWithIndependentCommits(List<EncounterForm> list) { try { super.batchRemoveWithIndependentCommits(list); } finally { io.github.carlos_emr.carlos.config.DaoCacheSupport.evictAll(cacheManager, io.github.carlos_emr.carlos.config.CacheConfig.ENCOUNTER_FORMS); } }
+    @org.springframework.cache.annotation.CacheEvict(value = io.github.carlos_emr.carlos.config.CacheConfig.ENCOUNTER_FORMS, allEntries = true, beforeInvocation = true)
+    @Override public void batchRemoveWithIndependentCommits(List<EncounterForm> list, int size) { try { super.batchRemoveWithIndependentCommits(list, size); } finally { io.github.carlos_emr.carlos.config.DaoCacheSupport.evictAll(cacheManager, io.github.carlos_emr.carlos.config.CacheConfig.ENCOUNTER_FORMS); } }
 
 }

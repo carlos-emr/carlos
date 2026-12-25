@@ -36,25 +36,46 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.config.CacheConfig;
+import io.github.carlos_emr.carlos.config.DaoCacheSupport;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.dao.AbstractJpaDao;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.transaction.annotation.Transactional;
 
 import io.github.carlos_emr.carlos.model.security.Secobjprivilege;
 import io.github.carlos_emr.carlos.utility.JpqlQueryHelper;
 
-import java.util.Set;
-
 @Transactional
 public class SecobjprivilegeDaoImpl extends AbstractJpaDao implements SecobjprivilegeDao {
+
+    private static final String BY_ROLES_KEY_PREFIX = "sec:byRoles:";
+    private static final String BY_OBJ_KEY_PREFIX = "sec:byObj:";
 
     private Logger logger = MiscUtils.getLogger();
 
     private static final Set<String> ALLOWED_PROPERTIES = Set.of(
             "roleusergroup", "objectname_code", "privilege_code", "priority", "providerNo");
 
+    private CacheManager cacheManager;
+
+    @Autowired(required = false)
+    public void setCacheManager(CacheManager cacheManager) {
+        this.cacheManager = cacheManager;
+    }
+
+    private Cache authCache() {
+        return DaoCacheSupport.resolveAuthorizationCache(cacheManager, CacheConfig.SEC_OBJ_PRIVILEGES);
+    }
+
+    @CacheEvict(value = CacheConfig.SEC_OBJ_PRIVILEGES, allEntries = true)
     @Override
     public int deleteByRoleName(String roleName) {
         logger.debug("deleting Secobjprivilege by roleName");
@@ -132,27 +153,79 @@ public class SecobjprivilegeDaoImpl extends AbstractJpaDao implements Secobjpriv
     }
 
     @Override
+    @SuppressWarnings("unchecked")
     public List<Secobjprivilege> getByObjectNameAndRoles(String o, List<String> roles) {
-        String queryString = "from Secobjprivilege obj where obj.objectname_code = ?1";
-        List<Secobjprivilege> results = new ArrayList<Secobjprivilege>();
+        Cache cache = authCache();
+        List<Secobjprivilege> lst;
+        if (cache != null && o != null) {
+            String cacheKey = BY_OBJ_KEY_PREFIX + o;
+            Cache.ValueWrapper wrapper = cache.get(cacheKey);
+            if (wrapper != null) {
+                lst = (List<Secobjprivilege>) wrapper.get();
+            } else {
+                String queryString = "from Secobjprivilege obj where obj.objectname_code = ?1";
+                List<Secobjprivilege> fetched = (List<Secobjprivilege>) JpqlQueryHelper.find(entityManager(), queryString, o);
+                lst = Collections.unmodifiableList(copyList(fetched));
+                cache.put(cacheKey, lst);
+            }
+        } else {
+            String queryString = "from Secobjprivilege obj where obj.objectname_code = ?1";
+            lst = (List<Secobjprivilege>) JpqlQueryHelper.find(entityManager(), queryString, o);
+        }
 
-        @SuppressWarnings("unchecked")
-        List<Secobjprivilege> lst = (List<Secobjprivilege>) JpqlQueryHelper.find(entityManager(), queryString, o);
-
+        List<Secobjprivilege> results = new ArrayList<>();
         for (Secobjprivilege p : lst) {
             if (roles.contains(p.getRoleusergroup())) {
-                results.add(p);
+                results.add(cache != null ? Secobjprivilege.copyOf(p) : p);
             }
         }
         return results;
     }
 
     @Override
+    @SuppressWarnings("unchecked")
     public List<Secobjprivilege> getByRoles(List<String> roles) {
         if (roles == null || roles.isEmpty()) return Collections.emptyList();
+        Cache cache = authCache();
+        String cacheKey = cache != null ? buildRolesCacheKey(roles) : null;
+        long generation = 0L;
+        if (cacheKey != null) {
+            generation = DaoCacheSupport.captureGeneration(cache);
+            Cache.ValueWrapper wrapper = cache.get(cacheKey);
+            if (wrapper != null) {
+                return copyList((List<Secobjprivilege>) wrapper.get());
+            }
+        }
         String hql = "from Secobjprivilege obj where obj.roleusergroup IN (:roles)";
         Map<String, Object> params = new HashMap<>();
         params.put("roles", roles);
-        return (List<Secobjprivilege>) JpqlQueryHelper.find(entityManager(), hql, params);
+        List<Secobjprivilege> fetched = (List<Secobjprivilege>) JpqlQueryHelper.find(entityManager(), hql, params);
+        if (cacheKey != null) {
+            DaoCacheSupport.put(cache, cacheKey, Collections.unmodifiableList(copyList(fetched)), generation);
+            return copyList(fetched);
+        }
+        return fetched;
+    }
+
+    private static String buildRolesCacheKey(List<String> roles) {
+        TreeSet<String> sorted = new TreeSet<>();
+        for (String role : roles) {
+            if (role == null) {
+                return null;
+            }
+            sorted.add(role);
+        }
+        return BY_ROLES_KEY_PREFIX + String.join("\u0000", sorted);
+    }
+
+    private static List<Secobjprivilege> copyList(List<Secobjprivilege> source) {
+        if (source == null || source.isEmpty()) {
+            return new ArrayList<>(0);
+        }
+        List<Secobjprivilege> copies = new ArrayList<>(source.size());
+        for (Secobjprivilege item : source) {
+            copies.add(Secobjprivilege.copyOf(item));
+        }
+        return copies;
     }
 }

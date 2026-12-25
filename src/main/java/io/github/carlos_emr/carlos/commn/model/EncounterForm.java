@@ -115,4 +115,22 @@ public class EncounterForm extends AbstractModel<String> implements Serializable
     public boolean isHidden() {
         return (displayOrder == 0);
     }
+
+    /**
+     * Returns a detached copy of {@code source}, or {@code null} when {@code source} is {@code null}.
+     *
+     * @param source EncounterForm entity to copy, may be {@code null}
+     * @return EncounterForm detached copy, or {@code null}
+     */
+    public static EncounterForm copyOf(EncounterForm source) {
+        if (source == null) {
+            return null;
+        }
+        EncounterForm copy = new EncounterForm();
+        copy.formValue = source.formValue;
+        copy.formName = source.formName;
+        copy.formTable = source.formTable;
+        copy.displayOrder = source.displayOrder;
+        return copy;
+    }
 }

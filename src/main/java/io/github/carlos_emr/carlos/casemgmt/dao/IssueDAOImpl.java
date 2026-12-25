@@ -78,16 +78,62 @@ public class IssueDAOImpl extends AbstractJpaDao implements IssueDAO {
         return io.github.carlos_emr.carlos.commn.dao.CdsExportPatientTableReadSupport.chunk(entityManager(), io.github.carlos_emr.carlos.commn.dao.CdsExportPatientTableReadSupport.Plan.ISSUE_CATALOGUE, patient, rowId, column, offset, length);
     }
 
+    private static final String ALL_KEY = "issue:all";
+    private static final String BY_ID_PREFIX = "issue:id:";
+    private static final String BY_CODE_PREFIX = "issue:code:";
+    private static final String BY_TYPE_CODE_PREFIX = "issue:tc:";
+
     private static Logger logger = MiscUtils.getLogger();
 
-    @Override
-    public Issue getIssue(Long id) {
-        return entityManager().find(Issue.class, id);
+    private org.springframework.cache.CacheManager cacheManager;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setCacheManager(org.springframework.cache.CacheManager cacheManager) {
+        this.cacheManager = cacheManager;
+    }
+
+    private org.springframework.cache.Cache issueCache() {
+        return io.github.carlos_emr.carlos.config.DaoCacheSupport.resolveCache(
+                cacheManager, io.github.carlos_emr.carlos.config.CacheConfig.ISSUES);
     }
 
     @Override
+    public Issue getIssue(Long id) {
+        if (id == null) {
+            return null;
+        }
+        org.springframework.cache.Cache cache = issueCache();
+        String cacheKey = BY_ID_PREFIX + id;
+        if (cache != null) {
+            org.springframework.cache.Cache.ValueWrapper wrapper = cache.get(cacheKey);
+            if (wrapper != null) {
+                return Issue.copyOf(io.github.carlos_emr.carlos.config.DaoCacheSupport.unwrapNullable(wrapper));
+            }
+        }
+        Issue result = entityManager().find(Issue.class, id);
+        if (cache != null) {
+            io.github.carlos_emr.carlos.config.DaoCacheSupport.putNullable(cache, cacheKey, Issue.copyOf(result));
+            return Issue.copyOf(result);
+        }
+        return result;
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
     public List<Issue> getIssues() {
-        return (List<Issue>) JpqlQueryHelper.find(entityManager(), "from Issue");
+        org.springframework.cache.Cache cache = issueCache();
+        if (cache != null) {
+            org.springframework.cache.Cache.ValueWrapper wrapper = cache.get(ALL_KEY);
+            if (wrapper != null) {
+                return copyIssueList((List<Issue>) wrapper.get());
+            }
+        }
+        List<Issue> results = (List<Issue>) JpqlQueryHelper.find(entityManager(), "from Issue");
+        if (cache != null) {
+            cache.put(ALL_KEY, java.util.Collections.unmodifiableList(copyIssueList(results)));
+            return copyIssueList(results);
+        }
+        return results;
     }
 
     @Override
@@ -102,13 +148,25 @@ public class IssueDAOImpl extends AbstractJpaDao implements IssueDAO {
     }
 
     @Override
+    @SuppressWarnings("unchecked")
     public Issue findIssueByCode(String code) {
+        org.springframework.cache.Cache cache = issueCache();
+        String cacheKey = null;
+        if (cache != null && code != null) {
+            cacheKey = BY_CODE_PREFIX + code;
+            org.springframework.cache.Cache.ValueWrapper wrapper = cache.get(cacheKey);
+            if (wrapper != null) {
+                return Issue.copyOf(io.github.carlos_emr.carlos.config.DaoCacheSupport.unwrapNullable(wrapper));
+            }
+        }
         List<Issue> list = (List<Issue>) JpqlQueryHelper.find(entityManager(), "from Issue i where i.code = ?1",
                 code);
-        if (list.size() > 0)
-            return list.get(0);
-
-        return null;
+        Issue result = list.isEmpty() ? null : list.get(0);
+        if (cache != null && cacheKey != null) {
+            io.github.carlos_emr.carlos.config.DaoCacheSupport.putNullable(cache, cacheKey, Issue.copyOf(result));
+            return Issue.copyOf(result);
+        }
+        return result;
     }
 
     @Override
@@ -118,15 +176,28 @@ public class IssueDAOImpl extends AbstractJpaDao implements IssueDAO {
     }
 
     @Override
+    @SuppressWarnings("unchecked")
     public Issue findIssueByTypeAndCode(String type, String code) {
+        org.springframework.cache.Cache cache = issueCache();
+        String cacheKey = null;
+        if (cache != null && type != null && code != null) {
+            cacheKey = BY_TYPE_CODE_PREFIX + type + "\u0000" + code;
+            org.springframework.cache.Cache.ValueWrapper wrapper = cache.get(cacheKey);
+            if (wrapper != null) {
+                return Issue.copyOf(io.github.carlos_emr.carlos.config.DaoCacheSupport.unwrapNullable(wrapper));
+            }
+        }
         List<Issue> list = (List<Issue>) JpqlQueryHelper.find(entityManager(), "from Issue i where i.type=?1 and i.code = ?2",
                 type, code);
-        if (list.size() > 0)
-            return list.get(0);
-
-        return null;
+        Issue result = list.isEmpty() ? null : list.get(0);
+        if (cache != null && cacheKey != null) {
+            io.github.carlos_emr.carlos.config.DaoCacheSupport.putNullable(cache, cacheKey, Issue.copyOf(result));
+            return Issue.copyOf(result);
+        }
+        return result;
     }
 
+    @org.springframework.cache.annotation.CacheEvict(value = io.github.carlos_emr.carlos.config.CacheConfig.ISSUES, allEntries = true)
     @Override
     public void saveIssue(Issue issue) {
         if (issue.getId() == null) {
@@ -136,10 +207,25 @@ public class IssueDAOImpl extends AbstractJpaDao implements IssueDAO {
         }
     }
 
+    @org.springframework.cache.annotation.CacheEvict(value = io.github.carlos_emr.carlos.config.CacheConfig.ISSUES, allEntries = true)
     @Deprecated
     @Override
     public void delete(Long issueId) {
-        entityManager().remove(getIssue(issueId));
+        Issue managed = entityManager().find(Issue.class, issueId);
+        if (managed != null) {
+            entityManager().remove(managed);
+        }
+    }
+
+    private static List<Issue> copyIssueList(List<Issue> source) {
+        if (source == null || source.isEmpty()) {
+            return new ArrayList<>(0);
+        }
+        List<Issue> copies = new ArrayList<>(source.size());
+        for (Issue item : source) {
+            copies.add(Issue.copyOf(item));
+        }
+        return copies;
     }
 
     @SuppressWarnings("unchecked")

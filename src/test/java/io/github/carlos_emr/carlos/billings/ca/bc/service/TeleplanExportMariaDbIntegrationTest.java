@@ -73,8 +73,9 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
         jdbc=new JdbcTemplate(dataSource);
         previousLog = jdbc.queryForObject("SELECT COALESCE(MAX(log_no),0) FROM log_teleplantx", Integer.class);
         sequences = jdbc.queryForList("SELECT id, value FROM property WHERE name='teleplan_sequence'");
+        clearSeededTableCaches();
         new io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanSequenceDAO().saveUpdateSequence(400);
-        cacheManager.getCache(io.github.carlos_emr.carlos.config.CacheConfig.ACTIVE_PROVIDERS).clear();
+        clearSeededTableCaches();
         CarlosProperties properties=CarlosProperties.getInstance();
         previousHome=properties.getProperty("HOME_DIR"); previousCenter=properties.getProperty("dataCenterId");
         properties.setProperty("HOME_DIR",directory.toString()); properties.setProperty("dataCenterId","00001");
@@ -102,11 +103,21 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
             jdbc.update("DELETE FROM billingmaster WHERE billingmaster_no IN (?,?)",MASTER,MASTER+10);
             jdbc.update("DELETE FROM billing WHERE billing_no IN (?,?)",BILL,BILL+10);
             jdbc.update("DELETE FROM provider WHERE provider_no IN ('BC60','BC61','BC62')");
-            cacheManager.getCache(io.github.carlos_emr.carlos.config.CacheConfig.ACTIVE_PROVIDERS).clear();
+            clearSeededTableCaches();
         }
         var properties=CarlosProperties.getInstance();
         if(previousHome==null) properties.remove("HOME_DIR"); else properties.setProperty("HOME_DIR",previousHome);
         if(previousCenter==null) properties.remove("dataCenterId"); else properties.setProperty("dataCenterId",previousCenter);
+    }
+
+    private void clearSeededTableCaches() {
+        io.github.carlos_emr.carlos.config.DaoCacheSupport.evictAll(
+                cacheManager,
+                io.github.carlos_emr.carlos.config.CacheConfig.ACTIVE_PROVIDERS,
+                io.github.carlos_emr.carlos.config.CacheConfig.PROVIDERS,
+                io.github.carlos_emr.carlos.config.CacheConfig.PROPERTIES,
+                io.github.carlos_emr.carlos.config.CacheConfig.BILLING_SERVICES,
+                io.github.carlos_emr.carlos.config.CacheConfig.CTL_BILLING_CONFIG);
     }
 
     private int generate(BcTeleplanAccessValidator.Scope scope) throws Exception {

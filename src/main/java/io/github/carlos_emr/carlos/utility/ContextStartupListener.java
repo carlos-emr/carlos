@@ -179,6 +179,8 @@ public class ContextStartupListener implements jakarta.servlet.ServletContextLis
         new ResourceDatabasePopulator(new ClassPathResource("db/o19/import-rourke-answers.sql"))
                 .execute(Objects.requireNonNull(jdbc.getDataSource()));
         jdbc.update("INSERT INTO property (name, value, provider_no) VALUES (?, 'done', NULL)", marker);
+        io.github.carlos_emr.carlos.config.DaoCacheSupport.evictAllFromSpringContext(
+                io.github.carlos_emr.carlos.config.CacheConfig.PROPERTIES);
     }
 
     private record LinkCounts(long unresolvedLabs, long pendingDhir) {

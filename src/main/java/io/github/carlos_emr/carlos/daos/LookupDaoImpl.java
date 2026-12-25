@@ -535,6 +535,13 @@ public class LookupDaoImpl extends AbstractJpaDao implements LookupDao {
             if (prp.getProperty(prpCd.getDescription()) != null)
                 prp.remove(prpCd.getDescription());
             prp.setProperty(prpCd.getDescription(), prpCd.getBuf1().toLowerCase());
+            io.github.carlos_emr.carlos.config.DaoCacheSupport.evictAllFromSpringContext(
+                    io.github.carlos_emr.carlos.config.CacheConfig.PROPERTIES);
+        }
+        if ("ROL".equals(tableId)) {
+            io.github.carlos_emr.carlos.config.DaoCacheSupport.evictAllFromSpringContext(
+                    io.github.carlos_emr.carlos.config.CacheConfig.SEC_ROLES,
+                    io.github.carlos_emr.carlos.config.CacheConfig.SEC_USER_ROLES);
         }
         return id;
     }

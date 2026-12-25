@@ -115,6 +115,28 @@ public class MyGroup extends AbstractModel<MyGroupPrimaryKey> implements Seriali
         this.defaultBillingForm = defaultBillingForm;
     }
 
+    /**
+     * Returns a detached copy of {@code source} with an independent {@link MyGroupPrimaryKey}, or
+     * {@code null} when {@code source} is {@code null}.
+     *
+     * @param source MyGroup entity to copy, may be {@code null}
+     * @return MyGroup detached copy, or {@code null}
+     */
+    public static MyGroup copyOf(MyGroup source) {
+        if (source == null) {
+            return null;
+        }
+        MyGroup copy = new MyGroup();
+        if (source.id != null) {
+            copy.id = new MyGroupPrimaryKey(source.id.getMyGroupNo(), source.id.getProviderNo());
+        }
+        copy.lastName = source.lastName;
+        copy.firstName = source.firstName;
+        copy.viewOrder = source.viewOrder;
+        copy.defaultBillingForm = source.defaultBillingForm;
+        return copy;
+    }
+
 
     public static final Comparator<MyGroup> MyGroupNoComparator = new Comparator<MyGroup>() {
         public int compare(MyGroup o1, MyGroup o2) {
