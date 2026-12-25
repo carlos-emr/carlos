@@ -55,7 +55,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 /**
  * Verifies 1:1 structural alignment between the five Ontario HRM SFTP JPA entities and
  * Flyway migration {@code on/V1.0.59.88__hrm_sftp_transport_and_audit.sql} and every column that
- * {@code on/V1.0.59.94__recognise_replaced_hrm_files.sql} adds, plus
+ * {@code on/V1.0.59.117__recognise_replaced_hrm_files.sql} adds, plus
  * production persistence unit package scanning in {@code spring_jpa.xml}.
  *
  * @since 2026-12-20
@@ -66,7 +66,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 class HrmEntitySchemaContractUnitTest {
 
     private static final String MIGRATION_FILE = "V1.0.59.88__hrm_sftp_transport_and_audit.sql";
-    private static final String ADDED_COLUMNS_FILE = "V1.0.59.94__recognise_replaced_hrm_files.sql";
+    private static final String ADDED_COLUMNS_FILE = "V1.0.59.117__recognise_replaced_hrm_files.sql";
     private static final Pattern ALTER_TABLE = Pattern.compile("ALTER TABLE `(\\w+)`(.*?);", Pattern.DOTALL);
     private static final String ADD_COLUMN = "ADD COLUMN IF NOT EXISTS ";
     private static final Pattern CREATE_TABLE = Pattern.compile(

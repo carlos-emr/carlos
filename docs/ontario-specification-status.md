@@ -46,4 +46,4 @@ Matrix: [`ereferral-econsult-smart-traceability-matrix.md`](security/cleanroom/t
 | Outbound PCCG and direct partner transport | CARLOS sends only to an HTTPS address of the partner, with the credential entered in the eReferral settings. Sending through the provincial gateway (PCCG) is not available, and the settings refuse such a path. |
 | FHIR R4 Direct Messaging | The answer that a patient needs to be seen is read under the published addresses of the Ontario guide 0.11 and the pan-Canadian guide 1.0.0-TU. It is stored, and shown on the referral and in the workqueue. |
 | Mandatory revocation | Revocation also erases `appointments_json`, the appointments that a partner sent. |
-| Ontario Flyway migration | `on/V1.0.59.93__store_ereferral_appointments.sql` belongs to this feature as well. |
+| Ontario Flyway migration | `on/V1.0.59.116__store_ereferral_appointments.sql` belongs to this feature as well. |

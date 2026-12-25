@@ -666,7 +666,7 @@
     }
    },
    "held": {
-    "independent": "added by CARLOS (V1.0.59.95__separate_independent_hrm_reports.sql); no OSCAR line has it"
+    "independent": "added by CARLOS (V1.0.59.118__separate_independent_hrm_reports.sql); no OSCAR line has it"
    }
   },
   "HRMDocumentComment": {
@@ -27432,7 +27432,7 @@
       }
      },
      "held": {
-      "independent": "added by CARLOS (V1.0.59.95__separate_independent_hrm_reports.sql); no OSCAR line has it"
+      "independent": "added by CARLOS (V1.0.59.118__separate_independent_hrm_reports.sql); no OSCAR line has it"
      }
     },
     "HRMDocumentComment": {
