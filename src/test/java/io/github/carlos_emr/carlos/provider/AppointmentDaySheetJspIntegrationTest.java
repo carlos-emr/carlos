@@ -1,0 +1,382 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+package io.github.carlos_emr.carlos.provider;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.nullable;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.commn.dao.AppointmentStatusDao;
+import io.github.carlos_emr.carlos.commn.dao.EFormDao;
+import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
+import io.github.carlos_emr.carlos.commn.dao.MyGroupAccessRestrictionDao;
+import io.github.carlos_emr.carlos.commn.dao.MyGroupDao;
+import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderPreferenceDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao;
+import io.github.carlos_emr.carlos.commn.dao.ScheduleDateDao;
+import io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateCodeDao;
+import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
+import io.github.carlos_emr.carlos.commn.dao.SiteDao;
+import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
+import io.github.carlos_emr.carlos.commn.model.Appointment;
+import io.github.carlos_emr.carlos.commn.model.AppointmentStatus;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
+import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
+import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
+import io.github.carlos_emr.carlos.managers.AppManager;
+import io.github.carlos_emr.carlos.managers.ClinicMessageManager;
+import io.github.carlos_emr.carlos.managers.DashboardManager;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.managers.LookupListManager;
+import io.github.carlos_emr.carlos.managers.PreventionManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.managers.TicklerManager;
+import io.github.carlos_emr.carlos.model.security.Secuserrole;
+import io.github.carlos_emr.carlos.schedule.service.ScheduleViewAuditService;
+import io.github.carlos_emr.carlos.test.web.JspRenderServer;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.web.admin.ProviderPreferencesUIBean;
+import java.nio.file.Path;
+import java.sql.Date;
+import java.sql.Time;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
+import org.jsoup.select.Elements;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.ArgumentCaptor;
+import org.mockito.stubbing.Answer;
+import org.springframework.test.util.ReflectionTestUtils;
+
+/**
+ * Renders the day and week schedule ({@code appointmentprovideradminday.jsp}) and reads what the browser
+ * gets for the visits of the day.
+ */
+@Tag("integration")
+@Tag("schedule")
+@DisplayName("Day and week schedule page")
+class AppointmentDaySheetJspIntegrationTest {
+    private static final String PAGE = "/WEB-INF/jsp/provider/appointmentprovideradminday.jsp";
+    private static final String VIEWER = "101";
+    private static final LocalDate DAY = LocalDate.of(2027, 2, 1);
+    private static final Set<String> RIGHTS = Set.of("_appointment", "_day", "_billing", "_appointment.doctorLink",
+            "_masterLink");
+
+    @TempDir
+    static Path directory;
+    private static JspRenderServer server;
+    private static final List<Appointment> VISITS = new ArrayList<>();
+    private static final Map<Integer, Demographic> PATIENTS = new HashMap<>();
+    /** The patients whose record is closed to the viewer. */
+    private static final Set<Integer> CLOSED = new HashSet<>();
+    private static final ScheduleViewAuditService AUDIT = mock(ScheduleViewAuditService.class);
+    /** Whether the viewer has the general rights to patient records and ticklers. */
+    private static boolean generalRights;
+    private static String viewerLastName;
+
+    @BeforeAll
+    static void startServer() throws Exception {
+        Provider viewer = provider(VIEWER, "FAKE-Viewer");
+        ProviderDao providers = mock(ProviderDao.class);
+        when(providers.getProvider(VIEWER)).thenReturn(viewer);
+        when(providers.getActiveProviders()).thenReturn(List.of(viewer));
+
+        ProviderPreference preference = new ProviderPreference();
+        preference.setProviderNo(VIEWER);
+        preference.setStartHour(8);
+        preference.setEndHour(18);
+        preference.setEveryMin(15);
+        ProviderPreferenceDao preferences = mock(ProviderPreferenceDao.class);
+        when(preferences.find(VIEWER)).thenReturn(preference);
+
+        AppointmentStatusDao statuses = mock(AppointmentStatusDao.class);
+        List<AppointmentStatus> clinicStatuses = List.of(status("t", "#FDFEC7", "starbill.gif"),
+                status("B", "#3ea4e1", "billed.gif"), status("C", "#999999", "cancel.gif"));
+        when(statuses.findActive()).thenReturn(clinicStatuses);
+
+        OscarAppointmentDao appointments = mock(OscarAppointmentDao.class);
+        when(appointments.findByProvidersAndDateRange(any(), any(), any(), any(), any()))
+                .thenAnswer(call -> new ArrayList<>(VISITS));
+
+        SecurityInfoManager security = security();
+        DemographicManager patients = mock(DemographicManager.class);
+        when(patients.getDemographic(any(), any(Integer.class))).thenAnswer(call -> {
+            int patient = call.getArgument(1);
+            require(security, "_demographic", patient);
+            return PATIENTS.get(patient);
+        });
+        when(patients.getDemographicCust(any(), any())).thenAnswer(_ -> {
+            require(security, "_demographic", 0);
+            return null;
+        });
+        TicklerManager ticklers = mock(TicklerManager.class);
+        when(ticklers.search_tickler(any(), any(), any())).thenAnswer(_ -> {
+            require(security, "_tickler", 0);
+            return List.of();
+        });
+        PreventionManager preventions = mock(PreventionManager.class);
+        // The rules read the birth date, which throws when it is not one.
+        when(preventions.getWarnings(any(LoggedInInfo.class), anyString())).thenAnswer(call -> {
+            int patient = Integer.parseInt(call.getArgument(1));
+            require(security, "_demographic", patient);
+            return PATIENTS.get(patient).getBirthDay() == null ? "" : "[Flu=FAKE flu vaccine due]";
+        });
+
+        server = JspRenderServer.builder(directory)
+                .jsp(PAGE)
+                .isolateClass(ProviderPreferencesUIBean.class)
+                .bean(SecurityInfoManager.class, security)
+                .bean(SecObjPrivilegeDao.class, privileges())
+                .bean(ProviderDao.class, providers)
+                .bean(ProviderPreferenceDao.class, preferences)
+                .bean(EFormDao.class, mock(EFormDao.class))
+                .bean(EncounterFormDao.class, mock(EncounterFormDao.class))
+                .bean(MyGroupAccessRestrictionDao.class, mock(MyGroupAccessRestrictionDao.class))
+                .bean(MyGroupDao.class, mock(MyGroupDao.class))
+                .bean(OscarAppointmentDao.class, appointments)
+                .bean(AppointmentStatusDao.class, statuses)
+                .bean(ProviderLabRoutingDao.class, mock(ProviderLabRoutingDao.class))
+                .bean(ProviderSiteDao.class, mock(ProviderSiteDao.class))
+                .bean(ScheduleDateDao.class, mock(ScheduleDateDao.class))
+                .bean(ScheduleTemplateCodeDao.class, mock(ScheduleTemplateCodeDao.class))
+                .bean(SiteDao.class, mock(SiteDao.class))
+                .bean(UserPropertyDAO.class, mock(UserPropertyDAO.class))
+                .bean(AppManager.class, mock(AppManager.class))
+                .bean(ClinicMessageManager.class, mock(ClinicMessageManager.class))
+                .bean(DashboardManager.class, mock(DashboardManager.class))
+                .bean(DemographicManager.class, patients)
+                .bean(LookupListManager.class, mock(LookupListManager.class))
+                .bean(PreventionManager.class, preventions)
+                .bean(TicklerManager.class, ticklers)
+                .bean(ScheduleViewAuditService.class, AUDIT)
+                .start();
+    }
+
+    @AfterAll
+    static void stopServer() throws Exception {
+        if (server != null) server.close();
+    }
+
+    @BeforeEach
+    void clearDay() {
+        VISITS.clear();
+        PATIENTS.clear();
+        CLOSED.clear();
+        clearInvocations(AUDIT);
+        generalRights = true;
+        viewerLastName = "FAKE-Viewer";
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({"day of one provider, viewall, 0", "day of a group, viewall, 1", "week, weekView, true"})
+    @DisplayName("a visit of a patient whose record is closed to the user is drawn as occupied time")
+    void shouldDrawOccupiedTime_forAPatientClosedToTheUser(String view, String parameter, String value) throws Exception {
+        visit(11, 501, patient(501, "Openchart"), "t", "09:00", "09:29");
+        visit(12, 502, patient(502, "Closedchart"), "B", "10:00", "10:44");
+        CLOSED.add(502);
+
+        Document page = open(parameter, value);
+
+        assertThat(cellOf(page, 11).text()).containsIgnoringCase("Openchart");
+        Element closed = onlyOccupied(page);
+        assertThat(closed.attr("rowspan")).isEqualTo("3");
+        assertThat(closed.select("a, img, [title], [onclick]")).isEmpty();
+        // The class and colour of the block say nothing of the visit's status either.
+        assertThat(closed.outerHtml()).doesNotContain("Cancelled").doesNotContain("#3ea4e1");
+        assertThat(page.html()).doesNotContainIgnoringCase("Closedchart").doesNotContain("FAKE reason 12")
+                .doesNotContain("FAKE notes 12").doesNotContain("appointment_no=12&");
+        assertThat(patientsOnRecord()).containsExactly(501);
+    }
+
+    @Test
+    @DisplayName("a cancelled visit of a patient whose record is closed to the user is left out, for its time is free")
+    void shouldLeaveOutACancelledVisit_forAPatientClosedToTheUser() throws Exception {
+        visit(12, 502, patient(502, "Closedchart"), "C", "10:00", "10:44");
+        visit(13, 503, patient(503, "Openchart"), "t", "11:00", "11:14");
+        CLOSED.add(502);
+
+        Document page = open("viewall", "0");
+
+        assertThat(page.select("td.appt")).hasSize(1);
+        assertThat(cellOf(page, 13).text()).containsIgnoringCase("Openchart");
+        assertThat(page.html()).doesNotContainIgnoringCase("Closedchart").doesNotContain("Occupied");
+    }
+
+    @Test
+    @DisplayName("a user without the general right to patient records still gets the day")
+    void shouldDrawTheDay_forAUserWithoutTheGeneralRight() throws Exception {
+        generalRights = false;
+        visit(12, 502, patient(502, "Closedchart"), "t", "10:00", "10:44");
+        CLOSED.add(502);
+        booking(14, "FAKE-Walkin, Wim", "11:00", "11:14");
+
+        Document page = open("viewall", "0");
+
+        assertThat(onlyOccupied(page).text()).doesNotContainIgnoringCase("Closedchart");
+        assertThat(cellOf(page, 14).text()).contains("FAKE-WALKIN, WIM");
+    }
+
+    private static Document open(String parameter, String value) throws Exception {
+        return server.request(PAGE)
+                .parameter("year", String.valueOf(DAY.getYear()))
+                .parameter("month", String.valueOf(DAY.getMonthValue()))
+                .parameter("day", String.valueOf(DAY.getDayOfMonth()))
+                .parameter("view", "0")
+                .parameter("displaymode", "day")
+                .parameter("dboperation", "searchappointmentday")
+                .parameter("provider_no", VIEWER)
+                .parameter(parameter, value)
+                .render(request -> {
+                    request.getSession().setAttribute("user", VIEWER);
+                    request.getSession().setAttribute("userrole", "doctor");
+                    request.getSession().setAttribute("userfirstname", "Dana");
+                    request.getSession().setAttribute("userlastname", viewerLastName);
+                    LoggedInInfo info = new LoggedInInfo();
+                    info.setLoggedInProvider(provider(VIEWER, viewerLastName));
+                    LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), info);
+                })
+                .assertOk()
+                .document();
+    }
+
+    /** The cell whose link opens the appointment with this number. */
+    private static Element cellOf(Document page, int appointment) {
+        Elements cells = page.select("td.appt:has(a[onclick*=appointment_no=" + appointment + "&])");
+        assertThat(cells).as("cells of appointment " + appointment).hasSize(1);
+        return cells.first();
+    }
+
+    private static Element onlyOccupied(Document page) {
+        Elements cells = page.select("td.appt:contains(Occupied (Restricted))");
+        assertThat(cells).as("cells drawn as occupied").hasSize(1);
+        return cells.first();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Collection<Integer> patientsOnRecord() {
+        ArgumentCaptor<Collection<Integer>> shown = ArgumentCaptor.forClass(Collection.class);
+        verify(AUDIT).recordOpened(any(), any(), any(), shown.capture());
+        return shown.getValue();
+    }
+
+    private static Appointment visit(int number, int patient, Demographic record, String status, String from, String to) {
+        Appointment visit = new Appointment();
+        ReflectionTestUtils.setField(visit, "id", number);
+        visit.setProviderNo(VIEWER);
+        visit.setAppointmentDate(Date.valueOf(DAY));
+        visit.setStartTime(Time.valueOf(from + ":00"));
+        visit.setEndTime(Time.valueOf(to + ":00"));
+        visit.setDemographicNo(patient);
+        visit.setStatus(status);
+        visit.setReason("FAKE reason " + number);
+        visit.setNotes("FAKE notes " + number);
+        if (record != null) {
+            visit.setName(record.getLastName());
+            PATIENTS.put(patient, record);
+        }
+        VISITS.add(visit);
+        return visit;
+    }
+
+    /** A booking under a name that is no patient's. */
+    private static Appointment booking(int number, String name, String from, String to) {
+        Appointment booking = visit(number, 0, null, "t", from, to);
+        booking.setName(name);
+        return booking;
+    }
+
+    private static Demographic patient(int number, String lastName) {
+        Demographic patient = new Demographic();
+        patient.setDemographicNo(number);
+        patient.setLastName(lastName);
+        patient.setFirstName("Fay");
+        patient.setYearOfBirth("1980");
+        patient.setMonthOfBirth("05");
+        patient.setDateOfBirth("06");
+        return patient;
+    }
+
+    /** Answers as the real manager does: a closed record is refused whatever the general right says. */
+    private static SecurityInfoManager security() {
+        Secuserrole doctor = new Secuserrole();
+        doctor.setRoleName("doctor");
+        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        when(security.getRoles(any())).thenReturn(List.of(doctor));
+        Answer<Boolean> right = call -> {
+            String patient = call.getArgument(3) == null ? null : String.valueOf(call.<Object>getArgument(3));
+            return generalRights && (patient == null || !CLOSED.contains(Integer.valueOf(patient)));
+        };
+        when(security.hasPrivilege(any(), any(), any(), nullable(String.class))).thenAnswer(right);
+        when(security.hasPrivilegeReadOnly(any(), any(), any(), nullable(String.class))).thenAnswer(right);
+        when(security.getReadableDemographicIds(any(), any())).thenCallRealMethod();
+        return security;
+    }
+
+    private static void require(SecurityInfoManager security, String object, int patient) {
+        if (!security.hasPrivilege(null, object, "r", patient > 0 ? String.valueOf(patient) : null)) {
+            throw new SecurityException("missing required sec object (" + object + ")");
+        }
+    }
+
+    private static AppointmentStatus status(String code, String colour, String icon) {
+        AppointmentStatus status = new AppointmentStatus();
+        status.setStatus(code);
+        status.setDescription("FAKE status " + code);
+        status.setColor(colour);
+        status.setIcon(icon);
+        status.setActive(1);
+        return status;
+    }
+
+    /** The doctor role's rights to the page and to a visit's links, without the menu's other tabs. */
+    private static SecObjPrivilegeDao privileges() {
+        SecObjPrivilegeDao privileges = mock(SecObjPrivilegeDao.class);
+        when(privileges.findByObjectNames(any())).thenAnswer(call -> {
+            List<SecObjPrivilege> granted = new ArrayList<>();
+            for (String object : call.<Collection<String>>getArgument(0)) {
+                if (!RIGHTS.contains(object)) continue;
+                SecObjPrivilege right = new SecObjPrivilege();
+                right.setId(new SecObjPrivilegePrimaryKey("doctor", object));
+                right.setPrivilege("x");
+                right.setPriority(0);
+                granted.add(right);
+            }
+            return granted;
+        });
+        return privileges;
+    }
+
+    private static Provider provider(String number, String lastName) {
+        Provider provider = new Provider(number);
+        provider.setLastName(lastName);
+        provider.setFirstName("Dana");
+        return provider;
+    }
+}

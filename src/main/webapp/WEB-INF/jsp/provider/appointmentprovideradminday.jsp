@@ -1599,6 +1599,11 @@
                             Set<String> shownProviders = new LinkedHashSet<>();
                             Set<Integer> shownPatients = new HashSet<>();
 
+                            // The reads below that ask only for these general rights answer a user without them with an
+                            // exception, and one exception would cost the whole day.
+                            boolean canReadPatients = securityInfoManager.hasPrivilegeReadOnly(loggedInInfo1, "_demographic", "r", null);
+                            boolean canReadTicklers = securityInfoManager.hasPrivilegeReadOnly(loggedInInfo1, "_tickler", "r", null);
+
                             // for each providers schedule in the display
                             for (int iterNum = 0; iterNum < iterMax; iterNum++) {
 
@@ -1682,6 +1687,16 @@
                                 lastShown = shownDate;
                                 shownProviders.add(curProvider_no[nProvider]);
                                 Integer appointmentCount = 0;
+
+                                // Asked for the whole column before any patient is read: a patient whose record is
+                                // closed to this user must not cost the user everyone else's visits.
+                                Set<Integer> columnPatients = new HashSet<>();
+                                for (Appointment appointment : appointments) {
+                                    if (appointment.getDemographicNo() > 0) {
+                                        columnPatients.add(appointment.getDemographicNo());
+                                    }
+                                }
+                                Set<Integer> readablePatients = securityInfoManager.getReadableDemographicIds(loggedInInfo1, columnPatients);
 
                                 for (Appointment appointment : appointments) {
                                     if (!noCountStatus.contains(appointment.getStatus()) && appointment.getDemographicNo() != 0
@@ -1875,6 +1890,30 @@
 
 
                                                               int demographic_no = appointment.getDemographicNo();
+                                                              String status = appointment.getStatus() != null ? appointment.getStatus().trim() : "";
+                                                              String sitename = appointment.getLocation() != null ? appointment.getLocation().trim() : "";
+                                                              //multi-site. if a site have been selected, only display appointment in that site
+                                                              //(scripts/native-schedule-context.test.js and its neighbours read this condition)
+                                                              boolean isSiteShown = false;
+                                                              if (!bMultisites || (selectedSite == null && CurrentSiteMap.get(sitename) != null) || sitename.equals(selectedSite)) {
+                                                                  isSiteShown = true;
+                                                              }
+
+                                                              // The visit of a patient whose record is closed to this user is drawn as in the
+                                                              // schedule workspace: the block says that the time is taken and nothing else. A
+                                                              // cancelled or missed one is not drawn, for it takes no time any more.
+                                                              if (demographic_no > 0 && !readablePatients.contains(demographic_no)) {
+                                                                  bFirstTimeRs=true;
+                                                                  if (!isSiteShown || noCountStatus.contains(status)) {
+                                                                      continue;
+                                                                  }
+                                                                  bFirstFirstR = false;
+                                                    %>
+                                                    <td class="appt" bgcolor="#FFFFFF" rowspan="<%=iRows%>" nowrap><fmt:message key="schedule.workspace.restricted"/></td>
+                                                    <%
+                                                                  continue;
+                                                              }
+
 															  pageContext.setAttribute("appointment", appointment);
                                                               Demographic demographic = null;
 
@@ -1909,10 +1948,9 @@
                                                               tickler_note="";
 
                                                              // An unassigned slot carries demographic 0, which SecurityInfoManager
-                                                             // refuses as a patient number; check the general _tickler object for it,
-                                                             // as before that check became strict.
-                                                             if(securityInfoManager.hasPrivilege(loggedInInfo1, "_tickler", "r",
-                                                                     demographic_no > 0 ? String.valueOf(demographic_no) : null)) {
+                                                             // refuses as a patient number; the general _tickler object decides for it.
+                                                             if(canReadTicklers && (demographic_no <= 0 || securityInfoManager.hasPrivilege(loggedInInfo1, "_tickler", "r",
+                                                                     String.valueOf(demographic_no)))) {
                                                                   for(Tickler t: ticklerManager.search_tickler(loggedInInfo1, demographic_no, MyDateFormat.getSysDate(strDate))) {
                                                                       tickler_no = t.getId().toString();
                                                                       tickler_note = t.getMessage()==null?tickler_note:tickler_note + "\n" + t.getMessage();
@@ -1920,7 +1958,7 @@
                                                              }
 
                                                               //alerts and notes
-                                                              DemographicCust dCust = demographicManager.getDemographicCust(loggedInInfo1,demographic_no);
+                                                              DemographicCust dCust = canReadPatients ? demographicManager.getDemographicCust(loggedInInfo1,demographic_no) : null;
 
                                                               ver = "";
                                                               roster = "";
@@ -1944,8 +1982,6 @@
 
                                                                       String reason = appointment.getReason() != null ? appointment.getReason().trim() : "";
                                                                       String notes = appointment.getNotes() != null ? appointment.getNotes().trim() : "";
-                                                                      String status = appointment.getStatus() != null ? appointment.getStatus().trim() : "";
-                                                                      String sitename = appointment.getLocation() != null ? appointment.getLocation().trim() : "";
                                                                       String type = appointment.getType() != null ? appointment.getType() : "";
                                                                       String urgency = appointment.getUrgency();
                                                                       String reasonCodeName = "";
@@ -2014,8 +2050,7 @@
                                                                   bFirstTimeRs=true;
                                                             as.setApptStatus(status);
 
-                                                         //multi-site. if a site have been selected, only display appointment in that site
-                                                   if (!bMultisites || (selectedSite == null && CurrentSiteMap.get(sitename) != null) || sitename.equals(selectedSite)) {
+                                                   if (isSiteShown) {
                                                         shownPatients.add(demographic_no);
                                                         // Check if this is a cancelled appointment (C, CS, CV, N, NS, NV)
                                                         boolean isCancelled = noCountStatus.contains(status);
