@@ -39,6 +39,10 @@
 <main class="container py-4">
     <h1 class="h3 mb-3"><fmt:message key="smart.admin.clients.title"/></h1>
 
+    <c:if test="${not empty smartClientErrors}">
+        <div class="alert alert-danger" role="alert"><fmt:message key="smart.admin.error.notSaved"/></div>
+    </c:if>
+
     <table class="table table-sm table-striped mb-4">
         <thead>
         <tr>
@@ -124,38 +128,62 @@
             <h2 class="h5"><fmt:message key="smart.admin.register.title"/></h2>
             <div class="mb-2">
                 <label for="clientId" class="form-label"><fmt:message key="smart.admin.col.clientId"/></label>
-                <input type="text" class="form-control" id="clientId" name="clientId" required>
+                <input type="text" class="form-control${empty smartClientErrors.clientId ? '' : ' is-invalid'}" id="clientId" name="clientId" value="${carlos:forHtmlAttribute(smartClientEntries.clientId)}" required aria-invalid="${not empty smartClientErrors.clientId}" aria-describedby="clientIdError">
+                <c:if test="${not empty smartClientErrors.clientId}">
+                    <div class="invalid-feedback d-block" id="clientIdError"><fmt:message key="${smartClientErrors.clientId}"/></div>
+                </c:if>
             </div>
             <div class="mb-2">
                 <label for="displayName" class="form-label"><fmt:message key="smart.admin.col.displayName"/></label>
-                <input type="text" class="form-control" id="displayName" name="displayName" required>
+                <input type="text" class="form-control${empty smartClientErrors.displayName ? '' : ' is-invalid'}" id="displayName" name="displayName" value="${carlos:forHtmlAttribute(smartClientEntries.displayName)}" required aria-invalid="${not empty smartClientErrors.displayName}" aria-describedby="displayNameError">
+                <c:if test="${not empty smartClientErrors.displayName}">
+                    <div class="invalid-feedback d-block" id="displayNameError"><fmt:message key="${smartClientErrors.displayName}"/></div>
+                </c:if>
             </div>
             <div class="mb-2">
                 <label for="authMethod" class="form-label"><fmt:message key="smart.admin.col.authMethod"/></label>
-                <select class="form-select" id="authMethod" name="authMethod">
+                <select class="form-select${empty smartClientErrors.authMethod ? '' : ' is-invalid'}" id="authMethod" name="authMethod" aria-invalid="${not empty smartClientErrors.authMethod}" aria-describedby="authMethodError">
                     <option value="private_key_jwt">private_key_jwt</option>
-                    <option value="client_secret_basic">client_secret_basic</option>
+                    <option value="client_secret_basic" ${smartClientEntries.authMethod eq 'client_secret_basic' ? 'selected' : ''}>client_secret_basic</option>
                 </select>
+                <c:if test="${not empty smartClientErrors.authMethod}">
+                    <div class="invalid-feedback d-block" id="authMethodError"><fmt:message key="${smartClientErrors.authMethod}"/></div>
+                </c:if>
             </div>
             <div class="mb-2">
                 <label for="clientSecret" class="form-label"><fmt:message key="smart.admin.label.clientSecret"/></label>
-                <input type="password" class="form-control" id="clientSecret" name="clientSecret" autocomplete="new-password">
+                <input type="password" class="form-control${empty smartClientErrors.clientSecret ? '' : ' is-invalid'}" id="clientSecret" name="clientSecret" minlength="16" autocomplete="new-password" aria-invalid="${not empty smartClientErrors.clientSecret}" aria-describedby="clientSecretError">
+                <c:if test="${not empty smartClientErrors.clientSecret}">
+                    <div class="invalid-feedback d-block" id="clientSecretError"><fmt:message key="${smartClientErrors.clientSecret}"/></div>
+                </c:if>
             </div>
             <div class="mb-2">
                 <label for="jwksUri" class="form-label"><fmt:message key="smart.admin.label.jwksUri"/></label>
-                <input type="url" class="form-control" id="jwksUri" name="jwksUri">
+                <input type="url" class="form-control${empty smartClientErrors.jwksUri ? '' : ' is-invalid'}" id="jwksUri" name="jwksUri" value="${carlos:forHtmlAttribute(smartClientEntries.jwksUri)}" aria-invalid="${not empty smartClientErrors.jwksUri}" aria-describedby="jwksUriError">
+                <c:if test="${not empty smartClientErrors.jwksUri}">
+                    <div class="invalid-feedback d-block" id="jwksUriError"><fmt:message key="${smartClientErrors.jwksUri}"/></div>
+                </c:if>
             </div>
             <div class="mb-2">
                 <label for="jwksJson" class="form-label"><fmt:message key="smart.admin.label.jwksJson"/></label>
-                <textarea class="form-control" id="jwksJson" name="jwksJson" rows="3"></textarea>
+                <textarea class="form-control${empty smartClientErrors.jwksJson ? '' : ' is-invalid'}" id="jwksJson" name="jwksJson" rows="3" aria-invalid="${not empty smartClientErrors.jwksJson}" aria-describedby="jwksJsonError"></textarea>
+                <c:if test="${not empty smartClientErrors.jwksJson}">
+                    <div class="invalid-feedback d-block" id="jwksJsonError"><fmt:message key="${smartClientErrors.jwksJson}"/></div>
+                </c:if>
             </div>
             <div class="mb-2">
                 <label for="redirectUris" class="form-label"><fmt:message key="smart.admin.label.redirectUris"/></label>
-                <textarea class="form-control" id="redirectUris" name="redirectUris" rows="2" required></textarea>
+                <textarea class="form-control${empty smartClientErrors.redirectUris ? '' : ' is-invalid'}" id="redirectUris" name="redirectUris" rows="2" required aria-invalid="${not empty smartClientErrors.redirectUris}" aria-describedby="redirectUrisError"><carlos:encode value="${smartClientEntries.redirectUris}"/></textarea>
+                <c:if test="${not empty smartClientErrors.redirectUris}">
+                    <div class="invalid-feedback d-block" id="redirectUrisError"><fmt:message key="${smartClientErrors.redirectUris}"/></div>
+                </c:if>
             </div>
             <div class="mb-3">
                 <label for="allowedScopes" class="form-label"><fmt:message key="smart.admin.col.scopes"/></label>
-                <input type="text" class="form-control" id="allowedScopes" name="allowedScopes" required>
+                <input type="text" class="form-control${empty smartClientErrors.allowedScopes ? '' : ' is-invalid'}" id="allowedScopes" name="allowedScopes" value="${carlos:forHtmlAttribute(smartClientEntries.allowedScopes)}" required aria-invalid="${not empty smartClientErrors.allowedScopes}" aria-describedby="allowedScopesError">
+                <c:if test="${not empty smartClientErrors.allowedScopes}">
+                    <div class="invalid-feedback d-block" id="allowedScopesError"><fmt:message key="${smartClientErrors.allowedScopes}"/></div>
+                </c:if>
             </div>
             <button type="submit" class="btn btn-primary"><fmt:message key="smart.admin.btn.saveClient"/></button>
         </form>

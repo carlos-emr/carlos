@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.integration.smart.service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nimbusds.jose.jwk.JWKSet;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
@@ -47,6 +48,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Supplier;
+import java.util.stream.Stream;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -121,6 +124,8 @@ public class SmartAdminService {
     /**
      * Registers or updates a confidential SMART client after validating HTTPS redirect URIs,
      * allowed scopes, and cryptographic credentials ({@code _admin.smart w}).
+     *
+     * @throws SmartClientEntryException when an entry is not acceptable
      */
     @Transactional
     public SmartClient registerClient(
@@ -135,7 +140,8 @@ public class SmartAdminService {
             String allowedScopes) {
         requireAdmin(admin, "w");
         validateClientMetadata(clientId, displayName, redirectUris);
-        String normalizedScopes = SmartScopeParser.format(SmartScopeParser.parse(allowedScopes));
+        String normalizedScopes = accept("allowedScopes", "smart.admin.error.scopes",
+                () -> SmartScopeParser.format(SmartScopeParser.parse(allowedScopes)));
         String secretHash = resolveClientSecretHash(authMethod, rawClientSecret, jwksUri, jwksJson);
 
         Instant now = clock.instant();
@@ -169,45 +175,75 @@ public class SmartAdminService {
 
     private void validateClientMetadata(String clientId, String displayName, List<String> redirectUris) {
         if (clientId == null || !clientId.matches("^[A-Za-z0-9._-]{3,128}$")) {
-            throw new SmartProtocolException(400, "invalid_request", "Invalid client_id format");
+            throw new SmartClientEntryException("clientId", "smart.admin.error.clientId");
         }
         if (displayName == null || displayName.isBlank() || displayName.length() > 128) {
-            throw new SmartProtocolException(400, "invalid_request", "Invalid display_name");
+            throw new SmartClientEntryException("displayName", "smart.admin.error.displayName");
         }
         if (redirectUris == null || redirectUris.isEmpty()) {
-            throw new SmartProtocolException(400, "invalid_request", "At least one HTTPS redirect_uri is required");
+            throw new SmartClientEntryException("redirectUris", "smart.admin.error.redirectUris");
         }
         for (String uri : redirectUris) {
-            originValidator.validateHttpsUri(uri, "redirect_uri");
+            accept("redirectUris", "smart.admin.error.redirectUris",
+                    () -> originValidator.validateHttpsUri(uri, "redirect_uri"));
         }
     }
 
     private String resolveClientSecretHash(
             String authMethod, String rawClientSecret, String jwksUri, String jwksJson) {
+        // Both are stored whichever method is chosen, so both are checked for either.
+        validateKeySources(jwksUri, jwksJson);
         if (SmartClient.AUTH_PRIVATE_KEY_JWT.equals(authMethod)) {
-            validatePrivateKeyJwtMaterial(jwksUri, jwksJson);
+            if (trimToNull(jwksJson) == null && trimToNull(jwksUri) == null) {
+                throw new SmartClientEntryException("jwksJson", "smart.admin.error.keySetMissing");
+            }
             return null;
         }
         if (SmartClient.AUTH_CLIENT_SECRET_BASIC.equals(authMethod)) {
-            return SmartSecretHasher.hashClientSecret(rawClientSecret);
+            return accept("clientSecret", "smart.admin.error.clientSecret",
+                    () -> SmartSecretHasher.hashClientSecret(rawClientSecret));
         }
-        throw new SmartProtocolException(400, "invalid_request", "Unsupported client auth_method");
+        throw new SmartClientEntryException("authMethod", "smart.admin.error.authMethod");
     }
 
-    private void validatePrivateKeyJwtMaterial(String jwksUri, String jwksJson) {
-        if ((jwksJson == null || jwksJson.isBlank()) && (jwksUri == null || jwksUri.isBlank())) {
-            throw new SmartProtocolException(
-                    400, "invalid_request", "private_key_jwt client requires jwks_json or jwks_uri");
-        }
-        if (jwksUri != null && !jwksUri.isBlank()) {
-            originValidator.validateHttpsUri(jwksUri, "jwks_uri");
-        }
-        if (jwksJson != null && !jwksJson.isBlank()) {
+    private void validateKeySources(String jwksUri, String jwksJson) {
+        if (trimToNull(jwksJson) != null) {
+            if (holdsSecretKey(jwksJson)) {
+                throw new SmartClientEntryException("jwksJson", "smart.admin.error.privateKey");
+            }
             try {
                 JWKSet.parse(jwksJson);
             } catch (ParseException e) {
-                throw new SmartProtocolException(400, "invalid_request", "Invalid inline JWKS JSON");
+                throw new SmartClientEntryException("jwksJson", "smart.admin.error.keySet");
             }
+        }
+        if (trimToNull(jwksUri) != null) {
+            accept("jwksUri", "ereferral.admin.error.address",
+                    () -> originValidator.validateHttpsUri(jwksUri, "jwks_uri"));
+        }
+    }
+
+    /**
+     * Finds the private part ({@code d}, or {@code priv} for newer key types) or shared value ({@code k})
+     * of a key by name (RFC 7517 and 7518). The key parser would pass over a key of a type it does not know.
+     */
+    private static boolean holdsSecretKey(String pasted) {
+        if (pasted.contains("PRIVATE KEY-----")) {
+            return true;
+        }
+        try {
+            JsonNode entered = JSON.readTree(pasted);
+            return Stream.of("d", "k", "priv").anyMatch(name -> entered.findValue(name) != null);
+        } catch (JsonProcessingException notJson) {
+            return false;
+        }
+    }
+
+    private static <V> V accept(String field, String messageKey, Supplier<V> check) {
+        try {
+            return check.get();
+        } catch (SmartProtocolException | IllegalArgumentException refused) {
+            throw new SmartClientEntryException(field, messageKey);
         }
     }
 

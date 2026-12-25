@@ -24,7 +24,6 @@ package io.github.carlos_emr.carlos.integration.smart.web;
 
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
-import io.github.carlos_emr.carlos.integration.smart.model.SmartClient;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAdminService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
@@ -33,7 +32,6 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import java.util.List;
 import java.util.Objects;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
@@ -87,13 +85,18 @@ public class ViewSmartClients2Action extends ActionSupport {
             return NONE;
         }
 
-        List<SmartClient> clients = adminService.listClients(loggedInInfo);
+        fillPage(request, adminService, loggedInInfo,
+                securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.SMART_ADMIN, "w", null));
+        return SUCCESS;
+    }
+
+    /** Sets what the page needs, here and where a refused entry shows the page again. */
+    static void fillPage(
+            HttpServletRequest request, SmartAdminService adminService, LoggedInInfo loggedInInfo, boolean canWrite) {
         request.setAttribute("smartAdminLocale", LocaleUtils.resolveBundleLocale(request));
-        request.setAttribute("smartClients", clients);
+        request.setAttribute("smartClients", adminService.listClients(loggedInInfo));
         request.setAttribute("smartSigningKeys",
                 adminService.listSigningKeys(loggedInInfo).stream().map(SmartSigningKeyDto::of).toList());
-        request.setAttribute("canWriteSmart", Boolean.valueOf(
-                securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.SMART_ADMIN, "w", null)));
-        return SUCCESS;
+        request.setAttribute("canWriteSmart", canWrite);
     }
 }

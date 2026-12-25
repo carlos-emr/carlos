@@ -9,6 +9,7 @@ import static org.assertj.core.api.InstanceOfAssertFactories.LIST;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -26,7 +27,9 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import javax.crypto.spec.SecretKeySpec;
 import org.apache.struts2.ActionContext;
 import org.apache.struts2.ServletActionContext;
@@ -35,8 +38,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * What the buttons of the SMART administration page do on the server.
@@ -89,6 +95,81 @@ class SmartAdminActionsUnitTest {
                 .hasToString("SmartSigningKeyDto[kid=" + key.getKid() + ", algorithm=ES384, created="
                         + DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.systemDefault())
                                 .format(key.getCreatedAt()) + ", until=null]");
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', nullValues = "-", value = {
+            "clientId|FAKE client|smart.admin.error.clientId",
+            "displayName|-|smart.admin.error.displayName",
+            "authMethod|none|smart.admin.error.authMethod",
+            "clientSecret|FAKE-short|smart.admin.error.clientSecret",
+            "clientSecret|-|smart.admin.error.clientSecret",
+            "redirectUris|-|smart.admin.error.redirectUris",
+            "redirectUris|http://partner.example.test/callback|smart.admin.error.redirectUris",
+            "allowedScopes|everything|smart.admin.error.scopes",
+            "allowedScopes|-|smart.admin.error.scopes",
+            "jwksUri|http://partner.example.test/jwks|ereferral.admin.error.address",
+            "jwksJson|not a key set|smart.admin.error.keySet"})
+    @DisplayName("should show the form again and say which entry was refused")
+    void shouldShowFormAgain_whenEntryIsRefused(String field, String entry, String messageKey) throws Exception {
+        SmartClientDao clients = mock(SmartClientDao.class);
+        SaveSmartClient2Action action = saveAction(clients);
+        ReflectionTestUtils.setField(action, field, entry);
+
+        assertThat(action.execute()).isEqualTo("invalid");
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(request.getAttribute("smartClientErrors")).isEqualTo(Map.of(field, messageKey));
+        verify(clients, never()).persist(any());
+        assertThat(request.getAttribute("canWriteSmart")).isEqualTo(true);
+        assertThat(request.getAttribute("smartClients")).isEqualTo(List.of());
+    }
+
+    @Test
+    @DisplayName("should ask for a key when the application signs its requests")
+    void shouldAskForKeySet_whenApplicationSignsItsRequests() throws Exception {
+        SaveSmartClient2Action action = saveAction(mock(SmartClientDao.class));
+        action.setAuthMethod("private_key_jwt");
+        action.setJwksUri(" ");
+
+        assertThat(action.execute()).isEqualTo("invalid");
+
+        assertThat(request.getAttribute("smartClientErrors"))
+                .isEqualTo(Map.of("jwksJson", "smart.admin.error.keySetMissing"));
+    }
+
+    @Test
+    @DisplayName("should keep the entries but never hand back a secret or key material")
+    void shouldKeepEntries_withoutSecretAndKeySet() throws Exception {
+        SaveSmartClient2Action action = saveAction(mock(SmartClientDao.class));
+        action.setJwksJson("{\"keys\":[{\"kty\":\"oct\",\"k\":\"FAKE-shared\"}]}");
+
+        assertThat(action.execute()).isEqualTo("invalid");
+
+        assertThat(request.getAttribute("smartClientErrors"))
+                .isEqualTo(Map.of("jwksJson", "smart.admin.error.privateKey"));
+        assertThat(request.getAttribute("smartClientEntries")).isEqualTo(Map.of(
+                "clientId", "FAKE-client", "displayName", "FAKE App", "authMethod", "client_secret_basic",
+                "jwksUri", "https://partner.example.test/jwks",
+                "redirectUris", "https://partner.example.test/callback", "allowedScopes", "launch openid"));
+        for (String name : Collections.list(request.getAttributeNames())) {
+            assertThat(String.valueOf(request.getAttribute(name))).doesNotContain("FAKE-shared", "FAKE-secret");
+        }
+    }
+
+    /** The save button of a form with acceptable entries, on the real service. */
+    private SaveSmartClient2Action saveAction(SmartClientDao clients) {
+        SaveSmartClient2Action action = new SaveSmartClient2Action(security, ontario, new SmartAdminService(
+                ontario, clients, mock(SmartSigningKeyDao.class),
+                new SmartKeyEnvelopeService(new SecretKeySpec(new byte[32], "AES")), null, security, null, null));
+        action.setClientId("FAKE-client");
+        action.setDisplayName("FAKE App");
+        action.setAuthMethod("client_secret_basic");
+        action.setClientSecret("FAKE-secret-0123456789");
+        action.setJwksUri("https://partner.example.test/jwks");
+        action.setRedirectUris("https://partner.example.test/callback");
+        action.setAllowedScopes("launch openid");
+        return action;
     }
 
     @Test

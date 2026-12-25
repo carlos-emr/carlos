@@ -12,6 +12,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.ResourceBundle;
 import org.jsoup.nodes.Document;
 import org.junit.jupiter.api.AfterAll;
@@ -149,6 +150,45 @@ class SmartAdminPageJspIntegrationTest {
         assertThat(html.select("form, button")).isEmpty();
         assertThat(html.text()).contains(text(Locale.ENGLISH, "smart.admin.key.inUse"),
                 text(Locale.ENGLISH, "smart.admin.client.on"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "fr", "es", "pl", "pt-BR"})
+    @DisplayName("should show the reason beside a refused entry and keep the others")
+    void shouldShowReasonBesideField_whenEntryIsRefused(String language) throws Exception {
+        Locale locale = Locale.forLanguageTag(language);
+        Map<String, String> reasons = Map.of("clientId", "smart.admin.error.clientId",
+                "displayName", "smart.admin.error.displayName", "authMethod", "smart.admin.error.authMethod",
+                "clientSecret", "smart.admin.error.clientSecret", "jwksUri", "ereferral.admin.error.address",
+                "jwksJson", "smart.admin.error.privateKey", "redirectUris", "smart.admin.error.redirectUris",
+                "allowedScopes", "smart.admin.error.scopes");
+
+        for (Map.Entry<String, String> reason : reasons.entrySet()) {
+            Document html = page(locale, request -> {
+                request.setAttribute("smartClientErrors", Map.of(reason.getKey(), reason.getValue()));
+                request.setAttribute("smartClientEntries", Map.of("clientId", "FAKE <\"id\">",
+                        "displayName", "FAKE App", "authMethod", "client_secret_basic",
+                        "jwksUri", "https://partner.example.test/jwks",
+                        "redirectUris", "https://partner.example.test/a\nhttps://partner.example.test/b",
+                        "allowedScopes", "launch openid"));
+            });
+
+            assertThat(html.select(".alert-danger[role=alert]").text()).isEqualTo(text(locale, "smart.admin.error.notSaved"));
+            assertThat(html.select(".is-invalid").eachAttr("name")).containsExactly(reason.getKey());
+            assertThat(html.select("#" + reason.getKey() + "Error").text()).isEqualTo(text(locale, reason.getValue()));
+            assertThat(html.select("[name=" + reason.getKey() + "]").attr("aria-describedby"))
+                    .contains(reason.getKey() + "Error");
+            assertThat(html.select("#clientId").val()).isEqualTo("FAKE <\"id\">");
+            assertThat(html.select("#displayName").val()).isEqualTo("FAKE App");
+            assertThat(html.select("#authMethod option[selected]").val()).isEqualTo("client_secret_basic");
+            assertThat(html.select("#jwksUri").val()).isEqualTo("https://partner.example.test/jwks");
+            assertThat(html.select("#redirectUris").first().wholeText())
+                    .isEqualTo("https://partner.example.test/a\nhttps://partner.example.test/b");
+            assertThat(html.select("#allowedScopes").val()).isEqualTo("launch openid");
+            assertThat(html.select("#clientSecret").val()).isEmpty();
+            assertThat(html.select("#jwksJson").first().wholeText()).isEmpty();
+            assertThat(html.text()).doesNotContain("???");
+        }
     }
 
     private static SmartClient client(String clientId, String name, boolean enabled) {

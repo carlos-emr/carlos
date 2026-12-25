@@ -5,14 +5,22 @@
 package io.github.carlos_emr.carlos.integration.smart;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.nimbusds.jose.jwk.Curve;
+import com.nimbusds.jose.jwk.ECKey;
 import com.nimbusds.jose.jwk.JWK;
 import com.nimbusds.jose.jwk.JWKSet;
+import com.nimbusds.jose.jwk.OctetSequenceKey;
+import com.nimbusds.jose.jwk.RSAKey;
+import com.nimbusds.jose.jwk.gen.ECKeyGenerator;
+import com.nimbusds.jose.jwk.gen.OctetSequenceKeyGenerator;
+import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import com.nimbusds.jwt.SignedJWT;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
@@ -24,6 +32,7 @@ import io.github.carlos_emr.carlos.integration.smart.dao.SmartSigningKeyDao;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartClient;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartSigningKey;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAdminService;
+import io.github.carlos_emr.carlos.integration.smart.service.SmartClientEntryException;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.time.Duration;
@@ -40,6 +49,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
@@ -220,6 +232,49 @@ class SmartAdminServiceIntegrationTest {
         assertThat(client().isEnabled()).isFalse();
         service.setClientEnabled(administrator, "FAKE-client", true);
         assertThat(client().isEnabled()).isTrue();
+    }
+
+    @ParameterizedTest(name = "[{index}] {0}")
+    @MethodSource("secretKeyMaterial")
+    @DisplayName("should not store key material that only the application may know")
+    void shouldRefuseKeySet_withPrivateOrSharedKey(String authMethod, String pasted, String secretPart) {
+        assertThatThrownBy(() -> service.registerClient(administrator, "FAKE-client", "FAKE App", authMethod,
+                "FAKE-secret-0123456789", "https://partner.example.test/jwks", pasted,
+                List.of("https://partner.example.test/callback"), "launch patient/Patient.rs"))
+                .isInstanceOf(SmartClientEntryException.class)
+                .extracting("field", "messageKey").containsExactly("jwksJson", "smart.admin.error.privateKey");
+        assertThat(clients.findByClientId("FAKE-client")).isEmpty();
+        assertThatThrownBy(() -> service.registerClient(administrator, "FAKE-client", "FAKE App", authMethod,
+                "FAKE-secret-0123456789", null, pasted,
+                List.of("https://partner.example.test/callback"), "launch patient/Patient.rs"))
+                .message().doesNotContain(secretPart);
+    }
+
+    static List<Arguments> secretKeyMaterial() throws Exception {
+        RSAKey rsa = new RSAKeyGenerator(2048).keyID("FAKE-rsa").generate();
+        ECKey ec = new ECKeyGenerator(Curve.P_384).keyID("FAKE-ec").generate();
+        OctetSequenceKey shared = new OctetSequenceKeyGenerator(256).keyID("FAKE-shared").generate();
+        String keyMethod = SmartClient.AUTH_PRIVATE_KEY_JWT;
+        return List.of(
+                Arguments.of(keyMethod, new JWKSet(rsa).toString(false), rsa.getPrivateExponent().toString()),
+                Arguments.of(keyMethod, new JWKSet(List.of(rsa.toPublicJWK(), ec)).toString(false), ec.getD().toString()),
+                Arguments.of(keyMethod, new JWKSet(shared).toString(false), shared.getKeyValue().toString()),
+                Arguments.of(keyMethod, ec.toJSONString(), ec.getD().toString()),
+                Arguments.of(keyMethod, "{\"keys\":[{\"kty\":\"FAKE\",\"d\":\"FAKE-private\"}]}", "FAKE-private"),
+                Arguments.of(keyMethod, "-----BEGIN PRIVATE KEY-----\nFAKE-private\n-----END PRIVATE KEY-----", "FAKE-private"),
+                Arguments.of(SmartClient.AUTH_CLIENT_SECRET_BASIC, new JWKSet(rsa).toString(false),
+                        rsa.getPrivateExponent().toString()));
+    }
+
+    @Test
+    @DisplayName("should store the public key set an application sends")
+    void shouldStoreKeySet_withPublicKeysOnly() throws Exception {
+        String publicSet = new JWKSet(new ECKeyGenerator(Curve.P_384).keyID("FAKE-ec").generate()).toString(true);
+
+        service.registerClient(administrator, "FAKE-client", "FAKE App", SmartClient.AUTH_PRIVATE_KEY_JWT, null, null,
+                publicSet, List.of("https://partner.example.test/callback"), "launch patient/Patient.rs");
+
+        assertThat(client().getJwksJson()).isEqualTo(publicSet);
     }
 
     private String rotate() {
