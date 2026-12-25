@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 CARLOS Contributors
 # Stamp the Debian build identity into a prebuilt CARLOS WAR.
 #
 # When debian/rules builds the WAR itself it exports JOB_NAME=carlos-emr-deb and

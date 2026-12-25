@@ -37,14 +37,23 @@ path = [
 SPDX-FileCopyrightText = "2026 CARLOS Contributors"
 SPDX-License-Identifier = "GPL-3.0-or-later"
 
+# CARLOS 2026 client-side CSRF helper pinned by SHA-384 subresource integrity hash in
+# src/main/webapp/WEB-INF/jspf/csrf-token.jspf; recorded here so its bytes stay unchanged.
+[[annotations]]
+path = "main/webapp/share/javascript/csrfTokenFetch.js"
+SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "AGPL-3.0-or-later"
+
 # Test data written for CARLOS in 2026. A notice inside would change the input under test, or a
 # checksum that a test or the clean-room evidence holds. A new sample is added here by name.
 [[annotations]]
 path = [
   "test/resources/cds-export/legacy-job-document-v1.json",
   "test/resources/cds-export/legacy-medication-preparation-duration-days.json",
+  "test/resources/cds-spec/coverage.json",
   "test/resources/demographic/cds-performance-proof-shape.json",
   "test/resources/eform/retired-lab-ds-stub-sendbeacon.js",
+  "test/resources/encounter/saved-encounter-before-templates.ser",
   "test/resources/hrm/conformance/fake-hrm-corrupt-ciphertext.enc",
   "test/resources/htmlpdf/edge/empty-elements.html",
   "test/resources/htmlpdf/edge/entities.html",
@@ -90,6 +99,7 @@ path = [
   "test/resources/olis/conformance/hl7-rsp-k11-dsc.hl7",
   "test/resources/olis/conformance/negative-soap-fault.xml",
   "test/resources/olis/conformance/negative-xxe-soap.xml",
+  "test/resources/olis/conformance/oscar19-historical-olis.hl7",
   "test/resources/patient-letter-templates/accepted/every-name.html",
   "test/resources/patient-letter-templates/accepted/export-noise.html",
   "test/resources/patient-letter-templates/accepted/plain-letter.html",
@@ -146,8 +156,15 @@ path = [
   "test/resources/pdf/unicode-clinical-print.pdf",
   "test/resources/pdf/unicode-lab-print.pdf",
   "test/resources/policy/jsp-raw-scriptlet-baseline.txt",
+  "test/resources/surefire-unmatched-baseline.txt",
+  "test/resources/xml/jaxb-character-array-baseline.xml",
+  "test/resources/xml/jaxb-fax-response.xml",
+  "test/resources/xml/published-beta6-glassfish/provenance.json",
   "test/resources/xml/tree-parity/archive-provider-lab-routing.xml",
   "test/resources/xml/tree-parity/flowsheet-export-diabetesQueensFlowsheet.xml",
+  "test/resources/xml/tree-parity/flowsheet-item-payload.xml",
+  "test/resources/xml/tree-parity/flowsheet-target-saved-twice.xml",
+  "test/resources/xml/tree-parity/flowsheet-warning-saved.xml",
   "test/resources/xml/tree-parity/measurement-export-full.xml",
   "test/resources/xml/tree-parity/measurement-export-minimal.xml",
   "test/resources/xml/tree-parity/report-annotated.xml",

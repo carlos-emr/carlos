@@ -1,15 +1,17 @@
 version = 1
 
-# Repository settings and AI instructions written for CARLOS in 2026. This file records them so
-# that .github/, which only the repository owner edits, does not have to change. The two other
-# entries are JSON and a generated lock file. src/, docs/, scripts/ and database/mysql/ have
+# Repository settings, CI/tooling definitions, and AI instructions written for CARLOS in 2026.
+# This file records them so that .github/, which only the repository owner edits, does not have to
+# change, and JSON/checksum/lock files stay valid. src/, docs/, scripts/ and database/mysql/ have
 # their own REUSE.toml. Not listed: .github/agents/, which reuses text from guides written in
 # 2025, before CARLOS. Other files that are not listed here have not been reviewed.
 [[annotations]]
 path = [
   ".claude/hooks/test-sql-safety-fixtures.json",
-  "codeql/customizations/codeql-pack.lock.yml",
   ".github/actionlint.yaml",
+  ".github/actions/dev-container/action.yml",
+  ".github/codeql/codeql-config.yml",
+  ".github/codeql/extensions/carlos-java-models/models/legacy-jdbc-sql-sanitizers.yml",
   ".github/codeql/extensions/carlos-java-models/models/owasp-encoder-sanitizers.yml",
   ".github/codeql/extensions/carlos-java-models/models/path-validation-sanitizers.yml",
   ".github/codeql/extensions/carlos-java-models/qlpack.yml",
@@ -18,13 +20,77 @@ path = [
   ".github/instructions/database-rules.instructions.md",
   ".github/instructions/jsp-security.instructions.md",
   ".github/instructions/test-rules.instructions.md",
+  ".github/pmd/carlos-ruleset.xml",
+  ".github/release-build/Dockerfile",
   ".github/release.yml",
+  ".github/spotbugs/spotbugs-exclude.xml",
+  ".github/workflows/bdd-test-naming.yml",
+  ".github/workflows/ci-validation.yml",
   ".github/workflows/db-schema-verify.yml",
+  ".github/workflows/i18n-validation-workflow.yml",
   ".github/workflows/jrxml-converter-tests.yml",
   ".github/workflows/opencode-notice.yml",
   ".github/workflows/opencode-report.yml",
   ".github/workflows/opencode-validation.yml",
+  ".github/workflows/opencode.yml",
+  ".github/workflows/pmd.yml",
+  ".github/workflows/pr-quality-diagnostics.yml",
+  ".github/workflows/pr-type-labels.yml",
   ".github/workflows/publish-release.yml",
+  ".github/workflows/script-regressions.yml",
+  ".github/workflows/semgrep.yml",
+  ".github/workflows/spotbugs.yml",
+  ".mvn/checksums/checksums.sha512",
+  "codeql/customizations/codeql-pack.lock.yml",
+]
+SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+# Debian packaging metadata, debhelper/systemd units, AppArmor profile, lock/checksum/pin files,
+# and JSON manifests written for CARLOS in 2026 (matching debian/copyright `Files: debian/*`,
+# AGPL-3.0-or-later). Recorded here rather than inline so debhelper/control/changelog/JSON/pin
+# syntax stays untouched. Deliberately excludes debian/chromium.pin and debian/fetch-chromium.sh
+# (declared GPL-2+ in debian/copyright) and debian/ files that carry their own inline notices.
+[[annotations]]
+path = [
+  "debian/.gitignore",
+  "debian/README.source",
+  "debian/assets/apparmor/carlos-emr-chromium",
+  "debian/assets/o19-manifest/o19_preflight.json",
+  "debian/assets/o19-manifest/o19map_props.json",
+  "debian/assets/o19-manifest/o19map_schema.json",
+  "debian/assets/o19-manifest/stock-eform-assets.json",
+  "debian/assets/skel/renderer.env",
+  "debian/assets/tests/requirements.txt",
+  "debian/carlos-ctl.pin",
+  "debian/carlos-emr-drugref.README.Debian",
+  "debian/carlos-emr-drugref.lintian-overrides",
+  "debian/carlos-emr-drugref.postinst",
+  "debian/carlos-emr-drugref.postrm",
+  "debian/carlos-emr.README.Debian",
+  "debian/carlos-emr.carlos-emr-backup-verify.service",
+  "debian/carlos-emr.carlos-emr-backup-verify.timer",
+  "debian/carlos-emr.carlos-emr-backup.service",
+  "debian/carlos-emr.carlos-emr-backup.timer",
+  "debian/carlos-emr.carlos-emr-cert-renew.service",
+  "debian/carlos-emr.carlos-emr-cert-renew.timer",
+  "debian/carlos-emr.carlos-emr-provision.service",
+  "debian/carlos-emr.carlos-emr.service",
+  "debian/carlos-emr.config",
+  "debian/carlos-emr.lintian-overrides",
+  "debian/carlos-emr.postinst",
+  "debian/carlos-emr.postrm",
+  "debian/carlos-emr.preinst",
+  "debian/carlos-emr.prerm",
+  "debian/carlos-emr.templates",
+  "debian/carlos-emr.triggers",
+  "debian/changelog",
+  "debian/control",
+  "debian/drugref-dependencies-lock.json",
+  "debian/drugref-maven-checksums/checksums.sha512",
+  "debian/drugref.pin",
+  "debian/source/format",
+  "debian/source/options",
 ]
 SPDX-FileCopyrightText = "2026 CARLOS Contributors"
 SPDX-License-Identifier = "AGPL-3.0-or-later"
