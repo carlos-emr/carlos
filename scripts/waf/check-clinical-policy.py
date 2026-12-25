@@ -348,24 +348,73 @@ def olis_reply_cases():
 
 
 def olis_reason_cases(variants, inbound):
-    """OntarioMD OLIS v4.4 consent override reason exclusion (1188) mirroring DHDR."""
+    """The OLIS consent reason exclusions (1184, 1185, 1188) mirroring DHDR.
+
+    The page sends the reason to three addresses: Refuse and Cancel to consentDecision, Continue to
+    consentContext (FHIR), and to the search itself, which repeats it from then on (HL7 and FHIR).
+    """
     cases = []
-    decision = (("demographicNo", "123"), ("decision", "CONTINUE"), ("consentBasis", "EXPRESS_PATIENT_CONSENT"))
-    for i, reason in enumerate(DHDR_REASONS):
-        cases.append(request_case(f"olis-reason-{i + 1}", 7439, OLIS_DECISION, "reason", reason, extra=decision))
+    patient = ("demographicNo", "123")
+    for name, route, field, others in (
+        ("olis-reason", OLIS_DECISION, "reason",
+         (patient, ("decision", "REFUSE"), ("consentBasis", "PATIENT_EXPRESS"))),
+        ("olis-context-reason", "/carlos/olis/consentContext", "reason",
+         (patient, ("blockType", "TEST_REQUEST_320"), ("consentBasis", "PATIENT_EXPRESS"),
+          ("transactionLogId", "7"))),
+        ("olis-query-reason", "/carlos/olis/query", "consentReason",
+         (patient, ("transport", "HL7_SOAP"), ("dateAxis", "specimen.collected"), ("startDate", "2026-01-01"),
+          ("consentOverride", "true"), ("consentBasis", "PATIENT_EXPRESS"))),
+    ):
+        for i, reason in enumerate(DHDR_REASONS):
+            cases.append(request_case(f"{name}-{i + 1}", 7439, route, field, reason, extra=others))
+        for variant, value in variants:
+            cases.append(request_case(f"{name}-{variant}", 7439, route, field, value, extra=others))
+        cases.append(request_case(f"{name}-route-Evil", 7439, route + "Evil", field, RFI, extra=others, **inbound))
+        cases.append(request_case(f"{name}-route-child", 7439, route + "/child", field, RFI, extra=others, **inbound))
+        for wrong_method in ("GET", "PUT"):
+            cases.append(request_case(f"{name}-wrong-{wrong_method}", 7439, route, field, RFI,
+                                      wrong_method, others, **inbound))
+        other = others[1][0]
+        cases.append(request_case(f"{name}-nonprose-{other}", 7439, route, other, RFI,
+                                  extra=((field, "Routine"),), **inbound))
+        cases.append(request_case(f"{name}-xss-still-inspected", 7439, route, field, XSS,
+                                  extra=others, expect="inbound", signatures=("941100", "941110")))
+    return cases
+
+
+EREFERRAL_MESSAGE = "/carlos/ereferral/sendMessage"
+# What a clinician writes to the other side of a referral: five of these were refused before rule 1186.
+EREFERRAL_MESSAGES = (
+    "Results are ready; find attached the CBC and lytes.",
+    "Echo attached; find enclosed ECG from last month.",
+    "Patient moved to Ottawa; who should take over the referral?",
+    "Thank you for seeing her. Please select one of the two dates and order the MRI.",
+    "Seen today.\nMore results pending; will forward when final.",
+    "Wound clean, day 3 post op\nSutures out Friday",
+)
+
+
+def ereferral_message_cases(variants, inbound):
+    """The message box of the eReferral page, exempted by 1186."""
+    cases = []
+    referral = (("serviceRequestId", "fake-request-1"),)
+    for i, message in enumerate(EREFERRAL_MESSAGES):
+        # A browser sends the line breaks of a text box as CR LF.
+        cases.append(request_case(f"ereferral-message-{i + 1}", 7483, EREFERRAL_MESSAGE, "messageText",
+                                  message.replace("\n", "\r\n"), extra=referral))
     for variant, value in variants:
-        cases.append(request_case(f"olis-reason-{variant}", 7439, OLIS_DECISION, "reason", value, extra=decision))
-    cases.append(request_case("olis-reason-route-Evil", 7439, OLIS_DECISION + "Evil", "reason", RFI,
-                              extra=decision, **inbound))
-    cases.append(request_case("olis-reason-route-child", 7439, OLIS_DECISION + "/child", "reason", RFI,
-                              extra=decision, **inbound))
+        cases.append(request_case(f"ereferral-message-{variant}", 7483, EREFERRAL_MESSAGE, "messageText", value,
+                                  extra=referral))
+    for suffix in ("Evil", "/child"):
+        cases.append(request_case(f"ereferral-message-route-{suffix.strip('/')}", 7483, EREFERRAL_MESSAGE + suffix,
+                                  "messageText", RFI, extra=referral, **inbound))
     for wrong_method in ("GET", "PUT"):
-        cases.append(request_case(f"olis-reason-wrong-{wrong_method}", 7439, OLIS_DECISION, "reason", RFI,
-                                  wrong_method, decision, **inbound))
-    cases.append(request_case("olis-reason-nonprose-decision", 7439, OLIS_DECISION, "decision", RFI,
-                              extra=(("reason", "Routine"),), **inbound))
-    cases.append(request_case("olis-reason-xss-still-inspected", 7439, OLIS_DECISION, "reason", XSS,
-                              extra=decision, expect="inbound", signatures=("941100", "941110")))
+        cases.append(request_case(f"ereferral-message-wrong-{wrong_method}", 7483, EREFERRAL_MESSAGE, "messageText",
+                                  RFI, wrong_method, referral, **inbound))
+    cases.append(request_case("ereferral-message-nonprose-serviceRequestId", 7483, EREFERRAL_MESSAGE,
+                              "serviceRequestId", RFI, extra=(("messageText", "Routine"),), **inbound))
+    cases.append(request_case("ereferral-message-xss-still-inspected", 7483, EREFERRAL_MESSAGE, "messageText", XSS,
+                              extra=referral, expect="inbound", signatures=("941100", "941110")))
     return cases
 
 
@@ -841,6 +890,7 @@ def build_cases(phrases, corpus, repo=ROOT):
     cases.extend(dhdr_reason_cases(variants, inbound))
     cases.extend(olis_reply_cases())
     cases.extend(olis_reason_cases(variants, inbound))
+    cases.extend(ereferral_message_cases(variants, inbound))
     cases.extend(fhir_version_cases())
     cases.extend(fhir_message_cases(variants, inbound))
 

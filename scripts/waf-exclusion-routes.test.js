@@ -934,6 +934,7 @@ test('shouldKeepClinicalRequestAndResponseExceptionsOnExactRoutes_forMilestoneFi
     ['1081', ['admin/dhdr/transactionLog']], ['1082', ['admin/dhdr/consentReport']],
     ['1083', ['admin/dhdr/consentReport']],
     // OntarioMD OLIS v4.4: the override reason, and the replies that carry OLIS/HIAL/CMS diagnostics.
+    ['1184', ['olis/consentContext']], ['1185', ['olis/query']], ['1186', ['ereferral/sendMessage']],
     ['1188', ['olis/consentDecision']], ['1304', ['olis/query']], ['1305', ['olis/consentDecision']],
     ['1306', ['olis/consentContext']], ['1307', ['olis/viewletOutcome']],
     ['1308', ['admin/olis/transactionLog']], ['1309', ['admin/olis/consentReport']],

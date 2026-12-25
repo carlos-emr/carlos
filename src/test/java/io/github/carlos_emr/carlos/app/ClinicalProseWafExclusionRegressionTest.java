@@ -198,8 +198,12 @@ class ClinicalProseWafExclusionRegressionTest {
                 Arguments.of("1142", "/carlos/admin/ProviderTemplate", "POST", List.of("value")),
                 // The DHDR consent override reason (#3983).
                 Arguments.of("1187", "/carlos/dhdr/consentDecision", "POST", List.of("reason")),
-                // OntarioMD OLIS v4.4 consent override reason.
+                // OntarioMD OLIS v4.4 consent override reason: Refuse, then Continue over FHIR and over HL7.
                 Arguments.of("1188", "/carlos/olis/consentDecision", "POST", List.of("reason")),
+                Arguments.of("1184", "/carlos/olis/consentContext", "POST", List.of("reason")),
+                Arguments.of("1185", "/carlos/olis/query", "POST", List.of("consentReason")),
+                // The message box of the eReferral page.
+                Arguments.of("1186", "/carlos/ereferral/sendMessage", "POST", List.of("messageText")),
                 Arguments.of("1143", "/carlos/casemgmt/ViewForward", "GET", List.of("reason")),
                 Arguments.of("1144", "/carlos/CaseManagementEntry", "GET", List.of("reason")),
                 // 2026.08.0 second-pass sweep: the clinical pages, then (1169 on) the
