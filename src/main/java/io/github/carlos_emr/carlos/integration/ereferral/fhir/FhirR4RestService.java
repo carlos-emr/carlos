@@ -121,6 +121,8 @@ public class FhirR4RestService {
     private static final String PARAM_ID = "_id";
     private static final String PARAM_COUNT = "_count";
     private static final String PARAM_OFFSET = "_offset";
+    /** Stands for all parameters of a page whose search was sent by POST. */
+    private static final String PARAM_PAGE = "_page";
     private static final String PARAM_SUBJECT = "subject";
     private static final String PARAM_FAMILY = "family";
     private static final String PARAM_GIVEN = "given";
@@ -165,6 +167,7 @@ public class FhirR4RestService {
     private final EReferralQuestionnaireResponseDao qrDao;
     private final SecurityInfoManager securityInfoManager;
     private final SmartAuditService auditService;
+    private final FhirR4SearchPageService searchPages;
 
     /** Backward-compatible 9-arg constructor (fails closed on DocumentReference reads without CtlDocumentDao). */
     public FhirR4RestService(
@@ -188,7 +191,8 @@ public class FhirR4RestService {
                 communicationDao,
                 qrDao,
                 securityInfoManager,
-                auditService);
+                auditService,
+                new FhirR4SearchPageService());
     }
 
     /** Full Spring-wired constructor with {@link CtlDocumentDao} ownership enforcement and {@link ClinicDAO}. */
@@ -203,7 +207,8 @@ public class FhirR4RestService {
             EReferralCommunicationDao communicationDao,
             EReferralQuestionnaireResponseDao qrDao,
             SecurityInfoManager securityInfoManager,
-            SmartAuditService auditService) {
+            SmartAuditService auditService,
+            FhirR4SearchPageService searchPages) {
         this.availability = Objects.requireNonNull(availability, "availability");
         this.demographicDao = demographicDao;
         this.providerDao = providerDao;
@@ -215,6 +220,7 @@ public class FhirR4RestService {
         this.qrDao = qrDao;
         this.securityInfoManager = securityInfoManager;
         this.auditService = auditService;
+        this.searchPages = Objects.requireNonNull(searchPages, "searchPages");
     }
 
     /**
@@ -271,7 +277,8 @@ public class FhirR4RestService {
      * Searches FHIR R4 resources ({@code GET /fhir/r4/{ResourceType}} or
      * {@code POST /fhir/r4/{ResourceType}/_search}). When {@code postSearch} is {@code true},
      * form parameters are never echoed into {@code self} or {@code next} URLs so PHI never enters
-     * URLs or access logs.
+     * URLs or access logs. Its {@code next} link holds a key that stands for them, see
+     * {@link FhirR4SearchPageService}; the answer to that link is formed like the first one.
      *
      * <p>The answer always tells which criteria were used, as FHIR R4 search 3.1.1.6 requires: a GET
      * in its {@code self} link, a POST in an {@code OperationOutcome} entry. An unknown parameter is
@@ -301,7 +308,9 @@ public class FhirR4RestService {
         requireOntarioAndType(resourceType);
         ScopeContext scopeCtx = evaluateScope(principal, resourceType, 's');
         enforceUserRight(principal, scopeCtx, resourceType);
-        Map<String, String> sent = params != null ? params : Map.of();
+        String pageKey = params == null ? null : params.get(PARAM_PAGE);
+        Map<String, String> sent = params == null ? Map.of()
+                : pageKey == null ? params : openPage(principal, resourceType, params);
         int count = parseBoundedInt(sent.get(PARAM_COUNT), DEFAULT_COUNT, 1, MAX_COUNT);
         int offset = parseBoundedInt(sent.get(PARAM_OFFSET), 0, 0, MAX_OFFSET);
         String base = (fhirBaseUrl != null && !fhirBaseUrl.isBlank()) ? fhirBaseUrl : "https://carlos.local/fhir/r4";
@@ -346,13 +355,25 @@ public class FhirR4RestService {
         Bundle bundle = new Bundle();
         bundle.setType(Bundle.BundleType.SEARCHSET);
         bundle.setTotal(total);
-        if (postSearch) {
-            // Never place POST _search form parameters (potential PHI such as HIN/DOB/name) into URLs.
-            bundle.addLink().setRelation("self").setUrl(base + "/" + resourceType + "/_search");
+        // Never place POST _search form parameters (potential PHI such as HIN/DOB/name) into URLs.
+        boolean sentByPost = postSearch || pageKey != null;
+        boolean hasNext = !page.isEmpty() && nextOffset < total;
+        if (sentByPost) {
+            bundle.addLink().setRelation("self").setUrl(postSearch
+                    ? base + "/" + resourceType + "/_search" : buildPageLink(base, resourceType, pageKey));
+            if (hasNext) {
+                Map<String, String> following = new TreeMap<>();
+                // The names of ignored parameters are enough to say again that some were ignored.
+                sent.forEach((name, value) -> following.put(name, criteria.containsKey(name) ? value : ""));
+                following.put(PARAM_COUNT, String.valueOf(count));
+                following.put(PARAM_OFFSET, String.valueOf(nextOffset));
+                bundle.addLink().setRelation("next").setUrl(buildPageLink(
+                        base, resourceType, searchPages.keep(principal, resourceType, following)));
+            }
         } else {
             bundle.addLink().setRelation("self")
                     .setUrl(buildSearchLink(base, resourceType, criteria, count, offset));
-            if (!page.isEmpty() && nextOffset < total) {
+            if (hasNext) {
                 bundle.addLink().setRelation("next")
                         .setUrl(buildSearchLink(base, resourceType, criteria, count, nextOffset));
             }
@@ -362,7 +383,7 @@ public class FhirR4RestService {
             bundle.addEntry().setFullUrl(fullUrl).setResource(res)
                     .getSearch().setMode(Bundle.SearchEntryMode.MATCH);
         }
-        if (postSearch) {
+        if (sentByPost) {
             bundle.addEntry().setResource(describeCriteria(criteria, launchPatientCriterion, ignoredSome))
                     .getSearch().setMode(Bundle.SearchEntryMode.OUTCOME);
         }
@@ -379,6 +400,21 @@ public class FhirR4RestService {
         int fromIdx = Math.min(offset, total);
         int toIdx = Math.min(fromIdx + count, total);
         return new SearchPage(matches.subList(fromIdx, toIdx), total);
+    }
+
+    /** The parameters a page key stands for. Nothing can be added to them, so nothing is silently left out. */
+    private Map<String, String> openPage(
+            SmartAuthorizationService.SmartPrincipal principal, String resourceType, Map<String, String> params) {
+        if (!readSupportedCriteria(resourceType, params).isEmpty()) {
+            throw new SmartProtocolException(400, ERR_INVALID_REQUEST, "The link to a page takes no search parameter");
+        }
+        return searchPages.find(principal, resourceType, params.get(PARAM_PAGE))
+                .orElseThrow(() -> new SmartProtocolException(410, ERR_GONE,
+                        "The link to this page is no longer valid. Repeat the search"));
+    }
+
+    private static String buildPageLink(String base, String resourceType, String pageKey) {
+        return base + "/" + resourceType + "?" + PARAM_PAGE + "=" + URLEncoder.encode(pageKey, StandardCharsets.UTF_8);
     }
 
     private static String buildSearchLink(

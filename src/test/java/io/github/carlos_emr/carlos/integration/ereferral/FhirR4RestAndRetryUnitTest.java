@@ -45,6 +45,7 @@ import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestCri
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestDao;
 import io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4RestEndpointDispatcher;
 import io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4RestService;
+import io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4SearchPageService;
 import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralEventCode;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralMessageLog;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
@@ -351,7 +352,8 @@ class FhirR4RestAndRetryUnitTest {
         when(qrDao.findByEReferralRequestId(20L)).thenReturn(List.of(qrRow));
 
         FhirR4RestService rest = new FhirR4RestService(
-                onAvail, demoDao, provDao, docDao, ctlDocDao, clinicDao, reqDao, commDao, qrDao, sec, null);
+                onAvail, demoDao, provDao, docDao, ctlDocDao, clinicDao, reqDao, commDao, qrDao, sec, null,
+                new FhirR4SearchPageService());
 
         SmartAuthorizationService.SmartPrincipal pat1001 = new SmartAuthorizationService.SmartPrincipal(
                 "g-b2", "smart-app", "999998", 1, 1001, null, null,
@@ -390,7 +392,8 @@ class FhirR4RestAndRetryUnitTest {
 
         // B2: null SecurityInfoManager fails closed
         FhirR4RestService noSecRest = new FhirR4RestService(
-                onAvail, demoDao, provDao, docDao, ctlDocDao, clinicDao, reqDao, commDao, qrDao, null, null);
+                onAvail, demoDao, provDao, docDao, ctlDocDao, clinicDao, reqDao, commDao, qrDao, null, null,
+                new FhirR4SearchPageService());
         assertThatThrownBy(() -> noSecRest.readResource(pat1001, "DocumentReference", "501", "corr-nosec"))
                 .isInstanceOf(SmartProtocolException.class)
                 .satisfies(ex -> assertThat(((SmartProtocolException) ex).getHttpStatus()).isEqualTo(403));

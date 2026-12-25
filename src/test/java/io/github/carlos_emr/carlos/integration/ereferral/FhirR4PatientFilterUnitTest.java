@@ -29,6 +29,7 @@ import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralQuestionna
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestCriteria;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestDao;
 import io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4RestService;
+import io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4SearchPageService;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralCommunication;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralQuestionnaireResponse;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
@@ -146,7 +147,7 @@ class FhirR4PatientFilterUnitTest {
         when(providerDao.getProvider("999998")).thenReturn(provider);
 
         rest = new FhirR4RestService(ontario, demographicDao, providerDao, documentDao, ctlDocumentDao, null,
-                requestDao, communicationDao, responseDao, security, null);
+                requestDao, communicationDao, responseDao, security, null, new FhirR4SearchPageService());
     }
 
     @ParameterizedTest(name = "{0}")

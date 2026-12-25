@@ -193,6 +193,10 @@ service has no clinician behind it; its permissions alone decide.
   open are neither shown nor counted.
 - **Several values.** Commas separate alternatives: `status=active,completed` finds both. This holds
   for every parameter except `patient` and `subject`, which name one patient.
+- **More than one page.** An answer holds 20 records, or up to 100 with `_count`. While there are
+  more, it has a `next` link. After a search sent by POST, that link holds a random key in place of
+  the search values. The key works for ten minutes, for the same application, clinician and patient;
+  after that the answer is 410 and the application has to search again.
 
 ## Whether a message reaches the other side
 

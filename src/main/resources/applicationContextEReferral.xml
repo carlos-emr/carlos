@@ -333,7 +333,13 @@
         <constructor-arg ref="eReferralQuestionnaireResponseDao"/>
         <constructor-arg ref="securityInfoManagerImpl"/>
         <constructor-arg ref="smartAuditService"/>
+        <constructor-arg ref="fhirR4SearchPageService"/>
     </bean>
+
+    <!-- One instance: the link to a page is answered by another request than the search that made it. -->
+    <bean id="fhirR4SearchPageService"
+          class="io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4SearchPageService"
+          lazy-init="true"/>
 
     <bean id="fhirR4RestEndpointDispatcher"
           class="io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4RestEndpointDispatcher"
