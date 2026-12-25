@@ -284,6 +284,20 @@ public class MeasurementFlowSheet {
     }
 
     /**
+     * Registers a parsed item using a precompiled {@link KieBase} copied from a base flowsheet,
+     * avoiding redundant Drools compilation when cloning flowsheets for customization.
+     *
+     * @param item FlowSheetItem the parsed item to register
+     * @param compiledRuleBase KieBase the immutable compiled rule base from the source item, or {@code null}
+     * @return FlowSheetItem the registered item
+     */
+    FlowSheetItem addListItemWithCompiledRules(FlowSheetItem item, KieBase compiledRuleBase) {
+        item.setRuleBase(compiledRuleBase);
+        itemList.put(item.getItemName(), item);
+        return item;
+    }
+
+    /**
      * Hierarchical grouping of flowsheet items for structured display.
      * Allows items to be organized into sections/subsections in the UI.
      */
@@ -908,6 +922,27 @@ public class MeasurementFlowSheet {
             ruleBase = flowsheetRuleBase;
             rulesLoaded = true;
         }
+    }
+
+    /**
+     * Copies the full compiled flowsheet-level rule state from a source flowsheet onto a fresh
+     * copy before customizations are applied.
+     *
+     * <p>Unlike {@link #useFlowsheetRulesOf(MeasurementFlowSheet)}, this preserves both
+     * {@code ds_rules} and already-compiled item recommendations (as well as compilation-failure
+     * flags) without re-running {@link #loadRuleBase()}, keeping {@link #runsOnlyFlowsheetRules()}
+     * and {@link #loadCustomizedRuleBase()} precedence (#4433) identical to the source.</p>
+     *
+     * @param source MeasurementFlowSheet the base flowsheet being cloned
+     * @see MeasurementTemplateFlowSheetConfig#makeNewFlowsheet(MeasurementFlowSheet)
+     */
+    void copyCompiledRulesFrom(MeasurementFlowSheet source) {
+        this.dsRulesFileName = source.dsRulesFileName;
+        this.flowsheetRuleBase = source.flowsheetRuleBase;
+        this.ruleBase = source.ruleBase;
+        this.rulesLoaded = source.rulesLoaded;
+        this.itemRecommendationsFailed = source.itemRecommendationsFailed;
+        this.customizationRuleBase = source.customizationRuleBase;
     }
 
     /**

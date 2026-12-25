@@ -418,7 +418,7 @@
 <!-- 		
 		<task:executor id="taskExecutor" />
 		-->
-		<task:scheduler id="taskScheduler" />
+		<task:scheduler id="taskScheduler" pool-size="4" />
 		<task:scheduler id="mobileMaintenanceScheduler" pool-size="1" />
         <task:scheduled-tasks scheduler="mobileMaintenanceScheduler">
             <task:scheduled ref="mobileAdministration" method="maintain" initial-delay="15000" fixed-delay="30000"/>

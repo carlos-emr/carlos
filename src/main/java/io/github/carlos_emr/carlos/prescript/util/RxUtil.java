@@ -39,6 +39,8 @@ import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.base.Ascii;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
@@ -56,6 +58,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 public class RxUtil {
 
+    private static final ObjectMapper SHARED_OBJECT_MAPPER = new ObjectMapper();
     private static String defaultPattern = "yyyy/MM/dd";
     private static Locale locale = Locale.CANADA;
     private static String defaultQuantity = "30";
@@ -4897,5 +4900,17 @@ public class RxUtil {
         cdate.set(Calendar.SECOND, 00);
 
         return cdate.getTime();
+    }
+
+    /**
+     * Serializes an object to JSON using a shared thread-safe {@link ObjectMapper}.
+     *
+     * @param value Object the object to serialize
+     * @return String the serialized JSON text
+     * @throws JsonProcessingException if serialization fails
+     * @since 2026-12-25
+     */
+    public static String toJson(Object value) throws JsonProcessingException {
+        return SHARED_OBJECT_MAPPER.writeValueAsString(value);
     }
 }

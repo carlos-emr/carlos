@@ -966,4 +966,93 @@ class FlowsheetCopyRuleRetentionUnitTest extends CarlosUnitTestBase {
         properties.when(CarlosProperties::getInstance).thenReturn(carlosProperties);
         return properties;
     }
+
+    @Test
+    @DisplayName("should skip measurement-type import and rule recompilation when cloning a flowsheet")
+    void shouldSkipImportAndRuleRecompilation_whenCopyingFlowsheet() throws Exception {
+        MeasurementFlowSheet base = parse("<flowsheet name='cloneperf'>"
+                + "<item measurement_type='A1C' display_name='A1C'>"
+                + "<rules><recommendation strength='warning' message='cloneperf A1C warning'>"
+                + "<condition type='monthrange' param='' value='-1'/></recommendation></rules>"
+                + "<ruleset><rule indicationColor='HIGH'>"
+                + "<condition type='getDataAsDouble' value='&gt;= 7'/></rule></ruleset>"
+                + "</item></flowsheet>");
+        int importsBeforeCopy = importMeasurementTypes.constructed().size();
+        int handlerLookupsBeforeCopy = measurementTypeLookups.constructed().size();
+
+        try (var ruleCreators = mockConstruction(RuleBaseCreator.class);
+                MockedStatic<DroolsHelper> drools = mockStatic(DroolsHelper.class, Mockito.CALLS_REAL_METHODS)) {
+            MeasurementFlowSheet copy = configuration.makeNewFlowsheet(base);
+
+            assertThat(importMeasurementTypes.constructed()).hasSize(importsBeforeCopy);
+            assertThat(measurementTypeLookups.constructed()).hasSize(handlerLookupsBeforeCopy);
+            assertThat(ruleCreators.constructed()).isEmpty();
+            drools.verifyNoInteractions();
+            assertThat(copy.ruleBase).isSameAs(base.ruleBase);
+            assertThat(copy.getFlowSheetItem("A1C").getRuleBase())
+                    .isNotNull()
+                    .isSameAs(base.getFlowSheetItem("A1C").getRuleBase());
+            assertThat(copy.getMessages(new MeasurementInfo("1")).getWarnings())
+                    .containsExactly("cloneperf A1C warning");
+        }
+    }
+
+    @Test
+    @DisplayName("should preload flowsheet settings once via findAll and swap snapshot atomically on reload")
+    void shouldPreloadFlowsheetSettingsOnceAndSwapAtomically_whenReloadingFlowsheets(@TempDir Path tempDir) throws Exception {
+        Path xmlFile = tempDir.resolve("atomic-test.xml");
+        Files.writeString(xmlFile, "<flowsheet name='atomicfs' display_name='Atomic FS' dxcode_triggers='icd9:250'>"
+                + "<item measurement_type='WT' display_name='Weight'/></flowsheet>", StandardCharsets.UTF_8);
+        configuration.setFlowSheets(List.of(xmlFile.toFile()));
+
+        io.github.carlos_emr.carlos.commn.dao.FlowsheetDao flowsheetDao =
+                mock(io.github.carlos_emr.carlos.commn.dao.FlowsheetDao.class);
+        FlowSheetUserCreatedDao userCreatedDao = mock(FlowSheetUserCreatedDao.class);
+        io.github.carlos_emr.carlos.commn.model.Flowsheet externalSettings =
+                new io.github.carlos_emr.carlos.commn.model.Flowsheet();
+        externalSettings.setName("atomicfs");
+        externalSettings.setExternal(true);
+        externalSettings.setEnabled(true);
+        when(flowsheetDao.findAll()).thenReturn(List.of(externalSettings));
+        when(userCreatedDao.getAllUserCreatedFlowSheets()).thenReturn(List.of());
+        registerMock(io.github.carlos_emr.carlos.commn.dao.FlowsheetDao.class, flowsheetDao);
+        registerMock(FlowSheetUserCreatedDao.class, userCreatedDao);
+
+        configuration.loadFlowsheets();
+
+        assertThat(configuration.getFlowSheet("atomicfs")).isNotNull();
+        assertThat(configuration.getDisplayName("atomicfs")).isEqualTo("Atomic FS");
+        assertThat(configuration.getFlowsheetSettings()).containsEntry("atomicfs", externalSettings);
+        assertThat(configuration.getFlowsheetsFromDxCodes(List.of("icd9:250"))).containsExactly("atomicfs");
+        verify(flowsheetDao, times(1)).findAll();
+        verify(flowsheetDao, org.mockito.Mockito.never()).findByName(anyString());
+
+        // While reloadFlowsheets is mid-flight on the JUnit thread (which owns Mockito's
+        // thread-local SpringUtils mock), verify a concurrent reader thread still observes the
+        // complete previous snapshot before the replacement snapshot is published.
+        java.util.concurrent.atomic.AtomicReference<Throwable> readerFailure = new java.util.concurrent.atomic.AtomicReference<>();
+        when(flowsheetDao.findAll()).thenAnswer(invocation -> {
+            Thread readerThread = new Thread(() -> {
+                try {
+                    assertThat(configuration.getFlowSheet("atomicfs")).isNotNull();
+                    assertThat(configuration.getDisplayName("atomicfs")).isEqualTo("Atomic FS");
+                    assertThat(configuration.getFlowsheetsFromDxCodes(List.of("icd9:250")))
+                            .containsExactly("atomicfs");
+                } catch (Throwable t) {
+                    readerFailure.set(t);
+                }
+            });
+            readerThread.start();
+            readerThread.join(5000);
+            assertThat(readerThread.isAlive()).isFalse();
+            return List.of(externalSettings);
+        });
+
+        configuration.reloadFlowsheets();
+        if (readerFailure.get() != null) {
+            throw new AssertionError("Concurrent reader observed incomplete state during reloadFlowsheets",
+                    readerFailure.get());
+        }
+        assertThat(configuration.getFlowSheet("atomicfs")).isNotNull();
+    }
 }

@@ -56,7 +56,7 @@ public class MeasurementTypes {
     // Creation and refresh use separate monitors, as the former class and instance monitors did:
     // once the first catalog is published, getInstance() never waits for a refresh's database reads.
     private static final Object INSTANCE_LOCK = new Object();
-    private static MeasurementTypes measurementTypes;
+    private static volatile MeasurementTypes measurementTypes;
 
     private record Catalog(Map<String, EctMeasurementTypesBean> byId,
                            Map<String, EctMeasurementTypesBean> byType) { }
@@ -90,10 +90,15 @@ public class MeasurementTypes {
      * @return MeasurementTypes the shared catalog
      */
     public static MeasurementTypes getInstance() {
+        MeasurementTypes current = measurementTypes;
+        if (current != null) {
+            return current;
+        }
         synchronized (INSTANCE_LOCK) {
             if (measurementTypes == null) {
-                measurementTypes = new MeasurementTypes();
-                measurementTypes.reInit();
+                MeasurementTypes created = new MeasurementTypes();
+                created.reInit();
+                measurementTypes = created;
             }
             return measurementTypes;
         }
@@ -111,12 +116,23 @@ public class MeasurementTypes {
                 MeasurementTypeDao mtDao = SpringUtils.getBean(MeasurementTypeDao.class);
                 ValidationsDao vDao = SpringUtils.getBean(ValidationsDao.class);
 
-                for (MeasurementType t : mtDao.findAll()) {
+                java.util.List<MeasurementType> allTypes = mtDao.findAll();
+                Map<Integer, String> validationNamesById = new HashMap<>();
+                java.util.List<Validations> allValidations = vDao.findAll();
+                if (allValidations != null) {
+                    for (Validations v : allValidations) {
+                        if (v != null && v.getId() != null) {
+                            validationNamesById.put(v.getId(), v.getName());
+                        }
+                    }
+                }
+
+                for (MeasurementType t : allTypes) {
                     EctMeasurementTypesBean ret = new EctMeasurementTypesBean(t.getId(), t.getType(), t.getTypeDisplayName(), t.getTypeDescription(), t.getMeasuringInstruction(), t.getValidation());
 
-                    Validations v = vDao.find(ConversionUtils.fromIntString(t.getValidation()));
-                    if (v != null) {
-                        ret.setValidationName(v.getName());
+                    String validationName = validationNamesById.get(ConversionUtils.fromIntString(t.getValidation()));
+                    if (validationName != null) {
+                        ret.setValidationName(validationName);
                     }
                     byId.put(t.getId().toString(), ret);
                     byType.put(t.getType(), ret);

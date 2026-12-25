@@ -80,6 +80,7 @@ class RxUpdateDrugref2ActionUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void setUp() {
+        RxUpdateDrugref2Action.resetVerifyCacheForTesting();
         mocks = MockitoAnnotations.openMocks(this);
         mockRequest = new MockHttpServletRequest();
         mockRequest.setMethod("POST");
@@ -100,6 +101,7 @@ class RxUpdateDrugref2ActionUnitTest extends CarlosUnitTestBase {
 
     @AfterEach
     void tearDown() throws Exception {
+        RxUpdateDrugref2Action.resetVerifyCacheForTesting();
         if (servletActionContextMock != null) {
             servletActionContextMock.close();
         }
@@ -511,5 +513,114 @@ class RxUpdateDrugref2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(mockResponse.getContentAsString())
                 .as("a case variant must reach a read-only status branch, never the rebuild")
                 .doesNotContain("\"result\"");
+    }
+
+    @Test
+    @DisplayName("should cache healthy verify payload including null lastUpdate and bypass when fresh=1")
+    void shouldCacheHealthyVerifyPayloadAndBypass_whenFreshRequested() throws Exception {
+        when(mockSecurityInfoManager.hasPrivilege(any(), eq("_rx"), eq("r"), isNull())).thenReturn(true);
+        io.github.carlos_emr.carlos.prescript.util.RxDrugRef mockDrugRef =
+                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.prescript.util.RxDrugRef.class);
+        java.util.Map<String, String> neverUpdated = new java.util.HashMap<>();
+        neverUpdated.put("lastUpdate", null);
+        neverUpdated.put("drugDatabase", "DPD");
+        neverUpdated.put("version", "2026.1");
+        when(mockDrugRef.verify()).thenReturn(neverUpdated);
+
+        RxUpdateDrugref2Action cachedAction = new RxUpdateDrugref2Action() {
+            @Override
+            io.github.carlos_emr.carlos.prescript.util.RxDrugRef createDrugRefClient() {
+                return mockDrugRef;
+            }
+        };
+
+        mockRequest.setParameter("method", "verify");
+        cachedAction.execute();
+        assertThat(mockResponse.getContentAsString()).contains("\"drugDatabase\":\"DPD\"").contains("\"lastUpdate\":null");
+
+        // Second verify without fresh=1 serves from cache without calling DrugRef again.
+        mockResponse = new MockHttpServletResponse();
+        cachedAction.response = mockResponse;
+        cachedAction.execute();
+        assertThat(mockResponse.getContentAsString()).contains("\"drugDatabase\":\"DPD\"");
+        verify(mockDrugRef, org.mockito.Mockito.times(1)).verify();
+
+        // fresh=1 bypasses the cache and probes DrugRef live.
+        mockRequest.setParameter("fresh", "1");
+        mockResponse = new MockHttpServletResponse();
+        cachedAction.response = mockResponse;
+        cachedAction.execute();
+        verify(mockDrugRef, org.mockito.Mockito.times(2)).verify();
+    }
+
+    @Test
+    @DisplayName("should not cache updating or unavailable verify responses and should evict on status and updateDB")
+    void shouldNotCacheUpdatingOrErrorsAndEvict_onStatusAndUpdateDb() throws Exception {
+        when(mockSecurityInfoManager.hasPrivilege(any(), eq("_rx"), eq("r"), isNull())).thenReturn(true);
+        when(mockSecurityInfoManager.hasPrivilege(any(), eq("_admin"), eq("r"), isNull())).thenReturn(true);
+        when(mockSecurityInfoManager.hasPrivilege(any(), eq("_admin"), eq("w"), isNull())).thenReturn(true);
+        io.github.carlos_emr.carlos.prescript.util.RxDrugRef mockDrugRef =
+                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.prescript.util.RxDrugRef.class);
+
+        java.util.Map<String, String> updatingPayload = new java.util.HashMap<>();
+        updatingPayload.put("lastUpdate", "updating");
+        updatingPayload.put("drugDatabase", "DPD");
+        updatingPayload.put("version", "2026.1");
+        java.util.Map<String, String> readyPayload = new java.util.HashMap<>();
+        readyPayload.put("lastUpdate", "2026-12-25 00:00:00");
+        readyPayload.put("drugDatabase", "DPD");
+        readyPayload.put("version", "2026.1");
+        when(mockDrugRef.verify())
+                .thenReturn(updatingPayload)
+                .thenThrow(new java.io.IOException("DrugRef down"))
+                .thenReturn(readyPayload)
+                .thenReturn(readyPayload)
+                .thenReturn(readyPayload);
+        when(mockDrugRef.getUpdateStatus()).thenReturn(io.github.carlos_emr.carlos.prescript.util.RxDrugRef.unavailableStatus());
+        when(mockDrugRef.updateDB()).thenReturn("running");
+
+        RxUpdateDrugref2Action stubbedAction = new RxUpdateDrugref2Action() {
+            @Override
+            io.github.carlos_emr.carlos.prescript.util.RxDrugRef createDrugRefClient() {
+                return mockDrugRef;
+            }
+        };
+
+        mockRequest.setParameter("method", "verify");
+        stubbedAction.execute(); // updating -> not cached
+        mockResponse = new MockHttpServletResponse();
+        stubbedAction.response = mockResponse;
+        stubbedAction.execute(); // error -> not cached
+        mockResponse = new MockHttpServletResponse();
+        stubbedAction.response = mockResponse;
+        stubbedAction.execute(); // ready -> cached
+        mockResponse = new MockHttpServletResponse();
+        stubbedAction.response = mockResponse;
+        stubbedAction.execute(); // cache hit
+        verify(mockDrugRef, org.mockito.Mockito.times(3)).verify();
+
+        // status() evicts verify cache
+        mockRequest.setParameter("method", "status");
+        mockResponse = new MockHttpServletResponse();
+        stubbedAction.response = mockResponse;
+        stubbedAction.execute();
+
+        mockRequest.setParameter("method", "verify");
+        mockResponse = new MockHttpServletResponse();
+        stubbedAction.response = mockResponse;
+        stubbedAction.execute();
+        verify(mockDrugRef, org.mockito.Mockito.times(4)).verify();
+
+        // updateDB() evicts verify cache
+        mockRequest.setParameter("method", "updateDB");
+        mockResponse = new MockHttpServletResponse();
+        stubbedAction.response = mockResponse;
+        stubbedAction.execute();
+
+        mockRequest.setParameter("method", "verify");
+        mockResponse = new MockHttpServletResponse();
+        stubbedAction.response = mockResponse;
+        stubbedAction.execute();
+        verify(mockDrugRef, org.mockito.Mockito.times(5)).verify();
     }
 }

@@ -684,11 +684,16 @@ public class LoginFilter implements Filter {
         }
         String context = contextPath == null ? "" : contextPath;
         String uri = normalizeUri(requestURI);
+        if (!context.isEmpty() && !uri.startsWith(context)) {
+            return false;
+        }
+        int contextLen = context.length();
+        int relLen = uri.length() - contextLen;
         for (String asset : SIGN_IN_FRAME_ASSETS) {
-            String fullAsset = context + asset;
+            int assetLen = asset.length();
             boolean matches = asset.endsWith("/")
-                    ? uri.startsWith(fullAsset) && uri.length() > fullAsset.length()
-                    : uri.equals(fullAsset);
+                    ? relLen > assetLen && uri.regionMatches(contextLen, asset, 0, assetLen)
+                    : relLen == assetLen && uri.regionMatches(contextLen, asset, 0, assetLen);
             if (matches) {
                 return true;
             }
@@ -703,11 +708,19 @@ public class LoginFilter implements Filter {
         if (isContextRootRequest(requestURI, contextPath)) {
             requestURI = contextPath + "/index";
         }
+        if (!contextPath.isEmpty() && !requestURI.startsWith(contextPath)) {
+            return false;
+        }
+        int contextLen = contextPath.length();
+        int relLen = requestURI.length() - contextLen;
         for (String exemptUrl : exemptUrls) {
-            String fullExempt = contextPath + exemptUrl;
-            if (requestURI.equals(fullExempt)
-                    || requestURI.startsWith(fullExempt + "/")
-                    || (exemptUrl.endsWith("/") && requestURI.startsWith(fullExempt))) {
+            int exemptLen = exemptUrl.length();
+            if (relLen < exemptLen || !requestURI.regionMatches(contextLen, exemptUrl, 0, exemptLen)) {
+                continue;
+            }
+            if (relLen == exemptLen
+                    || requestURI.charAt(contextLen + exemptLen) == '/'
+                    || exemptUrl.endsWith("/")) {
                 return true;
             }
         }
@@ -733,6 +746,12 @@ public class LoginFilter implements Filter {
      */
     static String normalizeUri(String uri) {
         if (uri == null || uri.isEmpty()) {
+            return uri;
+        }
+        if (uri.charAt(0) == '/'
+                && uri.indexOf(';') < 0
+                && uri.indexOf("//") < 0
+                && uri.indexOf("/.") < 0) {
             return uri;
         }
 

@@ -46,7 +46,8 @@ import io.github.carlos_emr.CarlosProperties;
 public abstract class SecurityTokenManager {
 
     private static final Object INSTANCE_LOCK = new Object();
-    private static SecurityTokenManager instance = null;
+    private static volatile SecurityTokenManager instance = null;
+    private static volatile boolean initialized = false;
 
     /**
      * Allowed package prefix for SecurityTokenManager implementation class loading.
@@ -60,8 +61,11 @@ public abstract class SecurityTokenManager {
     private static final String ALLOWED_PACKAGE_PREFIX = ReflectionConstants.CARLOS_PACKAGE_PREFIX;
 
     public static SecurityTokenManager getInstance() {
+        if (initialized) {
+            return instance;
+        }
         synchronized (INSTANCE_LOCK) {
-            if (instance != null) {
+            if (initialized) {
                 return instance;
             }
 
@@ -69,6 +73,7 @@ public abstract class SecurityTokenManager {
             if (managerName != null) {
                 managerName = managerName.trim();
                 if (managerName.isEmpty()) {
+                    initialized = true;
                     return null;
                 }
                 if (!managerName.startsWith(ALLOWED_PACKAGE_PREFIX)) {
@@ -86,6 +91,7 @@ public abstract class SecurityTokenManager {
                 }
             }
 
+            initialized = true;
             return instance;
         }
     }
@@ -93,6 +99,7 @@ public abstract class SecurityTokenManager {
     static void resetForTesting() {
         synchronized (INSTANCE_LOCK) {
             instance = null;
+            initialized = false;
         }
     }
 

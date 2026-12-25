@@ -513,4 +513,57 @@ class FaxStatusUpdaterTest extends CarlosUnitTestBase {
         org.mockito.Mockito.verify(faxJobDao, org.mockito.Mockito.never()).merge(job);
         org.assertj.core.api.Assertions.assertThat(job.getStatus()).isEqualTo(FaxJob.STATUS.SENT);
     }
+
+    @Test
+    @DisplayName("should memoize FaxConfig and blockedLines lookups within a single sweep")
+    void shouldMemoizeFaxConfigAndBlockedLines_withinSingleSweep() throws FaxProviderException {
+        FaxJob active1 = createFaxJob(70, FAX_LINE_A, FaxJob.STATUS.SENT, 7001L);
+        FaxJob active2 = createFaxJob(71, FAX_LINE_A, FaxJob.STATUS.SENT, 7002L);
+        FaxJob orphan1 = createFaxJob(72, FAX_LINE_B, FaxJob.STATUS.SENT, 7003L);
+        FaxJob orphan2 = createFaxJob(73, FAX_LINE_B, FaxJob.STATUS.SENT, 7004L);
+        when(faxJobDao.getInprogressFaxesByJobId()).thenReturn(Arrays.asList(active1, active2, orphan1, orphan2));
+
+        FaxConfig activeConfig = createActiveFaxConfig(1, FAX_LINE_A);
+        when(faxConfigDao.getConfigByNumber(FAX_LINE_A)).thenReturn(activeConfig);
+        when(faxConfigDao.getConfigByNumber(FAX_LINE_B)).thenReturn(null);
+        when(faxConfigDao.findAll(null, null)).thenReturn(Collections.singletonList(activeConfig));
+        when(faxProviderClientFactory.getClient(activeConfig)).thenReturn(faxProviderClient);
+
+        FaxJob complete = new FaxJob();
+        complete.setStatus(FaxJob.STATUS.COMPLETE);
+        complete.setStatusString("Delivered");
+        when(faxProviderClient.fetchFaxStatus(activeConfig, active1)).thenReturn(complete);
+        when(faxProviderClient.fetchFaxStatus(activeConfig, active2)).thenReturn(complete);
+
+        faxStatusUpdater.updateStatus();
+
+        verify(faxConfigDao, times(1)).getConfigByNumber(FAX_LINE_A);
+        verify(faxConfigDao, times(1)).getConfigByNumber(FAX_LINE_B);
+        verify(faxConfigDao, times(1)).findAll(null, null);
+    }
+
+    @Test
+    @DisplayName("should skip merge when provider status and error message are unchanged")
+    void shouldSkipMerge_whenStatusOrErrorMessageIsUnchanged() throws FaxProviderException {
+        FaxJob stillSent = createFaxJob(80, FAX_LINE_A, FaxJob.STATUS.SENT, 8001L);
+        stillSent.setStatusString("In queue");
+        FaxJob alreadyErrored = createFaxJob(81, FAX_LINE_A, FaxJob.STATUS.SENT, 8002L);
+        alreadyErrored.setStatusString("Status check failed. Delivery status has not been confirmed.");
+
+        when(faxJobDao.getInprogressFaxesByJobId()).thenReturn(Arrays.asList(stillSent, alreadyErrored));
+        FaxConfig activeConfig = createActiveFaxConfig(1, FAX_LINE_A);
+        when(faxConfigDao.getConfigByNumber(FAX_LINE_A)).thenReturn(activeConfig);
+        when(faxProviderClientFactory.getClient(activeConfig)).thenReturn(faxProviderClient);
+
+        FaxJob unchanged = new FaxJob();
+        unchanged.setStatus(FaxJob.STATUS.SENT);
+        unchanged.setStatusString("In queue");
+        when(faxProviderClient.fetchFaxStatus(activeConfig, stillSent)).thenReturn(unchanged);
+        when(faxProviderClient.fetchFaxStatus(activeConfig, alreadyErrored))
+                .thenThrow(new FaxProviderException("Still down", 503));
+
+        faxStatusUpdater.updateStatus();
+
+        verify(faxJobDao, never()).merge(any());
+    }
 }

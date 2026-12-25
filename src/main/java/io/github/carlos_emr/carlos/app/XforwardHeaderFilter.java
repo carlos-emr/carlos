@@ -84,9 +84,10 @@ public class XforwardHeaderFilter implements Filter {
     @Override
     public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain)
             throws IOException, ServletException {
-        if (request instanceof HttpServletRequest) {
+        if (request instanceof HttpServletRequest httpRequest
+                && (!trustedProxyIps.isEmpty() || !trustedProxyCidrs.isEmpty())) {
             chain.doFilter(new ModifyRemoteAddress(
-                    (HttpServletRequest) request, trustedProxyIps, trustedProxyCidrs), response);
+                    httpRequest, trustedProxyIps, trustedProxyCidrs), response);
         } else {
             chain.doFilter(request, response);
         }
@@ -207,6 +208,8 @@ public class XforwardHeaderFilter implements Filter {
 
         private final Set<String> trustedProxyIps;
         private final Set<CidrRange> trustedProxyCidrs;
+        private boolean remoteAddrResolved;
+        private String resolvedRemoteAddr;
 
         ModifyRemoteAddress(
                 HttpServletRequest request,
@@ -219,18 +222,26 @@ public class XforwardHeaderFilter implements Filter {
 
         @Override
         public String getRemoteAddr() {
-            String remoteAddr = super.getRemoteAddr();
-            if (!isTrustedProxy(remoteAddr, trustedProxyIps, trustedProxyCidrs)) {
-                return remoteAddr;
+            if (remoteAddrResolved) {
+                return resolvedRemoteAddr;
             }
-
-            // Repeated fields form a single ordered chain, including the last field
-            // appended by the trusted peer.
-            var fields = super.getHeaders("X-Forwarded-For");
-            if (fields == null) return remoteAddr;
-            String forwardedFor = String.join(",", Collections.list(fields));
-            String clientIp = extractClientIp(forwardedFor, trustedProxyIps, trustedProxyCidrs);
-            return clientIp != null ? clientIp : remoteAddr;
+            String remoteAddr = super.getRemoteAddr();
+            String resolved = remoteAddr;
+            if (isTrustedProxy(remoteAddr, trustedProxyIps, trustedProxyCidrs)) {
+                // Repeated fields form a single ordered chain, including the last field
+                // appended by the trusted peer.
+                var fields = super.getHeaders("X-Forwarded-For");
+                if (fields != null) {
+                    String forwardedFor = String.join(",", Collections.list(fields));
+                    String clientIp = extractClientIp(forwardedFor, trustedProxyIps, trustedProxyCidrs);
+                    if (clientIp != null) {
+                        resolved = clientIp;
+                    }
+                }
+            }
+            resolvedRemoteAddr = resolved;
+            remoteAddrResolved = true;
+            return resolved;
         }
     }
 

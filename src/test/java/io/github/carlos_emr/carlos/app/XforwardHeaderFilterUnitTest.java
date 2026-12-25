@@ -57,16 +57,20 @@ class XforwardHeaderFilterUnitTest {
         var peer = "192.0.2.1";
         HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getRemoteAddr()).thenReturn(peer);
-        var wrapped = new XforwardHeaderFilter.ModifyRemoteAddress(request, Set.of(peer), Set.of());
-        assertThat(wrapped.getRemoteAddr()).isEqualTo(peer);
+        assertThat(new XforwardHeaderFilter.ModifyRemoteAddress(request, Set.of(peer), Set.of()).getRemoteAddr())
+                .isEqualTo(peer);
         forwarded(request, "198.51.100.5", "192.0.2.1");
-        assertThat(wrapped.getRemoteAddr()).isEqualTo("198.51.100.5");
+        assertThat(new XforwardHeaderFilter.ModifyRemoteAddress(request, Set.of(peer), Set.of()).getRemoteAddr())
+                .isEqualTo("198.51.100.5");
         forwarded(request, "198.51.100.5", "invalid");
-        assertThat(wrapped.getRemoteAddr()).isEqualTo(peer);
+        assertThat(new XforwardHeaderFilter.ModifyRemoteAddress(request, Set.of(peer), Set.of()).getRemoteAddr())
+                .isEqualTo(peer);
         forwarded(request, "198.51.100.5", "");
-        assertThat(wrapped.getRemoteAddr()).isEqualTo(peer);
+        assertThat(new XforwardHeaderFilter.ModifyRemoteAddress(request, Set.of(peer), Set.of()).getRemoteAddr())
+                .isEqualTo(peer);
         forwarded(request, "198.51.100.5", "203.0.113.1, 192.0.2.1");
-        assertThat(wrapped.getRemoteAddr()).isEqualTo("203.0.113.1");
+        assertThat(new XforwardHeaderFilter.ModifyRemoteAddress(request, Set.of(peer), Set.of()).getRemoteAddr())
+                .isEqualTo("203.0.113.1");
     }
 
     @Test
@@ -220,8 +224,8 @@ class XforwardHeaderFilterUnitTest {
     }
 
     @Test
-    @DisplayName("filter should wrap HTTP requests before continuing the chain")
-    void shouldWrapHttpRequests() throws Exception {
+    @DisplayName("filter should pass HTTP requests through unwrapped when no trusted proxies are configured")
+    void shouldSkipWrapping_whenNoTrustedProxiesConfigured() throws Exception {
         XforwardHeaderFilter filter = new XforwardHeaderFilter();
         HttpServletRequest request = mock(HttpServletRequest.class);
         HttpServletResponse response = mock(HttpServletResponse.class);
@@ -234,6 +238,40 @@ class XforwardHeaderFilterUnitTest {
 
         ArgumentCaptor<HttpServletRequest> requestCaptor = ArgumentCaptor.forClass(HttpServletRequest.class);
         verify(chain).doFilter(requestCaptor.capture(), org.mockito.Mockito.eq(response));
-        assertThat(requestCaptor.getValue()).isInstanceOf(HttpServletRequestWrapper.class);
+        assertThat(requestCaptor.getValue()).isSameAs(request);
+    }
+
+    @Test
+    @DisplayName("filter should wrap HTTP requests when trusted proxies are configured")
+    void shouldWrapHttpRequests_whenTrustedProxiesConfigured() throws Exception {
+        XforwardHeaderFilter filter = new XforwardHeaderFilter();
+        String previous = io.github.carlos_emr.CarlosProperties.getInstance()
+                .getProperty(XforwardHeaderFilter.TRUSTED_PROXY_IPS_PROPERTY);
+        io.github.carlos_emr.CarlosProperties.getInstance()
+                .setProperty(XforwardHeaderFilter.TRUSTED_PROXY_IPS_PROPERTY, "127.0.0.1");
+        try {
+            filter.init(null);
+            HttpServletRequest request = mock(HttpServletRequest.class);
+            HttpServletResponse response = mock(HttpServletResponse.class);
+            FilterChain chain = mock(FilterChain.class);
+
+            when(request.getRemoteAddr()).thenReturn("127.0.0.1");
+            forwarded(request, "198.51.100.20");
+
+            filter.doFilter(request, response, chain);
+
+            ArgumentCaptor<HttpServletRequest> requestCaptor = ArgumentCaptor.forClass(HttpServletRequest.class);
+            verify(chain).doFilter(requestCaptor.capture(), org.mockito.Mockito.eq(response));
+            assertThat(requestCaptor.getValue()).isInstanceOf(HttpServletRequestWrapper.class);
+            assertThat(requestCaptor.getValue().getRemoteAddr()).isEqualTo("198.51.100.20");
+        } finally {
+            if (previous == null) {
+                io.github.carlos_emr.CarlosProperties.getInstance()
+                        .remove(XforwardHeaderFilter.TRUSTED_PROXY_IPS_PROPERTY);
+            } else {
+                io.github.carlos_emr.CarlosProperties.getInstance()
+                        .setProperty(XforwardHeaderFilter.TRUSTED_PROXY_IPS_PROPERTY, previous);
+            }
+        }
     }
 }

@@ -384,4 +384,29 @@ class SimpleXmlRpcClientTest {
                 .hasMessageNotContaining("fixture-secret")
                 .hasMessageNotContaining("fixture-token");
     }
+
+    @Test
+    @DisplayName("should fail promptly when a custom per-request timeout is exceeded")
+    void shouldTimeoutPromptly_whenCustomTimeoutIsExceeded() {
+        mockServer.createContext("/slow", exchange -> {
+            try {
+                Thread.sleep(1500);
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+            }
+            byte[] bytes = "<methodResponse><params><param><value><string>late</string></value></param></params></methodResponse>"
+                    .getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, bytes.length);
+            exchange.getResponseBody().write(bytes);
+            exchange.getResponseBody().close();
+        });
+        SimpleXmlRpcClient slowClient = new SimpleXmlRpcClient(
+                "http://localhost:" + mockServer.getAddress().getPort() + "/slow");
+
+        long startNanos = System.nanoTime();
+        assertThatThrownBy(() -> slowClient.execute("identify", new Vector<>(), java.time.Duration.ofMillis(150)))
+                .isInstanceOf(java.net.http.HttpTimeoutException.class);
+        long elapsedMillis = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos);
+        assertThat(elapsedMillis).isLessThan(1200L);
+    }
 }

@@ -34,7 +34,6 @@ package io.github.carlos_emr;
 import io.github.carlos_emr.carlos.utility.BuildInfo;
 import io.github.carlos_emr.carlos.utility.EncryptionUtils;
 import io.github.carlos_emr.carlos.utility.LogSafe;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 
 import java.io.File;
@@ -54,6 +53,8 @@ import java.security.NoSuchAlgorithmException;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 
 /**
  * Singleton class for managing OpenO EMR system properties and configuration.
@@ -88,6 +89,8 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  */
 public class CarlosProperties extends Properties {
     private static final long serialVersionUID = -5965807410049845132L;
+    /** Must be initialized before the eager {@link #carlosProperties} singleton constructor logs. */
+    private static final Logger logger = LogManager.getLogger(CarlosProperties.class);
     /** The retired legacy-chart switch; the modern chart is mandatory (#4793). */
     private static final String ABANDON_OLD_CHART = "AbandonOldChart";
     @SuppressFBWarnings(value = "SE_TRANSIENT_FIELD_NOT_RESTORED",
@@ -169,7 +172,7 @@ public class CarlosProperties extends Properties {
      */
     public String getProperty(String key) {
         if (key == null || key.trim().isEmpty()) {
-            MiscUtils.getLogger().warn("Attempted to retrieve property with blank key.");
+            logger.warn("Attempted to retrieve property with blank key.");
             throw new IllegalArgumentException("Property key cannot be blank.");
         }
 
@@ -199,7 +202,7 @@ public class CarlosProperties extends Properties {
                     .append("' is missing or not configured. Using default value: '")
                     .append(getDefaultValue(key)).append("'.")
                     .toString();
-                MiscUtils.getLogger().warn(warning);
+                logger.warn(warning);
             }
             return getDefaultValue(key);
         }
@@ -214,7 +217,7 @@ public class CarlosProperties extends Properties {
                 .append("' (deprecated namespace). ")
                 .append("This value has been ignored. Using default value instead.")
                 .toString();
-            MiscUtils.getLogger().warn(warning);
+            logger.warn(warning);
             return getDefaultValue(key);
         }
 
@@ -253,7 +256,7 @@ public class CarlosProperties extends Properties {
 
     /* Do not use this constructor. Use getInstance instead */
     private CarlosProperties() {
-        MiscUtils.getLogger().debug("CARLOS PROPS CONSTRUCTOR");
+        logger.debug("CARLOS PROPS CONSTRUCTOR");
 
         try {
             readFromFile("/carlos.properties");
@@ -263,7 +266,7 @@ public class CarlosProperties extends Properties {
         String overrideProperties = System.getProperty("carlos_override_properties");
         if (overrideProperties != null) {
             try {
-                MiscUtils.getLogger().info("Applying override properties : {}", LogSafe.sanitize(overrideProperties));
+                logger.info("Applying override properties : {}", LogSafe.sanitize(overrideProperties));
                 readFromFile(overrideProperties);
             } catch (IOException | IllegalArgumentException e) {
                 // An explicitly selected source is mandatory. Falling back to the
@@ -296,8 +299,8 @@ public class CarlosProperties extends Properties {
         if (stored == null || activeMarkers.contains(stored.trim().toLowerCase(Locale.ROOT))) {
             return null;
         }
-        if (MiscUtils.getLogger().isWarnEnabled()) {
-            MiscUtils.getLogger().warn("AbandonOldChart={} in the loaded configuration is ignored: the modern chart is"
+        if (logger.isWarnEnabled()) {
+            logger.warn("AbandonOldChart={} in the loaded configuration is ignored: the modern chart is"
                     + " mandatory (#4793) and the legacy eChart editor is retired. Set AbandonOldChart=true in the"
                     + " external configuration and retain it on rollback.",
                     LogSafe.sanitize(stored));
@@ -339,7 +342,7 @@ public class CarlosProperties extends Properties {
             // or settings before its source can be recorded.
             String program = incoming.getProperty("program", "off").strip().toLowerCase(java.util.Locale.ROOT);
             if (!java.util.Set.of("off", "false", "no").contains(program)) {
-                MiscUtils.getLogger().warn("Programs is unavailable in this release and is a feature under development. "
+                logger.warn("Programs is unavailable in this release and is a feature under development. "
                         + "The configured program setting was ignored.");
             }
             incoming.setProperty("program", "off");
@@ -354,28 +357,28 @@ public class CarlosProperties extends Properties {
     private static void warnAndStripRetiredLegacySettings(Properties incoming) {
         String caisi = incoming.getProperty("caisi", "off").strip().toLowerCase(java.util.Locale.ROOT);
         if (!caisi.isEmpty() && !java.util.Set.of("off", "false", "no").contains(caisi)) {
-            MiscUtils.getLogger().warn("Legacy 'caisi' setting is retired and has been ignored. "
+            logger.warn("Legacy 'caisi' setting is retired and has been ignored. "
                     + "Remove 'caisi' from your carlos.properties file.");
         }
         incoming.setProperty("caisi", "off");
 
         String rfq = incoming.getProperty("TORONTO_RFQ", "no").strip().toLowerCase(java.util.Locale.ROOT);
         if (!rfq.isEmpty() && !java.util.Set.of("off", "false", "no").contains(rfq)) {
-            MiscUtils.getLogger().warn("Legacy 'TORONTO_RFQ' setting is retired and has been ignored. "
+            logger.warn("Legacy 'TORONTO_RFQ' setting is retired and has been ignored. "
                     + "Remove 'TORONTO_RFQ' from your carlos.properties file.");
         }
         incoming.setProperty("TORONTO_RFQ", "no");
 
         String useProgLoc = incoming.getProperty("useProgramLocation", "false").strip().toLowerCase(java.util.Locale.ROOT);
         if (!useProgLoc.isEmpty() && !java.util.Set.of("off", "false", "no").contains(useProgLoc)) {
-            MiscUtils.getLogger().warn("Legacy 'useProgramLocation' setting is retired and has been ignored. "
+            logger.warn("Legacy 'useProgramLocation' setting is retired and has been ignored. "
                     + "Remove 'useProgramLocation' from your carlos.properties file.");
         }
         incoming.setProperty("useProgramLocation", "false");
 
         String filterOnFacility = incoming.getProperty("FILTER_ON_FACILITY", "false").strip().toLowerCase(java.util.Locale.ROOT);
         if (!filterOnFacility.isEmpty() && !java.util.Set.of("off", "false", "no").contains(filterOnFacility)) {
-            MiscUtils.getLogger().warn("Legacy 'FILTER_ON_FACILITY' setting is retired and has been ignored. "
+            logger.warn("Legacy 'FILTER_ON_FACILITY' setting is retired and has been ignored. "
                     + "Remove 'FILTER_ON_FACILITY' from your carlos.properties file.");
         }
         incoming.setProperty("FILTER_ON_FACILITY", "false");
@@ -396,7 +399,7 @@ public class CarlosProperties extends Properties {
                 }
             }
             if (hadCaisi) {
-                MiscUtils.getLogger().warn("Legacy 'Caisi' entry in 'ModuleNames' is retired and has been ignored. "
+                logger.warn("Legacy 'Caisi' entry in 'ModuleNames' is retired and has been ignored. "
                         + "Remove 'Caisi' from ModuleNames in your carlos.properties file.");
                 incoming.setProperty("ModuleNames", String.join(",", kept));
             }

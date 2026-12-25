@@ -26,7 +26,12 @@
 package io.github.carlos_emr.carlos.fax.core;
 
 import io.github.carlos_emr.carlos.fax.provider.FaxRouting;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.FaxConfigDao;
@@ -78,6 +83,9 @@ import org.springframework.stereotype.Service;
  */
 @Service
 public class FaxStatusUpdater {
+
+    private static final String STATUS_CHECK_FAILED_MESSAGE =
+            "Status check failed. Delivery status has not been confirmed.";
 
     private final FaxJobDao faxJobDao;
     private final FaxConfigDao faxConfigDao;
@@ -190,17 +198,32 @@ public class FaxStatusUpdater {
 
         log.info("CHECKING STATUS OF {} FAXES", faxJobList.size());
 
+        Map<String, Optional<FaxConfig>> configCache = new HashMap<>();
+        Set<String> blockedLines = null;
+
         for (FaxJob faxJob : faxJobList) {
             try {
-                FaxConfig faxConfig = faxConfigDao.getConfigByNumber(faxJob.getFax_line());
+                String faxLine = faxJob.getFax_line();
+                Optional<FaxConfig> cachedConfig = configCache.get(faxLine);
+                FaxConfig faxConfig;
+                if (cachedConfig != null) {
+                    faxConfig = cachedConfig.orElse(null);
+                } else {
+                    // Only memoize after DAO succeeds so transient DB failures are not cached for the sweep.
+                    faxConfig = faxConfigDao.getConfigByNumber(faxLine);
+                    configCache.put(faxLine, Optional.ofNullable(faxConfig));
+                }
 
                 if (faxConfig == null) {
                     // Ownership can become ambiguous between the sweep and this lookup.
-                    if (FaxRouting.isBlocked(FaxRouting.blockedLines(faxConfigDao.findAll(null, null)), faxJob.getFax_line())) {
+                    if (blockedLines == null) {
+                        blockedLines = FaxRouting.blockedLines(faxConfigDao.findAll(null, null));
+                    }
+                    if (FaxRouting.isBlocked(blockedLines, faxLine)) {
                         continue;
                     }
                     log.error("Could not find faxConfig for fax id {} with fax_line {} - marking as ERROR. Has the fax account been deleted?",
-                            faxJob.getId(), faxJob.getFax_line());
+                            faxJob.getId(), faxLine);
                     faxJob.setStatus(FaxJob.STATUS.ERROR);
                     faxJob.setStatusString("Fax account configuration was deleted - cannot check status");
                     faxJobDao.merge(faxJob);
@@ -225,8 +248,16 @@ public class FaxStatusUpdater {
                                     faxJob.getId(), faxJob.getStatus());
                             continue;
                         }
-                        faxJob.setStatus(faxJobUpdated.getStatus());
-                        faxJob.setStatusString(faxJobUpdated.getStatusString());
+                        FaxJob.STATUS newStatus = faxJobUpdated.getStatus();
+                        String newStatusString = faxJobUpdated.getStatusString();
+                        if (Objects.equals(faxJob.getStatus(), newStatus)
+                                && Objects.equals(faxJob.getStatusString(), newStatusString)) {
+                            log.debug("Fax job id {} status unchanged ({}) - skipping merge",
+                                    faxJob.getJobId(), faxJob.getStatus());
+                            continue;
+                        }
+                        faxJob.setStatus(newStatus);
+                        faxJob.setStatusString(newStatusString);
                         log.info("UPDATED FAX JOB ID {} WITH STATUS {}", faxJob.getJobId(), faxJob.getStatus());
                         try {
                             faxJobDao.merge(faxJob);
@@ -238,8 +269,11 @@ public class FaxStatusUpdater {
                     } catch (FaxProviderException e) {
                         log.error("Failed to update fax status for fax id {} (HTTP {}, type={})",
                                 faxJob.getId(), e.getHttpStatus(), e.getClass().getSimpleName());
+                        if (Objects.equals(faxJob.getStatusString(), STATUS_CHECK_FAILED_MESSAGE)) {
+                            continue;
+                        }
                         // Replace rather than append to prevent unbounded growth on prolonged failures
-                        faxJob.setStatusString("Status check failed. Delivery status has not been confirmed.");
+                        faxJob.setStatusString(STATUS_CHECK_FAILED_MESSAGE);
                         try {
                             faxJobDao.merge(faxJob);
                         } catch (RuntimeException mergeEx) {
@@ -250,7 +284,7 @@ public class FaxStatusUpdater {
                     }
                 } else {
                     log.debug("Skipping status update for fax id {} - account {} is inactive",
-                            faxJob.getId(), faxJob.getFax_line());
+                            faxJob.getId(), faxLine);
                 }
             } catch (IllegalStateException e) {
                 log.error("Credential decryption failed for fax id {} - re-enter password in "
