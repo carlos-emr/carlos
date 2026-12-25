@@ -290,3 +290,22 @@ SPDX-FileCopyrightText = [
   "2026 CARLOS Contributors",
 ]
 SPDX-License-Identifier = "GPL-2.0-or-later"
+
+# PDF coordinate-map configuration files contributed for formCounseling and formPositionHazard
+# (whose sibling JSP/Java classes carry the Department of Family Medicine, McMaster University
+# GPL-2.0-or-later header). Recorded here rather than inline so FrmPDFShow parsing stays untouched.
+[[annotations]]
+path = [
+  "main/resources/oscar/form/prop/CounselingNotePrint.txt",
+  "main/resources/oscar/form/prop/PositionHazardPrint_pg2.txt",
+]
+SPDX-FileCopyrightText = [
+  "2012 Department of Family Medicine, McMaster University",
+  "2026 CARLOS Contributors",
+]
+SPDX-License-Identifier = "GPL-2.0-or-later"
+
+[[annotations]]
+path = "main/resources/oscar/form/prop/PositionHazardPrint_pg1.txt"
+SPDX-FileCopyrightText = "2012 Department of Family Medicine, McMaster University"
+SPDX-License-Identifier = "GPL-2.0-or-later"
