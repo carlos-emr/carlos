@@ -634,6 +634,25 @@ class FlowsheetCopyRuleRetentionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should mark by an update's own targets, and by the item's rules file again after an update without any")
+    void shouldMarkByTheRulesFile_unlessTheLastUpdateHasTargets() throws Exception {
+        createAndRegisterMock(DemographicCustDao.class);
+        MeasurementFlowSheet base = parse("<flowsheet name='marks'><item measurement_type='BP' ds_rules='diab-BP.drl'/></flowsheet>");
+        MeasurementTemplateFlowSheetConfig spied = spy(configuration);
+        doReturn(base).when(spied).getFlowSheet("marks");
+        var withTarget = change(FlowSheetCustomization.UPDATE, "BP", "<item measurement_type='BP'><ruleset>"
+                + "<rule indicationColor='LOW'><condition type='getNumberFromSplit' value='&gt;160/'/></rule></ruleset></item>");
+        var withoutTarget = change(FlowSheetCustomization.UPDATE, "BP", "<item measurement_type='BP'><ruleset/></item>");
+
+        assertThat(indicationFor(base, "165/100")).isEqualTo("HIGH 1");
+        assertThat(indicationFor(spied.getFlowSheet("marks", List.of(withTarget)), "165/100")).isEqualTo("LOW");
+        MeasurementFlowSheet updatedAgain = spied.getFlowSheet("marks", List.of(withTarget, withoutTarget));
+        assertThat(indicationFor(updatedAgain, "165/100")).isEqualTo("HIGH 1");
+        assertThat(indicationFor(configuration.makeNewFlowsheet(updatedAgain), "165/100"))
+                .as("a copy of the updated flowsheet").isEqualTo("HIGH 1");
+    }
+
+    @Test
     void shouldKeepValidRecommendations_whenOneStoredCustomizationRuleIsInvalid() throws Exception {
         MeasurementFlowSheet base = parse("<flowsheet name='customized'><item measurement_type='WT'/></flowsheet>");
         MeasurementTemplateFlowSheetConfig spied = spy(configuration);

@@ -1118,7 +1118,8 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
      *       specified measurement position. The item's XML payload is parsed and its
      *       value-based rules are compiled.</li>
      *   <li>{@link FlowSheetCustomization#UPDATE} -- Replaces an existing measurement item's
-     *       configuration (display name, guidelines, rules, etc.).</li>
+     *       configuration (display name, guidelines, rules, etc.). An item whose values are marked by
+     *       a rules file keeps that file unless the update has colour rules of its own.</li>
      *   <li>{@link FlowSheetCustomization#DELETE} -- Hides a measurement from the flowsheet
      *       display without removing it from the underlying data.</li>
      * </ul>
@@ -1184,6 +1185,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
                         if (item == null) {
                             continue;
                         }
+                        keepRulesFile(baseFlowsheet.getFlowSheetItem(cust.getMeasurement()), item);
                         personalizedFlowsheet.updateMeasurementFlowSheetInfo(cust.getMeasurement(), item);
 
 
@@ -1234,6 +1236,23 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
             item.setRuleBase(rules);
         }
         return item;
+    }
+
+    /**
+     * Keeps marking an updated item by the rules file it has in the flowsheet. Update Flowsheet neither shows that
+     * file nor stores its name, so an update cannot have meant to remove it. Colour rules set in the update are the
+     * user's own choice and replace the file.
+     *
+     * @param original the item before any customization, or {@code null} for an item a customization added
+     * @param updated the item that takes its place
+     */
+    private static void keepRulesFile(FlowSheetItem original, FlowSheetItem updated) {
+        String rulesFile = original == null ? null : original.getAllFields().get("ds_rules");
+        boolean ownColourRules = updated.getTargetColour() != null && !updated.getTargetColour().isEmpty();
+        if (rulesFile != null && !rulesFile.isBlank() && !ownColourRules) {
+            updated.getAllFields().put("ds_rules", rulesFile);
+            updated.setRuleBase(original.getRuleBase());
+        }
     }
 
     private static void logRejectedRule(String source, Integer id) {
