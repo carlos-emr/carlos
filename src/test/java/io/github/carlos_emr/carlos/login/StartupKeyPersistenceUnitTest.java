@@ -33,13 +33,18 @@ import java.lang.reflect.Field;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.nio.file.StandardWatchEventKinds;
 import java.security.NoSuchAlgorithmException;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import org.apache.logging.log4j.Level;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -64,6 +69,7 @@ import static org.mockito.Mockito.when;
 class StartupKeyPersistenceUnitTest extends CarlosUnitTestBase {
     private static final String KEY = EncryptionUtils.SECRET_KEY_ENV_VAR;
     private static final String OVERRIDE = "carlos_override_properties";
+    private static final String CIPHERTEXT = "{ENC}RkFLRSBjaXBoZXJ0ZXh0IG9mIGEgZmF4IHBhc3N3b3Jk";
 
     @TempDir
     Path tempDir;
@@ -459,7 +465,8 @@ class StartupKeyPersistenceUnitTest extends CarlosUnitTestBase {
      * @throws Exception if the fixture file cannot be written
      */
     private Path writeConfiguration(Path path, String key) throws Exception {
-        Files.writeString(path, "db_name=startup_test\nBASE_DOCUMENT_DIR=" + tempDir.resolve("documents") + "\n"
+        Files.writeString(path, "db_name=startup_test\ndb_driver=org.h2.Driver\ndb_uri=jdbc:h2:mem:\n"
+                + "db_username=sa\ndb_password=\nBASE_DOCUMENT_DIR=" + tempDir.resolve("documents") + "\n"
                 + (key == null ? "" : KEY + "=" + key + "\n"));
         return path;
     }
@@ -472,6 +479,86 @@ class StartupKeyPersistenceUnitTest extends CarlosUnitTestBase {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining(missing.toString(), "configured override", "refusing to start");
         assertThat(missing).doesNotExist();
+    }
+
+    @Test
+    void shouldRefuseToStart_whenTheKeyIsGoneButEncryptedDataIsStored() throws Exception {
+        Path override = writeConfiguration(tempDir.resolve("selected.properties"), "");
+        String original = Files.readString(override);
+        System.setProperty(OVERRIDE, override.toString());
+        CarlosProperties configuration = reloadProperties();
+
+        try (Connection database = databaseWithAnEncryptedFaxPassword()) {
+            assertThatThrownBy(this::startApplication)
+                    .hasMessageContaining(override.toString())
+                    .hasMessageContaining(KEY)
+                    .hasMessageContaining("fax accounts: 1")
+                    .hasMessageContaining("refusing to start")
+                    .hasMessageContaining(KEY + ".acknowledge_loss=true")
+                    .hasMessageNotContaining(CIPHERTEXT);
+        }
+
+        assertThat(Files.readString(override)).isEqualTo(original);
+        assertThat(configuration.getProperty(KEY)).isEmpty();
+        assertThat(keySpecField.get(null)).isNull();
+    }
+
+    @Test
+    void shouldMakeANewKeyAndSaySo_whenTheLossOfTheOldKeyIsAccepted() throws Exception {
+        Path override = writeConfiguration(tempDir.resolve("selected.properties"), "");
+        Files.writeString(override, KEY + ".acknowledge_loss=true\n", StandardOpenOption.APPEND);
+        System.setProperty(OVERRIDE, override.toString());
+        CarlosProperties configuration = reloadProperties();
+
+        try (Connection database = databaseWithAnEncryptedFaxPassword();
+                LogCapture logs = LogCapture.forLogger(CarlosProperties.class)) {
+            startApplication();
+            assertThat(warnings(logs))
+                    .anyMatch(message -> message.contains("fax accounts: 1") && message.contains("acknowledge_loss"));
+        }
+
+        assertThat(Files.readString(override)).contains(KEY + "=" + configuration.getProperty(KEY));
+        // The setting would accept the next loss as well, so every start asks for its removal.
+        try (LogCapture logs = LogCapture.forLogger(Startup.class)) {
+            reloadProperties();
+            startApplication();
+            assertThat(warnings(logs)).anyMatch(message -> message.contains("acknowledge_loss"));
+        }
+    }
+
+    @Test
+    void shouldRefuseToStart_whenTheKeyIsGoneAndTheDatabaseCannotBeAsked() throws Exception {
+        Path override = writeConfiguration(tempDir.resolve("selected.properties"), "");
+        // Nothing listens on the port, so the connection fails at once.
+        Files.writeString(override, "db_driver=org.mariadb.jdbc.Driver\ndb_uri=jdbc:mariadb://127.0.0.1:1/\n"
+                + "db_password=FAKE-database-password\n", StandardOpenOption.APPEND);
+        String original = Files.readString(override);
+        System.setProperty(OVERRIDE, override.toString());
+        reloadProperties();
+
+        assertThatThrownBy(this::startApplication)
+                .hasMessageContaining("could not be asked")
+                .hasMessageContaining("refusing to start")
+                .hasMessageNotContaining("FAKE-database-password");
+
+        assertThat(Files.readString(override)).isEqualTo(original);
+        assertThat(keySpecField.get(null)).isNull();
+    }
+
+    /** What a server that logs at its default level shows. */
+    private static List<String> warnings(LogCapture logs) {
+        return logs.events().stream().filter(event -> event.getLevel().isMoreSpecificThan(Level.WARN))
+                .map(event -> event.getMessage().getFormattedMessage()).toList();
+    }
+
+    /** An open connection keeps the in-memory database that the configuration names alive. */
+    private static Connection databaseWithAnEncryptedFaxPassword() throws Exception {
+        Connection database = DriverManager.getConnection("jdbc:h2:mem:startup_test", "sa", "");
+        try (Statement statement = database.createStatement()) {
+            statement.execute("CREATE TABLE fax_config (id INT, passwd VARCHAR(255), faxPasswd VARCHAR(255))");
+            statement.execute("INSERT INTO fax_config VALUES (1, '', '" + CIPHERTEXT + "'), (2, 'FAKE-plain', NULL)");
+        }
+        return database;
     }
 
     /**

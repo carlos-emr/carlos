@@ -155,7 +155,7 @@ public class Startup implements ServletContextListener {
 				try {
 					secretKey = p.getOrCreateEncryptionKey();
 					p.setProperty(EncryptionUtils.SECRET_KEY_ENV_VAR, secretKey);
-					logger.info("Secret Key initialized in persisted configuration {}; include this file in backups.",
+					logger.warn("Secret Key initialized in persisted configuration {}; include this file in backups.",
 							LogSafe.sanitize(p.getConfigurationSource()));
 				} catch (IOException | NoSuchAlgorithmException e) {
 					/*
@@ -168,6 +168,10 @@ public class Startup implements ServletContextListener {
 				}
 			} else {
 				logger.info("Using existing Secret Key...");
+				if (p.containsKey(CarlosProperties.ACKNOWLEDGE_KEY_LOSS)) {
+					logger.warn("{} is no longer needed; remove it, or the next loss of the key is accepted unseen.",
+							CarlosProperties.ACKNOWLEDGE_KEY_LOSS);
+				}
 			}
 
 			/*
@@ -182,7 +186,7 @@ public class Startup implements ServletContextListener {
 				EncryptionUtils.prepareSecretKeySpec();
 			} catch (IllegalArgumentException e) {
 				throw new IllegalStateException("Configured encryption key is invalid (" + e.getMessage()
-						+ "); refusing to start. Restore the correct encryption key, or remove it to have a new one generated.", e);
+						+ "); refusing to start. Restore the correct encryption key.", e);
 			}
 
             // Modern saves no longer mirror to eChart. A rollback binary must keep reading

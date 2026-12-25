@@ -31,6 +31,7 @@
 
 package io.github.carlos_emr;
 
+import io.github.carlos_emr.carlos.login.EncryptedDataCountLoader;
 import io.github.carlos_emr.carlos.utility.BuildInfo;
 import io.github.carlos_emr.carlos.utility.EncryptionUtils;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -54,6 +55,7 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.Paths;
 import java.nio.file.StandardOpenOption;
 import java.security.NoSuchAlgorithmException;
+import java.sql.SQLException;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -91,6 +93,8 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  */
 public class CarlosProperties extends Properties {
     private static final long serialVersionUID = -5965807410049845132L;
+    /** Accepts that data encrypted with a lost key stays unreadable; to be removed once a new key exists. */
+    public static final String ACKNOWLEDGE_KEY_LOSS = EncryptionUtils.SECRET_KEY_ENV_VAR + ".acknowledge_loss";
     /** The retired legacy-chart switch; the modern chart is mandatory (#4793). */
     private static final String ABANDON_OLD_CHART = "AbandonOldChart";
     @SuppressFBWarnings(value = "SE_TRANSIENT_FIELD_NOT_RESTORED",
@@ -421,10 +425,12 @@ public class CarlosProperties extends Properties {
      * Obtains a persisted encryption key from the loaded external configuration.
      * An exclusive file lock covers re-reading, generation, append and flush, so an
      * instance with an outdated blank-key snapshot adopts another instance's key.
+     * A key is generated only when the database holds nothing that a lost key encrypted.
      *
      * @return String the persisted key to install in the active configuration
      * @throws IOException if the loaded configuration cannot be updated
      * @throws NoSuchAlgorithmException if AES key generation is unavailable
+     * @throws IllegalStateException if a new key could leave stored data unreadable
      */
     public String getOrCreateEncryptionKey() throws IOException, NoSuchAlgorithmException {
         synchronized (CONFIGURATION_FILE_LOCK) {
@@ -448,6 +454,7 @@ public class CarlosProperties extends Properties {
                 persisted.load(reader);
                 String key = persisted.getProperty(keyName);
                 if (key == null || key.isBlank()) {
+                    requireNothingEncryptedWithALostKey();
                     key = EncryptionUtils.generateSecretKey();
                     // A trailing continuation may consume the first line terminator.
                     ByteBuffer entry = StandardCharsets.ISO_8859_1.encode("\n\n" + keyName + "=" + key + "\n");
@@ -464,6 +471,32 @@ public class CarlosProperties extends Properties {
                         + "if encrypted data already exists.", e);
             }
         }
+    }
+
+    private void requireNothingEncryptedWithALostKey() {
+        String found;
+        try {
+            found = EncryptedDataCountLoader.describe(this);
+            if (found.isEmpty()) {
+                return;
+            }
+            found = "the database holds data encrypted with the original key (" + found + ")";
+        } catch (SQLException e) {
+            // Only the codes: the text of a driver can repeat the connection settings.
+            found = "the database could not be asked whether it holds data encrypted with the original key (SQLState "
+                    + e.getSQLState() + ", error " + e.getErrorCode() + "); check that it runs and the db_* settings";
+        }
+        if (isPropertyActive(ACKNOWLEDGE_KEY_LOSS)) {
+            MiscUtils.getLogger().warn("{} is set: a new {} is generated although {}. Data encrypted with the "
+                            + "original key stays unreadable. Remove the setting now.",
+                    ACKNOWLEDGE_KEY_LOSS, EncryptionUtils.SECRET_KEY_ENV_VAR, LogSafe.sanitize(found));
+            return;
+        }
+        throw new IllegalStateException(EncryptionUtils.SECRET_KEY_ENV_VAR + " is missing or blank in "
+                + loadedPropertiesFile + ", and " + found + ". A new key cannot read that data; refusing to start. "
+                + "Restore the original key in that file before restarting. Only if it is lost for good, set "
+                + ACKNOWLEDGE_KEY_LOSS + "=true there: CARLOS then generates a new key, and that data stays unreadable. "
+                + "See https://github.com/carlos-emr/carlos/blob/release/2026.08/docs/startup-encryption-key.md");
     }
 
     /**

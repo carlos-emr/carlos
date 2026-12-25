@@ -12,7 +12,10 @@ startup also requires a durable external properties file containing
 valid key, because it cannot preserve the modern-chart setting across rollback.
 See [modern chart cutover and rollback](modern-chart-cutover.md).
 
-If the key is missing or blank, CARLOS generates and persists one only when
+If the key is missing or blank, CARLOS first asks the database whether it holds
+anything encrypted with a key, and refuses to start when it does: a new key could
+not read that data. See [When the key is missing](#when-the-key-is-missing).
+Otherwise it generates and persists a key, but only when
 the loaded configuration is an external, writable properties file. It refuses
 startup for classpath-only configuration: it cannot safely persist a generated
 key in the WAR, and does not create a fallback file in `user.home`. A temporary
@@ -45,6 +48,30 @@ key would make encrypted data unreadable after restart.
    placing it in build logs, source control or a shared demo image.
 4. Back up the properties file and key securely alongside the database and
    document store. Reuse the same key on every restart and application replica.
+
+## When the key is missing
+
+Before it generates a key, CARLOS counts the records that only the old key can read,
+through the `db_*` settings of the application. The refusal names what it found:
+
+| Named in the message | If the original key is lost for good |
+| --- | --- |
+| email accounts, fax accounts, Teleplan and MCEDT passwords | enter each password again |
+| users with multi-factor authentication | reset the second step of each user, who cannot sign in until then |
+| HRM, OLIS and ONE ID connections, SMART signing keys, eReferral credentials | enter the keys and secrets again, or create new ones |
+| signature images | encrypted images cannot be recovered |
+
+- An encrypted signature image has no mark, so all stored images count, also the
+  unencrypted ones of an OSCAR database. A new key does not harm unencrypted images.
+- ONE ID counts only while its secrets use this key, that is without `oneid.keyring.file`.
+- A database that cannot be reached or read also stops the start, because CARLOS then
+  cannot tell whether a new key would do harm.
+
+**Restore the original key.** Only if it is lost for good, set
+`encryption.util.secret.key.acknowledge_loss=true` in the same file and restart. CARLOS
+then generates a new key and logs a warning with the same counts. Remove the setting
+afterwards; every start warns while it is there. The check belongs to the web application:
+other tools that write a key into the file do not make it.
 
 ## Recover an existing deployment
 
