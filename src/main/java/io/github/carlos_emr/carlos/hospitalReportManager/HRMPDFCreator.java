@@ -161,7 +161,7 @@ public class HRMPDFCreator {
                 switch (format) {
                     case GIF, JPEG, PNG, TIFF -> writePageDocument(content, format);
                     case HTML -> writeHtml(content);
-                    case PDF, RTF, OTHER -> writeOriginalPdf(content);
+                    default -> writeOriginalPdf(content);
                 }
             }
             outputStream.flush();

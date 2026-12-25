@@ -228,6 +228,7 @@ public class OlisHl7QueryBuilder {
                 parameters.add("@PID.7^" + HL7_DATE_FORMAT.format(request.getPatientDob()));
                 add(parameters, "PID.8", request.getPatientSex());
             }
+            default -> throw new IllegalStateException("No parameters are known for this OLIS query");
         }
         return parameters;
     }
