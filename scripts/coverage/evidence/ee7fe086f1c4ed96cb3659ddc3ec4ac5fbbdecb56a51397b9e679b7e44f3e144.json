@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "6c2f812f21d43cfe3b16ca7cecccf279597fb126",
+  "comparisonSha256": "e126698fef5d0c6449c72d1206e325ac96e16e0d8e7f2c29afe89b775df1acef",
+  "baselineCommit": "cad296ee6cee6bcc4c9f0a571c361eeabab8e131",
+  "baselineSourceTree": "6c2f812f21d43cfe3b16ca7cecccf279597fb126",
+  "baselineReportSha256": "4122719513a4759a548c0f87fd0b00bf5c29bde9b2af9fb1fbd2a2a842b4c638",
+  "baselineLane": "PR #6157 after merging release/2026.08 at b2a365c5d66: focused prevention lane (*Prevention*Test, *Prevention*IntegrationTest, *Prevention*UnitTest, *PreventionPrint*Test, *CalendarDay*Test, *CalendarMonth*Test), 1161 tests, 0 failures, 0 errors, 9 MariaDB-only skips. Temurin 25.0.5+8, JaCoCo 0.8.16. Higher earlier floors retained by the tool.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prevention/Prevention.java": {
+      "executableLines": 265,
+      "lines": 79.62264150943396,
+      "instructions": 78.48568790397046,
+      "branches": 73.61111111111111,
+      "sourceBlob": "6d8e36ad7e0413e91d93b08fb30f1e51d12ac40e"
+    }
+  }
+}
