@@ -83,7 +83,7 @@ class FormProseWafExclusionRegressionTest {
     // JSP comments go first, so a stray "<!--" inside one is not read as an HTML opener.
     private static final Pattern JSP_COMMENT = Pattern.compile("<%--.*?--%>", Pattern.DOTALL);
     private static final Pattern HTML_COMMENT = Pattern.compile("<!--.*?-->", Pattern.DOTALL);
-    private static final String ENCODE_TAG = "<carlos:encode";
+    private static final String[] EMBEDDED_TAGS = {"<carlos:encode", "<fmt:message"};
     // An attribute name starts only after a non-name character (the tag's attribute text
     // begins with whitespace), so each name character is scanned once even when no "=" follows.
     private static final Pattern ATTR = Pattern.compile(
@@ -114,6 +114,18 @@ class FormProseWafExclusionRegressionTest {
         for (String field : List.of("other", "otherSymptoms", "p1_other", "symptomOther", "p1OtherText")) {
             assertThat(PROSE_INPUT_NAME.matcher(field).find()).as(field).isTrue();
         }
+    }
+
+    @Test
+    @DisplayName("should preserve field names after embedded fmt:message attributes in start tags")
+    void shouldPreserveFieldName_whenEmbeddedFmtMessagePrecedesNameAttribute() {
+        String jsp = "<textarea id=\"p1_pConcern2w\" aria-label=\"<fmt:message key='encounter.formRourke1.formParentalConcerns'/> 2w\" "
+                + "name=\"p1_pConcern2w\"></textarea>\n"
+                + "<input type=\"text\" placeholder=\"<fmt:message key='form.placeholder'/>\" name=\"t_obHistoryPresentHealth1\"/>";
+        List<String[]> tags = findTags(jsp);
+        assertThat(tags).hasSize(2);
+        assertThat(attrs(tags.get(0)[1])).containsEntry("name", "p1_pConcern2w");
+        assertThat(attrs(tags.get(1)[1])).containsEntry("name", "t_obHistoryPresentHealth1");
     }
 
     /** What one JSP contributes: its save route, form_class, prose cell names, and includes. */
@@ -250,7 +262,8 @@ class FormProseWafExclusionRegressionTest {
 
     /**
      * (kind, attribute text) of every textarea/input/form start tag, in document order. A
-     * scriptlet or an encoder tag inside the attribute list is stepped over whole, so the '>'
+     * scriptlet or an embedded self-closing JSP tag ({@code <carlos:encode .../>},
+     * {@code <fmt:message .../>}) inside the attribute list is stepped over whole, so the '>'
      * that ends the tag is the first one outside them; any other '<' is an ordinary character.
      * A tag with no closing '>' is skipped and the scan resumes after its name. A hand-written
      * scan, like the generator's: the alternation a single regex needs backtracks super-linearly.
@@ -276,9 +289,14 @@ class FormProseWafExclusionRegressionTest {
                     }
                     j = k + 2;
                 } else {
-                    int afterEncoder = text.regionMatches(true, j, ENCODE_TAG, 0, ENCODE_TAG.length())
-                            ? skipEncoderTag(text, j) : -1;
-                    j = afterEncoder > 0 ? afterEncoder : j + 1;
+                    int afterEmbedded = -1;
+                    for (String embeddedTag : EMBEDDED_TAGS) {
+                        if (text.regionMatches(true, j, embeddedTag, 0, embeddedTag.length())) {
+                            afterEmbedded = skipEmbeddedTag(text, j, embeddedTag);
+                            break;
+                        }
+                    }
+                    j = afterEmbedded > 0 ? afterEmbedded : j + 1;
                 }
             }
             if (end < 0) {
@@ -292,11 +310,12 @@ class FormProseWafExclusionRegressionTest {
     }
 
     /**
-     * Index just past the "/>" of the encoder tag opening at start, or -1 when the tag does not
-     * close that way: its body may hold a scriptlet, but no other '<' and no '>' before "/>".
+     * Index just past the "/>" of an embedded self-closing JSP tag opening at start, or -1 when
+     * the tag does not close that way: its body may hold a scriptlet, but no other '<' and no
+     * '>' before "/>".
      */
-    private static int skipEncoderTag(String text, int start) {
-        int j = start + ENCODE_TAG.length();
+    private static int skipEmbeddedTag(String text, int start, String embeddedTag) {
+        int j = start + embeddedTag.length();
         int n = text.length();
         if (j < n && (Character.isLetterOrDigit(text.charAt(j)) || text.charAt(j) == '_')) {
             return -1;
