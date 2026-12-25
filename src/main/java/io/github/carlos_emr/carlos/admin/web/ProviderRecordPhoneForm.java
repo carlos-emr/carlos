@@ -21,7 +21,9 @@
  */
 package io.github.carlos_emr.carlos.admin.web;
 
+import java.text.ParseException;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -29,6 +31,7 @@ import java.util.Objects;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import io.github.carlos_emr.MyDateFormat;
 import io.github.carlos_emr.SxmlMisc;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderArchiveDao;
@@ -45,18 +48,25 @@ import io.github.carlos_emr.carlos.phone.PhoneNumber;
 import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
 import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalRow;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
+import io.github.carlos_emr.carlos.utility.IsoDates;
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.BeanUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** The authorized provider editor's posted contact fields and its pre-edit history snapshot. */
+/**
+ * The authorized provider editor's posted contact fields and date of birth, checked before anything
+ * is saved, and its pre-edit history snapshot.
+ */
 public final class ProviderRecordPhoneForm {
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final String ATTRIBUTE = ProviderRecordPhoneForm.class.getName();
     private static final String SLP_PASSWORD = "xml_p_slppassword";
+    private static final String EARLIEST_BIRTH = "1900-01-01";
     private static final List<String> XML_FIELDS = List.of("xml_p_pager", "xml_p_cell", "xml_p_phone2", "xml_p_fax");
     private static final Map<String, String> LABELS = Map.of("phone", "admin.provider.formHomePhone",
             "workphone", "admin.provider.formWorkPhone", "xml_p_pager", "admin.provider.formPager",
@@ -67,6 +77,8 @@ public final class ProviderRecordPhoneForm {
     private final PhoneFormResult result;
     private final String xmlAfter;
     private final String xmlAsPosted;
+    private final Date dateOfBirth;
+    private final boolean dateOfBirthRefused;
 
     /** Run after the action or JSP's own access checks, before even the billing centre or history is saved. */
     public static ProviderRecordPhoneForm check(HttpServletRequest request, boolean creating) {
@@ -84,6 +96,25 @@ public final class ProviderRecordPhoneForm {
 
     private ProviderRecordPhoneForm(HttpServletRequest request, Provider prior, boolean creating) {
         this.creating = creating;
+        Date stored = prior == null ? null : prior.getDob();
+        Date born = null;
+        boolean refused = false;
+        String postedBirth = StringUtils.trimToNull(request.getParameter("dob"));
+        if (postedBirth != null && postedBirth.equals(MyDateFormat.getMyStandardDate(stored))) {
+            // Nobody changed it. Stored dates of the first century exist (0001-01-01 stands for "no date"),
+            // and reading such a text again would move it by the days between the two calendars.
+            born = stored;
+        } else if (postedBirth != null) {
+            try {
+                born = IsoDates.parseStrictDate(postedBirth);
+                // A date field turns a year typed with two digits into 0081, which it calls valid.
+                refused = postedBirth.compareTo(EARLIEST_BIRTH) < 0;
+            } catch (ParseException notADate) {
+                refused = true;
+            }
+        }
+        dateOfBirth = born;
+        dateOfBirthRefused = refused;
         provider = creating ? new Provider() : prior;
         String xml = prior == null ? null : prior.getComments();
         List<PhoneFormValue> fields = new ArrayList<>();
@@ -136,8 +167,23 @@ public final class ProviderRecordPhoneForm {
         return provider;
     }
 
-    /** Null on success; otherwise the localized phone error page with the allowlisted retry fields. */
+    /** The posted date of birth; null when the field was left blank. */
+    public Date dateOfBirth() {
+        return dateOfBirth;
+    }
+
+    /**
+     * Null on success; otherwise the localized error page: for a phone number with the allowlisted
+     * retry fields, for a date of birth with the way back to the form.
+     */
     public String refusal(HttpServletRequest request, HttpServletResponse response) {
+        // First, because the phone retry carries the date in a hidden field, where nobody could correct it.
+        if (dateOfBirthRefused) {
+            request.setAttribute("phoneFormMessages",
+                    List.of(LocaleUtils.getMessage(request, "admin.provider.msgDobInvalid")));
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            return "phoneError";
+        }
         if (!result.refused()) return null;
         // Carry a clear, but never put a submitted credential into the response.
         String password = request.getParameter(SLP_PASSWORD);

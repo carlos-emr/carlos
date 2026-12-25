@@ -299,10 +299,9 @@
                         </td>
                     </tr>
                     <tr>
-                        <td align="right"><fmt:message key="admin.provider.formDOB"/>(<font
-                                size="-1"><i><fmt:message key="admin.provideraddrecordhtm.dateFormat"/></i></font>):
+                        <td align="right"><fmt:message key="admin.provider.formDOB"/>:
                         </td>
-                        <td><input type="text" name="dob" maxlength="11"></td>
+                        <td><input type="date" name="dob" max="9999-12-31"></td>
                     </tr>
                     <tr>
                         <td align="right"><fmt:message key="admin.provider.formAddress"/>:

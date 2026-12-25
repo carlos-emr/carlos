@@ -11,6 +11,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.MyDateFormat;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
 import io.github.carlos_emr.carlos.commn.dao.BillCenterDao;
@@ -29,20 +30,11 @@ import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
 import io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
-import jakarta.servlet.ServletException;
-import jakarta.servlet.http.HttpServlet;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
-import org.apache.struts2.ActionContext;
 import org.jsoup.nodes.Document;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -97,9 +89,10 @@ class ProviderAddARecordJspIntegrationTest {
         server = JspRenderServer.builder(directory)
                 .jsp(FORM, "/WEB-INF/jsp/admin/provideraddarecord.jsp", "/WEB-INF/jsp/common/phoneFormError.jsp",
                         "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
-                .jsp(results().values().toArray(String[]::new))
+                .jsp(StrutsRouteServlet.results("admin/ProviderAddARecord").values().toArray(String[]::new))
                 .file(ROUTE, "<% pageContext.forward(\"/admin/ProviderAddARecord\"); %>")
-                .servlet("/admin/ProviderAddARecord", new Route())
+                .servlet("/admin/ProviderAddARecord",
+                        new StrutsRouteServlet("admin/ProviderAddARecord", ProviderAddARecord2Action::new))
                 .grantRole("admin", "x", security)
                 .bean(ProviderDao.class, providers)
                 .bean(ProviderSiteDao.class, mock(ProviderSiteDao.class))
@@ -127,40 +120,6 @@ class ProviderAddARecordJspIntegrationTest {
     void startWithNothing() {
         saved.clear();
         billCentreFails = false;
-    }
-
-    /** The result pages of the route in the shipped Struts configuration. */
-    private static Map<String, String> results() throws IOException {
-        String struts = Files.readString(Path.of("src/main/webapp/WEB-INF/classes/struts-admin.xml"));
-        String action = struts.substring(struts.indexOf("<action name=\"admin/ProviderAddARecord\""));
-        Matcher result = Pattern.compile("<result name=\"(\\w+)\">([^<]+)</result>")
-                .matcher(action.substring(0, action.indexOf("</action>")));
-        Map<String, String> pages = new LinkedHashMap<>();
-        while (result.find()) {
-            pages.put(result.group(1), result.group(2));
-        }
-        return pages;
-    }
-
-    /** What Struts does with the request: runs the action and forwards to the page its result names. */
-    private static final class Route extends HttpServlet {
-        @Override
-        protected void service(HttpServletRequest request, HttpServletResponse response)
-                throws ServletException, IOException {
-            ActionContext.of().withServletRequest(request).withServletResponse(response).bind();
-            try {
-                String result = new ProviderAddARecord2Action().execute();
-                if (!"none".equals(result)) {
-                    request.getRequestDispatcher(results().get(result)).forward(request, response);
-                }
-            } catch (ServletException | IOException | RuntimeException failure) {
-                throw failure;
-            } catch (Exception failure) {
-                throw new ServletException(failure);
-            } finally {
-                ActionContext.clear();
-            }
-        }
     }
 
     /** Sends a request in this test's own browser session. */
@@ -292,6 +251,60 @@ class ProviderAddARecordJspIntegrationTest {
         assertThat(answer.status()).isEqualTo(409);
         assertThat(answer.document().select("#formSubmissionRefused").text()).contains("could not be confirmed");
         assertThat(saved).hasSize(1);
+    }
+
+    @Test
+    void shouldAskForTheBirthDate_withADateField() throws Exception {
+        assertThat(send(server.request(FORM)).assertOk().document().select("input[name=dob]").attr("type"))
+                .isEqualTo("date");
+    }
+
+    @Test
+    void shouldAddNothing_whenTheBirthDateIsNotOnTheCalendar() throws Exception {
+        for (String unreadable : List.of("03/02/1980", "1980-13-40", "1981-02-30", "81-07-08", "Feb 3 1980")) {
+            Map<String, String> form = openForm();
+            form.put("dob", unreadable);
+            // The phone page would hand the unreadable date on in a hidden field.
+            form.put("phone", "604-555-0123 (desk)");
+
+            JspRenderServer.RenderedPage answer = post(form);
+
+            assertThat(answer.status()).as(unreadable).isEqualTo(400);
+            assertThat(answer.document().select("[role=alert]").text()).as(unreadable)
+                    .contains("date of birth").contains("Nothing was saved").doesNotContain("phone");
+            assertThat(answer.document().select("form")).as(unreadable).isEmpty();
+            assertThat(saved).as(unreadable).isEmpty();
+        }
+    }
+
+    /** A date field turns a year typed with two digits into a year of the first century. */
+    @Test
+    void shouldAddNothing_whenTheYearOfBirthIsBefore1900() throws Exception {
+        for (String entered : List.of("0081-07-08", "0001-01-01", "1899-12-31")) {
+            Map<String, String> form = openForm();
+            form.put("dob", entered);
+
+            JspRenderServer.RenderedPage answer = post(form);
+
+            assertThat(answer.status()).as(entered).isEqualTo(400);
+            assertThat(answer.document().select("[role=alert]").text()).as(entered)
+                    .contains("before 1900", "Nothing was saved");
+            assertThat(saved).as(entered).isEmpty();
+        }
+    }
+
+    @Test
+    void shouldStoreTheBirthDate_asEntered() throws Exception {
+        Map<String, String> form = openForm();
+        form.put("dob", "1981-07-08");
+        post(form).assertOk();
+        Map<String, String> blank = openForm();
+        blank.put("provider_no", "990002");
+        blank.put("dob", " ");
+        post(blank).assertOk();
+
+        assertThat(saved).extracting(provider -> MyDateFormat.getMyStandardDate(provider.getDob()))
+                .containsExactly("1981-07-08", "");
     }
 
     @Test

@@ -71,7 +71,6 @@
 <%@page import="io.github.carlos_emr.carlos.commn.model.ProviderSitePK" %>
 <%@page import="io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.IsPropertiesOn" %>
-<%@ page import="io.github.carlos_emr.MyDateFormat" %>
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
 <%@ page import="io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator" %>
 <%@ page import="io.github.carlos_emr.carlos.admin.web.ProviderAddSubmission" %>
@@ -136,7 +135,7 @@
             p.setSpecialty(request.getParameter("specialty"));
             p.setTeam(request.getParameter("team"));
             p.setSex(request.getParameter("sex"));
-            p.setDob(MyDateFormat.getSysDate(request.getParameter("dob")));
+            p.setDob(phoneForm.dateOfBirth());
             p.setAddress(request.getParameter("address"));
             p.setEmail(request.getParameter("email"));
             p.setOhipNo(request.getParameter("ohip_no"));

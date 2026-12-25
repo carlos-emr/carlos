@@ -342,9 +342,9 @@
                     <tr>
                         <td align="right"><fmt:message key="admin.provider.formDOB"/>:
                         </td>
-                        <td><input type="text" name="dob"
+                        <td><input type="date" name="dob"
                                    value="<%= MyDateFormat.getMyStandardDate(provider.getDob()) %>"
-                                   maxlength="11"></td>
+                                   max="9999-12-31"></td>
                     </tr>
                     <tr>
                         <td align="right"><fmt:message key="admin.provider.formAddress"/>:
