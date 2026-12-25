@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.integration.oneid.service;
 
+import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.integration.oneid.audit.OneIdSecurityAuditService;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdDeploymentTrustRoots;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdEnvironment;
@@ -16,10 +17,14 @@ import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdAccountLinkDao;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdBrowserGrantDao;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdProfileConfigDao;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdTokenCleanupQueueDao;
+import io.github.carlos_emr.carlos.integration.oneid.dto.OneIdVerifiedLogoutToken;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdProfileConfig;
+import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdKeyFileFixture;
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdKeystoreAccess;
+import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdTokenValidator;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileConfigService.ConfigActionOutcome;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader.ProfileSecrets;
+import io.github.carlos_emr.carlos.managers.SecurityManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -32,9 +37,8 @@ import org.junit.jupiter.params.provider.CsvSource;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.time.Clock;
-import java.util.ArrayList;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -42,7 +46,11 @@ import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -58,7 +66,7 @@ import static org.mockito.Mockito.when;
 class OneIdProfileKeyFileCheckUnitTest extends CarlosUnitTestBase {
 
     private static final String DEPLOY_ID = "carlos-on-clinic-1";
-    private static final String STORE_PASSWORD = "FAKE-store";
+    private static final String STORE_PASSWORD = OneIdKeyFileFixture.STORE_PASSWORD;
     private static final String ERROR = "oneid.admin.settings.error.";
     private static final String SIGNING = ERROR + "signingKeyFile";
     private static final String DECRYPTION = ERROR + "decryptionKeyFile";
@@ -79,8 +87,11 @@ class OneIdProfileKeyFileCheckUnitTest extends CarlosUnitTestBase {
     @BeforeAll
     static void makeKeyFiles() throws Exception {
         keyFolder = Files.createDirectory(folder.resolve("keys"));
-        makeKey(keyFolder.resolve("good.p12"), "key-2026", "-validity", "30");
-        makeKey(keyFolder.resolve("expired.p12"), "key-2026", "-startdate", "2020/01/01 00:00:00", "-validity", "30");
+        OneIdKeyFileFixture.addKey(keyFolder.resolve("good.p12"), "key-2026", "-validity", "30");
+        OneIdKeyFileFixture.addExpiredKey(keyFolder.resolve("expired.p12"), "key-2026");
+        OneIdKeyFileFixture.addKey(keyFolder.resolve("rotated.p12"), "key-2026", "-validity", "30");
+        OneIdKeyFileFixture.addKey(keyFolder.resolve("rotated.p12"), "key-2025", "-validity", "30");
+        OneIdKeyFileFixture.addExpiredKey(keyFolder.resolve("rotated.p12"), "key-2020");
         Files.copy(keyFolder.resolve("good.p12"), folder.resolve("elsewhere.p12"));
     }
 
@@ -170,6 +181,42 @@ class OneIdProfileKeyFileCheckUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should pass over an earlier decryption key whose certificate has expired, when validating, activating and reading a logout notice")
+    void shouldPassOverAnEarlierDecryptionKey_whenItsCertificateHasExpired() {
+        OneIdRegistrationProfile draft = draft();
+        draft.setJweMode(OneIdJweMode.REQUIRED);
+        draft.setDecryptionKeystorePath("rotated.p12");
+        draft.setActiveDecryptionKeyAlias("key-2026");
+        draft.setPreviousDecryptionKeyAliases(List.of("key-2020", "key-2025"));
+        draft.setInboundBackchannelLogoutEnabled(true);
+        store(draft, secrets(STORE_PASSWORD, STORE_PASSWORD));
+
+        assertThat(service.validateDraft(false, 1, "127.0.0.1").errors()).isEmpty();
+        assertThat(service.activateDraft(false, 1, "900901", "127.0.0.1").errors()).isEmpty();
+
+        OneIdProfileRuntimeLoader active = mock(OneIdProfileRuntimeLoader.class);
+        when(active.loadActiveProfile()).thenReturn(Optional.of(new OneIdProfileRuntimeLoader.LoadedProfile(stored,
+                OneIdProfileRuntimeLoader.parseProfileJson(stored.getActiveProfileJson()))));
+        when(active.decryptSecrets(stored)).thenReturn(loader.decryptSecrets(stored));
+        OneIdTokenValidator validator = mock(OneIdTokenValidator.class);
+        when(validator.validateLogoutToken(any(), anyLong(), any(), any(), any())).thenReturn(
+                new OneIdVerifiedLogoutToken(new byte[0], null, null, "FAKE-jti", Instant.now(), Instant.now()));
+        new OneIdLogoutService(active, mock(OneIdBrowserGrantDao.class), mock(OneIdTokenCleanupQueueDao.class),
+                mock(OneIdTokenCleanupService.class), mock(OneIdAccountLinkService.class), validator,
+                new OneIdKeystoreAccess(trustRoots, Clock.systemUTC()), new OneIdFederatedDenyLatch(),
+                mock(OneIdSecurityAuditService.class), mock(SecurityDao.class), mock(SecurityManager.class), null,
+                Clock.systemUTC()).handleBackchannelLogout("FAKE-notice", "127.0.0.1");
+        verify(validator).validateLogoutToken(any(), anyLong(), eq("FAKE-notice"),
+                argThat(keys -> keys.keySet().equals(Set.of("key-2026", "key-2025"))), any());
+
+        // The key in use is not passed over.
+        draft.setActiveDecryptionKeyAlias("key-2020");
+        draft.setPreviousDecryptionKeyAliases(List.of("key-2025"));
+        store(draft, secrets(STORE_PASSWORD, STORE_PASSWORD));
+        assertThat(service.validateDraft(false, 1, "127.0.0.1").errors()).containsExactly(DECRYPTION);
+    }
+
+    @Test
     @DisplayName("should look at the gateway key file only when the gateway is checked or on")
     void shouldLookAtTheGatewayKeyFile_onlyForTheGateway() {
         OneIdRegistrationProfile draft = draft();
@@ -247,7 +294,7 @@ class OneIdProfileKeyFileCheckUnitTest extends CarlosUnitTestBase {
 
         assertThat(saved.success()).isTrue();
         assertThat(saved.errors()).containsExactly(ERROR + "savedSecretsReplaced", ERROR + "savedSecretsMissing",
-                "oneid.admin.settings.gatewayClientCredential");
+                "oneid.admin.settings.gatewayClientCredential", "oneid.admin.settings.decryptionStoreUnlockLabel");
         assertThat(loader.decryptDraftSecrets(stored)).isEqualTo(typed);
         assertThat(loader.decryptSecrets(stored)).as("only an activation changes what sign-ins use")
                 .isEqualTo(ProfileSecrets.EMPTY);
@@ -293,17 +340,5 @@ class OneIdProfileKeyFileCheckUnitTest extends CarlosUnitTestBase {
         draft.setGatewaySubscribedProductVersions(Map.of("DHIR", "1.0.0.1", "DHDR", "2.1.0.0"));
         draft.setProvisionalFields(Set.of());
         return draft;
-    }
-
-    private static void makeKey(Path file, String alias, String... validity) throws Exception {
-        Path keytool = Paths.get(System.getProperty("java.home"), "bin", "keytool");
-        List<String> command = new ArrayList<>(List.of(
-                Files.isExecutable(keytool) ? keytool.toString() : "keytool", "-genkeypair",
-                "-alias", alias, "-keyalg", "RSA", "-keysize", "2048", "-storetype", "PKCS12",
-                "-keystore", file.toString(), "-storepass", STORE_PASSWORD, "-dname", "CN=FAKE " + alias));
-        command.addAll(List.of(validity));
-        Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
-        String output = new String(process.getInputStream().readAllBytes());
-        assertThat(process.waitFor()).as(output).isZero();
     }
 }

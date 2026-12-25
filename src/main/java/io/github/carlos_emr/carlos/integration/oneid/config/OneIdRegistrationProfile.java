@@ -167,6 +167,24 @@ public class OneIdRegistrationProfile {
     }
 
     /**
+     * Every key alias the profile holds, in use or earlier. Named without {@code get}, because the profile is
+     * stored as JSON and this is not a field of it.
+     *
+     * @return Set&lt;String&gt; aliases, in the order of the settings page
+     */
+    public Set<String> keyAliases() {
+        Set<String> aliases = new LinkedHashSet<>();
+        aliases.add(activeSigningKeyAlias);
+        aliases.addAll(previousPublicKeyAliases);
+        aliases.add(activeDecryptionKeyAlias);
+        aliases.addAll(previousDecryptionKeyAliases);
+        aliases.add(oidcMtlsKeyAlias);
+        aliases.add(gatewayMtlsKeyAlias);
+        aliases.removeIf(alias -> alias == null || alias.isBlank());
+        return aliases;
+    }
+
+    /**
      * Returns an immutable view of a revoked/withdrawn alias purge across signing, decryption, and
      * mTLS key slots. Calling code must advance {@code profile_generation} in the same transaction.
      *

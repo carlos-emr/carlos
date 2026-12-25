@@ -28,6 +28,9 @@ import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.KeyUse;
 import com.nimbusds.jose.jwk.RSAKey;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdDeploymentTrustRoots;
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationProfile;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
+import org.apache.logging.log4j.Logger;
 
 import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
@@ -48,7 +51,9 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -63,6 +68,8 @@ public class OneIdKeystoreAccess {
 
     /** Minimum permitted RSA modulus bit length for OIDC signing, decryption, and mTLS keys. */
     public static final int MIN_RSA_KEY_BITS = 2048;
+
+    private static final Logger logger = MiscUtils.getLogger();
 
     private final OneIdDeploymentTrustRoots trustRoots;
     private final Clock clock;
@@ -91,19 +98,65 @@ public class OneIdKeystoreAccess {
             RSAPrivateKey privateKey,
             RSAPublicKey publicKey,
             X509Certificate certificate) {
+    }
 
-        /**
-         * Returns days remaining until certificate expiration, or {@code Long.MAX_VALUE} if absent.
-         *
-         * @param now Instant reference UTC instant
-         * @return long days remaining (negative when expired)
-         */
-        public long daysToExpiry(Instant now) {
-            if (certificate == null) {
-                return Long.MAX_VALUE;
-            }
-            return Duration.between(now, certificate.getNotAfter().toInstant()).toDays();
+    /** A key whose certificate has expired or is not valid yet. */
+    private static final class CertificateNotValidException extends IllegalStateException {
+        private static final long serialVersionUID = 1L;
+
+        private CertificateNotValidException(String message) {
+            super(message);
         }
+    }
+
+    /**
+     * Full days until the certificate of a key expires.
+     *
+     * @param keyStore KeyStore loaded keystore
+     * @param alias    String key alias
+     * @return long days left, negative once the certificate has expired
+     * @throws IllegalStateException when the keystore has no certificate for the alias
+     */
+    public long daysToExpiry(KeyStore keyStore, String alias) {
+        try {
+            if (keyStore.getCertificate(alias) instanceof X509Certificate certificate) {
+                return Math.floorDiv(Duration.between(clock.instant(), certificate.getNotAfter().toInstant()).toSeconds(),
+                        Duration.ofDays(1).toSeconds());
+            }
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException("Unable to read a ONE ID certificate", e);
+        }
+        throw new IllegalStateException("The ONE ID keystore holds no certificate for this alias");
+    }
+
+    /**
+     * Loads the keys that decrypt what ONE ID sends: the one in use and the earlier ones the profile keeps. An
+     * earlier key whose certificate has expired is passed over, because the key in use does not depend on it.
+     *
+     * @param profile          OneIdRegistrationProfile profile that names the keystore and the aliases
+     * @param keystorePassword char[] keystore password
+     * @param keyPassword      char[] key password
+     * @return Map&lt;String, RSAPrivateKey&gt; private keys by alias
+     */
+    public Map<String, RSAPrivateKey> loadDecryptionKeys(
+            OneIdRegistrationProfile profile, char[] keystorePassword, char[] keyPassword) {
+        KeyStore keyStore = loadPkcs12(profile.getDecryptionKeystorePath(), keystorePassword);
+        Map<String, RSAPrivateKey> keys = new LinkedHashMap<>();
+        String active = profile.getActiveDecryptionKeyAlias();
+        if (active != null && !active.isBlank()) {
+            keys.put(active, extractValidatedRsaKey(keyStore, active, keyPassword).privateKey());
+        }
+        for (String previous : profile.getPreviousDecryptionKeyAliases()) {
+            if (previous == null || previous.isBlank() || keys.containsKey(previous)) {
+                continue;
+            }
+            try {
+                keys.put(previous, extractValidatedRsaKey(keyStore, previous, keyPassword).privateKey());
+            } catch (CertificateNotValidException e) {
+                logger.warn("An earlier ONE ID decryption key is not used: its certificate has expired or is not valid yet");
+            }
+        }
+        return keys;
     }
 
     /**
@@ -173,7 +226,7 @@ public class OneIdKeystoreAccess {
                 Instant now = clock.instant();
                 if (now.isBefore(x509.getNotBefore().toInstant())
                         || now.isAfter(x509.getNotAfter().toInstant())) {
-                    throw new IllegalStateException("X.509 certificate for alias '" + alias + "' is expired or not yet valid");
+                    throw new CertificateNotValidException("X.509 certificate for alias '" + alias + "' is expired or not yet valid");
                 }
             }
             return new LoadedRsaKeyEntry(alias, rsaPrivate, rsaPublic, x509);

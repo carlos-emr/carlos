@@ -69,7 +69,6 @@ import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
-import java.security.KeyStore;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
@@ -1426,20 +1425,7 @@ public class OneIdAuthorizationFlowService {
         }
         char[] ksPass = toChars(secrets.decryptionKeystorePassword());
         char[] keyPass = secrets.decryptionKeyPassword() != null ? toChars(secrets.decryptionKeyPassword()) : ksPass;
-        KeyStore ks = keystoreAccess.loadPkcs12(profile.getDecryptionKeystorePath(), ksPass);
-        Map<String, RSAPrivateKey> map = new LinkedHashMap<>();
-        if (profile.getActiveDecryptionKeyAlias() != null && !profile.getActiveDecryptionKeyAlias().isBlank()) {
-            OneIdKeystoreAccess.LoadedRsaKeyEntry entry =
-                    keystoreAccess.extractValidatedRsaKey(ks, profile.getActiveDecryptionKeyAlias(), keyPass);
-            map.put(entry.alias(), entry.privateKey());
-        }
-        for (String prev : profile.getPreviousDecryptionKeyAliases()) {
-            if (prev != null && !prev.isBlank() && !map.containsKey(prev)) {
-                OneIdKeystoreAccess.LoadedRsaKeyEntry entry = keystoreAccess.extractValidatedRsaKey(ks, prev, keyPass);
-                map.put(entry.alias(), entry.privateKey());
-            }
-        }
-        return map;
+        return keystoreAccess.loadDecryptionKeys(profile, ksPass, keyPass);
     }
 
     private String sealCallbackPayload(String deploymentId, String stateSha, Map<String, String> params) {

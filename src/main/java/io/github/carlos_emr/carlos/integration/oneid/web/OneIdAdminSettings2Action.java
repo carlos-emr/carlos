@@ -123,6 +123,13 @@ public class OneIdAdminSettings2Action extends OneIdActionSupport {
             } else if ("activate".equals(op)) {
                 boolean confirmMigration = "true".equalsIgnoreCase(req.getParameter("confirmIssuerMigration"));
                 outcome = svc.activateDraft(confirmMigration, actorSecNo, info.getLoggedInProviderNo(), req.getRemoteAddr());
+            } else if ("withdrawKey".equals(op)) {
+                outcome = svc.withdrawKey(
+                        req.getParameter("withdrawKeyAlias"),
+                        "true".equalsIgnoreCase(req.getParameter("confirmWithdrawKey")),
+                        actorSecNo,
+                        info.getLoggedInProviderNo(),
+                        req.getRemoteAddr());
             } else if ("updateModes".equals(op)) {
                 outcome = svc.updateModeSwitches(
                         "true".equalsIgnoreCase(req.getParameter("directLoginEnabled")),
@@ -177,6 +184,8 @@ public class OneIdAdminSettings2Action extends OneIdActionSupport {
         req.setAttribute("oneIdDraft", draft);
         req.setAttribute("oneIdSecretSentinel", OneIdProfileConfigService.MASKED_SECRET_SENTINEL);
         req.setAttribute("oneIdGatewayClientSecretStored", svc.isGatewayClientSecretStored(cfg));
+        req.setAttribute("oneIdKeys", svc.listKeys(cfg));
+        req.setAttribute("oneIdWithdrawableKeys", svc.withdrawableKeys(cfg));
         req.setAttribute("oneIdCanWrite",
                 sim.hasPrivilege(info, OneIdPrivileges.ADMIN_CONFIG, "w", null));
         return SUCCESS;
@@ -235,6 +244,8 @@ public class OneIdAdminSettings2Action extends OneIdActionSupport {
         setIfNonBlank(req.getParameter("postLogoutRedirectUri"), p::setPostLogoutRedirectUri);
         setIfNonBlank(req.getParameter("signingKeystorePath"), p::setSigningKeystorePath);
         setIfNonBlank(req.getParameter("activeSigningKeyAlias"), p::setActiveSigningKeyAlias);
+        setLinesIfSubmitted(req.getParameter("previousPublicKeyAliases"), p::setPreviousPublicKeyAliases);
+        setLinesIfSubmitted(req.getParameter("previousDecryptionKeyAliases"), p::setPreviousDecryptionKeyAliases);
         setIfNonBlank(req.getParameter("decryptionKeystorePath"), p::setDecryptionKeystorePath);
         setIfNonBlank(req.getParameter("activeDecryptionKeyAlias"), p::setActiveDecryptionKeyAlias);
         String shownGatewayOrigin = p.getGatewayBaseOrigin();
@@ -424,9 +435,20 @@ public class OneIdAdminSettings2Action extends OneIdActionSupport {
 
     /** Stores the words of a submitted field, each once; a field submitted empty clears the list. */
     private static void setWordsIfSubmitted(String value, java.util.function.Consumer<List<String>> setter) {
+        setPartsIfSubmitted(value, "\\s+", setter);
+    }
+
+    /** Stores the lines of a submitted field in the same way: a key alias can hold spaces. */
+    private static void setLinesIfSubmitted(String value, java.util.function.Consumer<List<String>> setter) {
+        setPartsIfSubmitted(value, "[\\r\\n]+", setter);
+    }
+
+    private static void setPartsIfSubmitted(
+            String value, String separator, java.util.function.Consumer<List<String>> setter) {
         if (value != null) {
-            setter.accept(Arrays.stream(value.split("\\s+"))
-                    .filter(word -> !word.isBlank())
+            setter.accept(Arrays.stream(value.split(separator))
+                    .map(String::trim)
+                    .filter(part -> !part.isEmpty())
                     .distinct()
                     .toList());
         }

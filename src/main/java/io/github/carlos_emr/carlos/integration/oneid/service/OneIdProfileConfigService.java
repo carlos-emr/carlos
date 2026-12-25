@@ -43,16 +43,9 @@ import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdKeystoreAcces
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdStrictJsonReader;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import org.apache.logging.log4j.Logger;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.io.File;
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
-import java.nio.file.attribute.PosixFilePermissions;
 import java.security.KeyStore;
 import java.time.Clock;
 import java.time.Instant;
@@ -99,6 +92,18 @@ public class OneIdProfileConfigService {
     public record ConfigActionOutcome(boolean success, List<String> errors, OneIdProfileConfig config, String supportRef) {
     }
 
+    /**
+     * One key of the profile, as the settings page lists it.
+     *
+     * @param useLabel String message key of what the key is used for
+     * @param earlier  boolean {@code true} for a key kept from before a key change
+     * @param alias    String key alias
+     * @param daysLeft Long full days until its certificate expires, negative once expired; {@code null} when the
+     *                 key cannot be read
+     */
+    public record KeyStatus(String useLabel, boolean earlier, String alias, Long daysLeft) {
+    }
+
     /** Injectable strict audit writer defaulting to {@link LogAction#addLogStrict}. */
     @FunctionalInterface
     public interface StrictAuditWriter {
@@ -132,6 +137,15 @@ public class OneIdProfileConfigService {
     /** Message key: some of the unreadable secrets were not entered again; their labels follow it. */
     static final String NOTICE_SAVED_SECRETS_MISSING = "oneid.admin.settings.error.savedSecretsMissing";
 
+    /** Message key: the key to withdraw was not confirmed. */
+    static final String ERROR_WITHDRAW_UNCONFIRMED = "oneid.admin.settings.error.withdrawUnconfirmed";
+
+    /** Message key: neither profile holds the key to withdraw. */
+    static final String ERROR_WITHDRAW_UNKNOWN_KEY = "oneid.admin.settings.error.withdrawUnknownKey";
+
+    /** Message key: the withdrawn key was in use, so another has to take its place. */
+    static final String NOTICE_ACTIVE_KEY_WITHDRAWN = "oneid.admin.settings.error.activeKeyWithdrawn";
+
     /** The secrets of a profile, by the name of their field on the settings page. */
     private static final Map<String, Function<OneIdProfileRuntimeLoader.ProfileSecrets, String>> SECRET_FIELDS = Map.of(
             "signingKeystorePassword", OneIdProfileRuntimeLoader.ProfileSecrets::signingKeystorePassword,
@@ -149,6 +163,7 @@ public class OneIdProfileConfigService {
         SECRET_LABELS.put("signingKeystorePassword", "oneid.admin.settings.signingStoreUnlockLabel");
         SECRET_LABELS.put("gatewayClientSecret", "oneid.admin.settings.gatewayClientCredential");
         SECRET_LABELS.put("gatewayMtlsKeystorePassword", "oneid.admin.settings.gatewayMtlsStoreUnlockLabel");
+        SECRET_LABELS.put("decryptionKeystorePassword", "oneid.admin.settings.decryptionStoreUnlockLabel");
     }
 
     private static final Logger logger = MiscUtils.getLogger();
@@ -275,6 +290,177 @@ public class OneIdProfileConfigService {
     }
 
     /**
+     * Lists the keys of the active profile, or of the draft while none is active, with the days left on each
+     * certificate: once it expires, CARLOS refuses to use the key.
+     *
+     * @param cfg OneIdProfileConfig configuration row
+     * @return List&lt;KeyStatus&gt; the keys, in the order of the settings page
+     */
+    public List<KeyStatus> listKeys(OneIdProfileConfig cfg) {
+        boolean active = cfg.getActiveProfileJson() != null && !cfg.getActiveProfileJson().isBlank();
+        OneIdRegistrationProfile profile = readProfile(active ? cfg.getActiveProfileJson() : cfg.getDraftProfileJson());
+        if (profile == null || profile.keyAliases().isEmpty()) {
+            return List.of();
+        }
+        OneIdProfileRuntimeLoader.ProfileSecrets readable =
+                readSecrets(active ? runtimeLoader::decryptSecrets : runtimeLoader::decryptDraftSecrets, cfg);
+        OneIdProfileRuntimeLoader.ProfileSecrets secrets =
+                readable != null ? readable : OneIdProfileRuntimeLoader.ProfileSecrets.EMPTY;
+        List<KeyStatus> keys = new ArrayList<>();
+        addKeys(keys, "oneid.admin.settings.keyUseSigning", profile.getSigningKeystorePath(),
+                secrets.signingKeystorePassword(), profile.getActiveSigningKeyAlias(), profile.getPreviousPublicKeyAliases());
+        if (profile.getJweMode() == OneIdJweMode.REQUIRED) {
+            addKeys(keys, "oneid.admin.settings.keyUseDecryption", profile.getDecryptionKeystorePath(),
+                    secrets.decryptionKeystorePassword(), profile.getActiveDecryptionKeyAlias(),
+                    profile.getPreviousDecryptionKeyAliases());
+        }
+        if (profile.isOidcMtlsEnabled()) {
+            addKeys(keys, "oneid.admin.settings.keyUseOidcMtls", profile.getOidcMtlsKeystorePath(),
+                    secrets.oidcMtlsKeystorePassword(), profile.getOidcMtlsKeyAlias(), List.of());
+        }
+        addKeys(keys, "oneid.admin.settings.keyUseGatewayMtls", profile.getGatewayMtlsKeystorePath(),
+                secrets.gatewayMtlsKeystorePassword(), profile.getGatewayMtlsKeyAlias(), List.of());
+        return keys;
+    }
+
+    private void addKeys(
+            List<KeyStatus> keys, String useLabel, String path, String password, String active, List<String> earlier) {
+        Set<String> aliases = new LinkedHashSet<>();
+        aliases.add(active);
+        aliases.addAll(earlier);
+        aliases.removeIf(alias -> alias == null || alias.isBlank());
+        KeyStore keyStore = null;
+        if (!aliases.isEmpty()) {
+            try {
+                keyStore = keystoreAccess.loadPkcs12(path, toChars(password));
+            } catch (RuntimeException e) {
+                logger.warn("A ONE ID key file could not be read for the settings page: {}", e.getClass().getSimpleName());
+            }
+        }
+        for (String alias : aliases) {
+            keys.add(new KeyStatus(useLabel, !alias.equals(active), alias, daysLeft(keyStore, alias)));
+        }
+    }
+
+    private Long daysLeft(KeyStore keyStore, String alias) {
+        try {
+            return keyStore == null ? null : keystoreAccess.daysToExpiry(keyStore, alias);
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    /**
+     * The aliases {@link #withdrawKey} accepts: those of the active profile and of the draft.
+     *
+     * @param cfg OneIdProfileConfig configuration row
+     * @return Set&lt;String&gt; key aliases
+     */
+    public Set<String> withdrawableKeys(OneIdProfileConfig cfg) {
+        Set<String> aliases = new LinkedHashSet<>();
+        for (String json : new String[] {cfg.getActiveProfileJson(), cfg.getDraftProfileJson()}) {
+            OneIdRegistrationProfile profile = readProfile(json);
+            if (profile != null) {
+                aliases.addAll(profile.keyAliases());
+            }
+        }
+        return aliases;
+    }
+
+    /** A stored profile, or {@code null} when there is none or this release cannot read it. */
+    private static OneIdRegistrationProfile readProfile(String json) {
+        try {
+            return json == null || json.isBlank() ? null : OneIdProfileRuntimeLoader.parseProfileJson(json);
+        } catch (RuntimeException e) {
+            logger.warn("A stored ONE ID profile could not be read: {}", e.getClass().getSimpleName());
+            return null;
+        }
+    }
+
+    /**
+     * Withdraws a stolen key at once: its alias leaves the active profile and the draft. When the active profile
+     * held it, {@code profile_generation} advances and every ONE ID connection ends in the same transaction. The
+     * key file is not touched.
+     *
+     * @param alias           String alias of the key
+     * @param confirmed       boolean whether the administrator confirmed it
+     * @param actorSecurityNo Integer admin security_no
+     * @param actorProviderNo String admin provider_no
+     * @param remoteIp        String admin client IP
+     * @return ConfigActionOutcome success, with a notice when the active profile needs another key now
+     */
+    @Transactional
+    public ConfigActionOutcome withdrawKey(
+            String alias, boolean confirmed, Integer actorSecurityNo, String actorProviderNo, String remoteIp) {
+        String deploymentId = runtimeLoader.getTrustRoots().getDeploymentId();
+        byte[] deployBytes = OneIdExactBytes.toUtf8Bytes(deploymentId);
+        OneIdProfileConfig cfg = configDao.findByDeploymentIdForUpdate(deployBytes).orElse(null);
+        if (cfg == null || alias == null || !withdrawableKeys(cfg).contains(alias)) {
+            return new ConfigActionOutcome(false, List.of(ERROR_WITHDRAW_UNKNOWN_KEY), cfg, null);
+        }
+        if (!confirmed) {
+            return new ConfigActionOutcome(false, List.of(ERROR_WITHDRAW_UNCONFIRMED), cfg, null);
+        }
+
+        Instant now = clock.instant();
+        List<String> notices = new ArrayList<>();
+        OneIdRegistrationProfile active = readProfile(cfg.getActiveProfileJson());
+        if (active != null && active.withdrawCompromisedKeyAlias(alias)) {
+            String before = cfg.getActiveProfileJson();
+            cfg.setActiveProfileJson(OneIdProfileRuntimeLoader.serializeProfileJson(active));
+            cfg.setProfileGeneration(cfg.getProfileGeneration() + 1L);
+            endAllConnections(deployBytes, now, "ONEID_KEY_WITHDRAWN");
+            auditChanges("ONEID_KEY_WITHDRAW", draftChanges(before, cfg.getActiveProfileJson(),
+                    OneIdProfileRuntimeLoader.ProfileSecrets.EMPTY, OneIdProfileRuntimeLoader.ProfileSecrets.EMPTY),
+                    actorProviderNo, remoteIp);
+            if (lacksKey(active, cfg.isGatewayEnabled())) {
+                notices.add(NOTICE_ACTIVE_KEY_WITHDRAWN);
+            }
+        }
+        OneIdRegistrationProfile draft = readProfile(cfg.getDraftProfileJson());
+        if (draft != null && draft.withdrawCompromisedKeyAlias(alias)) {
+            String before = cfg.getDraftProfileJson();
+            cfg.setDraftProfileJson(OneIdProfileRuntimeLoader.serializeProfileJson(draft));
+            if (!OneIdProfileStatus.ACTIVE.name().equals(cfg.getProfileStatus())) {
+                cfg.setProfileStatus(OneIdProfileStatus.DRAFT.name());
+            }
+            auditChanges("ONEID_CONFIG_DRAFT_CHANGED", draftChanges(before, cfg.getDraftProfileJson(),
+                    OneIdProfileRuntimeLoader.ProfileSecrets.EMPTY, OneIdProfileRuntimeLoader.ProfileSecrets.EMPTY),
+                    actorProviderNo, remoteIp);
+        }
+        cfg.setConfigVersion(cfg.getConfigVersion() + 1L);
+        cfg.setUpdatedBySecurityNo(actorSecurityNo);
+        cfg.setUpdatedAt(now);
+        configDao.merge(cfg);
+
+        String ref = auditService.recordInTransaction(
+                deploymentId, "ONEID_KEY_WITHDRAWN", "SUCCESS", "KEY_WITHDRAWN",
+                actorSecurityNo, null, null, remoteIp, null, "profileGeneration=" + cfg.getProfileGeneration());
+        return new ConfigActionOutcome(true, notices, cfg, ref);
+    }
+
+    /** Tells whether a key that sign-ins or, while it is on, the gateway use has no alias. */
+    private static boolean lacksKey(OneIdRegistrationProfile active, boolean gatewayEnabled) {
+        return active.getActiveSigningKeyAlias() == null
+                || active.getJweMode() == OneIdJweMode.REQUIRED && active.getActiveDecryptionKeyAlias() == null
+                || active.isOidcMtlsEnabled() && active.getOidcMtlsKeyAlias() == null
+                || gatewayEnabled && active.getGatewayMtlsKeyAlias() == null;
+    }
+
+    /** Ends every ONE ID connection and queues its tokens for revocation, in the caller's transaction. */
+    private void endAllConnections(byte[] deploymentId, Instant now, String reason) {
+        browserGrantDao.clearAccessTokensByDeployment(deploymentId, now);
+        browserGrantDao.revokeAllNonRevokedByDeployment(deploymentId, now);
+        cleanupQueueDao.transitionHeldToPendingByDeployment(deploymentId, now);
+        revokeAllOneIdSmartGrants(reason);
+    }
+
+    private void auditChanges(String action, Map<String, String> changes, String actorProviderNo, String remoteIp) {
+        changes.forEach((field, change) -> strictAuditWriter.writeStrict(
+                actorProviderNo != null ? actorProviderNo : "", action, "oneid_profile_config", field, remoteIp, change));
+    }
+
+    /**
      * Saves a draft registration profile atomically with optimistic {@code configVersion} locking
      * and masked secret preservation. The same transaction audits the old and the new value of every
      * changed field; a change that cannot be audited is not made.
@@ -370,13 +556,7 @@ public class OneIdProfileConfigService {
         if (unreadable) {
             changes.put("encryptedSecrets", "could not be read, replaced by the secrets entered now");
         }
-        changes.forEach((field, change) -> strictAuditWriter.writeStrict(
-                        actorProviderNo != null ? actorProviderNo : "",
-                        "ONEID_CONFIG_DRAFT_CHANGED",
-                        "oneid_profile_config",
-                        field,
-                        remoteIp,
-                        change));
+        auditChanges("ONEID_CONFIG_DRAFT_CHANGED", changes, actorProviderNo, remoteIp);
         String ref = auditService.recordInTransaction(
                 deploymentId, "ONEID_CONFIG_DRAFT_SAVED", "SUCCESS", "DRAFT_SAVED",
                 actorSecurityNo, null, null, remoteIp, null, "configVersion=" + cfg.getConfigVersion());
@@ -509,17 +689,9 @@ public class OneIdProfileConfigService {
             }
         });
         if (profile.getJweMode() == OneIdJweMode.REQUIRED) {
-            tryKeyFile(ERROR_DECRYPTION_KEY_FILE, errors, () -> {
-                KeyStore keyStore = keystoreAccess.loadPkcs12(
-                        profile.getDecryptionKeystorePath(), toChars(secrets.decryptionKeystorePassword()));
-                char[] keyPassword = keyPassword(secrets.decryptionKeyPassword(), secrets.decryptionKeystorePassword());
-                keystoreAccess.extractValidatedRsaKey(keyStore, profile.getActiveDecryptionKeyAlias(), keyPassword);
-                for (String previous : profile.getPreviousDecryptionKeyAliases()) {
-                    if (previous != null && !previous.isBlank()) {
-                        keystoreAccess.extractValidatedRsaKey(keyStore, previous, keyPassword);
-                    }
-                }
-            });
+            tryKeyFile(ERROR_DECRYPTION_KEY_FILE, errors, () -> keystoreAccess.loadDecryptionKeys(
+                    profile, toChars(secrets.decryptionKeystorePassword()),
+                    keyPassword(secrets.decryptionKeyPassword(), secrets.decryptionKeystorePassword())));
         }
         if (profile.isOidcMtlsEnabled()) {
             tryKeyFile(ERROR_OIDC_MTLS_KEY_FILE, errors, () -> keystoreAccess.buildMtlsSslContext(
@@ -642,10 +814,7 @@ public class OneIdProfileConfigService {
                         cfg, null);
             }
             // Advancing profile_generation invalidates all prior grants: revoke them and release held cleanup rows atomically.
-            browserGrantDao.clearAccessTokensByDeployment(deployBytes, now);
-            browserGrantDao.revokeAllNonRevokedByDeployment(deployBytes, now);
-            cleanupQueueDao.transitionHeldToPendingByDeployment(deployBytes, now);
-            revokeAllOneIdSmartGrants("ONEID_PROFILE_ACTIVATED");
+            endAllConnections(deployBytes, now, "ONEID_PROFILE_ACTIVATED");
         }
 
         // Promote isolated draft secrets to active top-level secrets atomically with activation.
@@ -772,66 +941,6 @@ public class OneIdProfileConfigService {
                 actorSecurityNo, null, null, remoteIp, null,
                 "direct=" + directLoginEnabled + " stepUp=" + stepUpEnabled + " gateway=" + gatewayEnabled);
         return new ConfigActionOutcome(true, List.of(), cfg, ref);
-    }
-
-    /**
-     * Validates and atomically installs an uploaded PKCS#12 keystore into the server-configured
-     * keystore directory outside the web root with {@code 0600} permissions using
-     * {@link PathValidationUtils#validateUpload(File, String, File)}.
-     *
-     * @param uploadedFile File staged upload file
-     * @param targetName   String sanitized filename (e.g. {@code oneid-signing.p12})
-     * @param keystorePass char[] keystore password for pre-install RSA >= 2048 &amp; expiry verification
-     * @param keyAlias     String RSA key alias to validate
-     * @return Path installed keystore path
-     * @throws IOException if file installation fails
-     */
-    public Path installValidatedKeystore(
-            File uploadedFile, String targetName, char[] keystorePass, String keyAlias) throws IOException {
-        Path allowedDir = runtimeLoader.getTrustRoots().getKeystoreDir()
-                .orElseThrow(() -> new IllegalStateException("oneid.keystore.dir is not configured"));
-        Files.createDirectories(allowedDir);
-        File safeDest = PathValidationUtils.validateUpload(uploadedFile, targetName, allowedDir.toFile());
-
-        // Validate PKCS#12 RSA >= 2048 & non-expired X.509 certificate BEFORE replacing destination.
-        keystoreAccess.loadValidatedRsaKey(uploadedFile.getAbsolutePath(), keystorePass, keystorePass, keyAlias);
-
-        Path destPath = safeDest.toPath();
-        Path tempFile = createPrivateTempFile(allowedDir);
-        try {
-            Files.copy(uploadedFile.toPath(), tempFile, StandardCopyOption.REPLACE_EXISTING);
-            try {
-                Files.move(tempFile, destPath,
-                        StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-            } catch (java.nio.file.AtomicMoveNotSupportedException fallback) {
-                Files.move(tempFile, destPath, StandardCopyOption.REPLACE_EXISTING);
-            }
-            try {
-                Files.setPosixFilePermissions(destPath, PosixFilePermissions.fromString("rw-------"));
-            } catch (UnsupportedOperationException ignored) {
-                // Non-POSIX filesystem fallback.
-            }
-            return destPath;
-        } catch (IOException | RuntimeException ex) {
-            try {
-                Files.deleteIfExists(tempFile);
-            } catch (IOException ignored) {
-                // Best-effort temp cleanup.
-            }
-            throw ex;
-        }
-    }
-
-    private static Path createPrivateTempFile(Path allowedDir) throws IOException {
-        try {
-            return Files.createTempFile(
-                    allowedDir,
-                    ".oneid-ks-",
-                    ".tmp",
-                    PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
-        } catch (UnsupportedOperationException nonPosix) {
-            return Files.createTempFile(allowedDir, ".oneid-ks-", ".tmp");
-        }
     }
 
     /**

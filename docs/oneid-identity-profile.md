@@ -24,17 +24,14 @@ to the directories its unit lists in `ReadWritePaths` (Tomcat's work, temp and p
 dumps, the document store, its logs, `/run/carlos-emr`, the outbound email archive keyring and
 `/etc/carlos-emr/oneid-keystores`). The package creates `/etc/carlos-emr/oneid-keystores` owned by
 `carlos` with mode `0700`, outside the document store and carried by the nightly `files` backup: set
-`oneid.keystore.dir=/etc/carlos-emr/oneid-keystores` and the administration page can install keystores
-there.
+`oneid.keystore.dir=/etc/carlos-emr/oneid-keystores`.
 
-Any other `oneid.keystore.dir` is read-only to the service, so installing or rotating a keystore from the
-administration page fails with a read-only file system error. That includes a directory under
-`/var/lib/carlos-emr` chosen on a development snapshot whose unit still allowed all of `/var/lib/carlos-emr`.
-Move the keystores to `/etc/carlos-emr/oneid-keystores` (keep `carlos` ownership and mode `0700`) and
-update `oneid.keystore.dir`, or allow the directory with a drop-in such as
-`/etc/systemd/system/carlos-emr.service.d/oneid-keystores.conf` containing `[Service]` and
-`ReadWritePaths=<directory>`, then run `sudo systemctl daemon-reload` and restart the service. Keystores
-placed in a directory by hand need no write access.
+**Installing a key file.** The settings page does not upload key files. Copy each PKCS#12 file to the server
+and put it into that directory by hand, for example with
+`sudo install -o carlos -g carlos -m 0600 <file> /etc/carlos-emr/oneid-keystores/`, then enter its path, key
+alias and passphrase on the page. CARLOS only reads the files, so any other `oneid.keystore.dir` that the
+service can read works as well, and needs no entry in `ReadWritePaths`. CARLOS opens the file each time
+it needs a key, so a changed file is in use without a restart.
 
 Non-production Ontario Health environments (`PPE :3443`, `QA :2443`, `DEV :1443`) are blocked by default and require explicit server-file opt-in in `oneid.trust.allowedOrigins` (and `oneid.gateway.allowedOrigins` when issued by Ontario Health onboarding).
 
@@ -111,7 +108,7 @@ Must be confirmed against the clinic's Ontario Health onboarding packet and clea
 
 If the saved passphrases can no longer be decrypted, because the ONE ID keyring or `encryption.util.secret.key` was replaced, saving, validating, activating and switching the Gateway on say so and change nothing. Put the earlier key back if you can. If it is lost, type every passphrase and the gateway credential on the settings page again and save the draft: what you type replaces all the saved ones, and the page names each field that was left blank and is no longer stored. Then validate and activate. ONE ID connections that were open when the key was replaced have to be made again. A sign-in that ends for one of these causes leaves `KEY_FILE_UNUSABLE` (with the keystore concerned) or `KEY_PASSPHRASES_UNREADABLE` in the ONE ID audit and one line in the server log.
 
-**What the log keeps.** Saving a draft writes one entry to the CARLOS log (table `log`, action `ONEID_CONFIG_DRAFT_CHANGED`) for each changed field, with the name of the field and its old and new value, in the same transaction as the save. Of a passphrase or the gateway credential it says only that it was entered, replaced or removed.
+**What the log keeps.** Saving a draft writes one entry to the CARLOS log (table `log`, action `ONEID_CONFIG_DRAFT_CHANGED`) for each changed field, with the name of the field and its old and new value, in the same transaction as the save. Of a passphrase or the gateway credential it says only that it was entered, replaced or removed. Withdrawing a key (section 6) writes the fields it empties in the same way: those of the active profile as `ONEID_KEY_WITHDRAW`, those of the draft as `ONEID_CONFIG_DRAFT_CHANGED`.
 
 ### 3.3 Clinic-Specific Ontario Health Onboarding Confirmations (Provider Gateway Activation)
 
@@ -170,8 +167,21 @@ The encrypted tokens are kept in `oneid_token_cleanup_queue`. The access token i
 
 ## 6. Key Rotation & Compromised Key Withdrawal
 
-- **Routine Rotation**: Promote a new `activeSigningKeyAlias` (or `activeDecryptionKeyAlias`) while retaining up to 4 prior aliases in `previousPublicKeyAliases` (or `previousDecryptionKeyAliases`) for bounded overlap during `/oneId/jwks` propagation.
-- **Withdraw Compromised Key**: Immediately purges the compromised signing, decryption, or mTLS alias from both active and overlap slots and increments `profile_generation` atomically, invalidating active grants issued under the compromised profile generation.
+All of this is on the ONE ID settings page (`admin/oneId/settings`, needs `_admin.oneid.config` write).
+
+**When a certificate expires.** **Keys and certificates** lists every key of the active profile, or of the draft while no profile is active, with the days left on its certificate, and marks a key with fewer than thirty days, an expired one and one that cannot be read. CARLOS refuses to use a key whose certificate has expired: with the signing key, every ONE ID sign-in fails from that day. Nothing else warns of the date, so look at the page regularly.
+
+**Changing the signing key.** Keep the former key published until ONE ID has read the new one from `/oneId/jwks`:
+
+1. Add the new key to the signing key file on the server, beside the former one and under an alias of its own (section 1).
+2. Enter the new alias as **Active Signing Key Alias** and the former one under **Earlier signing keys that stay published**, one alias per line and at most four. Save, validate and activate the draft. Activation ends the ONE ID connections that are open.
+3. Once sign-ins work with the new key, empty that field, save, validate and activate again, and delete the former key from the file.
+
+If Ontario Health holds a copy of the public key instead of reading `/oneId/jwks`, send them the new one and wait for their confirmation before step 2.
+
+**Changing the decryption key.** Only for a clinic whose sign-in answers Ontario Health encrypts (`jweMode=REQUIRED`). The steps are the same, with **Active Decryption Key Alias** and **Earlier decryption keys**; `/oneId/jwks` publishes signing keys only, so Ontario Health has to be given the new public key. An earlier decryption key whose certificate has expired is passed over and does not stop a sign-in. An earlier key that is no longer in the file does stop it, so take its alias out of the field before you delete the key.
+
+**Withdrawing a stolen key.** Choose the key under **Withdraw a stolen key**, tick the box and confirm. In one step CARLOS takes the alias out of every place in the active profile and in the draft, advances `profile_generation`, ends every ONE ID connection and queues its tokens for revocation. `/oneId/jwks` no longer publishes the key; ONE ID may keep the copy it fetched before, so tell Ontario Health at once. If CARLOS was using the key, the page says so, and ONE ID sign-ins or gateway calls fail until the alias of another key is activated. CARLOS does not change the key file: delete the key from it as well. An alias that is used in several key files is taken out for all of them.
 
 ---
 
