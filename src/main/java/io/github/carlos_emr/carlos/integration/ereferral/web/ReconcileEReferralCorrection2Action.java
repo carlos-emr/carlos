@@ -101,8 +101,8 @@ public class ReconcileEReferralCorrection2Action extends ActionSupport {
     }
 
     /**
-     * When the values the clinician saw as the present ones were taken over, so that a later update is not overwritten
-     * unseen. Blank for a referral that does not know it.
+     * The time CARLOS keeps with the values the clinician saw as the present ones (the last update of the partner that
+     * was applied), so that a later update is not overwritten unseen. Blank for a referral that does not know it.
      */
     @StrutsParameter
     public void setContentApplied(String contentApplied) {
