@@ -36,6 +36,9 @@ import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
@@ -46,6 +49,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 
 /**
@@ -267,6 +271,38 @@ class HrmXmlReaderAndReportUnitTest {
 
             assertThat(HRMReportParser.parseReport(new LoggedInInfo(), "report.xml")).isNull();
         }
+    }
+
+    /** The clinic's own time, as the report page shows it, whatever offset the sender used. */
+    @ParameterizedTest(name = "{0}: {1}")
+    @CsvSource({
+            "Medical Records Report, 2026-11-18T04:45:00Z, 2026-11-18T04:45:00Z",
+            "Medical Records Report, 2026-11-18T13:45:00+09:00, 2026-11-18T04:45:00Z",
+            "Diagnostic Imaging Report, 2026-07-20T02:15:00-09:30, 2026-07-20T11:45:00Z"})
+    void shouldPrintTheReportTime_inTheClinicsZone(String reportClass, String sent, String instant) throws Exception {
+        String time = "<cdsd:DateTime>" + sent + "</cdsd:DateTime>";
+        String xml = textReport("FAKE text").replace("<cdsd:DateTime>2026-03-01T12:00:00</cdsd:DateTime>", time)
+                .replace("Medical Records Report", reportClass)
+                .replace("<ResultStatus>", "<OBRContent><AccompanyingSubClass>FAKE</AccompanyingSubClass>"
+                        + "<ObservationDateTime>" + time + "</ObservationDateTime></OBRContent><ResultStatus>");
+        HRMReport report = new HRMReport(HRMReportParser.unmarshal(
+                new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8))), null);
+
+        assertThat(HRMReportParser.getAppropriateDateStringFromReport(report)).isEqualTo(
+                DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneId.systemDefault())
+                        .format(Instant.parse(instant)));
+    }
+
+    /** A date is not a moment in time, so no offset may turn it into the day before or after. */
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"2026-11-18", "2026-11-18Z", "2026-11-18+09:00", "2026-11-18-10:00"})
+    void shouldKeepTheDay_whenOnlyADateWasSent(String sent) throws Exception {
+        String xml = textReport("FAKE text").replace("<cdsd:DateTime>2026-03-01T12:00:00</cdsd:DateTime>",
+                "<cdsd:FullDate>" + sent + "</cdsd:FullDate>");
+        HRMReport report = new HRMReport(HRMReportParser.unmarshal(
+                new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8))), null);
+
+        assertThat(HRMReportParser.getAppropriateDateStringFromReport(report)).isEqualTo("2026-11-18 00:00:00");
     }
 
     private static String textReport(String text) {

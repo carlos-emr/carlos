@@ -30,6 +30,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
+import java.util.Locale;
 import javax.xml.parsers.ParserConfigurationException;
 import org.xml.sax.SAXException;
 
@@ -52,7 +53,7 @@ public final class HRMReportParser {
      * Respiratory reports, falling back to the primary report event timestamp.
      *
      * @param report HRMReport parsed report (may be {@code null})
-     * @return String formatted timestamp in the observation/event calendar's time zone, or {@code ""}
+     * @return String formatted timestamp in the clinic's time zone, as the report page shows it, or {@code ""}
      */
     public static String getAppropriateDateStringFromReport(HRMReport report) {
         if (report == null) {
@@ -74,9 +75,7 @@ public final class HRMReportParser {
         if (resolved == null) {
             return "";
         }
-        SimpleDateFormat formatter = new SimpleDateFormat(DATE_TIME_PATTERN);
-        formatter.setTimeZone(resolved.getTimeZone());
-        return formatter.format(resolved.getTime());
+        return new SimpleDateFormat(DATE_TIME_PATTERN, Locale.ROOT).format(resolved.getTime());
     }
 
     /**

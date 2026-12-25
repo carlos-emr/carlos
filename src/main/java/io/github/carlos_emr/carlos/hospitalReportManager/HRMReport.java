@@ -45,6 +45,7 @@ import java.util.Calendar;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.TimeZone;
 import javax.xml.datatype.DatatypeConstants;
 import javax.xml.datatype.XMLGregorianCalendar;
 
@@ -494,6 +495,10 @@ public class HRMReport {
         }
         if (cal.getYear() == DatatypeConstants.FIELD_UNDEFINED) {
             return null;
+        }
+        if (cal.getHour() == DatatypeConstants.FIELD_UNDEFINED) {
+            // A date is not a moment: an offset beside it must not move it to the day before or after.
+            return cal.toGregorianCalendar(TimeZone.getDefault(), Locale.ROOT, null);
         }
         return cal.toGregorianCalendar();
     }
