@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/sec/LoginFilter.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 219,
+    "executableLines": 215,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "bd952e91d7a489c9185600cd6ef9b73fe01109a1"
+    "sourceBlob": "f1be629f50d11b06b734a419ec9870d9a367349d"
   },
-  "evidenceSha256": "65272e9bada513aaab89744ac366aa68976896b0b40791fa553773ad467c449e"
+  "evidenceSha256": "1020484f573f7f9266680f3959dd2b703ab78624147feefeb6085ce27c672b67"
 }
