@@ -152,19 +152,15 @@ public class OscarLogDaoImpl extends AbstractDaoImpl<OscarLog> implements OscarL
 
     @Override
     public boolean hasRead(String providerNo, String content, String contentId) {
-        String sqlCommand = "select x from " + modelClass.getSimpleName() + " x where x.action = 'read' and  x.providerNo=?1 and x.content = ?2 and x.contentId = ?3";
+        String sqlCommand = "select x.id from " + modelClass.getSimpleName()
+                + " x where x.action = 'read' and x.providerNo = ?1 and x.content = ?2 and x.contentId = ?3";
         Query query = entityManager.createQuery(sqlCommand);
         query.setParameter(1, providerNo);
         query.setParameter(2, content);
         query.setParameter(3, contentId);
+        query.setMaxResults(1);
 
-        @SuppressWarnings("unchecked")
-        List<OscarLog> results = query.getResultList();
-        if (results.size() == 0) {
-            return false;
-        }
-
-        return true;
+        return !query.getResultList().isEmpty();
     }
 
     @Override
