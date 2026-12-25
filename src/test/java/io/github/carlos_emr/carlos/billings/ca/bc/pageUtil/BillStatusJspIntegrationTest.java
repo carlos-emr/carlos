@@ -63,6 +63,8 @@ class BillStatusJspIntegrationTest {
                 "Not saved: invoice 9554601. Enter the billing date as year, month and day, for example 20260131.");
         assertThat(alerts(Map.of("9554602", "error.refusal.healthNumberMissing"))).singleElement().asString()
                 .startsWith("Not saved: invoice 9554602. The chart names another province");
+        assertThat(alerts(Map.of("9554603", "billing.billingCorrection.alert.wcbForm"))).singleElement().asString()
+                .startsWith("Not saved: invoice 9554603. A WorkSafeBC claim needs one WCB form for this patient");
     }
 
     @Test
@@ -83,7 +85,10 @@ class BillStatusJspIntegrationTest {
         assertThat(page.select("input[name=billCheck]:not([disabled])").eachAttr("value"))
                 .containsExactly("9554701_95547010", "9554702_95547020");
         assertThat(page.select("[role=alert]").eachText()).singleElement().asString()
-                .startsWith("Claims marked UNSENT are not in the Teleplan file.");
+                .startsWith("Claims marked UNSENT are not in the Teleplan file.")
+                // P34: such a claim needs a submission code, and I needs the MVA code Y.
+                .endsWith("If the service was more than 90 days ago, first open it with Edit, choose submission code"
+                        + " I|ICBC Claim and set MVA to Yes.");
         assertThat(notSubmitted().select("[role=alert]")).isEmpty();
     }
 
