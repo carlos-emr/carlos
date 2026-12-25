@@ -531,13 +531,15 @@ public class EctConsultationFormRequest2Action extends ActionSupport {
         consult.setSendTo(this.getSendTo());
         consult.setConcurrentProblems(this.getConcurrentProblems());
         consult.setUrgency(this.getUrgency());
-        consult.setAppointmentInstructions(this.getAppointmentInstructions());
-        consult.setSiteName(this.getSiteName());
-        Boolean pWillBook = false;
-        if (this.getPatientWillBook() != null) {
-            pWillBook = this.getPatientWillBook().equals("1");
+        // The form leaves out the instruction list or the Patient Will Book box when the clinic switched
+        // it off. What it did not show, the editor did not change.
+        if (request.getParameter("appointmentInstructions") != null) {
+            consult.setAppointmentInstructions(this.getAppointmentInstructions());
         }
-        consult.setPatientWillBook(pWillBook);
+        consult.setSiteName(this.getSiteName());
+        if (request.getParameter("patientWillBookRendered") != null) {
+            consult.setPatientWillBook("1".equals(this.getPatientWillBook()));
+        }
 
         if (StringUtils.isNotBlank(this.getFollowUpDate())) {
             date = DateUtils.parseDateStrictly(this.getFollowUpDate(), format);

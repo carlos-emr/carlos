@@ -1065,6 +1065,42 @@ class EctConsultationFormRequest2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(existing.getReferralDate()).isEqualToIgnoringHours(expected);
     }
 
+    /** A clinic can switch off the instruction list and the Patient Will Book box; the form then posts neither. */
+    @Test
+    @DisplayName("keeps the stored instruction and Patient Will Book when the form does not show them")
+    void shouldKeepInstructionAndWillBook_whenTheFormShowsNeither() throws Exception {
+        ConsultationRequest existing = updateWithStoredFollowUp();
+        existing.setAppointmentInstructions("fake-instruction");
+        existing.setPatientWillBook(true);
+        openEditForm(existing);
+
+        action.execute();
+
+        verify(consultationRequestDao).merge(existing);
+        assertThat(existing.getAppointmentInstructions()).isEqualTo("fake-instruction");
+        assertThat(existing.isPatientWillBook()).isTrue();
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {"NONE, false", "1, true"}, nullValues = "NONE")
+    @DisplayName("stores a cleared instruction and the state of the Patient Will Book box when the form shows them")
+    void shouldStoreInstructionAndWillBook_whenTheFormShowsThem(String box, boolean expected) throws Exception {
+        ConsultationRequest existing = updateWithStoredFollowUp();
+        existing.setAppointmentInstructions("fake-instruction");
+        existing.setPatientWillBook(!expected);
+        openEditForm(existing);
+        action.setAppointmentInstructions("");
+        request.setParameter("appointmentInstructions", "");
+        request.setParameter("patientWillBookRendered", "1");
+        action.setPatientWillBook(box);
+
+        action.execute();
+
+        verify(consultationRequestDao).merge(existing);
+        assertThat(existing.getAppointmentInstructions()).isEmpty();
+        assertThat(existing.isPatientWillBook()).isEqualTo(expected);
+    }
+
     /**
      * Issue #5272: the form posts Last Follow-up empty when the clinician clears it. The update
      * branch only ever set a non-blank date, so a cleared field kept the stored date.

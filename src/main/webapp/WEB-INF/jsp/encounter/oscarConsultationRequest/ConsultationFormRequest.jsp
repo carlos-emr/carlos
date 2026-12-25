@@ -3202,13 +3202,22 @@ if (userAgent != null) {
                                                     <option value=""></option>
                                                     <c:forEach items="${ appointmentInstructionList.items }"
                                                                var="appointmentInstruction">
-                                                        <%-- Ensure that only active items are shown --%>
-                                                        <c:if test="${ appointmentInstruction.active }">
+                                                        <%-- Only active items are offered, and the one this request already has:
+                                                             without it, the next Update would clear the instruction. --%>
+                                                        <c:if test="${ EctConsultationFormRequest2Form.appointmentInstructions eq appointmentInstruction.value }">
+                                                            <c:set var="appointmentInstructionListed" value="${ true }"/>
+                                                        </c:if>
+                                                        <c:if test="${ appointmentInstruction.active or EctConsultationFormRequest2Form.appointmentInstructions eq appointmentInstruction.value }">
                                                             <option value="${ appointmentInstruction.value }" ${ EctConsultationFormRequest2Form.appointmentInstructions eq appointmentInstruction.value ? 'selected' : '' }>
                                                                 ${carlos:forHtml(appointmentInstruction.label)}
                                                             </option>
                                                         </c:if>
                                                     </c:forEach>
+                                                    <c:if test="${ not appointmentInstructionListed and not empty EctConsultationFormRequest2Form.appointmentInstructions }">
+                                                        <option value="${ carlos:forHtmlAttribute(EctConsultationFormRequest2Form.appointmentInstructions) }" selected>
+                                                            ${ carlos:forHtml(EctConsultationFormRequest2Form.appointmentInstructions) }
+                                                        </option>
+                                                    </c:if>
                                                 </select>
                                             </td>
                                         </tr>
@@ -3221,11 +3230,12 @@ if (userAgent != null) {
                                                 <%-- The checked state must come from the stored record: an unchecked box posts
                                                      nothing, so a box that rendered blank for an already-booked referral reads
                                                      back as "unchecked" -- clearing pwb in the preview here, and in the database
-                                                     on save (EctConsultationFormRequest2Action defaults pWillBook to false).
+                                                     on save.
                                                      The marker below is the other half of that contract: this row is only
                                                      rendered when CONSULTATION_PATIENT_WILL_BOOK is on (it is off by default),
-                                                     and the marker is what lets the print preview tell "the clinician unchecked
-                                                     it" from "this deployment never showed it". See ConsultationPreviewOverlay. --%>
+                                                     and the marker is what lets the print preview and the update tell "the clinician
+                                                     unchecked it" from "this deployment never showed it". See ConsultationPreviewOverlay
+                                                     and EctConsultationFormRequest2Action. --%>
                                                 <input type="hidden" name="patientWillBookRendered" value="1" /></td>
                                         </tr>
                                     </oscar:oscarPropertiesCheck>
@@ -3307,6 +3317,12 @@ if (userAgent != null) {
                                         <td class="consult-form-value"><select name="sendTo" id="sendTo" class="form-select form-select-sm">
                                             <option value="-1" <%="-1".equals(thisForm.getSendTo()) ? "selected" : ""%>>---- <fmt:message key="encounter.oscarConsultationRequest.ConsultationFormRequest.msgTeams"/> ----</option>
                                             <%
+                                                // A saved request keeps a team no active provider is on any more: without its
+                                                // option, the next Update would clear the team.
+                                                String savedTeam = requestId == null ? "" : thisForm.getSendTo();
+                                                if (!savedTeam.isEmpty() && !"-1".equals(savedTeam) && !consultUtil.teamVec.contains(savedTeam)) {
+                                                    consultUtil.teamVec.add(savedTeam);
+                                                }
                                                 for (int i = 0; i < consultUtil.teamVec.size(); i++) {
                                                     String te = (String) consultUtil.teamVec.elementAt(i);
                                                     String selectedTeam = (te.equals(thisForm.getSendTo())) ? "selected" : "";

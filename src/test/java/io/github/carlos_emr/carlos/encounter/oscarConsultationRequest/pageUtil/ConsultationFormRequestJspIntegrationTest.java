@@ -35,6 +35,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
@@ -61,6 +62,8 @@ import io.github.carlos_emr.carlos.commn.model.ConsultationRequest;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicContact;
 import io.github.carlos_emr.carlos.commn.model.FaxConfig;
+import io.github.carlos_emr.carlos.commn.model.LookupList;
+import io.github.carlos_emr.carlos.commn.model.LookupListItem;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
@@ -386,5 +389,63 @@ class ConsultationFormRequestJspIntegrationTest {
 
         assertThat(LocalDate.parse(date.val())).isBetween(before, LocalDate.now());
         assertThat(date.hasAttr("readonly")).isTrue();
+    }
+
+    @Test
+    void shouldKeepTheStoredTeamSelected_whenNoActiveProviderIsOnIt() throws Exception {
+        when(PROVIDERS.getActiveTeams()).thenReturn(List.of("FAKE Current team"));
+        savedRequest().setSendTo("FAKE Women's & <old> team");
+
+        assertThat(selected(page(), "sendTo")).isEqualTo("FAKE Women's & <old> team");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"FAKE Current team", "-1", ""})
+    void shouldAddNoTeam_whenTheStoredOneIsOfferedOrThereIsNone(String team) throws Exception {
+        when(PROVIDERS.getActiveTeams()).thenReturn(List.of("FAKE Current team"));
+        savedRequest().setSendTo(team);
+
+        Document page = page();
+
+        assertThat(page.select("#sendTo option").eachAttr("value")).containsExactly("-1", "FAKE Current team");
+        assertThat(selected(page, "sendTo")).isEqualTo(team.isEmpty() ? "-1" : team);
+    }
+
+    private static void instructions(LookupListItem... items) {
+        LookupList list = new LookupList();
+        list.setItems(List.of(items));
+        when(LISTS.findLookupListByName(any(), eq("consultApptInst"))).thenReturn(list);
+    }
+
+    private static LookupListItem instruction(String value, String label, boolean active) {
+        LookupListItem item = new LookupListItem();
+        item.setValue(value);
+        item.setLabel(label);
+        item.setActive(active);
+        return item;
+    }
+
+    @ParameterizedTest
+    @CsvSource({"fake-retired, FAKE Retired instruction", "fake <gone>, fake <gone>", "fake-current, FAKE Current instruction"})
+    void shouldKeepTheStoredInstructionSelected_whateverTheListOffers(String value, String shown) throws Exception {
+        setting("CONSULTATION_APPOINTMENT_INSTRUCTIONS_LOOKUP", "true");
+        instructions(instruction("fake-current", "FAKE Current instruction", true),
+                instruction("fake-retired", "FAKE Retired instruction", false));
+        savedRequest().setAppointmentInstructions(value);
+
+        Document page = page();
+
+        assertThat(page.select("#appointmentInstructions option[selected]").eachAttr("value")).containsExactly(value);
+        assertThat(page.select("#appointmentInstructions option[selected]").text()).isEqualTo(shown);
+    }
+
+    @Test
+    void shouldOfferOnlyActiveInstructions_forANewRequest() throws Exception {
+        setting("CONSULTATION_APPOINTMENT_INSTRUCTIONS_LOOKUP", "true");
+        instructions(instruction("fake-current", "FAKE Current instruction", true),
+                instruction("fake-retired", "FAKE Retired instruction", false));
+
+        assertThat(page().select("#appointmentInstructions option").eachAttr("value"))
+                .containsExactly("", "fake-current");
     }
 }
