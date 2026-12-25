@@ -88,7 +88,7 @@
         <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/rx/styles.css">
         <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/Oscar.js"></script>
         <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/carlos-ajax.js"></script>
-        <script type="text/javascript" src="${pageContext.request.contextPath}/share/javascript/rx-legacy-sig.js" integrity="sha384-oFpbWkf1qAAZ2VpDF7zEw5TPlJ9P1y7pFO0P5cF8D1Dzeixb67+08IB0KU9xsDDM"></script>
+        <script type="text/javascript" src="${pageContext.request.contextPath}/share/javascript/rx-legacy-sig.js" integrity="sha384-MSxGtXRMNQEERczgka2uEFUbYRF+EPq2KVWMk1hj7RZ0mAUPkjGti1D2kLAn9Tvg"></script>
         <base href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/">
 
 <%-- Rx state is per patient (#3875): expose this request's bean where the page's EL expects it. --%>
@@ -203,13 +203,14 @@
                 oscarLog("submitForm called");
 
                 if (frm.takeOther?.validity && !frm.takeOther.reportValidity()) return;
-                if (frm.autoQty?.checked && typeof RxLegacySig !== 'undefined'
+                const pendingAutoQuantity = frm.autoQty?.checked && typeof RxLegacySig !== 'undefined'
                         && typeof RxLegacySig.hasPendingPreview === 'function'
                         && typeof refreshSuggestedQuantity === 'function'
-                        && RxLegacySig.hasPendingPreview(frm, freqMin, freqMax)) {
+                        && RxLegacySig.hasPendingPreview(frm, freqMin, freqMax);
+                if (pendingAutoQuantity || frm._rxUnconfirmedAutoQuantity) {
                     const maximum = refreshSuggestedQuantity({synchronous: true, useCached: true});
-                    if (frm.autoQty.checked && Number.isFinite(maximum)) {
-                        frm.quantity.value = String(maximum);
+                    if (Number.isFinite(maximum)) {
+                        applyAutomaticQuantity(maximum);
                         if (typeof writeScriptDisplay === 'function') {
                             writeScriptDisplay();
                         }
@@ -422,6 +423,10 @@
                 if (typeof RxLegacySig !== 'undefined' && typeof RxLegacySig.invalidatePreview === 'function') {
                     RxLegacySig.invalidatePreview(frm);
                 }
+                // Disabling Auto after a failed preview does not make the previous count a manual entry.
+                if (frm.autoQty.checked && (result?.previewError || result?.available === false)) {
+                    frm._rxUnconfirmedAutoQuantity = true;
+                }
                 frm.autoQty.checked = false;
                 frm.sugQtyMin.value = '';
                 frm.sugQtyMax.value = '';
@@ -443,6 +448,12 @@
 
             function isBothEyes(route) {
                 return /^O\.?U\.?$/i.test(route);
+            }
+
+            function applyAutomaticQuantity(maximum) {
+                frm.quantity.value = String(maximum);
+                frm.autoQty.checked = true;
+                frm._rxUnconfirmedAutoQuantity = false;
             }
 
             function calcQty(debounceMs) {
@@ -474,8 +485,8 @@
                     debounceMs: debounceMs || 0,
                     autoUpdateQuantity: true,
                     onApplied: function (result, meta) {
-                        if (meta && meta.allowAutoFill && frm.autoQty.checked) {
-                            frm.quantity.value = String(result.suggestedMax);
+                        if (meta && meta.allowAutoFill && (frm.autoQty.checked || frm._rxUnconfirmedAutoQuantity)) {
+                            applyAutomaticQuantity(result.suggestedMax);
                             if (meta.async) {
                                 writeScriptDisplay();
                             }
@@ -489,6 +500,7 @@
                 const maximum = refreshSuggestedQuantity({synchronous: true, useCached: true});
                 if (!Number.isFinite(maximum)) return;
                 frm.quantity.value = String(maximum);
+                frm._rxUnconfirmedAutoQuantity = false;
                 var noticeEl = document.getElementById('legacyQuantityNotice');
                 if (noticeEl) {
                     noticeEl.textContent = '';
@@ -1084,17 +1096,14 @@
             }
 
             function customQty(quan, debounceMs) {
+                frm._rxUnconfirmedAutoQuantity = false;
+                if (frm.autoQty) frm.autoQty.checked = false;
                 if (typeof RxLegacySig !== 'undefined' && typeof RxLegacySig.markManualQuantityEdit === 'function') {
                     RxLegacySig.markManualQuantityEdit(frm);
                 }
                 if (quantitySuggestionUnavailable()) {
                     refreshSuggestedQuantity({debounceMs: 0});
                     return;
-                }
-                var currentMax = frm.sugQtyMax ? frm.sugQtyMax.value : '';
-                if (frm.autoQty) {
-                    frm.autoQty.checked = currentMax !== '' && quan != null && quan !== ''
-                        && String(currentMax) === String(quan);
                 }
                 refreshSuggestedQuantity({
                     debounceMs: debounceMs || 0,
@@ -1743,7 +1752,7 @@
                                                                        data-can-redraw="<carlos:encode value='<%= Boolean.toString(legacyView.canRedrawFromFields()) %>' context="htmlAttribute"/>"
                                                                        data-dispensing-place="<carlos:encode value='<%= stagedDirections == null ? "" : stagedDirections.pairedPlace() %>' context="htmlAttribute"/>"
                                                                        onchange="javascript:if( chkQty(this.value) ) {writeScriptDisplay(); customQty(this.value, 0);}"
-                                                                       onkeyup="customQty(this.value, 180);" value="<carlos:encode value='<%= thisForm.getQuantity() %>' context="htmlAttribute"/>"/> <input
+                                                                       oninput="customQty(this.value, 180);" value="<carlos:encode value='<%= thisForm.getQuantity() %>' context="htmlAttribute"/>"/> <input
                                             type=button
                                             name="applySuggestedQuantity" value="<<" onclick="javascript:useQtyMax();"/>
                                         (<fmt:message key="WriteScript.msgCalculated"/>:&nbsp;<span id="lblSugQty"

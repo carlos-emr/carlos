@@ -2016,3 +2016,80 @@ test('M3: invalidatePreview and in-flight unavailability guard discard stale asy
   assert.equal(cleared, 1);
   assert.equal(frm.sugQtyMax.value, '');
 });
+
+function editAutomaticDuration() {
+  const editor = legacyEditorForRedraw('Test Drug\nTake 1 Tabs PO OD for 7 Days\nQty:7 Repeats:0');
+  const {frm, context} = editor;
+  const server = {frm, async: true, failStatus: 500};
+  const ajax = stubPreviewServer(server);
+  context.CarlosAjax = ajax;
+  frm.autoQty.checked = true;
+  frm._rxWrittenPrescription = context.writtenPrescription();
+  frm.cmbDuration.value = '30';
+  context.calcQty();
+  return {...editor, server, ajax};
+}
+
+test('retrying Save and Print after a failed automatic preview never submits the old quantity', () => {
+  const {context, submissions, server, ajax} = editAutomaticDuration();
+  context.submitForm('updateAndPrint');
+  assert.deepEqual(submissions, []);
+  ajax.pending[0].deliver();
+  context.submitForm('updateAndPrint');
+  assert.deepEqual(submissions, []);
+
+  server.failStatus = 0;
+  context.submitForm('updateAndPrint');
+  assert.equal(new URLSearchParams(ajax.requests.at(-1).options.parameters).get('autoQty'), 'true');
+  assert.deepEqual(submissions, ['Test Drug\nTake 1 Tabs PO OD for 30 Days\nQty:30 Repeats:0']);
+});
+
+test('a failed preview arriving before Save requires a fresh count or an explicit quantity edit', () => {
+  const {frm, context, submissions, ajax} = editAutomaticDuration();
+  ajax.pending[0].deliver();
+  context.submitForm('update');
+  assert.deepEqual(submissions, []);
+
+  frm.quantity.value = '12';
+  context.writeScriptDisplay();
+  context.customQty('12', 0);
+  ajax.pending[1].deliver();
+  context.submitForm('update');
+  assert.deepEqual(submissions, ['Test Drug\nTake 1 Tabs PO OD for 30 Days\nQty:12 Repeats:0']);
+});
+
+test('an unavailable or invalid automatic count stays unconfirmed until a later preview succeeds', () => {
+  for (const payload of [{available: false}, {available: true, suggestedMax: 0}]) {
+    const {frm, context, submissions, server, ajax} = editAutomaticDuration();
+    server.failStatus = 0;
+    ajax.pending[0].deliver(payload);
+    server.failStatus = 500;
+    context.submitForm('update');
+    assert.deepEqual(submissions, []);
+
+    frm.cmbDuration.value = '14';
+    context.calcQty();
+    server.failStatus = 0;
+    ajax.pending[1].deliver();
+    assert.equal(frm.autoQty.checked, true);
+    assert.equal(frm.quantity.value, '14');
+    const beforeSave = ajax.requests.length;
+    context.submitForm('update');
+    assert.equal(ajax.requests.length, beforeSave);
+    assert.deepEqual(submissions, ['Test Drug\nTake 1 Tabs PO OD for 14 Days\nQty:14 Repeats:0']);
+  }
+});
+
+test('only an actual quantity edit can claim the old count while a preview is pending', () => {
+  const {frm, context, submissions, ajax} = editAutomaticDuration();
+  const start = jsp.indexOf('id="legacyQuantity"');
+  const input = jsp.slice(start, jsp.indexOf('<input', start));
+  assert.match(input, /oninput="customQty\(this\.value, 180\);"/);
+  assert.doesNotMatch(input, /onkeyup=/);
+  context.customQty(frm.quantity.value, 0);
+  ajax.pending[0].deliver();
+  ajax.pending[1].deliver();
+  context.submitForm('update');
+  assert.equal(ajax.requests.length, 2);
+  assert.equal(submissions.length, 1);
+});

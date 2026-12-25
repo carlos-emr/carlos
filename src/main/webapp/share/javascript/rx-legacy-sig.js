@@ -230,7 +230,7 @@ var RxLegacySig = (function () {
             ? String(frm.quantity.dataset.dispensingSites) : '1';
         const calendarDependent = frm.quantity && frm.quantity.dataset && frm.quantity.dataset.calendarDependent === 'true'
             ? 'true' : 'false';
-        const autoQty = Boolean(frm.autoQty && frm.autoQty.checked);
+        const autoQty = Boolean(frm.autoQty?.checked || frm._rxUnconfirmedAutoQuantity);
         const doseUnitUserSelected = isDoseUnitUserSelected(frm.unit);
 
         const params = new URLSearchParams();
@@ -410,7 +410,7 @@ var RxLegacySig = (function () {
                             state.cachedFullKey = null;
                             state.cachedResult = null;
                         }
-                        clear(result);
+                        clear(result.available === false ? result : { previewError: true, quantityNotice: previewErrorMessage });
                         return;
                     }
                     if (frm.sugQtyMin) frm.sugQtyMin.value = result.suggestedMin;
