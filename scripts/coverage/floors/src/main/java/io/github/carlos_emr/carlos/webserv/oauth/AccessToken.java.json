@@ -3,13 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/oauth/AccessToken.java",
   "kind": "floor",
   "floor": {
-    "lines": 100.0,
-    "instructions": 100.0,
+    "executableLines": 21,
+    "lines": 76.19047619047619,
+    "instructions": 76.78571428571429,
     "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [],
-    "executableLines": 0,
-    "sourceBlob": "eb753bbf2397a3c2b20dd4d20b27319ea230a17b"
+    "sourceBlob": "58f479d86cdb5365f8c8b6409ee988b6c990d8f4"
   },
-  "evidenceSha256": "788df792fe20352bd6b2f3192081b3728163117585ca9872d1064f3fcccb937e"
+  "evidenceSha256": "1a7153f6d57aa902fd7acf74baac1d47bbf3452c829b99016f1fffae443bf468"
 }

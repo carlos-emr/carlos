@@ -20,6 +20,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanC12;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.MSPReconcile;
+import io.github.carlos_emr.carlos.commn.dao.BillingDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import io.github.carlos_emr.carlos.entities.MSPBill;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
@@ -46,6 +47,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @EnabledIfEnvironmentVariable(named = "CARLOS_TEST_MARIADB_PROVINCE", matches = "bc")
 class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
     @Autowired @Qualifier("billingmasterDAO") private BillingmasterDAO dao;
+    @Autowired @Qualifier("billingDaoImpl") private BillingDao billingDao;
     @Autowired private TeleplanC12Dao refusals;
     @Autowired private TeleplanS21Dao summaries;
     @Autowired private PlatformTransactionManager transactions;
@@ -127,6 +129,32 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
                 .extracting(BcBillingRows.BillRow::billAmount).containsExactly("10.00");
         assertThat(dao.findBcBills("BC54", "81234", "BC54", "", "",
                 false, true, false, false, MSPReconcile.REP_INVOICE)).isEmpty();
+    }
+
+    @Test
+    void shouldExcludeInvalidStoredDates_onlyWhenFilteringServiceOrPaymentDates() {
+        master(MASTER + 1, "O", "20260230", "20.00");
+        master(MASTER + 2, "O", "20260900", "30.00");
+        remittance("0000100", "20261015");
+        remittance("0000200", "20260230");
+        remittance("0000300", "20260900");
+
+        assertThat(billingDao.findByManyThings("O", "BC54", null, null, null, false, false, false, false))
+                .hasSize(3);
+        assertThat(dao.findBcPayments("BC54", "81234", "BC54", "", "", false, false, false, false))
+                .hasSize(3);
+        for (String[] bounds : java.util.List.of(new String[]{"2026-01-01", "20261231"},
+                new String[]{"20260101", ""}, new String[]{"", "2026-12-31"})) {
+            String start = bounds[0];
+            String end = bounds[1];
+            assertThat(billingDao.findByManyThings("O", "BC54", start, end, null, false, false, false, false))
+                    .extracting(row -> ((Number) row[19]).intValue()).containsExactly(MASTER);
+            assertThat(dao.findBcBills("BC54", "81234", "BC54", start, end,
+                    false, false, false, false, MSPReconcile.REP_INVOICE))
+                    .extracting(BcBillingRows.BillRow::billingmasterNo).containsExactly(String.valueOf(MASTER));
+            assertThat(dao.findBcPayments("BC54", "81234", "BC54", start, end, false, false, false, false))
+                    .extracting(BcBillingRows.PaymentRow::tPayment).containsExactly("20261015");
+        }
     }
 
     @Test

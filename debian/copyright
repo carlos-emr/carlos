@@ -184,16 +184,15 @@ Files: debian/assets/tomcat/server.xml
        debian/assets/tomcat/tomcat-users.xml
        debian/assets/tomcat/Catalina/*
 Copyright: 2026 CARLOS Contributors
-License: GPL-2+
+License: GPL-3+
 Comment:
  Matches the SPDX-License-Identifier headers inside the files. They are
- derived from the CARLOS devcontainer's Tomcat configuration (GPL-2+ like the
- application) with structure informed by the Apache-2.0 templates shipped with
- Apache Tomcat 11; the derivative as a whole is distributed under GPL-2+.
+ derived from the CARLOS devcontainer's Tomcat configuration with structure
+ informed by the Apache-2.0 templates shipped with Apache Tomcat 11.
 
 Files: debian/chromium.pin debian/fetch-chromium.sh
 Copyright: 2026 CARLOS Contributors
-License: GPL-2+
+License: GPL-3+
 Comment:
  These two files carry no upstream code; they pin and fetch it. The binary they
  produce is described below.

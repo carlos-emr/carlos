@@ -2936,6 +2936,159 @@ test('a chart the browser blocks after the wait is offered under a button', asyn
   }
 });
 
+test('a blocked chart offered under a button is stored again when another chart was opened meanwhile', async () => {
+  // The other chart's visit is stored after this one's answer, or before it.
+  for (const answerFirst of [true, false]) {
+    const answers = [];
+    const page = startCalendar({visitStore: () => new Promise((resolve) => answers.push(resolve))});
+    await page.answer(rangeAnswer({appointments: [appointment({id: 'a-1', appointmentNo: 41, links: chartLinks()}),
+      appointment({id: 'a-2', appointmentNo: 42, links: chartLinks()})]}));
+    const answer = async (index) => { answers[index](null); await page.settle(); };
+    page.blockPopups(true);
+    clickLink(page, 'encounter', 'aa-1');
+    if (answerFirst) await answer(0);
+    all(page.visit('aa-2'), (node) => node.classList.contains('sw-link-rx'))[0].fire('contextmenu', {type: 'contextmenu', button: 2});
+    await answer(1);
+    if (!answerFirst) await answer(0);
+    page.blockPopups(false);
+    all(page.byId('sw-notices'), (node) => node.tagName === 'BUTTON' && node.className !== 'sw-notice-close')[0].fire('click');
+    assert.deepEqual(page.popups, [], 'the server has the other visit now');
+    await answer(2);
+    assert.deepEqual(page.visitsStored, [41, 42, 41]);
+    assert.deepEqual(page.popups, [{kind: 'FAKE-encounter', url: '/carlos/encounter'}]);
+    assert.deepEqual(noticesShown(page), []);
+  }
+});
+
+test('a chart that waited while its visit was moved, read again or lost its link opens for the visit as it is now', async () => {
+  const waiting = async () => {
+    let answer;
+    const page = startCalendar({visitStore: () => new Promise((resolve) => { answer = resolve; })});
+    await page.answer(rangeAnswer({appointments: [appointment({links: chartLinks()})]}));
+    clickLink(page, 'encounter');
+    return {page, stored: async () => { answer(null); await page.settle(); }};
+  };
+  const again = (page, links) => {
+    page.controller.refresh();
+    return page.answer(rangeAnswer({appointments: [appointment({editVersion: 'FAKE-9', links})]}));
+  };
+
+  const moved = await waiting();
+  drop(moved.page, moved.page.calendar.drawn[0].event.extendedProps.sw);
+  await moved.stored();
+  assert.deepEqual(moved.page.popups, [], 'its address has the time before the move');
+  assert.deepEqual(noticesShown(moved.page), ['rangeLoading']);
+
+  const read = await waiting();
+  await again(read.page, [{kind: 'encounter', label: 'E', url: '/carlos/encounter?startTime=10:00', window: 'FAKE-encounter'}]);
+  await read.stored();
+  assert.deepEqual(read.page.popups, [{kind: 'FAKE-encounter', url: '/carlos/encounter?startTime=10:00'}]);
+
+  const gone = await waiting();
+  await again(gone.page, []);
+  await gone.stored();
+  assert.deepEqual(gone.page.popups, []);
+  assert.deepEqual(noticesShown(gone.page), ['stale']);
+
+  const elsewhere = await waiting();
+  elsewhere.page.controller.refresh();
+  await elsewhere.page.answer(rangeAnswer({appointments: []}));
+  await elsewhere.stored();
+  assert.equal(elsewhere.page.popups.length, 1, 'another day is on the screen; the visit is what it was');
+});
+
+/** A visit in its column on the calendar, and the touches a finger makes on it or on what lies under it. */
+function touchable(page) {
+  const host = page.byId('sw-calendar');
+  const column = host.appendChild(element('div'));
+  const lane = column.appendChild(element('div'));
+  const visit = lane.appendChild(element('div'));
+  visit.classList.add('sw-event-appointment');
+  const name = visit.appendChild(element('span'));
+  const pathOf = (node) => (node ? [node, ...pathOf(node.parentNode)] : []);
+  const touch = (type, fingers, target = name, extra = {}) => {
+    const event = {target, touches: Array(fingers).fill({pageX: 30, pageY: 40}), composedPath: () => pathOf(target), ...extra};
+    if (type === 'touchstart') page.windowEvent(type, event);
+    else target.fire(type, event);
+  };
+  return {host, column, lane, visit, name, touch};
+}
+
+test('a touch that ends on a visit is followed by one that scrolls, which stays in the calendar', async () => {
+  const {host, column, lane, touch} = touchable(startCalendar());
+  const heard = [];
+  for (const [name, node] of Object.entries({column, lane})) {
+    node.dispatchEvent = (event) => {
+      heard.push([name, event.type, event.pageX, event.pageY]);
+      if (!event.bubbles) return;
+      let left = true;
+      host.fire(event.type, {target: node, stopPropagation: () => { left = false; }});
+      assert.equal(left, false, 'the page around the calendar does not hear of it');
+    };
+  }
+  const second = (name) => [[name, 'touchstart', 30, 40], [name, 'scroll', 30, 40], [name, 'touchend', 30, 40]];
+
+  touch('touchstart', 1);
+  touch('touchend', 0);
+  assert.deepEqual(heard.splice(0), second('lane'), 'where the finger was, under the visit');
+  touch('touchend', 0);
+  assert.deepEqual(heard, [], 'once for each touch');
+
+  touch('touchstart', 1);
+  touch('touchstart', 2, lane);
+  touch('touchend', 1);
+  assert.deepEqual(heard, [], 'not while a finger is left');
+  touch('touchcancel', 0, lane);
+  assert.deepEqual(heard.splice(0), second('lane'));
+
+  touch('touchstart', 1, lane);
+  touch('touchend', 0, lane);
+  assert.deepEqual(heard, [], 'a touch on a free time books as before');
+
+  touch('touchstart', 1);
+  column.removeChild(lane);
+  touch('touchend', 0);
+  assert.deepEqual(heard.splice(0), second('column'), 'a drag has drawn the visit and its lane again');
+
+  column.appendChild(lane);
+  touch('touchstart', 1);
+  host.removeChild(column);
+  touch('touchend', 0);
+  assert.deepEqual(heard, [], 'another view is shown');
+});
+
+test('the calendar does not scroll under a visit a finger drags, and does under one it has not lifted', async () => {
+  const page = await shown();
+  const {lane, visit, name, touch} = touchable(page);
+  lane.dispatchEvent = () => {};
+  const scrolls = (cancelable = true) => {
+    let scrolled = true;
+    touch('touchmove', 1, name, {cancelable, preventDefault: () => { scrolled = false; }});
+    return scrolled;
+  };
+  const {eventDragStart, eventDragStop, eventResizeStart, eventResizeStop} = page.calendar.options;
+  touch('touchstart', 1);
+  page.press();
+  assert.equal(scrolls(), true, 'a finger that is not held long enough scrolls');
+  for (const [start, stop] of [[eventDragStart, eventDragStop], [eventResizeStart, eventResizeStop]]) {
+    start();
+    assert.equal(scrolls(), false);
+    assert.equal(scrolls(false), true, 'a scroll already under way cannot be stopped');
+    stop();
+    assert.equal(scrolls(), true);
+  }
+
+  // Selected by an earlier touch, a visit is lifted at once: it is drawn again before the window hears.
+  const path = [name, visit, lane, lane.parentNode, page.byId('sw-calendar')];
+  const other = element('span');
+  eventDragStart();
+  lane.removeChild(visit);
+  let scrolled = true;
+  touch('touchstart', 1, other, {composedPath: () => [other, ...path.slice(1)]});
+  touch('touchmove', 1, other, {cancelable: true, preventDefault: () => { scrolled = false; }});
+  assert.equal(scrolled, false);
+});
+
 test('the weeks and days below the month are announced with their month and what they open', async () => {
   const page = startCalendar({config: {mode: 'month', labels: {goTo: 'FAKE vers $0', miniWeek: 'FAKE semaine'}}});
   await page.answer(rangeAnswer({mode: 'month'}));

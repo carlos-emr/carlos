@@ -1,10 +1,10 @@
 <%--
-
+    SPDX-License-Identifier: GPL-3.0-or-later
     Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -135,7 +135,7 @@
         <link rel="stylesheet" href="${pageContext.request.contextPath}/demographic/master-record-forms.css?v=202608-2"/>
         <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js" integrity="sha384-h817gA2qqzZn0X4k+9mCnwEHyMZV1+vd4xYqH1xAfYTWsp7dFcg+RtSTf0wA/aYC"></script>
         <script type="text/javascript" src="<%=request.getContextPath()%>/library/jquery/jquery-3.7.1.min.js" integrity="sha384-rrYZg18h8Kng0xHt9B6RkvjX4SYWmG8jlKHtH2q2PvoEk9S6Y4afq1Y5t9ouXU6b"></script>
-        <script src="<%=request.getContextPath()%>/library/jquery/jquery-compat.js" integrity="sha384-0lcqfSe1p2yKvoIzJq83NR0oIxK1ocNwKIrJ5ae7BxQ3abmh0rHOLC04wjUwFyww"></script>
+        <script src="<%=request.getContextPath()%>/library/jquery/jquery-compat.js" integrity="sha384-T5B0FD+lgL6+EuQ53jQNKDxaEkTNdUT4GVDPHadijt/iOoeK5SOn5MLVS/kQ/UtJ"></script>
         <script src="${pageContext.request.contextPath}/js/demographic/registration-jquery.js" integrity="sha384-6j5osSCgcaCyfekf/224AGyKQd6L001nMuOICtir8FkklodJQBu0ncLylQ3GAgpe"></script>
 
         <!-- main calendar program -->

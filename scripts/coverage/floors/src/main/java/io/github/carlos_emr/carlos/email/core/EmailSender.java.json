@@ -3,13 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/email/core/EmailSender.java",
   "kind": "floor",
   "floor": {
-    "lines": 100.0,
-    "instructions": 100.0,
-    "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [],
-    "executableLines": 0,
-    "sourceBlob": "a8031f1e877b8bd905e0df1f031a55ce08c6f694"
+    "executableLines": 49,
+    "lines": 0.0,
+    "instructions": 0.0,
+    "branches": 0.0,
+    "sourceBlob": "4dcfdfceb318c665ca09783e24be3944d78abf0c"
   },
-  "evidenceSha256": "788df792fe20352bd6b2f3192081b3728163117585ca9872d1064f3fcccb937e"
+  "evidenceSha256": "1a7153f6d57aa902fd7acf74baac1d47bbf3452c829b99016f1fffae443bf468"
 }

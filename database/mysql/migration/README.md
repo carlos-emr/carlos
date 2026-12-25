@@ -120,6 +120,7 @@ migration/
            V1.0.59.83__appointment_search.sql
            V1.0.59.85__mobile_authorizations.sql
            V1.0.59.92__widen_patient_alert.sql
+           V1.0.59.93__performance_indexes_round3.sql
            V1.0.59.100__native_form_ledger.sql
            V1.0.59.102__preserve_optional_invoice_history.sql
            V1.0.59.104__native_form_store.sql
@@ -148,6 +149,7 @@ migration/
            V1.0.59.89__olis_integration_and_audit.sql
            V1.0.59.90__smart_ereferral_econsult_foundation.sql
            V1.0.59.91__track2_hrm_olis_smart_ereferral_hardening.sql
+           V1.0.59.94__on_performance_indexes_round2.sql
            V1.0.59.101__preserve_labreq07_order_fields.sql
            V1.0.59.103__preserve_antenatal_2020_history.sql
   bc/      V1.0.1__bc_schema.sql            # British Columbia-only tables (structure)
@@ -161,6 +163,7 @@ migration/
            V1.0.59.36__preserve_bc_history_amount.sql
            V1.0.59.70__seed_bc_billing_reference_data.sql
            V1.0.59.84__align_wcb_provider_no.sql
+           V1.0.59.95__bc_performance_indexes_round2.sql
            V1.0.59.109__widen_birth_types_of_antenatal_2003.sql
 ```
 
@@ -217,7 +220,8 @@ archive copy) becomes TEXT in `common/V1.0.59.92` (#6264, earlier numbered `V1.0
 (renumbered from unpublished `V1.0.59.84` after #6264; #7219 shares this migration).
 Ontario Track 2 integrations occupy `on/V1.0.59.86` (ONE ID), `on/V1.0.59.87` (CMS/DHDR),
 `on/V1.0.59.88` (HRM), `on/V1.0.59.89` (OLIS), `on/V1.0.59.90` (SMART/eReferral), and
-`on/V1.0.59.91` (Track 2 hardening).
+`on/V1.0.59.91` (Track 2 hardening). Performance index round 3 (common) and round 2 (ON/BC) occupy
+`common/V1.0.59.93`, `on/V1.0.59.94`, and `bc/V1.0.59.95`.
 
 For these provider ID conversions, review any values longer than six characters before upgrading.
 The migration stops and reports an example if a value will not fit. It restores leading zeros

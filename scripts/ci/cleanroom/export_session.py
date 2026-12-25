@@ -24,6 +24,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import shlex
 import sys
 
 # Strict positive allowlist of local Role B tools (normalized lowercase without `default_api:`)
@@ -61,6 +62,13 @@ TOOL_PATH_ARG_KEYS: frozenset[str] = frozenset({
 })
 TOOL_LIST_PATH_KEYS: frozenset[str] = frozenset({"paths", "files", "urls", "includes"})
 TOOL_CMD_ARG_KEYS: frozenset[str] = frozenset({"commandline", "command", "cmd"})
+TOOL_CONTENT_ONLY_KEYS: frozenset[str] = frozenset({
+    "codecontent", "content", "replacementcontent", "targetcontent",
+    "old_string", "new_string", "description", "instruction",
+    "toolsummary", "toolaction", "focus", "input",
+})
+_TEARDOWN_FORBIDDEN_SHELL_CHARS = ("$", "`", "<", ">", "|", "(", ")", "\x00")
+_TEARDOWN_GLOB_CHARS = ("*", "?", "[")
 
 PROHIBITED_CMD_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("prohibited-gh-cli", re.compile(r"\bgh\s+(?:issue|pr|search|run|workflow|api|repo|browse|gist)\b")),
@@ -192,14 +200,14 @@ def extract_paths_and_commands(args: object) -> tuple[list[str], list[str], list
                         paths.append(v)
                     elif kl in TOOL_CMD_ARG_KEYS:
                         cmds.append(v)
-                    elif kl in ("pattern", "glob", "query"):
+                    elif kl not in TOOL_CONTENT_ONLY_KEYS:
                         patterns.append(v)
                 elif isinstance(v, list):
                     for item in v:
                         if isinstance(item, str):
                             if kl in TOOL_LIST_PATH_KEYS:
                                 paths.append(item)
-                            else:
+                            elif kl not in TOOL_CONTENT_ONLY_KEYS:
                                 patterns.append(item)
                         elif isinstance(item, (dict, list)):
                             _walk(item)
@@ -233,6 +241,95 @@ def _is_within_allowed(p_res: Path, clean_root_res: Path, extra_res: list[Path],
     if p_res == tmp_res or p_res.is_relative_to(tmp_res):
         return True
     return any(p_res == er or p_res.is_relative_to(er) for er in extra_res)
+
+
+def _is_in_dirty_roots(p_res: Path, dirty_res: list[Path]) -> Path | None:
+    for droot in dirty_res:
+        if p_res == droot or p_res.is_relative_to(droot):
+            return droot
+    return None
+
+
+def _is_safe_dirty_teardown(cmd: str, dirty_res: list[Path], base_cwd: Path) -> bool:
+    """Allow ONLY Step-0 destructive teardown (`rm -rf <dirty>`) / absence assertion (`test ! -e <dirty>`)."""
+    if not dirty_res or any(ch in cmd for ch in _TEARDOWN_FORBIDDEN_SHELL_CHARS):
+        return False
+    segments = [seg.strip() for seg in re.split(r"&&|;|\n", cmd) if seg.strip()]
+    if not segments:
+        return False
+    for seg in segments:
+        try:
+            tokens = shlex.split(seg, posix=True)
+        except ValueError:
+            return False
+        if not tokens:
+            return False
+        if tokens[0] == "rm":
+            idx = 1
+            seen_flag = False
+            while idx < len(tokens) and tokens[idx].startswith("-"):
+                flag = tokens[idx]
+                idx += 1
+                if flag == "--":
+                    break
+                if flag not in ("-rf", "-fr", "-r", "-f"):
+                    return False
+                seen_flag = True
+            targets = tokens[idx:]
+            if not seen_flag or not targets:
+                return False
+            for target in targets:
+                if any(ch in target for ch in _TEARDOWN_GLOB_CHARS):
+                    return False
+                try:
+                    t_res = _resolve_tool_path(target, base_cwd)
+                except (OSError, ValueError):
+                    return False
+                if _is_in_dirty_roots(t_res, dirty_res) is None:
+                    return False
+        elif tokens[:3] == ["test", "!", "-e"] and len(tokens) == 4:
+            target = tokens[3]
+            if any(ch in target for ch in _TEARDOWN_GLOB_CHARS):
+                return False
+            try:
+                t_res = _resolve_tool_path(target, base_cwd)
+            except (OSError, ValueError):
+                return False
+            if _is_in_dirty_roots(t_res, dirty_res) is None:
+                return False
+        else:
+            return False
+    return True
+
+
+def _extract_cmd_cwd(args: object, clean_root_res: Path) -> Path:
+    if isinstance(args, dict):
+        for k, v in args.items():
+            if isinstance(k, str) and k.lower() == "cwd" and isinstance(v, str) and v.strip():
+                try:
+                    return _resolve_tool_path(v, clean_root_res)
+                except (OSError, ValueError):
+                    return clean_root_res
+    return clean_root_res
+
+
+def _iter_cmd_path_tokens(cmd: str) -> list[str]:
+    tokens: list[str] = []
+    try:
+        tokens.extend(shlex.split(cmd, posix=True))
+    except ValueError:
+        pass
+    tokens.extend(t for t in re.split(r"[\s;&|<>()\"'`]+", cmd) if t)
+    out: list[str] = []
+    seen: set[str] = set()
+    for raw_tok in tokens:
+        tok = raw_tok.strip("()[]{}'\"`;|&<>")
+        if "=" in tok and tok.startswith("-"):
+            tok = tok.split("=", 1)[1]
+        if tok and tok not in seen and ("/" in tok or tok == ".." or tok.startswith("~")):
+            seen.add(tok)
+            out.append(tok)
+    return out
 
 
 def audit_and_export(
@@ -275,6 +372,7 @@ def audit_and_export(
             paths, cmds, patterns = extract_paths_and_commands(call.get("args"))
             if norm in ("run_command", "bash"):
                 shell_commands_seen += 1
+            cmd_cwd = _extract_cmd_cwd(call.get("args"), clean_root_res)
 
             for p_str in paths:
                 try:
@@ -293,7 +391,7 @@ def audit_and_export(
                     if p_res.is_relative_to(clean_root_res):
                         harness_written_paths.add(p_res.relative_to(clean_root_res).as_posix())
 
-            # Audit pattern/glob/include arguments and all string leaves for dirty roots or traversal escapes
+            # Audit pattern/glob/include and unknown non-content string leaves for dirty roots or traversal escapes
             is_text_search_tool = norm in ("grep_search", "grep")
             for leaf in patterns:
                 for droot in dirty_res:
@@ -305,9 +403,11 @@ def audit_and_export(
                     or leaf.startswith(("/home/", "/Users/", "/etc/", "/var/", "/opt/", "/usr/", "/root/", "/srv/"))
                     or (not is_text_search_tool and leaf.startswith("/"))
                 )
-                if looks_like_fs_path and not leaf.startswith(str(clean_root_res)):
+                if looks_like_fs_path:
                     try:
                         p_leaf = _resolve_tool_path(leaf, clean_root_res)
+                        if _is_in_dirty_roots(p_leaf, dirty_res) is not None:
+                            violations.append(f"transcript:{lineno}: tool '{raw_name}' pattern/arg resolves into dirty root")
                         if not _is_within_allowed(p_leaf, clean_root_res, extra_res, tmp_res):
                             violations.append(f"transcript:{lineno}: tool '{raw_name}' pattern/arg escapes clean workspace")
                     except (OSError, ValueError):
@@ -317,17 +417,22 @@ def audit_and_export(
                 for label, pat in PROHIBITED_CMD_PATTERNS:
                     if pat.search(cmd):
                         violations.append(f"transcript:{lineno}: prohibited command ({label})")
+                if _is_safe_dirty_teardown(cmd, dirty_res, cmd_cwd):
+                    continue
+                matched_dirty: set[Path] = set()
                 for droot in dirty_res:
-                    droot_s = str(droot)
-                    if droot_s in cmd:
-                        # Allow ONLY Step-0 destructive teardown / absence assertion on the dirty root
-                        teardown_only = bool(re.fullmatch(
-                            r"\s*(?:rm\s+-rf\s+[^;&|]*" + re.escape(droot_s) + r"[^;&|]*|test\s+!\s+-e\s+" + re.escape(droot_s) + r")"
-                            r"(?:\s*(?:&&|;|\n)\s*(?:rm\s+-rf\s+[^;&|]+|test\s+!\s+-e\s+[^;&|]+))*\s*",
-                            cmd,
-                        ))
-                        if not teardown_only:
-                            violations.append(f"transcript:{lineno}: command references dirty root '{droot}'")
+                    if str(droot) in cmd:
+                        matched_dirty.add(droot)
+                for tok in _iter_cmd_path_tokens(cmd):
+                    try:
+                        t_res = _resolve_tool_path(tok, cmd_cwd)
+                    except (OSError, ValueError):
+                        continue
+                    hit = _is_in_dirty_roots(t_res, dirty_res)
+                    if hit is not None:
+                        matched_dirty.add(hit)
+                for droot in sorted(matched_dirty):
+                    violations.append(f"transcript:{lineno}: command references dirty root '{droot}'")
 
         scrubbed_rec = scrub_object_leaves(rec)
         scrubbed_lines.append(json.dumps(scrubbed_rec, sort_keys=True, separators=(",", ":")))
@@ -339,6 +444,8 @@ def audit_and_export(
     ledger_written_paths: set[str] = set()
     shell_attributed_writes: list[str] = []
     seal_ledger_events = 0
+    if shell_commands_seen > 0 and vm_ledger_path is None:
+        violations.append("transcript: shell commands executed without --vm-ledger cross-check (fail-closed per F7)")
     if vm_ledger_path is not None:
         for lineno, raw in enumerate(vm_ledger_path.read_text(encoding="utf-8").splitlines(), 1):
             if not raw.strip():
