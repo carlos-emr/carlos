@@ -19,11 +19,13 @@ import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferences;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.concurrent.atomic.AtomicReference;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.AfterAll;
@@ -120,6 +122,31 @@ class OutdatedDraftNoticeJspIntegrationTest {
                 .extracting(Element::val).containsExactly(PAGE);
         assertThat(html.select("form[name=caseManagementEntryForm] input[name=releaseEditor]"))
                 .extracting(Element::val).containsExactly("false");
+    }
+
+    /** Without it, a second click on Sign & Save cannot be recognized and reads that the note was not saved. */
+    @ParameterizedTest
+    @ValueSource(strings = {CHART_NOTES, CLASSIC_EDITOR})
+    void shouldPostTheTokenOfThisPatientsForm_inEveryNoteEditor(String page) throws Exception {
+        AtomicReference<HttpSession> session = new AtomicReference<>();
+        Document html = server.request(page)
+                .parameter("method", "edit")
+                .parameter("from", "casemgmt")
+                .parameter("demographicNo", PATIENT)
+                .parameter("providerNo", PROVIDER)
+                .render(request -> {
+                    openChart(request, false);
+                    session.set(request.getSession());
+                })
+                .assertOk()
+                .document();
+
+        var fields = html.select("form[name=caseManagementEntryForm] input[type=hidden][name="
+                + FormSubmissionGuard.PARAMETER + "]");
+        assertThat(fields).hasSize(1);
+        assertThat(FormSubmissionGuard.attempt(session.get(), fields.first().val(),
+                FormSubmissionGuard.Scope.CHART_NOTE_EXIT, PATIENT, 0).verdict())
+                .isEqualTo(FormSubmissionGuard.Verdict.PROCEED);
     }
 
     private static Element assertTextShown(Document html) {

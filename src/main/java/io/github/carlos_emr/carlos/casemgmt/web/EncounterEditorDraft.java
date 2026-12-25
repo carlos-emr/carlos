@@ -70,7 +70,8 @@ final class EncounterEditorDraft implements Serializable {
         return draft;
     }
 
-    private static String named(HttpServletRequest request) {
+    /** The name of this request's editor: its page, and the number of the editor on that page. Null when none is named. */
+    static String named(HttpServletRequest request) {
         String[] editors = request.getParameterValues("encounterDraftEditor");
         return editors != null && editors.length == 1 && EDITOR.matcher(editors[0]).matches() ? editors[0] : null;
     }

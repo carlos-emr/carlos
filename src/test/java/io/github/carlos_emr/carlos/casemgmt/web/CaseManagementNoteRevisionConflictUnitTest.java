@@ -29,6 +29,7 @@ import io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock;
 import io.github.carlos_emr.carlos.daos.security.SecroleDao;
 import io.github.carlos_emr.carlos.encounter.data.EctProgramManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.util.LabelValueBean;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -1377,6 +1378,226 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         assertThat(action.saveAndExit()).isEqualTo("refused".equals(outcome) ? "windowCloseError" : "windowClose");
 
         assertThat(request.getSession().getAttribute(ChartProgramContext.formKey(request, "101"))).isSameAs(kept ? form : null);
+    }
+
+    private static final String EDITOR = "6f0c7e1a-1111-4222-8333-00000000000a";
+    private static final String TYPED = "FAKE visit text typed by the provider";
+
+    /** The chart as Sign & Save posts it, with the token of its page; saving stores note 600 and lets the lock go. */
+    private String signAndSaveForm(boolean releaseEditor) throws Exception {
+        String token = FormSubmissionGuard.issue(request.getSession(), FormSubmissionGuard.Scope.CHART_NOTE_EXIT, "101");
+        form.setPageId(EDITOR);
+        request.setParameter("method", "saveAndExit");
+        request.setParameter("caseNote_note", TYPED);
+        doAnswer(call -> action.request.getParameter("caseNote_note")).when(action).getCaseNote_note();
+        request.setParameter("sign", "on");
+        request.setParameter("renderedIssueIdentity", "");
+        request.setParameter("encounterDraftEditor", EDITOR + ".1");
+        request.setParameter("releaseEditor", String.valueOf(releaseEditor));
+        request.setParameter(ChartProgramContext.PARAMETER, ChartProgramContext.token(request));
+        request.setParameter(FormSubmissionGuard.PARAMETER, token);
+        when(manager.saveCaseManagementNote(any(), any(), any(), any(), any(), anyBoolean(),
+                any(), any(), any(), any(), any(), any(), any())).thenAnswer(this::storeAsNote600);
+        when(locks.removeForSession("999998", 101, 600L, request.getSession().getId())).thenAnswer(call -> {
+            when(locks.find(10L)).thenReturn(null);
+            return 1;
+        });
+        return token;
+    }
+
+    private CaseManagementNote storeAsNote600(org.mockito.invocation.InvocationOnMock call) {
+        CaseManagementNote saved = ((CaseManagementNote) call.getArgument(1)).copyForRevision();
+        saved.setId(600L);
+        when(manager.getNote("600")).thenReturn(saved);
+        return saved;
+    }
+
+    /** The same page sends its form once more, except for what the caller changes. */
+    private String sendAgain(Map<String, String> changes) throws Exception {
+        var next = new MockHttpServletRequest("POST", "/CaseManagementEntry");
+        next.setSession(request.getSession());
+        request.getParameterMap().forEach(next::setParameter);
+        changes.forEach(next::setParameter);
+        request = next;
+        response = new MockHttpServletResponse();
+        action.request = request;
+        action.response = response;
+        action.setCaseNote(new CaseManagementNote());
+        return action.saveAndExit();
+    }
+
+    private void verifyFencedSaves(int count) throws Exception {
+        verify(manager, times(count)).saveWithOwnedNoteLock(any(), any(), any());
+    }
+
+    private void assertTypedTextShown(String text) {
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(request.getAttribute("noteRevisionConflict")).isEqualTo(Boolean.TRUE);
+        assertThat(request.getAttribute("unsavedNoteText")).isEqualTo(text);
+    }
+
+    /** The browser shows the answer to the last click, so that one must also say that the note is saved. */
+    @ParameterizedTest
+    @CsvSource({"true,window", "false,window", "true,billing", "false,billing", "true,list"})
+    void shouldAnswerASecondClickLikeTheFirst_whenTheNoteIsAlreadySaved(boolean releaseEditor, String leaveTo) throws Exception {
+        signAndSaveForm(releaseEditor);
+        if ("billing".equals(leaveTo)) {
+            request.setParameter("toBill", "true");
+            Issue diagnosis = new Issue();
+            diagnosis.setCode("25000");
+            CaseManagementIssue issue = new CaseManagementIssue();
+            issue.setIssue(diagnosis);
+            when(manager.getNote("600")).thenReturn(note);
+            doAnswer(call -> {
+                CaseManagementNote saved = storeAsNote600(call);
+                saved.setIssues(Set.of(issue));
+                return saved;
+            }).when(manager).saveCaseManagementNote(any(), any(), any(), any(), any(), anyBoolean(),
+                    any(), any(), any(), any(), any(), any(), any());
+        }
+        if ("list".equals(leaveTo)) request.setParameter("chain", "list");
+        String first = action.saveAndExit();
+        String firstRedirect = response.getRedirectedUrl();
+        assertThat(first).isEqualTo("window".equals(leaveTo) ? "windowClose" : "none");
+
+        // An autosave can answer, and another window close, between the two clicks.
+        String second = sendAgain(Map.of("encounterDraftId", "41", "CSRF-TOKEN", "FAKE-rotated"));
+
+        assertThat(second).isEqualTo(first);
+        assertThat(response.getStatus()).isEqualTo("window".equals(leaveTo) ? 200 : 302);
+        assertThat(response.getRedirectedUrl()).isEqualTo(firstRedirect);
+        if ("billing".equals(leaveTo)) assertThat(firstRedirect).contains("appointment_no=42", "&dxCode=250");
+        verifyFencedSaves(1);
+    }
+
+    /** What was typed or chosen after the first click is in no stored note; it must not be reported as saved. */
+    @ParameterizedTest
+    @CsvSource({"caseNote_note,FAKE visit text with one more finding", "verify,on", "sign,persist",
+            "observation_date,01-Dec-2026 10:00", "issueCheckList[0].checked,on"})
+    void shouldShowTheTypedTextWithoutSaving_whenASecondClickCarriesSomethingElse(String field, String value) throws Exception {
+        signAndSaveForm(true);
+        assertThat(action.saveAndExit()).isEqualTo("windowClose");
+
+        assertThat(sendAgain(Map.of(field, value))).isEqualTo("windowCloseError");
+
+        assertTypedTextShown("caseNote_note".equals(field) ? value : TYPED);
+        assertThat(request.getAttribute("formSubmissionMessageKey")).isEqualTo("global.formSubmission.unconfirmed");
+        verifyFencedSaves(1);
+    }
+
+    /** Bill signs and saves the same note. Only where the window goes is different, and that is the last click's choice. */
+    @Test
+    void shouldOpenBillingForTheStoredNote_whenBillFollowsSignAndSave() throws Exception {
+        signAndSaveForm(true);
+        assertThat(action.saveAndExit()).isEqualTo("windowClose");
+
+        assertThat(sendAgain(Map.of("toBill", "true"))).isEqualTo("none");
+
+        assertThat(response.getRedirectedUrl()).startsWith("/billing?").contains("appointment_no=42");
+        verifyFencedSaves(1);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true,windowClose", "false,windowCloseError"})
+    void shouldWaitForTheFirstSaveAndStoreOneNote_whenTheSecondClickArrivesDuringIt(boolean sameText, String answer) throws Exception {
+        signAndSaveForm(true);
+        CaseManagementEntry2Action first = action;
+        var second = new java.util.concurrent.atomic.AtomicReference<java.util.concurrent.CompletableFuture<String>>();
+        doAnswer(call -> {
+            // The second request has an action of its own, as in the application.
+            action = mock(CaseManagementEntry2Action.class, CALLS_REAL_METHODS);
+            action.caseManagementMgr = manager;
+            injectDependency(action, "securityInfoManager",
+                    org.springframework.test.util.ReflectionTestUtils.getField(first, "securityInfoManager"));
+            injectDependency(action, "casemgmtNoteLockDao", locks);
+            doReturn("Note saved").when(action).getText("note.saved");
+            doNothing().when(action).addActionMessage(anyString());
+            second.set(java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+                try {
+                    return sendAgain(sameText ? Map.of() : Map.of("caseNote_note", "FAKE other text"));
+                } catch (Exception failed) {
+                    throw new IllegalStateException(failed);
+                }
+            }));
+            assertThatThrownBy(() -> second.get().get(400, java.util.concurrent.TimeUnit.MILLISECONDS))
+                    .as("the second click has no answer yet").isInstanceOf(java.util.concurrent.TimeoutException.class);
+            return storeAsNote600(call);
+        }).when(manager).saveCaseManagementNote(any(), any(), any(), any(), any(), anyBoolean(),
+                any(), any(), any(), any(), any(), any(), any());
+
+        assertThat(first.saveAndExit()).isEqualTo("windowClose");
+
+        assertThat(second.get().get(10, java.util.concurrent.TimeUnit.SECONDS)).isEqualTo(answer);
+        if (sameText) assertThat(response.getStatus()).isEqualTo(200);
+        else assertTypedTextShown("FAKE other text");
+        verifyFencedSaves(1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"inProgress", "unconfirmed"})
+    void shouldAskToCheckTheChartWithoutSaving_whenTheFirstSaveHasNoKnownEnd(String reason) throws Exception {
+        String token = signAndSaveForm(true);
+        var earlier = FormSubmissionGuard.attempt(request.getSession(), token,
+                FormSubmissionGuard.Scope.CHART_NOTE_EXIT, "101", 0).claim();
+        if ("unconfirmed".equals(reason)) {
+            earlier.storageStarted();
+            earlier.close();
+        } else {
+            Thread.currentThread().interrupt(); // ends the wait at once
+        }
+
+        String answer = action.saveAndExit();
+
+        assertThat(Thread.interrupted()).isEqualTo("inProgress".equals(reason));
+        assertThat(answer).isEqualTo("windowCloseError");
+        assertTypedTextShown(TYPED);
+        assertThat(request.getAttribute("formSubmissionMessageKey")).isEqualTo("global.formSubmission." + reason);
+        verifyFencedSaves(0);
+    }
+
+    /** A chart that stays open, or that the browser shows again, can go on to another of the patient's notes. */
+    @Test
+    void shouldSaveTheNextEditorsNote_whenThePageHasAlreadySavedOne() throws Exception {
+        signAndSaveForm(false);
+        assertThat(action.saveAndExit()).isEqualTo("windowClose");
+        note = note.copyForRevision();
+        note.setId(502L);
+        form.setCaseNote(note);
+        lock.setNoteId(502L);
+        when(locks.find(10L)).thenReturn(lock);
+        request.getSession().setAttribute("casemgmtNoteLock101", lock);
+
+        assertThat(sendAgain(Map.of("noteId", "502", "encounterDraftEditor", EDITOR + ".2",
+                "caseNote_note", "FAKE text of the next note"))).isEqualTo("windowClose");
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        verifyFencedSaves(2);
+    }
+
+    /** The session keeps this until sign-out, so it must hold nothing of the note. */
+    @Test
+    void shouldRememberOnlyADigestOfTheNote_afterSignAndSave() throws Exception {
+        signAndSaveForm(true);
+        assertThat(action.saveAndExit()).isEqualTo("windowClose");
+
+        String kept = String.valueOf(request.getSession().getAttribute(FormSubmissionGuard.class.getName()));
+
+        assertThat(kept).contains("CHART_NOTE_EXIT", "600:").doesNotContain("FAKE", "visit text");
+    }
+
+    /** An older page sends no token, and a session keeps a limited number of them. */
+    @ParameterizedTest
+    @ValueSource(strings = {"save", "saveAndExit"})
+    void shouldKeepTheTypedText_whenTheSessionNoLongerHasTheEditor(String operation) throws Exception {
+        request.setParameter("caseNote_note", TYPED);
+        request.getSession().removeAttribute(ChartProgramContext.formKey(request, "101"));
+
+        assertThat("save".equals(operation) ? action.save() : action.saveAndExit()).isEqualTo("windowCloseError");
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(request.getAttribute("noteInputRejected")).isEqualTo(Boolean.TRUE);
+        assertThat(request.getAttribute("unsavedNoteText")).isEqualTo(TYPED);
+        verifyFencedSaves(0);
     }
 
     @ParameterizedTest

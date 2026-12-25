@@ -73,6 +73,29 @@ digest comes from a user who went back and changed the referral that is already 
 refused as `UNCONFIRMED` (HTTP 409), whose text sends the user to the record. Updates carry
 `consultationVersion` instead of a token.
 
+Leaving a chart with its note uses `CHART_NOTE_EXIT`, bound to the patient: Sign & Save, Verify &
+Sign and Bill in the chart (`ChartNotes.jsp`), and Save and Exit in the classic note editor
+(`casemgmt/CaseManagementEntry.jsp`). All of them post `method=saveAndExit` to
+`CaseManagementEntry`. The first save lets go of the note's lock and, when no other window needs
+it, of the editor in the session, so a second click used to read that the note was not saved.
+`CaseManagementEntry2Action.saveAndExit` claims the token before it saves and records
+`ChartNoteSubmission`: the note's id, the editor on the page (`encounterDraftEditor`) and a
+SHA-256 of the posted fields. The session keeps no text of the note.
+
+- A repeat with the same digest stores nothing and closes the window, or opens billing for the
+  stored note. The digest leaves out what does not change the note: the tokens, the number of the
+  autosaved draft, whether the editor may be released, and Bill. Bill clicked right after Sign &
+  Save therefore opens billing.
+- A repeat with other text or another choice (Verify after Sign, another date or issue) is not in
+  the stored note. It is refused as `UNCONFIRMED` (HTTP 409) on `closeWithError.jsp`, which shows
+  the text of that click for copying. `IN_PROGRESS` and `UNCONFIRMED` show the same page, and it
+  does not say that the note was not saved.
+- Another editor of the same page, and a token the session does not know, save as they did before
+  the guard: the note's lock and revision checks still apply, and a clinician's text is never
+  refused because the session has forgotten a token.
+
+Save in the chart (`method=save`) keeps the chart open and takes no token.
+
 The Group Appointment page (`appointment/appointmentgrouprecords`) uses `APPOINTMENT_GROUP` for
 its four group actions: Add Group Appointment, Group Update, Group Cancel and Group Delete. Group
 Update needs it most: its first click removes the appointments it names and books them again, so

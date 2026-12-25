@@ -2073,12 +2073,13 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
     }
 
     private long noteSave() throws Exception {
-        return noteSave(null, null);
+        return noteSave(null, null, null);
     }
 
     // FindSecBugs IMPROPER_UNICODE: compares on/persist/null/empty form flags and sentinels, not provider identities or secrets.
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive form flags and null/empty sentinels; provider identities and secrets are not case-folded")
-    private long noteSave(CaseManagementEntryFormBean stagedForm, CaseManagementIssue removedIssue) throws Exception {
+    private long noteSave(CaseManagementEntryFormBean stagedForm, CaseManagementIssue removedIssue,
+                          FormSubmissionGuard.Claim claim) throws Exception {
         if (!requireNoteWriteAccess()) return -1L;
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
@@ -2092,7 +2093,9 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
                 : (CaseManagementEntryFormBean) session.getAttribute(sessionFrmName); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- FP (CWE-501): read of own-session form bean keyed by validated demographic scope
 
         if (sessionFrm == null) {
+            // The answer replaces the page, so it must show the text that was not saved.
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            request.setAttribute(NOTE_INPUT_REJECTED, Boolean.TRUE);
             return -1L;
         }
         // Stage the full save just like a compact save. During database work the
@@ -2295,6 +2298,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
             String draftProgram = ChartProgramContext.resolve(request);
             Integer openedDraftId = openedDraftId(demo);
             note = caseManagementMgr.saveWithOwnedNoteLock(selectedLock, replacingGroupNoteCopies(note.getId(), () -> {
+                if (claim != null) claim.storageStarted();
                 if (openedDraftId != null) {
                     return caseManagementMgr.saveCaseManagementNote(loggedInInfo, submitted, issuelist, chartSummary, ongoingIssues,
                             verified, request.getLocale(), now, userName, providerNo, request.getRemoteAddr(),
@@ -2319,6 +2323,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
             response.setStatus(HttpServletResponse.SC_CONFLICT);
             return -1;
         }
+        if (claim != null) claim.saved(ChartNoteSubmission.of(request, note.getId()).result());
         // Publish generated issue identities only after the note transaction commits.
         if (checkedlist != null) {
             for (CheckBoxBean checkbox : checkedlist) {
@@ -3102,8 +3107,6 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
                 .orElse(null);
     }
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public String saveAndExit() throws Exception {
         if (!requireNoteWriteAccess()) return NONE;
         logger.debug("saveandexit");
@@ -3125,7 +3128,48 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         // Full form posts replace the editor page; retain the raw draft before noteSave normalizes it.
         String unsavedNoteText = request.getParameter("caseNote_note");
         if (unsavedNoteText == null) unsavedNoteText = this.getCaseNote_note();
-        Long noteId = noteSave();
+        // A second click arrives before the first one's answer has closed the window, and the browser shows
+        // the answer to the last request.
+        FormSubmissionGuard.Attempt attempt = FormSubmissionGuard.attempt(session,
+                request.getParameter(FormSubmissionGuard.PARAMETER), FormSubmissionGuard.Scope.CHART_NOTE_EXIT,
+                demoNo, FormSubmissionGuard.DEFAULT_WAIT_MILLIS);
+        String repeated = answerRepeatedExit(attempt, demoNo, unsavedNoteText);
+        if (repeated != null) return repeated;
+        try (FormSubmissionGuard.Claim claim = attempt.claim()) {
+            return saveNoteAndExit(claim, session, providerNo, demoNo, unsavedNoteText);
+        }
+    }
+
+    /**
+     * Answers a Sign &amp; Save that the same page has sent before, without storing anything. The same note is
+     * answered like the first click. Text or a choice that is not in the stored note is shown for copying and
+     * never reported as saved, and so is a note whose first save has no known end.
+     *
+     * @return null when the request has to save its note itself: the page sent no token the session knows, its
+     *         first save stored nothing, or the page has gone on to another editor since
+     */
+    private String answerRepeatedExit(FormSubmissionGuard.Attempt attempt, String demoNo, String unsavedNoteText)
+            throws IOException {
+        FormSubmissionGuard.Verdict reason = attempt.verdict();
+        if (reason == FormSubmissionGuard.Verdict.ALREADY_SAVED) {
+            ChartNoteSubmission saved = ChartNoteSubmission.parse(attempt.result());
+            if (!saved.isFromEditorOf(request)) return null;
+            CaseManagementNote stored = saved.isRepeatedBy(request) ? caseManagementMgr.getNote(saved.noteId()) : null;
+            if (stored != null) {
+                this.setCaseNote(stored);
+                return leaveSavedChart(demoNo);
+            }
+            reason = FormSubmissionGuard.Verdict.UNCONFIRMED;
+        } else if (reason != FormSubmissionGuard.Verdict.IN_PROGRESS && reason != FormSubmissionGuard.Verdict.UNCONFIRMED) {
+            return null;
+        }
+        FormSubmissionGuard.refuse(request, response, reason);
+        return rejectedFullFormSave(unsavedNoteText, "windowCloseError");
+    }
+
+    private String saveNoteAndExit(FormSubmissionGuard.Claim claim, HttpSession session, String providerNo, String demoNo,
+                                   String unsavedNoteText) throws Exception {
+        long noteId = noteSave(null, null, claim);
         if (noteId < 0) {
             return rejectedFullFormSave(unsavedNoteText, "windowCloseError");
         }
@@ -3140,6 +3184,16 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         if (error != null) {
             return "windowCloseError";
         }
+        return leaveSavedChart(demoNo);
+    }
+
+    /** Closes the window of a chart whose note is stored, or goes on to billing or the list as this request asks. */
+    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
+    private String leaveSavedChart(String demoNo) throws IOException {
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        String providerNo = loggedInInfo.getLoggedInProviderNo();
+        HttpSession session = request.getSession();
         // Every answer below leaves the chart. The page asks only when no window it opened still needs its editor.
         if ("true".equals(request.getParameter("releaseEditor"))) {
             ClosedChartEditors.release(session, ChartProgramContext.formKey(request, demoNo), EncounterEditorDraft.page(request));
@@ -3766,7 +3820,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
             staged.setIssueCheckList(stagedIssues);
             // Preserve the original indexes while reading native checkbox parameters.
             // noteSave excludes the deleted issue and publishes only committed identities.
-            if (noteSave(staged, removedIssue) < 0) {
+            if (noteSave(staged, removedIssue, null) < 0) {
                 return Boolean.parseBoolean(request.getParameter("ajax")) ? NONE
                         : rejectedFullFormSave(request.getParameter("caseNote_note"), "view");
             }

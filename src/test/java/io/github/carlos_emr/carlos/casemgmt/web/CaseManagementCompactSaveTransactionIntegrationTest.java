@@ -45,6 +45,7 @@ import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.*;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.model.security.Secrole;
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.junit.jupiter.api.AfterEach;
@@ -726,6 +727,59 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         assertThat(after.issues()).isEqualTo(before.issues());
         assertThat(after.identities()).isEqualTo(before.identities());
         assertThat(after.drafts()).containsExactlyElementsOf(otherDrafts(before));
+    }
+
+    /** A save that rolled back stored nothing, so the next click has to store the note; the one after that must not. */
+    @Test
+    void shouldStoreOneNote_whenTheFirstOfThreeSignAndSaveClicksRollsBack() throws Exception {
+        prepareFullIssueSave(true, false);
+        lock = storeLock(originalId, "999998", request.getSession().getId());
+        ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", storedLocks);
+        ReflectionTestUtils.setField(target, "casemgmtNoteLockDao", storedLocks);
+        request.getSession().setAttribute("casemgmtNoteLock1", lock);
+        String page = UUID.randomUUID().toString();
+        form.setPageId(page);
+        request.setParameter("encounterDraftEditor", page + ".1");
+        request.setParameter("releaseEditor", "true");
+        request.setParameter("toBill", "true");
+        request.setParameter(ChartProgramContext.PARAMETER, ChartProgramContext.token(request));
+        request.setParameter(FormSubmissionGuard.PARAMETER, FormSubmissionGuard.issue(request.getSession(),
+                FormSubmissionGuard.Scope.CHART_NOTE_EXIT, "1"));
+        Snapshot before = snapshot();
+        IllegalStateException failure = new IllegalStateException("Synthetic failure after writing the note");
+        doAnswer(call -> {
+            call.callRealMethod();
+            entityManager.flush();
+            assertThat(raw("SELECT * FROM casemgmt_note WHERE note LIKE :marker", Map.of("marker", marker + "%"))).hasSize(2);
+            throw failure;
+        }).doCallRealMethod().when(target).saveCaseManagementNote(any(), any(), anyList(), any(), any(), anyBoolean(),
+                any(), any(), any(), any(), any(), any(), any());
+
+        assertThatThrownBy(action::saveAndExit).isSameAs(failure);
+        assertThat(snapshot()).as("the first click stored nothing").isEqualTo(before);
+
+        assertThat(sendSameFormAgain().saveAndExit()).isEqualTo("none");
+        String billing = response.getRedirectedUrl();
+        Snapshot saved = snapshot();
+        assertThat(saved.notes()).hasSize(before.notes().size() + 1);
+        assertThat(billing).startsWith("/billing?").contains("&dxCode=CMP");
+        assertThat(request.getSession().getAttribute(ChartProgramContext.formKey(request, "1"))).isNull();
+
+        assertThat(sendSameFormAgain().saveAndExit()).isEqualTo("none");
+        assertThat(response.getRedirectedUrl()).isEqualTo(billing);
+        assertThat(snapshot()).as("the last click stored nothing").isEqualTo(saved);
+        assertThat(storedLockRows(lock.getId())).isEmpty();
+    }
+
+    private CaseManagementEntry2Action sendSameFormAgain() {
+        MockHttpServletRequest next = new MockHttpServletRequest("POST", "/CaseManagementEntry");
+        next.setSession(request.getSession());
+        request.getParameterMap().forEach(next::setParameter);
+        request = next;
+        response = new MockHttpServletResponse();
+        action.request = request;
+        action.response = response;
+        return action;
     }
 
     @ParameterizedTest

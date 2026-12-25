@@ -52,6 +52,7 @@
 
 <%@page buffer="1024kb" %>
 <% response.setBufferSize(1024 * 1024); %>
+<%@page import="io.github.carlos_emr.carlos.utility.FormSubmissionGuard" %>
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 
@@ -553,6 +554,9 @@
     <input type="hidden" name="encounterDraftEditor"
            value="<carlos:encode value='<%= cform == null || cform.getPageId() == null ? java.util.UUID.randomUUID().toString() : cform.getPageId() %>' context="htmlAttribute"/>">
     <input type="hidden" name="releaseEditor" value="false">
+    <%-- A second click on Sign & Save is answered like the first one, which has stored the note. --%>
+    <input type="hidden" name="carlosFormSubmission"
+           value="<carlos:encode value='<%= FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.CHART_NOTE_EXIT, demographicNo) %>' context="htmlAttribute"/>">
     <input type="hidden" name="note_edit" value="">
     <input type="hidden" name="sign" value="off">
     <input type="hidden" name="verify" value="off">
