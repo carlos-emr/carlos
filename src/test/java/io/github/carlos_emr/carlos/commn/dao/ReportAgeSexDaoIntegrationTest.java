@@ -30,6 +30,9 @@ import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.transaction.AfterTransaction;
 import org.springframework.test.context.transaction.BeforeTransaction;
@@ -176,6 +179,50 @@ public class ReportAgeSexDaoIntegrationTest extends CarlosTestBase {
         assertThat(rows).hasSize(1);
         assertThat(rows.get(0).getReportDate()).hasToString("2024-06-30");
         assertThat(rows.get(0).getAge()).as("age on the clinic's date").isEqualTo(34);
+    }
+
+    @ParameterizedTest(name = "roster {0}, status {1}")
+    @CsvSource(value = {"NULL, AC", "'', AC", "NR, AC", "NULL, NULL", "'', ''"}, nullValues = "NULL")
+    @Tag("read")
+    @DisplayName("should count a patient without roster status, patient status or date joined as not rostered")
+    void shouldCountThePatient_whenOptionalFieldsAreEmpty(String roster, String status) {
+        dao.persist(row(roster, status, null));
+
+        assertThat(dao.count_reportagesex_noroster("RO", "%", PROVIDER, 0, 200, null, null)).isEqualTo(1);
+        assertThat(dao.count_reportagesex("%", "%", PROVIDER, 0, 200, null, null)).isEqualTo(1);
+        assertThat(dao.count_reportagesex("%", "M%", PROVIDER, 40, 44, null, null)).isEqualTo(1);
+        assertThat(dao.count_reportagesex("RO", "%", PROVIDER, 0, 200, null, null)).isZero();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"OP", "IN", "DE"})
+    @Tag("read")
+    @DisplayName("should leave out patients who are no longer active")
+    void shouldLeaveOutThePatient_forAnInactiveStatus(String status) {
+        dao.persist(row("RO", status, null));
+
+        assertThat(dao.count_reportagesex("%", "%", PROVIDER, 0, 200, null, null)).isZero();
+        assertThat(dao.count_reportagesex_noroster("NR", "%", PROVIDER, 0, 200, null, null)).isZero();
+        assertThat(dao.countWithoutDateJoined("%", PROVIDER)).isZero();
+    }
+
+    @Test
+    @Tag("read")
+    @DisplayName("should apply only the date limits that were given, and count who has no date separately")
+    void shouldApplyOnlyTheGivenLimits_forADateJoinedRange() {
+        dao.persist(row("RO", "AC", "2020-05-01"));
+        dao.persist(row("RO", "AC", "2024-05-01"));
+        dao.persist(row("RO", "AC", null));
+        dao.persist(row(null, "AC", null));
+        dao.persist(row("NR", null, null));
+        java.sql.Date limit = java.sql.Date.valueOf("2022-01-01");
+
+        assertThat(dao.count_reportagesex("RO", "%", PROVIDER, 0, 200, limit, null)).isEqualTo(1);
+        assertThat(dao.count_reportagesex("RO", "%", PROVIDER, 0, 200, null, limit)).isEqualTo(1);
+        assertThat(dao.count_reportagesex("RO", "%", PROVIDER, 0, 200, null, null)).isEqualTo(3);
+        assertThat(dao.countWithoutDateJoined("RO", PROVIDER)).isEqualTo(1);
+        assertThat(dao.countNotRosteredWithoutDateJoined("RO", PROVIDER)).isEqualTo(2);
+        assertThat(dao.countWithoutDateJoined("%", PROVIDER)).isEqualTo(3);
     }
 
     private static ReportAgeSex row(String roster, String status, String dateJoined) {

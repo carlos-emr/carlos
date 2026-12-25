@@ -94,6 +94,10 @@
     String reportAction = request.getParameter("reportAction") == null ? "" : request.getParameter("reportAction");
     String xml_vdate = request.getParameter("xml_vdate") == null ? "" : request.getParameter("xml_vdate");
     String xml_appointment_date = request.getParameter("xml_appointment_date") == null ? "" : request.getParameter("xml_appointment_date");
+    // null means no limit: a patient without a Date Joined is in no range, so none is made up.
+    java.util.Date joinedFrom = ConversionUtils.fromDateString(xml_vdate);
+    java.util.Date joinedTo = ConversionUtils.fromDateString(xml_appointment_date);
+    boolean unreadableDate = joinedFrom == null && !xml_vdate.isBlank() || joinedTo == null && !xml_appointment_date.isBlank();
 
 %>
 <html>
@@ -227,22 +231,16 @@
 
     <% if (reportAction.compareTo("") == 0 || reportAction == null) {%>
     <p>&nbsp;</p>
+    <% } else if (unreadableDate) { %>
+    <p role="alert"><fmt:message key="oscarReport.oscarReportAgeSex.msgDateNotRead"/></p>
     <% } else {
         String Total = "0", mNum = "", fNum = "";
-        String dateBegin = request.getParameter("xml_vdate");
-        String dateEnd = request.getParameter("xml_appointment_date");
-        if (dateEnd.compareTo("") == 0) {
-            dateEnd = MyDateFormat.getMysqlStandardDate(curYear, curMonth, curDay);
-        }
-        if (dateBegin.compareTo("") == 0) {
-            dateBegin = "1950-01-01"; // set to any early date to start search from beginning
-        }
         if (reportAction.compareTo("NR") == 0) {
-            Total = String.valueOf(reportAgeSexDao.count_reportagesex_noroster("RO", "%", providerview, 0, 200, ConversionUtils.fromDateString(dateBegin), ConversionUtils.fromDateString(dateEnd)));
+            Total = String.valueOf(reportAgeSexDao.count_reportagesex_noroster("RO", "%", providerview, 0, 200, joinedFrom, joinedTo));
         } else if (reportAction.compareTo("RO") == 0) {
-            Total = String.valueOf(reportAgeSexDao.count_reportagesex("RO", "%", providerview, 0, 200, ConversionUtils.fromDateString(dateBegin), ConversionUtils.fromDateString(dateEnd)));
+            Total = String.valueOf(reportAgeSexDao.count_reportagesex("RO", "%", providerview, 0, 200, joinedFrom, joinedTo));
         } else {
-            Total = String.valueOf(reportAgeSexDao.count_reportagesex("%", "%", providerview, 0, 200, ConversionUtils.fromDateString(dateBegin), ConversionUtils.fromDateString(dateEnd)));
+            Total = String.valueOf(reportAgeSexDao.count_reportagesex("%", "%", providerview, 0, 200, joinedFrom, joinedTo));
         }
 
         BigDecimal percent = new BigDecimal(100).setScale(2, BigDecimal.ROUND_HALF_UP);
@@ -417,37 +415,35 @@
 
             for (int i = 0; i < 20; i++) {
                 if (reportAction.compareTo("NR") == 0) {
-                    mNum = String.valueOf(reportAgeSexDao.count_reportagesex_noroster("RO", "M%", providerview, Integer.parseInt(AgeMatrix[i][0]), Integer.parseInt(AgeMatrix[i][1]), ConversionUtils.fromDateString(dateBegin), ConversionUtils.fromDateString(dateEnd)));
+                    mNum = String.valueOf(reportAgeSexDao.count_reportagesex_noroster("RO", "M%", providerview, Integer.parseInt(AgeMatrix[i][0]), Integer.parseInt(AgeMatrix[i][1]), joinedFrom, joinedTo));
                 } else if (reportAction.compareTo("RO") == 0) {
-                    mNum = String.valueOf(reportAgeSexDao.count_reportagesex("RO", "M%", providerview, Integer.parseInt(AgeMatrix[i][0]), Integer.parseInt(AgeMatrix[i][1]), ConversionUtils.fromDateString(dateBegin), ConversionUtils.fromDateString(dateEnd)));
+                    mNum = String.valueOf(reportAgeSexDao.count_reportagesex("RO", "M%", providerview, Integer.parseInt(AgeMatrix[i][0]), Integer.parseInt(AgeMatrix[i][1]), joinedFrom, joinedTo));
                 } else {
-                    mNum = String.valueOf(reportAgeSexDao.count_reportagesex("%", "M%", providerview, Integer.parseInt(AgeMatrix[i][0]), Integer.parseInt(AgeMatrix[i][1]), ConversionUtils.fromDateString(dateBegin), ConversionUtils.fromDateString(dateEnd)));
+                    mNum = String.valueOf(reportAgeSexDao.count_reportagesex("%", "M%", providerview, Integer.parseInt(AgeMatrix[i][0]), Integer.parseInt(AgeMatrix[i][1]), joinedFrom, joinedTo));
                 }
 
 
                 if (reportAction.compareTo("NR") == 0) {
-                    fNum = String.valueOf(reportAgeSexDao.count_reportagesex_noroster("RO", "F%", providerview, Integer.parseInt(AgeMatrix[i][0]), Integer.parseInt(AgeMatrix[i][1]), ConversionUtils.fromDateString(dateBegin), ConversionUtils.fromDateString(dateEnd)));
+                    fNum = String.valueOf(reportAgeSexDao.count_reportagesex_noroster("RO", "F%", providerview, Integer.parseInt(AgeMatrix[i][0]), Integer.parseInt(AgeMatrix[i][1]), joinedFrom, joinedTo));
                 } else if (reportAction.compareTo("RO") == 0) {
-                    fNum = String.valueOf(reportAgeSexDao.count_reportagesex("RO", "F%", providerview, Integer.parseInt(AgeMatrix[i][0]), Integer.parseInt(AgeMatrix[i][1]), ConversionUtils.fromDateString(dateBegin), ConversionUtils.fromDateString(dateEnd)));
+                    fNum = String.valueOf(reportAgeSexDao.count_reportagesex("RO", "F%", providerview, Integer.parseInt(AgeMatrix[i][0]), Integer.parseInt(AgeMatrix[i][1]), joinedFrom, joinedTo));
                 } else {
-                    fNum = String.valueOf(reportAgeSexDao.count_reportagesex("%", "F%", providerview, Integer.parseInt(AgeMatrix[i][0]), Integer.parseInt(AgeMatrix[i][1]), ConversionUtils.fromDateString(dateBegin), ConversionUtils.fromDateString(dateEnd)));
+                    fNum = String.valueOf(reportAgeSexDao.count_reportagesex("%", "F%", providerview, Integer.parseInt(AgeMatrix[i][0]), Integer.parseInt(AgeMatrix[i][1]), joinedFrom, joinedTo));
                 }
 
 
-                if (Total == null || Total.compareTo("") == 0 || Total.compareTo("0") == 0) {
-                    Total = "9999";
-                }
                 if (mNum == null || mNum.compareTo("") == 0 || mNum.compareTo("0") == 0) {
                     mNum = "0";
                 }
                 mdNum = new BigDecimal(Double.parseDouble(mNum)).setScale(2, BigDecimal.ROUND_HALF_UP);
                 BigTotal = new BigDecimal(Double.parseDouble(Total)).setScale(2, BigDecimal.ROUND_HALF_UP);
+                BigDecimal divisor = BigTotal.signum() == 0 ? BigDecimal.ONE : BigTotal; // nobody counted: every share is 0
                 // mPerc = mdNum.divide(BigTotal, BigDecimal.ROUND_HALF_UP);
-                mPerc = mdNum.multiply(percent).divide(BigTotal, BigDecimal.ROUND_HALF_UP).setScale(1, BigDecimal.ROUND_HALF_UP);
+                mPerc = mdNum.multiply(percent).divide(divisor, BigDecimal.ROUND_HALF_UP).setScale(1, BigDecimal.ROUND_HALF_UP);
                 mPercId = mPerc.setScale(0, BigDecimal.ROUND_HALF_UP);
                 fdNum = new BigDecimal(Double.parseDouble(fNum)).setScale(2, BigDecimal.ROUND_HALF_UP);
                 // fPerc = fdNum.divide(BigTotal, BigDecimal.ROUND_HALF_UP);
-                fPerc = fdNum.multiply(percent).divide(BigTotal, BigDecimal.ROUND_HALF_UP).setScale(1, BigDecimal.ROUND_HALF_UP);
+                fPerc = fdNum.multiply(percent).divide(divisor, BigDecimal.ROUND_HALF_UP).setScale(1, BigDecimal.ROUND_HALF_UP);
                 fPercId = fPerc.setScale(0, BigDecimal.ROUND_HALF_UP);
 
                 LineTotal = fdNum.add(mdNum).setScale(0, BigDecimal.ROUND_HALF_UP);
@@ -591,6 +587,12 @@
             </td>
         </tr>
     </table>
+    <% if (joinedFrom != null || joinedTo != null) {
+        pageContext.setAttribute("withoutDateJoined", reportAction.equals("NR")
+                ? reportAgeSexDao.countNotRosteredWithoutDateJoined("RO", providerview)
+                : reportAgeSexDao.countWithoutDateJoined(reportAction.equals("RO") ? "RO" : "%", providerview)); %>
+    <p id="withoutDateJoined"><fmt:message key="oscarReport.oscarReportAgeSex.msgWithoutDateJoined"><fmt:param value="${withoutDateJoined}"/></fmt:message></p>
+    <% } %>
 
     <% } // reportAction != null %>
 

@@ -53,7 +53,34 @@ public interface ReportAgeSexDao extends AbstractDao<ReportAgeSex> {
      */
     void rebuild(LocalDate clinicDate);
 
+    /**
+     * Counts a provider's active patients whose roster status is not the given one. A patient without
+     * a roster status is one of them.
+     *
+     * @param dateStarted Date only patients who joined on or after this day, or {@code null} for no limit
+     * @param dateEnded Date only patients who joined on or before this day, or {@code null} for no limit.
+     *                  A patient without a date joined is in no limited range.
+     */
     Long count_reportagesex_noroster(String roster, String sex, String providerNo, int minAge, int maxAge, Date dateStarted, Date dateEnded);
 
+    /**
+     * Counts a provider's active patients by roster status ({@code "%"} for all, with or without one).
+     *
+     * @param startDate Date only patients who joined on or after this day, or {@code null} for no limit
+     * @param endDate Date only patients who joined on or before this day, or {@code null} for no limit.
+     *                A patient without a date joined is in no limited range.
+     */
     Long count_reportagesex(String roster, String sex, String providerNo, int minAge, int maxAge, Date startDate, Date endDate);
+
+    /**
+     * Counts the patients of {@link #count_reportagesex} that a date range leaves out because they
+     * have no date joined.
+     */
+    Long countWithoutDateJoined(String roster, String providerNo);
+
+    /**
+     * Counts the patients of {@link #count_reportagesex_noroster} that a date range leaves out because
+     * they have no date joined.
+     */
+    Long countNotRosteredWithoutDateJoined(String roster, String providerNo);
 }

@@ -85,47 +85,57 @@ public class ReportAgeSexDaoImpl extends AbstractDaoImpl<ReportAgeSex> implement
         query.executeUpdate();
     }
 
+    /**
+     * A provider's active patients. A comparison with NULL is never true in SQL, so each optional field
+     * says what its NULL means: a patient without a status is active, one without a roster status is
+     * not rostered.
+     */
+    private static final String ACTIVE_PATIENTS = "select count(x) from ReportAgeSex x "
+            + "where (x.status is null or x.status not in ('OP','IN','DE')) and x.providerNo=:providerNo ";
+    private static final String WITH_ROSTER = "and coalesce(x.roster,'') like :roster ";
+    private static final String WITHOUT_ROSTER = "and coalesce(x.roster,'') <> :roster ";
+
     @Override
     public Long count_reportagesex_noroster(String roster, String sex, String providerNo, int minAge, int maxAge, Date dateStarted, Date dateEnded) {
-        String sql = "select count(x)  from ReportAgeSex x  where (x.status<>'OP' and x.status<>'IN' and x.status<>'DE') " +
-        "and x.roster<>?1 and x.sex like ?2 and x.providerNo=?3 and x.age >= ?4 and x.age <=?5 and x.dateJoined >=?6 and x.dateJoined <=?7";
-        Query query = entityManager.createQuery(sql);
-        query.setParameter(1, roster);
-        query.setParameter(2, sex);
-        query.setParameter(3, providerNo);
-        query.setParameter(4, minAge);
-        query.setParameter(5, maxAge);
-        query.setParameter(6, dateStarted);
-        query.setParameter(7, dateEnded);
-
-        Long results = (Long) query.getSingleResult();
-        return results;
+        return count(WITHOUT_ROSTER, roster, sex, providerNo, minAge, maxAge, dateStarted, dateEnded);
     }
 
     @Override
     public Long count_reportagesex(String roster, String sex, String providerNo, int minAge, int maxAge, Date startDate, Date endDate) {
-        String sql =
-                "select count(x) from ReportAgeSex x " +
-                        "where " +
-                        "( x.status <> 'OP' and x.status <> 'IN' and x.status <> 'DE') and " +
-                        "x.roster like ?1 and " +
-                        "x.sex like ?2 and " +
-                        "x.providerNo=?3 and " +
-                        "x.age >= ?4 and " +
-                        "x.age <=?5 and " +
-                        "x.dateJoined >=?6 and " +
-                        "x.dateJoined <=?7";
+        return count(WITH_ROSTER, roster, sex, providerNo, minAge, maxAge, startDate, endDate);
+    }
 
+    private Long count(String rosterCondition, String roster, String sex, String providerNo, int minAge, int maxAge, Date joinedFrom, Date joinedTo) {
+        String sql = ACTIVE_PATIENTS + rosterCondition + "and x.sex like :sex and x.age >= :minAge and x.age <= :maxAge"
+                + (joinedFrom == null ? "" : " and x.dateJoined >= :joinedFrom")
+                + (joinedTo == null ? "" : " and x.dateJoined <= :joinedTo");
         Query query = entityManager.createQuery(sql);
-        query.setParameter(1, roster);
-        query.setParameter(2, sex);
-        query.setParameter(3, providerNo);
-        query.setParameter(4, minAge);
-        query.setParameter(5, maxAge);
-        query.setParameter(6, startDate);
-        query.setParameter(7, endDate);
+        query.setParameter("roster", roster);
+        query.setParameter("sex", sex);
+        query.setParameter("providerNo", providerNo);
+        query.setParameter("minAge", minAge);
+        query.setParameter("maxAge", maxAge);
+        if (joinedFrom != null) query.setParameter("joinedFrom", joinedFrom);
+        if (joinedTo != null) query.setParameter("joinedTo", joinedTo);
+        return (Long) query.getSingleResult();
+    }
 
-        Long results = (Long) query.getSingleResult();
-        return results;
+    @Override
+    public Long countWithoutDateJoined(String roster, String providerNo) {
+        return countWithoutDateJoined(WITH_ROSTER, roster, providerNo);
+    }
+
+    @Override
+    public Long countNotRosteredWithoutDateJoined(String roster, String providerNo) {
+        return countWithoutDateJoined(WITHOUT_ROSTER, roster, providerNo);
+    }
+
+    private Long countWithoutDateJoined(String rosterCondition, String roster, String providerNo) {
+        // The report's age limits, so that both figures speak of the same patients.
+        Query query = entityManager.createQuery(ACTIVE_PATIENTS + rosterCondition
+                + "and x.age >= 0 and x.age <= 200 and x.dateJoined is null");
+        query.setParameter("roster", roster);
+        query.setParameter("providerNo", providerNo);
+        return (Long) query.getSingleResult();
     }
 }
