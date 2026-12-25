@@ -103,8 +103,9 @@ public class ConsultResponseDaoImpl extends AbstractDaoImpl<ConsultationResponse
             boolean groupByPatient, List<Integer> excludedPatients) {
         StringBuilder sql = new StringBuilder(
                 "select " + (groupByPatient ? "cr.demographicNo, count(*)" : selectCountOnly ? "count(*)" : "cr, sp, d, p") +
-                        " from ConsultationResponse cr, ProfessionalSpecialist sp, Demographic d left outer join d.provider p" +
-                        " where sp.id = cr.referringDocId and d.demographicNo = cr.demographicNo ");
+                        // Outer: a stored response whose referring doctor is missing or unknown is listed too.
+                        " from ConsultationResponse cr left join ProfessionalSpecialist sp on sp.id = cr.referringDocId," +
+                        " Demographic d left outer join d.provider p where d.demographicNo = cr.demographicNo ");
 
         if (filter.getAppointmentStartDate() != null) {
             sql.append("and cr.appointmentDate >= :appointmentStartDate ");

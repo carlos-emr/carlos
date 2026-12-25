@@ -470,8 +470,13 @@ public class ConsultationWebService extends AbstractServiceImpl {
             requirePatientConsultRead(demographicNo);
             response = responseConverter.getAsTransferObject(getLoggedInInfo(), responseD);
 
-            ProfessionalSpecialist referringDoctorD = consultationManager.getProfessionalSpecialist(responseD.getReferringDocId());
-            response.setReferringDoctor(specialistConverter.getAsTransferObject(getLoggedInInfo(), referringDoctorD));
+            // Older rows can name no referring doctor, or one that no longer exists.
+            Integer referringDocId = responseD.getReferringDocId();
+            ProfessionalSpecialist referringDoctorD = referringDocId == null
+                    ? null : consultationManager.getProfessionalSpecialist(referringDocId);
+            if (referringDoctorD != null) {
+                response.setReferringDoctor(specialistConverter.getAsTransferObject(getLoggedInInfo(), referringDoctorD));
+            }
 
             response.setAttachments(getResponseAttachments(responseId, demographicNo, ConsultationAttachmentTo1.ATTACHED));
         } else {
@@ -567,6 +572,10 @@ public class ConsultationWebService extends AbstractServiceImpl {
         // Serialize with eForm revisions before changing the response or locking its links.
         if (demographicDao.findForUpdate(patient) == null) {
             throw new IllegalArgumentException("Unknown consultation response patient");
+        }
+        Integer referringDocId = data.getReferringDoctor() == null ? null : data.getReferringDoctor().getId();
+        if (referringDocId == null || consultationManager.getProfessionalSpecialist(referringDocId) == null) {
+            throw new IllegalArgumentException("Unknown referring doctor of the consultation response");
         }
 
         ConsultationResponse response = stored == null

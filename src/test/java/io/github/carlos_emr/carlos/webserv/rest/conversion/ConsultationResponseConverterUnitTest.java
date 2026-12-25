@@ -112,6 +112,19 @@ class ConsultationResponseConverterUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should reject a referring doctor without a number before mutation")
+    void shouldRejectReferringDoctorWithoutNumber_beforeMutation() {
+        ConsultationResponse stored = stored(PATIENT);
+        ConsultationResponseTo1 submitted = submission(PATIENT);
+        submitted.getReferringDoctor().setId(null);
+
+        assertThatThrownBy(() -> converter.getAsDomainObject(null, submitted, stored))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        assertUnchanged(stored);
+    }
+
+    @Test
     @DisplayName("should reject a stored response that has no patient")
     void shouldRejectStoredResponse_withoutPatient() {
         ConsultationResponse stored = stored(null);
