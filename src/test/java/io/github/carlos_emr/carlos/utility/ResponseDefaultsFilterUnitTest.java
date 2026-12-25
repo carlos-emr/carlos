@@ -475,9 +475,9 @@ class ResponseDefaultsFilterUnitTest {
     void shouldNameTheAssetBuild_forItsOwnAddressOnly() throws Exception {
         Properties stamp = new Properties();
         stamp.setProperty(BuildInfo.VERSION_KEY, "2026.08.0");
-        stamp.setProperty(BuildInfo.DATE_KEY, "2026-09-01 10:15:07 AM");
+        stamp.setProperty(BuildInfo.ASSETS_KEY, "FAKE-checksum-1");
         BuildInfo build = new BuildInfo(stamp);
-        stamp.setProperty(BuildInfo.DATE_KEY, "2026-09-01 10:15:08 AM");
+        stamp.setProperty(BuildInfo.ASSETS_KEY, "FAKE-checksum-2");
         String own = "v=" + build.getAssetVersion();
         String next = "v=" + new BuildInfo(stamp).getAssetVersion();
 

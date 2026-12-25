@@ -444,7 +444,7 @@ static assets and static webfonts (`debian/assets/nginx/conf.d/carlos-emr-static
 first-party file is kept only when the build that answers says that the `?v=` in the address is its
 own (`X-Carlos-Asset-Build: current`, set by `ResponseDefaultsFilter` and removed by nginx): during an
 upgrade a page of one build can ask the other build for a script, and that answer is not kept. A build
-without a build date never says so. Every page, JSON answer, redirect and error keeps
+without a checksum of its scripts and styles never says so (`docs/build-identity.md`). Every page, JSON answer, redirect and error keeps
 `Cache-Control: no-store`. nginx compresses
 `text/html` wherever compression is on, so at those paths it answers a 403 or a 404 with a line of
 plain text and never passes on CARLOS's HTML page.

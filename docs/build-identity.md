@@ -20,6 +20,7 @@ Keys:
 | `build.date` | `maven-antrun-plugin` timestamp, to the second | `2026-09-01 10:15:42 AM` |
 | `build.job` | `JOB_NAME` environment variable, or empty | `carlos-emr-deb`, `carlos-podman` |
 | `build.number` | `BUILD_NUMBER` environment variable, or empty | `2026.08.0~alpha11`, `20260901-101500` |
+| `build.assets` | `maven-antrun-plugin` SHA-256 checksum of every `.js` and `.css` file under `src/main/webapp` | 64 hex characters |
 
 `BuildInfo.getBuildTag()` renders `build.version`, followed by the job/number
 pair in parentheses when the build carried one:
@@ -37,6 +38,18 @@ not part of the tag for the same reason.
 
 `CarlosProperties.getBuildDate()` and `CarlosProperties.getBuildTag()` delegate
 to `BuildInfo`; they remain the public accessors used across the codebase.
+
+## The `?v=` token of scripts and styles
+
+`BuildInfo.assetVersion()` is made of `build.assets`, the content of the files, and of nothing else.
+A packaged install lets a browser keep these files for a year by their address, so two builds may
+share an address only when every script and style sheet is the same. The version and the build date
+cannot promise that: Ant takes the date from `SOURCE_DATE_EPOCH` when it is set, and
+`dpkg-buildpackage` always sets it to the date of the top changelog entry. All packages built from
+source for one changelog entry therefore show the same version and the same build date.
+
+An artifact without `build.assets` falls back to a token of its tag and date, and never tells nginx
+that a browser may keep the file.
 
 ## Why it is not in `carlos.properties`
 
@@ -73,7 +86,7 @@ below. When adding a new place to surface the build, put it behind authenticatio
   `BUILD_NUMBER=<deb version>` for a from-source build. A package built around a
   prebuilt WAR (`CARLOS_WAR=`) gets the same two keys stamped into the WAR's
   `carlos-build.properties` by `debian/stamp-war-build-identity.sh`; every other
-  key (`build.version`, `build.date`) stays as the WAR's own build wrote it. So the
+  key (`build.version`, `build.date`, `build.assets`) stays as the WAR's own build wrote it. So the
   About page identifies the package either way, and a package cannot be mistaken
   for a bare source build because of how its WAR was supplied.
 - **carlos-podman** (`Containerfile`): sets `JOB_NAME=carlos-podman` and

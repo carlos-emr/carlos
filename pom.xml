@@ -2286,12 +2286,20 @@
                                      when JOB_NAME / BUILD_NUMBER are absent from the environment; without
                                      them an unset variable survived as the literal text ${env.JOB_NAME}
                                      and was rendered on the login page. -->
-                                <!-- To the second: the ?v= token of the scripts and styles is made of this
-                                     date, and two builds of one version must not share it. -->
+                                <!-- Ant takes this date from SOURCE_DATE_EPOCH when that is set, and
+                                     dpkg-buildpackage always sets it to the date of the changelog entry.
+                                     So the date does not tell two builds of one version apart. -->
                                 <tstamp>
                                     <format property="build.dateTime.value" pattern="yyyy-MM-dd hh:mm:ss aa"/>
                                 </tstamp>
                                 <echo level="info" message="build time : ${build.dateTime.value}"/>
+                                <!-- The ?v= token of the scripts and styles is made of this checksum, and
+                                     browsers keep them for a year by that address: a build with a changed
+                                     file must get another token. -->
+                                <checksum algorithm="SHA-256" totalproperty="build.assetChecksum.value"
+                                          todir="target/asset-checksums" forceoverwrite="true">
+                                    <fileset dir="src/main/webapp" includes="**/*.js,**/*.css"/>
+                                </checksum>
                                 <property environment="env"/>
                                 <property name="env.JOB_NAME" value=""/>
                                 <property name="env.BUILD_NUMBER" value=""/>
@@ -2299,6 +2307,7 @@
                                 <replace file="target/classes/carlos-build.properties" token="${build.dateTime}" value="${build.dateTime.value}"/>
                                 <replace file="target/classes/carlos-build.properties" token="${build.JOB_NAME}" value="${env.JOB_NAME}"/>
                                 <replace file="target/classes/carlos-build.properties" token="${build.BUILD_NUMBER}" value="${env.BUILD_NUMBER}"/>
+                                <replace file="target/classes/carlos-build.properties" token="${build.assetChecksum}" value="${build.assetChecksum.value}"/>
                             </target>
                         </configuration>
                     </execution>
