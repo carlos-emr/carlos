@@ -91,6 +91,9 @@ public class SmartAuthorizationService {
     /** Maximum lifetime of a staged browser consent handle (5 minutes). */
     public static final Duration CONSENT_STAGE_TTL = Duration.ofMinutes(5);
 
+    /** Keeps an authorization code that carries the nonce within the length the token endpoint accepts. */
+    private static final int MAX_NONCE_LENGTH = 512;
+
     private static final String ERR_INVALID_REQUEST = "invalid_request";
     private static final String ERR_INVALID_GRANT = "invalid_grant";
     private static final String ERR_INVALID_CLIENT = "invalid_client";
@@ -120,6 +123,7 @@ public class SmartAuthorizationService {
             String grantedScopes,
             List<String> scopeList,
             String state,
+            String nonce,
             String codeChallenge,
             Long launchContextId,
             String providerNo,
@@ -355,9 +359,22 @@ public class SmartAuthorizationService {
         return Collections.unmodifiableSet(origins);
     }
 
+    /** The same for a request without a {@code nonce}. */
+    @Transactional(readOnly = true)
+    public PendingConsent stageAuthorizeRequest(
+            String clientId, String redirectUri, String responseType, String scope, String state, String aud,
+            String launchToken, String codeChallenge, String codeChallengeMethod,
+            String requestBaseUrl, String correlationId) {
+        return stageAuthorizeRequest(clientId, redirectUri, responseType, scope, state, aud, launchToken,
+                codeChallenge, codeChallengeMethod, null, requestBaseUrl, correlationId);
+    }
+
     /**
      * Validates an incoming {@code GET|POST /fhir/r4/smart/authorize} EHR-launch request and stages
      * an opaque consent handle for {@code /smart/consent}.
+     *
+     * @param nonce String optional value the application wants back in the identity token
+     *              (OpenID Connect Core 3.1.2.1)
      */
     @Transactional(readOnly = true)
     public PendingConsent stageAuthorizeRequest(
@@ -370,6 +387,7 @@ public class SmartAuthorizationService {
             String launchToken,
             String codeChallenge,
             String codeChallengeMethod,
+            String nonce,
             String requestBaseUrl,
             String correlationId) {
         SmartPlatformConfig config = requireEnabledSmartConfig();
@@ -380,6 +398,9 @@ public class SmartAuthorizationService {
         }
         if (state == null || state.isBlank() || state.length() > 512) {
             throw new SmartProtocolException(400, ERR_INVALID_REQUEST, "Valid state parameter is required");
+        }
+        if (nonce != null && nonce.length() > MAX_NONCE_LENGTH) {
+            throw new SmartProtocolException(400, ERR_INVALID_REQUEST, "nonce parameter is too long");
         }
         if (aud == null || !normalizeUrl(aud).equals(normalizeUrl(expectedAud))) {
             throw new SmartProtocolException(400, ERR_INVALID_REQUEST, "Invalid aud parameter");
@@ -455,6 +476,7 @@ public class SmartAuthorizationService {
                 canonicalScope,
                 scopeTokens,
                 state,
+                nonce,
                 codeChallenge,
                 launchCtx.getId(),
                 launchCtx.getProviderNo(),
@@ -564,7 +586,7 @@ public class SmartAuthorizationService {
             return new ConsentOutcome(staged.redirectUri(), staged.state(), null, ERR_ACCESS_DENIED);
         }
 
-        String rawCode = SmartSecretHasher.generateOpaqueToken();
+        String rawCode = newCode(staged.nonce());
         SmartAuthorization auth = new SmartAuthorization();
         auth.setGrantId(UUID.randomUUID().toString());
         auth.setClientId(staged.clientId());
@@ -762,7 +784,8 @@ public class SmartAuthorizationService {
         }
 
         // Signed before the code is used up: a signing problem must not cost the clinician the launch.
-        String idToken = issueIdToken(auth, auth.getGrantedScopes(), fhirBaseUrl, now, accessExp);
+        String idToken = issueIdToken(
+                auth, auth.getGrantedScopes(), nonceOf(request.code()), fhirBaseUrl, now, accessExp);
 
         int claimed = replayProtectionService.consumeCodeAtomically(auth.getId(), now);
         if (claimed != 1) {
@@ -849,7 +872,7 @@ public class SmartAuthorizationService {
 
         long accessTtlSec = boundedTtl(config.getAccessTokenTtlSeconds(), 60, MAX_ACCESS_TOKEN_SECONDS);
         Instant accessExp = capExpiry(now.plusSeconds(accessTtlSec), prior.getExpiresAt());
-        String idToken = issueIdToken(prior, effectiveScopes, fhirBaseUrl, now, accessExp);
+        String idToken = issueIdToken(prior, effectiveScopes, null, fhirBaseUrl, now, accessExp);
 
         int rotated = replayProtectionService.consumeRefreshAtomically(prior.getId(), now);
         if (rotated != 1) {
@@ -966,11 +989,28 @@ public class SmartAuthorizationService {
     }
 
     /** The signed identity token, or null when these scopes do not ask for one. */
-    private String issueIdToken(
-            SmartAuthorization auth, String scopes, String fhirBaseUrl, Instant now, Instant accessExp) {
+    private String issueIdToken(SmartAuthorization auth, String scopes, String nonce, String fhirBaseUrl,
+            Instant now, Instant accessExp) {
         return asksForIdToken(scopes)
-                ? idTokenIssuer.issueIdToken(fhirBaseUrl, auth.getClientId(), auth.getProviderNo(), now, accessExp)
+                ? idTokenIssuer.issueIdToken(
+                        fhirBaseUrl, auth.getClientId(), auth.getProviderNo(), nonce, now, accessExp)
                 : null;
+    }
+
+    /**
+     * An authorization code: a random part and, after a dot, the nonce. The application brings the nonce
+     * back with the code, so that a restart in between loses nothing. It cannot change it, because a code
+     * is found only by the hash of the whole text.
+     */
+    private static String newCode(String nonce) {
+        String random = SmartSecretHasher.generateOpaqueToken();
+        return nonce == null ? random : random + "."
+                + Base64.getUrlEncoder().withoutPadding().encodeToString(nonce.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static String nonceOf(String code) {
+        int dot = code.indexOf('.');
+        return dot < 0 ? null : new String(Base64.getUrlDecoder().decode(code.substring(dot + 1)), StandardCharsets.UTF_8);
     }
 
     private Map<String, Object> buildTokenResponse(

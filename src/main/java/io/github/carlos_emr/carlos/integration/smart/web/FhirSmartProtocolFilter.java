@@ -101,7 +101,7 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
 
     private static final Set<String> AUTHORIZE_RECOGNIZED_PARAMS = Set.of(
             "response_type", "client_id", "redirect_uri", "scope", "state",
-            "aud", "launch", "code_challenge", "code_challenge_method");
+            "aud", "launch", "code_challenge", "code_challenge_method", "nonce");
 
     private static final Set<String> TOKEN_ALLOWED_PARAMS = Set.of(
             "grant_type", "code", "redirect_uri", "code_verifier", "refresh_token",
@@ -333,6 +333,7 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
                 params.get("launch"),
                 params.get("code_challenge"),
                 params.get("code_challenge_method"),
+                params.get("nonce"),
                 requestBaseUrl,
                 correlationId);
 

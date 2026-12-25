@@ -90,11 +90,12 @@ public class SmartIdTokenIssuer {
 
     /**
      * Signs an OIDC {@code id_token} carrying {@code iss}, {@code sub}, {@code aud}, {@code iat},
-     * {@code exp}, {@code jti}, and {@code fhirUser}.
+     * {@code exp}, {@code jti}, {@code fhirUser} and, when the application sent one, {@code nonce}.
      *
      * @param issuerUrl  String canonical {@code <baseUrl>/fhir/r4} issuer URL
      * @param clientId   String registered SMART client identifier
      * @param providerNo String CARLOS practitioner provider number
+     * @param nonce      String nonce of the authorization request, or null when it had none
      * @param issuedAt   Instant token issue timestamp
      * @param expiresAt  Instant token expiration timestamp
      * @return String compact signed JWS {@code id_token}
@@ -103,6 +104,7 @@ public class SmartIdTokenIssuer {
             String issuerUrl,
             String clientId,
             String providerNo,
+            String nonce,
             Instant issuedAt,
             Instant expiresAt) {
         SmartSigningKey activeKey = currentKey();
@@ -129,19 +131,21 @@ public class SmartIdTokenIssuer {
                 : issuerUrl;
         String fhirUser = normalizedIssuer + "/Practitioner/" + providerNo;
 
-        JWTClaimsSet claims = new JWTClaimsSet.Builder()
+        JWTClaimsSet.Builder claims = new JWTClaimsSet.Builder()
                 .issuer(normalizedIssuer)
                 .subject("practitioner:" + providerNo)
                 .audience(clientId)
                 .issueTime(Date.from(issuedAt))
                 .expirationTime(Date.from(expiresAt))
                 .jwtID(UUID.randomUUID().toString())
-                .claim("fhirUser", fhirUser)
-                .build();
+                .claim("fhirUser", fhirUser);
+        if (nonce != null) {
+            claims.claim("nonce", nonce);
+        }
 
         SignedJWT signedJwt = new SignedJWT(
                 new JWSHeader.Builder(alg).keyID(activeKey.getKid()).build(),
-                claims);
+                claims.build());
         try {
             signedJwt.sign(signer);
             return signedJwt.serialize();

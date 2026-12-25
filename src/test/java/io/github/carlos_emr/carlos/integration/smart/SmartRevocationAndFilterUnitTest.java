@@ -35,6 +35,7 @@ import io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsImportMaintenanc
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdBrowserGrantDao;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdTokenCleanupQueueDao;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
+import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartAuthorizationDao;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartLaunchContextDao;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
@@ -175,6 +176,61 @@ class SmartRevocationAndFilterUnitTest {
         filter.doFilter(maintReq, maintRes, chain);
         assertThat(maintRes.getStatus()).isEqualTo(503);
         assertThat(maintRes.getContentAsString()).contains("temporarily_unavailable");
+    }
+
+    @Test
+    @DisplayName("should hand the nonce of the authorization request on, and refuse a repeated one")
+    void shouldHandOnNonce_ofAuthorizationRequest() throws Exception {
+        SmartAuthorizationService authSvc = enabledAuthorizationService();
+        when(authSvc.stageAuthorizeRequest(any(), any(), any(), any(), any(), any(), any(), any(), any(),
+                any(), any(), any())).thenThrow(new SmartProtocolException(400, "invalid_request", "FAKE stop"));
+        MockHttpServletRequest request = authorizeRequest("GET");
+        signIn(request);
+        request.setParameter("client_id", "FAKE-client");
+        request.setParameter("nonce", "FAKE nonce");
+
+        authorizeFilter(authSvc).doFilter(request, new MockHttpServletResponse(), mock(FilterChain.class));
+
+        verify(authSvc).stageAuthorizeRequest(eq("FAKE-client"), any(), any(), any(), any(), any(), any(), any(), any(),
+                eq("FAKE nonce"), any(), any());
+
+        request.setParameter("nonce", "FAKE one", "FAKE two");
+        MockHttpServletResponse repeated = new MockHttpServletResponse();
+        authorizeFilter(authSvc).doFilter(request, repeated, mock(FilterChain.class));
+        assertThat(repeated.getStatus()).isEqualTo(400);
+        assertThat(repeated.getContentAsString()).contains("Malformed authorization parameter");
+    }
+
+    private static SmartAuthorizationService enabledAuthorizationService() {
+        SmartAuthorizationService authSvc = mock(SmartAuthorizationService.class);
+        SmartPlatformConfig cfg = new SmartPlatformConfig();
+        cfg.setEnabled(true);
+        cfg.setSmartEnabled(true);
+        when(authSvc.loadEnabledSmartConfig()).thenReturn(Optional.of(cfg));
+        when(authSvc.resolveFhirBaseUrl(any(), any())).thenReturn("https://emr.example.test/carlos/fhir/r4");
+        return authSvc;
+    }
+
+    private static FhirSmartProtocolFilter authorizeFilter(SmartAuthorizationService authSvc) {
+        FhirSmartProtocolFilter filter =
+                new FhirSmartProtocolFilter(authSvc, mock(SmartAdminService.class), List.of(), FIXED_CLOCK);
+        filter.setMaintenanceFilter(mock(CdsImportMaintenanceFilter.class));
+        return filter;
+    }
+
+    private static MockHttpServletRequest authorizeRequest(String method) {
+        MockHttpServletRequest request = new MockHttpServletRequest(method, "/carlos/fhir/r4/smart/authorize");
+        request.setContextPath("/carlos");
+        request.setServletPath("/fhir/r4/smart/authorize");
+        request.setSecure(true);
+        return request;
+    }
+
+    private static void signIn(MockHttpServletRequest request) {
+        Security security = new Security();
+        security.setSecurityNo(42);
+        security.setProviderNo("999998");
+        request.getSession(true).setAttribute(SessionConstants.LOGGED_IN_SECURITY, security);
     }
 
     @Test
@@ -323,7 +379,7 @@ class SmartRevocationAndFilterUnitTest {
         var pending = new SmartAuthorizationService.PendingConsent(
                 "FAKEhandle012345678901234567890123456789012",
                 "FAKE-client", "FAKE App", "https://partner.example.test/cb",
-                "patient/Patient.rs", List.of("patient/Patient.rs"), "st-1",
+                "patient/Patient.rs", List.of("patient/Patient.rs"), "st-1", null,
                 "FAKE-challenge", 10L, "999998", 42, 1001, null, null, null,
                 io.github.carlos_emr.carlos.integration.smart.model.SmartLaunchContext.AUTH_METHOD_NATIVE_MFA,
                 "https://emr.example.test/carlos/fhir/r4",

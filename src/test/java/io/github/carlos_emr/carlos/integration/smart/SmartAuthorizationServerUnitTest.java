@@ -94,6 +94,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * Unit tests for Track 2 Batch 11a SMART-on-FHIR v2.0 Authorization Server protocol, cryptography,
@@ -752,6 +754,76 @@ class SmartAuthorizationServerUnitTest {
         when(signingKeyDao.findPrimaryActiveKey()).thenReturn(Optional.of(serverKey));
         assertThat(audited.exchangeToken(refreshRequest(refreshToken, "fake-jti-key-4"), "corr-key").get("id_token"))
                 .isNotNull();
+    }
+
+    @ParameterizedTest
+    @MethodSource("nonces")
+    @DisplayName("should return the nonce unchanged in the identity token of the launch, also after a restart")
+    void shouldReturnNonce_inIdTokenOfLaunch(String nonce) throws Exception {
+        LoggedInInfo staff = fakeClinician(42, "999998");
+        String launch = launchService.createEhrLaunch(staff, 1001, null, null, null, "corr-nonce").launchToken();
+        var staged = authService.stageAuthorizeRequest(CLIENT_ID, REDIRECT_URI, "code",
+                "openid fhirUser launch offline_access patient/Patient.rs", "FAKE-state", BASE_FHIR_URL, launch,
+                s256Challenge(FAKE_VERIFIER), "S256", nonce, BASE_FHIR_URL, "corr-nonce");
+        String code = authService.decideConsent(staged.handle(), staff, true, "corr-nonce").authorizationCode();
+        SmartAuthorizationService restarted = new SmartAuthorizationService(
+                ontarioAvailability, configDao, clientDao, launchContextDao, authorizationDao,
+                new SmartJwtAssertionVerifier(jtiReplayDao, fixedClock),
+                new SmartIdTokenIssuer(signingKeyDao, envelopeService), directOneIdVerifier,
+                new SmartOriginValidator(), securityInfoManager, null, fixedClock);
+
+        Map<String, Object> issued = restarted.exchangeToken(codeRequest(code, "fake-jti-nonce-1"), "corr-nonce");
+
+        assertThat(claims(issued).getClaim("nonce")).isEqualTo(nonce);
+        assertThat(code).matches("[A-Za-z0-9._-]{43,3000}");
+        assertThat(claims(restarted.exchangeToken(
+                refreshRequest((String) issued.get("refresh_token"), "fake-jti-nonce-2"), "corr-nonce")).getClaims())
+                .as("the token of a refresh (OpenID Connect Core 12.2)").doesNotContainKey("nonce");
+    }
+
+    static List<String> nonces() {
+        return List.of("FAKE-n-0S6_WzA2Mj", " FAKE nonce.+/=&%?#\"\u00e9\uD83D\uDE00 ", "\u4e2d".repeat(512));
+    }
+
+    @Test
+    @DisplayName("should add no nonce to the identity token when the application sent none")
+    void shouldAddNoNonce_whenNoneWasSent() throws Exception {
+        LoggedInInfo staff = fakeClinician(42, "999998");
+        String launch = launchService.createEhrLaunch(staff, 1001, null, null, null, "corr-nonce").launchToken();
+        String handle = stage(launch, "openid fhirUser launch patient/Patient.rs").handle();
+        String code = authService.decideConsent(handle, staff, true, "corr-nonce").authorizationCode();
+
+        assertThat(code).doesNotContain(".");
+        assertThat(claims(authService.exchangeToken(codeRequest(code, "fake-jti-nonce-3"), "corr-nonce")).getClaims())
+                .containsKey("fhirUser").doesNotContainKey("nonce");
+    }
+
+    @Test
+    @DisplayName("should refuse a nonce that is too long and a code whose nonce was exchanged")
+    void shouldRefuseNonce_whenTooLongOrChanged() throws Exception {
+        LoggedInInfo staff = fakeClinician(42, "999998");
+        String launch = launchService.createEhrLaunch(staff, 1001, null, null, null, "corr-nonce").launchToken();
+        assertThatThrownBy(() -> authService.stageAuthorizeRequest(CLIENT_ID, REDIRECT_URI, "code",
+                "openid fhirUser launch patient/Patient.rs", "FAKE-state", BASE_FHIR_URL, launch,
+                s256Challenge(FAKE_VERIFIER), "S256", "n".repeat(513), BASE_FHIR_URL, "corr-nonce"))
+                .isInstanceOfSatisfying(SmartProtocolException.class, refused -> {
+                    assertThat(refused.getHttpStatus()).isEqualTo(400);
+                    assertThat(refused.getErrorCode()).isEqualTo("invalid_request");
+                });
+
+        String handle = authService.stageAuthorizeRequest(CLIENT_ID, REDIRECT_URI, "code",
+                "openid fhirUser launch patient/Patient.rs", "FAKE-state", BASE_FHIR_URL, launch,
+                s256Challenge(FAKE_VERIFIER), "S256", "FAKE-nonce", BASE_FHIR_URL, "corr-nonce").handle();
+        String code = authService.decideConsent(handle, staff, true, "corr-nonce").authorizationCode();
+        String changed = code.split("\\.")[0] + "."
+                + Base64.getUrlEncoder().withoutPadding().encodeToString("FAKE-other".getBytes(StandardCharsets.UTF_8));
+        assertThatThrownBy(() -> authService.exchangeToken(codeRequest(changed, "fake-jti-nonce-4"), "corr-nonce"))
+                .isInstanceOfSatisfying(SmartProtocolException.class,
+                        refused -> assertThat(refused.getErrorCode()).isEqualTo("invalid_grant"));
+    }
+
+    private static JWTClaimsSet claims(Map<String, Object> tokenResponse) throws Exception {
+        return SignedJWT.parse((String) tokenResponse.get("id_token")).getJWTClaimsSet();
     }
 
     private static final String FAKE_VERIFIER = "FAKE-verifier-012345678901234567890123456789012345";

@@ -77,7 +77,7 @@ class SmartSigningKeyUnitTest {
         store(envelopes.generateSigningKey(type, "999998", NOW));
 
         SignedJWT idToken = SignedJWT.parse(new SmartIdTokenIssuer(keys, envelopes)
-                .issueIdToken(BASE, "FAKE-client", "999998", NOW, NOW.plusSeconds(900)));
+                .issueIdToken(BASE, "FAKE-client", "999998", null, NOW, NOW.plusSeconds(900)));
 
         assertThat(idToken.getHeader().getAlgorithm().getName()).isEqualTo(type);
         JWK published = JWKSet.parse(admin.exportPublicJwks()).getKeyByKeyId(idToken.getHeader().getKeyID());
