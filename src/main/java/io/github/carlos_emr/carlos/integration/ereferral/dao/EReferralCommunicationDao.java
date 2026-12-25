@@ -38,13 +38,14 @@ import java.util.UUID;
  *
  * <p>The performer's answer "the patient needs to be seen in person" is kept in the same table, one row per referral
  * with its own sender role, so that a revocation erases it with the messages. Such a row is not a message: the finders
- * for messages leave it out, and only {@link #saveNeedsToBeSeen} and {@link #findNeedsToBeSeen} use it.</p>
+ * for messages leave it out, and only {@link #saveNeedsToBeSeen}, {@link #findNeedsToBeSeen} and the work queue of
+ * {@link EReferralRequestDao} use it.</p>
  *
  * @since 2026-12-21
  */
 public class EReferralCommunicationDao extends AbstractDaoImpl<EReferralCommunication> {
 
-    private static final String ROLE_NEEDS_TO_BE_SEEN = "NEEDS_TO_BE_SEEN";
+    static final String ROLE_NEEDS_TO_BE_SEEN = "NEEDS_TO_BE_SEEN";
 
     public EReferralCommunicationDao() {
         super(EReferralCommunication.class);
@@ -97,10 +98,13 @@ public class EReferralCommunicationDao extends AbstractDaoImpl<EReferralCommunic
      *
      * @param ereferralRequestId Long referral the answer belongs to
      * @param needed             boolean the answer
+     * @param answeredAt         LocalDateTime when the answer was given, on the same clock as
+     *                           {@code EReferralRequest.taskAppliedAt}: a later report ends the wait of the referral
      * @param actorUser          String acting user
      * @param now                LocalDateTime current UTC timestamp
      */
-    public void saveNeedsToBeSeen(Long ereferralRequestId, boolean needed, String actorUser, LocalDateTime now) {
+    public void saveNeedsToBeSeen(
+            Long ereferralRequestId, boolean needed, LocalDateTime answeredAt, String actorUser, LocalDateTime now) {
         TypedQuery<EReferralCommunication> query = entityManager.createQuery(
                 "SELECT c FROM EReferralCommunication c "
                         + "WHERE c.ereferralRequestId = :reqId AND c.senderRole = :answerRole",
@@ -114,26 +118,29 @@ public class EReferralCommunicationDao extends AbstractDaoImpl<EReferralCommunic
             row.setEreferralRequestId(ereferralRequestId);
             row.setDirection(EReferralMessageLog.DIRECTION_INBOUND);
             row.setSenderRole(ROLE_NEEDS_TO_BE_SEEN);
-            answer(row, needed, actorUser, now);
+            answer(row, needed, answeredAt, actorUser, now);
             entityManager.persist(row);
         }
         // Two Tasks handled at the same moment can have left two rows; both must carry the new answer.
-        rows.forEach(row -> answer(row, needed, actorUser, now));
+        rows.forEach(row -> answer(row, needed, answeredAt, actorUser, now));
     }
 
-    /** Whether the performer answered the question, with yes or with no. */
-    public boolean hasNeedsToBeSeenAnswer(Long ereferralRequestId) {
+    /** Whether an answer of the performer is known, yes or no, that was given at this time or later. */
+    public boolean hasNeedsToBeSeenAnswerSince(Long ereferralRequestId, LocalDateTime since) {
         return entityManager.createQuery(
                         "SELECT COUNT(c) FROM EReferralCommunication c "
-                                + "WHERE c.ereferralRequestId = :reqId AND c.senderRole = :answerRole",
+                                + "WHERE c.ereferralRequestId = :reqId AND c.senderRole = :answerRole "
+                                + "AND c.sentAt >= :since",
                         Long.class)
                 .setParameter("reqId", ereferralRequestId)
+                .setParameter("since", since)
                 .setParameter("answerRole", ROLE_NEEDS_TO_BE_SEEN)
                 .getSingleResult() > 0;
     }
 
-    private static void answer(EReferralCommunication row, boolean needed, String actorUser, LocalDateTime now) {
-        row.setSentAt(now);
+    private static void answer(EReferralCommunication row, boolean needed, LocalDateTime answeredAt, String actorUser,
+            LocalDateTime now) {
+        row.setSentAt(answeredAt);
         row.setMessageText(Boolean.toString(needed));
         row.setLastUpdateUser(actorUser);
         row.setLastUpdateDate(now);

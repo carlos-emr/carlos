@@ -35,6 +35,8 @@ import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestDao;
+import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralCommunication;
+import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralMessageLog;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import io.github.carlos_emr.carlos.integration.ereferral.web.EReferralPatientDto;
 import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralWorkqueue2Action;
@@ -362,7 +364,8 @@ class EReferralRequestDaoWorkqueueIntegrationTest {
         @Bean LocalContainerEntityManagerFactoryBean entityManagerFactory(IsolatedJpaTestDatabase database) {
             var factory = new LocalContainerEntityManagerFactoryBean();
             factory.setDataSource(database.dataSource());
-            factory.setManagedTypes(PersistenceManagedTypes.of(EReferralRequest.class.getName()));
+            factory.setManagedTypes(PersistenceManagedTypes.of(EReferralRequest.class.getName(),
+                    EReferralCommunication.class.getName(), EReferralMessageLog.class.getName()));
             factory.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
             factory.setJpaPropertyMap(database.jpaProperties());
             return factory;

@@ -80,6 +80,7 @@ import org.hibernate.Session;
 import org.hibernate.SessionFactory;
 import org.hibernate.cfg.Configuration;
 import org.hl7.fhir.r4.model.Appointment;
+import org.hl7.fhir.r4.model.BooleanType;
 import org.hl7.fhir.r4.model.Bundle;
 import org.hl7.fhir.r4.model.CodeableConcept;
 import org.hl7.fhir.r4.model.Coding;
@@ -1487,6 +1488,116 @@ class EReferralMessageExchangeIntegrationTest {
         assertThat(requestDao.findForWorkqueue(null, !closed, null, null, 10)).isEmpty();
     }
 
+    // ---- a patient the specialist wants to see ---------------------------------------------------------------------
+
+    @Test
+    void shouldKeepCompletedConsultOpen_untilSpecialistReportsAgain() {
+        receiveReferral();
+
+        receive(consultAnswer("mh-answer", "2027-01-04T12:00:00Z", true));
+
+        assertThat(stored().getTaskStatus()).as("the published form of this answer").isEqualTo("completed");
+        assertThat(workqueue(false)).as("somebody still has to act").containsExactly(SR);
+        assertThat(workqueue(true)).isEmpty();
+
+        // Both reports were written before the first one arrived here.
+        receive(taskOf("mh-later", Task.TaskStatus.COMPLETED, "2027-01-04T12:05:00Z", null));
+
+        assertThat(communicationDao.findNeedsToBeSeen(List.of(stored().getId()))).as("the answer is kept").hasSize(1);
+        assertThat(workqueue(true)).containsExactly(SR);
+        assertThat(workqueue(false)).isEmpty();
+    }
+
+    @Test
+    void shouldCloseCompletedConsult_whenPatientNeedNotBeSeen() {
+        receiveReferral();
+        receive(consultAnswer("mh-yes", "2027-01-04T12:00:00Z", true));
+
+        receive(consultAnswer("mh-no", "2027-01-04T12:05:00Z", false));
+
+        assertThat(workqueue(true)).containsExactly(SR);
+        assertThat(workqueue(false)).isEmpty();
+    }
+
+    @Test
+    void shouldKeepCompletedConsultOpen_whenItsAnswerArrivesLate() {
+        receiveReferral();
+        receive(taskOf("mh-later", Task.TaskStatus.COMPLETED, "2027-01-04T12:05:00Z", null));
+        assertThat(workqueue(true)).containsExactly(SR);
+
+        receive(consultAnswer("mh-answer", "2027-01-04T12:00:00Z", true));
+
+        assertThat(workqueue(false)).as("nobody here has seen the answer yet").containsExactly(SR);
+        assertThat(workqueue(true)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldTakeLateAnswer_whenItIsNewerThanTheOneKnown(boolean bothLate) {
+        receiveReferral();
+        Bundle no = consultAnswer("mh-no", "2027-01-04T10:00:00Z", false);
+        Bundle report = taskOf("mh-report", Task.TaskStatus.COMPLETED, "2027-01-04T12:00:00Z", null);
+        for (Bundle message : bothLate ? List.of(report, no) : List.of(no, report)) {
+            receive(message);
+        }
+        assertThat(workqueue(true)).containsExactly(SR);
+
+        receive(consultAnswer("mh-yes", "2027-01-04T11:00:00Z", true));
+
+        assertThat(communicationDao.findNeedsToBeSeen(List.of(stored().getId()))).hasSize(1);
+        assertThat(workqueue(false)).containsExactly(SR);
+
+        receive(consultAnswer("mh-older", "2027-01-04T09:00:00Z", false));
+        assertThat(workqueue(false)).as("an older answer changes nothing").containsExactly(SR);
+    }
+
+    @Test
+    void shouldKeepCompletedConsultOpen_whenItsAnswerGivesNoTime() {
+        receiveReferral();
+
+        receive(consultAnswer("mh-answer", null, true));
+
+        assertThat(stored().getTaskAppliedAt()).isNull();
+        assertThat(workqueue(false)).containsExactly(SR);
+    }
+
+    @Test
+    void shouldReopenCompletedConsult_whenClinicianConvertsIt() throws Exception {
+        receiveReferral();
+        receiveConsultTask(taskOf("mh-consult", Task.TaskStatus.COMPLETED, "2027-01-04T12:00:00Z", null));
+        assertThat(workqueue(true)).containsExactly(SR);
+        now = now.plus(Duration.ofMinutes(10));
+
+        convertOnPage();
+
+        assertThat(workqueue(false)).as("the new referral has to be arranged").containsExactly(SR);
+        assertThat(workqueue(true)).isEmpty();
+        assertThat(openDetails().getAttribute("ereferralNeedsToBeSeen"))
+                .as("the specialist did not say so").isEqualTo(false);
+
+        now = now.plus(Duration.ofDays(1));
+        receive(taskOf("mh-visit", Task.TaskStatus.COMPLETED, "2027-01-05T12:00:00Z", null));
+        assertThat(workqueue(true)).containsExactly(SR);
+        assertThat(workqueue(false)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldCloseReferral_whenItIsRevokedAfterTheAnswer(boolean convertedHere) throws Exception {
+        receiveReferral();
+        if (convertedHere) {
+            receiveConsultTask(taskOf("mh-consult", Task.TaskStatus.COMPLETED, "2027-01-04T12:00:00Z", null));
+            convertOnPage();
+        } else {
+            receive(consultAnswer("mh-answer", "2027-01-04T12:00:00Z", true));
+        }
+
+        revokeOnPage();
+
+        assertThat(workqueue(true)).containsExactly(SR);
+        assertThat(workqueue(false)).isEmpty();
+    }
+
     // ---- messages between the clinicians ---------------------------------------------------------------------------
 
     @Test
@@ -1656,6 +1767,27 @@ class EReferralMessageExchangeIntegrationTest {
     private void report(String headerId, Task.TaskStatus status) {
         receive(EReferralMessageBundleBuilder.buildTaskBundle(EReferralEventCode.NOTIFY_UPDATE_PROCESS_REQUEST,
                 headerId, null, PARTNER, CARLOS, SR, status, EReferralRequest.WORKFLOW_EREFERRAL, null, false));
+    }
+
+    /** A Task of an eConsult, which marks the referral as one. */
+    private void receiveConsultTask(Bundle task) {
+        taskIn(task).setCode(new CodeableConcept().addCoding(
+                new Coding().setSystem(EReferralEventCode.TASK_CODE_SYSTEM).setCode(EReferralEventCode.TASK_CODE_ECONSULT)));
+        receive(task);
+    }
+
+    /** The finished consult with the specialist's answer whether the patient needs to be seen in person. */
+    private static Bundle consultAnswer(String headerId, String lastModified, boolean toBeSeen) {
+        Bundle answer = taskOf(headerId, Task.TaskStatus.COMPLETED, lastModified, null);
+        taskIn(answer).addExtension(EReferralEventCode.NEED_TO_BE_SEEN_EXTENSION_URL, new BooleanType(toBeSeen));
+        return answer;
+    }
+
+    private List<String> workqueue(boolean closed) {
+        session.flush();
+        session.clear();
+        return requestDao.findForWorkqueue(null, closed, null, null, 10).stream()
+                .map(EReferralRequest::getFhirServiceRequestId).toList();
     }
 
     private void receiveReferralOfSam() {

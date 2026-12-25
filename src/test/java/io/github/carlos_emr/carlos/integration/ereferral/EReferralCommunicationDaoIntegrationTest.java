@@ -55,9 +55,9 @@ class EReferralCommunicationDaoIntegrationTest {
 
     @Test
     void shouldKeepLatestAnswer_perReferral() {
-        dao.saveNeedsToBeSeen(1L, true, "999998", NOW);
-        dao.saveNeedsToBeSeen(2L, true, "999998", NOW);
-        dao.saveNeedsToBeSeen(2L, false, "999998", NOW.plusDays(1));
+        dao.saveNeedsToBeSeen(1L, true, NOW, "999998", NOW);
+        dao.saveNeedsToBeSeen(2L, true, NOW, "999998", NOW);
+        dao.saveNeedsToBeSeen(2L, false, NOW.plusDays(1), "999998", NOW.plusDays(1));
 
         assertThat(dao.findNeedsToBeSeen(List.of(1L, 2L, 3L))).isEqualTo(Set.of(1L));
         assertThat(dao.findNeedsToBeSeen(List.of())).isEmpty();
@@ -66,13 +66,13 @@ class EReferralCommunicationDaoIntegrationTest {
 
     @Test
     void shouldReplaceBothAnswers_whenTwoWereStoredAtTheSameMoment() {
-        dao.saveNeedsToBeSeen(1L, true, "999998", NOW);
+        dao.saveNeedsToBeSeen(1L, true, NOW, "999998", NOW);
         EReferralCommunication second = message("fake-second-answer");
         second.setSenderRole(storedRows().getFirst().getSenderRole());
         second.setMessageText("true");
         dao.persist(second);
 
-        dao.saveNeedsToBeSeen(1L, false, "999998", NOW.plusDays(1));
+        dao.saveNeedsToBeSeen(1L, false, NOW.plusDays(1), "999998", NOW.plusDays(1));
 
         assertThat(dao.findNeedsToBeSeen(List.of(1L))).isEmpty();
         assertThat(storedRows()).hasSize(2);
@@ -81,7 +81,7 @@ class EReferralCommunicationDaoIntegrationTest {
     @Test
     void shouldLeaveAnswerOut_whenReadingMessages() {
         dao.persist(message("fake-comm-1"));
-        dao.saveNeedsToBeSeen(1L, true, "999998", NOW);
+        dao.saveNeedsToBeSeen(1L, true, NOW, "999998", NOW);
         String answerId = storedRows().stream().map(EReferralCommunication::getFhirCommunicationId)
                 .filter(id -> !"fake-comm-1".equals(id)).findFirst().orElseThrow();
 
@@ -94,7 +94,7 @@ class EReferralCommunicationDaoIntegrationTest {
     @Test
     void shouldEraseAnswerWithMessages_whenReferralIsRevoked() {
         dao.persist(message("fake-comm-1"));
-        dao.saveNeedsToBeSeen(1L, true, "999998", NOW);
+        dao.saveNeedsToBeSeen(1L, true, NOW, "999998", NOW);
 
         assertThat(dao.eraseMessageTextByRequestId(1L, NOW, "999998")).isEqualTo(2);
         session.clear();

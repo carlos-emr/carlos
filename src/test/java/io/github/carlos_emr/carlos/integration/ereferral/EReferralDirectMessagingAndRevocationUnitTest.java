@@ -256,7 +256,7 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         }).when(communicationDao).merge(any(EReferralCommunication.class));
 
         doAnswer(inv -> needsToBeSeenStore.put(inv.getArgument(0), inv.getArgument(1)))
-                .when(communicationDao).saveNeedsToBeSeen(any(), anyBoolean(), any(), any());
+                .when(communicationDao).saveNeedsToBeSeen(any(), anyBoolean(), any(), any(), any());
         when(communicationDao.findNeedsToBeSeen(any())).thenAnswer(inv -> {
             Collection<Long> ids = inv.getArgument(0);
             return ids.stream().filter(id -> Boolean.TRUE.equals(needsToBeSeenStore.get(id)))

@@ -899,7 +899,7 @@ public class EReferralDirectMessagingService {
 
         Extension answer = findNeedToBeSeenAnswer(task);
         if (overtaken) {
-            answer = communicationDao.hasNeedsToBeSeenAnswer(entity.getId()) ? null : answer;
+            answer = communicationDao.hasNeedsToBeSeenAnswerSince(entity.getId(), reportedAt) ? null : answer;
         } else {
             // The status of the referral belongs to the one who asked. A Task says only how far the performer is.
             entity.setTaskStatus(truncate(task.getStatus().toCode(), MAX_STATUS_LEN));
@@ -913,7 +913,9 @@ public class EReferralDirectMessagingService {
         }
         boolean needToBeSeen = answer != null && isTrue(answer);
         if (answer != null) {
-            communicationDao.saveNeedsToBeSeen(entity.getId(), needToBeSeen, actor, now);
+            // A "yes" that arrives after a newer report counts from its arrival: nobody here has seen it before.
+            LocalDateTime answeredAt = overtaken && needToBeSeen || reportedAt == null ? now : reportedAt;
+            communicationDao.saveNeedsToBeSeen(entity.getId(), needToBeSeen, answeredAt, actor, now);
         }
         boolean convertedFromEconsult = false;
         if (needToBeSeen && EReferralRequest.WORKFLOW_ECONSULT.equals(entity.getWorkflowKind())) {

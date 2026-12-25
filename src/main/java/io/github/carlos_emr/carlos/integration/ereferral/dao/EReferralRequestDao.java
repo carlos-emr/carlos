@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.integration.ereferral.dao;
 
 import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
+import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralMessageLog;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import jakarta.persistence.TypedQuery;
 import jakarta.persistence.criteria.CriteriaBuilder;
@@ -41,6 +42,18 @@ import java.util.Optional;
  * @since 2026-12-21
  */
 public class EReferralRequestDao extends AbstractDaoImpl<EReferralRequest> {
+
+    /**
+     * The performer answered that the patient needs to be seen, or a clinician here turned the consult into a referral,
+     * and the performer reported nothing since. Both normally happen to a consult whose Task is completed.
+     */
+    private static final String STILL_TO_BE_SEEN =
+            "(EXISTS (SELECT c.id FROM EReferralCommunication c WHERE c.ereferralRequestId = r.id"
+                    + " AND c.senderRole = :answerRole AND c.messageText = 'true'"
+                    + " AND (r.taskAppliedAt IS NULL OR c.sentAt >= r.taskAppliedAt))"
+                    + " OR EXISTS (SELECT m.id FROM EReferralMessageLog m WHERE m.serviceRequestRef = r.fhirServiceRequestId"
+                    + " AND m.direction = :outbound AND m.messageHeaderId LIKE :conversion"
+                    + " AND (r.taskAppliedAt IS NULL OR m.createdAt >= r.taskAppliedAt)))";
 
     public EReferralRequestDao() {
         super(EReferralRequest.class);
@@ -99,7 +112,8 @@ public class EReferralRequestDao extends AbstractDaoImpl<EReferralRequest> {
     /**
      * Reads work queue rows from the most recently changed to the oldest, either the open referrals
      * or the closed (completed, cancelled or revoked) ones. A referral with a correction that waits for a clinician is
-     * open until the decision, unless it is revoked. The id settles the order of rows changed at the
+     * open until the decision, and a completed one whose patient still has to be seen until the performer reports
+     * again, unless it is revoked. The id settles the order of rows changed at the
      * same time, so the place of the last row read is enough to continue after it.
      *
      * @param demographicNo Integer optional patient filter
@@ -116,13 +130,17 @@ public class EReferralRequestDao extends AbstractDaoImpl<EReferralRequest> {
                 "SELECT r FROM EReferralRequest r WHERE "
                         + (closed ? "" : "NOT ")
                         + "(r.revoked = TRUE OR (r.pendingCorrectionAt IS NULL"
-                        + " AND (LOWER(r.status) IN ('completed', 'revoked')"
-                        + " OR COALESCE(LOWER(r.taskStatus), '') IN ('cancelled', 'completed'))))"
+                        + " AND (LOWER(r.status) = 'revoked' OR ((LOWER(r.status) = 'completed'"
+                        + " OR COALESCE(LOWER(r.taskStatus), '') IN ('cancelled', 'completed'))"
+                        + " AND NOT " + STILL_TO_BE_SEEN + "))))"
                         + (demographicNo != null ? " AND r.demographicNo = :demoNo" : "")
                         + (continued ? " AND (r.lastUpdateDate < :changed"
                                 + " OR (r.lastUpdateDate = :changed AND r.id < :afterId))" : "")
                         + " ORDER BY r.lastUpdateDate DESC, r.id DESC",
                 EReferralRequest.class);
+        query.setParameter("answerRole", EReferralCommunicationDao.ROLE_NEEDS_TO_BE_SEEN);
+        query.setParameter("outbound", EReferralMessageLog.DIRECTION_OUTBOUND);
+        query.setParameter("conversion", EReferralMessageLog.CONVERSION_HEADER_PREFIX + "%");
         if (demographicNo != null) {
             query.setParameter("demoNo", demographicNo);
         }

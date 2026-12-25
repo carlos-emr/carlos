@@ -65,6 +65,10 @@ partner system sends one.
   it as completed, the specialist cancels it or it is revoked, so a rejected one stays on the list.
   A referral with the mark **Change waiting for a decision** stays on the list until somebody
   decides, even when it is completed.
+  An eConsult that the specialist completed with the answer that the patient needs to be seen in
+  person stays on the list as well, and so does one that a clinician here turned into a referral. It
+  leaves the list when the specialist's next report says that the referral is finished, or when it
+  is revoked.
 - The patient's name, date of birth and chart number, from the CARLOS chart, on every row. They are
   also at the top of the details page and in the question asked before a referral is revoked. A
   dash stands for a value the chart does not have. Revoking erases the referral, not the chart, so
