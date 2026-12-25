@@ -45,7 +45,7 @@
 <html>
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="${pageContext.request.contextPath}/js/oscarClientManagement/profilePicture.js" integrity="sha384-G4s7KFwLZN6BBdjuB+NQ37qAckXK0Rl20tZRv4nAbekzTH2V4teGFkqopvYgv/uE"></script>
+    <script type="text/javascript" src="${pageContext.request.contextPath}/js/oscarClientManagement/profilePicture.js" integrity="sha384-54/rUIrn1zEWWYsmbx8wMVUp275HbOYn4c+fe8Y8BdPJi9A5znGUUGDDba+TqciO"></script>
 </head>
 <body>
     <!-- Sets the profile picture of a loaded case -->
