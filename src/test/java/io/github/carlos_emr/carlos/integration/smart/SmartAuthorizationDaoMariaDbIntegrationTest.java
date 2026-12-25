@@ -64,8 +64,10 @@ import java.security.MessageDigest;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Date;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
@@ -130,6 +132,8 @@ class SmartAuthorizationDaoMariaDbIntegrationTest {
     @Autowired private PlatformTransactionManager transactions;
     @Autowired private PartnerKeyServer partnerKeyServer;
     @Autowired private EntityManagerFactory entityManagers;
+    @Autowired private SmartAuditLogDao auditLogDao;
+    @Autowired private SmartAuditService audit;
 
     @BeforeEach
     void seedPlatformAndClient() {
@@ -180,6 +184,35 @@ class SmartAuthorizationDaoMariaDbIntegrationTest {
         assertThat(stored(code).getStatus()).isEqualTo(SmartAuthorization.STATUS_REVOKED);
         assertThatThrownBy(() -> service.authenticateBearerToken(accessToken, "corr-after"))
                 .isInstanceOf(SmartProtocolException.class);
+    }
+
+    @Test
+    @DisplayName("should list the audit of one patient newest first and turn its pages without a gap")
+    void shouldPageThroughTheAudit_ofOnePatient() {
+        int patient = 990001;
+        audit.recordForEachPatient("999998", List.of(patient, 990002), "FAKE_1", null, null, "SUCCESS", "FAKE-corr", null);
+        audit.recordForEachPatient("999998", List.of(patient, patient, patient), "FAKE_2", null, null, "SUCCESS", null, null);
+        audit.recordForEachPatient("999998", List.of(990002, patient), "FAKE_3", null, null, "DENIED", null, "FAKE");
+
+        List<SmartAuditLog> all = auditLogDao.findNewestFirst(patient, null, 10);
+        assertThat(all).extracting(SmartAuditLog::getOperation)
+                .containsExactly("FAKE_3", "FAKE_2", "FAKE_2", "FAKE_2", "FAKE_1");
+        assertThat(all).extracting(SmartAuditLog::getDemographicNo).containsOnly(patient);
+        assertThat(all.subList(1, 4)).extracting(SmartAuditLog::getCorrelationId).doesNotContainNull().containsOnly(
+                all.get(1).getCorrelationId());
+
+        List<Long> turned = new ArrayList<>();
+        for (Long last = null; turned.size() < 20;) {
+            List<SmartAuditLog> page = auditLogDao.findNewestFirst(patient, last, 2);
+            if (page.isEmpty()) {
+                break;
+            }
+            page.forEach(row -> turned.add(row.getId()));
+            last = page.getLast().getId();
+        }
+        assertThat(turned).isEqualTo(all.stream().map(SmartAuditLog::getId).toList());
+        assertThat(auditLogDao.findNewestFirst(null, null, 2)).extracting(SmartAuditLog::getDemographicNo)
+                .containsExactly(patient, 990002);
     }
 
     @Test

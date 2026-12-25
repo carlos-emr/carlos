@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.integration.smart.dao;
 
 import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartAuditLog;
+import jakarta.persistence.TypedQuery;
 import java.util.List;
 
 /**
@@ -40,17 +41,29 @@ public class SmartAuditLogDao extends AbstractDaoImpl<SmartAuditLog> {
     }
 
     /**
-     * Lists recent audit rows ordered newest first, bounded by {@code maxResults}.
+     * Lists audit rows ordered newest first, a page at a time.
      *
-     * @param maxResults int bounded page limit (1..500)
-     * @return List&lt;SmartAuditLog&gt; recent audit entries
+     * @param demographicNo Integer the patient, or null for the rows of everybody and of nobody
+     * @param afterId       Long id of the last row of the page before, or null for the first page
+     * @param maxResults    int bounded page limit (1..500)
+     * @return List&lt;SmartAuditLog&gt; the next audit entries
      */
-    public List<SmartAuditLog> findRecent(int maxResults) {
-        int limit = Math.max(1, Math.min(maxResults, 500));
-        return entityManager.createQuery(
-                "SELECT a FROM SmartAuditLog a ORDER BY a.createdAt DESC, a.id DESC",
-                SmartAuditLog.class)
-                .setMaxResults(limit)
-                .getResultList();
+    public List<SmartAuditLog> findNewestFirst(Integer demographicNo, Long afterId, int maxResults) {
+        SmartAuditLog last = afterId == null ? null : entityManager.find(SmartAuditLog.class, afterId);
+        String patient = demographicNo == null ? "" : " AND a.demographicNo = :demographicNo";
+        // Rows of one request share their time; both conditions on the time together let the index be used.
+        String place = last == null ? ""
+                : " AND a.createdAt <= :lastTime AND (a.createdAt < :lastTime OR a.id < :lastId)";
+        TypedQuery<SmartAuditLog> query = entityManager.createQuery(
+                "SELECT a FROM SmartAuditLog a WHERE 1 = 1" + patient + place + " ORDER BY a.createdAt DESC, a.id DESC",
+                SmartAuditLog.class);
+        if (demographicNo != null) {
+            query.setParameter("demographicNo", demographicNo);
+        }
+        if (last != null) {
+            query.setParameter("lastTime", last.getCreatedAt());
+            query.setParameter("lastId", last.getId());
+        }
+        return query.setMaxResults(Math.clamp(maxResults, 1, 500)).getResultList();
     }
 }

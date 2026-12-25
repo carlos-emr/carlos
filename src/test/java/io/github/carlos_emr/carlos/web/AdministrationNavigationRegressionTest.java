@@ -382,6 +382,16 @@ class AdministrationNavigationRegressionTest {
         assertThat(gate).doesNotContainPattern("objectName=\"[^\"]*,");
     }
 
+    @Test
+    @DisplayName("the audit of eReferral and SMART applications should be offered to both administrators")
+    void shouldOfferEReferralAuditLog_toThoseWhoMayReadIt() throws IOException {
+        assertLinkGuardedBy(Files.readString(LEFT_NAV), "/admin/ereferral/viewAuditLog",
+                "_admin.ereferral,_admin.smart", "r");
+
+        assertThat(Files.readString(Path.of("src/main/webapp/WEB-INF/classes/struts-integration.xml")))
+                .contains("name=\"admin/ereferral/viewAuditLog\"");
+    }
+
     private static void assertLinkGuardedBy(String jsp, String link, String objectName, String rights) {
         int linkIndex = jsp.indexOf(link);
         assertThat(linkIndex).as(link + " should be present in the Administration navigation").isNotNegative();

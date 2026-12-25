@@ -369,6 +369,10 @@
         <action name="admin/ereferral/saveSettings" class="io.github.carlos_emr.carlos.integration.ereferral.web.SaveEReferralSettings2Action">
             <result name="invalid">/WEB-INF/jsp/integration/ereferral/adminSettings.jsp</result>
         </action>
+        <!-- Also open to _admin.smart r: the log covers the SMART applications as well. -->
+        <action name="admin/ereferral/viewAuditLog" class="io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralAuditLog2Action">
+            <result name="success">/WEB-INF/jsp/integration/ereferral/auditLog.jsp</result>
+        </action>
         <action name="admin/ereferral/requeueMessage" class="io.github.carlos_emr.carlos.integration.ereferral.web.RequeueEReferralMessage2Action"/>
 
         <!-- SMART-on-FHIR v2.0 client & signing key admin routes (_admin.smart r/w). -->

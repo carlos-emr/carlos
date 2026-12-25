@@ -1011,6 +1011,9 @@ Properties oscarVariables = CarlosProperties.getInstance();
 				<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin.ereferral" rights="r" reverse="${false}">
 					<li><a href='javascript:void(0);' class="xlink" rel="${carlos:forHtmlAttribute(ctx)}/admin/ereferral/viewSettings"><fmt:message key="ereferral.admin.nav.settings"/></a></li>
 				</security:oscarSec>
+				<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin.ereferral,_admin.smart" rights="r" reverse="${false}">
+					<li><a href='javascript:void(0);' class="xlink" rel="${carlos:forHtmlAttribute(ctx)}/admin/ereferral/viewAuditLog"><fmt:message key="ereferral.admin.nav.auditLog"/></a></li>
+				</security:oscarSec>
 				<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_con" rights="r" reverse="${false}">
 					<li><a href='javascript:void(0);' class="xlink" rel="${carlos:forHtmlAttribute(ctx)}/ereferral/viewWorkqueue"><fmt:message key="ereferral.admin.nav.workqueue"/></a></li>
 				</security:oscarSec>

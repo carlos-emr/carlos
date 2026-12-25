@@ -108,6 +108,8 @@ public class LogConst {
     public static final String CON_EREFERRAL = "ereferral";
     /** One changed eReferral setting; contentId is its name, the data its old and new value. */
     public static final String CON_EREFERRAL_SETTINGS = "ereferral settings";
+    /** The audit of eReferral, eConsult and SMART applications: a page of it read. */
+    public static final String CON_EREFERRAL = "ereferral";
     public static final String CON_ALLERGY = "allergy";
     public static final String CON_PREVENTION = "prevention";
     public static final String CON_MEASUREMENT = "measurement";

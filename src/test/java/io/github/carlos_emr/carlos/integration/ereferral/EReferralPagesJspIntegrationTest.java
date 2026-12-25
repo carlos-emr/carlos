@@ -30,6 +30,7 @@ import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralCorrectionLoader.ChangedValue;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralCorrectionLoader.WaitingCorrection;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralEarlierTexts;
+import io.github.carlos_emr.carlos.integration.ereferral.web.EReferralAuditEntryDto;
 import io.github.carlos_emr.carlos.integration.ereferral.web.EReferralPatientDto;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
@@ -69,6 +70,7 @@ class EReferralPagesJspIntegrationTest {
     private static final String QUEUE = "/WEB-INF/jsp/integration/ereferral/workqueue.jsp";
     private static final String DETAIL = "/WEB-INF/jsp/integration/ereferral/detail.jsp";
     private static final String SETTINGS = "/WEB-INF/jsp/integration/ereferral/adminSettings.jsp";
+    private static final String AUDIT = "/WEB-INF/jsp/integration/ereferral/auditLog.jsp";
     private static final Path CONSULTATION_LIST = Path.of("src/main/webapp/WEB-INF/jsp/encounter/"
             + "oscarConsultationRequest/ViewConsultationRequests.jsp");
 
@@ -78,7 +80,7 @@ class EReferralPagesJspIntegrationTest {
 
     @BeforeAll
     static void startServer() throws Exception {
-        server = JspRenderServer.builder(directory).jsp(QUEUE, DETAIL, SETTINGS).start();
+        server = JspRenderServer.builder(directory).jsp(QUEUE, DETAIL, SETTINGS, AUDIT).start();
     }
 
     @AfterAll
@@ -433,6 +435,56 @@ class EReferralPagesJspIntegrationTest {
             request.setAttribute("ereferralMessagesDelivered", delivered);
             request.setAttribute("ereferralCanWrite", true);
         });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "fr", "es", "pl", "pt-BR"})
+    @DisplayName("should list who read which patient's record and lead to older entries")
+    void shouldListAuditEntries_withTheirPages(String language) throws Exception {
+        Locale locale = Locale.forLanguageTag(language);
+
+        Document html = render(AUDIT, locale, request -> {
+            request.setAttribute("auditEntries", List.of(
+                    new EReferralAuditEntryDto("2026-12-24 07:05:09", "FAKE-<Doe>, Ada (999998)", 1001, "FAKE-client",
+                            "FHIR_READ:Patient", "DENIED", "ACCESS_DENIED", "FAKE-corr"),
+                    new EReferralAuditEntryDto("2026-12-24 07:05:08", null, null, null,
+                            "SMART_CLIENT_REGISTER", "SUCCESS", null, "FAKE-corr-2")));
+            request.setAttribute("auditDemographicNo", "1001");
+            request.setAttribute("auditContinued", true);
+            request.setAttribute("auditNextAfter", 57L);
+        });
+
+        assertThat(cells(html, 0)).containsExactly("2026-12-24 07:05:09", "FAKE-<Doe>, Ada (999998)", "1001",
+                "FAKE-client", "FHIR_READ:Patient", "DENIED", "ACCESS_DENIED", "FAKE-corr");
+        assertThat(html.select("tbody tr").get(1).select("td")).extracting(Element::text).containsExactly(
+                "2026-12-24 07:05:08", "", "", "", "SMART_CLIENT_REGISTER", "SUCCESS", "", "FAKE-corr-2");
+        assertThat(html.select("thead th").eachText()).startsWith(text(locale, "ereferral.admin.audit.col.time")).hasSize(8);
+        assertThat(html.selectFirst("form[method=get] input[name=demographicNo]").val()).isEqualTo("1001");
+        assertThat(html.selectFirst("#auditNextPage").attr("href"))
+                .isEqualTo("/carlos/admin/ereferral/viewAuditLog?demographicNo=1001&after=57");
+        assertThat(html.selectFirst("#auditFirstPage").attr("href"))
+                .isEqualTo("/carlos/admin/ereferral/viewAuditLog?demographicNo=1001");
+        assertThat(html.selectFirst("#auditClear").attr("href")).isEqualTo("/carlos/admin/ereferral/viewAuditLog");
+        assertThat(html.text()).doesNotContain("???");
+    }
+
+    @Test
+    @DisplayName("should say that nothing was found, or that the patient number cannot be read")
+    void shouldTellNothingFound_fromAWrongPatientNumber() throws Exception {
+        Document nothing = render(AUDIT, Locale.ENGLISH, request -> request.setAttribute("auditEntries", List.of()));
+        Document wrong = render(AUDIT, Locale.ENGLISH, request -> {
+            request.setAttribute("auditEntries", List.of());
+            request.setAttribute("auditDemographicNo", "\"><b>FAKE");
+            request.setAttribute("auditFilterInvalid", true);
+        });
+
+        assertThat(nothing.text()).contains(text(Locale.ENGLISH, "ereferral.admin.audit.empty"));
+        assertThat(nothing.select("#auditEntries, #auditFilterError, #auditNextPage, #auditFirstPage")).isEmpty();
+        assertThat(wrong.selectFirst("#auditFilterError").text())
+                .isEqualTo(text(Locale.ENGLISH, "ereferral.admin.audit.error.patient"));
+        assertThat(wrong.text()).doesNotContain(text(Locale.ENGLISH, "ereferral.admin.audit.empty"));
+        assertThat(wrong.selectFirst("#auditDemographicNo").val()).isEqualTo("\"><b>FAKE");
+        assertThat(wrong.select("b")).isEmpty();
     }
 
     private static List<String> cells(Document html, int row) {

@@ -204,6 +204,12 @@ opened for. A search writes one row for each patient on the page it returns. A r
 writes a row with the outcome `DENIED`, also when a search names a record the clinician may not see
 and the answer is only that nothing was found. The rows of one request share a correlation id.
 
+Administrators read this table under **Administration > Ontario SMART & eReferral > eReferral /
+SMART Audit Log**, for everybody or for one patient number, the newest entries first. The page needs
+`_admin.ereferral` or `_admin.smart` (read) and also shows launches, sign-ins of applications,
+messages of partner systems and changes to the settings. It shows patient numbers, never names.
+Reading it is itself written to the general log (`log`, content `ereferral`).
+
 ## Whether a message reaches the other side
 
 CARLOS sends the messages written on the details page only when, on the settings page, **Enable
