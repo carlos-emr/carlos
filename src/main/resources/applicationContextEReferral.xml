@@ -201,6 +201,7 @@
         <constructor-arg ref="smartAuthorizationService"/>
         <constructor-arg ref="smartDirectOneIdVerifier"/>
         <constructor-arg ref="securityInfoManagerImpl"/>
+        <constructor-arg ref="demographicDao"/>
     </bean>
 
     <!-- OntarioMD Contextual Launch Service -->

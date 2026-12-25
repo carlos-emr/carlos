@@ -795,10 +795,9 @@ public class SmartAuthorizationService {
         }
 
         long accessTtlSec = boundedTtl(config.getAccessTokenTtlSeconds(), 60, MAX_ACCESS_TOKEN_SECONDS);
-        long refreshTtlSec = boundedTtl(config.getRefreshTokenTtlSeconds(), 300, 86400);
         Instant accessExp = capExpiry(now.plusSeconds(accessTtlSec), cap);
         Instant grantExp = requestsOffline
-                ? capExpiry(now.plusSeconds(refreshTtlSec), cap)
+                ? capExpiry(now.plus(maximumGrantLifetime(config, auth.getGrantedScopes())), cap)
                 : accessExp;
         if (!accessExp.isAfter(now)) {
             revokeEntireGrant(auth, "ONEID_GRANT_EXPIRED", now);
@@ -1123,6 +1122,20 @@ public class SmartAuthorizationService {
         } catch (Exception e) {
             throw new SmartProtocolException(401, ERR_INVALID_CLIENT, "Malformed client_assertion");
         }
+    }
+
+    /**
+     * Tells how long a grant with these scopes can last. Renewing the access does not extend it, and
+     * the end of a ONE ID session ends it earlier.
+     *
+     * @param config        SmartPlatformConfig configured token lifetimes
+     * @param grantedScopes String space-delimited scopes of the grant
+     * @return Duration longest lifetime, counted from the token exchange
+     */
+    public static Duration maximumGrantLifetime(SmartPlatformConfig config, String grantedScopes) {
+        return Duration.ofSeconds(SmartScopeParser.containsScope(grantedScopes, SCOPE_OFFLINE_ACCESS)
+                ? boundedTtl(config.getRefreshTokenTtlSeconds(), 300, 86400)
+                : boundedTtl(config.getAccessTokenTtlSeconds(), 60, MAX_ACCESS_TOKEN_SECONDS));
     }
 
     private static long boundedTtl(int configured, long minSec, long maxSec) {

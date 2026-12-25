@@ -24,6 +24,8 @@ package io.github.carlos_emr.carlos.integration.smart.web;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.app.ContainerRequestPath;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsImportMaintenanceFilter;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
@@ -48,6 +50,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.owasp.csrfguard.CsrfGuard;
@@ -75,6 +78,7 @@ public class FhirSmartAuthorizeFilter extends OncePerRequestFilter {
     private final SmartAuthorizationService authorizationService;
     private final SmartDirectOneIdVerifier directOneIdVerifier;
     private final SecurityInfoManager securityInfoManager;
+    private final DemographicDao demographicDao;
     private CdsImportMaintenanceFilter maintenanceFilter = new CdsImportMaintenanceFilter();
 
     /**
@@ -83,14 +87,17 @@ public class FhirSmartAuthorizeFilter extends OncePerRequestFilter {
      * @param authorizationService SmartAuthorizationService consent staging &amp; code issuance service
      * @param directOneIdVerifier  SmartDirectOneIdVerifier Direct ONE ID live grant verifier
      * @param securityInfoManager  SecurityInfoManager #3903 patient-chart authorization evaluator
+     * @param demographicDao       DemographicDao reads the patient the page names
      */
     public FhirSmartAuthorizeFilter(
             SmartAuthorizationService authorizationService,
             SmartDirectOneIdVerifier directOneIdVerifier,
-            SecurityInfoManager securityInfoManager) {
+            SecurityInfoManager securityInfoManager,
+            DemographicDao demographicDao) {
         this.authorizationService = Objects.requireNonNull(authorizationService, "authorizationService");
         this.directOneIdVerifier = Objects.requireNonNull(directOneIdVerifier, "directOneIdVerifier");
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
+        this.demographicDao = Objects.requireNonNull(demographicDao, "demographicDao");
     }
 
     /**
@@ -166,7 +173,7 @@ public class FhirSmartAuthorizeFilter extends OncePerRequestFilter {
 
             boolean isPost = "POST".equals(request.getMethod());
             if (!isPost) {
-                if (renderConsentPage(request, response, staff, handle, fhirIssuer)) {
+                if (renderConsentPage(request, response, staff, handle, configOpt.get(), fhirIssuer)) {
                     request.getRequestDispatcher("/WEB-INF/jsp/smart/consent.jsp").forward(request, response);
                 } else if (request.getAttribute("smartDeniedReturn") != null) {
                     request.getRequestDispatcher("/WEB-INF/jsp/smart/denied.jsp").forward(request, response);
@@ -208,6 +215,7 @@ public class FhirSmartAuthorizeFilter extends OncePerRequestFilter {
             HttpServletResponse response,
             LoggedInInfo staff,
             String handle,
+            SmartPlatformConfig config,
             String fhirIssuer) {
         SmartAuthorizationService.PendingConsent staged = authorizationService.getPendingConsent(handle)
                 .orElseThrow(() -> new SmartProtocolException(400, "invalid_request", "Consent request expired"));
@@ -223,7 +231,9 @@ public class FhirSmartAuthorizeFilter extends OncePerRequestFilter {
                 || (staged.oneIdBrowserGrantId() != null
                         && directOneIdVerifier.verify(staged.oneIdBrowserGrantId()).valid());
 
-        if (!sameClinician || !assuranceOk || !chartOk || !oneIdOk) {
+        Demographic patient = chartOk ? demographicDao.getDemographicById(staged.demographicNo()) : null;
+
+        if (!sameClinician || !assuranceOk || patient == null || !oneIdOk) {
             authorizationService.abandonPendingConsent(handle);
             SmartBrowser.consume(request.getSession(false), handle);
             emitErrorReturn(request, response, staged.redirectUri(), staged.state(), fhirIssuer, "access_denied");
@@ -239,9 +249,12 @@ public class FhirSmartAuthorizeFilter extends OncePerRequestFilter {
         request.setAttribute("smartClient", staged.clientDisplayName());
         request.setAttribute("smartClientId", staged.clientId());
         request.setAttribute("smartProvider", formatProviderName(staff.getLoggedInProvider()));
-        request.setAttribute("smartScopes", staged.scopeList());
+        request.setAttribute("smartPatient", patient.getFormattedName());
+        request.setAttribute("smartPatientBirthDate", formatBirthDate(patient));
+        request.setAttribute("smartSummary", SmartConsentSummary.of(staged.scopeList()));
+        request.setAttribute("smartLifetime", SmartConsentSummary.format(
+                SmartAuthorizationService.maximumGrantLifetime(config, staged.grantedScopes())));
         request.setAttribute("smartRequest", handle);
-        request.setAttribute("smartPatientContextPresent", Boolean.valueOf(staged.demographicNo() != null));
         CsrfGuard guard = CsrfGuard.getInstance();
         var logicalSession = guard.getLogicalSessionExtractor().extract(request);
         if (logicalSession != null) {
@@ -322,6 +335,12 @@ public class FhirSmartAuthorizeFilter extends OncePerRequestFilter {
         String last = provider.getLastName() != null ? provider.getLastName().trim() : "";
         String joined = (first + " " + last).trim();
         return joined.isEmpty() ? Objects.toString(provider.getProviderNo(), "") : joined;
+    }
+
+    private static String formatBirthDate(Demographic patient) {
+        boolean complete = Stream.of(patient.getYearOfBirth(), patient.getMonthOfBirth(), patient.getDateOfBirth())
+                .noneMatch(part -> part == null || part.isBlank());
+        return complete ? patient.getBirthDayAsString() : "";
     }
 
     private static String deriveRequestFhirBaseUrl(HttpServletRequest request) {

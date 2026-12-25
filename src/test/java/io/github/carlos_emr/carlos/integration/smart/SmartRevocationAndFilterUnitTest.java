@@ -463,7 +463,8 @@ class SmartRevocationAndFilterUnitTest {
                 mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
         io.github.carlos_emr.carlos.integration.smart.web.FhirSmartAuthorizeFilter authFilter =
                 new io.github.carlos_emr.carlos.integration.smart.web.FhirSmartAuthorizeFilter(
-                        authSvc, oneIdVerifier, secMgr);
+                        authSvc, oneIdVerifier, secMgr,
+                        mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class));
         authFilter.setMaintenanceFilter(maintOn);
 
         var pending = new SmartAuthorizationService.PendingConsent(

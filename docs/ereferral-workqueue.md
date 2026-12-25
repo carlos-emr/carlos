@@ -289,6 +289,10 @@ If an answer is overdue, open the partner's application again from CARLOS for th
 partner can then report on the patient's referrals. An application with a `user/` permission can
 also report on the referrals of every other patient that clinician may open.
 
+The page that asks the clinician to allow the application names the patient, says what the
+application may do and how long the access lasts, and shows separately what it may use for every
+other patient.
+
 CARLOS can open only one partner application: the one whose address is entered under **OTNhub
 Contextual Launch URL (HTTPS)**, from the **eConsult** box. Any other registered application
 cannot be opened, so it cannot report back. Ask that partner for the answer directly.
