@@ -667,7 +667,7 @@ class OneIdAdminSettings2ActionUnitTest {
             server.setProperty(OneIdDeploymentTrustRoots.PROP_ALLOWED_OIDC_ORIGINS,
                     OneIdEnvironment.PROD.getOidcOrigin());
             assertThat(new OneIdRegistrationProfileValidator().validateForGatewayActivation(
-                    draft, OneIdDeploymentTrustRoots.fromProperties(server), true).errors()).isEmpty();
+                    draft, OneIdDeploymentTrustRoots.fromProperties(server)).errors()).isEmpty();
             assertAddressesOf(draft, OneIdEnvironment.PROD);
         }
     }

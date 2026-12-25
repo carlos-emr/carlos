@@ -89,6 +89,9 @@ public class OneIdProfileConfigService {
     /** Sentinel displayed in masked secret form inputs; submitting it preserves the existing secret. */
     public static final String MASKED_SECRET_SENTINEL = "********";
 
+    /** Submitted in place of a secret, deletes the stored one. No one can type it into a field. */
+    public static final String REMOVE_SECRET = "\u0000";
+
     /**
      * Result of a configuration save, validation, activation, or mode-switch update. After a
      * successful save, {@code errors} holds what the administrator still has to do, if anything.
@@ -261,6 +264,17 @@ public class OneIdProfileConfigService {
     }
 
     /**
+     * Tells whether the draft has a gateway client secret. One that cannot be read counts as stored.
+     *
+     * @param cfg OneIdProfileConfig configuration row
+     * @return boolean {@code true} when a gateway client secret is stored
+     */
+    public boolean isGatewayClientSecretStored(OneIdProfileConfig cfg) {
+        OneIdProfileRuntimeLoader.ProfileSecrets secrets = readSecrets(runtimeLoader::decryptDraftSecrets, cfg);
+        return secrets == null || secrets.gatewayClientSecret() != null;
+    }
+
+    /**
      * Saves a draft registration profile atomically with optimistic {@code configVersion} locking
      * and masked secret preservation. The same transaction audits the old and the new value of every
      * changed field; a change that cannot be audited is not made.
@@ -268,7 +282,7 @@ public class OneIdProfileConfigService {
      * @param expectedVersion long expected {@code config_version} from the admin form
      * @param draftProfile    OneIdRegistrationProfile submitted draft fields
      * @param secretUpdates   OneIdProfileRuntimeLoader.ProfileSecrets submitted secret fields (blank/masked preserves
-     *                        existing). When the saved ones cannot be read, those submitted replace them all, and the
+     *                        existing, {@link #REMOVE_SECRET} deletes it). When the saved ones cannot be read, those submitted replace them all, and the
      *                        outcome names the ones that are not stored any more; submitting none changes nothing
      * @param actorSecurityNo Integer admin security_no
      * @param actorProviderNo String admin provider_no
@@ -423,12 +437,8 @@ public class OneIdProfileConfigService {
         if (secrets == null) {
             errors.add(ERROR_SAVED_SECRETS);
         }
-        // A credential that cannot be read is not reported a second time, as a missing one.
-        boolean gtwySecretPresent = secrets == null
-                || (secrets.gatewayClientSecret() != null && !secrets.gatewayClientSecret().isBlank());
-
         OneIdRegistrationProfileValidator.ValidationResult result = validateGateway
-                ? validator.validateForGatewayActivation(draft, trustRoots, gtwySecretPresent)
+                ? validator.validateForGatewayActivation(draft, trustRoots)
                 : validator.validateForIdentityActivation(draft, trustRoots);
         errors.addAll(result.errors());
         if (errors.isEmpty()) {
@@ -601,9 +611,7 @@ public class OneIdProfileConfigService {
             // The gateway is on, so this draft becomes the profile every gateway call is built
             // from. It must pass the checks that switching the gateway on applies, or one bad
             // gateway field would close the gateway for everyone at the moment of activation.
-            boolean gatewaySecretPresent = draftSecrets.gatewayClientSecret() != null
-                    && !draftSecrets.gatewayClientSecret().isBlank();
-            vr = validator.validateForGatewayActivation(draft, runtimeLoader.getTrustRoots(), gatewaySecretPresent);
+            vr = validator.validateForGatewayActivation(draft, runtimeLoader.getTrustRoots());
         } else {
             vr = validator.validateForIdentityActivation(draft, runtimeLoader.getTrustRoots());
         }
@@ -695,9 +703,8 @@ public class OneIdProfileConfigService {
             if (secrets == null) {
                 return new ConfigActionOutcome(false, List.of(ERROR_SAVED_SECRETS), cfg, null);
             }
-            boolean secretPresent = secrets.gatewayClientSecret() != null && !secrets.gatewayClientSecret().isBlank();
             OneIdRegistrationProfileValidator.ValidationResult gwValid =
-                    validator.validateForGatewayActivation(active, runtimeLoader.getTrustRoots(), secretPresent);
+                    validator.validateForGatewayActivation(active, runtimeLoader.getTrustRoots());
             if (!gwValid.isValid()) {
                 return new ConfigActionOutcome(false, gwValid.errors(), cfg, null);
             }
@@ -851,7 +858,10 @@ public class OneIdProfileConfigService {
         }
         SECRET_FIELDS.forEach((field, secret) -> {
             String oldSecret = secret.apply(oldSecrets);
-            if (!Objects.equals(oldSecret, secret.apply(newSecrets))) {
+            String newSecret = secret.apply(newSecrets);
+            if (newSecret == null && oldSecret != null) {
+                changes.put(field, "removed, the value is not recorded");
+            } else if (!Objects.equals(oldSecret, newSecret)) {
                 changes.put(field, oldSecret != null
                         ? "replaced, the values are not recorded" : "entered, the value is not recorded");
             }
@@ -886,6 +896,6 @@ public class OneIdProfileConfigService {
         if (submitted == null || submitted.isBlank() || MASKED_SECRET_SENTINEL.equals(submitted.trim())) {
             return existing;
         }
-        return submitted;
+        return REMOVE_SECRET.equals(submitted) ? null : submitted;
     }
 }

@@ -90,7 +90,7 @@ A draft profile cannot transition to `VALIDATED` or `ACTIVE` while any required 
 - `private_key_jwt` (RS256, RSA ≥ 2048, `kid`, Appendix F `aud`, `exp = iat + 60s`, 32-byte `jti`)
 - JWE (`RSA-OAEP`/`RSA-OAEP-256` + `A256GCM`/`A128CBC-HS256`) and JWS signature/claim validation, JWKS caching/rotation, `at_hash`/`c_hash`, and `DC_GR_10` atomic `jti` replay rejection
 - `{ONEID1}` AES-256-GCM contextual authenticated encryption and keyring rotation
-- `OneAccessGatewayClient` mTLS transport, Gateway Spec v1.0 headers (`X-Gtwy-Client-Id`, `X-Gtwy-Client-Secret`, `X-Request-Id`, `X-Correlation-Id`, `X-GtwyTxId`, `X-LobTxId`), FHIR `OperationOutcome` issue parsing, and query-stripped transaction audit logging
+- `OneAccessGatewayClient` mTLS transport, Gateway Spec v1.0 headers (`X-Gtwy-Client-Id`, `X-Gtwy-Client-Secret` only when a secret is stored, `X-Request-Id`, `X-Correlation-Id`, `X-GtwyTxId`, `X-LobTxId`), FHIR `OperationOutcome` issue parsing, and query-stripped transaction audit logging
 
 ### 3.2 Clinic-Specific Ontario Health Onboarding Confirmations (Identity Activation)
 
@@ -109,14 +109,15 @@ Must be confirmed against the clinic's Ontario Health onboarding packet and clea
 
 If the saved passphrases can no longer be decrypted, because the ONE ID keyring or `encryption.util.secret.key` was replaced, saving, validating, activating and switching the Gateway on say so and change nothing. Put the earlier key back if you can. If it is lost, type every passphrase and the gateway credential on the settings page again and save the draft: what you type replaces all the saved ones, and the page names each field that was left blank and is no longer stored. Then validate and activate. ONE ID connections that were open when the key was replaced have to be made again. A sign-in that ends for one of these causes leaves `KEY_FILE_UNUSABLE` (with the keystore concerned) or `KEY_PASSPHRASES_UNREADABLE` in the ONE ID audit and one line in the server log.
 
-**What the log keeps.** Saving a draft writes one entry to the CARLOS log (table `log`, action `ONEID_CONFIG_DRAFT_CHANGED`) for each changed field, with the name of the field and its old and new value, in the same transaction as the save. Of a passphrase or the gateway credential it says only that it was entered or replaced.
+**What the log keeps.** Saving a draft writes one entry to the CARLOS log (table `log`, action `ONEID_CONFIG_DRAFT_CHANGED`) for each changed field, with the name of the field and its old and new value, in the same transaction as the save. Of a passphrase or the gateway credential it says only that it was entered, replaced or removed.
 
 ### 3.3 Clinic-Specific Ontario Health Onboarding Confirmations (Provider Gateway Activation)
 
 Must be confirmed and cleared from `provisionalFields` before setting `gatewayEnabled=true`:
 
 - `gatewayBaseOrigin`: Confirmed Provider Gateway HTTPS origin inside `oneid.gateway.allowedOrigins`
-- `gatewayClientId` & encrypted `gatewayClientSecret`: Clinic-specific Gateway client credentials (`X-Gtwy-Client-Id` / `X-Gtwy-Client-Secret`)
+- `gatewayClientId`: Clinic-specific Gateway client ID (`X-Gtwy-Client-Id`)
+- `gatewayClientSecret` (optional, stored encrypted): Only for a clinic whose registration still includes a client secret (`X-Gtwy-Client-Secret`). Gateway Transport Specification v1.1.0 no longer has one (section 3.0), so leave the field empty otherwise; CARLOS then sends no such header. To drop a stored secret, tick **Remove the saved credential** on the settings page, save the draft and activate it
 - `gatewayMtlsKeystorePath` & `gatewayMtlsKeyAlias`: Dedicated mTLS client certificate keystore/alias issued by Ontario Health PKI (distinct from OIDC signing/decryption keystores)
 - `approvedGatewayScopes`: Registered LOB scopes (never `offline_access`)
 - `gatewaySubscribedProductVersions`: Exact 4-part semantic versions (`<Major>.<minor>.<revision>.<build>`) per subscribed API product (e.g., `DHIR`, `DHDR`, `CMS`)

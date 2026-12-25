@@ -87,6 +87,7 @@ class OneIdSettingsPageIntegrationTest {
 
     private final OneIdProfileConfigDao configDao = mock(OneIdProfileConfigDao.class);
     private final OneIdProfileConfig stored = new OneIdProfileConfig();
+    private final List<String> audited = new ArrayList<>();
     private OneIdDeploymentTrustRoots trustRoots;
     private OneIdProfileRuntimeLoader loader;
     private OneIdProfileConfigService service;
@@ -115,7 +116,7 @@ class OneIdSettingsPageIntegrationTest {
                 configDao, mock(OneIdBrowserGrantDao.class), mock(OneIdTokenCleanupQueueDao.class),
                 mock(OneIdAccountLinkDao.class), loader, new OneIdRegistrationProfileValidator(), schema,
                 mock(OneIdKeystoreAccess.class), mock(OneIdSecurityAuditService.class),
-                (provider, action, content, id, ip, data) -> { }, Clock.systemUTC());
+                (provider, action, content, id, ip, data) -> audited.add(id + ": " + data), Clock.systemUTC());
         stored.setDeploymentIdFromString(DEPLOY_ID);
         stored.setProfileStatus(OneIdProfileStatus.DRAFT.name());
         stored.setConfigVersion(1L);
@@ -149,6 +150,31 @@ class OneIdSettingsPageIntegrationTest {
             assertThat(loader.decryptDraftSecrets(stored).signingKeystorePassword()).isEqualTo("FAKE-new");
         }
         assertThat(texts).as("one translation for each language").doesNotHaveDuplicates();
+    }
+
+    @Test
+    @DisplayName("should let the administrator remove the saved gateway credential, and offer it only while one is saved")
+    void shouldRemoveTheGatewayCredential_whenTheBoxIsTicked() throws Exception {
+        List<String> texts = new ArrayList<>();
+        for (String each : LANGUAGES) {
+            language = each;
+            store(OneIdRegistrationProfile.defaultDraft(DEPLOY_ID, OneIdEnvironment.PST),
+                    new ProfileSecrets("FAKE-sign", null, null, null, null, "FAKE-mtls", "FAKE-secret"));
+
+            Document kept = save(open(), Map.of("clientId", "FAKE-client"));
+            assertThat(loader.decryptDraftSecrets(stored).gatewayClientSecret()).isEqualTo("FAKE-secret");
+            texts.add(label(kept, "removeGatewayClientSecret") + kept.selectFirst("#gatewayClientSecretHelp").text());
+
+            Document removed = save(kept, Map.of("removeGatewayClientSecret", "true"));
+            assertThat(removed.select(".alert-success")).as(each).hasSize(1);
+            assertThat(loader.decryptDraftSecrets(stored)).isEqualTo(
+                    new ProfileSecrets("FAKE-sign", null, null, null, null, "FAKE-mtls", null));
+            assertThat(removed.select("#removeGatewayClientSecret")).as(each).isEmpty();
+            assertThat(removed.selectFirst("#gatewayClientSecret").attr("placeholder")).as(each).isEmpty();
+            assertThat(removed.text() + kept.text()).as(each).doesNotContain("???");
+        }
+        assertThat(texts).as("one translation for each language").doesNotHaveDuplicates();
+        assertThat(audited).contains("gatewayClientSecret: removed, the value is not recorded");
     }
 
     private Document open() throws Exception {

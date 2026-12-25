@@ -357,14 +357,15 @@ class OneIdTrustAndProfileValidatorUnitTest {
         // Identity-only activation still passes while gateway-only provisional fields remain.
         assertThat(validator.validateForIdentityActivation(profile, defaultPstTrustRoots()).isValid()).isTrue();
 
-        // Gateway activation fails until gateway origin, client id, secret, mTLS, and 4-part versions are valid.
+        // Gateway activation fails until gateway origin, client id, mTLS, and 4-part versions are valid.
         OneIdRegistrationProfileValidator.ValidationResult failed =
-                validator.validateForGatewayActivation(profile, defaultPstTrustRoots(), false);
+                validator.validateForGatewayActivation(profile, defaultPstTrustRoots());
         assertThat(failed.isValid()).isFalse();
         assertThat(failed.errors())
                 .anyMatch(e -> e.contains("gatewayClientId"))
-                .anyMatch(e -> e.contains("gatewayClientSecret"))
-                .anyMatch(e -> e.contains("gatewayMtlsKeystorePath"));
+                .anyMatch(e -> e.contains("gatewayMtlsKeystorePath"))
+                .as("a registration gives out no client secret (gateway specification 1.1.0, section 3.0)")
+                .noneMatch(e -> e.contains("gatewayClientSecret"));
 
         profile.setProvisionalFields(Set.of());
         profile.setGatewayClientId("gtwy-client-01");
@@ -373,12 +374,12 @@ class OneIdTrustAndProfileValidatorUnitTest {
         profile.setGatewaySubscribedProductVersions(Map.of("DHIR", "1.0.0.1", "DHDR", "2.1.0.0"));
 
         OneIdRegistrationProfileValidator.ValidationResult passed =
-                validator.validateForGatewayActivation(profile, defaultPstTrustRoots(), true);
+                validator.validateForGatewayActivation(profile, defaultPstTrustRoots());
         assertThat(passed.isValid()).isTrue();
 
         profile.setGatewaySubscribedProductVersions(Map.of("DHIR", "1.0"));
         OneIdRegistrationProfileValidator.ValidationResult badVersion =
-                validator.validateForGatewayActivation(profile, defaultPstTrustRoots(), true);
+                validator.validateForGatewayActivation(profile, defaultPstTrustRoots());
         assertThat(badVersion.isValid()).isFalse();
         assertThat(badVersion.errors()).anyMatch(e -> e.contains("<Major>.<minor>.<revision>.<build>"));
     }
@@ -459,11 +460,11 @@ class OneIdTrustAndProfileValidatorUnitTest {
     @DisplayName("should apply the resource profile checks to gateway activation as well")
     void shouldRefuseGatewayActivation_whenAResourceProfileIsInvalid() {
         OneIdRegistrationProfile profile = validGatewayProfile();
-        assertThat(validator.validateForGatewayActivation(profile, defaultPstTrustRoots(), true).isValid()).isTrue();
+        assertThat(validator.validateForGatewayActivation(profile, defaultPstTrustRoots()).isValid()).isTrue();
 
         profile.setApprovedResourceProfiles(List.of("not an address"));
 
-        assertThat(validator.validateForGatewayActivation(profile, defaultPstTrustRoots(), true).errors())
+        assertThat(validator.validateForGatewayActivation(profile, defaultPstTrustRoots()).errors())
                 .anyMatch(e -> e.contains("approvedResourceProfiles"));
     }
 
@@ -476,7 +477,7 @@ class OneIdTrustAndProfileValidatorUnitTest {
             profile.setGatewaySubscribedProductVersions(Map.of(name, "1.0.0.0"));
 
             OneIdRegistrationProfileValidator.ValidationResult result =
-                    validator.validateForGatewayActivation(profile, defaultPstTrustRoots(), true);
+                    validator.validateForGatewayActivation(profile, defaultPstTrustRoots());
 
             assertThat(result.isValid()).as("product name '%s'", name).isFalse();
             assertThat(result.errors()).as("product name '%s'", name)
@@ -489,7 +490,7 @@ class OneIdTrustAndProfileValidatorUnitTest {
         for (String name : new String[] {"DHDR", "dhdr", "DHDR-R4", "OLIS_2", "PCOI.v1", "1DHDR", "D".repeat(64)}) {
             OneIdRegistrationProfile profile = validGatewayProfile();
             profile.setGatewaySubscribedProductVersions(Map.of(name, "1.0.0.0"));
-            assertThat(validator.validateForGatewayActivation(profile, defaultPstTrustRoots(), true).isValid())
+            assertThat(validator.validateForGatewayActivation(profile, defaultPstTrustRoots()).isValid())
                     .as("product name '%s'", name).isTrue();
         }
     }
@@ -500,7 +501,7 @@ class OneIdTrustAndProfileValidatorUnitTest {
         OneIdRegistrationProfile profile = validGatewayProfile();
         profile.setGatewaySubscribedProductVersions(Map.of("DHDR", ""));
 
-        assertThat(validator.validateForGatewayActivation(profile, defaultPstTrustRoots(), true).errors())
+        assertThat(validator.validateForGatewayActivation(profile, defaultPstTrustRoots()).errors())
                 .anyMatch(e -> e.contains("<Major>.<minor>.<revision>.<build> for DHDR"));
     }
 
@@ -513,12 +514,12 @@ class OneIdTrustAndProfileValidatorUnitTest {
             products.put("P" + i, "1.0.0.0");
         }
         profile.setGatewaySubscribedProductVersions(products);
-        assertThat(validator.validateForGatewayActivation(profile, defaultPstTrustRoots(), true).errors())
+        assertThat(validator.validateForGatewayActivation(profile, defaultPstTrustRoots()).errors())
                 .anyMatch(e -> e.contains("cannot exceed " + OneIdRegistrationProfileValidator.MAX_SUBSCRIBED_PRODUCTS));
 
         products.remove("P0");
         profile.setGatewaySubscribedProductVersions(products);
-        assertThat(validator.validateForGatewayActivation(profile, defaultPstTrustRoots(), true).isValid()).isTrue();
+        assertThat(validator.validateForGatewayActivation(profile, defaultPstTrustRoots()).isValid()).isTrue();
     }
 
     @Test
@@ -556,7 +557,7 @@ class OneIdTrustAndProfileValidatorUnitTest {
         profile.setUaoSelectionSource(OneIdUaoSelectionSource.BROKER);
 
         // OntarioMD SSO03.01: the organisation is chosen in the EMR, never at Ontario Health's picker.
-        assertThat(validator.validateForGatewayActivation(profile, defaultPstTrustRoots(), true).errors())
+        assertThat(validator.validateForGatewayActivation(profile, defaultPstTrustRoots()).errors())
                 .anyMatch(e -> e.contains("uaoSelectionSource must be RP_PICKER"));
         // Without the gateway the registered source is still accepted.
         assertThat(validator.validateForIdentityActivation(profile, defaultPstTrustRoots()).isValid()).isTrue();

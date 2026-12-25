@@ -149,7 +149,10 @@ public class OneIdAdminSettings2Action extends OneIdActionSupport {
                             req.getParameter("decryptionKeyPassword"),
                             req.getParameter("oidcMtlsKeystorePassword"),
                             req.getParameter("gatewayMtlsKeystorePassword"),
-                            req.getParameter("gatewayClientSecret"));
+                            // A browser can fill in the field on its own, so the box decides.
+                            "true".equalsIgnoreCase(req.getParameter("removeGatewayClientSecret"))
+                                    ? OneIdProfileConfigService.REMOVE_SECRET
+                                    : req.getParameter("gatewayClientSecret"));
                     outcome = svc.saveDraft(
                             expectedVersion, draft, secrets, actorSecNo, info.getLoggedInProviderNo(),
                             req.getRemoteAddr());
@@ -168,6 +171,7 @@ public class OneIdAdminSettings2Action extends OneIdActionSupport {
         req.setAttribute("oneIdConfig", cfg);
         req.setAttribute("oneIdDraft", draft);
         req.setAttribute("oneIdSecretSentinel", OneIdProfileConfigService.MASKED_SECRET_SENTINEL);
+        req.setAttribute("oneIdGatewayClientSecretStored", svc.isGatewayClientSecretStored(cfg));
         req.setAttribute("oneIdCanWrite",
                 sim.hasPrivilege(info, OneIdPrivileges.ADMIN_CONFIG, "w", null));
         return SUCCESS;

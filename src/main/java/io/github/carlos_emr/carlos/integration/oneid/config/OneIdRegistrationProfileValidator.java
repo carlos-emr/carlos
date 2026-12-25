@@ -257,17 +257,16 @@ public final class OneIdRegistrationProfileValidator {
 
     /**
      * Validates additional ONE Access Provider Gateway prerequisites required to enable
-     * {@code gatewayEnabled = true}.
+     * {@code gatewayEnabled = true}. A client secret is not one of them: a registration under the
+     * Gateway Transport Specification v1.1.0 (section 3.0) gives out a client id only.
      *
      * @param profile                  OneIdRegistrationProfile candidate registration profile
      * @param trustRoots               OneIdDeploymentTrustRoots immutable server-owned trust roots
-     * @param gatewayClientSecretPresent boolean whether encrypted {@code gatewayClientSecret} is stored
      * @return ValidationResult structured list of validation errors
      */
     public ValidationResult validateForGatewayActivation(
             OneIdRegistrationProfile profile,
-            OneIdDeploymentTrustRoots trustRoots,
-            boolean gatewayClientSecretPresent) {
+            OneIdDeploymentTrustRoots trustRoots) {
         ValidationResult base = validateForIdentityActivation(profile, trustRoots);
         List<String> errors = new ArrayList<>(base.errors());
         if (profile == null) {
@@ -280,9 +279,6 @@ public final class OneIdRegistrationProfileValidator {
         }
         if (isBlank(profile.getGatewayClientId())) {
             errors.add("gatewayClientId is required to enable ONE Access Provider Gateway");
-        }
-        if (!gatewayClientSecretPresent) {
-            errors.add("Encrypted gatewayClientSecret is required to enable ONE Access Provider Gateway");
         }
         if (isBlank(profile.getGatewayMtlsKeystorePath()) || isBlank(profile.getGatewayMtlsKeyAlias())) {
             errors.add("Dedicated gatewayMtlsKeystorePath and gatewayMtlsKeyAlias are required for Gateway mTLS");

@@ -101,7 +101,8 @@ public final class OneAccessGatewayConfig {
      *
      * @param gatewayBaseOrigin         String canonical HTTPS origin validated against server trust roots
      * @param gatewayClientId           String {@code X-Gtwy-Client-Id}
-     * @param gatewayClientSecret       String optional {@code X-Gtwy-Client-Secret} (mandatory for confidential profiles)
+     * @param gatewayClientSecret       String {@code X-Gtwy-Client-Secret} of an earlier registration, or {@code null};
+     *                                  gateway specification v1.1.0 no longer has it
      * @param mtlsKeystorePath          String PKCS#12 path inside {@code oneid.keystore.dir}
      * @param mtlsKeyAlias              String mTLS client certificate alias
      * @param mtlsKeystorePassword      String mTLS keystore password

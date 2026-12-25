@@ -134,7 +134,15 @@
                     <div class="col-md-6">
                         <label class="form-label" for="gatewayClientSecret"><fmt:message key="oneid.admin.settings.gatewayClientCredential"/></label>
                         <input id="gatewayClientSecret" name="gatewayClientSecret" type="password" class="form-control"
-                               placeholder="<carlos:encode value='${oneIdSecretSentinel}' context='htmlAttribute'/>"/>
+                               aria-describedby="gatewayClientSecretHelp"
+                               placeholder="<c:if test="${oneIdGatewayClientSecretStored}"><carlos:encode value='${oneIdSecretSentinel}' context='htmlAttribute'/></c:if>"/>
+                        <div id="gatewayClientSecretHelp" class="form-text"><fmt:message key="oneid.admin.settings.gatewayClientCredentialHelp"/></div>
+                        <c:if test="${oneIdGatewayClientSecretStored}">
+                            <div class="form-check mt-1">
+                                <input id="removeGatewayClientSecret" name="removeGatewayClientSecret" value="true" type="checkbox" class="form-check-input"/>
+                                <label class="form-check-label" for="removeGatewayClientSecret"><fmt:message key="oneid.admin.settings.removeGatewayClientCredential"/></label>
+                            </div>
+                        </c:if>
                     </div>
                     <div class="col-md-6">
                         <label class="form-label" for="gatewayMtlsKeystorePath"><fmt:message key="oneid.admin.settings.gatewayMtlsKeystore"/></label>

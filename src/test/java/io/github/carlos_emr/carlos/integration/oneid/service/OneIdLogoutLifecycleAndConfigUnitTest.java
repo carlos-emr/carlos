@@ -539,8 +539,8 @@ class OneIdLogoutLifecycleAndConfigUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should refuse activation with the gateway on when the draft's gateway secret is missing")
-    void shouldRefuseActivation_whenGatewayIsOnAndTheGatewaySecretIsMissing() {
+    @DisplayName("should switch the gateway on and activate without a gateway client secret, which Ontario Health no longer issues")
+    void shouldActivateWithTheGatewayOn_whenNoGatewaySecretIsStored() {
         byte[] key = new byte[32];
         for (int i = 0; i < 32; i++) key[i] = (byte) (i + 9);
         OneIdEnvelopeCipher cipher = new OneIdEnvelopeCipher(new OneIdKeyring(1, Map.of(1, key)));
@@ -580,7 +580,6 @@ class OneIdLogoutLifecycleAndConfigUnitTest extends CarlosUnitTestBase {
         existing.setProfileStatus(OneIdProfileStatus.ACTIVE.name());
         existing.setProfileGeneration(1L);
         existing.setConfigVersion(2L);
-        existing.setGatewayEnabled(true);
         existing.setActiveProfileJson(OneIdProfileRuntimeLoader.serializeProfileJson(draft));
         existing.setDraftProfileJson(OneIdProfileRuntimeLoader.serializeProfileJson(draft));
         // The secrets hold a signing password but no gateway client secret.
@@ -588,12 +587,11 @@ class OneIdLogoutLifecycleAndConfigUnitTest extends CarlosUnitTestBase {
                 new OneIdProfileRuntimeLoader.ProfileSecrets("sign-pw", null, null, null, null, null, null)));
         when(cfgDao.findByDeploymentIdForUpdate(any())).thenReturn(Optional.of(existing));
 
-        OneIdProfileConfigService.ConfigActionOutcome refused =
-                configService.activateDraft(false, 1, "admin", "127.0.0.1");
-
-        assertThat(refused.success()).isFalse();
-        assertThat(refused.errors()).anyMatch(e -> e.contains("gatewayClientSecret"));
-        verify(grantDao, never()).revokeAllNonRevokedByDeployment(any(), any());
+        assertThat(configService.updateModeSwitches(true, true, true, 1, "admin", "127.0.0.1").errors()).isEmpty();
+        assertThat(existing.isGatewayEnabled()).isTrue();
+        assertThat(configService.validateDraft(true, 1, "127.0.0.1").errors()).isEmpty();
+        assertThat(configService.activateDraft(false, 1, "admin", "127.0.0.1").errors()).isEmpty();
+        assertThat(existing.getProfileGeneration()).isEqualTo(2L);
     }
 
     @Test
