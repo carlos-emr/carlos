@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "c6b17ee54eda5e3566bb94288c804d5b772e42e9b523b61f97c5b09df376d7c8",
+ "migration_sha256": "584b7397406b1ec235b05138fb3d8fe84b7c44d87c048ef185429c046303a222",
  "province": "on",
  "schema": {
   "checks": [
@@ -29908,6 +29908,18 @@
     null,
     null,
     3
+   ],
+   [
+    "ereferral_request",
+    "content_applied_at",
+    "datetime(3)",
+    "YES",
+    "NULL",
+    "",
+    null,
+    null,
+    null,
+    22
    ],
    [
     "ereferral_request",
