@@ -71,8 +71,8 @@ workspace/
         │               │   └── TicklerManagerUnitTest.java
         │               └── TicklerUnitTestBase.java
         └── resources/
-            ├── test-context-*.xml           # Spring contexts (full, complete, mock-security)
-            ├── test-applicationContext*.xml # Narrower / legacy contexts
+            ├── test-context-*.xml           # Spring contexts (full, mock-security, domain contexts)
+            ├── test-*-context.xml           # Focused domain contexts
             ├── test.properties              # @TestPropertySource values
             └── log4j2.xml                   # Test logging config
 ```
@@ -239,17 +239,9 @@ decided by `packagesToScan` in whichever context it loads — not by a
 </bean>
 ```
 
-Narrower contexts (`test-context-complete.xml`,
-`test-applicationContext-working.xml`) scan a shortlist of model packages and
-name the unit `testPersistenceUnit` — which is the name to use when injecting
-the `EntityManager`:
-
-```java
-@PersistenceContext(unitName = "testPersistenceUnit")
-private EntityManager entityManager;
-```
-
-An entity in a package the loaded context does not scan fails at runtime as
+Focused domain contexts (`test-*-context.xml`, `test-context-*.xml`) import
+`test-context-full.xml` or configure narrower scans for specific tests. An
+entity in a package the loaded context does not scan fails at runtime as
 "Unknown entity", not at startup. If a test sees that, widen `packagesToScan`
 in the context it uses rather than adding a mapping file.
 

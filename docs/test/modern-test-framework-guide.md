@@ -99,8 +99,8 @@ src/test/
 │           │   └── TicklerManagerUnitTest.java
 │           └── TicklerUnitTestBase.java
 └── resources/
-    ├── test-context-*.xml           # Spring contexts (full, complete, mock-security)
-    ├── test-applicationContext*.xml # Narrower / legacy contexts
+    ├── test-context-*.xml           # Spring contexts (full, mock-security, domain contexts)
+    ├── test-*-context.xml           # Focused domain contexts
     ├── test.properties              # @TestPropertySource values
     └── log4j2.xml                   # Test logging config
 ```
@@ -189,8 +189,8 @@ public abstract class CarlosUnitTestBase {
 #### Spring Test Context
 Located in `src/test/resources/`:
 - `test-context-full.xml` - the context `CarlosTestBase` loads
-- `test-context-complete.xml` - narrower package scan, names the `testPersistenceUnit`
 - `test-context-mock-security.xml` - mock security configuration
+- `test-minimal-context.xml` and focused domain contexts (`test-*-context.xml`, `test-context-*.xml`)
 
 There is no test `persistence.xml`; each context builds its `EntityManagerFactory` from
 `packagesToScan`, so an entity outside the scanned packages fails at runtime as
