@@ -750,6 +750,26 @@ public class EctConsultationFormRequestUtil {
         this.service = service;
     }
 
+    /**
+     * The role under which the form adds this request's specialist to the patient's health care team:
+     * the team specialty with the name of the consultation service, else "other". The two lists have
+     * their own ids and names, and a clinic may have neither entry; the role is then "0", which the
+     * team shows as unspecified.
+     *
+     * @return String the id of a team specialty, or "0"
+     */
+    public String getHealthCareTeamRole() {
+        ContactSpecialtyDao specialties = SpringUtils.getBean(ContactSpecialtyDao.class);
+        int serviceId = ConversionUtils.fromIntString(service);
+        ConsultationServices consultationService = serviceId > 0 ? consultationServiceDao.find(serviceId) : null;
+        ContactSpecialty specialty = consultationService == null ? null
+                : specialties.findBySpecialty(consultationService.getServiceDesc());
+        if (specialty == null) {
+            specialty = specialties.findBySpecialty("other");
+        }
+        return specialty == null ? "0" : specialty.getId().toString();
+    }
+
     public String getSpecialist() {
         return specialist;
     }

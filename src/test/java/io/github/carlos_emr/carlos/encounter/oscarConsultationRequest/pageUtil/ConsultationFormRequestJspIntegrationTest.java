@@ -1,0 +1,262 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors
+ *
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.nullable;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.nio.file.Path;
+import java.sql.Date;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import org.jsoup.nodes.Document;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.mockito.ArgumentCaptor;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
+import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
+import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestExtDao;
+import io.github.carlos_emr.carlos.commn.dao.ConsultationServiceDao;
+import io.github.carlos_emr.carlos.commn.dao.ContactDao;
+import io.github.carlos_emr.carlos.commn.dao.ContactSpecialtyDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicContactDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
+import io.github.carlos_emr.carlos.commn.dao.FaxClientLogDao;
+import io.github.carlos_emr.carlos.commn.dao.FaxConfigDao;
+import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
+import io.github.carlos_emr.carlos.commn.dao.ServiceSpecialistsDao;
+import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
+import io.github.carlos_emr.carlos.commn.model.Clinic;
+import io.github.carlos_emr.carlos.commn.model.ConsultationRequest;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.DemographicContact;
+import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
+import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.managers.ConsultationManager;
+import io.github.carlos_emr.carlos.managers.ConsultationSignatureService;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.managers.LookupListManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.web.JspRenderServer;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+
+/**
+ * Renders the whole consultation form for a saved and for a new request, with the clinic's settings
+ * and the records it reads given by each test. The scripts of the page are not run.
+ */
+@Tag("integration")
+@Tag("consultation")
+class ConsultationFormRequestJspIntegrationTest {
+    private static final String PAGE =
+            "/WEB-INF/jsp/encounter/oscarConsultationRequest/ConsultationFormRequest.jsp";
+    private static final int PATIENT = 42;
+    private static final int REQUEST = 9;
+    private static final String SIGNED_IN = "900001";
+    private static final String CLINIC = "FAKE Clinic";
+
+    private static final ClinicDAO CLINICS = mock(ClinicDAO.class);
+    private static final ProviderDao PROVIDERS = mock(ProviderDao.class);
+    private static final DemographicManager PATIENTS = mock(DemographicManager.class);
+    private static final DemographicContactDao TEAM_LINKS = mock(DemographicContactDao.class);
+    private static final UserPropertyDAO PREFERENCES = mock(UserPropertyDAO.class);
+    private static final ProgramDao PROGRAMS = mock(ProgramDao.class);
+    private static final LookupListManager LISTS = mock(LookupListManager.class);
+    private static final FaxConfigDao FAX_ACCOUNTS = mock(FaxConfigDao.class);
+
+    @TempDir
+    static Path directory;
+    private static JspRenderServer server;
+    /** What the snapshot loader finds; null for a new request. */
+    private static ConsultationRequest stored;
+
+    private final Map<String, Object> settingsBefore = new HashMap<>();
+
+    @BeforeAll
+    static void startServer() throws Exception {
+        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        when(security.hasPrivilege(any(), anyString(), anyString(), nullable(String.class))).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
+        ConsultationManager consultations = mock(ConsultationManager.class);
+        when(consultations.getExtValuesAsMap(any())).thenReturn(Map.of());
+        ConsultationEditSnapshotLoader snapshots = mock(ConsultationEditSnapshotLoader.class);
+        when(snapshots.load(any(), anyString(), nullable(String.class), nullable(EctConsultationFormRequest2Form.class), any()))
+                .thenAnswer(call -> snapshot(call.getArgument(0)));
+        server = JspRenderServer.builder(directory)
+                .jsp(PAGE)
+                .grantRole("doctor", "x", security)
+                .bean(ConsultationManager.class, consultations)
+                .bean(ConsultationEditSnapshotLoader.class, snapshots)
+                .bean(ClinicDAO.class, CLINICS)
+                .bean(ProviderDao.class, PROVIDERS)
+                .bean(DemographicManager.class, PATIENTS)
+                .bean(DemographicContactDao.class, TEAM_LINKS)
+                .bean(UserPropertyDAO.class, PREFERENCES)
+                .bean(ProgramDao.class, PROGRAMS)
+                .bean(LookupListManager.class, LISTS)
+                .bean(ConsultationRequestDao.class, mock(ConsultationRequestDao.class))
+                .bean(ConsultationRequestExtDao.class, mock(ConsultationRequestExtDao.class))
+                .bean(ConsultationServiceDao.class, mock(ConsultationServiceDao.class))
+                .bean(ConsultationSignatureService.class, mock(ConsultationSignatureService.class))
+                .bean(ContactDao.class, mock(ContactDao.class))
+                .bean(ContactSpecialtyDao.class, mock(ContactSpecialtyDao.class))
+                .bean(DemographicCustDao.class, mock(DemographicCustDao.class))
+                .bean(FaxClientLogDao.class, mock(FaxClientLogDao.class))
+                .bean(FaxConfigDao.class, FAX_ACCOUNTS)
+                .bean(ProfessionalSpecialistDao.class, mock(ProfessionalSpecialistDao.class))
+                .bean(ServiceSpecialistsDao.class, mock(ServiceSpecialistsDao.class))
+                .start();
+    }
+
+    @AfterAll
+    static void stopServer() throws Exception {
+        if (server != null) {
+            server.close();
+        }
+    }
+
+    private static ConsultationEditSnapshotLoader.Snapshot snapshot(LoggedInInfo info) {
+        var details = new EctConsultationFormRequestUtil();
+        details.loadStoredRequest(info, Integer.toString(REQUEST), stored, List.of());
+        details.editVersion = "FAKE-version";
+        var form = new EctConsultationFormRequest2Form();
+        EctViewRequest2Action.fillStoredValues(info, form, stored, List.of());
+        return new ConsultationEditSnapshotLoader.Snapshot(PATIENT, details, form, List.of(), List.of(), List.of(),
+                List.of(), List.of(), List.of(), new ArrayList<>(), "", Map.of(), Map.of());
+    }
+
+    @BeforeEach
+    void prepareClinic() {
+        reset(PROVIDERS, PATIENTS, TEAM_LINKS, PREFERENCES, PROGRAMS, LISTS, FAX_ACCOUNTS);
+        Clinic clinic = new Clinic();
+        clinic.setId(1);
+        clinic.setClinicName(CLINIC);
+        clinic.setClinicAddress("1 Clinic Way");
+        clinic.setClinicCity("Faketown");
+        clinic.setClinicProvince("ON");
+        clinic.setClinicPostal("A1A 1A1");
+        clinic.setClinicPhone("613-555-0100");
+        clinic.setClinicFax("613-555-0101");
+        when(CLINICS.getClinic()).thenReturn(clinic);
+        when(PROVIDERS.getActiveProviders()).thenAnswer(call -> new ArrayList<>(List.of(
+                provider("-1", "system"), provider("900000", "Aaron"), provider(SIGNED_IN, "Signed"),
+                provider("900002", "Other"))));
+        when(PROVIDERS.getProvider(anyString())).thenAnswer(call -> switch (call.<String>getArgument(0)) {
+            case "-1" -> provider("-1", "system");
+            case "900000" -> provider("900000", "Aaron");
+            case SIGNED_IN -> provider(SIGNED_IN, "Signed");
+            case "900002" -> provider("900002", "Other");
+            case "900009" -> provider("900009", "Departed");
+            default -> null;
+        });
+        patient(SIGNED_IN);
+        setting("consultation_fax_enabled", "true");
+        setting("consultation_dynamic_labelling_enabled", "true");
+        stored = null;
+    }
+
+    @AfterEach
+    void restoreSettings() {
+        settingsBefore.forEach((name, value) -> {
+            if (value == null) {
+                CarlosProperties.getInstance().remove(name);
+            } else {
+                CarlosProperties.getInstance().put(name, value);
+            }
+        });
+    }
+
+    private void setting(String name, String value) {
+        Object before = CarlosProperties.getInstance().setProperty(name, value);
+        if (!settingsBefore.containsKey(name)) {
+            settingsBefore.put(name, before);
+        }
+    }
+
+    private static Provider provider(String number, String lastName) {
+        Provider provider = new Provider();
+        provider.setProviderNo(number);
+        provider.setFirstName("FAKE");
+        provider.setLastName(lastName);
+        return provider;
+    }
+
+    private static void patient(String mostResponsibleProvider) {
+        Demographic patient = new Demographic();
+        patient.setDemographicNo(PATIENT);
+        patient.setFirstName("FAKE-Pat");
+        patient.setLastName("FAKE-Consult");
+        patient.setProviderNo(mostResponsibleProvider);
+        when(PATIENTS.getDemographic(any(LoggedInInfo.class), eq(PATIENT))).thenReturn(patient);
+        when(PATIENTS.getDemographic(any(LoggedInInfo.class), eq(Integer.toString(PATIENT)))).thenReturn(patient);
+    }
+
+    private static ConsultationRequest savedRequest() {
+        stored = new ConsultationRequest();
+        ReflectionTestUtils.setField(stored, "id", REQUEST);
+        stored.setDemographicId(PATIENT);
+        stored.setProviderNo(SIGNED_IN);
+        stored.setReferralDate(Date.valueOf("2026-03-04"));
+        stored.setServiceId(53);
+        stored.setStatus("1");
+        stored.setSendTo("-1");
+        stored.setLetterheadName(CLINIC);
+        return stored;
+    }
+
+    /** The page of the request {@link #savedRequest()} prepared, or of a new request without one. */
+    private static Document page() throws Exception {
+        LoggedInInfo info = new LoggedInInfo();
+        info.setLoggedInProvider(provider(SIGNED_IN, "Signed"));
+        var page = server.request(PAGE).parameter("de", Integer.toString(PATIENT));
+        if (stored != null) {
+            page.parameter("requestId", Integer.toString(REQUEST));
+        }
+        return page.render(request -> {
+            request.getSession().setAttribute("userrole", "doctor");
+            request.getSession().setAttribute("user", SIGNED_IN);
+            LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), info);
+            if (stored != null) {
+                request.setAttribute("id", Integer.toString(REQUEST));
+            }
+        }).assertOk().document();
+    }
+
+    @Test
+    void shouldOpenTheRequestAndLinkTheSpecialist_whenTheSpecialistIsNotOnTheCareTeam() throws Exception {
+        setting("ENABLE_HEALTH_CARE_TEAM_IN_CONSULTATION_REQUESTS", "true");
+        ProfessionalSpecialist specialist = new ProfessionalSpecialist();
+        ReflectionTestUtils.setField(specialist, "id", 44);
+        savedRequest().setProfessionalSpecialist(specialist);
+
+        assertThat(page().getElementById("EctConsultationFormRequest2Form")).isNotNull();
+
+        ArgumentCaptor<DemographicContact> link = ArgumentCaptor.forClass(DemographicContact.class);
+        verify(TEAM_LINKS).persist(link.capture());
+        assertThat(link.getValue().getContactId()).isEqualTo("44");
+        assertThat(link.getValue().getRole()).isEqualTo("0");
+    }
+}
