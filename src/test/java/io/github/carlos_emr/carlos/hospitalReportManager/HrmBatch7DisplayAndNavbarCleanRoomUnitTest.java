@@ -376,6 +376,45 @@ class HrmBatch7DisplayAndNavbarCleanRoomUnitTest {
         }
     }
 
+    @ParameterizedTest(name = "the hospital wrote {0}")
+    @CsvSource({"2018, 2018", "2018-07, 2018-07", "'', ''"})
+    void shouldShowTheDateTheHospitalGave_onTheReportAndInItsVersions(String written, String shown) {
+        var docs = org.mockito.Mockito.mock(HRMDocumentDao.class);
+        var links = org.mockito.Mockito.mock(HRMDocumentToDemographicDao.class);
+        HRMDocument opened = storedVersion(80, null, "2026-12-05");
+        HRMDocument other = storedVersion(81, 80, "2026-12-06");
+        for (HRMDocument row : List.of(opened, other)) {
+            row.setTimeReceived(java.sql.Timestamp.valueOf("2026-12-23 20:46:18"));
+            org.mockito.Mockito.when(docs.find(row.getId().intValue())).thenReturn(row);
+        }
+        org.mockito.Mockito.when(docs.findChildrenOfParent(80)).thenReturn(List.of(other));
+        HRMReport file = message("20261201100000");
+        org.mockito.Mockito.when(file.getStatedDate()).thenReturn(written.isEmpty() ? null
+                : new HRMReport.StatedDate(java.util.Calendar.getInstance(), written));
+        var security = org.mockito.Mockito.mock(SecurityInfoManager.class);
+        org.mockito.Mockito.when(security.hasPrivilege(org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.<String>any())).thenReturn(true);
+        org.mockito.Mockito.when(security.hasPrivilegeReadOnly(org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.<String>any())).thenReturn(true);
+        var assembler = new HrmReportDisplayViewModelAssembler(docs, links,
+                org.mockito.Mockito.mock(HRMDocumentToProviderDao.class), null, null, null, null, null, null,
+                new HrmVersionService(docs, links, security), security);
+
+        try (var parser = org.mockito.Mockito.mockStatic(HRMReportParser.class)) {
+            parser.when(() -> HRMReportParser.parseReport(
+                    org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString())).thenReturn(file);
+
+            HrmReportDisplayViewModel vm = assembler.assemble(org.mockito.Mockito.mock(LoggedInInfo.class),
+                    new HrmReportDisplayRequest(80, null, null, false, true, "999998", "N"), opened, file, List.of(),
+                    java.util.Locale.ENGLISH);
+
+            assertThat(vm.reportDateDisplay()).isEqualTo(shown);
+            assertThat(vm.relatedReports()).extracting(RelatedReportRow::reportDateDisplay).containsExactly(shown, shown);
+        }
+    }
+
     private static HRMDocument storedVersion(int id, Integer original, String eventDate) {
         var row = new HRMDocument();
         row.setId(id);

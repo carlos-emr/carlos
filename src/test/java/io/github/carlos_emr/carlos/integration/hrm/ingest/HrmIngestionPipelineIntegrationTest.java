@@ -42,6 +42,7 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.OscarLog;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReport;
+import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportParser;
 import io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMCategoryDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
@@ -60,6 +61,7 @@ import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmProviderRout
 import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmReportMutationService;
 import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmRoutingService;
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayRequest;
+import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayViewModel;
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayViewModel.ChartCorrection;
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayViewModelAssembler;
 import io.github.carlos_emr.carlos.integration.hrm.crypto.HrmPayloadDecryptor;
@@ -504,12 +506,30 @@ class HrmIngestionPipelineIntegrationTest {
     }
 
     /** What the report page says about a chart that staff corrected. */
+    /** A search by date reads the stored date, which must not be taken for one that the hospital gave. */
+    @Test
+    void shouldFindTheReportByTheTimeOfReceipt_whenTheHospitalGaveNoDate() throws Exception {
+        Date received = Date.from(Instant.parse("2026-12-20T12:00:00Z"));
+
+        receive(report("FAKE-1").xml().replaceFirst("<EventDateTime>.*</EventDateTime>", ""));
+
+        HRMDocument stored = onlyDocument();
+        assertThat(routes.findForInbox(null, List.of(), null, received, received, 2, 2, false, null, null, null, List.of()))
+                .extracting(HRMDocumentToProvider::getHrmDocumentId).containsExactly(stored.getId());
+        HRMReport file = new HRMReport(HRMReportParser.unmarshal(
+                Files.newInputStream(documentDirectory.resolve(stored.getReportFile()))), stored.getReportFile());
+        assertThat(pageOf(stored, file).reportDateDisplay()).isEmpty();
+    }
+
     private ChartCorrection correctionShownWith(HRMDocument stored) {
+        return pageOf(stored, mock(HRMReport.class)).chartCorrection();
+    }
+
+    private HrmReportDisplayViewModel pageOf(HRMDocument stored, HRMReport file) {
         var assembler = new HrmReportDisplayViewModelAssembler(documents, patientLinks, routes, null, null, null, null,
                 patients, providers, new HrmVersionService(documents, patientLinks, security), security);
         return assembler.assemble(user, new HrmReportDisplayRequest(stored.getId(), null, null, false, true, null, null),
-                stored, mock(HRMReport.class), patientLinks.findByHrmDocumentId(stored.getId()), Locale.ENGLISH)
-                .chartCorrection();
+                stored, file, patientLinks.findByHrmDocumentId(stored.getId()), Locale.ENGLISH);
     }
 
     private void patient(int chart, String lastName, String birthDate, String sex, String healthNumber) {

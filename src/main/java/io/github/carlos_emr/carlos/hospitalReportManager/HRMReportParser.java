@@ -30,7 +30,6 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.text.SimpleDateFormat;
-import java.util.Calendar;
 import java.util.Locale;
 import javax.xml.parsers.ParserConfigurationException;
 import org.xml.sax.SAXException;
@@ -60,29 +59,18 @@ public final class HRMReportParser {
      * Respiratory reports, falling back to the primary report event timestamp.
      *
      * @param report HRMReport parsed report (may be {@code null})
-     * @return String formatted timestamp in the clinic's time zone, as the report page shows it, or {@code ""}
+     * @return String formatted timestamp in the clinic's time zone, as the report page shows it; only the year or
+     *         {@code YYYY-MM} when the hospital gave no more; {@code ""} when it gave no date
      */
     public static String getAppropriateDateStringFromReport(HRMReport report) {
-        if (report == null) {
+        HRMReport.StatedDate stated = report == null ? null : report.getStatedDate();
+        if (stated == null) {
             return "";
         }
-        Calendar resolved = null;
-        String reportClass = report.getFirstReportClass();
-        if (isImagingOrCardioClass(reportClass)) {
-            for (HRMReport.AccompanyingObservation obs : report.getAccompanyingObservations()) {
-                if (obs.observationTime() != null) {
-                    resolved = obs.observationTime();
-                    break;
-                }
-            }
+        if (stated.partial() != null) {
+            return stated.partial();
         }
-        if (resolved == null) {
-            resolved = report.getFirstReportEventTime();
-        }
-        if (resolved == null) {
-            return "";
-        }
-        return new SimpleDateFormat(DATE_TIME_PATTERN, Locale.ROOT).format(resolved.getTime());
+        return new SimpleDateFormat(DATE_TIME_PATTERN, Locale.ROOT).format(stated.start().getTime());
     }
 
     /**

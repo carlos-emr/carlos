@@ -102,6 +102,22 @@ class LeftNavBarDisplayJspIntegrationTest {
                 .containsExactly("FAKE dated", "FAKE older", "FAKE undated");
     }
 
+    @Test
+    void shouldShowTheTextOfADate_whenTheModuleGivesOne() throws Exception {
+        NavBarDisplayDAO dao = module("FAKE Hospital Reports", null);
+        NavBarDisplayDAO.Item year = item("FAKE year", Date.from(Instant.parse("2018-01-01T12:00:00Z")));
+        year.setDateText("2018 <FAKE>");
+        dao.addItem(year);
+        NavBarDisplayDAO.Item undated = item("FAKE undated", null);
+        undated.setDateText("Unknown date");
+        dao.addItem(undated);
+
+        Document box = render(dao, true);
+
+        assertThat(box.select("li > span:last-of-type > a").eachText())
+                .containsExactly("Unknown date", "20-Dec-2026", "2018 <FAKE>");
+    }
+
     /** The title is in the module's coloured bar, and the list of items follows below the bar. */
     private static void assertTitleOnColour(Document box, String title) {
         Element bar = box.selectFirst(COLOURED_BAR);

@@ -31,6 +31,7 @@ import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportParser;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil;
 import io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionOrdering;
+import io.github.carlos_emr.carlos.hospitalReportManager.HrmReportDate;
 import io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
@@ -53,6 +54,7 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.function.Predicate;
 import org.apache.logging.log4j.Logger;
@@ -252,7 +254,8 @@ public class HRMResultsData {
             }
 
             Demographic linkedPatient = loadFirstLinkedPatient(loggedInInfo, demographicManager, links);
-            LabResultData mappedRow = mapToLabResultData(doc, route, report, linkedPatient, datedByReceipt);
+            LabResultData mappedRow = mapToLabResultData(
+                    doc, route, report, linkedPatient, datedByReceipt, loggedInInfo.getLocale());
             if (report == null) {
                 // The row stays, or nobody would learn that a report is waiting.
                 mappedRow.label = HRMUtil.unreadableName(doc, mappedRow.label, loggedInInfo.getLocale());
@@ -373,7 +376,7 @@ public class HRMResultsData {
 
     private static LabResultData mapToLabResultData(
             HRMDocument doc, HRMDocumentToProvider route, HRMReport report, Demographic patient,
-            boolean datedByReceipt) {
+            boolean datedByReceipt, Locale locale) {
         LabResultData row = new LabResultData(LabResultData.HRM);
         row.labType = LabResultData.HRM;
         row.discipline = "HRM";
@@ -383,12 +386,17 @@ public class HRMResultsData {
         row.accessionNumber = null;
 
         // The date the inbox searches by, so that a row never seems to lie outside the dates asked for.
-        // The other one stands in when it is missing: every row needs a date to sort by.
-        Date searched = datedByReceipt ? doc.getTimeReceived() : doc.getReportDate();
-        Date other = datedByReceipt ? doc.getReportDate() : doc.getTimeReceived();
-        Date shown = searched == null ? other : searched;
-        row.setDateObj(shown);
-        row.dateTime = shown == null ? "" : new SimpleDateFormat(DATE_TIME_PATTERN).format(shown);
+        // The other one stands in when it is missing: every row needs a date to sort by. The reader sees only
+        // what the hospital gave, or the time of receipt when the inbox goes by that.
+        Date reported = HrmReportDate.order(doc, report);
+        Date searched = datedByReceipt ? doc.getTimeReceived() : reported;
+        Date other = datedByReceipt ? reported : doc.getTimeReceived();
+        Date order = searched == null ? other : searched;
+        row.setDateObj(order);
+        SimpleDateFormat dateFormat = new SimpleDateFormat(DATE_TIME_PATTERN);
+        row.setDateTimeOrder(order == null ? "" : dateFormat.format(order));
+        row.dateTime = datedByReceipt && searched != null
+                ? row.getDateTimeOrder() : HrmReportDate.textOrUnknown(doc, report, dateFormat, locale);
 
         String normalizedStatus = normalizeStatus(
                 report == null ? null : report.getResultStatus(), doc.getReportStatus());

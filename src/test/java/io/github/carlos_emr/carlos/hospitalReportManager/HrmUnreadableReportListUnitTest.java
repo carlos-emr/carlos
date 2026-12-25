@@ -24,6 +24,7 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.io.RandomAccessFile;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.Timestamp;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.GregorianCalendar;
@@ -46,6 +47,7 @@ import org.mockito.Mockito;
 import org.springframework.mock.web.MockHttpServletRequest;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.mock;
@@ -249,6 +251,91 @@ class HrmUnreadableReportListUnitTest {
             assertThat(unfiled.isMatchedToPatient()).isFalse();
             assertThat(log.messages()).hasSize(2).noneMatch(message -> message.contains("FAKE"));
         }
+    }
+
+    /**
+     * The stored date is always a full one, so that the report keeps its place in the lists and in searches by date:
+     * the first day of the year or month, or the time of receipt when the hospital gave no date.
+     */
+    @ParameterizedTest(name = "event date {0}, stored as {1}")
+    @CsvSource(textBlock = """
+            <cdsd:YearOnly>2018</cdsd:YearOnly>,       2018-01-01 00:00:00, 2018
+            <cdsd:YearMonth>2018-07</cdsd:YearMonth>,  2018-07-01 00:00:00, 2018-07
+            <cdsd:FullDate>2018-01-01</cdsd:FullDate>, 2018-01-01 00:00:00, 2018-01-01 00:00:00
+            '',                                        2026-12-05 08:00:00, Unknown date
+            '',                                        2026-12-23 20:46:18, Unknown date
+            """)
+    void shouldListTheDateTheHospitalGave_whenItIsPartialOrMissing(String event, String stored, String shown)
+            throws Exception {
+        reportDated(11, "FAKE dated", event, stored);
+        reportDated(12, "FAKE older", "<cdsd:FullDate>2016-05-05</cdsd:FullDate>", "2016-05-05 00:00:00");
+        reportDated(13, "FAKE newer", "<cdsd:FullDate>2026-12-24</cdsd:FullDate>", "2026-12-24 00:00:00");
+
+        assertThat(HRMUtil.listHRMDocumentsWithUnreadable(user, "report_date", false, String.valueOf(PATIENT)))
+                .extracting(row -> row.get("id"), row -> row.get("report_date"))
+                .containsExactly(tuple(13, "2026-12-24 00:00:00"), tuple(11, shown), tuple(12, "2016-05-05 00:00:00"));
+        assertThat(inboxRows()).filteredOn(row -> "11".equals(row.segmentID)).singleElement().satisfies(row -> {
+            assertThat(row.getDateTime()).isEqualTo(shown);
+            assertThat(row.getDateTimeOrder()).isEqualTo(stored);
+            assertThat(row.getDateObj()).isEqualTo(Timestamp.valueOf(stored));
+        });
+    }
+
+    @Test
+    @DisplayName("should not date a report by its receipt when neither the database nor the file has a date")
+    void shouldSayThatTheDateIsUnknown_whenNoDateIsStored() throws Exception {
+        reportDated(11, "FAKE undated", "", "2026-12-23 20:46:18");
+        documents.find(11).setReportDate(null);
+
+        assertThat(HRMUtil.listHRMDocumentsWithUnreadable(user, "report_date", false, String.valueOf(PATIENT)))
+                .singleElement().satisfies(row -> assertThat(row.get("report_date")).isEqualTo("Unknown date"));
+        assertThat(inboxRows()).singleElement().satisfies(row -> {
+            assertThat(row.getDateTime()).isEqualTo("Unknown date");
+            assertThat(row.getDateObj()).isEqualTo(Timestamp.valueOf("2026-12-23 20:46:18"));
+        });
+    }
+
+    /** Without its file, only a stored date that is the time of receipt shows that the hospital gave none. */
+    @ParameterizedTest(name = "stored as {0}")
+    @CsvSource({"2026-03-02 09:30:15, Unknown date", "2026-03-02 09:30:16, 2026-03-02 09:30:16"})
+    void shouldNotShowTheTimeOfReceiptAsTheReportDate_whenTheFileIsGone(String stored, String shown) throws Exception {
+        report(11, "FAKE discharge", PATIENT, false);
+        HRMDocument document = documents.find(11);
+        document.setTimeReceived(Timestamp.valueOf("2026-03-02 09:30:15"));
+        document.setReportDate(Timestamp.valueOf(stored));
+
+        assertThat(HRMUtil.listHRMDocumentsWithUnreadable(user, "report_date", false, String.valueOf(PATIENT)))
+                .singleElement().satisfies(row -> assertThat(row.get("report_date")).isEqualTo(shown));
+        assertThat(inboxRows()).extracting(LabResultData::getDateTime).containsExactly(shown);
+    }
+
+    @Test
+    @DisplayName("should not date an earlier version by the time it was received")
+    void shouldNameTheEarlierVersionWithoutADate_whenTheHospitalGaveNone() throws Exception {
+        reportDated(11, null, "", "2026-12-23 20:46:18");
+        reportDated(12, null, "<cdsd:YearOnly>2018</cdsd:YearOnly>", "2018-01-01 00:00:00");
+        reportDated(13, null, "<cdsd:FullDate>2026-12-24</cdsd:FullDate>", "2026-12-24 00:00:00");
+        for (int id : List.of(11, 12, 13)) {
+            Path file = documentDir.resolve("report-" + id + ".xml");
+            Files.writeString(file, Files.readString(file).replace("FAKE-VER-8001-" + id, "FAKE-VER-8001"));
+        }
+
+        assertThat(HRMUtil.listHRMDocumentsWithUnreadable(user, "report_date", false, String.valueOf(PATIENT)))
+                .singleElement().satisfies(row -> assertThat((List<HrmVersionService.Version>) row.get("versions"))
+                        .extracting(HrmVersionService.Version::id, HrmVersionService.Version::reportDate)
+                        .containsExactly(tuple(11, "Unknown date"), tuple(12, "2018")));
+    }
+
+    /** Files a readable report of its own whose event date is {@code event}, an element or nothing. */
+    private void reportDated(int id, String description, String event, String stored) throws Exception {
+        report(id, description, PATIENT, false);
+        documents.find(id).setReportDate(Timestamp.valueOf(stored));
+        documents.find(id).setTimeReceived(Timestamp.valueOf("2026-12-23 20:46:18"));
+        String xml = Files.readString(Path.of("src/test/resources/hrm/conformance/fake-hrm-version-initial.xml"))
+                .replace("<cdsd:FullDate>2026-12-05</cdsd:FullDate>", event)
+                .replace("<EventDateTime></EventDateTime>", "")
+                .replace("FAKE-VER-8001<", "FAKE-VER-8001-" + id + "<");
+        Files.writeString(documentDir.resolve("report-" + id + ".xml"), xml);
     }
 
     private Collection<LabResultData> inboxRows() {

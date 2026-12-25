@@ -72,6 +72,14 @@ copy came first and whoever else gets the report, until one of these settles it:
 
 Reports of OSCAR 19 can keep a name without an unclaimed route. Those were assigned there and are not listed again.
 
+## Reports without a full date
+
+HRM promises a full event date and time, but its schema also accepts a year, a year and month, or nothing.
+`HRMDocument.reportDate` always holds a full date, because the lists sort by it and the inbox searches by it: the first
+day of the year or month, or a time of receipt when the hospital gave no date. Never show that column to a reader.
+`HrmReportDate` reads the report's own file and answers with the full date, the year or month alone, or
+"Unknown date". Without a readable file, only a stored date equal to `timeReceived` can be recognized as unknown.
+
 ## Audit
 
 Every change through `Modify`, and the inbox's File and Forward of a hospital report, writes its rows

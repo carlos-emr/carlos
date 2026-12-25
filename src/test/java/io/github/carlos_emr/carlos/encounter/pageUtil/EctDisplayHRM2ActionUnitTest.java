@@ -232,6 +232,30 @@ class EctDisplayHRM2ActionUnitTest {
         }
     }
 
+    @Test
+    @DisplayName("should show the date the hospital gave and sort by the stored one")
+    void shouldSortByTheStoredDate_whenTheHospitalGaveNoFullDate() {
+        NavBarDisplayDAO section = section(List.of(
+                dated(31, "FAKE-YEAR", "2018", "2018-01-01 00:00:00"),
+                dated(32, "FAKE-UNDATED", "Unknown date", "2026-12-23 20:46:18"),
+                dated(33, "FAKE-OLDEST", "2016-05-05 00:00:00", "2016-05-05 00:00:00"),
+                dated(34, "FAKE-NEWEST", "2026-12-24 00:00:00", "2026-12-24 00:00:00")));
+
+        List<String> shown = new ArrayList<>();
+        for (int i = 0; i < section.numItems(); i++) {
+            NavBarDisplayDAO.Item item = section.getItem(i);
+            shown.add(item.getLinkTitle() + " " + new java.sql.Date(item.getDate().getTime()) + " " + item.getDateText());
+        }
+        assertThat(shown).containsExactly("FAKE-NEWEST 2026-12-24 null", "FAKE-UNDATED 2026-12-23 Unknown date",
+                "FAKE-YEAR 2018-01-01 2018", "FAKE-OLDEST 2016-05-05 null");
+    }
+
+    private static HashMap<String, Object> dated(int id, String name, String shownDate, String storedDate) {
+        HashMap<String, Object> row = report(id, name, shownDate, null);
+        row.put("report_date_order", storedDate);
+        return row;
+    }
+
     private static HashMap<String, Object> report(int id, String name, String reportDate, String earlierVersions) {
         HashMap<String, Object> row = new HashMap<>();
         row.put("id", id);

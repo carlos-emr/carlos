@@ -279,13 +279,11 @@ public final class HRMUtil {
                 List<LoadedEntry> groupEntries = HrmVersionOrdering.newestFirst(versionsOfReport, LoadedEntry::version);
 
                 LoadedEntry winner = groupEntries.get(0);
-                List<HRMDocument> earlierGroupDocs = groupEntries.stream()
-                        .skip(1)
-                        .map(LoadedEntry::document)
-                        .toList();
-                List<HrmVersionService.Version> versions = earlierGroupDocs.isEmpty()
+                Map<HRMDocument, HRMReport> earlierReports = new LinkedHashMap<>();
+                groupEntries.stream().skip(1).forEach(entry -> earlierReports.put(entry.document(), entry.report()));
+                List<HrmVersionService.Version> versions = earlierReports.isEmpty()
                         ? List.of()
-                        : HrmVersionService.format(earlierGroupDocs, locale);
+                        : HrmVersionService.format(earlierReports, locale);
                 String earlierVersionIds = groupEntries.stream()
                         .skip(1)
                         .map(LoadedEntry::docId)
@@ -375,7 +373,8 @@ public final class HRMUtil {
         row.put("tooLarge", report == null && HRMReportParser.isTooLarge(doc.getReportFile()));
         row.put("report_type", nonNull(report == null ? null : report.getFirstReportClass(), doc.getReportType()));
         row.put("report_status", nonNull(report == null ? null : report.getResultStatus(), doc.getReportStatus()));
-        row.put("report_date", resolveFormattedReportDate(doc, report));
+        row.put("report_date", HrmReportDate.textOrUnknown(doc, report, new SimpleDateFormat(DATE_TIME_PATTERN), locale));
+        row.put("report_date_order", formatTimestamp(HrmReportDate.order(doc, report)));
         row.put("category", categoryName);
         row.put("description", doc.getDescription() == null ? "" : doc.getDescription());
         row.put("class_subclass", labels.displaySubClass());
@@ -395,13 +394,6 @@ public final class HRMUtil {
         return category.getCategoryName();
     }
 
-    private static String resolveFormattedReportDate(HRMDocument doc, HRMReport report) {
-        if (doc.getReportDate() != null) {
-            return formatTimestamp(doc.getReportDate());
-        }
-        return HRMReportParser.getAppropriateDateStringFromReport(report);
-    }
-
     private static String formatTimestamp(Date date) {
         if (date == null) {
             return "";
@@ -415,7 +407,7 @@ public final class HRMUtil {
             case "time_received" -> "time_received";
             case "report_type" -> "report_type";
             case "category" -> "category";
-            default -> "report_date";
+            default -> "report_date_order";
         };
         Comparator<Map<String, ? extends Object>> comparator = Comparator.comparing(
                 row -> {

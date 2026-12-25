@@ -459,6 +459,7 @@ public class NavBarDisplayDAO {
         private String colour;
         private String bgColour;
         private Date date;
+        private String dateText;
         private boolean URLJavaScript;
         private String folder = "";
 
@@ -518,6 +519,16 @@ public class NavBarDisplayDAO {
 
         public Date getDate() {
             return date;
+        }
+
+        /** Sets the plain text that the box shows instead of the date, which then only orders the rows. */
+        public void setDateText(String text) {
+            dateText = text;
+        }
+
+        /** @return the text shown instead of {@link #getDate()}, or null to show that date */
+        public String getDateText() {
+            return dateText;
         }
 
         public boolean isURLJavaScript() {

@@ -40,7 +40,9 @@ import io.github.carlos_emr.carlos.commn.model.EmailLog.ChartDisplayOption;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
+import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportParser;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil;
+import io.github.carlos_emr.carlos.hospitalReportManager.HrmReportDate;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
 import io.github.carlos_emr.carlos.labs.LabIdAndType;
 import io.github.carlos_emr.carlos.managers.EformDataManager;
@@ -277,7 +279,9 @@ public class EmailNoteUtil {
         Collections.sort(hrmDocumentList, Collections.reverseOrder(HRMDocument.REPORT_DATE_COMPARATOR));
         for (HRMDocument hrmDocument : hrmDocumentList) {
             noteBuilder.append("HRM: ").append(hrmDocument.getDisplayName()).append(" ");
-            noteBuilder.append(getFormattedDate(hrmDocument.getReportDate())).append(" ");
+            noteBuilder.append(HrmReportDate.textOrUnknown(hrmDocument,
+                    HRMReportParser.parseReport(loggedInInfo, hrmDocument.getReportFile()),
+                    new SimpleDateFormat(DATE_FORMAT), Locale.ENGLISH)).append(" ");
             noteBuilder.append("(").append("ID: ").append(hrmDocument.getId()).append(") ");
             if (emailLog.getIsAttachmentEncrypted()) {
                 noteBuilder.append("(password-protected)");

@@ -33,6 +33,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.regex.Pattern;
 
 /**
@@ -86,7 +87,7 @@ public class HrmBlockLoader implements ChartSpaceBlockLoader {
         if (!securityInfoManager.hasPrivilege(info, "_hrm", "r", null)) {
             return new RowBlockDto(BlockStatus.NO_ACCESS, List.of());
         }
-        List<RowBlockDto.Row> rows = new ArrayList<>();
+        List<DatedRow> rows = new ArrayList<>();
         List<Map<String, ?>> reports = new ArrayList<>();
         for (Map<String, ?> report : reads.reports(info, String.valueOf(demographicNo))) {
             if (String.valueOf(report.get("id")).matches("\\d+")) {
@@ -99,19 +100,30 @@ public class HrmBlockLoader implements ChartSpaceBlockLoader {
         for (Map<String, ?> report : reports) {
             String id = String.valueOf(report.get("id"));
             String name = report.get("name") == null ? "" : String.valueOf(report.get("name"));
-            Object stored = report.get("report_date");
-            String date = stored != null && DAY.matcher(String.valueOf(stored)).matches() ? String.valueOf(stored).substring(0, 10) : "";
+            // A year or month alone, or "Unknown date", is shown as it is; the row keeps its place by the stored date.
+            String day = day(report.get("report_date"));
+            String date = day.isEmpty() ? Objects.toString(report.get("report_date"), "") : day;
             List<RowFlag> flags = read.contains(id) ? List.of() : List.of(RowFlag.UNREAD);
             // The report's earlier versions go with it, as the legacy box sends them, so the report
             // page can show and compare them.
-            rows.add(new RowBlockDto.Row(name, "", date, name, "/hospitalReportManager/Display?id=" + id + "&segmentID=" + id
+            rows.add(new DatedRow(day.isEmpty() ? day(report.get("report_date_order")) : day,
+                    new RowBlockDto.Row(name, "", date, name, "/hospitalReportManager/Display?id=" + id + "&segmentID=" + id
                     + "&demographicNo=" + demographicNo
-                    + EctDisplayHRM2Action.earlierVersionsParameter(report.get("duplicateLabIds")), flags));
+                    + EctDisplayHRM2Action.earlierVersionsParameter(report.get("duplicateLabIds")), flags)));
         }
         // Newest report first, undated first (the legacy box's order).
-        rows.sort(Comparator.comparing((RowBlockDto.Row row) -> row.date().isEmpty() ? null : row.date(),
+        rows.sort(Comparator.comparing((DatedRow row) -> row.day().isEmpty() ? null : row.day(),
                 Comparator.nullsFirst(Comparator.<String>reverseOrder())));
-        return RowBlockDto.of(rows);
+        return RowBlockDto.of(rows.stream().map(DatedRow::row).toList());
+    }
+
+    /** The day of a full date, else an empty string. */
+    private static String day(Object date) {
+        return date != null && DAY.matcher(String.valueOf(date)).matches() ? String.valueOf(date).substring(0, 10) : "";
+    }
+
+    /** A row with the day it is sorted by. */
+    private record DatedRow(String day, RowBlockDto.Row row) {
     }
 
     /** The HRM reads, so a unit test can supply them. */

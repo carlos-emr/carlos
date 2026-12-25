@@ -305,6 +305,31 @@ class HrmXmlReaderAndReportUnitTest {
         assertThat(HRMReportParser.getAppropriateDateStringFromReport(report)).isEqualTo("2026-11-18 00:00:00");
     }
 
+    /** The hospital may name only a year or a month; a first of January that nobody wrote must not appear. */
+    @ParameterizedTest(name = "{0}: observed {1}, event {2}")
+    @CsvSource(textBlock = """
+            Medical Records Report,    '',                                     <cdsd:YearOnly>2018</cdsd:YearOnly>,      2018
+            Medical Records Report,    '',                                     <cdsd:YearMonth>2018-07</cdsd:YearMonth>, 2018-07
+            Medical Records Report,    '',                                     '',                                       ''
+            Medical Records Report,    <cdsd:YearOnly>2017</cdsd:YearOnly>,    <cdsd:YearMonth>2018-07</cdsd:YearMonth>, 2018-07
+            Diagnostic Imaging Report, <cdsd:YearOnly>2017</cdsd:YearOnly>,    <cdsd:YearMonth>2018-07</cdsd:YearMonth>, 2017
+            Diagnostic Imaging Report, '',                                     <cdsd:YearMonth>2018-07</cdsd:YearMonth>, 2018-07
+            Cardio Respiratory Report, <cdsd:YearMonth>2017-03</cdsd:YearMonth>, '',                                     2017-03
+            """)
+    void shouldKeepToThePartOfTheDate_thatTheHospitalSent(String reportClass, String observed, String event, String shown)
+            throws Exception {
+        String xml = textReport("FAKE text").replace("<cdsd:DateTime>2026-03-01T12:00:00</cdsd:DateTime>", event)
+                .replace("<EventDateTime></EventDateTime>", "")
+                .replace("Medical Records Report", reportClass)
+                .replace("<ResultStatus>", "<OBRContent><AccompanyingSubClass>FAKE</AccompanyingSubClass>"
+                        + (observed.isEmpty() ? "" : "<ObservationDateTime>" + observed + "</ObservationDateTime>")
+                        + "</OBRContent><ResultStatus>");
+        HRMReport report = new HRMReport(HRMReportParser.unmarshal(
+                new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8))), null);
+
+        assertThat(HRMReportParser.getAppropriateDateStringFromReport(report)).isEqualTo(shown);
+    }
+
     private static String textReport(String text) {
         return "<OmdCds xmlns=\"cds\" xmlns:cdsd=\"cds_dt\"><PatientRecord><Demographics><Names>"
                 + "<cdsd:LegalName namePurpose=\"L\">"

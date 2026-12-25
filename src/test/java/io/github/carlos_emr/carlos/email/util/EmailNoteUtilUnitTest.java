@@ -25,6 +25,8 @@ import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData.PatientForm;
+import io.github.carlos_emr.carlos.hospitalReportManager.HRMReport;
+import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportParser;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
@@ -34,6 +36,7 @@ import io.github.carlos_emr.carlos.managers.FormsManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
 import java.util.stream.Stream;
@@ -131,6 +134,19 @@ class EmailNoteUtilUnitTest extends CarlosUnitTestBase {
         assertThat(files).hasSize(5).allSatisfy(line -> assertThat(line).endsWith("(password-protected)"));
         assertThat(note).doesNotContain(PASSWORD)
                 .contains("FAKE clue", "FAKE private message", "(message.pdf, password-protected)");
+    }
+
+    @Test
+    @DisplayName("should date an attached hospital report as the hospital did")
+    void shouldNotNameTheStoredDate_whenTheHospitalGaveOnlyAYear() {
+        HRMReport sent = mock(HRMReport.class);
+        when(sent.getStatedDate()).thenReturn(new HRMReport.StatedDate(Calendar.getInstance(), "2018"), (HRMReport.StatedDate) null);
+        try (var parser = mockStatic(HRMReportParser.class)) {
+            parser.when(() -> HRMReportParser.parseReport(any(), any())).thenReturn(sent);
+
+            assertThat(note(encryptedEmail(false))).contains("HRM: FAKE report 2018 (ID: ");
+            assertThat(note(encryptedEmail(false))).contains("HRM: FAKE report Unknown date (ID: ");
+        }
     }
 
     @Test

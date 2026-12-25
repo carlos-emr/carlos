@@ -38,6 +38,7 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * Populates the eChart left navigation bar with Hospital Report Manager (HRM) documents
@@ -155,10 +156,16 @@ public class EctDisplayHRM2Action extends EctDisplayAction {
             item.setLinkTitle(rawName);
             item.setURL(popupInvocation + "; return false;");
 
+            // A year or month alone, or "Unknown date", is shown as it is; the row keeps its place by the stored date.
             Date parsedDate = parseReportDate(doc.get("report_date"));
-            item.setDate(parsedDate);
+            String shownDate = parsedDate == null ? Objects.toString(doc.get("report_date"), "")
+                    : DateUtils.formatDate(parsedDate, request.getLocale());
+            item.setDate(parsedDate == null ? parseReportDate(doc.get("report_date_order")) : parsedDate);
+            if (parsedDate == null && !shownDate.isEmpty()) {
+                item.setDateText(shownDate);
+            }
             String quickOpenKey = crop(rawName, MAX_LEN_KEY, CROP_LEN_KEY)
-                    + (parsedDate == null ? "" : "(" + DateUtils.formatDate(parsedDate, request.getLocale()) + ")");
+                    + (shownDate.isEmpty() ? "" : "(" + shownDate + ")");
 
             // The chart's style sheet paints over the row colour, so the mark is text, as for unread labs.
             String unreadMark = "";

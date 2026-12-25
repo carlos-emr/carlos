@@ -330,12 +330,12 @@ class HrmInboxVersionsIntegrationTest extends CarlosTestBase {
     }
 
     @Test
-    void shouldShowTheOtherDate_whenTheDateSearchedOnIsMissing() throws Exception {
+    void shouldShowTheDateInTheFile_whenTheDateSearchedOnIsMissing() throws Exception {
         int undated = report("FAKE-1", "20261201080000", "S", 1);
         dates(undated, null, "2026-12-20 23:45:00");
         route(undated, PROVIDER, 0);
 
-        assertDatedRows("", "", undated + " 2026-12-20 23:45:00");
+        assertDatedRows("", "", undated + " 2026-12-05 00:00:00");
         assertDatedRows("2026-12-20", "2026-12-20");
     }
 

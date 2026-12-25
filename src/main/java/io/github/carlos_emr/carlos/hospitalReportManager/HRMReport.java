@@ -84,6 +84,16 @@ public class HRMReport {
     }
 
     /**
+     * The date of a report as the hospital wrote it.
+     *
+     * @param start   Calendar the first moment of that date
+     * @param partial String the year ({@code "2018"}) or the month ({@code "2018-07"}) when the hospital gave no day,
+     *                otherwise {@code null}
+     */
+    public record StatedDate(Calendar start, String partial) {
+    }
+
+    /**
      * Immutable parsed patient address supporting both {@code <Formatted>} and {@code <Structured>}.
      *
      * @param addressLines List of non-blank address lines
@@ -367,6 +377,42 @@ public class HRMReport {
     public Calendar getFirstReportEventTime() {
         DateFullOrPartial event = firstReport == null ? null : firstReport.getEventDateTime();
         return toGregorianCalendar(event);
+    }
+
+    /**
+     * Returns the date of the first report: for imaging and cardio-respiratory reports that of the first dated
+     * accompanying observation, for other reports and when no observation is dated that of the event.
+     *
+     * @return StatedDate the date, or {@code null} when the hospital gave none
+     */
+    public StatedDate getStatedDate() {
+        if (firstReport == null) {
+            return null;
+        }
+        if (HRMReportParser.isImagingOrCardioClass(getFirstReportClass()) && firstReport.getOBRContent() != null) {
+            for (ReportsReceived.OBRContent obr : firstReport.getOBRContent()) {
+                StatedDate observed = obr == null ? null : statedDate(obr.getObservationDateTime());
+                if (observed != null) {
+                    return observed;
+                }
+            }
+        }
+        return statedDate(firstReport.getEventDateTime());
+    }
+
+    private static StatedDate statedDate(DateFullOrPartial dfp) {
+        Calendar start = toGregorianCalendar(dfp);
+        if (start == null) {
+            return null;
+        }
+        XMLGregorianCalendar written = extractBestCalendar(dfp);
+        String partial = null;
+        if (written.getMonth() == DatatypeConstants.FIELD_UNDEFINED) {
+            partial = String.format(Locale.ROOT, "%04d", written.getYear());
+        } else if (written.getDay() == DatatypeConstants.FIELD_UNDEFINED) {
+            partial = String.format(Locale.ROOT, "%04d-%02d", written.getYear(), written.getMonth());
+        }
+        return new StatedDate(start, partial);
     }
 
     public Calendar getFirstReportReceivedTime() {

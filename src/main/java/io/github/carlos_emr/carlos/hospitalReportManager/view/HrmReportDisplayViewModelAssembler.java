@@ -31,8 +31,10 @@ import io.github.carlos_emr.carlos.hospitalReportManager.HRMReport;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReport.AccompanyingObservation;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReport.ParsedAddress;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess;
+import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportParser;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportPatientLink;
 import io.github.carlos_emr.carlos.hospitalReportManager.HrmAttachmentFormat;
+import io.github.carlos_emr.carlos.hospitalReportManager.HrmReportDate;
 import io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMCategoryDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentCommentDao;
@@ -245,7 +247,7 @@ public class HrmReportDisplayViewModelAssembler {
         HrmVersionService versionSvc = hrmVersionService != null
                 ? hrmVersionService
                 : new HrmVersionService(hrmDocumentDao, hrmDocumentToDemographicDao, securityInfoManager);
-        RelatedSummary relatedSummary = resolveRelatedReports(loggedInInfo, document, reportId, versionSvc);
+        RelatedSummary relatedSummary = resolveRelatedReports(loggedInInfo, document, hrmReport, reportId, versionSvc);
 
         List<CommentRow> comments = new ArrayList<>();
         if (hrmDocumentCommentDao != null) {
@@ -278,7 +280,7 @@ public class HrmReportDisplayViewModelAssembler {
                 displayReq.inboxInline(),
                 displayReq.inWindow(),
                 reportId,
-                resolveReportDateDisplay(document, hrmReport),
+                reportDate(document, hrmReport),
                 formatDate(document.getTimeReceived()),
                 reportClass,
                 reportSubClass,
@@ -388,7 +390,8 @@ public class HrmReportDisplayViewModelAssembler {
     }
 
     private RelatedSummary resolveRelatedReports(
-            LoggedInInfo loggedInInfo, HRMDocument current, int currentId, HrmVersionService versionSvc) {
+            LoggedInInfo loggedInInfo, HRMDocument current, HRMReport currentReport, int currentId,
+            HrmVersionService versionSvc) {
         Predicate<Collection<HRMDocumentToDemographic>> accessFilter =
                 HRMReportAccess.listFilter(securityInfoManager, loggedInInfo, true);
 
@@ -441,7 +444,8 @@ public class HrmReportDisplayViewModelAssembler {
             rows.add(new RelatedReportRow(
                     id,
                     id == currentId,
-                    formatDate(doc.getReportDate()),
+                    reportDate(doc, id == currentId ? currentReport
+                            : HRMReportParser.parseReport(loggedInInfo, doc.getReportFile())),
                     nonNull(doc.getDescription())));
         }
         return new RelatedSummary(rows, notLatest, correction);
@@ -497,11 +501,8 @@ public class HrmReportDisplayViewModelAssembler {
         return providerNo;
     }
 
-    private static String resolveReportDateDisplay(HRMDocument document, HRMReport hrmReport) {
-        if (document.getReportDate() != null) {
-            return formatDate(document.getReportDate());
-        }
-        return formatCalendar(hrmReport.getFirstReportEventTime());
+    private static String reportDate(HRMDocument document, HRMReport report) {
+        return HrmReportDate.text(document, report, new SimpleDateFormat(DATE_TIME_PATTERN, Locale.ROOT));
     }
 
     private static String formatDate(Date date) {

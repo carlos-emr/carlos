@@ -211,7 +211,7 @@ public class HrmVersionService {
         Set<Integer> scope = patientIds(patients.findByHrmDocumentId(displayed.getId()));
         if (scope.isEmpty() || !canRead(info, scope)) return new History(List.of(), true);
         var group = ReportGroup.of(report, scope, displayed);
-        List<HRMDocument> rows = new ArrayList<>();
+        Map<HRMDocument, HRMReport> rows = new LinkedHashMap<>();
         Set<Integer> seen = new HashSet<>();
         boolean incomplete = false;
         for (String value : candidates) {
@@ -227,7 +227,7 @@ public class HrmVersionService {
             HRMReport other = HRMReportParser.parseReport(info, candidate.getReportFile());
             if (other == null || !(originalOf(candidate) == originalOf(displayed)
                     || group.equals(ReportGroup.of(other, scope, candidate)))) { incomplete = true; continue; }
-            rows.add(candidate);
+            rows.put(candidate, other);
         }
         return new History(format(rows, locale), incomplete);
     }
@@ -251,16 +251,17 @@ public class HrmVersionService {
         return ids;
     }
 
-    static List<Version> format(List<HRMDocument> documents, Locale locale) {
+    /** Newest stored date first; {@code reports} are the stored reports with their parsed files, null for an unreadable one. */
+    static List<Version> format(Map<HRMDocument, HRMReport> reports, Locale locale) {
         var bundle = ResourceBundle.getBundle("oscarResources", locale);
         DateFormat dates = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT, locale);
         String unknown = bundle.getString("hrm.version.unknownDate");
-        return documents.stream().sorted(Comparator.comparing(HRMDocument::getReportDate,
+        return reports.keySet().stream().sorted(Comparator.comparing(HRMDocument::getReportDate,
                     Comparator.nullsLast(Comparator.reverseOrder()))
                 .thenComparing(HRMDocument::getTimeReceived, Comparator.nullsLast(Comparator.reverseOrder()))
                 .thenComparing(HRMDocument::getId, Comparator.reverseOrder()))
                 .map(d -> {
-                    String report = d.getReportDate() == null ? unknown : dates.format(d.getReportDate());
+                    String report = HrmReportDate.textOrUnknown(d, reports.get(d), dates, locale);
                     String received = d.getTimeReceived() == null ? unknown : dates.format(d.getTimeReceived());
                     return new Version(d.getId(), report, received,
                             new MessageFormat(bundle.getString("hrm.version.label"), locale).format(new Object[]{report, received}));

@@ -88,6 +88,7 @@ public class LabResultData implements Comparable<LabResultData> {
     public int finalResultsCount = 0;
     public String lastUpdateDate;
     public String dateTime;
+    private String dateTimeOrder;
     private Date dateTimeObr;
     public String priority;
     public String requestingClient;
@@ -386,6 +387,16 @@ public class LabResultData implements Comparable<LabResultData> {
             this.requestingClient = prd.findPathnetOrderingProvider(this.segmentID);
         }*/
         return this.requestingClient;
+    }
+
+    /** Sets the full date to sort by when {@link #dateTime} is less than that, such as a year alone. */
+    public void setDateTimeOrder(String dateTimeOrder) {
+        this.dateTimeOrder = dateTimeOrder;
+    }
+
+    /** @return the text of the date to sort by: {@link #getDateTime()} unless another was set */
+    public String getDateTimeOrder() {
+        return dateTimeOrder == null ? getDateTime() : dateTimeOrder;
     }
 
     public Date getDateObj() {

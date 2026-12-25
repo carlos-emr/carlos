@@ -391,7 +391,7 @@ autoCompleted['<carlos:encode value='<%= acItem.key() %>' context="javaScriptBlo
             out.println("</a>");
             out.println("</span>");
 
-            if (item.getDate() != null) {
+            if (item.getDate() != null || item.getDateText() != null) {
                 out.println("<span style=\"z-index: 100; order:2; flex-shrink:0; " + dateColour + " overflow:hidden;   position:relative; height:1.2em; white-space:nowrap; float:right; text-align:right;\">");
 
                 if (item.isURLJavaScript()) {
@@ -405,7 +405,9 @@ autoCompleted['<carlos:encode value='<%= acItem.key() %>' context="javaScriptBlo
                     // A measurement value is stored text; titles are HTML by contract, values are not (#7107).
                     out.println(SafeEncode.forHtmlContent(item.getValue()));
                 }
-                out.println(DateUtils.getDate(item.getDate(), dateFormat, request.getLocale()));
+                out.println(item.getDateText() == null
+                        ? DateUtils.getDate(item.getDate(), dateFormat, request.getLocale())
+                        : SafeEncode.forHtmlContent(item.getDateText()));
                 out.println("</a>");
                 out.println("</span>");
             }

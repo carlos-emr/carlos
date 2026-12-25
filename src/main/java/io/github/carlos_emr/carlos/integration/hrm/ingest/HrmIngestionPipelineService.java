@@ -662,6 +662,8 @@ public class HrmIngestionPipelineService {
         doc.setReportFile(truncate(storedBasename, 255));
         doc.setNumDuplicatesReceived(Integer.valueOf(0));
         Date resolvedDate = resolveReportDate(report);
+        // Always a full date, or searches by date would never find the report. HrmReportDate tells the reader what
+        // the hospital really gave.
         doc.setReportDate(resolvedDate != null ? resolvedDate : now);
         doc.setParentReport(parentReportId);
         doc.setSourceFacility(truncate(report.getSendingFacilityId(), 120));

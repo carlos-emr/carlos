@@ -24,10 +24,12 @@ class HrmVersionServiceUnitTest extends CarlosUnitTestBase {
         HRMDocument second = new HRMDocument(); org.springframework.test.util.ReflectionTestUtils.setField(second, "id", 2); second.setReportDate(new Date(1000));
         HRMDocument unknown = new HRMDocument(); org.springframework.test.util.ReflectionTestUtils.setField(unknown, "id", 3);
         List<HRMDocument> input = List.of(first, unknown, second);
-        var rows = HrmVersionService.format(input, Locale.ENGLISH);
+        Map<HRMDocument, HRMReport> unreadable = new LinkedHashMap<>();
+        input.forEach(document -> unreadable.put(document, null));
+        var rows = HrmVersionService.format(unreadable, Locale.ENGLISH);
         assertThat(rows).extracting(HrmVersionService.Version::id).containsExactly(2, 1, 3);
         assertThat(rows.getLast().label()).contains("Unknown date");
-        assertThat(input).containsExactly(first, unknown, second);
+        assertThat(unreadable.keySet()).containsExactly(first, unknown, second);
     }
     @Test void shouldMarkMissingAndMalformedIdsIncomplete_withoutRenderingUnverifiedIds() {
         var docs = mock(HRMDocumentDao.class); var links = mock(HRMDocumentToDemographicDao.class);
