@@ -694,21 +694,12 @@ public class RxUtil {
 
     /** Whether the length covers the refills too: 30 tablets with 2 repeats for {@code 1 tab daily x 90 days}. */
     public static boolean coversAllFills(RxPrescriptionData.Prescription rx) {
-        if (rx == null || rx.getRepeat() <= 0 || rx.getPrn()
-                || hasUnitName(rx.getUnitName()) || rx.isMitte()
-                || !isBareQuantity(rx.getQuantity()) || !isStringToNumber(rx.getDuration())) {
-            return false;
-        }
-        int daysPerUnit = (int) findNDays(StringUtils.defaultString(rx.getDurationUnit()));
-        if (daysPerUnit <= 0) {
+        if (!hasRefillableCountedCourse(rx)) {
             return false;
         }
         ExactAmount oneFillQty = ExactAmount.parse(rx.getQuantity());
-        if (oneFillQty.numerator().signum() <= 0) {
-            return false;
-        }
         String coveredDays = wholeDurationUnits(rx, "D");
-        if (coveredDays == null || new BigDecimal(coveredDays).signum() <= 0) {
+        if (oneFillQty.numerator().signum() <= 0 || coveredDays == null || new BigDecimal(coveredDays).signum() <= 0) {
             return false;
         }
         ParsedSig directions = readStoredDirections(rx);
@@ -716,8 +707,21 @@ public class RxUtil {
         if (sites == 0) {
             return false;
         }
+        return fillsCoverCourseRange(rx, directions, sites, oneFillQty);
+    }
+
+    private static boolean hasRefillableCountedCourse(RxPrescriptionData.Prescription rx) {
+        if (rx == null || rx.getRepeat() <= 0 || rx.getPrn()
+                || hasUnitName(rx.getUnitName()) || rx.isMitte()
+                || !isBareQuantity(rx.getQuantity()) || !isStringToNumber(rx.getDuration())) {
+            return false;
+        }
+        return findNDays(StringUtils.defaultString(rx.getDurationUnit())) > 0;
+    }
+
+    private static boolean fillsCoverCourseRange(RxPrescriptionData.Prescription rx, ParsedSig directions,
+                                                 int sites, ExactAmount oneFillQty) {
         ExactAmount maxDose = effectiveDoseAmount(rx, directions, false);
-        ExactAmount minDose = effectiveDoseAmount(rx, directions, true);
         if (maxDose == null || maxDose.numerator().signum() <= 0) {
             return false;
         }
@@ -731,6 +735,7 @@ public class RxUtil {
         if (totalQty.isAbove(neededAtMax)) {
             return false;
         }
+        ExactAmount minDose = effectiveDoseAmount(rx, directions, true);
         ExactAmount lowerDose = minDose != null && minDose.numerator().signum() > 0 && !minDose.isAbove(maxDose)
                 ? minDose : maxDose;
         ExactAmount neededAtMin = lowerDose.equals(maxDose) ? neededAtMax
@@ -1128,8 +1133,8 @@ public class RxUtil {
                                                     String durationUnit, RxPrescriptionData.Prescription rx) {
         String storedDirections = rx == null ? null : trimSpecial(rx);
         ProductContext ctx = rx == null ? ProductContext.ofForm("") : productContextOf(rx);
-        return SigDispense.dispenseAmount(dose, sites, frequency, dailyRateOverride, duration, durationUnit,
-                storedDirections, ctx);
+        return SigDispense.dispenseAmount(new SigDispense.DispenseRequest(
+                dose, sites, frequency, dailyRateOverride, duration, durationUnit, storedDirections, ctx));
     }
 
     /** The only way into the parser: directions that it fails on count as directions that were not understood. */
@@ -1166,12 +1171,7 @@ public class RxUtil {
      */
     private static String catalogRouteHint(RxPrescriptionData.Prescription rx) {
         String atc = StringUtils.trimToEmpty(rx.getAtcCode());
-        String route = StringUtils.trimToEmpty(rx.getCatalogRoute()).toLowerCase(Locale.ROOT);
-        boolean ophthalmic = route.contains("ophthalmic");
-        boolean otic = route.contains("otic");
-        String organ = ophthalmic && otic ? "ophthalmic otic"
-                : ophthalmic ? "ophthalmic"
-                : otic ? "otic" : "";
+        String organ = RxPrescriptionData.extractOrganCatalogRoute(rx.getCatalogRoute());
         if (atc.isEmpty()) {
             return organ;
         }
@@ -1244,33 +1244,6 @@ public class RxUtil {
             return decimalPoint > start ? new NumberToken(text, start, decimalPoint) : null;
         }
         return index > start ? new NumberToken(text, start, index) : null;
-    }
-
-    private static String parseFooterMixedFraction(String number, int wholeEnd) {
-        String whole = number.substring(0, wholeEnd).trim();
-        if (!isPlainInteger(whole)) {
-            return null;
-        }
-        String rest = number.substring(wholeEnd).trim();
-        if (rest.regionMatches(true, 0, "and ", 0, 4)) {
-            rest = rest.substring(4).trim();
-        }
-        int slash = rest.indexOf('/');
-        if (slash <= 0 || slash == rest.length() - 1) {
-            return null;
-        }
-        String numPart = rest.substring(0, slash);
-        String denPart = rest.substring(slash + 1);
-        if (!isPlainInteger(numPart) || !isPlainInteger(denPart)) {
-            return null;
-        }
-        BigInteger numerator = new BigInteger(numPart);
-        BigInteger denominator = new BigInteger(denPart);
-        if (numerator.signum() <= 0 || numerator.compareTo(denominator) >= 0) {
-            return null;
-        }
-        BigInteger improper = new BigInteger(whole).multiply(denominator).add(numerator);
-        return improper + "/" + denominator;
     }
 
     private static class NumberToken {
@@ -1642,6 +1615,33 @@ public class RxUtil {
                 return null;
             }
         }
+
+        private static String parseFooterMixedFraction(String number, int wholeEnd) {
+            String whole = number.substring(0, wholeEnd).trim();
+            if (!isPlainInteger(whole)) {
+                return null;
+            }
+            String rest = number.substring(wholeEnd).trim();
+            if (rest.regionMatches(true, 0, "and ", 0, 4)) {
+                rest = rest.substring(4).trim();
+            }
+            int slash = rest.indexOf('/');
+            if (slash <= 0 || slash == rest.length() - 1) {
+                return null;
+            }
+            String numPart = rest.substring(0, slash);
+            String denPart = rest.substring(slash + 1);
+            if (!isPlainInteger(numPart) || !isPlainInteger(denPart)) {
+                return null;
+            }
+            BigInteger numerator = new BigInteger(numPart);
+            BigInteger denominator = new BigInteger(denPart);
+            if (numerator.signum() <= 0 || numerator.compareTo(denominator) >= 0) {
+                return null;
+            }
+            BigInteger improper = new BigInteger(whole).multiply(denominator).add(numerator);
+            return improper + "/" + denominator;
+        }
     }
 
     private static boolean isPlainInteger(String value) {
@@ -1864,51 +1864,35 @@ public class RxUtil {
 
     public static void setSpecialQuantityRepeat(RxPrescriptionData.Prescription rx, String defaultQuantity) {
         DrugDao dao = (DrugDao) SpringUtils.getBean(DrugDao.class);
+        Drug previous = findPreviousDrug(dao, rx);
+        if (previous != null) {
+            setResultSpecialQuantityRepeat(rx, previous);
+        } else {
+            setDefaultSpecialQuantityRepeat(rx, defaultQuantity);
+        }
+    }
 
+    private static Drug findPreviousDrug(DrugDao dao, RxPrescriptionData.Prescription rx) {
         if (rx.getRegionalIdentifier() != null && rx.getRegionalIdentifier().length() > 1) {
             p("if1");
             p(rx.getRegionalIdentifier());
-            //query the database to see if there is a prescript with same din as this prescript.
-            // String sql = "SELECT * FROM drugs WHERE regional_identifier='" + prescript.getRegionalIdentifier() + "' order by written_date desc"; //most recent is the first.
-
-            List<Drug> drugs = dao.findByRegionBrandDemographicAndProvider(rx.getRegionalIdentifier(), rx.getBrandName(), rx.getDemographicNo(), rx.getProviderNo());
-            if (drugs.isEmpty()) {
-                setDefaultSpecialQuantityRepeat(rx, defaultQuantity);
-            } else {
-                setResultSpecialQuantityRepeat(rx, drugs.get(0));
-            }
-        } else {
-            p("else2");
-            if (rx.getBrandName() != null && rx.getBrandName().length() > 1) {
-                p("if2");
-
-                Drug drug = dao.findByBrandNameDemographicAndProvider(rx.getBrandName(), rx.getDemographicNo(), rx.getProviderNo());
-
-                //if none, query database to see if there is prescript with same brandname.
-                //if there are multiple, use latest.
-                if (drug == null)
-                    //else, set to special to "", quantity to "30", repeat to "0".
-                    setDefaultSpecialQuantityRepeat(rx, defaultQuantity);
-                else setResultSpecialQuantityRepeat(rx, drug);
-            } else {
-                p("if3");
-                if (rx.getCustomName() != null && rx.getCustomName().length() > 1) {
-                    p("customName is not null");
-
-                    Drug drug = dao.findByCustomNameDemographicIdAndProviderNo(rx.getCustomName(), rx.getDemographicNo(), rx.getProviderNo());
-                    //if none, query database to see if there is prescript with same customName.
-                    //if there are multiple, use latest.
-                    if (drug != null) {
-                        setResultSpecialQuantityRepeat(rx, drug);
-                    } else {
-                        setDefaultSpecialQuantityRepeat(rx, defaultQuantity);
-                    }
-                } else {
-                    //else, set to special to "", quantity to "30", repeat to "0".
-                    setDefaultSpecialQuantityRepeat(rx, defaultQuantity);
-                }
-            }
+            List<Drug> drugs = dao.findByRegionBrandDemographicAndProvider(
+                    rx.getRegionalIdentifier(), rx.getBrandName(), rx.getDemographicNo(), rx.getProviderNo());
+            return drugs.isEmpty() ? null : drugs.get(0);
         }
+        p("else2");
+        if (rx.getBrandName() != null && rx.getBrandName().length() > 1) {
+            p("if2");
+            return dao.findByBrandNameDemographicAndProvider(
+                    rx.getBrandName(), rx.getDemographicNo(), rx.getProviderNo());
+        }
+        p("if3");
+        if (rx.getCustomName() != null && rx.getCustomName().length() > 1) {
+            p("customName is not null");
+            return dao.findByCustomNameDemographicIdAndProviderNo(
+                    rx.getCustomName(), rx.getDemographicNo(), rx.getProviderNo());
+        }
+        return null;
     }
 
     public static boolean checkDiscontinuedBefore(RxPrescriptionData.Prescription rx) {

@@ -117,26 +117,35 @@ public final class StagedSigCalculator {
         if (rx.isDurationFromMitte()) {
             rx.setDurationSpecifiedByUser(false);
         }
-        String displayedQuantity = rx.getDispenseQuantityText();
         boolean carriedDispensing = rx.hasRecordedDispenseFields();
-        boolean normalizeNewCount = !carriedDispensing && StringUtils.isBlank(rx.getUnitName())
-                && RxUtil.isBareQuantity(normalizedQuantity);
-        boolean suggested = rx.isQuantitySuggested() && displayedQuantity.equals(normalizedQuantity);
+        applySubmittedQuantity(rx, normalizedQuantity, rx.getDispenseQuantityText(), carriedDispensing);
+        if (!rx.isDurationSpecifiedByUser()) {
+            deriveDurationKeepingRecordedCourse(rx, carriedDispensing);
+        }
+    }
+
+    private static void applySubmittedQuantity(Prescription rx, String normalizedQuantity,
+                                               String displayedQuantity, boolean carriedDispensing) {
         if (normalizedQuantity.isBlank() && !(carriedDispensing && displayedQuantity.isEmpty())) {
             // An emptied field is the prescriber's choice of no quantity: nothing is printed and nothing comes back.
             rx.leaveQuantityBlank();
             rx.claimQuantity();
-        } else if (normalizeNewCount || (!carriedDispensing && displayedQuantity.isEmpty())
-                || !displayedQuantity.equals(normalizedQuantity)) {
-            RxUtil.applyQuantityText(rx, normalizedQuantity);
-            if (suggested) {
-                rx.suggestQuantity(rx.getQuantity());
-            } else {
-                rx.claimQuantity();
-            }
+            return;
         }
-        if (!rx.isDurationSpecifiedByUser()) {
-            deriveDurationKeepingRecordedCourse(rx, carriedDispensing);
+        boolean normalizeNewCount = !carriedDispensing && StringUtils.isBlank(rx.getUnitName())
+                && RxUtil.isBareQuantity(normalizedQuantity);
+        boolean needsApply = normalizeNewCount
+                || (!carriedDispensing && displayedQuantity.isEmpty())
+                || !displayedQuantity.equals(normalizedQuantity);
+        if (!needsApply) {
+            return;
+        }
+        boolean keepSuggested = rx.isQuantitySuggested() && displayedQuantity.equals(normalizedQuantity);
+        RxUtil.applyQuantityText(rx, normalizedQuantity);
+        if (keepSuggested) {
+            rx.suggestQuantity(rx.getQuantity());
+        } else {
+            rx.claimQuantity();
         }
     }
 
@@ -280,22 +289,36 @@ public final class StagedSigCalculator {
         boolean carriedHasValue = !before.isQuantitySuggested() && !"0".equals(before.getQuantity())
                 && !before.getDispenseQuantityText().isEmpty();
         if (calculated.isQuantitySuggested()) {
-            boolean contradictsPrior = carriedCount != null && !carriedCount.equals(before.getQuantity());
-            boolean own = carriedHasValue && (before.isQuantityTyped() || contradictsPrior);
-            if (own && !Objects.equals(before.getQuantity(), calculated.getQuantity())) {
-                String counted = calculated.getQuantity();
-                calculated.copyDispenseFieldsFrom(before);
-                calculated.setNoQuantityReason(null, "");
-                calculated.setDirectionsCountedQuantity(counted);
-            } else if (carriedHasValue
-                    && ((carriedCount != null && carriedCount.equals(before.getQuantity()))
-                            || (before.getCardOrigin() == StagedSig.CardOrigin.RENEWAL_FROM_ISSUED
-                                    && StringUtils.isNotBlank(before.getSpecial())))
-                    && !Objects.equals(before.getQuantity(), calculated.getQuantity())) {
-                calculated.setPreviousCarriedQuantity(before.getQuantity());
-            }
+            settleSuggestedQuantity(before, calculated, carriedCount, carriedHasValue);
+        } else {
+            settleUncountedQuantity(before, calculated, carriedCount, carriedHasValue);
+        }
+    }
+
+    private static void settleSuggestedQuantity(Prescription before, Prescription calculated,
+                                                String carriedCount, boolean carriedHasValue) {
+        if (!carriedHasValue || Objects.equals(before.getQuantity(), calculated.getQuantity())) {
             return;
         }
+        boolean contradictsPrior = carriedCount != null && !carriedCount.equals(before.getQuantity());
+        if (before.isQuantityTyped() || contradictsPrior) {
+            String counted = calculated.getQuantity();
+            calculated.copyDispenseFieldsFrom(before);
+            calculated.setNoQuantityReason(null, "");
+            calculated.setDirectionsCountedQuantity(counted);
+        } else if (isReplaceableCarriedQuantity(before, carriedCount)) {
+            calculated.setPreviousCarriedQuantity(before.getQuantity());
+        }
+    }
+
+    private static boolean isReplaceableCarriedQuantity(Prescription before, String carriedCount) {
+        return (carriedCount != null && carriedCount.equals(before.getQuantity()))
+                || (before.getCardOrigin() == StagedSig.CardOrigin.RENEWAL_FROM_ISSUED
+                        && StringUtils.isNotBlank(before.getSpecial()));
+    }
+
+    private static void settleUncountedQuantity(Prescription before, Prescription calculated,
+                                                String carriedCount, boolean carriedHasValue) {
         calculated.copyDispenseFieldsFrom(before);
         if (RxUtil.hasUnitName(calculated.getUnitName())) {
             return;
@@ -306,8 +329,7 @@ public final class StagedSigCalculator {
         if (!calculated.isQuantitySuggested() && !matchingRenewal) {
             return;
         }
-        NoQuantityReason reason = calculated.getNoQuantityReason();
-        if (reason == NoQuantityReason.NO_LENGTH && calculated.getDefaultQuantity() != null) {
+        if (calculated.getNoQuantityReason() == NoQuantityReason.NO_LENGTH && calculated.getDefaultQuantity() != null) {
             RxUtil.applyQuantityText(calculated, calculated.getDefaultQuantity());
             calculated.suggestQuantity(calculated.getQuantity());
         } else {

@@ -32,7 +32,6 @@ package io.github.carlos_emr.carlos.prescript.util;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -335,26 +334,22 @@ public class RxInstructionPolicy {
     private static void addPolicy(Pattern[] patterns, String instructions, List<String> errors, String violation,
             String replacement, java.util.Locale locale) {
         for (Pattern p : patterns) {
-            Matcher m = p.matcher(instructions);
-            if (m.find()) {
-                String message;
-                if (locale != null) {
-                    String key = replacement != null ? "WriteScript.policy.doNotUse" : "WriteScript.policy.violation";
-                    String localized = io.github.carlos_emr.carlos.utility.LocaleUtils.getMessage(locale, key);
-                    message = localized.replace("{0}", violation);
-                    if (replacement != null) {
-                        message = message.replace("{1}", replacement);
-                    }
-                } else {
-                    message = "Policy Violation: '" + violation + "'";
-                    if (replacement != null) {
-                        message += "\nPlease use: " + replacement;
-                    }
-                }
-                errors.add(message);
+            if (p.matcher(instructions).find()) {
+                errors.add(formatPolicyMessage(violation, replacement, locale));
                 return;
             }
         }
+    }
+
+    private static String formatPolicyMessage(String violation, String replacement, java.util.Locale locale) {
+        if (locale != null) {
+            String key = replacement != null ? "WriteScript.policy.doNotUse" : "WriteScript.policy.violation";
+            String localized = io.github.carlos_emr.carlos.utility.LocaleUtils.getMessage(locale, key)
+                    .replace("{0}", violation);
+            return replacement != null ? localized.replace("{1}", replacement) : localized;
+        }
+        String message = "Policy Violation: '" + violation + "'";
+        return replacement != null ? message + "\nPlease use: " + replacement : message;
     }
 
 }

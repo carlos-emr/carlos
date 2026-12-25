@@ -263,10 +263,7 @@ final class ProductDoseResolver {
         }
         DoseUnit unit = dose.unit();
         if (unit == DoseUnit.GRAM && weighed && !injected) {
-            ExactAmount maxGrams = form.is(Trait.POWDER) || !form.is(Trait.TOPICAL) && !applied
-                    ? MOST_GRAMS_BULK_POWDER : MOST_GRAMS_TOPICAL;
-            return dose.max().isAbove(maxGrams)
-                    ? doubt(SigDoubt.IMPLAUSIBLE_COUNT) : new UnitCount(dose.min(), dose.max());
+            return ofWeighedGrams(dose);
         }
         if (unit == DoseUnit.INTERNATIONAL_UNIT && (isActivityOfALiquid(dose) || isCountOrActivity(dose))) {
             return doubt(SigDoubt.DOSE_IN_UNITS);
@@ -277,6 +274,17 @@ final class ProductDoseResolver {
         if (!strength.written() && (rectal || !form.is(Trait.LIQUID) || injected && form.is(Trait.POWDER))) {
             return explicitUnits(dose);
         }
+        return convertStrengthToProductUnits(dose, unit);
+    }
+
+    private UnitCount ofWeighedGrams(Dose dose) {
+        ExactAmount maxGrams = form.is(Trait.POWDER) || !form.is(Trait.TOPICAL) && !applied
+                ? MOST_GRAMS_BULK_POWDER : MOST_GRAMS_TOPICAL;
+        return dose.max().isAbove(maxGrams)
+                ? doubt(SigDoubt.IMPLAUSIBLE_COUNT) : new UnitCount(dose.min(), dose.max());
+    }
+
+    private UnitCount convertStrengthToProductUnits(Dose dose, DoseUnit unit) {
         if (strength.isNumberOnly()) {
             // "20 mg" of "Lipitor 20" is one tablet; for "40 mg" the name would have to say 20 of what
             boolean same = strength.ingredients().getFirst().amount().sameValue(dose.min());
@@ -288,20 +296,25 @@ final class ProductDoseResolver {
         if (isVolumeMissing()) {
             return doubt(SigDoubt.STRENGTH_UNKNOWN);
         }
-        if (dose.saysWhatEachUnitHolds() && strength.volume() == null
-                && !strength.isHeldBy(dose.strength().amount(), dose.strength().unit(), ExactAmount.ONE)) {
+        if (contradictsUnitStrength(dose)) {
             return doubt(SigDoubt.STRENGTH_CONTRADICTS_COUNT);                     // "2 x 500 mg" of a 250 mg tablet
         }
-        boolean onePatch = strength.isHeldBy(dose.max(), unit, ExactAmount.ONE);
-        if (strength.hourly() && dose.strength() == null && !onePatch) {
+        if (strength.hourly() && dose.strength() == null && !strength.isHeldBy(dose.max(), unit, ExactAmount.ONE)) {
             return doubt(SigDoubt.STRENGTH_NOT_CONVERTIBLE);
         }
         if (isWrittenAsBothIngredients(dose) || dose.isFixed() && isWholeEnema(dose.max(), unit)) {
             return UnitCount.ONE;
         }
         UnitCount held = unitsHolding(dose);
-        return held == null ? doubt(SigDoubt.STRENGTH_NOT_CONVERTIBLE)
-                : strength.volume() == null ? asUnits(held) : asVolume(held);
+        if (held == null) {
+            return doubt(SigDoubt.STRENGTH_NOT_CONVERTIBLE);
+        }
+        return strength.volume() == null ? asUnits(held) : asVolume(held);
+    }
+
+    private boolean contradictsUnitStrength(Dose dose) {
+        return dose.saysWhatEachUnitHolds() && strength.volume() == null
+                && !strength.isHeldBy(dose.strength().amount(), dose.strength().unit(), ExactAmount.ONE);
     }
 
     private UnitCount unitsHolding(Dose dose) {
@@ -419,41 +432,66 @@ final class ProductDoseResolver {
         if (!form.isTakenIn(dose.unit()) || isInjection() && NEVER_INJECTED.contains(dose.unit())) {
             return doubt(SigDoubt.UNIT_OF_ANOTHER_FORM);
         }
-        boolean activity = isInjection() && !(dose.isFixed() && dose.max().sameValue(ExactAmount.ONE));
-        boolean poured = isPoured && !(rectal && !dose.max().isAbove(MOST_ENEMAS));        // "1 PR": one enema
-        if (dose.unit() == DoseUnit.UNSTATED && (poured || activity)) {
+        if (isUnstatedPouredOrInjected(dose)) {
             return doubt(SigDoubt.UNIT_MISSING);                           // "1 BID" of a syrup, "10 BID" of insulin
         }
         Dose.Strength beside = dose.strength();
-        boolean spoonOfPowder = strength.isPure() && form.is(Trait.POWDER) && !injected
-                && dose.unit() == DoseUnit.MILLILITRE;
-        if (beside == null && spoonOfPowder) {
+        if (beside == null && isWeighedSpoonOfPowder(dose)) {
             return doubt(SigDoubt.STRENGTH_NOT_CONVERTIBLE);               // "4 tsp" of a powder that is weighed
         }
         if (beside != null && beside.unit().isStrength()) {
-            boolean spoons = form.is(Trait.POWDER) && beside.unit() == DoseUnit.GRAM && (dose.unit() == DoseUnit.SCOOP
-                    || strength.isPure() && dose.unit() == DoseUnit.MILLILITRE)
-                    && !(strength.isComparableWith(beside.unit()) && !strength.isPure() && agrees(dose, beside));
-            if (spoons || form.is(Trait.TOPICAL) && dose.unit() != DoseUnit.MILLILITRE) {
+            if (usesBesideWeight(dose, beside)) {
                 return weightOf(dose, beside);
             }
-            // "10 mL (500 mg)" of a liquid with 250 mg in an unknown volume cannot be checked, and neither can
-            // "1 vial (5 mg)" of a solution of 2 mg/mL
-            boolean unchecked = strength.volume() == null
-                    ? dose.unit() == DoseUnit.MILLILITRE || dose.unit() == DoseUnit.VIAL && form.is(Trait.LIQUID)
-                    : dose.unit() == DoseUnit.VIAL && strength.volume().sameValue(ExactAmount.ONE);
-            if (!unchecked && strength.isComparableWith(beside.unit()) && !agrees(dose, beside)) {
-                return doubt(SigDoubt.STRENGTH_CONTRADICTS_COUNT);
-            }
-            if (!strength.isComparableWith(beside.unit()) && beside.scope() == Dose.Scope.RESTATED) {
-                return doubt(SigDoubt.STRENGTH_UNKNOWN);
+            SigDoubt besideDoubt = checkBesideStrength(dose, beside);
+            if (besideDoubt != null) {
+                return doubt(besideDoubt);
             }
         }
+        return resolveCountAfterBesideCheck(dose, beside);
+    }
+
+    private boolean isUnstatedPouredOrInjected(Dose dose) {
+        if (dose.unit() != DoseUnit.UNSTATED) {
+            return false;
+        }
+        boolean activity = isInjection() && !(dose.isFixed() && dose.max().sameValue(ExactAmount.ONE));
+        boolean poured = isPoured && !(rectal && !dose.max().isAbove(MOST_ENEMAS));        // "1 PR": one enema
+        return poured || activity;
+    }
+
+    private boolean isWeighedSpoonOfPowder(Dose dose) {
+        return strength.isPure() && form.is(Trait.POWDER) && !injected && dose.unit() == DoseUnit.MILLILITRE;
+    }
+
+    private boolean usesBesideWeight(Dose dose, Dose.Strength beside) {
+        boolean spoons = form.is(Trait.POWDER) && beside.unit() == DoseUnit.GRAM
+                && (dose.unit() == DoseUnit.SCOOP || strength.isPure() && dose.unit() == DoseUnit.MILLILITRE)
+                && !(strength.isComparableWith(beside.unit()) && !strength.isPure() && agrees(dose, beside));
+        return spoons || form.is(Trait.TOPICAL) && dose.unit() != DoseUnit.MILLILITRE;
+    }
+
+    private SigDoubt checkBesideStrength(Dose dose, Dose.Strength beside) {
+        // "10 mL (500 mg)" of a liquid with 250 mg in an unknown volume cannot be checked, and neither can
+        // "1 vial (5 mg)" of a solution of 2 mg/mL
+        boolean unchecked = strength.volume() == null
+                ? dose.unit() == DoseUnit.MILLILITRE || dose.unit() == DoseUnit.VIAL && form.is(Trait.LIQUID)
+                : dose.unit() == DoseUnit.VIAL && strength.volume().sameValue(ExactAmount.ONE);
+        if (!unchecked && strength.isComparableWith(beside.unit()) && !agrees(dose, beside)) {
+            return SigDoubt.STRENGTH_CONTRADICTS_COUNT;
+        }
+        if (!strength.isComparableWith(beside.unit()) && beside.scope() == Dose.Scope.RESTATED) {
+            return SigDoubt.STRENGTH_UNKNOWN;
+        }
+        return null;
+    }
+
+    private UnitCount resolveCountAfterBesideCheck(Dose dose, Dose.Strength beside) {
         boolean confirmed = beside != null && beside.unit().isStrength()           // "2.5 (12.5 mg) daily"
                 && (beside.scope() != Dose.Scope.IN_ALL || isHeldBy(beside, dose.max()));
         if (dose.unit() == DoseUnit.UNSTATED && !confirmed
                 && (mayBeAnAmountOfDrug(dose.min()) || mayBeAnAmountOfDrug(dose.max())
-                || hasAmountsOfDrug && mayBeOneMoreAmount(dose.max()))) {
+                        || hasAmountsOfDrug && mayBeOneMoreAmount(dose.max()))) {
             return doubt(SigDoubt.UNIT_MISSING);                                   // "0.125 daily" of a 0.125 mg tablet
         }
         ExactAmount named = unitsNamedByStrength(dose);
@@ -461,18 +499,22 @@ final class ProductDoseResolver {
             // "Take 500 BID" of a 500 mg tablet is one tablet; "Take 10 daily" of a 5 mg tablet is ten or two
             return dose.max().isAbove(MOST_UNITS) ? new UnitCount(named, named) : doubt(SigDoubt.UNIT_MISSING);
         }
+        ExactAmount most = maxPlausibleCount(dose, beside);
+        return most != null && dose.max().isAbove(most)
+                ? doubt(SigDoubt.IMPLAUSIBLE_COUNT) : new UnitCount(dose.min(), dose.max());
+    }
+
+    private ExactAmount maxPlausibleCount(Dose dose, Dose.Strength beside) {
         boolean measured = form.is(Trait.LIQUID) || form.is(Trait.TOPICAL) || strength.volume() != null;
         boolean checked = beside != null && beside.unit().isStrength() && strength.isComparableWith(beside.unit());
-        ExactAmount most = switch (dose.unit()) {
+        return switch (dose.unit()) {
             case PATCH, SUPPOSITORY, APPLICATOR -> MOST_NAMED_UNITS;
             case SPRAY, PUMP, VIAL, SACHET, SCOOP, APPLICATION -> MOST_SPRAYED_OR_PACKED;
             case DROP -> eyeOrEar ? MOST_EYE_OR_EAR_UNITS : MOST_ORAL_DROPS;
             case MILLILITRE -> eyeOrEar ? MOST_EYE_OR_EAR_UNITS : MOST_EXPLICIT_MILLILITRES;
-            case UNSTATED -> eyeOrEar ? MOST_EYE_OR_EAR_UNITS : measured ? MOST_MILLILITRES : MOST_UNITS;
+            case UNSTATED -> eyeOrEar ? MOST_EYE_OR_EAR_UNITS : (measured ? MOST_MILLILITRES : MOST_UNITS);
             default -> checked ? MOST_CHECKED_UNITS : MOST_UNITS;
         };
-        return most != null && dose.max().isAbove(most)
-                ? doubt(SigDoubt.IMPLAUSIBLE_COUNT) : new UnitCount(dose.min(), dose.max());
     }
 
     /** A solution with units in each millilitre, such as insulin, is injected. */
@@ -671,52 +713,75 @@ final class ProductDoseResolver {
      */
     ExactAmount drugIn(Dose dose, UnitCount units, DoseUnit unit, int ingredient) {
         if (dose.unit().isStrength()) {
-            List<ProductStrength> parts = strength.isComparableWith(unit) && !strength.hourly()
-                    ? strength.parts(unit) : List.of();
-            if (units != null && parts.size() > ingredient
-                    && (parts.size() > 1 || dose.second() != null || isWrittenAsBothIngredients(dose))) {
-                ProductStrength.Ingredient part = parts.get(ingredient).ingredients().getFirst();
-                String qUnit = quantityUnit(dose);
-                if (strength.volume() == null && qUnit.isEmpty()) {
-                    return part.unit().inBaseUnits(part.amount()).times(units.max());
-                }
-                if (strength.volume() != null && qUnit.equals("mL")) {
-                    return part.unit().inBaseUnits(part.amount()).times(units.max()).dividedBy(strength.volume());
-                }
-                if (strength.volume() != null && qUnit.isEmpty() && rectal
-                        && !strength.volume().sameValue(ExactAmount.ONE)) {
-                    return part.unit().inBaseUnits(part.amount()).times(units.max());
-                }
-            }
-            if (dose.second() != null && ingredient == 1) {
-                return dose.unit().measuresSameAs(unit) ? dose.unit().inBaseUnits(dose.second()) : null;
-            }
-            if (parts.size() > 1 && ingredient > 0) {
-                return null;
-            }
-            return dose.unit().measuresSameAs(unit) ? dose.unit().inBaseUnits(dose.max()) : null;
+            return drugInStrengthDose(dose, units, unit, ingredient);
         }
-        if (strength.isComparableWith(unit) && !strength.hourly()) {
-            List<ProductStrength> parts = strength.parts(unit);
-            if (parts.size() > ingredient) {
-                ProductStrength.Ingredient part = parts.get(ingredient).ingredients().getFirst();
-                ExactAmount amount = units != null ? units.max() : dose.max();
-                ExactAmount held = part.unit().inBaseUnits(part.amount()).times(amount);
-                if (strength.volume() == null) {
-                    return held;
-                }
-                boolean discreteContainer = dose.unit() == DoseUnit.VIAL
-                        || rectal && dose.unit() != DoseUnit.MILLILITRE;
-                if (discreteContainer) {
-                    // Per-1-mL concentration says nothing about container size; fall through to beside strength.
-                    if (!strength.volume().sameValue(ExactAmount.ONE)) {
-                        return held;
-                    }
-                } else if (quantityUnit(dose).equals("mL")) {
-                    return held.dividedBy(strength.volume());
-                }
-            }
+        ExactAmount fromProduct = drugInCountedProduct(dose, units, unit, ingredient);
+        if (fromProduct != null) {
+            return fromProduct;
         }
+        return drugInBesideStrength(dose, unit, ingredient);
+    }
+
+    private ExactAmount drugInStrengthDose(Dose dose, UnitCount units, DoseUnit unit, int ingredient) {
+        List<ProductStrength> parts = strength.isComparableWith(unit) && !strength.hourly()
+                ? strength.parts(unit) : List.of();
+        ExactAmount resolvedPart = drugInResolvedIngredient(dose, units, parts, ingredient);
+        if (resolvedPart != null) {
+            return resolvedPart;
+        }
+        if (dose.second() != null && ingredient == 1) {
+            return dose.unit().measuresSameAs(unit) ? dose.unit().inBaseUnits(dose.second()) : null;
+        }
+        if (parts.size() > 1 && ingredient > 0) {
+            return null;
+        }
+        return dose.unit().measuresSameAs(unit) ? dose.unit().inBaseUnits(dose.max()) : null;
+    }
+
+    private ExactAmount drugInResolvedIngredient(Dose dose, UnitCount units,
+                                                 List<ProductStrength> parts, int ingredient) {
+        if (units == null || parts.size() <= ingredient
+                || (parts.size() <= 1 && dose.second() == null && !isWrittenAsBothIngredients(dose))) {
+            return null;
+        }
+        ProductStrength.Ingredient part = parts.get(ingredient).ingredients().getFirst();
+        ExactAmount scaled = part.unit().inBaseUnits(part.amount()).times(units.max());
+        String qUnit = quantityUnit(dose);
+        if (strength.volume() == null && qUnit.isEmpty()) {
+            return scaled;
+        }
+        if (strength.volume() != null && qUnit.equals("mL")) {
+            return scaled.dividedBy(strength.volume());
+        }
+        if (strength.volume() != null && qUnit.isEmpty() && rectal && !strength.volume().sameValue(ExactAmount.ONE)) {
+            return scaled;
+        }
+        return null;
+    }
+
+    private ExactAmount drugInCountedProduct(Dose dose, UnitCount units, DoseUnit unit, int ingredient) {
+        if (!strength.isComparableWith(unit) || strength.hourly()) {
+            return null;
+        }
+        List<ProductStrength> parts = strength.parts(unit);
+        if (parts.size() <= ingredient) {
+            return null;
+        }
+        ProductStrength.Ingredient part = parts.get(ingredient).ingredients().getFirst();
+        ExactAmount amount = units != null ? units.max() : dose.max();
+        ExactAmount held = part.unit().inBaseUnits(part.amount()).times(amount);
+        if (strength.volume() == null) {
+            return held;
+        }
+        boolean discreteContainer = dose.unit() == DoseUnit.VIAL || rectal && dose.unit() != DoseUnit.MILLILITRE;
+        if (discreteContainer) {
+            // Per-1-mL concentration says nothing about container size; fall through to beside strength.
+            return strength.volume().sameValue(ExactAmount.ONE) ? null : held;
+        }
+        return quantityUnit(dose).equals("mL") ? held.dividedBy(strength.volume()) : null;
+    }
+
+    private static ExactAmount drugInBesideStrength(Dose dose, DoseUnit unit, int ingredient) {
         Dose.Strength beside = dose.strength();
         if (beside == null || !beside.unit().measuresSameAs(unit)) {
             return null;

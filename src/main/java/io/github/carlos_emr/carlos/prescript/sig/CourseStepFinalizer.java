@@ -237,7 +237,7 @@ final class CourseStepFinalizer {
         StepDraft second = state.steps.size() == 2 ? state.steps.getLast() : null;
         boolean unlinked = second != null && second.opening != Link.THEN && second.opening != Link.AND
                 && second.opening != Link.OR;
-        if (unlinked && second != null && second.maySayAgain(state.steps.getFirst())) {
+        if (unlinked && second.maySayAgain(state.steps.getFirst())) {
             state.doubt(SigDoubt.LENGTH_OPEN);
         }
         if (state.supply != null && state.steps.stream().allMatch(each -> each.course != null)) {

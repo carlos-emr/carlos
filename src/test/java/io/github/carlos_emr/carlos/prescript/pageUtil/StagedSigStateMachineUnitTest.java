@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData.Prescription;
 import io.github.carlos_emr.carlos.prescript.data.StagedSig;
 import io.github.carlos_emr.carlos.prescript.data.StagedSig.QuantityOrigin;
@@ -33,6 +34,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 
 import java.util.List;
+import java.util.Locale;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -255,6 +257,19 @@ class StagedSigStateMachineUnitTest {
         assertThat(base.productChanged()).isTrue();
         assertThat(base.structuredDirectionsEdited()).isTrue();
         assertThat(base.dosingFieldEdited()).isTrue();
+    }
+
+    @Test
+    void shouldUpdateOwnershipAndAcceptedFlags_throughStagedSigWithers() {
+        StagedSig base = StagedSig.EMPTY
+                .withDefaultQuantity(" 30 ")
+                .withSuggestedQuantity()
+                .withNoQuantityReason(NoQuantityReason.UNREAD_TEXT, "xyzzy")
+                .withDirectionsCountedQuantity("14")
+                .withPreviousCarriedQuantity("28")
+                .withProductChange(true)
+                .withStructuredDirectionsEdited()
+                .withDosingFieldEdited();
 
         StagedSig cleared = base.withClearedQuantity();
         assertThat(cleared.quantityOrigin()).isEqualTo(QuantityOrigin.CLEARED);
@@ -315,36 +330,39 @@ class StagedSigStateMachineUnitTest {
     }
 
     @Test
-    void shouldMapDrugFormsAndRedrawEligibility_inLegacyEditorView() {
+    void shouldMapCommonDrugFormsToAdministrationUnits_forLegacyRedraw() {
         assertThat(StagedSigCalculator.administrationUnit("TABLET")).isEqualTo("Tabs");
         assertThat(StagedSigCalculator.administrationUnit("CAPLET")).isEqualTo("Tabs");
         assertThat(StagedSigCalculator.administrationUnit("CAPSULE")).isEqualTo("Caps");
+        assertThat(StagedSigCalculator.administrationUnit("SOFTGEL")).isEqualTo("Caps");
         assertThat(StagedSigCalculator.administrationUnit("OPHTHALMIC SOLUTION")).isEqualTo("Drops");
         assertThat(StagedSigCalculator.administrationUnit("OTIC DROPS")).isEqualTo("Drops");
+        assertThat(StagedSigCalculator.administrationUnit("OPHTHALMIC SUSPENSION")).isEqualTo("Drops");
+        assertThat(StagedSigCalculator.administrationUnit("OPHTHALMIC EMULSION")).isEqualTo("Drops");
+        assertThat(StagedSigCalculator.administrationUnit("OPHTHALMIC SOLUTION, GEL FORMING")).isEqualTo("Drops");
         assertThat(StagedSigCalculator.administrationUnit("ORAL SUSPENSION")).isEqualTo("mL");
         assertThat(StagedSigCalculator.administrationUnit("SOLUTION")).isEqualTo("mL");
         assertThat(StagedSigCalculator.administrationUnit("TRANSDERMAL PATCH")).isEqualTo("Patch");
         assertThat(StagedSigCalculator.administrationUnit("METERED DOSE AEROSOL")).isEqualTo("Puffs");
+        assertThat(StagedSigCalculator.administrationUnit("POWDER (METERED DOSE)")).isEqualTo("Puffs");
+        assertThat(StagedSigCalculator.administrationUnit("INHALATION SOLUTION")).isEqualTo("Puffs");
+        assertThat(StagedSigCalculator.administrationUnit("AEROSOL, SOLUTION")).isEqualTo("Puffs");
         assertThat(StagedSigCalculator.administrationUnit("NASAL SPRAY")).isEqualTo("Sprays");
+        assertThat(StagedSigCalculator.administrationUnit("OPHTHALMIC SPRAY")).isEqualTo("Sprays");
+        assertThat(StagedSigCalculator.administrationUnit("NASAL SPRAY, SUSPENSION")).isEqualTo("Sprays");
         assertThat(StagedSigCalculator.administrationUnit("SUPPOSITORY")).isEqualTo("Supp");
         assertThat(StagedSigCalculator.administrationUnit("CREAM")).isEqualTo("gm");
+    }
+
+    @Test
+    void shouldFailClosedOnAmbiguousAndExcludedDrugForms_forLegacyRedraw() {
         assertThat(StagedSigCalculator.administrationUnit("CUSTOM COMPOUND")).isEmpty();
         assertThat(StagedSigCalculator.administrationUnit(null)).isEmpty();
-
-        // Phase 2.1: word-tokenized form classification & fail-closed exclusions.
-        assertThat(StagedSigCalculator.administrationUnit("OPHTHALMIC SUSPENSION")).isEqualTo("Drops");
-        assertThat(StagedSigCalculator.administrationUnit("OPHTHALMIC EMULSION")).isEqualTo("Drops");
-        assertThat(StagedSigCalculator.administrationUnit("OPHTHALMIC SOLUTION, GEL FORMING")).isEqualTo("Drops");
         assertThat(StagedSigCalculator.administrationUnit("OPHTHALMIC GEL")).isEmpty();
         assertThat(StagedSigCalculator.administrationUnit("OPHTHALMIC OINTMENT")).isEmpty();
         assertThat(StagedSigCalculator.administrationUnit("OTIC OINTMENT")).isEmpty();
         assertThat(StagedSigCalculator.administrationUnit("OPHTHALMIC INSERT")).isEmpty();
         assertThat(StagedSigCalculator.administrationUnit("OPHTHALMIC STRIP")).isEmpty();
-        assertThat(StagedSigCalculator.administrationUnit("OPHTHALMIC SPRAY")).isEqualTo("Sprays");
-        assertThat(StagedSigCalculator.administrationUnit("NASAL SPRAY, SUSPENSION")).isEqualTo("Sprays");
-        assertThat(StagedSigCalculator.administrationUnit("POWDER (METERED DOSE)")).isEqualTo("Puffs");
-        assertThat(StagedSigCalculator.administrationUnit("INHALATION SOLUTION")).isEqualTo("Puffs");
-        assertThat(StagedSigCalculator.administrationUnit("AEROSOL, SOLUTION")).isEqualTo("Puffs");
         assertThat(StagedSigCalculator.administrationUnit("SOLUTION FOR INJECTION")).isEmpty();
         assertThat(StagedSigCalculator.administrationUnit("POWDER FOR INJECTION")).isEmpty();
         assertThat(StagedSigCalculator.administrationUnit("POWDER")).isEmpty();
@@ -357,8 +375,10 @@ class StagedSigStateMachineUnitTest {
         assertThat(StagedSigCalculator.administrationUnit("PROBIOTIC CAPSULE")).isEqualTo("Caps");
         assertThat(StagedSigCalculator.administrationUnit("NARCOTIC")).isEmpty();
         assertThat(StagedSigCalculator.administrationUnit("ANTIPSYCHOTIC")).isEmpty();
-        assertThat(StagedSigCalculator.administrationUnit("SOFTGEL")).isEqualTo("Caps");
+    }
 
+    @Test
+    void shouldResolveContextAwareUnitsAndRedrawEligibility_inLegacyEditorView() {
         // Context-aware fail-closed checks: insulin 100 UNIT/ML, pediatric drops mg/mL, reconstituted powder.
         Prescription insulin = new Prescription(0, "999998", 1001);
         insulin.setBrandName("HUMALOG");
@@ -423,7 +443,7 @@ class StagedSigStateMachineUnitTest {
     }
 
     @Test
-    void shouldCalculateExactLegacyQuantityPreviews_andRejectUnsafeOrIncompatibleInputs() {
+    void shouldCalculateExactCeilDispenseQuantities_forHourlyAndPeriodicCourses() {
         // Exact decimal, hourly, and periodic course math unified onto prescript.sig.
         assertThat(LegacySigPreviewService.ceilDispenseQuantity("2", null, "3", "1.5", "Q8H", "D", 1)).isEqualTo(10L);
         assertThat(LegacySigPreviewService.ceilDispenseQuantity("2", null, "6", "1.25", "Q4-6H", "D", 1)).isEqualTo(16L);
@@ -449,7 +469,10 @@ class StagedSigStateMachineUnitTest {
         assertThat(LegacySigPreviewService.ceilDispenseQuantity("2", null, null, "8", "twice weekly", "D", 1)).isEqualTo(6L);
         assertThat(LegacySigPreviewService.ceilDispenseQuantity("1", null, null, "4", "twice weekly", "W", 1)).isEqualTo(8L);
         assertThat(LegacySigPreviewService.ceilDispenseQuantity("1", null, null, "4", "unknown", "W", 1)).isNull();
+    }
 
+    @Test
+    void shouldCalculateExactCeilDispenseQuantities_forAlternateDayAndCustomRates() {
         // Phase 2.2 parity for schedules that previously drifted through floating-point fallback.
         assertThat(LegacySigPreviewService.ceilDispenseQuantity("1", null, null, "3", "QOD", "D", 1)).isEqualTo(2L);
         assertThat(LegacySigPreviewService.ceilDispenseQuantity("1", null, null, "3", "Q48H", "D", 1)).isEqualTo(2L);
@@ -465,6 +488,18 @@ class StagedSigStateMachineUnitTest {
         // Raw rational dailyRateOverride from clinic ctl_frequency rows (e.g. custom clinic code with "1/7").
         assertThat(LegacySigPreviewService.ceilDispenseQuantity("1", null, "1/7", "28", "CUSTOM_WK", "D", 1)).isEqualTo(4L);
 
+        assertThat(LegacySigPreviewService.ceilDispenseQuantity("1", null, "1", "7", "OD", "D", 0)).isNull();
+        assertThat(LegacySigPreviewService.ceilDispenseQuantity("1", null, "1", "7", "OD", "Y", 1)).isNull();
+        assertThat(LegacySigPreviewService.ceilDispenseQuantity("9007199254740992", null, "1", "1", "OD", "D", 1)).isNull();
+        assertThat(LegacySigPreviewService.ceilDispenseQuantity("1", "1", "1", "7", "OD", "D", 1)).isNull();
+        assertThat(LegacySigPreviewService.ceilDispenseQuantity("1", "1/0", "1", "7", "OD", "D", 1)).isNull();
+        assertThat(LegacySigPreviewService.ceilDispenseQuantity("1", "1e2/1e1", "1", "1", "OD", "D", 1)).isEqualTo(10L);
+        assertThat(LegacySigPreviewService.ceilDispenseQuantity("1", "1e40/1", "1", "1", "OD", "D", 1)).isNull();
+        assertThat(LegacySigPreviewService.ceilDispenseQuantity("1", null, "", "7", "", "D", 1)).isNull();
+    }
+
+    @Test
+    void shouldPreviewExactFractionsBilateralDropsAndStrengthUnits_forStagedCards() {
         // Q24H stored as OD preserves Basis.HOURS when previewing fractional days.
         Prescription q24hCard = newTabletCard("CEPHALEXIN", "500 mg", null);
         q24hCard.setSpecial("Take 1 tab q24h x 3 days");
@@ -549,15 +584,28 @@ class StagedSigStateMachineUnitTest {
         assertThat(strengthCompatible.available()).isTrue();
         assertThat(strengthCompatible.suggestedMin()).isEqualTo(14L);
         assertThat(strengthCompatible.suggestedMax()).isEqualTo(28L);
+    }
+
+    @Test
+    void shouldNormalizeNullStagedSigComponents_andRejectInvalidPreviewInputs() {
+        Prescription thirdTab = newTabletCard("WARFARIN", "3 mg", null);
+        thirdTab.setSpecial("Take 1/3 tab PO OD x 90 days");
+        StagedSigCalculator.applyStagedInstructions(thirdTab, thirdTab.getSpecial());
 
         assertThat(LegacySigPreviewService.previewLegacyQuantity(thirdTab, null, request).available()).isFalse();
 
-        // Edge-case coverage: null card, null/mismatched sites, invalid/overflow/scientific decimals,
-        // malformed exact ratios, unknown/blank frequencies, empty strength units, and combined notices.
-        StagedSig normalized = new StagedSig(null, null, null, null, null, false, null, null, null, null,
-                false, false, false, false);
+        StagedSig.QuantityFeedback normalizedFeedback = new StagedSig.QuantityFeedback(
+                null, null, null, false, null, null, null);
+        assertThat(normalizedFeedback.unreadDirections()).isEmpty();
+        assertThat(normalizedFeedback.skippedDirections()).isEmpty();
+        assertThat(normalizedFeedback.directionsCountedQuantity()).isEmpty();
+
+        StagedSig normalized = new StagedSig(
+                null, null, null, null, false, false, false, false,
+                null, false, null, null, null, null, null);
         assertThat(normalized.clarifications()).isEmpty();
         assertThat(normalized.quantityOrigin()).isEqualTo(StagedSig.QuantityOrigin.CARRIED);
+        assertThat(normalized.quantityFeedback()).isEqualTo(StagedSig.QuantityFeedback.EMPTY);
 
         assertThat(LegacySigPreviewService.legacyEditorView(null, null, request).administrationUnit()).isEmpty();
         assertThat(LegacySigPreviewService.previewLegacyQuantity(null,
@@ -593,15 +641,6 @@ class StagedSigStateMachineUnitTest {
                         "1", "1", false, false, "OD", "", "", "7", "D", "Tabs", "", "", 1, false),
                 request).suggestedMax()).isEqualTo(7L);
 
-        assertThat(LegacySigPreviewService.ceilDispenseQuantity("1", null, "1", "7", "OD", "D", 0)).isNull();
-        assertThat(LegacySigPreviewService.ceilDispenseQuantity("1", null, "1", "7", "OD", "Y", 1)).isNull();
-        assertThat(LegacySigPreviewService.ceilDispenseQuantity("9007199254740992", null, "1", "1", "OD", "D", 1)).isNull();
-        assertThat(LegacySigPreviewService.ceilDispenseQuantity("1", "1", "1", "7", "OD", "D", 1)).isNull();
-        assertThat(LegacySigPreviewService.ceilDispenseQuantity("1", "1/0", "1", "7", "OD", "D", 1)).isNull();
-        assertThat(LegacySigPreviewService.ceilDispenseQuantity("1", "1e2/1e1", "1", "1", "OD", "D", 1)).isEqualTo(10L);
-        assertThat(LegacySigPreviewService.ceilDispenseQuantity("1", "1e40/1", "1", "1", "OD", "D", 1)).isNull();
-        assertThat(LegacySigPreviewService.ceilDispenseQuantity("1", null, "", "7", "", "D", 1)).isNull();
-
         Prescription atMostAndSkipped = newTabletCard("HYDROMORPHONE", "1 mg", null);
         atMostAndSkipped.setQuantity("20");
         atMostAndSkipped.setStagedSig(StagedSig.EMPTY.withSuggestedQuantity()
@@ -610,22 +649,23 @@ class StagedSigStateMachineUnitTest {
     }
 
     @Test
-    void shouldComputeLivePreviewNoticesAndInitialSeed_forLegacyEditor() {
+    void shouldComputeLivePreviewNotices_forMissingLengthAndUnavailableStates() {
         // Card with missing length starts with NO_LENGTH notice on initial server render.
         Prescription missingLength = newTabletCard("METFORMIN", "500 mg", null);
         missingLength.leaveQuantityBlank();
         editDirections(missingLength, "Take 1 tab PO BID");
         var initial = LegacySigPreviewService.initialLegacyPreview(
                 missingLength,
-                missingLength.getTakeMinString(),
-                missingLength.getTakeMaxString(),
-                missingLength.getFrequencyCode(),
-                "2", "2",
-                missingLength.getDuration(),
-                missingLength.getDurationUnit(),
-                "tab",
-                missingLength.getUnitName(),
-                java.util.Objects.toString(missingLength.getRecordedQuantity(), ""),
+                new LegacySigPreviewService.InitialPreviewInput(
+                        missingLength.getTakeMinString(),
+                        missingLength.getTakeMaxString(),
+                        missingLength.getFrequencyCode(),
+                        "2", "2",
+                        missingLength.getDuration(),
+                        missingLength.getDurationUnit(),
+                        "tab",
+                        missingLength.getUnitName(),
+                        java.util.Objects.toString(missingLength.getRecordedQuantity(), "")),
                 request);
         assertThat(initial.available()).isFalse();
         assertThat(initial.quantityNotice()).contains("no length of treatment");
@@ -703,8 +743,14 @@ class StagedSigStateMachineUnitTest {
                 request);
         assertThat(incompatiblePackage.available()).isFalse();
         assertThat(incompatiblePackage.quantityNotice()).isEmpty();
+    }
 
+    @Test
+    void shouldSeedInitialPreviewAndHonorCustomNotesAndCatalogRoutes_inLegacyEditor() {
         // French locale reuses existing translated keys cleanly.
+        Prescription missingLength = newTabletCard("METFORMIN", "500 mg", null);
+        missingLength.leaveQuantityBlank();
+        editDirections(missingLength, "Take 1 tab PO BID");
         org.springframework.mock.web.MockHttpServletRequest frRequest =
                 new org.springframework.mock.web.MockHttpServletRequest();
         frRequest.addPreferredLocale(java.util.Locale.FRENCH);
@@ -719,8 +765,11 @@ class StagedSigStateMachineUnitTest {
         third.setSpecial("Take 1/3 tab PO OD x 90 days");
         StagedSigCalculator.applyStagedInstructions(third, third.getSpecial());
         var seededThird = LegacySigPreviewService.initialLegacyPreview(
-                third, third.getTakeMinString(), third.getTakeMaxString(), "OD", "1", "1",
-                "90", "D", "tab", "", third.getQuantity(), request);
+                third,
+                new LegacySigPreviewService.InitialPreviewInput(
+                        third.getTakeMinString(), third.getTakeMaxString(), "OD", "1", "1",
+                        "90", "D", "tab", "", third.getQuantity()),
+                request);
         assertThat(seededThird.available()).isTrue();
         assertThat(seededThird.suggestedMin()).isEqualTo(30L);
         assertThat(seededThird.suggestedMax()).isEqualTo(30L);
@@ -731,7 +780,10 @@ class StagedSigStateMachineUnitTest {
                 {"patc", "patch"}, {"puff", "puffs"}, {"units", "units"}, {"mL", "ml"}
         }) {
             var seeded = LegacySigPreviewService.initialLegacyPreview(
-                    third, "1", "1", "OD", "1", "1", "7", "D", pair[0], pair[1], "7", request);
+                    third,
+                    new LegacySigPreviewService.InitialPreviewInput(
+                            "1", "1", "OD", "1", "1", "7", "D", pair[0], pair[1], "7"),
+                    request);
             assertThat(seeded.available()).isTrue();
         }
         assertThat(LegacySigPreviewService.ceilDispenseQuantity("1", null, "1/2/3", "7", "CUSTOM_BAD", "D", 1)).isNull();
@@ -766,12 +818,12 @@ class StagedSigStateMachineUnitTest {
         assertThat(io.github.carlos_emr.carlos.prescript.util.RxUtil.hasKnownProductStrength(null)).isFalse();
         Prescription oticAndEye = new Prescription(0, "999998", 1001);
         oticAndEye.setDrugForm("SOLUTION");
-        oticAndEye.setRoute("OPHTHALMIC OTIC");
+        oticAndEye.recordCatalogRouteIfOrgan("OPHTHALMIC OTIC");
         oticAndEye.setAtcCode("S03CA04");
         assertThat(io.github.carlos_emr.carlos.prescript.util.RxUtil.administrationUnit(oticAndEye)).isEqualTo("Drops");
         Prescription oticOnly = new Prescription(0, "999998", 1001);
         oticOnly.setDrugForm("SOLUTION");
-        oticOnly.setRoute("OTIC");
+        oticOnly.recordCatalogRouteIfOrgan("OTIC");
         assertThat(io.github.carlos_emr.carlos.prescript.util.RxUtil.administrationUnit(oticOnly)).isEqualTo("Drops");
     }
 
@@ -781,19 +833,44 @@ class StagedSigStateMachineUnitTest {
         drops.setBrandName("TIMOPTIC");
         drops.setDrugForm("SOLUTION");
         drops.setRoute("OPHTHALMIC");
+        drops.recordCatalogRouteIfOrgan("OPHTHALMIC/OTIC");
 
-        assertThat(drops.getCatalogRoute()).isEqualTo("OPHTHALMIC");
+        assertThat(drops.getCatalogRoute()).isEqualTo("ophthalmic otic");
         assertThat(io.github.carlos_emr.carlos.prescript.util.RxUtil.administrationUnit(drops)).isEqualTo("Drops");
 
         // Staging parsed directions updates the parsed route without wiping the DrugRef catalog route hint.
         StagedSigCalculator.applyStagedInstructions(drops, "1 drop left eye daily x 30 days");
-        assertThat(drops.getCatalogRoute()).isEqualTo("OPHTHALMIC");
+        assertThat(drops.getCatalogRoute()).isEqualTo("ophthalmic otic");
         assertThat(io.github.carlos_emr.carlos.prescript.util.RxUtil.administrationUnit(drops)).isEqualTo("Drops");
 
         // Changing to a custom product clears the previous product's catalog route so "Drops" never leaks.
         Prescription renamed = StagedSigCalculator.applyProductChange(drops, "Custom Ibuprofen");
         assertThat(renamed.getCatalogRoute()).isEmpty();
         assertThat(io.github.carlos_emr.carlos.prescript.util.RxUtil.administrationUnit(renamed)).isEmpty();
+    }
+
+    @Test
+    void shouldNotLatchCatalogRouteFromSetRoute_orMatchWordsEndingInOtic() {
+        Prescription edited = new Prescription(0, "999998", 1001);
+        edited.setDrugForm("SOLUTION");
+        edited.setRoute("OPHTHALMIC");
+        edited.setRoute("PO");
+
+        assertThat(edited.getCatalogRoute()).isEmpty();
+        assertThat(io.github.carlos_emr.carlos.prescript.util.RxUtil.administrationUnit(edited)).isEqualTo("mL");
+
+        Prescription antibiotic = new Prescription(0, "999998", 1001);
+        antibiotic.setDrugForm("SOLUTION");
+        antibiotic.recordCatalogRouteIfOrgan("ANTIBIOTIC NARCOTIC");
+        assertThat(antibiotic.getCatalogRoute()).isEmpty();
+        antibiotic.setCatalogRoute("ANTIBIOTIC NARCOTIC");
+        assertThat(io.github.carlos_emr.carlos.prescript.util.RxUtil.administrationUnit(antibiotic)).isEqualTo("mL");
+
+        assertThat(RxPrescriptionData.extractOrganCatalogRoute("OPHTHALMIC")).isEqualTo("ophthalmic");
+        assertThat(RxPrescriptionData.extractOrganCatalogRoute("OTIC")).isEqualTo("otic");
+        assertThat(RxPrescriptionData.extractOrganCatalogRoute("OPHTHALMIC/OTIC")).isEqualTo("ophthalmic otic");
+        assertThat(RxPrescriptionData.extractOrganCatalogRoute("ANTIBIOTIC")).isEmpty();
+        assertThat(RxPrescriptionData.extractOrganCatalogRoute("NARCOTIC")).isEmpty();
     }
 
     @Test
@@ -828,10 +905,45 @@ class StagedSigStateMachineUnitTest {
     }
 
     @Test
+    void shouldSurfaceEyeClarificationOnUnparsedCarriedFavorite_acrossEnglishFrenchAndNullLocale() {
+        RxPrescriptionData.Favorite savedFavorite = new RxPrescriptionData.Favorite(
+                1, "999998", "Timolol Eye Fav", "TIMOLOL", "", "",
+                1f, 1f, "OD", "30", "D", "1", 0, false, false,
+                "TIMOLOL 0.5%\n1 drop OD x 30 days\nQty:1",
+                "timolol", "S01ED01", "", "", "bottle", "Instill", "OPHTHALMIC", "OPHTHALMIC SOLUTION",
+                false, "0.5%");
+        Prescription stagedFavorite = new RxPrescriptionData().newPrescription("999998", 1001, savedFavorite);
+        stagedFavorite.setSpecial(io.github.carlos_emr.carlos.prescript.util.RxUtil.trimSpecial(stagedFavorite));
+
+        assertThat(stagedFavorite.getCardOrigin()).isEqualTo(StagedSig.CardOrigin.FAVORITE_TEMPLATE);
+        assertThat(stagedFavorite.hasCarriedDirections()).isTrue();
+        assertThat(stagedFavorite.getCalculationSequence()).isZero();
+        assertThat(stagedFavorite.getClarifications()).isEmpty();
+        assertThat(stagedFavorite.getCatalogRoute()).isEqualTo("ophthalmic");
+
+        assertThat(StagedSigNoticeFormatter.initialPolicyNotice(stagedFavorite, request)).isNotBlank();
+        assertThat(StagedSigNoticeFormatter.localizedPolicyViolations(stagedFavorite, Locale.ENGLISH)).isNotEmpty();
+        assertThat(StagedSigNoticeFormatter.localizedPolicyViolations(stagedFavorite, Locale.FRENCH)).isNotEmpty();
+        assertThat(StagedSigNoticeFormatter.localizedPolicyViolations(stagedFavorite, (Locale) null)).isNotEmpty();
+        assertThat(StagedSigNoticeFormatter.saveBlockerMessage(stagedFavorite.getSpecial(), stagedFavorite, request))
+                .isNotBlank();
+
+        // Once the favorite has been edited (sequence > 0) or has blank directions, live fallback is not triggered.
+        stagedFavorite.advanceCalculationSequence();
+        assertThat(StagedSigNoticeFormatter.localizedPolicyViolations(stagedFavorite, (Locale) null)).isEmpty();
+        Prescription blankFavorite = new RxPrescriptionData().newPrescription("999998", 1001, savedFavorite);
+        blankFavorite.setSpecial("   ");
+        assertThat(StagedSigNoticeFormatter.localizedPolicyViolations(blankFavorite, (Locale) null)).isEmpty();
+    }
+
+    @Test
     void shouldRejectInvertedDailyRatesImplausibleDurationAndUserSelectedStrengthUnits_inLegacyPreview() {
         Prescription metformin = newTabletCard("METFORMIN", "500 mg", null);
         metformin.setSpecial("Take 1 tab PO BID x 10 days");
         StagedSigCalculator.applyStagedInstructions(metformin, metformin.getSpecial());
+
+        // Null InitialPreviewInput fails closed through previewLegacyQuantity without NPE.
+        assertThat(LegacySigPreviewService.initialLegacyPreview(metformin, null, Locale.ENGLISH).available()).isFalse();
 
         // Inverted dailyMin > dailyMax must fail closed rather than returning suggestedMin > suggestedMax.
         var invertedRates = LegacySigPreviewService.previewLegacyQuantity(metformin,
@@ -914,7 +1026,7 @@ class StagedSigStateMachineUnitTest {
                         .withCarriedPackageUnit("bottles")
                         .withUnconfirmedDispenseUnit("packs")
                         .withFavoriteCourse(true)
-                        .withAuthoredFavoriteEndDate(new java.util.Date(1_700_000_000_000L)))
+                        .withAuthoredFavoriteEndDate(java.time.Instant.ofEpochMilli(1_700_000_000_000L)))
                 .withPolicyViolations(List.of("Policy violation"))
                 .withCatalogRoute("OPHTHALMIC");
         StagedSig.DraftVersion version = StagedSig.DraftVersion.fresh().withWindowCalculation(3, 1, "win-1");
@@ -933,6 +1045,7 @@ class StagedSigStateMachineUnitTest {
         }
 
         assertThat(restoredSig).isEqualTo(populated);
+        assertThat(restoredSig.quantityFeedback()).isEqualTo(populated.quantityFeedback());
         assertThat(restoredSig.exactDoseBounds().min())
                 .isEqualTo(io.github.carlos_emr.carlos.prescript.sig.ExactAmount.fraction(1, 3));
         assertThat(restoredSig.exactDoseBounds().max())

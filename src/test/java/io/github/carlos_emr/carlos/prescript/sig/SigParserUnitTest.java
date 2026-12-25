@@ -1250,26 +1250,33 @@ class SigParserUnitTest {
                 .noQuantityReason()).isEqualTo(NoQuantityReason.DAYS_OFF);
 
         // SigDispense.dispenseAmount boundary, ranged-daily, hourly/multi-day override, and stored-direction edge cases.
-        assertThat(SigDispense.dispenseAmount(ExactAmount.ZERO, 1, "OD", null, ExactAmount.of(7), "D", null, null))
-                .isNull();
-        assertThat(SigDispense.dispenseAmount(ExactAmount.ONE, 1, "OD", null, ExactAmount.of(7), "X", null, null))
-                .isNull();
-        assertThat(SigDispense.dispenseAmount(ExactAmount.ONE, 1, "OD", null, ExactAmount.of(50000), "D", null, null))
-                .isNull();
-        assertThat(SigDispense.dispenseAmount(ExactAmount.ONE, 1, "on Mon and Wed", null, ExactAmount.of(7), "D", null, null))
-                .isNull();
-        assertThat(SigDispense.dispenseAmount(ExactAmount.ONE, 1, "BID-TID", ExactAmount.of(2), ExactAmount.of(7), "D",
-                null, null)).isEqualTo(ExactAmount.of(14));
-        assertThat(SigDispense.dispenseAmount(ExactAmount.ONE, 1, "Q4H", ExactAmount.of(6), ExactAmount.of(2), "D",
-                null, null)).isEqualTo(ExactAmount.of(12));
-        assertThat(SigDispense.dispenseAmount(ExactAmount.ONE, 1, "Q2D", ExactAmount.fraction(1, 2), ExactAmount.of(6), "D",
-                null, null)).isEqualTo(ExactAmount.of(3));
-        assertThat(SigDispense.dispenseAmount(ExactAmount.ONE, 1, null, ExactAmount.of(1), ExactAmount.of(7), "D",
-                "", null)).isEqualTo(ExactAmount.of(7));
-        assertThat(SigDispense.dispenseAmount(ExactAmount.ONE, 1, "OD", null, ExactAmount.of(7), "D",
-                "a".repeat(9000), null)).isEqualTo(ExactAmount.of(7));
-        assertThat(SigDispense.dispenseAmount(ExactAmount.ONE, 1, "OD", null, ExactAmount.of(7), "D",
-                "Take 2 tabs daily x 3 days then 1 tab daily x 4 days", ProductContext.ofForm("TABLET")))
+        assertThat(SigDispense.dispenseAmount(null)).isNull();
+        assertThat(SigDispense.dispenseAmount(new SigDispense.DispenseRequest(
+                ExactAmount.ZERO, 1, "OD", null, ExactAmount.of(7), "D", null, null))).isNull();
+        assertThat(SigDispense.dispenseAmount(new SigDispense.DispenseRequest(
+                ExactAmount.ONE, 1, "OD", null, ExactAmount.of(7), "X", null, null))).isNull();
+        assertThat(SigDispense.dispenseAmount(new SigDispense.DispenseRequest(
+                ExactAmount.ONE, 1, "OD", null, ExactAmount.of(50000), "D", null, null))).isNull();
+        assertThat(SigDispense.dispenseAmount(new SigDispense.DispenseRequest(
+                ExactAmount.ONE, 1, "on Mon and Wed", null, ExactAmount.of(7), "D", null, null))).isNull();
+        assertThat(SigDispense.dispenseAmount(new SigDispense.DispenseRequest(
+                ExactAmount.ONE, 1, "BID-TID", ExactAmount.of(2), ExactAmount.of(7), "D", null, null)))
+                .isEqualTo(ExactAmount.of(14));
+        assertThat(SigDispense.dispenseAmount(new SigDispense.DispenseRequest(
+                ExactAmount.ONE, 1, "Q4H", ExactAmount.of(6), ExactAmount.of(2), "D", null, null)))
+                .isEqualTo(ExactAmount.of(12));
+        assertThat(SigDispense.dispenseAmount(new SigDispense.DispenseRequest(
+                ExactAmount.ONE, 1, "Q2D", ExactAmount.fraction(1, 2), ExactAmount.of(6), "D", null, null)))
+                .isEqualTo(ExactAmount.of(3));
+        assertThat(SigDispense.dispenseAmount(new SigDispense.DispenseRequest(
+                ExactAmount.ONE, 1, null, ExactAmount.of(1), ExactAmount.of(7), "D", "", null)))
+                .isEqualTo(ExactAmount.of(7));
+        assertThat(SigDispense.dispenseAmount(new SigDispense.DispenseRequest(
+                ExactAmount.ONE, 1, "OD", null, ExactAmount.of(7), "D", "a".repeat(9000), null)))
+                .isEqualTo(ExactAmount.of(7));
+        assertThat(SigDispense.dispenseAmount(new SigDispense.DispenseRequest(
+                ExactAmount.ONE, 1, "OD", null, ExactAmount.of(7), "D",
+                "Take 2 tabs daily x 3 days then 1 tab daily x 4 days", ProductContext.ofForm("TABLET"))))
                 .isEqualTo(ExactAmount.of(7));
     }
 

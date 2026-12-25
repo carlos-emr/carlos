@@ -184,12 +184,11 @@ final class WrittenNumbers {
     /** How many short numbers, up to two, follow a number in one direction, with commas and no blanks between them. */
     private static int shortNumbers(SigTokens tokens, int i, int step) {
         int count = 0;
-        for (int at = i + step; count < 2 && isShort(tokens.at(at)); at += step) {
+        for (int at = i + step; count < 2 && isShort(tokens.at(at)); at += step, count++) {
             int comma = at - step / 2;
             if (!tokens.is(comma, ",") || !allAttached(tokens, comma, comma + 1)) {
                 return count;
             }
-            count++;
         }
         return count;
     }
@@ -376,7 +375,7 @@ final class WrittenNumbers {
                 && !part.value().sameValue(ExactAmount.ONE) && !part.text().contains(".");
         // Without "and" the part has to be a written fraction: "2 half tablets" was read
         // already, "1-half" is not a sum.
-        boolean written = part.text().indexOf('/') > 0 || part.text().length() == 1;
+        boolean written = part.text().indexOf('/', 1) >= 0 || part.text().length() == 1;
         return proper && (and || written)
                 ? number(tokens, i, at, whole.value().plus(part.value())) : null;
     }

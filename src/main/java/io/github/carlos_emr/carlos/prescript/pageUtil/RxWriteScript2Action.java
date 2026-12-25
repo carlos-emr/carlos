@@ -136,6 +136,9 @@ public final class RxWriteScript2Action extends ActionSupport {
     private static final String FIELD_TAKE_MIN = "takeMin";
     private static final String FIELD_TAKE_MAX = "takeMax";
     private static final String FIELD_QUANTITY_NOTICE = "quantityNotice";
+    private static final String FIELD_CALCULATION_SEQUENCE = "calculationSequence";
+    private static final String FIELD_MINIMUM = "minimum";
+    private static final String FIELD_MAXIMUM = "maximum";
 
     /** The only {@code action} values {@link #updateReRxDrug()} will act on. */
     private static final Set<String> RE_RX_ACTIONS =
@@ -750,7 +753,7 @@ public final class RxWriteScript2Action extends ActionSupport {
                 org.apache.commons.lang3.StringUtils.trimToNull(customName));
         var result = changed ? StagedSigCalculator.applyProductChange(rx, customName) : rx;
         if (result.isCustomNote()) {
-            JsonResponseWriter.write(response, Map.of("calculationSequence", result.getCalculationSequence()));
+            JsonResponseWriter.write(response, Map.of(FIELD_CALCULATION_SEQUENCE, result.getCalculationSequence()));
         } else {
             JsonResponseWriter.write(response, calculationResult(result, true, result.getCalculationSequence()));
         }
@@ -1234,10 +1237,19 @@ public final class RxWriteScript2Action extends ActionSupport {
             }
             if (oral) {
                 rx.setRoute("ORAL");
-            } else {
-                if (dmono.route.size() > 0) {
-                    rx.setRoute((String) dmono.route.get(0));
+            } else if (!dmono.route.isEmpty()) {
+                rx.setRoute((String) dmono.route.get(0));
+                StringBuilder catalogRoutes = new StringBuilder();
+                for (int i = 0; i < dmono.route.size(); i++) {
+                    Object entry = dmono.route.get(i);
+                    if (entry instanceof String routeText && !routeText.isBlank()) {
+                        if (!catalogRoutes.isEmpty()) {
+                            catalogRoutes.append(' ');
+                        }
+                        catalogRoutes.append(routeText);
+                    }
                 }
+                rx.recordCatalogRouteIfOrgan(catalogRoutes.toString());
             }
             // if user specified route in instructions, it'll be changed to the one specified.
             String dosage = "";
@@ -1362,7 +1374,7 @@ public final class RxWriteScript2Action extends ActionSupport {
         }
         // Older requests without a sequence may only update an untouched draft.
         int sequence = 1;
-        String requestedSequence = request.getParameter("calculationSequence");
+        String requestedSequence = request.getParameter(FIELD_CALCULATION_SEQUENCE);
         String calculationWindow = null;
         int acknowledged = 0;
         if (requestedSequence != null) {
@@ -1444,7 +1456,7 @@ public final class RxWriteScript2Action extends ActionSupport {
         // Zero tells the page to keep the quantity it shows. An empty suggestion explicitly clears it.
         String calQuantity = directions && !rx.isQuantitySuggested() ? "0" : cardQuantity(rx);
         if (directions && calQuantity.isEmpty()) result.put("clearCalculatedQuantity", true);
-        result.put("calculationSequence", sequence);
+        result.put(FIELD_CALCULATION_SEQUENCE, sequence);
         result.put("method", rx.getMethod());
         result.put(FIELD_TAKE_MIN, rx.getTakeMin());
         result.put(FIELD_TAKE_MAX, rx.getTakeMax());
@@ -1763,8 +1775,8 @@ public final class RxWriteScript2Action extends ActionSupport {
             if (clinicalFieldUpdated) {
                 int sequence = rx.advanceCalculationSequence();
                 Map<String, Object> payload = new java.util.LinkedHashMap<>();
-                payload.put("calculationSequence", sequence);
-                if (!rx.isDurationSpecifiedByUser() && Set.of("frequency", "minimum", "maximum", "durationUnit", "prnVal").contains(strArr[0])) {
+                payload.put(FIELD_CALCULATION_SEQUENCE, sequence);
+                if (!rx.isDurationSpecifiedByUser() && Set.of("frequency", FIELD_MINIMUM, FIELD_MAXIMUM, "durationUnit", "prnVal").contains(strArr[0])) {
                     StagedSigCalculator.deriveDurationKeepingRecordedCourse(rx, rx.hasRecordedDispenseFields());
                     payload.put("duration", Objects.toString(rx.getDuration(), ""));
                     payload.put("durationUnit", Objects.toString(rx.getDurationUnit(), ""));
@@ -1772,16 +1784,16 @@ public final class RxWriteScript2Action extends ActionSupport {
                     payload.put("durationUnit", Objects.toString(rx.getDurationUnit(), ""));
                 }
                 if (rx.isFavoriteCourse()) payload.put("favoriteEndDateRequired", rx.isFavoriteEndDateRequired());
-                if (Set.of("frequency", "minimum", "maximum", "duration", "durationUnit", "prnVal").contains(strArr[0])) {
+                if (Set.of("frequency", FIELD_MINIMUM, FIELD_MAXIMUM, "duration", "durationUnit", "prnVal").contains(strArr[0])) {
                     rx.markDosingFieldEdited();
                 }
-                if (Set.of("method", "route", "frequency", "minimum", "maximum",
+                if (Set.of("method", "route", "frequency", FIELD_MINIMUM, FIELD_MAXIMUM,
                         "duration", "durationUnit", "prnVal").contains(strArr[0])) {
                     rx.markStructuredDirectionsEdited();
                 }
                 payload.put(FIELD_QUANTITY_NOTICE, StagedSigNoticeFormatter.notice(rx, request));
-                if ("minimum".equals(strArr[0])) payload.put(FIELD_TAKE_MIN, DoseText.of(rx.getTakeMin()));
-                if (maximumUpdated || "maximum".equals(strArr[0])) payload.put(FIELD_TAKE_MAX, DoseText.of(rx.getTakeMax()));
+                if (FIELD_MINIMUM.equals(strArr[0])) payload.put(FIELD_TAKE_MIN, DoseText.of(rx.getTakeMin()));
+                if (maximumUpdated || FIELD_MAXIMUM.equals(strArr[0])) payload.put(FIELD_TAKE_MAX, DoseText.of(rx.getTakeMax()));
                 byte[] body = objectMapper.writeValueAsBytes(payload);
                 response.setContentType("application/json; charset=UTF-8");
                 // Only server-generated numeric values are serialized, with an explicit JSON content type.
@@ -1914,8 +1926,9 @@ public final class RxWriteScript2Action extends ActionSupport {
     private boolean matchesProductCalculation(RxPrescriptionData.Prescription card, String key, String name) {
         if (!matchesCardName(card, name)) return false;
         if (!card.hasChangedProduct()) return true;
-        String quantity = request.getParameter("quantity_" + key);
-        if (card.isQuantitySuggested() && quantity != null && !quantity.strip().equals(card.getDispenseQuantityText())) {
+        String submittedQuantity = request.getParameter("quantity_" + key);
+        if (card.isQuantitySuggested() && submittedQuantity != null
+                && !submittedQuantity.strip().equals(card.getDispenseQuantityText())) {
             return false;
         }
         String instructions = request.getParameter("instructions_" + key);
@@ -2446,8 +2459,7 @@ public final class RxWriteScript2Action extends ActionSupport {
         if (!validateRenderedStash(bean)) return false;
         for (int i = 0; i < bean.getStashSize(); i++) {
             RxPrescriptionData.Prescription card = bean.getStashItem(i);
-            if (card == null || card.isCustomNote()) continue;
-            if (card.isUnchangedIssuedRenewal()) continue;
+            if (card == null || card.isCustomNote() || card.isUnchangedIssuedRenewal()) continue;
             String blocker = StagedSigNoticeFormatter.saveBlockerMessage(RxUtil.trimSpecial(card), card, request);
             if (blocker != null) {
                 reportEyeDirectionClarification(blocker);

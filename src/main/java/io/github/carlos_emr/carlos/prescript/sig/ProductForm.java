@@ -416,12 +416,26 @@ final class ProductForm {
      * @return String canonical administration unit label, or empty string
      */
     String administrationUnit(boolean hasVolume, boolean hasActivity, boolean meteredActuation) {
-        if (unnamed || injectionWord || insert || stripWord || is(Trait.TEST_SUPPLY)) {
+        if (isNonCountableForm()) {
             return "";
         }
-        if (capsuleWord && inhalationWord) {
-            return "";                                                             // capsule for inhalation != puff
+        String solidUnit = solidOrOrganUnit(hasVolume, hasActivity);
+        if (solidUnit != null) {
+            return solidUnit;
         }
+        String sprayOrInhaled = sprayOrInhalationUnit(meteredActuation);
+        if (sprayOrInhaled != null) {
+            return sprayOrInhaled;
+        }
+        return liquidPowderOrSemiSolidUnit(hasVolume, hasActivity);
+    }
+
+    private boolean isNonCountableForm() {
+        return unnamed || injectionWord || insert || stripWord || is(Trait.TEST_SUPPLY)
+                || (capsuleWord && inhalationWord);                                // capsule for inhalation != puff
+    }
+
+    private String solidOrOrganUnit(boolean hasVolume, boolean hasActivity) {
         if (tabletWord) {
             return vaginalWord ? "" : "Tabs";
         }
@@ -443,18 +457,23 @@ final class ProductForm {
         if (is(Trait.PATCH)) {
             return "Patch";
         }
-        if (is(Trait.SUPPOSITORY)) {
-            return "Supp";
-        }
+        return is(Trait.SUPPOSITORY) ? "Supp" : null;
+    }
+
+    private String sprayOrInhalationUnit(boolean meteredActuation) {
         if (topicalModifier && (sprayWord || aerosolWord)) {
             return "";                                                             // topical spray/aerosol
         }
         if (sprayWord) {
             return "Sprays";
         }
-        if (inhalationWord || aerosolWord || is(Trait.POWDER) && (meteredWord || meteredActuation)) {
+        if (inhalationWord || aerosolWord || (is(Trait.POWDER) && (meteredWord || meteredActuation))) {
             return "Puffs";
         }
+        return null;
+    }
+
+    private String liquidPowderOrSemiSolidUnit(boolean hasVolume, boolean hasActivity) {
         if (is(Trait.POWDER)) {
             // Reconstituted powder for solution/suspension needs a per-volume strength; plain powder fails closed.
             return is(Trait.LIQUID) && hasVolume && !hasActivity ? "mL" : "";

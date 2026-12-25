@@ -376,40 +376,64 @@ final class PassedText {
     }
 
     private Said said(int i) {
-        if (tokens.is(i, "more") && tokens.is(i + 1, "often", "frequently")) {
-            return isDenied(i) ? null : Said.CHANGE;                               // "(may use more often)"
-        }
-        boolean other = tokens.is(i, "extra", "another", "additional", "more")
-                && (scan.isUnknownWord(i + 1) || tokens.is(i + 1, "than"));               // "another antacid"
-        other |= tokens.is(i, "split", "cut", "change") || tokens.is(i - 1, "for");        // "for double vision"
-        if (!other && (tokens.in(i, SigVocabulary.CHANGES) || tokens.is(i, CHANGED))) {
+        if (isPrimaryDeniableChange(i)) {
             return isDenied(i) ? null : Said.CHANGE;
         }
-        if (tokens.is(i, "twice") && tokens.is(i + 1, "as")
-                || tokens.in(i, SigVocabulary.METHODS) && tokens.is(tokens.skip(i + 1, "the"), "same")
-                || tokens.is(i, "none") && tokens.is(i + 1, "on", "during", "for", "if", "when")
-                || tokens.is(i, "no") && (DoseUnit.of(tokens.at(i + 1).word()) != null
-                        || tokens.is(i + 1, "dose", "doses", "med", "medication"))
-                        && tokens.is(i + 2, "on", "during")) {
+        if (isExplicitChangePhrase(i)) {
             return Said.CHANGE;
         }
         if (NoteRules.opensNewDose(scan, i)) {
             return Said.AMOUNT;                                                    // "take 2 if not sleeping"
         }
-        if (tokens.is(i, MOVES) && tokens.is(i + 1, "up", "down", "to", "off")) {
-            return isDenied(i) ? null : Said.CHANGE;                                // "drop to half"
+        if (isMoveChange(i)) {
+            return isDenied(i) ? null : Said.CHANGE;                               // "drop to half"
         }
         if (isBareAmount(i)) {
-            return isDenied(i) ? null : Said.AMOUNT;                                // "can take up to 3"
+            return isDenied(i) ? null : Said.AMOUNT;                               // "can take up to 3"
         }
-        if (tokens.is(i, "sun") && !tokens.is(i - 1, "on", ",", "&", "and", "/", "-")) {
+        if (isAvoidSun(i)) {
             return null;                                                           // "avoid sun"
         }
-        AmountParser.Range number = tokens.is(i, "a", "an") ? null : scan.amounts.range(i);
-        AmountParser.Unit unit = number == null ? null : scan.amounts.unit(number.next());
-        if (unit != null && unit.unit() != DoseUnit.DOSE && scan.doses.concentration(i) < 0) {
+        if (isMeasuredAmount(i)) {
             return Said.AMOUNT;
         }
+        return saidScheduleOrLength(i);
+    }
+
+    private boolean isPrimaryDeniableChange(int i) {
+        if (tokens.is(i, "more") && tokens.is(i + 1, "often", "frequently")) {
+            return true;                                                           // "(may use more often)"
+        }
+        boolean other = tokens.is(i, "extra", "another", "additional", "more")
+                && (scan.isUnknownWord(i + 1) || tokens.is(i + 1, "than"));        // "another antacid"
+        other |= tokens.is(i, "split", "cut", "change") || tokens.is(i - 1, "for"); // "for double vision"
+        return !other && (tokens.in(i, SigVocabulary.CHANGES) || tokens.is(i, CHANGED));
+    }
+
+    private boolean isExplicitChangePhrase(int i) {
+        return tokens.is(i, "twice") && tokens.is(i + 1, "as")
+                || tokens.in(i, SigVocabulary.METHODS) && tokens.is(tokens.skip(i + 1, "the"), "same")
+                || tokens.is(i, "none") && tokens.is(i + 1, "on", "during", "for", "if", "when")
+                || tokens.is(i, "no") && (DoseUnit.of(tokens.at(i + 1).word()) != null
+                        || tokens.is(i + 1, "dose", "doses", "med", "medication"))
+                        && tokens.is(i + 2, "on", "during");
+    }
+
+    private boolean isMoveChange(int i) {
+        return tokens.is(i, MOVES) && tokens.is(i + 1, "up", "down", "to", "off");
+    }
+
+    private boolean isAvoidSun(int i) {
+        return tokens.is(i, "sun") && !tokens.is(i - 1, "on", ",", "&", "and", "/", "-");
+    }
+
+    private boolean isMeasuredAmount(int i) {
+        AmountParser.Range number = tokens.is(i, "a", "an") ? null : scan.amounts.range(i);
+        AmountParser.Unit unit = number == null ? null : scan.amounts.unit(number.next());
+        return unit != null && unit.unit() != DoseUnit.DOSE && scan.doses.concentration(i) < 0;
+    }
+
+    private Said saidScheduleOrLength(int i) {
         if (SigVocabulary.WEEKDAYS.containsKey(tokens.at(i).word())
                 || tokens.is(i, "day", "days", "week", "weeks") && tokens.isNumber(i + 1)
                 || scan.cycles.cycle(i) != null) {
@@ -417,14 +441,7 @@ final class PassedText {
         }
         PhraseMatch<Schedule> often = scan.schedules.schedule(i);
         if (often != null && !often.phrase().isOnce()) {
-            if (often.phrase().isMoments()) {
-                boolean timing = tokens.is(i, "before", "after")
-                        && tokens.is(i - 1, "min", "mins", "minute", "minutes", "hr", "hrs", "hour", "hours")
-                        || tokens.is(i - 1, "before", "after")
-                        && tokens.is(i - 2, "min", "mins", "minute", "minutes", "hr", "hrs", "hour", "hours");
-                return isDenied(i) || timing ? null : Said.MOMENT;                           // "not at bedtime"
-            }
-            return often.phrase().isDayPattern() ? Said.DAY : tokens.is(i - 1, "not") ? null : Said.OFTEN;
+            return classifySchedule(i, often.phrase());
         }
         if (scan.doses.asNeeded(i) > 0) {
             return Said.OFTEN;
@@ -432,6 +449,23 @@ final class PassedText {
         // "in 2 weeks" is a moment
         boolean length = !tokens.in(i - 1, SigVocabulary.BEFORE_A_MOMENT) && scan.courses.course(i, true) != null;
         return length ? Said.LENGTH : null;
+    }
+
+    private Said classifySchedule(int i, Schedule schedule) {
+        if (schedule.isMoments()) {
+            return isDenied(i) || isTimingOffsetAroundMoment(i) ? null : Said.MOMENT; // "not at bedtime"
+        }
+        if (schedule.isDayPattern()) {
+            return Said.DAY;
+        }
+        return tokens.is(i - 1, "not") ? null : Said.OFTEN;
+    }
+
+    private boolean isTimingOffsetAroundMoment(int i) {
+        return tokens.is(i, "before", "after")
+                && tokens.is(i - 1, "min", "mins", "minute", "minutes", "hr", "hrs", "hour", "hours")
+                || tokens.is(i - 1, "before", "after")
+                && tokens.is(i - 2, "min", "mins", "minute", "minutes", "hr", "hrs", "hour", "hours");
     }
 
     private boolean isDoubtedPart(int i) {

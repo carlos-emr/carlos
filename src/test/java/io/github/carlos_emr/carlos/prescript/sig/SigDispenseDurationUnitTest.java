@@ -255,6 +255,13 @@ class SigDispenseDurationUnitTest {
                 "tablets")).isTrue();
     }
 
+    @Test
+    void shouldFindAConflict_whenUnitIsBlank() {
+        assertThat(DispenseCountParser.conflicts("Dispense 30 tablets", BigDecimal.TEN, "")).isTrue();
+        assertThat(DispenseCountParser.conflicts("Dispense 30 tablets", BigDecimal.TEN, "   ")).isTrue();
+        assertThat(DispenseCountParser.conflicts("Dispense 30 tablets", new BigDecimal("30"), "   ")).isFalse();
+    }
+
     private static ParsedSig parse(String directions) {
         return SigParser.parse(directions, ProductContext.ofForm("TABLET"));
     }

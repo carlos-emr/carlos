@@ -2093,3 +2093,48 @@ test('only an actual quantity edit can claim the old count while a preview is pe
   assert.equal(ajax.requests.length, 2);
   assert.equal(submissions.length, 1);
 });
+
+test('spelled-out and plural strength units resolve identically to abbreviations for seeded and explicit selection', () => {
+  const spelledStrengths = [
+    'mgs', 'milligram', 'milligrams',
+    'mcgs', 'microgram', 'micrograms',
+    'gms', 'gram', 'grams',
+    'milliequivalent', 'milliequivalents',
+    'millimole', 'millimoles',
+  ];
+  for (const label of spelledStrengths) {
+    const seeded = {
+      selectedIndex: 0,
+      value: label,
+      options: [{text: label, value: label}],
+      dataset: {strengthUnit: label, administrationUnit: 'Tabs', userSelected: 'false'},
+    };
+    assert.deepEqual(RxLegacySig.resolveAdministrationUnit(seeded), {ok: true, unit: 'Tabs'},
+      `catalog-seeded ${label} should resolve to administrationUnit Tabs`);
+
+    const concentration = {
+      selectedIndex: 0,
+      value: `${label}/5mL`,
+      options: [{text: `${label}/5mL`, value: `${label}/5mL`}],
+      dataset: {strengthUnit: `${label}/5mL`, administrationUnit: 'mL', userSelected: 'false'},
+    };
+    assert.deepEqual(RxLegacySig.resolveAdministrationUnit(concentration), {ok: true, unit: 'mL'},
+      `catalog-seeded ${label}/5mL should resolve to administrationUnit mL`);
+
+    seeded.dataset.userSelected = 'true';
+    assert.deepEqual(RxLegacySig.resolveAdministrationUnit(seeded), {ok: true, unit: label},
+      `explicitly selected ${label} must stay ${label}`);
+    const frm = {
+      takeMin: {value: '1'}, takeMax: {value: '1'},
+      frequencyCode: {selectedIndex: 0, value: 'OD', options: [{value: 'OD', dataset: {dailyMin: '1', dailyMax: '1'}}]},
+      duration: {value: '30'}, durationUnit: {value: 'D'},
+      unit: seeded,
+      unitName: {value: 'tablets'},
+      quantity: {value: '', dataset: {dispensingSites: '1', calendarDependent: 'false'}},
+      autoQty: {checked: false},
+    };
+    assert.equal(RxLegacySig.quantitySuggestionUnavailable(frm), true,
+      `explicitly selected ${label} must fail closed against dispensing unit tablets`);
+  }
+});
+

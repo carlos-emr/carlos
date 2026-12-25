@@ -611,11 +611,7 @@ final class DoseParser {
      * @return PhraseMatch the dose, or {@code null}
      */
     PhraseMatch<Dose> bareDose(int i) {
-        if (tokens.is(i - 1, "cycle", "cycles", "course", "courses", "regimen", "day", "days", "week", "weeks",
-                "month", "months", "step", "stage", "phase", "line", "arm", "lot", "batch", "?", "#")
-                || tokens.is(i - 1, "-") && tokens.is(i - 2, "to", "day", "days", "week", "weeks", "from", ",")
-                || tokens.is(i - 1, "and") && tokens.isNumber(i - 2)
-                        && (tokens.isWord(i - 3) || tokens.is(i - 3, ","))) {
+        if (isPrecededByNonDoseLabel(i)) {
             return null;                                                           // "cycle 1", "day -3 to -1", "DOL 1 and 2"
         }
         AmountParser.Range count = courses.shortForm(i) != null ? null : amounts.range(i);
@@ -626,46 +622,64 @@ final class DoseParser {
             return null;                                                           // "3/7" is three days
         }
         int at = count == null ? i + 1 : count.next();
-        if (tokens.is(i - 1, ",") && tokens.isNumber(i - 2)
-                && (tokens.at(i - 2).value().isZero()
-                        || tokens.is(i - 3, "course", "courses", "cycle", "cycles", "day", "days", "week", "weeks",
-                                "month", "months", "w"))) {
-            return null;                                                           // "w 0, 2, 6 weeks", "courses 1, 3 and 5"
-        }
-        int afterAnd = tokens.is(at, "and") ? tokens.skip(at + 1, "on") : -1;
-        if (afterAnd > 0 && !tokens.in(i - 1, SigVocabulary.METHODS)
-                && tokens.is(afterAnd, "day", "days") && tokens.isNumber(afterAnd + 1)) {
-            return null;                                                           // "1 and day 15", "1 and on day 2"
+        if (isBareNumberInSeries(i, at)) {
+            return null;
         }
         at = tokens.is(at, "of") && tokens.is(at + 1, "these", "them") ? at + 2 : at;
         PhraseMatch<Dose> confirmed = count == null ? null : confirmedCount(of(count, DoseUnit.UNSTATED, 1), at);
         if (confirmed != null) {
             return confirmed;
         }
-        if (tokens.is(at, ",") && amounts.unit(at + 1) != null) {
-            return null;                                                           // "8,MG,ONCE" is a comma-separated strength
-        }
-        if (tokens.is(at, "/") && SigVocabulary.DAYS_IN.containsKey(tokens.at(at + 1).word())) {
-            return null;                                                           // "1/week" is a frequency, not a dose
-        }
-        boolean ends = tokens.isEnd(at) || tokens.is(at, ".", ",", "\n", ";", "and", "with", "for", "per", "a", "/");
-        boolean words = tokens.is(at, "at") && schedules.dayTimes.timesOfDay(at) != null || tokens.is(at, "to")
-                && (tokens.is(at + 1, "be") || tokens.in(at + 1, SigVocabulary.PURPOSES))
-                || tokens.is(at, "up") && tokens.is(at + 1, "to") && schedules.single(at + 2) != null
-                || tokens.is(at, "on", "under") && tokens.is(tokens.skip(at + 1, "the", "your"), "tongue")
-                || tokens.is(at, "each") && tokens.is(at + 1, "time")
-                || tokens.is(at, "at") && tokens.is(at + 1, "a") && tokens.is(at + 2, "time")
-                || tokens.is(at, "in") && tokens.isNumber(at + 1)
-                && SigVocabulary.DAYS_IN.containsKey(tokens.at(at + 2).word());    // "one today and one in 3 days"
-        boolean valid = ends || words || schedules.schedule(at) != null || sites.route(at) != null || asNeeded(at) > 0
-                || sites.site(at) != null || courses.course(at, false) != null;
-        if (!valid) {
+        if (!isValidBareDoseTail(at)) {
             return null;
         }
         Dose dose = combined
                 ? Dose.ofCombination(parts.getFirst(), parts.getLast(), DoseUnit.MILLIGRAM)
                 : inSpoons(count, i);
         return new PhraseMatch<>(dose, at);
+    }
+
+    private boolean isPrecededByNonDoseLabel(int i) {
+        return tokens.is(i - 1, "cycle", "cycles", "course", "courses", "regimen", "day", "days", "week", "weeks",
+                "month", "months", "step", "stage", "phase", "line", "arm", "lot", "batch", "?", "#")
+                || tokens.is(i - 1, "-") && tokens.is(i - 2, "to", "day", "days", "week", "weeks", "from", ",")
+                || tokens.is(i - 1, "and") && tokens.isNumber(i - 2)
+                        && (tokens.isWord(i - 3) || tokens.is(i - 3, ","));
+    }
+
+    private boolean isBareNumberInSeries(int i, int at) {
+        if (tokens.is(i - 1, ",") && tokens.isNumber(i - 2)
+                && (tokens.at(i - 2).value().isZero()
+                        || tokens.is(i - 3, "course", "courses", "cycle", "cycles", "day", "days", "week", "weeks",
+                                "month", "months", "w"))) {
+            return true;                                                           // "w 0, 2, 6 weeks", "courses 1, 3 and 5"
+        }
+        int afterAnd = tokens.is(at, "and") ? tokens.skip(at + 1, "on") : -1;
+        return afterAnd > 0 && !tokens.in(i - 1, SigVocabulary.METHODS)
+                && tokens.is(afterAnd, "day", "days") && tokens.isNumber(afterAnd + 1); // "1 and day 15"
+    }
+
+    private boolean isValidBareDoseTail(int at) {
+        if (tokens.is(at, ",") && amounts.unit(at + 1) != null) {
+            return false;                                                          // "8,MG,ONCE" is a comma-separated strength
+        }
+        if (tokens.is(at, "/") && SigVocabulary.DAYS_IN.containsKey(tokens.at(at + 1).word())) {
+            return false;                                                          // "1/week" is a frequency, not a dose
+        }
+        boolean ends = tokens.isEnd(at) || tokens.is(at, ".", ",", "\n", ";", "and", "with", "for", "per", "a", "/");
+        return ends || isBareDoseTailPhrase(at) || schedules.schedule(at) != null || sites.route(at) != null
+                || asNeeded(at) > 0 || sites.site(at) != null || courses.course(at, false) != null;
+    }
+
+    private boolean isBareDoseTailPhrase(int at) {
+        return tokens.is(at, "at") && schedules.dayTimes.timesOfDay(at) != null
+                || tokens.is(at, "to") && (tokens.is(at + 1, "be") || tokens.in(at + 1, SigVocabulary.PURPOSES))
+                || tokens.is(at, "up") && tokens.is(at + 1, "to") && schedules.single(at + 2) != null
+                || tokens.is(at, "on", "under") && tokens.is(tokens.skip(at + 1, "the", "your"), "tongue")
+                || tokens.is(at, "each") && tokens.is(at + 1, "time")
+                || tokens.is(at, "at") && tokens.is(at + 1, "a") && tokens.is(at + 2, "time")
+                || tokens.is(at, "in") && tokens.isNumber(at + 1)
+                        && SigVocabulary.DAYS_IN.containsKey(tokens.at(at + 2).word()); // "one today and one in 3 days"
     }
 
     /** {@code 1 tsp in the morning and 2 at bedtime}: a bare number counts spoons after a spoon. */

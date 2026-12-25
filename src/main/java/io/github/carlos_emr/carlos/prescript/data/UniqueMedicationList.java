@@ -83,27 +83,14 @@ public final class UniqueMedicationList {
         Map<List<Object>, List<Group>> byProduct = new LinkedHashMap<>();
         List<Drug> unidentified = new ArrayList<>();
         for (Drug drug : newestFirst) {
-            if (drug == null || drug.isDeleted()) {
-                continue;
-            }
-            // Imported NEW/SUSPENDED/UNKNOWN history stays visible in its category/history view,
-            // but must not become a "Current Medications" line through the legacy fallback.
-            if (drug.getCdsCurrentness() != null
-                    && (!"CURRENT".equals(drug.getCdsCurrentness()) || drug.isArchived())) {
+            if (isExcludedDrug(drug)) {
                 continue;
             }
             // An unidentified product is its own entry: equal blanks do not make two drugs the same.
             if (!hasProductIdentity(drug)) {
                 unidentified.add(drug);
-                continue;
-            }
-            Entry entry = Entry.from(drug);
-            List<Group> groups = byProduct.computeIfAbsent(entry.product(), ignored -> new ArrayList<>());
-            Group match = findMatchingGroup(groups, entry);
-            if (match == null) {
-                groups.add(new Group(drug, entry));
             } else {
-                match.add(drug, entry);
+                addToProductGroup(byProduct, drug);
             }
         }
 
@@ -115,6 +102,27 @@ public final class UniqueMedicationList {
         }
         result.sort(new Drug.ComparatorIdDesc());
         return result;
+    }
+
+    private static boolean isExcludedDrug(Drug drug) {
+        if (drug == null || drug.isDeleted()) {
+            return true;
+        }
+        // Imported NEW/SUSPENDED/UNKNOWN history stays visible in its category/history view,
+        // but must not become a "Current Medications" line through the legacy fallback.
+        return drug.getCdsCurrentness() != null
+                && (!"CURRENT".equals(drug.getCdsCurrentness()) || drug.isArchived());
+    }
+
+    private static void addToProductGroup(Map<List<Object>, List<Group>> byProduct, Drug drug) {
+        Entry entry = Entry.from(drug);
+        List<Group> groups = byProduct.computeIfAbsent(entry.product(), ignored -> new ArrayList<>());
+        Group match = findMatchingGroup(groups, entry);
+        if (match == null) {
+            groups.add(new Group(drug, entry));
+        } else {
+            match.add(drug, entry);
+        }
     }
 
     private static Group findMatchingGroup(List<Group> groups, Entry entry) {
@@ -150,6 +158,14 @@ public final class UniqueMedicationList {
                 chosen = drug;
             }
         }
+
+        /** Unarchived, and long-term or not yet past its end date. */
+        private static boolean isActive(Drug drug) {
+            if (drug.getCdsCurrentness() != null) {
+                return !drug.isArchived() && "CURRENT".equals(drug.getCdsCurrentness());
+            }
+            return !drug.isArchived() && (drug.isLongTerm() || drug.isCurrent());
+        }
     }
 
     private static boolean hasProductIdentity(Drug drug) {
@@ -158,14 +174,6 @@ public final class UniqueMedicationList {
                 || StringUtils.isNotBlank(drug.getBrandName())
                 || StringUtils.isNotBlank(drug.getGenericName())
                 || StringUtils.isNotBlank(drug.getRegionalIdentifier());
-    }
-
-    /** Unarchived, and long-term or not yet past its end date. */
-    private static boolean isActive(Drug drug) {
-        if (drug.getCdsCurrentness() != null) {
-            return !drug.isArchived() && "CURRENT".equals(drug.getCdsCurrentness());
-        }
-        return !drug.isArchived() && (drug.isLongTerm() || drug.isCurrent());
     }
 
     /** GCN {@code 0} is the "no code" value custom and drugref entries carry. */

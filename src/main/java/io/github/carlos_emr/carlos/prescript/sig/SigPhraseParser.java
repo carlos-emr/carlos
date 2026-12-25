@@ -36,6 +36,7 @@ import java.util.Set;
 import java.util.stream.Stream;
 
 import static io.github.carlos_emr.carlos.prescript.sig.PhraseRuleTable.any;
+import static io.github.carlos_emr.carlos.prescript.sig.PhraseRuleTable.guard;
 import static io.github.carlos_emr.carlos.prescript.sig.PhraseRuleTable.on;
 import static io.github.carlos_emr.carlos.prescript.sig.PhraseRuleTable.onWords;
 import static io.github.carlos_emr.carlos.prescript.sig.PhraseRuleTable.onWordsAnd;
@@ -181,7 +182,7 @@ final class SigPhraseParser {
             any("PlaceRules.wornEveryDay", Phase.DIRECTION_DISAMBIGUATING_CLAUSES, PlaceRules::wornEveryDay),
             onWords("ChangeRules.startingDose", Phase.DIRECTION_DISAMBIGUATING_CLAUSES, ChangeRules::startingDose,
                     union(STARTS_WORDS, "initially")),
-            any("ChangeRules.firstDaysOfCourse", Phase.DIRECTION_DISAMBIGUATING_CLAUSES, ChangeRules::firstDaysOfCourse),
+            guard("ChangeRules.firstDaysOfCourse", Phase.DIRECTION_DISAMBIGUATING_CLAUSES, ChangeRules::firstDaysOfCourse),
             any("PlaceRules.betweenTwoTimes", Phase.DIRECTION_DISAMBIGUATING_CLAUSES, PlaceRules::betweenTwoTimes),
             onWords("OccasionRules.startingDay", Phase.DIRECTION_DISAMBIGUATING_CLAUSES, OccasionRules::startingDay,
                     "starting", "start", "beginning", "begin", "commencing", "commence"),

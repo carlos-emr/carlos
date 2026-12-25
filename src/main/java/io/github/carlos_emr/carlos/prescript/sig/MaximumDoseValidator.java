@@ -150,44 +150,66 @@ final class MaximumDoseValidator {
         List<SigDoubt> verdicts = new ArrayList<>(ingredients * bareModes);
         for (int ingredient = 0; ingredient < ingredients; ingredient++) {
             for (int b = 0; b < bareModes; b++) {
-                verdicts.add(checkInterpretation(spans, totalDays, maximum, ingredient, b == 1,
-                        firstDay, openLength, singleStep));
+                verdicts.add(checkInterpretation(new InterpretationQuery(
+                        spans, totalDays, maximum, ingredient, b == 1, firstDay, openLength, singleStep)));
             }
         }
         return combineVerdicts(verdicts);
     }
 
-    private SigDoubt checkInterpretation(List<StepSpan> spans, ExactAmount totalDays, SigPhrase.Maximum maximum,
-                                         int ingredient, boolean bareAsUnits, DayOfWeek firstDay,
-                                         boolean openLength, boolean singleStep) {
+    private record InterpretationQuery(
+            List<StepSpan> spans,
+            ExactAmount totalDays,
+            SigPhrase.Maximum maximum,
+            int ingredient,
+            boolean bareAsUnits,
+            DayOfWeek firstDay,
+            boolean openLength,
+            boolean singleStep) {
+    }
+
+    private record WindowQuery(
+            List<StepSpan> spans,
+            SigPhrase.Maximum maximum,
+            int ingredient,
+            boolean bareAsUnits,
+            DayOfWeek day0,
+            SigDoubt overDoubt) {
+    }
+
+    private SigDoubt checkInterpretation(InterpretationQuery query) {
+        SigPhrase.Maximum maximum = query.maximum();
         if (maximum.days() == SigPhrase.Maximum.ONE_DOSE) {
-            return checkEachTime(spans, maximum, ingredient, bareAsUnits);
+            return checkEachTime(query.spans(), maximum, query.ingredient(), query.bareAsUnits());
         }
-        if (maximum.unit() != DoseUnit.DOSE && isLessThanOneDose(spans, maximum, ingredient, bareAsUnits)) {
+        if (maximum.unit() != DoseUnit.DOSE
+                && isLessThanOneDose(query.spans(), maximum, query.ingredient(), query.bareAsUnits())) {
             return SigDoubt.OVER_MAXIMUM;
         }
-        SigDoubt overDoubt = maximum.days() == 0 && (singleStep || maximum.unit() == DoseUnit.UNSTATED)
+        SigDoubt overDoubt = maximum.days() == 0 && (query.singleStep() || maximum.unit() == DoseUnit.UNSTATED)
                 ? SigDoubt.MAXIMUM_NOT_COMPARABLE : SigDoubt.OVER_MAXIMUM;
-        boolean whole = maximum.days() == 0 && maximum.unit() != DoseUnit.UNSTATED && !openLength;
-        if (whole) {
-            return checkWholeCourse(spans, maximum, ingredient, bareAsUnits, firstDay, overDoubt);
+        if (maximum.days() == 0 && maximum.unit() != DoseUnit.UNSTATED && !query.openLength()) {
+            return checkWholeCourse(query, overDoubt);
         }
-        if (totalDays.isAbove(Timetable.LONGEST)) {
+        if (query.totalDays().isAbove(Timetable.LONGEST)) {
             return null;
         }
-        int windowDays = Math.max(1, maximum.days());
-        boolean calendar = firstDay == null && spans.stream().anyMatch(span -> span.step().calendarDependent());
-        int dayChoices = calendar ? 7 : 1;
-        boolean allInteger = totalDays.wholeValue() >= 0
-                && spans.stream().allMatch(span -> span.start().wholeValue() >= 0 && span.end().wholeValue() >= 0);
+        return checkRollingWindows(query, overDoubt);
+    }
+
+    private SigDoubt checkRollingWindows(InterpretationQuery query, SigDoubt overDoubt) {
+        int windowDays = Math.max(1, query.maximum().days());
+        int dayChoices = calendarDayChoices(query.spans(), query.firstDay());
+        boolean allInteger = query.totalDays().wholeValue() >= 0
+                && query.spans().stream().allMatch(span -> span.start().wholeValue() >= 0 && span.end().wholeValue() >= 0);
         SigDoubt verdict = null;
         for (int d = 0; d < dayChoices; d++) {
-            DayOfWeek day0 = firstDay != null ? firstDay : DayOfWeek.of(d + 1);
+            DayOfWeek day0 = query.firstDay() != null ? query.firstDay() : DayOfWeek.of(d + 1);
+            WindowQuery window = new WindowQuery(
+                    query.spans(), query.maximum(), query.ingredient(), query.bareAsUnits(), day0, overDoubt);
             SigDoubt found = allInteger
-                    ? checkIntegerWindows(spans, totalDays.ceilingUnits(), windowDays, maximum, ingredient,
-                            bareAsUnits, day0, overDoubt)
-                    : checkFractionalWindows(spans, totalDays, windowDays, maximum, ingredient,
-                            bareAsUnits, day0, overDoubt);
+                    ? checkIntegerWindows(window, query.totalDays().ceilingUnits(), windowDays)
+                    : checkFractionalWindows(window, query.totalDays(), windowDays);
             if (found == overDoubt) {
                 return overDoubt;
             }
@@ -198,51 +220,58 @@ final class MaximumDoseValidator {
         return verdict;
     }
 
+    private static int calendarDayChoices(List<StepSpan> spans, DayOfWeek firstDay) {
+        return firstDay == null && spans.stream().anyMatch(span -> span.step().calendarDependent()) ? 7 : 1;
+    }
+
     /** Exact O(S) sum over all completed/counted steps for whole-course maxima, including zero-length doseCount steps. */
-    private SigDoubt checkWholeCourse(List<StepSpan> spans, SigPhrase.Maximum maximum, int ingredient,
-                                      boolean bareAsUnits, DayOfWeek firstDay, SigDoubt overDoubt) {
-        ExactAmount limit = maximum.unit().inBaseUnits(maximum.amount());
-        boolean calendar = firstDay == null && spans.stream().anyMatch(span -> span.step().calendarDependent());
-        int dayChoices = calendar ? 7 : 1;
+    private SigDoubt checkWholeCourse(InterpretationQuery query, SigDoubt overDoubt) {
+        ExactAmount limit = query.maximum().unit().inBaseUnits(query.maximum().amount());
+        int dayChoices = calendarDayChoices(query.spans(), query.firstDay());
         SigDoubt verdict = null;
         for (int d = 0; d < dayChoices; d++) {
-            DayOfWeek day0 = firstDay != null ? firstDay : DayOfWeek.of(d + 1);
-            ExactAmount taken = ExactAmount.ZERO;
-            boolean countedAny = false;
-            boolean nonComparable = false;
-            for (StepSpan span : spans) {
-                int stepOffset = span.start().wholeValue();
-                DayOfWeek stepFirst = stepOffset < 0 ? null : day0.plus(stepOffset);
-                for (int i = 0; i < span.step().doses().size(); i++) {
-                    SigReading.TimedDose dose = span.step().doses().get(i);
-                    if (dose.dose() == null) {
-                        continue;
-                    }
-                    ExactAmount times = wholeCourseAdministrations(span, dose, stepFirst);
-                    if (times == null || times.isZero()) {
-                        continue;
-                    }
-                    countedAny = true;
-                    ExactAmount one = inUnitsOf(maximum, dose.dose(), span.units().get(i), placesOf(dose),
-                            ingredient, bareAsUnits);
-                    if (one == null) {
-                        nonComparable = true;
-                        continue;
-                    }
-                    taken = taken.plus(one.times(times));
-                }
-            }
-            if (!countedAny) {
+            DayOfWeek day0 = query.firstDay() != null ? query.firstDay() : DayOfWeek.of(d + 1);
+            CourseAccumulation acc = sumWholeCourseForStartDay(query, day0);
+            if (!acc.countedAny()) {
                 continue;
             }
-            if (taken.isAbove(limit)) {
+            if (acc.taken().isAbove(limit)) {
                 return overDoubt;
             }
-            if (nonComparable) {
+            if (acc.nonComparable()) {
                 verdict = SigDoubt.MAXIMUM_NOT_COMPARABLE;
             }
         }
         return verdict;
+    }
+
+    private record CourseAccumulation(ExactAmount taken, boolean countedAny, boolean nonComparable) {
+    }
+
+    private CourseAccumulation sumWholeCourseForStartDay(InterpretationQuery query, DayOfWeek day0) {
+        ExactAmount taken = ExactAmount.ZERO;
+        boolean countedAny = false;
+        boolean nonComparable = false;
+        for (StepSpan span : query.spans()) {
+            int stepOffset = span.start().wholeValue();
+            DayOfWeek stepFirst = stepOffset < 0 ? null : day0.plus(stepOffset);
+            for (int i = 0; i < span.step().doses().size(); i++) {
+                SigReading.TimedDose dose = span.step().doses().get(i);
+                ExactAmount times = dose.dose() == null ? null : wholeCourseAdministrations(span, dose, stepFirst);
+                if (times == null || times.isZero()) {
+                    continue;
+                }
+                countedAny = true;
+                ExactAmount one = inUnitsOf(query.maximum(), dose.dose(), span.units().get(i), placesOf(dose),
+                        query.ingredient(), query.bareAsUnits());
+                if (one == null) {
+                    nonComparable = true;
+                } else {
+                    taken = taken.plus(one.times(times));
+                }
+            }
+        }
+        return new CourseAccumulation(taken, countedAny, nonComparable);
     }
 
     private static ExactAmount wholeCourseAdministrations(StepSpan span, SigReading.TimedDose dose,
@@ -265,9 +294,42 @@ final class MaximumDoseValidator {
         return span.step().doseCount() > 0 && times.isAbove(doses) ? doses : times;
     }
 
+    private static final class IntegerSweepState {
+        final int effectiveHorizon;
+        final int width;
+        final ExactAmount[] constDiff;
+        final ExactAmount[] pointAdd;
+        final List<ActiveDose> active = new ArrayList<>();
+        boolean nonComparable;
+        boolean hasAny;
+
+        IntegerSweepState(int effectiveHorizon, int width) {
+            this.effectiveHorizon = effectiveHorizon;
+            this.width = width;
+            this.constDiff = new ExactAmount[effectiveHorizon + 1];
+            this.pointAdd = new ExactAmount[effectiveHorizon];
+        }
+    }
+
     /** Exact O(H + S) rolling-window sweep for integer-bounded courses, including zero-length doseCount steps. */
-    private SigDoubt checkIntegerWindows(List<StepSpan> spans, int horizon, int windowDays, SigPhrase.Maximum maximum,
-                                         int ingredient, boolean bareAsUnits, DayOfWeek day0, SigDoubt overDoubt) {
+    private SigDoubt checkIntegerWindows(WindowQuery query, int horizon, int windowDays) {
+        int effectiveHorizon = effectiveIntegerHorizon(query.spans(), horizon);
+        if (effectiveHorizon <= 0) {
+            return null;
+        }
+        int width = Math.min(effectiveHorizon, windowDays);
+        IntegerSweepState sweep = new IntegerSweepState(effectiveHorizon, width);
+        for (StepSpan span : query.spans()) {
+            collectIntegerSpan(query, span, sweep);
+        }
+        if (!sweep.hasAny) {
+            return null;
+        }
+        ExactAmount[] additivePref = buildAdditivePrefix(sweep);
+        return sweepIntegerWindows(query, sweep, additivePref);
+    }
+
+    private static int effectiveIntegerHorizon(List<StepSpan> spans, int horizon) {
         int effectiveHorizon = horizon;
         for (StepSpan span : spans) {
             int s = span.start().wholeValue();
@@ -276,188 +338,222 @@ final class MaximumDoseValidator {
                 effectiveHorizon = Math.max(effectiveHorizon, s + 1);
             }
         }
-        if (effectiveHorizon <= 0) {
-            return null;
+        return effectiveHorizon;
+    }
+
+    private record IntegerSpanWindow(int start, int end, int doseCount, boolean zeroLengthDoseCount,
+                                     DayOfWeek stepFirst) {
+    }
+
+    private void collectIntegerSpan(WindowQuery query, StepSpan span, IntegerSweepState sweep) {
+        int s = span.start().wholeValue();
+        int e = span.end().wholeValue();
+        int doseCount = span.step().doseCount();
+        boolean zeroLengthDoseCount = s == e && doseCount > 0 && s >= 0 && s < sweep.effectiveHorizon;
+        if (s >= e && !zeroLengthDoseCount) {
+            return;
         }
-        int width = Math.min(effectiveHorizon, windowDays);
-        int maxStart = Math.max(0, effectiveHorizon - width);
-        ExactAmount limit = maximum.unit().inBaseUnits(maximum.amount());
-        ExactAmount[] constDiff = new ExactAmount[effectiveHorizon + 1];
-        ExactAmount[] pointAdd = new ExactAmount[effectiveHorizon];
-        List<ActiveDose> active = new ArrayList<>();
-        boolean nonComparable = false;
-        boolean hasAny = false;
-        for (StepSpan span : spans) {
-            int s = span.start().wholeValue();
-            int e = span.end().wholeValue();
-            int doseCount = span.step().doseCount();
-            boolean zeroLengthDoseCount = s == e && doseCount > 0 && s >= 0 && s < effectiveHorizon;
-            if (s >= e && !zeroLengthDoseCount) {
-                continue;
+        IntegerSpanWindow window = new IntegerSpanWindow(s, e, doseCount, zeroLengthDoseCount, query.day0().plus(s));
+        for (int i = 0; i < span.step().doses().size(); i++) {
+            addIntegerDose(query, span, i, window, sweep);
+        }
+    }
+
+    private void addIntegerDose(WindowQuery query, StepSpan span, int doseIndex,
+                                IntegerSpanWindow window, IntegerSweepState sweep) {
+        SigReading.TimedDose dose = span.step().doses().get(doseIndex);
+        Schedule schedule = dose.schedule();
+        if (dose.dose() == null || (schedule == null ? window.doseCount() <= 0 : schedule.isEveryFewMinutes())) {
+            return;
+        }
+        sweep.hasAny = true;
+        ExactAmount one = inUnitsOf(query.maximum(), dose.dose(), span.units().get(doseIndex), placesOf(dose),
+                query.ingredient(), query.bareAsUnits());
+        if (one == null) {
+            sweep.nonComparable = true;
+            return;
+        }
+        if (one.isZero()) {
+            return;
+        }
+        recordIntegerDoseContribution(window, schedule, one, sweep);
+    }
+
+    private static void recordIntegerDoseContribution(IntegerSpanWindow window, Schedule schedule,
+                                                      ExactAmount one, IntegerSweepState sweep) {
+        if (window.zeroLengthDoseCount()) {
+            ExactAmount times = schedule != null && schedule.isOnce()
+                    ? ExactAmount.ONE : ExactAmount.of(window.doseCount());
+            sweep.pointAdd[window.start()] = addNullable(sweep.pointAdd[window.start()], one.times(times));
+        } else if (schedule == null) {
+            sweep.active.add(new ActiveDose(window.start(), window.end(), one, null, null,
+                    window.stepFirst(), window.doseCount()));
+        } else if (schedule.isOnce()) {
+            sweep.pointAdd[window.start()] = addNullable(sweep.pointAdd[window.start()], one);
+        } else if (window.doseCount() == 0 && schedule.days() == 1) {
+            ExactAmount rate = one.times(schedule.times());
+            sweep.constDiff[window.start()] = addNullable(sweep.constDiff[window.start()], rate);
+            sweep.constDiff[window.end()] = subtractNullable(sweep.constDiff[window.end()], rate);
+        } else {
+            recordPeriodicIntegerContribution(window, schedule, one, sweep);
+        }
+    }
+
+    private static void recordPeriodicIntegerContribution(IntegerSpanWindow window, Schedule schedule,
+                                                          ExactAmount one, IntegerSweepState sweep) {
+        int s = window.start();
+        int e = window.end();
+        Timetable.Prefix prefix = schedule.prefix(e - s, window.stepFirst());
+        if (window.doseCount() == 0 && prefix != null && prefix.isAdditive() && e - s <= 4 * sweep.width) {
+            for (int day = s; day < e; day++) {
+                long count = prefix.onDay(day - s);
+                if (count > 0) {
+                    ExactAmount add = count == 1 ? one : one.times(ExactAmount.of(count));
+                    sweep.pointAdd[day] = addNullable(sweep.pointAdd[day], add);
+                }
             }
-            DayOfWeek stepFirst = day0.plus(s);
-            for (int i = 0; i < span.step().doses().size(); i++) {
-                SigReading.TimedDose dose = span.step().doses().get(i);
-                Schedule schedule = dose.schedule();
-                if (dose.dose() == null) {
-                    continue;
-                }
-                if (schedule == null ? doseCount <= 0 : schedule.isEveryFewMinutes()) {
-                    continue;
-                }
-                hasAny = true;
-                ExactAmount one = inUnitsOf(maximum, dose.dose(), span.units().get(i), placesOf(dose),
-                        ingredient, bareAsUnits);
-                if (one == null) {
-                    nonComparable = true;
-                    continue;
-                }
-                if (one.isZero()) {
-                    continue;
-                }
-                if (zeroLengthDoseCount) {
-                    ExactAmount times = schedule != null && schedule.isOnce()
-                            ? ExactAmount.ONE : ExactAmount.of(doseCount);
-                    pointAdd[s] = addNullable(pointAdd[s], one.times(times));
-                } else if (schedule == null) {
-                    active.add(new ActiveDose(s, e, one, null, null, stepFirst, doseCount));
-                } else if (schedule.isOnce()) {
-                    pointAdd[s] = addNullable(pointAdd[s], one);
-                } else if (doseCount == 0 && schedule.days() == 1) {
-                    ExactAmount rate = one.times(schedule.times());
-                    constDiff[s] = addNullable(constDiff[s], rate);
-                    constDiff[e] = subtractNullable(constDiff[e], rate);
-                } else {
-                    Timetable.Prefix prefix = schedule.prefix(e - s, stepFirst);
-                    if (doseCount == 0 && prefix != null && prefix.isAdditive() && e - s <= 4 * width) {
-                        for (int day = s; day < e; day++) {
-                            long count = prefix.onDay(day - s);
-                            if (count > 0) {
-                                ExactAmount add = count == 1 ? one : one.times(ExactAmount.of(count));
-                                pointAdd[day] = addNullable(pointAdd[day], add);
-                            }
-                        }
-                    } else {
-                        active.add(new ActiveDose(s, e, one, schedule, prefix, stepFirst, doseCount));
-                    }
-                }
-            }
+        } else {
+            sweep.active.add(new ActiveDose(s, e, one, schedule, prefix, window.stepFirst(), window.doseCount()));
         }
-        if (!hasAny) {
-            return null;
-        }
-        ExactAmount[] additivePref = new ExactAmount[effectiveHorizon + 1];
+    }
+
+    private static ExactAmount[] buildAdditivePrefix(IntegerSweepState sweep) {
+        ExactAmount[] additivePref = new ExactAmount[sweep.effectiveHorizon + 1];
         additivePref[0] = ExactAmount.ZERO;
         ExactAmount runningRate = ExactAmount.ZERO;
-        for (int day = 0; day < effectiveHorizon; day++) {
-            if (constDiff[day] != null) {
-                runningRate = runningRate.plus(constDiff[day]);
+        for (int day = 0; day < sweep.effectiveHorizon; day++) {
+            if (sweep.constDiff[day] != null) {
+                runningRate = runningRate.plus(sweep.constDiff[day]);
             }
-            ExactAmount dayAmt = pointAdd[day] == null ? runningRate : runningRate.plus(pointAdd[day]);
+            ExactAmount dayAmt = sweep.pointAdd[day] == null ? runningRate : runningRate.plus(sweep.pointAdd[day]);
             additivePref[day + 1] = dayAmt.isZero() ? additivePref[day] : additivePref[day].plus(dayAmt);
         }
-        active.sort(Comparator.comparingInt(ActiveDose::start));
-        int[] activeMaxEnd = new int[active.size()];
-        for (int i = 0; i < active.size(); i++) {
-            activeMaxEnd[i] = i == 0 ? active.get(i).end() : Math.max(activeMaxEnd[i - 1], active.get(i).end());
-        }
+        return additivePref;
+    }
+
+    private static SigDoubt sweepIntegerWindows(WindowQuery query, IntegerSweepState sweep,
+                                                ExactAmount[] additivePref) {
+        ExactAmount limit = query.maximum().unit().inBaseUnits(query.maximum().amount());
+        sweep.active.sort(Comparator.comparingInt(ActiveDose::start));
+        int[] activeMaxEnd = buildActiveMaxEnd(sweep.active);
+        int maxStart = Math.max(0, sweep.effectiveHorizon - sweep.width);
         int firstActive = 0;
         for (int w = 0; w <= maxStart; w++) {
-            int wEnd = w + width;
-            while (firstActive < active.size() && activeMaxEnd[firstActive] <= w) {
+            int wEnd = w + sweep.width;
+            while (firstActive < sweep.active.size() && activeMaxEnd[firstActive] <= w) {
                 firstActive++;
             }
-            ExactAmount taken = additivePref[wEnd].minus(additivePref[w]);
-            for (int idx = firstActive; idx < active.size(); idx++) {
-                ActiveDose ad = active.get(idx);
-                if (ad.start() >= wEnd) {
-                    break;
-                }
-                if (ad.end() <= w) {
-                    continue;
-                }
-                int ovStart = Math.max(w, ad.start());
-                int ovEnd = Math.min(wEnd, ad.end());
-                ExactAmount times = ad.administrationsIn(ovStart, ovEnd);
-                if (!times.isZero()) {
-                    taken = taken.plus(ad.one().times(times));
-                }
-            }
+            ExactAmount taken = additivePref[wEnd].minus(additivePref[w])
+                    .plus(activeOverlapSum(sweep.active, firstActive, w, wEnd));
             if (taken.isAbove(limit)) {
-                return overDoubt;
+                return query.overDoubt();
             }
         }
-        return nonComparable ? SigDoubt.MAXIMUM_NOT_COMPARABLE : null;
+        return sweep.nonComparable ? SigDoubt.MAXIMUM_NOT_COMPARABLE : null;
+    }
+
+    private static int[] buildActiveMaxEnd(List<ActiveDose> active) {
+        int[] maxEnd = new int[active.size()];
+        for (int i = 0; i < active.size(); i++) {
+            maxEnd[i] = i == 0 ? active.get(i).end() : Math.max(maxEnd[i - 1], active.get(i).end());
+        }
+        return maxEnd;
+    }
+
+    private static ExactAmount activeOverlapSum(List<ActiveDose> active, int firstActive, int w, int wEnd) {
+        ExactAmount extra = ExactAmount.ZERO;
+        for (int idx = firstActive; idx < active.size(); idx++) {
+            ActiveDose ad = active.get(idx);
+            if (ad.start() >= wEnd) {
+                break;
+            }
+            if (ad.end() <= w) {
+                continue;
+            }
+            ExactAmount times = ad.administrationsIn(Math.max(w, ad.start()), Math.min(wEnd, ad.end()));
+            if (!times.isZero()) {
+                extra = extra.plus(ad.one().times(times));
+            }
+        }
+        return extra;
+    }
+
+    private record FractionalOverlap(ExactAmount start, ExactAmount end) {
     }
 
     /** Exact rolling-window sweep for courses with fractional day boundaries (e.g. hours or half-day repeats). */
-    private SigDoubt checkFractionalWindows(List<StepSpan> spans, ExactAmount totalDays, int windowDays,
-                                            SigPhrase.Maximum maximum, int ingredient, boolean bareAsUnits,
-                                            DayOfWeek day0, SigDoubt overDoubt) {
-        ExactAmount limit = maximum.unit().inBaseUnits(maximum.amount());
+    private SigDoubt checkFractionalWindows(WindowQuery query, ExactAmount totalDays, int windowDays) {
+        ExactAmount limit = query.maximum().unit().inBaseUnits(query.maximum().amount());
         ExactAmount wLen = ExactAmount.of(windowDays);
         if (wLen.isAbove(totalDays)) {
             wLen = totalDays;
         }
-        ExactAmount maxStart = totalDays.minus(wLen);
-        Set<ExactAmount> starts = fractionalWindowStarts(spans, wLen, maxStart);
+        Set<ExactAmount> starts = fractionalWindowStarts(query.spans(), wLen, totalDays.minus(wLen));
         SigDoubt verdict = null;
         for (ExactAmount wFrom : starts) {
-            ExactAmount wTo = wFrom.plus(wLen);
-            ExactAmount taken = ExactAmount.ZERO;
-            boolean nonComparable = false;
-            for (StepSpan span : spans) {
-                boolean zeroLengthDoseCount = span.start().sameValue(span.end()) && span.step().doseCount() > 0;
-                ExactAmount overlapStart;
-                ExactAmount overlapEnd;
-                if (zeroLengthDoseCount) {
-                    boolean inside = !wFrom.isAbove(span.start())
-                            && (wTo.isAbove(span.start())
-                            || span.start().sameValue(totalDays) && wTo.sameValue(totalDays));
-                    if (!inside) {
-                        continue;
-                    }
-                    overlapStart = span.start();
-                    overlapEnd = span.end();
-                } else {
-                    if (!wTo.isAbove(span.start())) {
-                        continue;
-                    }
-                    overlapStart = wFrom.isAbove(span.start()) ? wFrom : span.start();
-                    overlapEnd = wTo.isAbove(span.end()) ? span.end() : wTo;
-                    if (!overlapEnd.isAbove(overlapStart)) {
-                        continue;
-                    }
-                }
-                int stepOffset = span.start().wholeValue();
-                DayOfWeek stepFirst = stepOffset < 0 ? null : day0.plus(stepOffset);
-                for (int i = 0; i < span.step().doses().size(); i++) {
-                    SigReading.TimedDose dose = span.step().doses().get(i);
-                    if (dose.dose() == null) {
-                        continue;
-                    }
-                    ExactAmount times = windowAdministrationsFractional(span, dose, overlapStart, overlapEnd,
-                            stepFirst);
-                    if (times == null || times.isZero()) {
-                        continue;
-                    }
-                    ExactAmount one = inUnitsOf(maximum, dose.dose(), span.units().get(i), placesOf(dose),
-                            ingredient, bareAsUnits);
-                    if (one == null) {
-                        nonComparable = true;
-                        continue;
-                    }
-                    taken = taken.plus(one.times(times));
-                }
+            CourseAccumulation acc = sumFractionalWindow(query, totalDays, wFrom, wFrom.plus(wLen));
+            if (acc.taken().isAbove(limit)) {
+                return query.overDoubt();
             }
-            if (taken.isAbove(limit)) {
-                return overDoubt;
-            }
-            if (nonComparable) {
+            if (acc.nonComparable()) {
                 verdict = SigDoubt.MAXIMUM_NOT_COMPARABLE;
             }
         }
         return verdict;
+    }
+
+    private CourseAccumulation sumFractionalWindow(WindowQuery query, ExactAmount totalDays,
+                                                   ExactAmount wFrom, ExactAmount wTo) {
+        ExactAmount taken = ExactAmount.ZERO;
+        boolean nonComparable = false;
+        for (StepSpan span : query.spans()) {
+            FractionalOverlap overlap = fractionalSpanOverlap(span, totalDays, wFrom, wTo);
+            if (overlap == null) {
+                continue;
+            }
+            CourseAccumulation spanAcc = sumFractionalSpanDoses(query, span, overlap);
+            taken = taken.plus(spanAcc.taken());
+            nonComparable |= spanAcc.nonComparable();
+        }
+        return new CourseAccumulation(taken, true, nonComparable);
+    }
+
+    private static FractionalOverlap fractionalSpanOverlap(StepSpan span, ExactAmount totalDays,
+                                                           ExactAmount wFrom, ExactAmount wTo) {
+        if (span.start().sameValue(span.end()) && span.step().doseCount() > 0) {
+            boolean inside = !wFrom.isAbove(span.start())
+                    && (wTo.isAbove(span.start()) || span.start().sameValue(totalDays) && wTo.sameValue(totalDays));
+            return inside ? new FractionalOverlap(span.start(), span.end()) : null;
+        }
+        if (!wTo.isAbove(span.start())) {
+            return null;
+        }
+        ExactAmount overlapStart = wFrom.isAbove(span.start()) ? wFrom : span.start();
+        ExactAmount overlapEnd = wTo.isAbove(span.end()) ? span.end() : wTo;
+        return overlapEnd.isAbove(overlapStart) ? new FractionalOverlap(overlapStart, overlapEnd) : null;
+    }
+
+    private CourseAccumulation sumFractionalSpanDoses(WindowQuery query, StepSpan span, FractionalOverlap overlap) {
+        int stepOffset = span.start().wholeValue();
+        DayOfWeek stepFirst = stepOffset < 0 ? null : query.day0().plus(stepOffset);
+        ExactAmount taken = ExactAmount.ZERO;
+        boolean nonComparable = false;
+        for (int i = 0; i < span.step().doses().size(); i++) {
+            SigReading.TimedDose dose = span.step().doses().get(i);
+            ExactAmount times = dose.dose() == null ? null
+                    : windowAdministrationsFractional(span, dose, overlap.start(), overlap.end(), stepFirst);
+            if (times == null || times.isZero()) {
+                continue;
+            }
+            ExactAmount one = inUnitsOf(query.maximum(), dose.dose(), span.units().get(i), placesOf(dose),
+                    query.ingredient(), query.bareAsUnits());
+            if (one == null) {
+                nonComparable = true;
+            } else {
+                taken = taken.plus(one.times(times));
+            }
+        }
+        return new CourseAccumulation(taken, true, nonComparable);
     }
 
     private static Set<ExactAmount> fractionalWindowStarts(List<StepSpan> spans, ExactAmount wLen,

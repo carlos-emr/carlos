@@ -57,43 +57,69 @@ final class DoseMerger {
             return;
         }
         Link link = cursor.link();
-        // "1 tab for sleep (5 mg)"
-        boolean untimed = state.current.isUntimed()
-                || state.current.forSleep && state.current.schedule == null && link == Link.BRACKET;
         if (known == null) {
-            if (maySayTotal(stated)) {
-                state.doubt(SigDoubt.NUMBER_UNCLEAR);
-                return;                                                            // "BID x 2 weeks, 60 mL": the bottle
-            }
-            if (state.current.schedule != null && link == Link.STOP
-                    && cursor.beforeNextDose(Schedule.class) instanceof Schedule later
-                    && !ScheduleCombiner.namesTimesOf(state.current.schedule, later)) {
-                state.doubt(SigDoubt.TIMES_UNCLEAR);                               // "30 min before breakfast. 2 tabs QHS"
-            }
-            state.current.dose = stated;
-            state.step.doses.add(state.current);
-        } else if (link == Link.OR) {
+            addFirstDose(stated, link);
+            return;
+        }
+        if (handleLinkedSecondDose(known, stated, link)) {
+            return;
+        }
+        addUnlinkedSecondDose(known, stated, link);
+    }
+
+    private void addFirstDose(Dose stated, Link link) {
+        if (maySayTotal(stated)) {
+            state.doubt(SigDoubt.NUMBER_UNCLEAR);
+            return;                                                            // "BID x 2 weeks, 60 mL": the bottle
+        }
+        if (state.current.schedule != null && link == Link.STOP
+                && cursor.beforeNextDose(Schedule.class) instanceof Schedule later
+                && !ScheduleCombiner.namesTimesOf(state.current.schedule, later)) {
+            state.doubt(SigDoubt.TIMES_UNCLEAR);                               // "30 min before breakfast. 2 tabs QHS"
+        }
+        state.current.dose = stated;
+        state.step.doses.add(state.current);
+    }
+
+    private boolean handleLinkedSecondDose(Dose known, Dose stated, Link link) {
+        if (link == Link.OR) {
             state.doubt(SigDoubt.ALTERNATIVE_DOSE);
-            if (state.step.isComplete()) {                                         // "... or 1 tab TID x 5 days"
+            if (state.step.isComplete()) {                                     // "... or 1 tab TID x 5 days"
                 state.openStep();
                 state.step.opening = Link.OR;
                 state.addTo(state.step, stated, Link.NONE);
             }
-        } else if (link == Link.BRACKET && state.current.schedule != null && known.unit().isCounted()
-                && stated.unit().isStrength() && !(cursor.next() instanceof Schedule)) {
-            state.current.dose = together(known, stated);                          // "1 tab in the morning (50 mg)"
-        } else if (link == Link.BRACKET && state.current.schedule != null) {
-            state.addTo(state.step, stated, Link.BRACKET);
-        } else if (link == Link.THEN && cursor.beforeNextDose(Schedule.class) instanceof Schedule later
-                && state.isLaterThatDay(later)) {
-            state.addTo(state.step, stated, Link.AND);
-        } else if (link == Link.THEN) {
-            state.openStep();
-            state.addTo(state.step, stated, Link.NONE);
-        } else if (untimed && state.current.site == null
+            return true;
+        }
+        if (link == Link.BRACKET && state.current.schedule != null) {
+            if (known.unit().isCounted() && stated.unit().isStrength() && !(cursor.next() instanceof Schedule)) {
+                state.current.dose = together(known, stated);                  // "1 tab in the morning (50 mg)"
+            } else {
+                state.addTo(state.step, stated, Link.BRACKET);
+            }
+            return true;
+        }
+        if (link == Link.THEN) {
+            if (cursor.beforeNextDose(Schedule.class) instanceof Schedule later && state.isLaterThatDay(later)) {
+                state.addTo(state.step, stated, Link.AND);
+            } else {
+                state.openStep();
+                state.addTo(state.step, stated, Link.NONE);
+            }
+            return true;
+        }
+        return false;
+    }
+
+    private void addUnlinkedSecondDose(Dose known, Dose stated, Link link) {
+        // "1 tab for sleep (5 mg)"
+        boolean untimed = state.current.isUntimed()
+                || state.current.forSleep && state.current.schedule == null && link == Link.BRACKET;
+        boolean combinesIntoCurrent = untimed && state.current.site == null
                 && (state.underHeader || !state.step.isComplete() || link == Link.BRACKET
-                || link == Link.COMMA && known.unit().isCounted() && stated.unit().isStrength())) {
-            state.current.dose = together(known, stated);                          // "1 tab x 5 days (500 mg)"
+                        || link == Link.COMMA && known.unit().isCounted() && stated.unit().isStrength());
+        if (combinesIntoCurrent) {
+            state.current.dose = together(known, stated);                      // "1 tab x 5 days (500 mg)"
         } else if (state.step.isComplete() && !state.underHeader) {
             state.openStep();
             state.step.opening = link;
@@ -146,13 +172,21 @@ final class DoseMerger {
             return true;
         }
         if (ofAll) {
-            boolean same = state.step.total == null || state.step.total.sameAmount(stated);
-            state.step.total = same ? stated : state.step.total;
-            if (!same) {
-                state.doubt(SigDoubt.TOTAL_DIFFERS);
-            }
+            recordTotalForAllPlaces(stated);
             return true;
         }
+        return isRestatedTotalOrSite(known, stated);
+    }
+
+    private void recordTotalForAllPlaces(Dose stated) {
+        boolean same = state.step.total == null || state.step.total.sameAmount(stated);
+        state.step.total = same ? stated : state.step.total;
+        if (!same) {
+            state.doubt(SigDoubt.TOTAL_DIFFERS);
+        }
+    }
+
+    private boolean isRestatedTotalOrSite(Dose known, Dose stated) {
         Link link = cursor.link();
         if (state.step.total != null && link != Link.AND && cursor.next() instanceof Schedule
                 && (stated.sameAmount(state.step.total) || stated.sameAmount(known))) {
@@ -191,6 +225,18 @@ final class DoseMerger {
             state.doubt(SigDoubt.UNIT_MISSING);
             return first;
         }
+        Dose equivalent = mergeEquivalentOrSplit(first, second);
+        if (equivalent != null) {
+            return equivalent;
+        }
+        if (!first.awaitsCount() && first.strength() != null || strengthFirst == second.unit().isStrength()) {
+            state.doubt(SigDoubt.TWO_AMOUNTS);
+            return first;
+        }
+        return mergeCountWithStrength(first, second, strengthFirst);
+    }
+
+    private static Dose mergeEquivalentOrSplit(Dose first, Dose second) {
         if (first.holdsAsMuchAs(second)) {
             return first.strength() == null ? second : first;                      // "1000 mg PO (2 x 500 mg)"
         }
@@ -200,10 +246,10 @@ final class DoseMerger {
         if (second.isNamedBy(first) || first.isNamedBy(second)) {
             return second.isNamedBy(first) ? second : first;                       // "49 mg (49/51 mg)"
         }
-        if (!first.awaitsCount() && first.strength() != null || strengthFirst == second.unit().isStrength()) {
-            state.doubt(SigDoubt.TWO_AMOUNTS);
-            return first;
-        }
+        return null;
+    }
+
+    private Dose mergeCountWithStrength(Dose first, Dose second, boolean strengthFirst) {
         Dose count = strengthFirst ? second : first;
         Dose strength = strengthFirst ? first : second;
         if (strength.unit() == DoseUnit.GRAM && count.unit() == DoseUnit.PUMP) {

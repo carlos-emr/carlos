@@ -206,8 +206,7 @@ public final class SigDispense {
     }
 
     /**
-     * Computes the exact unrounded rational dispensing amount for a single-step legacy editor preview using the
-     * parser's own {@link Schedule}, {@link Course}, and {@link ExactAmount} arithmetic.
+     * Single-step legacy preview inputs for {@link #dispenseAmount(DispenseRequest)}.
      *
      * @param dose              ExactAmount dose per administration at one site; must be positive
      * @param sites             int administration site multiplier ({@code 1} or {@code 2})
@@ -219,34 +218,51 @@ public final class SigDispense {
      * @param storedDirections  String optional stored directions to preserve schedule basis (such as {@code Q24H}
      *                          stored under code {@code OD})
      * @param product           ProductContext optional product context for parsing {@code storedDirections}
+     * @since 2026-12-25
+     */
+    public record DispenseRequest(
+            ExactAmount dose,
+            int sites,
+            String frequency,
+            ExactAmount dailyRateOverride,
+            ExactAmount duration,
+            String durationUnit,
+            String storedDirections,
+            ProductContext product) {
+    }
+
+    /**
+     * Computes the exact unrounded rational dispensing amount for a single-step legacy editor preview using the
+     * parser's own {@link Schedule}, {@link Course}, and {@link ExactAmount} arithmetic.
+     *
+     * @param request DispenseRequest dose, site, schedule, course, and optional stored-directions context
      * @return ExactAmount exact unrounded dispense amount, or {@code null} when incalculable or calendar-dependent
      */
-    public static ExactAmount dispenseAmount(ExactAmount dose, int sites, String frequency,
-                                             ExactAmount dailyRateOverride, ExactAmount duration, String durationUnit,
-                                             String storedDirections, ProductContext product) {
-        if (dose == null || dose.compareValueTo(ExactAmount.ZERO) <= 0
-                || (sites != 1 && sites != 2)
-                || duration == null || duration.compareValueTo(ExactAmount.ZERO) <= 0) {
+    public static ExactAmount dispenseAmount(DispenseRequest request) {
+        if (request == null || request.dose() == null || request.dose().compareValueTo(ExactAmount.ZERO) <= 0
+                || (request.sites() != 1 && request.sites() != 2)
+                || request.duration() == null || request.duration().compareValueTo(ExactAmount.ZERO) <= 0) {
             return null;
         }
-        int unitDays = Timetable.daysInUnit(durationUnit);
+        int unitDays = Timetable.daysInUnit(request.durationUnit());
         if (unitDays == 0) {
             return null;
         }
-        Course course = Course.of(duration, unitDays);
+        Course course = Course.of(request.duration(), unitDays);
         if (course.days().isAbove(Timetable.LONGEST)) {
             return null;
         }
-        String trimmedFreq = frequency == null ? "" : frequency.strip();
-        Schedule schedule = storedScheduleMatching(storedDirections, trimmedFreq, product);
+        String trimmedFreq = request.frequency() == null ? "" : request.frequency().strip();
+        Schedule schedule = storedScheduleMatching(request.storedDirections(), trimmedFreq, request.product());
         if (schedule == null && !trimmedFreq.isEmpty()) {
             schedule = scheduleOf(trimmedFreq);
         }
-        ExactAmount administrations = administrationsForPreview(course, schedule, trimmedFreq, dailyRateOverride);
+        ExactAmount administrations = administrationsForPreview(
+                course, schedule, trimmedFreq, request.dailyRateOverride());
         if (administrations == null || administrations.compareValueTo(ExactAmount.ZERO) <= 0) {
             return null;
         }
-        return dose.times(sites).times(administrations);
+        return request.dose().times(request.sites()).times(administrations);
     }
 
     private static BigDecimal wholeWhenNearly(BigDecimal administrations) {

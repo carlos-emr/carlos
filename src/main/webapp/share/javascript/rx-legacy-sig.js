@@ -9,7 +9,15 @@
 var RxLegacySig = (function () {
     'use strict';
 
-    const STRENGTH_UNITS = new Set(['MG', 'MCG', 'G', 'GM', '%', 'IU', 'UNIT', 'UNITS', 'MEQ', 'MMOL']);
+    // Kept in 1:1 parity with DoseUnit.isStrengthUnitText in prescript.sig.
+    const STRENGTH_UNITS = new Set([
+        'MG', 'MGS', 'MILLIGRAM', 'MILLIGRAMS',
+        'MCG', 'MCGS', 'MICROGRAM', 'MICROGRAMS',
+        'G', 'GM', 'GMS', 'GRAM', 'GRAMS',
+        '%', 'IU', 'UNIT', 'UNITS',
+        'MEQ', 'MILLIEQUIVALENT', 'MILLIEQUIVALENTS',
+        'MMOL', 'MILLIMOLE', 'MILLIMOLES'
+    ]);
 
     function isBareQuantity(amount) {
         return /^(?:\d+(?:\.\d+)?|\.\d+|\d+\/0*[1-9]\d*)$/.test(String(amount || '').trim());

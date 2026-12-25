@@ -29,7 +29,7 @@ import org.apache.commons.lang3.StringUtils;
 
 import java.io.Serial;
 import java.io.Serializable;
-import java.util.Date;
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -45,14 +45,8 @@ import java.util.UUID;
  *
  * @param quantityOrigin             QuantityOrigin who chose the current card quantity
  * @param defaultQuantity            String the prescriber's default quantity this card started with, or {@code null}
- * @param noQuantityReason           NoQuantityReason why directions yielded no suggested quantity, or {@code null}
- * @param unreadDirections           String unparsed direction words when {@code noQuantityReason} is unread text
- * @param calculatedQuantityUnit     String informational unit ({@code mL} or {@code g}) for a calculated measure
- * @param quantityAtMost             boolean whether the calculated quantity is a PRN upper bound
- * @param skippedDirections          String dosing or numeric words skipped while reading directions
+ * @param quantityFeedback           QuantityFeedback parser withholding, unit, skipped-text, and comparison feedback
  * @param clarifications             List of structured clarification codes raised while reading directions
- * @param directionsCountedQuantity  String count derived from directions when a prescriber-owned quantity was kept
- * @param previousCarriedQuantity    String carried renewal quantity replaced when directions changed
  * @param knownStrengthRequired      boolean whether replacing a product removed a previously known strength
  * @param productChanged             boolean whether the product changed since the last directions edit
  * @param structuredDirectionsEdited boolean whether structured fields were edited directly on the card
@@ -69,14 +63,8 @@ import java.util.UUID;
 public record StagedSig(
         QuantityOrigin quantityOrigin,
         String defaultQuantity,
-        NoQuantityReason noQuantityReason,
-        String unreadDirections,
-        String calculatedQuantityUnit,
-        boolean quantityAtMost,
-        String skippedDirections,
+        QuantityFeedback quantityFeedback,
         List<SigClarification> clarifications,
-        String directionsCountedQuantity,
-        String previousCarriedQuantity,
         boolean knownStrengthRequired,
         boolean productChanged,
         boolean structuredDirectionsEdited,
@@ -90,7 +78,7 @@ public record StagedSig(
         String catalogRoute) implements Serializable {
 
     @Serial
-    private static final long serialVersionUID = 2L;
+    private static final long serialVersionUID = 3L;
 
     /**
      * Who chose the quantity currently displayed on the staged prescribing card.
@@ -272,6 +260,105 @@ public record StagedSig(
     }
 
     /**
+     * Calculation feedback, withholding diagnostics, and quantity-comparison notices produced while
+     * reading directions or reconciling a prescriber-owned or carried quantity.
+     *
+     * @param noQuantityReason          NoQuantityReason why directions yielded no suggested quantity, or {@code null}
+     * @param unreadDirections          String unparsed direction words when {@code noQuantityReason} is unread text
+     * @param calculatedQuantityUnit    String informational unit ({@code mL} or {@code g}) for a calculated measure
+     * @param quantityAtMost            boolean whether the calculated quantity is a PRN upper bound
+     * @param skippedDirections         String dosing or numeric words skipped while reading directions
+     * @param directionsCountedQuantity String count derived from directions when a prescriber-owned quantity was kept
+     * @param previousCarriedQuantity   String carried renewal quantity replaced when directions changed
+     * @since 2026-12-25
+     */
+    public record QuantityFeedback(
+            NoQuantityReason noQuantityReason,
+            String unreadDirections,
+            String calculatedQuantityUnit,
+            boolean quantityAtMost,
+            String skippedDirections,
+            String directionsCountedQuantity,
+            String previousCarriedQuantity) implements Serializable {
+
+        @Serial
+        private static final long serialVersionUID = 1L;
+
+        /** Empty calculation feedback for a freshly constructed or clean card. */
+        public static final QuantityFeedback EMPTY = new QuantityFeedback(null, "", "", false, "", "", "");
+
+        /** Normalizes nullable feedback text components to non-null strings. */
+        public QuantityFeedback {
+            unreadDirections = StringUtils.defaultString(unreadDirections);
+            calculatedQuantityUnit = StringUtils.defaultString(calculatedQuantityUnit);
+            skippedDirections = StringUtils.defaultString(skippedDirections);
+            directionsCountedQuantity = StringUtils.defaultString(directionsCountedQuantity);
+            previousCarriedQuantity = StringUtils.defaultString(previousCarriedQuantity);
+        }
+
+        /**
+         * Updates the parser withholding reason and any associated unread direction fragment.
+         *
+         * @param reason NoQuantityReason withholding reason, or {@code null}
+         * @param unread String unread text snippet, or {@code null}
+         * @return QuantityFeedback updated feedback
+         */
+        public QuantityFeedback withNoQuantityReason(NoQuantityReason reason, String unread) {
+            return new QuantityFeedback(reason, unread, calculatedQuantityUnit, quantityAtMost,
+                    skippedDirections, directionsCountedQuantity, previousCarriedQuantity);
+        }
+
+        /**
+         * Updates informational calculation metadata (measured unit, PRN upper-bound flag, skipped text).
+         *
+         * @param unit    String informational measure unit ({@code mL} or {@code g}), or empty
+         * @param atMost  boolean whether the quantity is an as-needed upper bound
+         * @param skipped String skipped dosing/numeric words, or empty
+         * @return QuantityFeedback updated feedback
+         */
+        public QuantityFeedback withCalculationDetails(String unit, boolean atMost, String skipped) {
+            return new QuantityFeedback(noQuantityReason, unreadDirections, unit, atMost,
+                    skipped, directionsCountedQuantity, previousCarriedQuantity);
+        }
+
+        /**
+         * Records what the directions calculated to when a prescriber-owned quantity was kept instead.
+         *
+         * @param counted String calculated count, or empty
+         * @return QuantityFeedback updated feedback
+         */
+        public QuantityFeedback withDirectionsCountedQuantity(String counted) {
+            return new QuantityFeedback(noQuantityReason, unreadDirections, calculatedQuantityUnit, quantityAtMost,
+                    skippedDirections, counted, previousCarriedQuantity);
+        }
+
+        /**
+         * Records the carried renewal quantity replaced when an edit recalculated it.
+         *
+         * @param carried String previous carried quantity, or empty
+         * @return QuantityFeedback updated feedback
+         */
+        public QuantityFeedback withPreviousCarriedQuantity(String carried) {
+            return new QuantityFeedback(noQuantityReason, unreadDirections, calculatedQuantityUnit, quantityAtMost,
+                    skippedDirections, directionsCountedQuantity, carried);
+        }
+
+        /**
+         * Clears stale quantity-comparison notices ({@code directionsCountedQuantity} and
+         * {@code previousCarriedQuantity}).
+         *
+         * @return QuantityFeedback updated feedback
+         */
+        public QuantityFeedback withoutQuantityCheckNotices() {
+            if (directionsCountedQuantity.isEmpty() && previousCarriedQuantity.isEmpty()) {
+                return this;
+            }
+            return new QuantityFeedback(noQuantityReason, unreadDirections, calculatedQuantityUnit, quantityAtMost,
+                    skippedDirections, "", "");
+        }
+    }
+
+    /**
      * Historical and favorite source provenance kept on a staged card so unchanged fields round-trip
      * faithfully without mutating recorded SQL NULLs or package wordings.
      *
@@ -283,7 +370,7 @@ public record StagedSig(
      * @param storedDosage                 String original stored dosage string (may be {@code null})
      * @param preserveStoredDosage         boolean whether {@code storedDosage} remains authoritative
      * @param favoriteCourse               boolean whether the card carries a recorded favorite course
-     * @param authoredFavoriteEndDate      Date explicitly chosen end date for an unquantified favorite course
+     * @param authoredFavoriteEndDate      Instant explicitly chosen end date for an unquantified favorite course
      * @since 2026-12-25
      */
     public record StoredProvenance(
@@ -295,24 +382,14 @@ public record StagedSig(
             String storedDosage,
             boolean preserveStoredDosage,
             boolean favoriteCourse,
-            Date authoredFavoriteEndDate) implements Serializable {
+            Instant authoredFavoriteEndDate) implements Serializable {
 
         @Serial
-        private static final long serialVersionUID = 1L;
+        private static final long serialVersionUID = 2L;
 
         /** Empty provenance for a freshly created card. */
         public static final StoredProvenance EMPTY = new StoredProvenance(
                 null, null, false, null, null, null, false, false, null);
-
-        /** Defensively copies the mutable {@link Date} component. */
-        public StoredProvenance {
-            authoredFavoriteEndDate = authoredFavoriteEndDate == null ? null : new Date(authoredFavoriteEndDate.getTime());
-        }
-
-        @Override
-        public Date authoredFavoriteEndDate() {
-            return authoredFavoriteEndDate == null ? null : new Date(authoredFavoriteEndDate.getTime());
-        }
 
         /**
          * Records unchanged stored quantity and dispense unit text, marking them authoritative.
@@ -413,10 +490,10 @@ public record StagedSig(
         /**
          * Updates the explicitly authored favorite end date.
          *
-         * @param endDate Date authored favorite end date, or {@code null}
+         * @param endDate Instant authored favorite end date, or {@code null}
          * @return StoredProvenance updated provenance
          */
-        public StoredProvenance withAuthoredFavoriteEndDate(Date endDate) {
+        public StoredProvenance withAuthoredFavoriteEndDate(Instant endDate) {
             return new StoredProvenance(storedQuantity, storedUnitName, preserveStoredDispenseFields, carriedPackageUnit,
                     unconfirmedDispenseUnit, storedDosage, preserveStoredDosage, favoriteCourse, endDate);
         }
@@ -506,68 +583,87 @@ public record StagedSig(
 
     /** Initial staged state for a freshly constructed prescription card. */
     public static final StagedSig EMPTY = new StagedSig(
-            QuantityOrigin.CARRIED, null, null, "", "", false, "", List.of(), "", "",
+            QuantityOrigin.CARRIED, null, QuantityFeedback.EMPTY, List.of(),
             false, false, false, false,
             CardOrigin.NEW, false, DurationProvenance.NONE, ExactDoseBounds.NONE,
             StoredProvenance.EMPTY, List.of(), "");
-
-    /**
-     * Backwards-compatible 14-argument constructor defaulting provenance, bounds, violations, and catalog route.
-     *
-     * @param quantityOrigin             QuantityOrigin who chose the current card quantity
-     * @param defaultQuantity            String default quantity, or {@code null}
-     * @param noQuantityReason           NoQuantityReason withholding reason, or {@code null}
-     * @param unreadDirections           String unread text snippet
-     * @param calculatedQuantityUnit     String measured unit ({@code mL} or {@code g})
-     * @param quantityAtMost             boolean PRN upper-bound flag
-     * @param skippedDirections          String skipped dosing words
-     * @param clarifications             List of structured clarification codes
-     * @param directionsCountedQuantity  String directions-calculated count
-     * @param previousCarriedQuantity    String previous carried quantity
-     * @param knownStrengthRequired      boolean missing-strength flag
-     * @param productChanged             boolean product-changed flag
-     * @param structuredDirectionsEdited boolean structured-edit flag
-     * @param dosingFieldEdited          boolean dosing-field-edit flag
-     */
-    public StagedSig(
-            QuantityOrigin quantityOrigin,
-            String defaultQuantity,
-            NoQuantityReason noQuantityReason,
-            String unreadDirections,
-            String calculatedQuantityUnit,
-            boolean quantityAtMost,
-            String skippedDirections,
-            List<SigClarification> clarifications,
-            String directionsCountedQuantity,
-            String previousCarriedQuantity,
-            boolean knownStrengthRequired,
-            boolean productChanged,
-            boolean structuredDirectionsEdited,
-            boolean dosingFieldEdited) {
-        this(quantityOrigin, defaultQuantity, noQuantityReason, unreadDirections, calculatedQuantityUnit,
-                quantityAtMost, skippedDirections, clarifications, directionsCountedQuantity, previousCarriedQuantity,
-                knownStrengthRequired, productChanged, structuredDirectionsEdited, dosingFieldEdited,
-                CardOrigin.NEW, false, DurationProvenance.NONE, ExactDoseBounds.NONE,
-                StoredProvenance.EMPTY, List.of(), "");
-    }
 
     /**
      * Normalizes nullable text, enum, value-object, and collection components to non-null immutable values.
      */
     public StagedSig {
         quantityOrigin = Objects.requireNonNullElse(quantityOrigin, QuantityOrigin.CARRIED);
-        unreadDirections = StringUtils.defaultString(unreadDirections);
-        calculatedQuantityUnit = StringUtils.defaultString(calculatedQuantityUnit);
-        skippedDirections = StringUtils.defaultString(skippedDirections);
+        quantityFeedback = Objects.requireNonNullElse(quantityFeedback, QuantityFeedback.EMPTY);
         clarifications = clarifications == null ? List.of() : List.copyOf(clarifications);
-        directionsCountedQuantity = StringUtils.defaultString(directionsCountedQuantity);
-        previousCarriedQuantity = StringUtils.defaultString(previousCarriedQuantity);
         cardOrigin = Objects.requireNonNullElse(cardOrigin, CardOrigin.NEW);
         durationProvenance = Objects.requireNonNullElse(durationProvenance, DurationProvenance.NONE);
         exactDoseBounds = Objects.requireNonNullElse(exactDoseBounds, ExactDoseBounds.NONE);
         storedProvenance = Objects.requireNonNullElse(storedProvenance, StoredProvenance.EMPTY);
         policyViolations = policyViolations == null ? List.of() : List.copyOf(policyViolations);
         catalogRoute = StringUtils.defaultString(catalogRoute);
+    }
+
+    /**
+     * Returns why directions yielded no suggested quantity, or {@code null} when none applies.
+     *
+     * @return NoQuantityReason withholding reason, or {@code null}
+     */
+    public NoQuantityReason noQuantityReason() {
+        return quantityFeedback.noQuantityReason();
+    }
+
+    /**
+     * Returns unparsed direction words when {@link #noQuantityReason()} is unread text.
+     *
+     * @return String unread direction fragment, never {@code null}
+     */
+    public String unreadDirections() {
+        return quantityFeedback.unreadDirections();
+    }
+
+    /**
+     * Returns the informational measure unit ({@code mL} or {@code g}) for a calculated quantity.
+     *
+     * @return String calculated measure unit, never {@code null}
+     */
+    public String calculatedQuantityUnit() {
+        return quantityFeedback.calculatedQuantityUnit();
+    }
+
+    /**
+     * Returns whether the calculated quantity is an as-needed upper bound.
+     *
+     * @return boolean {@code true} when calculated as an upper bound
+     */
+    public boolean quantityAtMost() {
+        return quantityFeedback.quantityAtMost();
+    }
+
+    /**
+     * Returns dosing or numeric words skipped while reading directions.
+     *
+     * @return String skipped direction fragment, never {@code null}
+     */
+    public String skippedDirections() {
+        return quantityFeedback.skippedDirections();
+    }
+
+    /**
+     * Returns the count derived from directions when a prescriber-owned quantity was kept.
+     *
+     * @return String directions-counted quantity, never {@code null}
+     */
+    public String directionsCountedQuantity() {
+        return quantityFeedback.directionsCountedQuantity();
+    }
+
+    /**
+     * Returns the carried renewal quantity replaced when directions changed.
+     *
+     * @return String previous carried quantity, never {@code null}
+     */
+    public String previousCarriedQuantity() {
+        return quantityFeedback.previousCarriedQuantity();
     }
 
     /**
@@ -651,8 +747,7 @@ public record StagedSig(
     public StagedSig withClaimedQuantity() {
         return toBuilder()
                 .quantityOrigin(QuantityOrigin.TYPED)
-                .previousCarriedQuantity("")
-                .directionsCountedQuantity("")
+                .quantityFeedback(quantityFeedback.withoutQuantityCheckNotices())
                 .dosingFieldEdited(false)
                 .build();
     }
@@ -683,8 +778,7 @@ public record StagedSig(
      */
     public StagedSig withNoQuantityReason(NoQuantityReason reason, String unread) {
         return toBuilder()
-                .noQuantityReason(reason)
-                .unreadDirections(unread)
+                .quantityFeedback(quantityFeedback.withNoQuantityReason(reason, unread))
                 .build();
     }
 
@@ -698,9 +792,7 @@ public record StagedSig(
      */
     public StagedSig withCalculationDetails(String unit, boolean atMost, String skipped) {
         return toBuilder()
-                .calculatedQuantityUnit(unit)
-                .quantityAtMost(atMost)
-                .skippedDirections(skipped)
+                .quantityFeedback(quantityFeedback.withCalculationDetails(unit, atMost, skipped))
                 .build();
     }
 
@@ -721,7 +813,7 @@ public record StagedSig(
      * @return StagedSig updated state
      */
     public StagedSig withDirectionsCountedQuantity(String counted) {
-        return toBuilder().directionsCountedQuantity(counted).build();
+        return toBuilder().quantityFeedback(quantityFeedback.withDirectionsCountedQuantity(counted)).build();
     }
 
     /**
@@ -731,7 +823,7 @@ public record StagedSig(
      * @return StagedSig updated state
      */
     public StagedSig withPreviousCarriedQuantity(String carried) {
-        return toBuilder().previousCarriedQuantity(carried).build();
+        return toBuilder().quantityFeedback(quantityFeedback.withPreviousCarriedQuantity(carried)).build();
     }
 
     /**
@@ -775,8 +867,7 @@ public record StagedSig(
      */
     public StagedSig withAcceptedParsedDirections() {
         return toBuilder()
-                .directionsCountedQuantity("")
-                .previousCarriedQuantity("")
+                .quantityFeedback(quantityFeedback.withoutQuantityCheckNotices())
                 .productChanged(false)
                 .structuredDirectionsEdited(false)
                 .dosingFieldEdited(false)
@@ -916,14 +1007,8 @@ public record StagedSig(
     private static final class Builder {
         private QuantityOrigin quantityOrigin;
         private String defaultQuantity;
-        private NoQuantityReason noQuantityReason;
-        private String unreadDirections;
-        private String calculatedQuantityUnit;
-        private boolean quantityAtMost;
-        private String skippedDirections;
+        private QuantityFeedback quantityFeedback;
         private List<SigClarification> clarifications;
-        private String directionsCountedQuantity;
-        private String previousCarriedQuantity;
         private boolean knownStrengthRequired;
         private boolean productChanged;
         private boolean structuredDirectionsEdited;
@@ -939,14 +1024,8 @@ public record StagedSig(
         private Builder(StagedSig source) {
             this.quantityOrigin = source.quantityOrigin;
             this.defaultQuantity = source.defaultQuantity;
-            this.noQuantityReason = source.noQuantityReason;
-            this.unreadDirections = source.unreadDirections;
-            this.calculatedQuantityUnit = source.calculatedQuantityUnit;
-            this.quantityAtMost = source.quantityAtMost;
-            this.skippedDirections = source.skippedDirections;
+            this.quantityFeedback = source.quantityFeedback;
             this.clarifications = source.clarifications;
-            this.directionsCountedQuantity = source.directionsCountedQuantity;
-            this.previousCarriedQuantity = source.previousCarriedQuantity;
             this.knownStrengthRequired = source.knownStrengthRequired;
             this.productChanged = source.productChanged;
             this.structuredDirectionsEdited = source.structuredDirectionsEdited;
@@ -962,14 +1041,8 @@ public record StagedSig(
 
         private Builder quantityOrigin(QuantityOrigin value) { this.quantityOrigin = value; return this; }
         private Builder defaultQuantity(String value) { this.defaultQuantity = value; return this; }
-        private Builder noQuantityReason(NoQuantityReason value) { this.noQuantityReason = value; return this; }
-        private Builder unreadDirections(String value) { this.unreadDirections = value; return this; }
-        private Builder calculatedQuantityUnit(String value) { this.calculatedQuantityUnit = value; return this; }
-        private Builder quantityAtMost(boolean value) { this.quantityAtMost = value; return this; }
-        private Builder skippedDirections(String value) { this.skippedDirections = value; return this; }
+        private Builder quantityFeedback(QuantityFeedback value) { this.quantityFeedback = value; return this; }
         private Builder clarifications(List<SigClarification> value) { this.clarifications = value; return this; }
-        private Builder directionsCountedQuantity(String value) { this.directionsCountedQuantity = value; return this; }
-        private Builder previousCarriedQuantity(String value) { this.previousCarriedQuantity = value; return this; }
         private Builder knownStrengthRequired(boolean value) { this.knownStrengthRequired = value; return this; }
         private Builder productChanged(boolean value) { this.productChanged = value; return this; }
         private Builder structuredDirectionsEdited(boolean value) { this.structuredDirectionsEdited = value; return this; }
@@ -984,10 +1057,8 @@ public record StagedSig(
 
         private StagedSig build() {
             return new StagedSig(
-                    quantityOrigin, defaultQuantity, noQuantityReason, unreadDirections,
-                    calculatedQuantityUnit, quantityAtMost, skippedDirections, clarifications,
-                    directionsCountedQuantity, previousCarriedQuantity, knownStrengthRequired,
-                    productChanged, structuredDirectionsEdited, dosingFieldEdited,
+                    quantityOrigin, defaultQuantity, quantityFeedback, clarifications,
+                    knownStrengthRequired, productChanged, structuredDirectionsEdited, dosingFieldEdited,
                     cardOrigin, carriedDirections, durationProvenance, exactDoseBounds,
                     storedProvenance, policyViolations, catalogRoute);
         }

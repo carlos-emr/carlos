@@ -54,6 +54,13 @@ final class PhraseRuleTable {
         int read(SigPhraseScan scan, int i);
     }
 
+    /** A non-consuming grammar guard that inspects the text and may record a doubt without advancing. */
+    @FunctionalInterface
+    interface Guard {
+        /** Checks the text at a position without consuming tokens. */
+        void check(SigPhraseScan scan, int i);
+    }
+
     /** Named grammar phase in strict priority order. */
     enum Phase {
         DIRECTION_BOUNDARIES_AND_REMARKS,
@@ -129,6 +136,13 @@ final class PhraseRuleTable {
 
     static Entry any(String name, Phase phase, Rule rule) {
         return new Entry(name, phase, ALL_KINDS, Set.of(), rule);
+    }
+
+    static Entry guard(String name, Phase phase, Guard guard) {
+        return new Entry(name, phase, ALL_KINDS, Set.of(), (scan, i) -> {
+            guard.check(scan, i);
+            return SigPhraseScan.NOT_MINE;
+        });
     }
 
     static Entry on(String name, Phase phase, Rule rule, SigToken.Kind first, SigToken.Kind... rest) {

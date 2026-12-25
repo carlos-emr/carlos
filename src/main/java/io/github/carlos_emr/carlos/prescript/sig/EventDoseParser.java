@@ -104,9 +104,8 @@ final class EventDoseParser {
         boolean days = true;
         boolean named = known;
         boolean repeats = false;
-        for (Moment one = moment(i); one != null && count < MOST_MOMENTS; one = moment(joint(last))) {
+        for (Moment one = moment(i); one != null && count < MOST_MOMENTS; one = moment(joint(last)), count++) {
             last = one;
-            count++;
             days &= one.day();
             named |= one.event() > 0;
             repeats |= one.event() > 0 && comesBack(one);

@@ -566,7 +566,7 @@ class CdsExportMedicationMapperUnitTest {
         var fields = baseline();
         fields.put("freqcode", stored);
         var mapped = mapper.map(27, medication(fields), List.of());
-        assertThat(mapped.value().fields().get(CdsExportMedicationDto.Field.Frequency)).isEqualTo(expected);
+        assertThat(mapped.value().fields()).containsEntry(CdsExportMedicationDto.Field.Frequency, expected);
     }
 
     static Map<String, String> baseline() {

@@ -58,13 +58,24 @@ record Timetable(List<int[]> cycles, Set<DayOfWeek> weekdays, int some, int each
     /**
      * Precomputed prefix sums of a timetable over {@code [0, horizon)} for {@code O(1)} maximum-dose range queries.
      *
-     * @param dailyPref    long[] prefix sums of daily administrations ({@code length == horizon + 1})
-     * @param blockCapPref long[] prefix sums of capped {@code each}-day blocks when {@code some > 0}, else empty
-     * @param some         int block cap when {@code > 0}, or 0 for additive schedules
-     * @param each         int block length in days
-     * @param horizon      int number of days covered
+     * <p>Implemented as a final class rather than a record because it encapsulates internal {@code long[]} lookup
+     * arrays and does not rely on structural value equality.
      */
-    record Prefix(long[] dailyPref, long[] blockCapPref, int some, int each, int horizon) {
+    static final class Prefix {
+
+        private final long[] dailyPref;
+        private final long[] blockCapPref;
+        private final int some;
+        private final int each;
+        private final int horizon;
+
+        Prefix(long[] dailyPref, long[] blockCapPref, int some, int each, int horizon) {
+            this.dailyPref = dailyPref;
+            this.blockCapPref = blockCapPref;
+            this.some = some;
+            this.each = each;
+            this.horizon = horizon;
+        }
 
         /** Whether daily contributions add up linearly across any integer window. */
         boolean isAdditive() {

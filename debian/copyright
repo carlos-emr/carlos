@@ -199,7 +199,7 @@ Copyright: 2026 CARLOS Contributors
            2022 NHS Digital
            2022 Ali Can Kocabiyikoglu, François Portet, Prudence Gibert,
                 Hervé Blanchon, Jean-Marc Babouchkine and Gaëtan Gavazzi
-License: AGPL-3.0-or-later and Expat and CC0-1.0 and CC-BY-4.0 and OGL-UK-3.0
+License: AGPL-3.0-or-later and MIT and CC0-1.0 and CC-BY-4.0 and OGL-UK-3.0
  Test data; it is not in the binary packages. REUSE.toml in that folder names
  the copyright and the licence of each file, README.md there the sources and
  what was changed. The full licence texts are in LICENSES/.

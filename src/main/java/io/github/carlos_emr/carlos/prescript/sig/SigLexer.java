@@ -450,7 +450,7 @@ final class SigLexer {
         if (!tokens.is(i, "times") || !counted || tokens.isNumber(i - 1)) {
             return null;
         }
-        boolean fraction = tokens.at(i + 1).word().indexOf('/') > 0;               // "times 7/7"
+        boolean fraction = tokens.at(i + 1).word().indexOf('/', 1) >= 0;           // "times 7/7"
         int unit = tokens.is(i + 2, "-", "to") && tokens.isNumber(i + 3) ? i + 4 : i + 2;
         unit = tokens.is(unit, "-") ? unit + 1 : unit;
         boolean length = fraction || SigVocabulary.DAYS_IN.containsKey(tokens.at(unit).word())

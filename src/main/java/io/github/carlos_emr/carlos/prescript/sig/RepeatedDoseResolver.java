@@ -358,7 +358,9 @@ final class RepeatedDoseResolver {
         switch (placeOf(before, dose)) {
             case ADDED -> before.site = dose.site;
             case APART, OVERLAPPING -> doubts.accept(SigDoubt.SITES_DIFFER);
-            default -> { }
+            default -> {
+                // Same or compatible site: keep the existing site without adding a doubt.
+            }
         }
     }
 

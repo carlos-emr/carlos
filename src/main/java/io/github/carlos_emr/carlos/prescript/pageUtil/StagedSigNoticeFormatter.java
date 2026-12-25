@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData.Prescription;
+import io.github.carlos_emr.carlos.prescript.data.StagedSig;
 import io.github.carlos_emr.carlos.prescript.sig.NoQuantityReason;
 import io.github.carlos_emr.carlos.prescript.sig.SigClarification;
 import io.github.carlos_emr.carlos.prescript.util.RxInstructionPolicy;
@@ -75,13 +76,34 @@ public final class StagedSigNoticeFormatter {
     public static String notice(Prescription card, Locale locale) {
         Locale resolved = effectiveLocale(locale);
         NoQuantityReason reason = card.getNoQuantityReason();
-        if (card.hasChangedProduct() && (card.hasStructuredOverrides() || (!card.isQuantitySuggested()
-                && (reason == null || reason == NoQuantityReason.NO_LENGTH || RxUtil.hasUnitName(card.getUnitName()))))) {
+        if (isProductChangeNoticeActive(card, reason)) {
             return LocaleUtils.getMessage(resolved, "WriteScript.quantityNotice.productChanged");
         }
         if (card.isCustomNote()) {
             return "";
         }
+        String changeNotice = quantityComparisonNotice(card, reason, resolved);
+        if (changeNotice != null) {
+            return changeNotice;
+        }
+        if (isMissingLengthOnCountedCard(card, reason)) {
+            return LocaleUtils.getMessage(resolved, "WriteScript.quantityNotice.noLengthOnCounted");
+        }
+        return reasonOrCalculatedNotice(card, reason, resolved);
+    }
+
+    private static boolean isProductChangeNoticeActive(Prescription card, NoQuantityReason reason) {
+        if (!card.hasChangedProduct()) {
+            return false;
+        }
+        if (card.hasStructuredOverrides()) {
+            return true;
+        }
+        return !card.isQuantitySuggested()
+                && (reason == null || reason == NoQuantityReason.NO_LENGTH || RxUtil.hasUnitName(card.getUnitName()));
+    }
+
+    private static String quantityComparisonNotice(Prescription card, NoQuantityReason reason, Locale resolved) {
         String counted = card.getDirectionsCountedQuantity();
         if (reason == null && !counted.isEmpty() && !counted.equals(card.getQuantity())) {
             return LocaleUtils.getMessage(resolved, "WriteScript.quantityNotice.directionsComeTo")
@@ -96,17 +118,22 @@ public final class StagedSigNoticeFormatter {
             return LocaleUtils.getMessage(resolved, "WriteScript.quantityNotice.wasCarried")
                     .replace("{0}", previous);
         }
+        return null;
+    }
+
+    private static boolean isMissingLengthOnCountedCard(Prescription card, NoQuantityReason reason) {
         boolean missingLength = StringUtils.isBlank(card.getDuration()) || "0".equals(card.getDuration().strip());
-        if (!Boolean.TRUE.equals(card.getLongTerm())
-                && !card.getDispenseQuantityText().isEmpty()
-                && StringUtils.isNotBlank(card.getSpecial())
-                && !card.isMitte()
-                && !RxUtil.hasUnitName(card.getUnitName())
-                && missingLength
-                && ((reason == null && card.isQuantitySuggested())
-                        || (reason == NoQuantityReason.NO_LENGTH && card.getPrn() && !card.isQuantitySuggested()))) {
-            return LocaleUtils.getMessage(resolved, "WriteScript.quantityNotice.noLengthOnCounted");
+        if (!missingLength || Boolean.TRUE.equals(card.getLongTerm()) || card.getDispenseQuantityText().isEmpty()
+                || StringUtils.isBlank(card.getSpecial()) || card.isMitte()
+                || RxUtil.hasUnitName(card.getUnitName())) {
+            return false;
         }
+        boolean countedSuggested = reason == null && card.isQuantitySuggested();
+        boolean prnNoLength = reason == NoQuantityReason.NO_LENGTH && card.getPrn() && !card.isQuantitySuggested();
+        return countedSuggested || prnNoLength;
+    }
+
+    private static String reasonOrCalculatedNotice(Prescription card, NoQuantityReason reason, Locale resolved) {
         if (reason == null || RxUtil.hasUnitName(card.getUnitName())) {
             if (reason == null && !RxUtil.hasUnitName(card.getUnitName())
                     && card.isQuantitySuggested() && !card.getDispenseQuantityText().isEmpty()) {
@@ -114,20 +141,24 @@ public final class StagedSigNoticeFormatter {
             }
             return "";
         }
-        String holds;
-        if (card.getDispenseQuantityText().isEmpty()) {
-            holds = "blank";
-        } else if (card.isQuantitySuggested()) {
-            holds = "default";
-        } else if (reason == NoQuantityReason.NO_LENGTH) {
-            // The days are worked out from the number the prescriber gave, so nothing is left to check.
+        String holds = withholdingMode(card, reason);
+        if (holds == null) {
             return "";
-        } else {
-            holds = "kept";
         }
         String why = LocaleUtils.getMessage(resolved, "WriteScript.noQuantity." + reason)
                 .replace("{0}", StringUtils.abbreviate(card.getUnreadDirections(), LONGEST_UNREAD_TEXT));
         return LocaleUtils.getMessage(resolved, "WriteScript.quantityNotice." + holds).replace("{0}", why);
+    }
+
+    private static String withholdingMode(Prescription card, NoQuantityReason reason) {
+        if (card.getDispenseQuantityText().isEmpty()) {
+            return "blank";
+        }
+        if (card.isQuantitySuggested()) {
+            return "default";
+        }
+        // The days are worked out from the number the prescriber gave, so nothing is left to check.
+        return reason == NoQuantityReason.NO_LENGTH ? null : "kept";
     }
 
     /**
@@ -186,15 +217,34 @@ public final class StagedSigNoticeFormatter {
         if (rx == null || rx.isCustomNote()) {
             return List.of();
         }
-        if (locale == null) {
+        boolean unparsedFavorite = isUnparsedCarriedFavorite(rx);
+        if (locale == null && !unparsedFavorite) {
             return rx.getPolicyViolations() == null ? List.of() : rx.getPolicyViolations();
         }
-        String written = StringUtils.defaultString(rx.getSpecial()).trim();
+        String written = RxUtil.trimSpecial(rx).trim();
         List<String> localized = new ArrayList<>(RxInstructionPolicy.checkInstructions(written, locale));
-        for (SigClarification clarification : rx.getClarifications()) {
+        List<SigClarification> clarifications = unparsedFavorite
+                ? RxUtil.readStoredDirections(rx).clarifications()
+                : rx.getClarifications();
+        for (SigClarification clarification : clarifications) {
             localized.add(RxUtil.clarificationMessage(clarification, locale));
         }
         return localized;
+    }
+
+    /**
+     * Favorites staged via {@code RxUseFavorite2Action} carry their directions verbatim without running
+     * {@code RxUtil.instrucParser} on initial render, so their stored clarifications and policy violations
+     * are still empty at {@code calculationSequence == 0}. Checking them live keeps client rendering aligned
+     * with the server-side S19 {@code saveBlockerMessage} check without double-parsing edited cards.
+     */
+    private static boolean isUnparsedCarriedFavorite(Prescription rx) {
+        return rx.getCardOrigin() == StagedSig.CardOrigin.FAVORITE_TEMPLATE
+                && rx.getCalculationSequence() == 0
+                && rx.hasCarriedDirections()
+                && rx.getClarifications().isEmpty()
+                && rx.getPolicyViolations().isEmpty()
+                && StringUtils.isNotBlank(rx.getSpecial());
     }
 
     /**
@@ -241,7 +291,7 @@ public final class StagedSigNoticeFormatter {
         }
         String skipped = card.getSkippedDirections();
         if (!skipped.isEmpty()) {
-            if (out.length() > 0) {
+            if (!out.isEmpty()) {
                 out.append(' ');
             }
             out.append(LocaleUtils.getMessage(locale, "WriteScript.quantityNotice.skipped")

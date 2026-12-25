@@ -3973,8 +3973,17 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         var taperJson = new ObjectMapper().readTree(response.getContentAsString());
         assertThat(taperJson.path("available").asBoolean()).isFalse();
         assertThat(taperJson.path("canRedrawFromFields").asBoolean()).isFalse();
+    }
+
+    @Test
+    void shouldHandlePreviewSiteOverridesNoticesAndStaleRevisions_whenPreviewingLegacyQuantity() throws Exception {
+        request.setMethod("POST");
+        request.setParameter("parameterValue", "previewLegacyQuantity");
+        request.setParameter("randomId", "1");
+        request.setParameter("draftRevision", card.getDraftRevision());
 
         // sites=0 and malformed sites override safely downgrade to unavailable.
+        card.setDrugForm("TABLET");
         card.setSpecial("Take 1 tab PO OD x 7 days");
         for (String siteValue : new String[] {"0", "9", ""}) {
             response = new MockHttpServletResponse();

@@ -234,10 +234,9 @@ public final class LegacySigPreviewService {
     }
 
     /**
-     * Computes the initial server-rendered quantity preview for {@code WriteScript.jsp} so page load
-     * displays the exact suggested range, {@code autoQty} state, and localized notice with zero XHRs.
+     * Initial form-field snapshot passed by {@code WriteScript.jsp} when computing the zero-XHR
+     * server-rendered quantity preview.
      *
-     * @param rx            Prescription currently staged card, possibly {@code null}
      * @param takeMin       String initial lower dose field value
      * @param takeMax       String initial upper dose field value
      * @param frequencyCode String initial frequency code
@@ -248,11 +247,9 @@ public final class LegacySigPreviewService {
      * @param unitValue     String initial {@code <select name="unit">} option value
      * @param unitName      String initial dispensing unit text
      * @param quantity      String initial quantity field text
-     * @param request       ServletRequest providing the user's locale, possibly {@code null}
-     * @return LegacyQuantityPreview initial seeded preview
+     * @since 2026-12-25
      */
-    public static LegacyQuantityPreview initialLegacyPreview(
-            Prescription rx,
+    public record InitialPreviewInput(
             String takeMin,
             String takeMax,
             String frequencyCode,
@@ -262,60 +259,53 @@ public final class LegacySigPreviewService {
             String durationUnit,
             String unitValue,
             String unitName,
-            String quantity,
-            ServletRequest request) {
-        return initialLegacyPreview(rx, takeMin, takeMax, frequencyCode, dailyMin, dailyMax,
-                duration, durationUnit, unitValue, unitName, quantity,
-                StagedSigNoticeFormatter.resolveLocale(request));
+            String quantity) {
+    }
+
+    /**
+     * Computes the initial server-rendered quantity preview for {@code WriteScript.jsp} so page load
+     * displays the exact suggested range, {@code autoQty} state, and localized notice with zero XHRs.
+     *
+     * @param rx      Prescription currently staged card, possibly {@code null}
+     * @param input   InitialPreviewInput initial form field values
+     * @param request ServletRequest providing the user's locale, possibly {@code null}
+     * @return LegacyQuantityPreview initial seeded preview
+     */
+    public static LegacyQuantityPreview initialLegacyPreview(
+            Prescription rx, InitialPreviewInput input, ServletRequest request) {
+        return initialLegacyPreview(rx, input, StagedSigNoticeFormatter.resolveLocale(request));
     }
 
     /**
      * Computes the initial server-rendered quantity preview for {@code WriteScript.jsp} in {@code locale}.
      *
-     * @param rx            Prescription currently staged card, possibly {@code null}
-     * @param takeMin       String initial lower dose field value
-     * @param takeMax       String initial upper dose field value
-     * @param frequencyCode String initial frequency code
-     * @param dailyMin      String clinic frequency table minimum daily rate, optional
-     * @param dailyMax      String clinic frequency table maximum daily rate, optional
-     * @param duration      String initial duration value
-     * @param durationUnit  String initial duration unit ({@code D}, {@code W}, or {@code M})
-     * @param unitValue     String initial {@code <select name="unit">} option value
-     * @param unitName      String initial dispensing unit text
-     * @param quantity      String initial quantity field text
-     * @param locale        Locale negotiated bundle locale, or {@code null} for English
+     * @param rx     Prescription currently staged card, possibly {@code null}
+     * @param input  InitialPreviewInput initial form field values
+     * @param locale Locale negotiated bundle locale, or {@code null} for English
      * @return LegacyQuantityPreview initial seeded preview
      */
     public static LegacyQuantityPreview initialLegacyPreview(
-            Prescription rx,
-            String takeMin,
-            String takeMax,
-            String frequencyCode,
-            String dailyMin,
-            String dailyMax,
-            String duration,
-            String durationUnit,
-            String unitValue,
-            String unitName,
-            String quantity,
-            Locale locale) {
+            Prescription rx, InitialPreviewInput input, Locale locale) {
+        if (input == null) {
+            return previewLegacyQuantity(rx, null, locale);
+        }
         boolean useExactMin = rx != null && rx.getExactTakeMinAmount() != null
-                && sameText(takeMin, rx.getTakeMinString());
+                && sameText(input.takeMin(), rx.getTakeMinString());
         boolean useExactMax = rx != null && rx.getExactTakeMaxAmount() != null
-                && sameText(takeMax, rx.getTakeMaxString());
+                && sameText(input.takeMax(), rx.getTakeMaxString());
         LegacyQuantityRequest initial = new LegacyQuantityRequest(
-                takeMin,
-                takeMax,
+                input.takeMin(),
+                input.takeMax(),
                 useExactMin,
                 useExactMax,
-                frequencyCode,
-                dailyMin,
-                dailyMax,
-                duration,
-                durationUnit,
-                legacyDoseUnitLabel(unitValue),
-                unitName,
-                quantity,
+                input.frequencyCode(),
+                input.dailyMin(),
+                input.dailyMax(),
+                input.duration(),
+                input.durationUnit(),
+                legacyDoseUnitLabel(input.unitValue()),
+                input.unitName(),
+                input.quantity(),
                 null,
                 null,
                 false,
@@ -354,69 +344,98 @@ public final class LegacySigPreviewService {
         if (input == null) {
             return unavailablePreview(view, view.quantityNotice());
         }
-        boolean unchanged = matchesStagedFields(rx, stored, input);
-        boolean customNote = rx != null && rx.isCustomNote();
-        String quantity = StringUtils.trimToEmpty(input.quantity());
-        boolean calendarDependent = Boolean.TRUE.equals(input.calendarDependentOverride())
-                || (stored != null && stored.calendarDependent());
-        int storedSites = stored == null ? 1 : stored.suggestionSites();
-        int effectiveSites = resolveEffectiveSites(rx != null, storedSites, input.sitesOverride());
-        if (calendarDependent) {
+        PreviewContext ctx = new PreviewContext(
+                rx, stored, view, resolved,
+                matchesStagedFields(rx, stored, input),
+                rx != null && rx.isCustomNote(),
+                StringUtils.trimToEmpty(input.quantity()));
+        int effectiveSites = resolveEffectiveSites(
+                rx != null, stored == null ? 1 : stored.suggestionSites(), input.sitesOverride());
+        LegacyQuantityPreview blocked = checkPreviewEligibility(ctx, input, effectiveSites);
+        if (blocked != null) {
+            return blocked;
+        }
+        return computeSuggestedRange(ctx, input, effectiveSites);
+    }
+
+    private record PreviewContext(
+            Prescription rx,
+            ParsedSig stored,
+            LegacyEditorView view,
+            Locale resolved,
+            boolean unchanged,
+            boolean customNote,
+            String quantity) {
+
+        private LegacyQuantityPreview unavailable(NoQuantityReason reason) {
             return unavailablePreview(view, resolveUnavailableNotice(
-                    unchanged, customNote, view, NoQuantityReason.DAYS_OFF, quantity, resolved));
+                    unchanged, customNote, view, reason, quantity, resolved));
+        }
+    }
+
+    private static LegacyQuantityPreview checkPreviewEligibility(PreviewContext ctx, LegacyQuantityRequest input,
+                                                                 int effectiveSites) {
+        boolean calendarDependent = Boolean.TRUE.equals(input.calendarDependentOverride())
+                || (ctx.stored() != null && ctx.stored().calendarDependent());
+        if (calendarDependent) {
+            return ctx.unavailable(NoQuantityReason.DAYS_OFF);
         }
         if (effectiveSites != 1 && effectiveSites != 2) {
-            NoQuantityReason siteReason = storedSites == 2 ? NoQuantityReason.SITES_UNCLEAR : NoQuantityReason.UNCLEAR;
-            return unavailablePreview(view, resolveUnavailableNotice(
-                    unchanged, customNote, view, siteReason, quantity, resolved));
+            int storedSites = ctx.stored() == null ? 1 : ctx.stored().suggestionSites();
+            return ctx.unavailable(storedSites == 2 ? NoQuantityReason.SITES_UNCLEAR : NoQuantityReason.UNCLEAR);
         }
-        if (!quantity.isEmpty() && !RxUtil.isBareQuantity(quantity)) {
-            return unavailablePreview(view, unchanged ? view.quantityNotice() : "");
+        if (hasIncompatibleQuantityOrUnit(ctx, input)) {
+            return unavailablePreview(ctx.view(), ctx.unchanged() ? ctx.view().quantityNotice() : "");
+        }
+        return validateDosesAndRates(ctx, input);
+    }
+
+    private static boolean hasIncompatibleQuantityOrUnit(PreviewContext ctx, LegacyQuantityRequest input) {
+        if (!ctx.quantity().isEmpty() && !RxUtil.isBareQuantity(ctx.quantity())) {
+            return true;
         }
         String supply = StringUtils.trimToEmpty(input.unitName());
         String doseUnit = StringUtils.trimToEmpty(input.doseUnit());
-        if (!supply.isEmpty()
-                && !isCompatibleDispensingUnit(supply, doseUnit, view.administrationUnit(), input.doseUnitUserSelected())) {
-            return unavailablePreview(view, unchanged ? view.quantityNotice() : "");
-        }
+        return !supply.isEmpty() && !isCompatibleDispensingUnit(
+                supply, doseUnit, ctx.view().administrationUnit(), input.doseUnitUserSelected());
+    }
 
+    private static LegacyQuantityPreview validateDosesAndRates(PreviewContext ctx, LegacyQuantityRequest input) {
         BigDecimal minVal = ExactAmount.parsePositivePlainDecimal(input.takeMin());
         BigDecimal maxVal = ExactAmount.parsePositivePlainDecimal(input.takeMax());
         if (minVal == null || maxVal == null || maxVal.compareTo(minVal) < 0) {
-            return unavailablePreview(view, resolveUnavailableNotice(
-                    unchanged, customNote, view, NoQuantityReason.NO_DOSE, quantity, resolved));
+            return ctx.unavailable(NoQuantityReason.NO_DOSE);
         }
-
         ExactAmount minRateOverride = parseDailyRateOverride(input.dailyMin());
         ExactAmount maxRateOverride = parseDailyRateOverride(input.dailyMax());
         if (minRateOverride != null && maxRateOverride != null && minRateOverride.isAbove(maxRateOverride)) {
-            return unavailablePreview(view, resolveUnavailableNotice(
-                    unchanged, customNote, view, NoQuantityReason.NO_FREQUENCY, quantity, resolved));
+            return ctx.unavailable(NoQuantityReason.NO_FREQUENCY);
         }
+        return null;
+    }
 
-        ExactAmount exactMin = resolveRecordedExactDose(rx, input.takeMin(), input.useExactMin(), true);
-        ExactAmount exactMax = resolveRecordedExactDose(rx, input.takeMax(), input.useExactMax(), false);
-
-        DispenseCalculation minCalc = calculateDispenseQuantity(input.takeMin(), exactMin, input.dailyMin(),
-                input.duration(), input.frequencyCode(), input.durationUnit(), effectiveSites, rx);
-        DispenseCalculation maxCalc = calculateDispenseQuantity(input.takeMax(), exactMax, input.dailyMax(),
-                input.duration(), input.frequencyCode(), input.durationUnit(), effectiveSites, rx);
+    private static LegacyQuantityPreview computeSuggestedRange(PreviewContext ctx, LegacyQuantityRequest input,
+                                                               int effectiveSites) {
+        ExactAmount exactMin = resolveRecordedExactDose(ctx.rx(), input.takeMin(), input.useExactMin(), true);
+        ExactAmount exactMax = resolveRecordedExactDose(ctx.rx(), input.takeMax(), input.useExactMax(), false);
+        DispenseCalculation minCalc = calculateDispenseQuantity(new DispenseInputs(
+                input.takeMin(), exactMin, input.dailyMin(), input.duration(),
+                input.frequencyCode(), input.durationUnit(), effectiveSites), ctx.rx());
+        DispenseCalculation maxCalc = calculateDispenseQuantity(new DispenseInputs(
+                input.takeMax(), exactMax, input.dailyMax(), input.duration(),
+                input.frequencyCode(), input.durationUnit(), effectiveSites), ctx.rx());
         if (minCalc.count() == null || maxCalc.count() == null) {
             NoQuantityReason reason = maxCalc.reason() != null ? maxCalc.reason() : minCalc.reason();
-            return unavailablePreview(view, resolveUnavailableNotice(
-                    unchanged, customNote, view,
-                    reason == null ? NoQuantityReason.UNCLEAR : reason, quantity, resolved));
+            return ctx.unavailable(reason == null ? NoQuantityReason.UNCLEAR : reason);
         }
-        Long suggestedMin = minCalc.count();
-        Long suggestedMax = maxCalc.count();
-        if (suggestedMax < suggestedMin) {
-            return unavailablePreview(view, resolveUnavailableNotice(
-                    unchanged, customNote, view, NoQuantityReason.NO_FREQUENCY, quantity, resolved));
+        if (maxCalc.count() < minCalc.count()) {
+            return ctx.unavailable(NoQuantityReason.NO_FREQUENCY);
         }
         String previewNoticeText = resolveAvailableNotice(
-                unchanged, customNote, view, input.autoQty(), quantity, suggestedMax, resolved);
-        return new LegacyQuantityPreview(true, suggestedMin, suggestedMax,
-                view.administrationUnit(), view.canRedrawFromFields(), previewNoticeText);
+                ctx.unchanged(), ctx.customNote(), ctx.view(), input.autoQty(),
+                ctx.quantity(), maxCalc.count(), ctx.resolved());
+        return new LegacyQuantityPreview(true, minCalc.count(), maxCalc.count(),
+                ctx.view().administrationUnit(), ctx.view().canRedrawFromFields(), previewNoticeText);
     }
 
     /**
@@ -441,8 +460,9 @@ public final class LegacySigPreviewService {
                 return null;
             }
         }
-        return calculateDispenseQuantity(dose, parsedExact, dailyRate, duration, frequencyCode, durationUnit, sites, null)
-                .count();
+        return calculateDispenseQuantity(
+                new DispenseInputs(dose, parsedExact, dailyRate, duration, frequencyCode, durationUnit, sites),
+                null).count();
     }
 
     /**
@@ -455,16 +475,24 @@ public final class LegacySigPreviewService {
         return RxUtil.comparableDispensingUnit(value);
     }
 
-    private static DispenseCalculation calculateDispenseQuantity(
-            String dose, ExactAmount exactDose, String dailyRate, String duration,
-            String frequencyCode, String durationUnit, int sites, Prescription rx) {
-        ExactAmount doseAmount = exactDose != null ? exactDose : parsePlainDecimalAmount(dose);
+    private record DispenseInputs(
+            String dose,
+            ExactAmount exactDose,
+            String dailyRate,
+            String duration,
+            String frequencyCode,
+            String durationUnit,
+            int sites) {
+    }
+
+    private static DispenseCalculation calculateDispenseQuantity(DispenseInputs inputs, Prescription rx) {
+        ExactAmount doseAmount = inputs.exactDose() != null
+                ? inputs.exactDose() : parsePlainDecimalAmount(inputs.dose());
         if (doseAmount == null || doseAmount.numerator().signum() <= 0) {
             return new DispenseCalculation(null, NoQuantityReason.NO_DOSE);
         }
-        BigDecimal durationDecimal = ExactAmount.parsePositivePlainDecimal(duration);
-        String unit = StringUtils.trimToEmpty(durationUnit);
-        int daysPerUnit = switch (unit) {
+        BigDecimal durationDecimal = ExactAmount.parsePositivePlainDecimal(inputs.duration());
+        int daysPerUnit = switch (StringUtils.trimToEmpty(inputs.durationUnit())) {
             case "D", "d" -> 1;
             case "W", "w" -> 7;
             case "M", "m" -> 30;
@@ -476,12 +504,13 @@ public final class LegacySigPreviewService {
         if (durationDecimal.multiply(BigDecimal.valueOf(daysPerUnit)).compareTo(MAX_PREVIEW_DAYS) > 0) {
             return new DispenseCalculation(null, NoQuantityReason.IMPLAUSIBLE);
         }
-        if (StringUtils.isBlank(frequencyCode)) {
+        if (StringUtils.isBlank(inputs.frequencyCode())) {
             return new DispenseCalculation(null, NoQuantityReason.NO_FREQUENCY);
         }
-        ExactAmount rateOverride = parseDailyRateOverride(dailyRate);
+        ExactAmount rateOverride = parseDailyRateOverride(inputs.dailyRate());
         ExactAmount total = RxUtil.previewDispenseAmount(
-                doseAmount, sites, frequencyCode, rateOverride, ExactAmount.of(durationDecimal), durationUnit, rx);
+                doseAmount, inputs.sites(), inputs.frequencyCode(), rateOverride,
+                ExactAmount.of(durationDecimal), inputs.durationUnit(), rx);
         if (total == null) {
             return new DispenseCalculation(null, NoQuantityReason.NO_FREQUENCY);
         }

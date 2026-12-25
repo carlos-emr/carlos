@@ -88,7 +88,7 @@
         <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/rx/styles.css">
         <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/Oscar.js"></script>
         <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/carlos-ajax.js"></script>
-        <script type="text/javascript" src="${pageContext.request.contextPath}/share/javascript/rx-legacy-sig.js" integrity="sha384-MSxGtXRMNQEERczgka2uEFUbYRF+EPq2KVWMk1hj7RZ0mAUPkjGti1D2kLAn9Tvg"></script>
+        <script type="text/javascript" src="${pageContext.request.contextPath}/share/javascript/rx-legacy-sig.js" integrity="sha384-GG6hSVIOF/cFGi9eK32ZB/7JERtIwVPAXulbbyCqdfOK64Kh9PQAgpMzJjnKTtcK"></script>
         <base href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/">
 
 <%-- Rx state is per patient (#3875): expose this request's bean where the page's EL expects it. --%>
@@ -433,8 +433,10 @@
                 var noticeEl = document.getElementById('legacyQuantityNotice');
                 if (noticeEl) {
                     var isError = Boolean(result && result.previewError);
-                    if (typeof noticeEl.setAttribute === 'function') {
-                        noticeEl.setAttribute('role', isError ? 'alert' : 'status');
+                    if (isError && typeof noticeEl.setAttribute === 'function') {
+                        noticeEl.setAttribute('role', 'alert');
+                    } else if (!isError && typeof noticeEl.removeAttribute === 'function') {
+                        noticeEl.removeAttribute('role');
                     }
                     if (result && typeof result.quantityNotice === 'string' && (result.quantityNotice !== '' || !isError)) {
                         noticeEl.textContent = result.quantityNotice;
@@ -1080,8 +1082,8 @@
                     applySuggestion: function (result, meta) {
                         var noticeEl = document.getElementById('legacyQuantityNotice');
                         if (noticeEl) {
-                            if (typeof noticeEl.setAttribute === 'function') {
-                                noticeEl.setAttribute('role', 'status');
+                            if (typeof noticeEl.removeAttribute === 'function') {
+                                noticeEl.removeAttribute('role');
                             }
                             if (result && typeof result.quantityNotice === 'string') {
                                 noticeEl.textContent = result.quantityNotice;
@@ -1411,16 +1413,17 @@
         }
         LegacySigPreviewService.LegacyQuantityPreview initialPreview = LegacySigPreviewService.initialLegacyPreview(
                 stagedDose,
-                thisForm.getTakeMin(),
-                thisForm.getTakeMax(),
-                thisForm.getFrequencyCode(),
-                initialDailyMin,
-                initialDailyMax,
-                thisForm.getDuration(),
-                thisForm.getDurationUnit(),
-                thisForm.getUnit(),
-                thisForm.getUnitName(),
-                quan,
+                new LegacySigPreviewService.InitialPreviewInput(
+                        thisForm.getTakeMin(),
+                        thisForm.getTakeMax(),
+                        thisForm.getFrequencyCode(),
+                        initialDailyMin,
+                        initialDailyMax,
+                        thisForm.getDuration(),
+                        thisForm.getDurationUnit(),
+                        thisForm.getUnit(),
+                        thisForm.getUnitName(),
+                        quan),
                 request);
         boolean initialAutoQty = initialPreview.available()
                 && !isEmpty(quan)
@@ -1539,7 +1542,7 @@
                                     <td colspan=2><textarea name="customName" cols="50"
                                                                  rows="3"
                                                             onchange="javascript:writeScriptDisplay();"><carlos:encode value='<%= thisForm.getCustomName() %>' context="html"/></textarea>
-                                        <span id="productChangedNotice" role="status" hidden><fmt:message key="WriteScript.quantityNotice.productChanged"/></span>
+                                        <output id="productChangedNotice" hidden><fmt:message key="WriteScript.quantityNotice.productChanged"/></output>
                                     </td>
                                     <td valign=top rowspan=8>
                                         <div style="z-index: 0;"><select size=20 name="selSpecial"
@@ -1763,7 +1766,7 @@
                                                 type=hidden name="sugQtyMin" value="<carlos:encode value='<%= initialPreview.available() ? String.valueOf(initialPreview.suggestedMin()) : "" %>' context="htmlAttribute"/>"/> <input type=hidden
                                                                                       name="sugQtyMax" value="<carlos:encode value='<%= initialPreview.available() ? String.valueOf(initialPreview.suggestedMax()) : "" %>' context="htmlAttribute"/>"/>
                                         <span id="quantityError" role="alert" hidden><fmt:message key="WriteScript.msgQuantity"/></span>
-                                        <span id="legacyQuantityNotice" role="status" data-preview-error="${carlos:forHtmlAttribute(rxMsgPreviewError)}"><carlos:encode value='<%= initialPreview.quantityNotice() %>'/></span>
+                                        <output id="legacyQuantityNotice" data-preview-error="${carlos:forHtmlAttribute(rxMsgPreviewError)}"><carlos:encode value='<%= initialPreview.quantityNotice() %>'/></output>
                                         <script language="javascript">
                                             function setQuantity() {
                                                 var path = "${carlos:forJavaScript(ctx)}";

@@ -218,35 +218,53 @@ final class SiteParser {
             return null;
         }
         if (side != null) {
-            at = tokens.is(at + 1, ".") ? at + 2 : at + 1;                         // "R. eye"
-            PhraseMatch<Site> pair = side.isCertain() ? pair(side, at) : null;
-            if (pair != null) {
-                return pair;
-            }
-            boolean place = tokens.is(i, "in", "into", "to")
-                    || at == i + 1 && tokens.is(i - 1, "(") && tokens.is(at, ")");  // "BID (both)"
-            if ((side.isCertain() || side.isPair()) && place && isEndOfPlace(at)) {
-                return sideOfNamedOrgan(side, at);
-            }
-        } else if (tokens.is(at, "1", "2") && ORGANS.containsKey(tokens.at(at + 1).word())) {
-            side = tokens.is(at, "1") ? Side.ONE : Side.BOTH;                      // "in 1 eye", "in the 2 eyes"
-            at++;
+            return siteAfterExplicitSide(i, at, side);
+        }
+        return siteWithoutLeadingSide(i, at);
+    }
+
+    private PhraseMatch<Site> siteAfterExplicitSide(int i, int at, Side side) {
+        int next = tokens.is(at + 1, ".") ? at + 2 : at + 1;                       // "R. eye"
+        PhraseMatch<Site> pair = side.isCertain() ? pair(side, next) : null;
+        if (pair != null) {
+            return pair;
+        }
+        boolean place = tokens.is(i, "in", "into", "to")
+                || next == i + 1 && tokens.is(i - 1, "(") && tokens.is(next, ")"); // "BID (both)"
+        if ((side.isCertain() || side.isPair()) && place && isEndOfPlace(next)) {
+            return sideOfNamedOrgan(side, next);
+        }
+        return finishSiteAfterSide(i, next, side);
+    }
+
+    private PhraseMatch<Site> siteWithoutLeadingSide(int i, int at) {
+        Side side = null;
+        int next = at;
+        if (tokens.is(next, "1", "2") && ORGANS.containsKey(tokens.at(next + 1).word())) {
+            side = tokens.is(next, "1") ? Side.ONE : Side.BOTH;                    // "in 1 eye", "in the 2 eyes"
+            next++;
         } else if (tokens.is(i, "per", "/") && ORGANS.containsKey(tokens.at(i + 1).word())) {
             side = Side.EACH;
-        }
-        if (side == null && tokens.is(at, "other", "opposite") && tokens.is(i, "in", "into", "to")
-                && isEndOfPlace(at + 1)) {
+        } else if (tokens.is(next, "other", "opposite") && tokens.is(i, "in", "into", "to")
+                && isEndOfPlace(next + 1)) {
             // "1 in the right eye and 2 in the other"
-            return sideOfNamedOrgan(Side.AFFECTED, at + 1);
+            return sideOfNamedOrgan(Side.AFFECTED, next + 1);
         }
-        if (tokens.is(at, "affected") || tokens.in(at, TREATED) && !tokens.is(i, "for")) {
+        return finishSiteAfterSide(i, next, side);
+    }
+
+    private PhraseMatch<Site> finishSiteAfterSide(int i, int at, Side side) {
+        int next = at;
+        Side resolved = side;
+        if (tokens.is(next, "affected") || tokens.in(next, TREATED) && !tokens.is(i, "for")) {
             // "each affected eye" can be one eye or two.
-            side = side == Side.EACH ? Side.EITHER : side == null || side == Side.ONE ? Side.AFFECTED : side;
-            at++;
+            resolved = resolved == Side.EACH ? Side.EITHER
+                    : (resolved == null || resolved == Side.ONE ? Side.AFFECTED : resolved);
+            next++;
         }
-        at = tokens.is(at, "of") ? at + 1 : at;
-        at = tokens.skip(at, "the", "your");
-        return organ(side, at);
+        next = tokens.is(next, "of") ? next + 1 : next;
+        next = tokens.skip(next, "the", "your");
+        return organ(resolved, next);
     }
 
     private PhraseMatch<Site> organ(Side side, int at) {
@@ -332,56 +350,60 @@ final class SiteParser {
 
     private PhraseMatch<Site> abbreviation(int i) {
         SigToken token = tokens.at(i);
-        switch (token.word()) {
-            case "od" -> {
-                return od(i) == Od.RIGHT_EYE ? place(Organ.EYE, 1, Side.RIGHT, i) : null;
-            }
-            case "os" -> {
-                boolean word = !isEyeOrDrops() && firstDrop >= i && !token.text().equals("OS")
-                        && token.text().indexOf('.') < 0;
-                return swallowed || word ? null : place(Organ.EYE, 1, Side.LEFT, i);
-            }
-            // in small letters it may be French "or"
-            case "ou" -> {
-                boolean betweenNumbers = tokens.isNumber(i - 1) && tokens.isNumber(i + 1);
-                boolean word = token.text().equals("ou") && !isEyeOrDrops()
-                        && (firstDrop >= tokens.size() || betweenNumbers);
-                return word ? null : place(Organ.EYE, 2, Side.BOTH, i);
-            }
-            // "OU" typed in French directions
-            case "or" -> {
-                return token.text().equals("OU") ? place(Organ.EYE, 2, Side.BOTH, i) : null;
-            }
-            // "1 spr EN": in each nostril
-            case "en" -> {
-                DoseUnit.Written unit = DoseUnit.of(tokens.at(i - 1).word());
-                boolean sprayed = product.is(ProductForm.Trait.SPRAYED)
-                        || unit != null && unit.unit() == DoseUnit.SPRAY;
-                return sprayed && token.text().equals("EN") ? place(Organ.NOSTRIL, 2, Side.EACH, i) : null;
-            }
-            // "RE" and "LE" in capitals on eye drops
-            case "re", "le", "be" -> {
-                boolean eye = SigText.isAsciiUpper(token.text())
-                        && !product.is(ProductForm.Trait.EAR)
-                        && (isEyeOrDrops() || firstDrop < i) && isEndOfPlace(i + 1)
-                        && !tokens.is(i - 1, "to", "may", "can", "should", "will", "must");
-                Side side = token.is("re") ? Side.RIGHT : token.is("le") ? Side.LEFT : Side.BOTH;
-                return eye ? place(Organ.EYE, side == Side.BOTH ? 2 : 1, side, i) : null;
-            }
-            case "au" -> {
-                return isEarProduct(i) && !tokens.is(i + 1, "needed", "bedtime")
-                        ? place(Organ.EAR, 2, Side.BOTH, i) : null;
-            }
-            case "ad", "as" -> {
-                boolean capitals = SigText.isAsciiUpper(token.text());
-                boolean word = token.is("as") ? tokens.in(i + 1, AFTER_AS) : tokens.is(i + 1, "lib", "libitum");
-                return capitals && isEarProduct(i) && !word
-                        ? place(Organ.EAR, 1, token.is("as") ? Side.LEFT : Side.RIGHT, i) : null;
-            }
-            default -> {
-                return null;
-            }
+        return switch (token.word()) {
+            case "od" -> od(i) == Od.RIGHT_EYE ? place(Organ.EYE, 1, Side.RIGHT, i) : null;
+            case "os" -> abbreviateOs(i, token);
+            case "ou" -> abbreviateOu(i, token);
+            case "or" -> token.text().equals("OU") ? place(Organ.EYE, 2, Side.BOTH, i) : null;
+            case "en" -> abbreviateEn(i, token);
+            case "re", "le", "be" -> abbreviateEyeCapitals(i, token);
+            case "au" -> isEarProduct(i) && !tokens.is(i + 1, "needed", "bedtime")
+                    ? place(Organ.EAR, 2, Side.BOTH, i) : null;
+            case "ad", "as" -> abbreviateEarSide(i, token);
+            default -> null;
+        };
+    }
+
+    private PhraseMatch<Site> abbreviateOs(int i, SigToken token) {
+        boolean word = !isEyeOrDrops() && firstDrop >= i && !token.text().equals("OS")
+                && token.text().indexOf('.') < 0;
+        return swallowed || word ? null : place(Organ.EYE, 1, Side.LEFT, i);
+    }
+
+    /** In small letters {@code ou} may be French "or". */
+    private PhraseMatch<Site> abbreviateOu(int i, SigToken token) {
+        boolean betweenNumbers = tokens.isNumber(i - 1) && tokens.isNumber(i + 1);
+        boolean word = token.text().equals("ou") && !isEyeOrDrops()
+                && (firstDrop >= tokens.size() || betweenNumbers);
+        return word ? null : place(Organ.EYE, 2, Side.BOTH, i);
+    }
+
+    /** {@code 1 spr EN}: in each nostril. */
+    private PhraseMatch<Site> abbreviateEn(int i, SigToken token) {
+        DoseUnit.Written unit = DoseUnit.of(tokens.at(i - 1).word());
+        boolean sprayed = product.is(ProductForm.Trait.SPRAYED)
+                || unit != null && unit.unit() == DoseUnit.SPRAY;
+        return sprayed && token.text().equals("EN") ? place(Organ.NOSTRIL, 2, Side.EACH, i) : null;
+    }
+
+    /** {@code RE}, {@code LE}, {@code BE} in capitals on eye drops. */
+    private PhraseMatch<Site> abbreviateEyeCapitals(int i, SigToken token) {
+        boolean eye = SigText.isAsciiUpper(token.text())
+                && !product.is(ProductForm.Trait.EAR)
+                && (isEyeOrDrops() || firstDrop < i) && isEndOfPlace(i + 1)
+                && !tokens.is(i - 1, "to", "may", "can", "should", "will", "must");
+        if (!eye) {
+            return null;
         }
+        Side side = token.is("re") ? Side.RIGHT : token.is("le") ? Side.LEFT : Side.BOTH;
+        return place(Organ.EYE, side == Side.BOTH ? 2 : 1, side, i);
+    }
+
+    private PhraseMatch<Site> abbreviateEarSide(int i, SigToken token) {
+        boolean capitals = SigText.isAsciiUpper(token.text());
+        boolean word = token.is("as") ? tokens.in(i + 1, AFTER_AS) : tokens.is(i + 1, "lib", "libitum");
+        return capitals && isEarProduct(i) && !word
+                ? place(Organ.EAR, 1, token.is("as") ? Side.LEFT : Side.RIGHT, i) : null;
     }
 
     private static PhraseMatch<Site> place(Organ organ, int places, Side side, int i) {

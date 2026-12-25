@@ -133,49 +133,67 @@ public record ExactAmount(BigDecimal numerator, BigDecimal denominator) implemen
         if (len == 0 || len > MAX_DECIMAL_TEXT_LENGTH) {
             return null;
         }
-        int pos = 0;
-        char first = trimmed.charAt(0);
-        if (first == '+' || first == '-') {
-            if (!allowSigned) {
-                return null;
-            }
-            pos++;
+        int start = leadingSignOffset(trimmed, allowSigned);
+        if (start < 0) {
+            return null;
         }
+        int mantissaEnd = scanMantissaEnd(trimmed, start, allowExponent);
+        if (mantissaEnd < 0 || (!allowExponent && trimmed.charAt(len - 1) == '.')) {
+            return null;
+        }
+        if (mantissaEnd < len && !isValidExponent(trimmed, mantissaEnd + 1)) {
+            return null;
+        }
+        return parseWithinScaleBounds(trimmed);
+    }
+
+    private static int leadingSignOffset(String trimmed, boolean allowSigned) {
+        char first = trimmed.charAt(0);
+        if (first != '+' && first != '-') {
+            return 0;
+        }
+        return allowSigned ? 1 : -1;
+    }
+
+    private static int scanMantissaEnd(String trimmed, int start, boolean allowExponent) {
         boolean sawDigit = false;
         boolean sawDot = false;
-        int mantissaEnd = len;
-        for (int i = pos; i < len; i++) {
+        int len = trimmed.length();
+        for (int i = start; i < len; i++) {
             char c = trimmed.charAt(i);
             if (c >= '0' && c <= '9') {
                 sawDigit = true;
             } else if (c == '.' && !sawDot) {
                 sawDot = true;
             } else if ((c == 'e' || c == 'E') && allowExponent && sawDigit) {
-                mantissaEnd = i;
-                break;
+                return i;
             } else {
-                return null;
+                return -1;
             }
         }
-        if (!sawDigit || (!allowExponent && trimmed.charAt(len - 1) == '.')) {
-            return null;
+        return sawDigit ? len : -1;
+    }
+
+    private static boolean isValidExponent(String trimmed, int expStart) {
+        int len = trimmed.length();
+        int expPos = expStart;
+        if (expPos < len && (trimmed.charAt(expPos) == '+' || trimmed.charAt(expPos) == '-')) {
+            expPos++;
         }
-        if (mantissaEnd < len) {
-            int expPos = mantissaEnd + 1;
-            if (expPos < len && (trimmed.charAt(expPos) == '+' || trimmed.charAt(expPos) == '-')) {
-                expPos++;
-            }
-            int expDigits = len - expPos;
-            if (expDigits < 1 || expDigits > 2) {
-                return null;
-            }
-            for (int i = expPos; i < len; i++) {
-                char c = trimmed.charAt(i);
-                if (c < '0' || c > '9') {
-                    return null;
-                }
+        int expDigits = len - expPos;
+        if (expDigits < 1 || expDigits > 2) {
+            return false;
+        }
+        for (int i = expPos; i < len; i++) {
+            char c = trimmed.charAt(i);
+            if (c < '0' || c > '9') {
+                return false;
             }
         }
+        return true;
+    }
+
+    private static BigDecimal parseWithinScaleBounds(String trimmed) {
         BigDecimal parsed = new BigDecimal(trimmed);
         if (Math.abs(parsed.scale()) > MAX_EXPONENT_SCALE) {
             return null;

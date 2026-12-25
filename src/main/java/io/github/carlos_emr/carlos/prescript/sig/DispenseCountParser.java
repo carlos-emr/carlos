@@ -53,7 +53,7 @@ public final class DispenseCountParser {
      */
     public static boolean conflicts(String written, BigDecimal proposed, String unit) {
         SigText text = SigText.of(written);
-        if (proposed == null || text.tooLong() || unit != null
+        if (proposed == null || text.tooLong() || unit != null && !unit.isBlank()
                 && !isCounted(DoseUnit.of(SigLexer.tokenize(unit).at(0).word()))) {
             return false;
         }

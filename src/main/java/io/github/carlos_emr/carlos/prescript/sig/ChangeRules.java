@@ -118,10 +118,10 @@ final class ChangeRules {
      * {@code 1 tab daily x 7 days, 2 tabs on day 1}, {@code 2 tabs daily x 30 days, 1 tab daily for the first week}:
      * these days may be a part of the length that is written before, or come before it.
      */
-    static int firstDaysOfCourse(SigPhraseScan scan, int i) {
+    static void firstDaysOfCourse(SigPhraseScan scan, int i) {
         Course course = scan.courseBeforeDose();
         if (course == null) {
-            return NOT_MINE;
+            return;
         }
         int at = scan.tokens.skip(i, "x", "for", "on", "during", "the");
         boolean first = scan.tokens.is(at, "first") && !scan.tokens.is(at + 1, "thing")
@@ -129,7 +129,6 @@ final class ChangeRules {
         if (first) {
             scan.doubt(SigDoubt.LENGTH_OPEN, i);
         }
-        return NOT_MINE;
     }
 
     /** {@code 1 tab BID if SBP > 140}: the dose is counted as if the condition always held. */

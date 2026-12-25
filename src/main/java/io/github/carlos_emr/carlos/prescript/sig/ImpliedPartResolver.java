@@ -88,7 +88,7 @@ final class ImpliedPartResolver {
         StepDraft.TimedDose next = second == null ? null : second.onlyDose();
         boolean open = dose != null && dose.isUntimed() && !dose.single && steps.getFirst().course != null
                 && next != null && next.schedule != null && next.schedule.isOnceADay();
-        if (open && second != null && second.opening == SigPhrase.Link.THEN
+        if (open && second.opening == SigPhrase.Link.THEN
                 && dose.dose != null && next.dose != null
                 && dose.dose.unit() == next.dose.unit() && !dose.dose.sameAmount(next.dose)) {
             dose.schedule = next.schedule;

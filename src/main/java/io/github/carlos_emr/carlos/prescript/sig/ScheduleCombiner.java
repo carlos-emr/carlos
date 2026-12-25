@@ -103,40 +103,56 @@ final class ScheduleCombiner {
             return withParts(first, second);
         }
         if (first.isMoments() && second.isMoments()) {
-            Set<DayMoment> all = union(first.moments(), second.moments());
-            if (all == null) {
-                return null;
-            }
-            return all.size() == first.moments().size() ? first : Schedule.at(all);
-        }
-        if (first.isDayPattern() && second.isDayPattern()) {
-            return withDays(first, second);
+            return withMoments(first, second);
         }
         if (first.isDayPattern() || second.isDayPattern()) {
-            Schedule days = first.isDayPattern() ? first : second;
-            Schedule rate = first.isDayPattern() ? second : first;
-            if (days.basis() == Schedule.Basis.ALTERNATE_WEEKS && rate.isMoments() && rate.times() == 1) {
-                // "every other week at bedtime" is one dose; "qhs every other week" may be every night of that week
-                Schedule once = new Schedule(days.code(), days.basis(), 1, days.days(), 1, rate.moments(),
-                        Set.of(), null, null, days.doubt());
-                return days == first ? once : once.doubted(SigDoubt.SCHEDULES_DIFFER);
-            }
-            return onDaysOf(days, rate);
+            return withDayPattern(first, second);
         }
+        return withUnpatterned(first, second);
+    }
+
+    private static Schedule withUnpatterned(Schedule first, Schedule second) {
         if (first.isMoments() || second.isMoments()) {
             return first.isMoments() ? atMoments(second, first.moments()) : atMoments(first, second.moments());
         }
         if (first.isDailyRate() && second.isDailyRate() && first.isHourly() != second.isHourly()) {
-            Schedule hourly = first.isHourly() ? first : second;
-            Schedule counted = first.isHourly() ? second : first;
-            // "every 4 hours, 5 times a day", "every 2 hours (8 times daily)": the usual way to leave out the night
-            boolean byDay = hourly.hours() <= 4 && counted.times() > 4 && counted.times() < hourly.times();
-            if (byDay) {
-                return counted;
-            }
-            return first.sameRate(second) ? first : null;
+            return withHourlyAndCounted(first, second);
         }
         return first.sameRate(second) && first.isOnce() == second.isOnce() ? first : null;
+    }
+
+    private static Schedule withMoments(Schedule first, Schedule second) {
+        Set<DayMoment> all = union(first.moments(), second.moments());
+        if (all == null) {
+            return null;
+        }
+        return all.size() == first.moments().size() ? first : Schedule.at(all);
+    }
+
+    private static Schedule withDayPattern(Schedule first, Schedule second) {
+        if (first.isDayPattern() && second.isDayPattern()) {
+            return withDays(first, second);
+        }
+        Schedule days = first.isDayPattern() ? first : second;
+        Schedule rate = first.isDayPattern() ? second : first;
+        if (days.basis() == Schedule.Basis.ALTERNATE_WEEKS && rate.isMoments() && rate.times() == 1) {
+            // "every other week at bedtime" is one dose; "qhs every other week" may be every night of that week
+            Schedule once = new Schedule(days.code(), days.basis(), 1, days.days(), 1, rate.moments(),
+                    Set.of(), null, null, days.doubt());
+            return days == first ? once : once.doubted(SigDoubt.SCHEDULES_DIFFER);
+        }
+        return onDaysOf(days, rate);
+    }
+
+    private static Schedule withHourlyAndCounted(Schedule first, Schedule second) {
+        Schedule hourly = first.isHourly() ? first : second;
+        Schedule counted = first.isHourly() ? second : first;
+        // "every 4 hours, 5 times a day", "every 2 hours (8 times daily)": the usual way to leave out the night
+        boolean byDay = hourly.hours() <= 4 && counted.times() > 4 && counted.times() < hourly.times();
+        if (byDay) {
+            return counted;
+        }
+        return first.sameRate(second) ? first : null;
     }
 
     /**

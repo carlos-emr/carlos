@@ -233,6 +233,7 @@ public class RxPrescriptionData {
         prescription.setUnit(drug.getUnit());
         prescription.setMethod(drug.getMethod());
         prescription.setRoute(drug.getRoute());
+        prescription.recordCatalogRouteIfOrgan(drug.getRoute());
         prescription.setDrugForm(drug.getDrugForm());
         prescription.setCustomInstr(drug.isCustomInstructions());
         prescription.setDosage(drug.getDosage());
@@ -320,6 +321,7 @@ public class RxPrescriptionData {
         prescription.setUnit(favorite.getUnit());
         prescription.setMethod(favorite.getMethod());
         prescription.setRoute(favorite.getRoute());
+        prescription.recordCatalogRouteIfOrgan(favorite.getRoute());
         prescription.setDrugForm(favorite.getDrugForm());
         prescription.setCustomInstr(favorite.getCustomInstr());
         prescription.setDosage(favorite.getDosage());
@@ -393,6 +395,8 @@ public class RxPrescriptionData {
         prescription.setRoute(rePrescribe.getRoute());
         if (!rePrescribe.getCatalogRoute().isEmpty()) {
             prescription.setCatalogRoute(rePrescribe.getCatalogRoute());
+        } else {
+            prescription.recordCatalogRouteIfOrgan(rePrescribe.getRoute());
         }
         prescription.setDrugForm(rePrescribe.getDrugForm());
         prescription.setCustomInstr(rePrescribe.getCustomInstr());
@@ -482,6 +486,7 @@ public class RxPrescriptionData {
         p.setUnit(drug.getUnit());
         p.setMethod(drug.getMethod());
         p.setRoute(drug.getRoute());
+        p.recordCatalogRouteIfOrgan(drug.getRoute());
         p.setDrugForm(drug.getDrugForm());
         p.setCustomInstr(drug.isCustomInstructions());
         p.setDosage(drug.getDosage());
@@ -774,6 +779,60 @@ public class RxPrescriptionData {
         if (p == null) return null;
 
         return p.getComments();
+    }
+
+    /**
+     * Extracts canonical ophthalmic/otic catalog organ tokens ({@code "ophthalmic"}, {@code "otic"}, or
+     * {@code "ophthalmic otic"}) from DrugRef or persisted route text using word boundaries so unrelated words
+     * ending in {@code -otic} (such as {@code antibiotic} or {@code narcotic}) do not match.
+     *
+     * @param route String catalog or persisted route text, possibly {@code null}
+     * @return String canonical organ route tokens, or empty string when neither token appears as a whole word
+     * @since 2026-12-25
+     */
+    public static String extractOrganCatalogRoute(String route) {
+        if (route == null || route.isBlank()) {
+            return "";
+        }
+        boolean ophthalmic = containsAsciiWord(route, "ophthalmic");
+        boolean otic = containsAsciiWord(route, "otic");
+        if (ophthalmic && otic) {
+            return "ophthalmic otic";
+        }
+        if (ophthalmic) {
+            return "ophthalmic";
+        }
+        return otic ? "otic" : "";
+    }
+
+    private static boolean containsAsciiWord(String text, String lowercaseTarget) {
+        int len = text.length();
+        int targetLen = lowercaseTarget.length();
+        int i = 0;
+        while (i < len) {
+            while (i < len && !Character.isLetterOrDigit(text.charAt(i))) {
+                i++;
+            }
+            int start = i;
+            while (i < len && Character.isLetterOrDigit(text.charAt(i))) {
+                i++;
+            }
+            if (i - start == targetLen && matchesAsciiWord(text, start, lowercaseTarget)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean matchesAsciiWord(String text, int start, String lowercaseTarget) {
+        for (int i = 0; i < lowercaseTarget.length(); i++) {
+            char c = text.charAt(start + i);
+            char lower = (c >= 'A' && c <= 'Z') ? (char) (c + ('a' - 'A')) : c;
+            if (lower != lowercaseTarget.charAt(i)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     // erased an orfin }
@@ -1209,6 +1268,20 @@ public class RxPrescriptionData {
          */
         public void setCatalogRoute(String catalogRoute) {
             stagedSig = stagedSig.withCatalogRoute(catalogRoute);
+        }
+
+        /**
+         * Captures ophthalmic/otic catalog organ route metadata when {@code catalogRoute} contains
+         * whole-word {@code ophthalmic} or {@code otic} tokens, ignoring unrelated words ending in
+         * {@code -otic} (such as {@code antibiotic} or {@code narcotic}).
+         *
+         * @param catalogRoute String DrugRef or persisted catalog route text, possibly {@code null}
+         */
+        public void recordCatalogRouteIfOrgan(String catalogRoute) {
+            String organ = extractOrganCatalogRoute(catalogRoute);
+            if (!organ.isEmpty()) {
+                stagedSig = stagedSig.withCatalogRoute(organ);
+            }
         }
 
         /**
@@ -1745,7 +1818,7 @@ public class RxPrescriptionData {
             this.endDate = RHS;
             if (isFavoriteCourse()) {
                 stagedSig = stagedSig.withStoredProvenance(
-                        stagedSig.storedProvenance().withAuthoredFavoriteEndDate(RHS));
+                        stagedSig.storedProvenance().withAuthoredFavoriteEndDate(RHS == null ? null : RHS.toInstant()));
             }
         }
 
@@ -1838,7 +1911,8 @@ public class RxPrescriptionData {
         }
 
         public Date getAuthoredFavoriteEndDate() {
-            return stagedSig.storedProvenance().authoredFavoriteEndDate();
+            java.time.Instant authored = stagedSig.storedProvenance().authoredFavoriteEndDate();
+            return authored == null ? null : Date.from(authored);
         }
 
         public boolean hasValidFavoriteEndDate() {
@@ -2435,25 +2509,7 @@ public class RxPrescriptionData {
                     ret.append(" PRN ");
                 }
 
-                String rawDuration = StringUtils.trimToNull(this.getDuration());
-                if (rawDuration != null && !"null".equalsIgnoreCase(rawDuration)) {
-                    BigDecimal parsedDuration = null;
-                    try {
-                        parsedDuration = new BigDecimal(rawDuration);
-                    } catch (Exception durationCalcException) {
-                        logger.error("Prescription duration could not be parsed ({})", durationCalcException.getClass().getSimpleName());
-                    }
-                    if (parsedDuration == null || parsedDuration.compareTo(BigDecimal.ZERO) > 0) {
-                        ret.append(' ').append(rawDuration);
-                        String unitLabel = durationUnitDisplayLabel(getDurationUnit());
-                        if (!unitLabel.isEmpty()) {
-                            ret.append(' ').append(unitLabel);
-                            if (parsedDuration != null && parsedDuration.compareTo(BigDecimal.ONE) > 0) {
-                                ret.append('s');
-                            }
-                        }
-                    }
-                }
+                appendDurationDisplay(ret);
 
                 String rawQuantity = StringUtils.trimToNull(this.getQuantity());
                 if (rawQuantity != null && !"null".equalsIgnoreCase(rawQuantity) && !isZeroQuantityText(rawQuantity)) {
@@ -2468,6 +2524,37 @@ public class RxPrescriptionData {
                 return ret.toString();
             } catch (Exception e) {
                 logger.error("Prescription operation failed ({})", e.getClass().getSimpleName());
+                return null;
+            }
+        }
+
+        // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison against literal "null" sentinel; not a security decision.
+        @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison against literal null sentinel; not a security decision")
+        private void appendDurationDisplay(StringBuilder ret) {
+            String rawDuration = StringUtils.trimToNull(this.getDuration());
+            if (rawDuration == null || "null".equalsIgnoreCase(rawDuration)) {
+                return;
+            }
+            BigDecimal parsedDuration = parseDisplayDuration(rawDuration);
+            if (parsedDuration != null && parsedDuration.compareTo(BigDecimal.ZERO) <= 0) {
+                return;
+            }
+            ret.append(' ').append(rawDuration);
+            String unitLabel = durationUnitDisplayLabel(getDurationUnit());
+            if (!unitLabel.isEmpty()) {
+                ret.append(' ').append(unitLabel);
+                if (parsedDuration != null && parsedDuration.compareTo(BigDecimal.ONE) > 0) {
+                    ret.append('s');
+                }
+            }
+        }
+
+        private static BigDecimal parseDisplayDuration(String rawDuration) {
+            try {
+                return new BigDecimal(rawDuration);
+            } catch (Exception durationCalcException) {
+                logger.error("Prescription duration could not be parsed ({})",
+                        durationCalcException.getClass().getSimpleName());
                 return null;
             }
         }
@@ -2488,7 +2575,7 @@ public class RxPrescriptionData {
         private static boolean isZeroQuantityText(String rawQuantity) {
             try {
                 return new BigDecimal(rawQuantity).compareTo(BigDecimal.ZERO) == 0;
-            } catch (NumberFormatException ignored) {
+            } catch (NumberFormatException _) {
                 return false;
             }
         }
@@ -2657,11 +2744,16 @@ public class RxPrescriptionData {
             drug.setUnitName(getUnitName());
             StagedSig.StoredProvenance stored = stagedSig.storedProvenance();
             if (stored.preserveStoredDispenseFields() || stored.preserveStoredDosage()) {
+                String exactUnitName;
+                if (stored.unconfirmedDispenseUnit() != null) {
+                    // A non-prescribing status copy must keep the original unconfirmed spelling for review.
+                    exactUnitName = stored.unconfirmedDispenseUnit();
+                } else {
+                    exactUnitName = stored.preserveStoredDispenseFields() ? stored.storedUnitName() : drug.getUnitName();
+                }
                 drug.setExactMedicationDetails(
                         stored.preserveStoredDispenseFields() ? stored.storedQuantity() : drug.getQuantity(),
-                        // A non-prescribing status copy must keep the original unconfirmed spelling for review.
-                        stored.unconfirmedDispenseUnit() != null ? stored.unconfirmedDispenseUnit()
-                                : stored.preserveStoredDispenseFields() ? stored.storedUnitName() : drug.getUnitName(),
+                        exactUnitName,
                         stored.preserveStoredDosage() ? stored.storedDosage() : drug.getDosage(),
                         getMedicationComponents());
             }
@@ -2825,20 +2917,14 @@ public class RxPrescriptionData {
         }
 
         /**
-         * Setter for property route. When {@code route} carries DrugRef catalog organ metadata
-         * ({@code ophthalmic} or {@code otic}), it is also captured in {@link #getCatalogRoute()}
-         * so subsequent SIG parsing never wipes catalog metadata.
+         * Setter for property route. Updates only the mutable SIG route; catalog organ route
+         * metadata is recorded explicitly at DrugRef/database load sites via
+         * {@link #recordCatalogRouteIfOrgan(String)}.
          *
          * @param route New value of property route.
          */
         public void setRoute(java.lang.String route) {
             this.route = route;
-            if (route != null) {
-                String lower = route.toLowerCase(Locale.ROOT);
-                if (lower.contains("ophthalmic") || lower.contains("otic")) {
-                    stagedSig = stagedSig.withCatalogRoute(route);
-                }
-            }
         }
 
         public java.lang.String getDrugForm() {

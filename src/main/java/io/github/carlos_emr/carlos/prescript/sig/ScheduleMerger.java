@@ -73,59 +73,83 @@ final class ScheduleMerger {
         Link link = cursor.link();
         state.scheduledAgain |= known != null && state.step.course != null && !state.underHeader
                 && !saysTimesOf(known, stated);
+        if (handleExistingScheduleShortcuts(known, stated, link)) {
+            return;
+        }
+        checkOpeningScheduleDoubts(known, link);
+        Schedule schedule = stated.basis() == Schedule.Basis.OTHER_DAYS ? remainingDays(stated) : stated;
+        if (addsBedtimeToMeals(schedule) || addsTimeOfDay(known, schedule)) {
+            return;
+        }
+        if (known == null) {
+            assignFirstSchedule(schedule, link);
+        } else {
+            combine(known, schedule);
+        }
+    }
+
+    private boolean handleExistingScheduleShortcuts(Schedule known, Schedule stated, Link link) {
         if (isScheduleOfNextStep(stated)) {
             if (!known.isMoments() && stated.moments().size() > 1 && link != Link.THEN) {
                 state.doubt(SigDoubt.TIMES_DIFFER);                                // "TID x 7 days, at 8 am and 8 pm"
             } else {
                 state.repeatDose(stated, link);
             }
-            return;
+            return true;
         }
-        if (known != null && link == Link.OR && known.isOnceADayAtANamedTime() && stated.isOnceADayAtANamedTime()) {
+        if (known != null && handleKnownScheduleConflictOrRedundancy(known, stated, link)) {
+            return true;
+        }
+        return isDailyCount(stated) || isPeriodOfCourse(stated);
+    }
+
+    private boolean handleKnownScheduleConflictOrRedundancy(Schedule known, Schedule stated, Link link) {
+        if (link == Link.OR && known.isOnceADayAtANamedTime() && stated.isOnceADayAtANamedTime()) {
             state.current.schedule = Schedule.rate(1, 1);                          // "in the morning or at bedtime"
-            return;
+            return true;
         }
-        if (known != null && isTimeWithoutDose(known, stated)) {
+        if (isTimeWithoutDose(known, stated)) {
             state.doubt(SigDoubt.TIMES_UNCLEAR);
-            return;
+            return true;
         }
-        Schedule often = known == null ? null : known.often();
+        Schedule often = known.often();
         boolean timed = often != null && (often.isMoments() || often.isOnceADayAtANamedTime());
-        if (timed && stated.isMoments() && isDecidedByTimes(often, stated)
-                || isDailyCount(stated) || isPeriodOfCourse(stated)) {
-            return;
+        if (timed && stated.isMoments() && isDecidedByTimes(often, stated)) {
+            return true;
         }
-        boolean several = known != null && known.isMoments() && known.times() > 1;  // "am, noon or hs"
-        if (known != null && link == Link.OR && (several || ScheduleCombiner.with(known, stated) == null)) {
+        boolean several = known.isMoments() && known.times() > 1;                  // "am, noon or hs"
+        if (link == Link.OR && (several || ScheduleCombiner.with(known, stated) == null)) {
             state.doubt(SigDoubt.ALTERNATIVE_SCHEDULE);
+            return true;
+        }
+        return false;
+    }
+
+    private void checkOpeningScheduleDoubts(Schedule known, Link link) {
+        if (known != null) {
             return;
         }
         SigPhrase before = cursor.before();
-        if (known == null && link == Link.OR && before instanceof Dose) {
+        if (link == Link.OR && before instanceof Dose) {
             state.doubt(SigDoubt.ALTERNATIVE_DOSE);                                // "1 or BID": something is missing
         }
         boolean besides = before instanceof SigPhrase.AsNeeded || before instanceof SigPhrase.OnOccasion
                 || before instanceof Dose && !cursor.isAfterVerb();
         // "1 tab prn and at bedtime", "before exercise and at bedtime", "1 tab prn or BID"
-        if (known == null && (link == Link.AND && besides || link == Link.OR && before instanceof SigPhrase.AsNeeded)) {
+        if (link == Link.AND && besides || link == Link.OR && before instanceof SigPhrase.AsNeeded) {
             state.doubt(SigDoubt.MAY_REPEAT);
         }
-        Schedule schedule = stated.basis() == Schedule.Basis.OTHER_DAYS ? remainingDays(stated) : stated;
-        if (addsBedtimeToMeals(schedule) || addsTimeOfDay(known, schedule)) {
+    }
+
+    private void assignFirstSchedule(Schedule schedule, Link link) {
+        if (state.dated) {
+            state.doubt(SigDoubt.LAST_STEP_OPEN);                                  // "at 0, 2 and 6 weeks, then every 8 weeks"
+        } else if (state.step.doseCount > 0 && state.current.dose != null && link == Link.THEN) {
+            state.repeatDose(schedule, link);                                      // "x 3 doses, then daily x 7 days"
             return;
         }
-        if (known == null) {
-            if (state.dated) {
-                state.doubt(SigDoubt.LAST_STEP_OPEN);                              // "at 0, 2 and 6 weeks, then every 8 weeks"
-            } else if (state.step.doseCount > 0 && state.current.dose != null && link == Link.THEN) {
-                state.repeatDose(schedule, link);                                  // "x 3 doses, then daily x 7 days"
-                return;
-            }
-            state.current.schedule = schedule;
-            state.scheduledAtTheEnd = state.step.course != null && state.steps.size() > 1;
-        } else {
-            combine(known, schedule);
-        }
+        state.current.schedule = schedule;
+        state.scheduledAtTheEnd = state.step.course != null && state.steps.size() > 1;
     }
 
     /**
@@ -228,33 +252,54 @@ final class ScheduleMerger {
     private void combine(Schedule known, Schedule stated) {
         Schedule both = ScheduleCombiner.with(known, stated);
         Link link = cursor.link();
-        boolean ended = state.step.isComplete() && state.current.dose != null;
         if (link == Link.THEN && (state.current.dose != null || state.step.course != null)
                 && !state.isLaterThatDay(stated)) {
-            // "daily x 5 days then daily prn x 5 days" goes on, "BID x 7 days then BID x 7 days" may be a slip
-            boolean goesOn = cursor.beforeNextDose(Course.class) != null
-                    && cursor.beforeNextDose(SigPhrase.AsNeeded.class) != null;
-            if (state.step.course != null && known.sameRate(stated) && !goesOn) {
-                state.doubt(SigDoubt.STEP_INCOMPLETE);                             // "2 tabs daily x 7 days then daily"
-            }
-            state.repeatDose(stated, link);
-        } else if (both != null) {
-            state.current.schedule = both;
-            if (link == Link.AND && known.isOnce()) {
-                state.doubt(SigDoubt.MAY_REPEAT);                                  // "now and stat"
-            }
-            if (both.doubt() != null && known.doubt() == null && stated.doubt() == null) {
-                state.doubt(both.doubt());
-            }
-            if (link == Link.AND && !cursor.isAfterVerb() && known.isDailyRate() && known.sameRate(stated)) {
-                state.doubt(SigDoubt.TIMES_UNCLEAR);                               // "daily and daily at bedtime"
-            }
-        } else if ((link == Link.NONE || link == Link.COMMA) && !ended && known.isOnSomeDays(stated)) {
+            combineAfterThen(known, stated, link);
+            return;
+        }
+        if (both != null) {
+            applyCombinedSchedule(known, stated, both, link);
+            return;
+        }
+        combineUnmergedSchedules(known, stated, link);
+    }
+
+    private void combineAfterThen(Schedule known, Schedule stated, Link link) {
+        // "daily x 5 days then daily prn x 5 days" goes on, "BID x 7 days then BID x 7 days" may be a slip
+        boolean goesOn = cursor.beforeNextDose(Course.class) != null
+                && cursor.beforeNextDose(SigPhrase.AsNeeded.class) != null;
+        if (state.step.course != null && known.sameRate(stated) && !goesOn) {
+            state.doubt(SigDoubt.STEP_INCOMPLETE);                                 // "2 tabs daily x 7 days then daily"
+        }
+        state.repeatDose(stated, link);
+    }
+
+    private void applyCombinedSchedule(Schedule known, Schedule stated, Schedule both, Link link) {
+        state.current.schedule = both;
+        if (link == Link.AND && known.isOnce()) {
+            state.doubt(SigDoubt.MAY_REPEAT);                                      // "now and stat"
+        }
+        if (both.doubt() != null && known.doubt() == null && stated.doubt() == null) {
+            state.doubt(both.doubt());
+        }
+        if (link == Link.AND && !cursor.isAfterVerb() && known.isDailyRate() && known.sameRate(stated)) {
+            state.doubt(SigDoubt.TIMES_UNCLEAR);                                   // "daily and daily at bedtime"
+        }
+    }
+
+    private void combineUnmergedSchedules(Schedule known, Schedule stated, Link link) {
+        boolean ended = state.step.isComplete() && state.current.dose != null;
+        if ((link == Link.NONE || link == Link.COMMA) && !ended && known.isOnSomeDays(stated)) {
             state.current.schedule = stated;
-        } else if (!ended && (link == Link.AND || link == Link.COMMA && stated.times() > 1)
-                && known.isMoments() && stated.isMoments() && ScheduleCombiner.and(known, stated) != null) {
-            state.current.schedule = ScheduleCombiner.and(known, stated);          // "in the morning and 2 pm"
-        } else if (link == Link.STOP && ended) {
+            return;
+        }
+        Schedule sum = !ended && (link == Link.AND || link == Link.COMMA && stated.times() > 1)
+                && known.isMoments() && stated.isMoments() ? ScheduleCombiner.and(known, stated) : null;
+        if (sum != null) {
+            state.current.schedule = sum;                                          // "in the morning and 2 pm"
+            return;
+        }
+        if (link == Link.STOP && ended) {
             state.doubt(SigDoubt.SCHEDULE_WITHOUT_DOSE);
         } else if (ended && !state.underHeader
                 && (state.step.course != null || state.step.doseCount > 0 || link == Link.AND)) {
@@ -339,20 +384,23 @@ final class ScheduleMerger {
         if (!time.isMoments() || time.times() != 1 || !often.moments().isEmpty()) {
             return false;
         }
-        DayMoment moment = time.moments().iterator().next();
-        boolean late = moment == DayMoment.Part.BEDTIME
-                || moment instanceof DayMoment.Clock clock && DayMoment.Part.BEDTIME.admits(clock);
-        boolean more = often.isDailyRate()
-                && (often.times() == 3 && late || often.times() == 2 && (late || moment == DayMoment.Part.NOON));
         // "TID and at bedtime Mon and Fri": the days may be those of the last dose alone.
         boolean onSomeDays = cursor.next() instanceof Schedule days && days.isDayPattern();
         SigPhrase before = cursor.before();
-        if (more && !onSomeDays && !(before instanceof SigPhrase.WithMeals) && !(before instanceof Course)) {
+        if (isAdditionalDailyMoment(often, time.moments().iterator().next())
+                && !onSomeDays && !(before instanceof SigPhrase.WithMeals) && !(before instanceof Course)) {
             state.current.schedule = Schedule.rate(often.times() + 1, 1);
         } else {
             state.doubt(SigDoubt.TIMES_UNCLEAR);
         }
         return true;
+    }
+
+    private static boolean isAdditionalDailyMoment(Schedule often, DayMoment moment) {
+        boolean late = moment == DayMoment.Part.BEDTIME
+                || moment instanceof DayMoment.Clock clock && DayMoment.Part.BEDTIME.admits(clock);
+        return often.isDailyRate()
+                && (often.times() == 3 && late || often.times() == 2 && (late || moment == DayMoment.Part.NOON));
     }
 
     /** {@code 1 tab on Mon and Fri, 2 tabs on all other days}. */
