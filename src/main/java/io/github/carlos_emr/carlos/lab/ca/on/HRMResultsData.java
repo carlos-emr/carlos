@@ -255,7 +255,7 @@ public class HRMResultsData {
             LabResultData mappedRow = mapToLabResultData(doc, route, report, linkedPatient, datedByReceipt);
             if (report == null) {
                 // The row stays, or nobody would learn that a report is waiting.
-                mappedRow.label = HRMUtil.unreadableName(mappedRow.label, loggedInInfo.getLocale());
+                mappedRow.label = HRMUtil.unreadableName(doc, mappedRow.label, loggedInInfo.getLocale());
             }
             HrmVersionService.ReportGroup group =
                     HrmVersionService.ReportGroup.forLinks(report, links, docId.intValue());

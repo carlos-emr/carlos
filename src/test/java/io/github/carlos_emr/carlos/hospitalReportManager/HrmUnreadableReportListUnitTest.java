@@ -12,6 +12,8 @@ import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProvid
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
+import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplay2Action;
+import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayViewModel;
 import io.github.carlos_emr.carlos.lab.ca.on.HRMResultsData;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
@@ -19,6 +21,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+import java.io.RandomAccessFile;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -28,6 +31,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -39,6 +43,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
+import org.springframework.mock.web.MockHttpServletRequest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -122,6 +127,39 @@ class HrmUnreadableReportListUnitTest {
             assertThat(row.get("report_date")).isEqualTo("2026-03-01 00:00:00");
             assertThat(log.messages()).singleElement().asString().contains("11").doesNotContain("FAKE");
         }
+    }
+
+    @Test
+    void shouldSayTooLarge_whenTheReportExceedsTheLimit() throws Exception {
+        report(11, "FAKE scan", PATIENT, true);
+        report(12, "FAKE damaged", PATIENT, true);
+        try (var file = new RandomAccessFile(documentDir.resolve("report-11.xml").toFile(), "rw")) {
+            file.setLength(64 * 1024 * 1024 + 1L);
+        }
+
+        assertThat(HRMUtil.listHRMDocumentsWithUnreadable(user, "report_date", false, String.valueOf(PATIENT)))
+                .extracting(row -> row.get("name"), row -> row.get("unreadable"), row -> row.get("tooLarge"))
+                .containsExactlyInAnyOrder(
+                        org.assertj.core.groups.Tuple.tuple("(Too large to open) FAKE scan", true, true),
+                        org.assertj.core.groups.Tuple.tuple("(Could not be read) FAKE damaged", true, false));
+        assertThat(inboxRows()).extracting(LabResultData::getLabel)
+                .containsExactly("(Too large to open) FAKE scan", "(Could not be read) FAKE damaged");
+        assertThat(openedAsTooLarge(11)).isTrue();
+        assertThat(openedAsTooLarge(12)).isFalse();
+    }
+
+    private boolean openedAsTooLarge(int id) throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/hospitalReportManager/Display");
+        request.setParameter("id", String.valueOf(id));
+        try (var servlet = Mockito.mockStatic(ServletActionContext.class);
+             var session = Mockito.mockStatic(LoggedInInfo.class)) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(user);
+            new HrmReportDisplay2Action(security, documents, patients, providers, null).execute();
+        }
+        assertThat(((HrmReportDisplayViewModel) request.getAttribute(HrmReportDisplay2Action.VIEW_MODEL_ATTR))
+                .reportUnparseable()).isTrue();
+        return Boolean.TRUE.equals(request.getAttribute("hrmReportTooLarge"));
     }
 
     @Test

@@ -52,7 +52,7 @@ public class HrmPayloadDecryptor {
     /** Minimum operator-configurable maximum file size (1 MiB). */
     public static final int MIN_MAX_PAYLOAD_BYTES = 1 * 1024 * 1024;
 
-    /** Maximum operator-configurable maximum file size (25 MiB, aligned with HrmXmlReader and ReadHRMFile). */
+    /** Maximum operator-configurable maximum file size (25 MiB). */
     public static final int MAX_MAX_PAYLOAD_BYTES = 25 * 1024 * 1024;
 
     /** Required AES-128 block size in bytes. */

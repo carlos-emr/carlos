@@ -141,8 +141,9 @@ public final class HRMUtil {
     /**
      * As {@link #listHRMDocuments} with the newest version of each report, and also every report whose file
      * is missing or damaged, so that the reader learns of it. Such a row carries {@code "unreadable"}
-     * {@code true}, a {@code "name"} that says so, and otherwise what the database holds. A row that may
-     * stand in front of a cancellation does the same with {@code "versionCancelled"}.
+     * {@code true}, {@code "tooLarge"} when that is the reason, a {@code "name"} that says so, and otherwise
+     * what the database holds. A row that may stand in front of a cancellation carries
+     * {@code "versionCancelled"} {@code true} and a name that says so.
      *
      * @param loggedInInfo  LoggedInInfo authenticated session context
      * @param sortBy        String sort column, as in {@link #listHRMDocuments}
@@ -156,14 +157,16 @@ public final class HRMUtil {
     }
 
     /**
-     * Marks a report's name for a list when its file cannot be read.
+     * Marks a report's name for a list when its file cannot be read, or is too large to open.
      *
-     * @param name   String the report's name as the database holds it, may be blank
-     * @param locale Locale of the reader, {@code null} for English
+     * @param document HRMDocument the report
+     * @param name     String the report's name as the database holds it, may be blank
+     * @param locale   Locale of the reader, {@code null} for English
      * @return String the name after a short notice in the reader's language
      */
-    public static String unreadableName(String name, Locale locale) {
-        return nameWithNotice("hrm.unreadable", name, locale);
+    public static String unreadableName(HRMDocument document, String name, Locale locale) {
+        return nameWithNotice(HRMReportParser.isTooLarge(document.getReportFile())
+                ? "hrm.tooLarge" : "hrm.unreadable", name, locale);
     }
 
     /**
@@ -370,13 +373,14 @@ public final class HRMUtil {
         row.put("id", doc.getId());
         row.put("time_received", formatTimestamp(doc.getTimeReceived()));
         row.put("unreadable", report == null);
+        row.put("tooLarge", report == null && HRMReportParser.isTooLarge(doc.getReportFile()));
         row.put("report_type", nonNull(report == null ? null : report.getFirstReportClass(), doc.getReportType()));
         row.put("report_status", nonNull(report == null ? null : report.getResultStatus(), doc.getReportStatus()));
         row.put("report_date", resolveFormattedReportDate(doc, report));
         row.put("category", categoryName);
         row.put("description", doc.getDescription() == null ? "" : doc.getDescription());
         row.put("class_subclass", labels.displaySubClass());
-        row.put("name", report == null ? unreadableName(labels.displayName(), locale) : labels.displayName());
+        row.put("name", report == null ? unreadableName(doc, labels.displayName(), locale) : labels.displayName());
         return row;
     }
 

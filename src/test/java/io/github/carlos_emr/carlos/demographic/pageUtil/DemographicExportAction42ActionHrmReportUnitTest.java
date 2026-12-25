@@ -145,6 +145,10 @@ class DemographicExportAction42ActionHrmReportUnitTest extends DemographicExport
         Files.writeString(documentDir.resolve("broken.xml"), "<OmdCds xmlns=\"cds\"><PatientRecord><ReportsRec",
                 StandardCharsets.UTF_8);
         linkHrmDocument(101, 31, "broken.xml");
+        try (var file = new java.io.RandomAccessFile(documentDir.resolve("huge.xml").toFile(), "rw")) {
+            file.setLength(64 * 1024 * 1024 + 1L);
+        }
+        linkHrmDocument(101, 33, "huge.xml");
         hrmDocument(101, 32, "hrm32.xml", good);
         hrmDocument(102, 41, "hrm41.xml", good);
 
@@ -153,7 +157,8 @@ class DemographicExportAction42ActionHrmReportUnitTest extends DemographicExport
         Map<String, byte[]> archive = streamedArchive();
         // It used to count as a file with no reports: left out without a word.
         assertThat(new String(archive.get("ExportEvent.log"), StandardCharsets.UTF_8)).contains(
-                "Error! HRM report (HRM document id 31) for Patient 101 was NOT exported: its file could not be read");
+                "Error! HRM report (HRM document id 31) for Patient 101 was NOT exported: its file could not be read",
+                "Error! HRM report (HRM document id 33) for Patient 101 was NOT exported: its file is larger than 64 MB");
         verify(response).setHeader("X-Export-Status", "incomplete");
         verify(response).setHeader("X-Export-Incomplete-Charts", "101");
         assertThat(reports(archive, patientXml(101, "FAKE-Ann")))

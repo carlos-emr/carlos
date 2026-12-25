@@ -79,6 +79,7 @@ public final class ViewHRMDocList2Action extends ActionSupport {
         java.util.Map<String, io.github.carlos_emr.carlos.integration.hrm.service.HrmENotificationClassifier.HrmENotificationMetadata> eNotifications =
                 new java.util.HashMap<>();
         java.util.Set<String> unreadableIds = new java.util.HashSet<>();
+        java.util.Set<String> tooLargeIds = new java.util.HashSet<>();
         java.util.Set<String> versionCancelledIds = new java.util.HashSet<>();
         if (!safeDemographicNo.isEmpty()) {
             ArrayList<HashMap<String, ? extends Object>> rawDocs = loadDocumentsSafely(
@@ -93,6 +94,9 @@ public final class ViewHRMDocList2Action extends ActionSupport {
                 String classSubClass = str(doc.get("class_subclass"));
                 if (Boolean.TRUE.equals(doc.get("unreadable"))) {
                     unreadableIds.add(docId);
+                }
+                if (Boolean.TRUE.equals(doc.get("tooLarge"))) {
+                    tooLargeIds.add(docId);
                 }
                 if (Boolean.TRUE.equals(doc.get("versionCancelled"))) {
                     versionCancelledIds.add(docId);
@@ -120,6 +124,7 @@ public final class ViewHRMDocList2Action extends ActionSupport {
                 new HrmDocumentListViewModel(safeDemographicNo, orderBy, orderAsc, rows));
         request.setAttribute("hrmENotificationsById", eNotifications);
         request.setAttribute("hrmUnreadableIds", unreadableIds);
+        request.setAttribute("hrmTooLargeIds", tooLargeIds);
         request.setAttribute("hrmVersionCancelledIds", versionCancelledIds);
         return SUCCESS;
     }

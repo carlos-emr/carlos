@@ -415,6 +415,26 @@ class HrmBatch7DisplayAndNavbarCleanRoomUnitTest {
         }
     }
 
+    @ParameterizedTest(name = "too large: {0}")
+    @CsvSource({"true, 'This report is larger than 64 MB, so CARLOS cannot display it.'",
+            "false, 'This lab report could not be read, so it cannot be displayed.'"})
+    void shouldSayWhyTheReportDoesNotOpen_whenItsFileIsTooLargeOrDamaged(
+            boolean tooLarge, String expected, @TempDir Path tempDir) throws Exception {
+        try (JspRenderServer server = JspRenderServer.builder(tempDir)
+                .jsp(DISPLAY_JSP)
+                .grantRole("doctor", "x")
+                .start()) {
+            Document html = server.render(DISPLAY_JSP, req -> {
+                req.getSession().setAttribute("userrole", "doctor");
+                req.getSession().setAttribute("user", "999998");
+                req.setAttribute(HrmReportDisplay2Action.VIEW_MODEL_ATTR, HrmReportDisplayViewModel.unparseable(88, false, true));
+                req.setAttribute("hrmReportTooLarge", tooLarge);
+            }).assertOk().document();
+
+            assertThat(html.select("#hrmdoc_88 [role=alert]").text()).startsWith(expected).contains("CARLOS administrator");
+        }
+    }
+
     @ParameterizedTest(name = "status {0}")
     @CsvSource(delimiter = '|', value = {
             "C | alert-danger | This HRM report has been cancelled by the sending facility.",

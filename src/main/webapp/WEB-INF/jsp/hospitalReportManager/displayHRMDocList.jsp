@@ -95,7 +95,7 @@
                            onclick="return openHrmReportWindow('${carlos:forJavaScriptAttribute(reportUrl)}');">
                             ${carlos:forHtml(doc.reportType)}
                             <c:if test="${requestScope.hrmUnreadableIds.contains(doc.id)}">
-                                <span class="badge text-bg-warning ms-1"><fmt:message key="hrm.unreadable"/></span>
+                                <span class="badge text-bg-warning ms-1"><fmt:message key="${requestScope.hrmTooLargeIds.contains(doc.id) ? 'hrm.tooLarge' : 'hrm.unreadable'}"/></span>
                             </c:if>
                             <c:if test="${requestScope.hrmVersionCancelledIds.contains(doc.id)}">
                                 <span class="badge text-bg-warning ms-1"><fmt:message key="hrm.versionCancelled"/></span>

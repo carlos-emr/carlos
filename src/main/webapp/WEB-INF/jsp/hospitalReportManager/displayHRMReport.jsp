@@ -71,7 +71,7 @@
              data-inbox-inline="${vm.inboxInline() ? 'true' : 'false'}"
              data-inbox-window="${vm.inWindow() ? 'true' : 'false'}">
             <div class="alert alert-warning" role="alert">
-                <fmt:message key="oscarMDS.segmentDisplay.msgUnreadable"/>
+                <fmt:message key="${requestScope.hrmReportTooLarge ? 'hrm.tooLarge.explanation' : 'oscarMDS.segmentDisplay.msgUnreadable'}"/>
             </div>
         </div>
     </c:when>

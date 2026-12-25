@@ -33,7 +33,6 @@ import jakarta.xml.bind.JAXBContext;
 import jakarta.xml.bind.JAXBException;
 import jakarta.xml.bind.Unmarshaller;
 import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
@@ -72,7 +71,6 @@ final class HrmXmlReader {
     private static final String XSD_DIR = "/xsd/hrm/1.1.2/";
     private static final String ROOT_XSD = XSD_DIR + "ontariomd_hrm.xsd";
     private static final Set<String> ALLOWED_IMPORTS = Set.of("ontariomd_hrm_dt.xsd");
-    private static final int MAX_REPORT_XML_BYTES = 25 * 1024 * 1024;
 
     private static final String[] JDK_XML_LIMIT_PROPERTIES = {
             "http://www.oracle.com/xml/jaxp/properties/entityExpansionLimit",
@@ -152,7 +150,7 @@ final class HrmXmlReader {
 
     /**
      * Resolves {@code hrmReportFileLocation} safely within {@code DOCUMENT_DIR}, reads up
-     * to {@value #MAX_REPORT_XML_BYTES} bytes, decodes them as {@link HrmReportEncoding}
+     * to {@link HRMReportParser#MAX_STORED_REPORT_BYTES} bytes, decodes them as {@link HrmReportEncoding}
      * tells, and returns a parsed {@link HRMReport} (or {@code null} on any containment, I/O,
      * or XML failure).
      *
@@ -168,7 +166,7 @@ final class HrmXmlReader {
             if (validatedFile == null) {
                 return null;
             }
-            byte[] rawBytes = readBoundedBytes(validatedFile.toPath(), MAX_REPORT_XML_BYTES);
+            byte[] rawBytes = readBoundedBytes(validatedFile.toPath(), HRMReportParser.MAX_STORED_REPORT_BYTES);
             if (rawBytes == null || rawBytes.length == 0) {
                 return null;
             }
@@ -176,6 +174,18 @@ final class HrmXmlReader {
         } catch (IOException | SAXException | ParserConfigurationException | JAXBException | SecurityException e) {
             logger.warn("Unable to read or parse HRM report file: {}", LogSafe.exceptionTrace(e));
             return null;
+        }
+    }
+
+    static boolean isTooLarge(String hrmReportFileLocation) {
+        if (hrmReportFileLocation == null || hrmReportFileLocation.isBlank()) {
+            return false;
+        }
+        try {
+            File stored = resolveContainedReportFile(hrmReportFileLocation.trim());
+            return stored != null && stored.length() > HRMReportParser.MAX_STORED_REPORT_BYTES;
+        } catch (SecurityException e) {
+            return false;
         }
     }
 
@@ -232,18 +242,11 @@ final class HrmXmlReader {
 
     private static byte[] readBoundedBytes(Path path, int maxBytes) throws IOException {
         try (InputStream in = Files.newInputStream(path)) {
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            byte[] buf = new byte[8192];
-            int total = 0;
-            int n;
-            while ((n = in.read(buf)) != -1) {
-                total += n;
-                if (total > maxBytes) {
-                    throw new IOException("HRM report file exceeds maximum permitted byte size");
-                }
-                out.write(buf, 0, n);
+            byte[] bytes = in.readNBytes(maxBytes + 1);
+            if (bytes.length > maxBytes) {
+                throw new IOException("HRM report file exceeds maximum permitted byte size");
             }
-            return out.toByteArray();
+            return bytes;
         }
     }
 

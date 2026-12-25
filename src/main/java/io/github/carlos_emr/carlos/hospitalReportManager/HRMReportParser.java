@@ -42,6 +42,12 @@ import org.xml.sax.SAXException;
  */
 public final class HRMReportParser {
 
+    /**
+     * Largest stored report that CARLOS opens or exports (64 MiB, as the CDS export). It is more than the
+     * largest report accepted from HRM, because earlier versions stored larger ones.
+     */
+    public static final int MAX_STORED_REPORT_BYTES = 64 * 1024 * 1024;
+
     private static final String DATE_TIME_PATTERN = "yyyy-MM-dd HH:mm:ss";
 
     private HRMReportParser() {
@@ -88,6 +94,17 @@ public final class HRMReportParser {
      */
     public static HRMReport parseReport(LoggedInInfo loggedInInfo, String hrmReportFileLocation) {
         return HrmXmlReader.readAndParseFile(hrmReportFileLocation);
+    }
+
+    /**
+     * Tells why {@link #parseReport} returned {@code null}: whether the stored file is there and exceeds
+     * {@link #MAX_STORED_REPORT_BYTES}.
+     *
+     * @param hrmReportFileLocation String filename or stored path of the XML report
+     * @return boolean {@code false} also when the file is missing, or lies outside {@code DOCUMENT_DIR}
+     */
+    public static boolean isTooLarge(String hrmReportFileLocation) {
+        return HrmXmlReader.isTooLarge(hrmReportFileLocation);
     }
 
     /**

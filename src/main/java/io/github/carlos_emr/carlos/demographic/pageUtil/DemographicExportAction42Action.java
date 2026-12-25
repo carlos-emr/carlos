@@ -2263,7 +2263,8 @@ public class DemographicExportAction42Action extends ActionSupport {
                                         // The file exists but could not be read or parsed. That used to
                                         // count as "no reports" and the report was left out without a word.
                                         exportError.add("Error! HRM report (HRM document id " + hrmDocumentId + ") for Patient "
-                                                + demoNo + " was NOT exported: its file could not be read");
+                                                + demoNo + " was NOT exported: its file "
+                                                + (hrm.isTooLarge() ? "is larger than 64 MB" : "could not be read"));
                                         markIncomplete(demoNo);
                                         logger.error("Legacy export could not read HRM document {} of chart {}",
                                                 LogSafe.sanitize(hrmDocumentId), LogSafe.sanitize(demoNo));

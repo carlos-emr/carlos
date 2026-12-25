@@ -129,6 +129,7 @@ class ViewHRMDocList2ActionUnitTest extends CarlosUnitTestBase {
         java.util.HashMap<String, Object> unreadable = new java.util.HashMap<>();
         unreadable.put("id", 78);
         unreadable.put("unreadable", true);
+        unreadable.put("tooLarge", true);
         docs.add(unreadable);
 
         try (MockedStatic<io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil> hrmUtilMock =
@@ -146,6 +147,7 @@ class ViewHRMDocList2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(vm.orderAsc()).isTrue();
         assertThat(vm.documents()).hasSize(2);
         assertThat(request.getAttribute("hrmUnreadableIds")).isEqualTo(java.util.Set.of("78"));
+        assertThat(request.getAttribute("hrmTooLargeIds")).isEqualTo(java.util.Set.of("78"));
         assertThat(request.getAttribute("hrmVersionCancelledIds")).isEqualTo(java.util.Set.of("77"));
         assertThat(vm.documents().get(0).id()).isEqualTo("77");
         assertThat(vm.documents().get(0).description()).isEqualTo("FAKE Chest X-Ray");
