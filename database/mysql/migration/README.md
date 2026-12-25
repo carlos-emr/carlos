@@ -144,8 +144,8 @@ migration/
            V1.0.59.94__recognise_replaced_hrm_files.sql
            V1.0.59.110__index_oneid_token_cleanup_by_login.sql
            V1.0.59.111__keep_ereferral_corrections_and_message_identity.sql
-           V1.0.59.114__record_for_whom_olis_was_asked.sql
            V1.0.59.112__raise_olis_answer_limit.sql
+           V1.0.59.114__record_for_whom_olis_was_asked.sql
   bc/      V1.0.1__bc_schema.sql            # British Columbia-only tables (structure)
            V1.0.2__bc_data.sql              # British Columbia reference data (rows)
            V1.0.6__restore_live_legacy_bc_tables_and_reference_data.sql
