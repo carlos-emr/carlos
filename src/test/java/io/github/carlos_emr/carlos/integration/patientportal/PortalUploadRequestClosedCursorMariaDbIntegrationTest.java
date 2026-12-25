@@ -140,6 +140,9 @@ class PortalUploadRequestClosedCursorMariaDbIntegrationTest {
                 .setProperty("hibernate.connection.password", password == null ? "" : password)
                 .setProperty("hibernate.connection.pool_size", Integer.toString(RACERS + 2))
                 .setProperty("hibernate.connection.isolation", Integer.toString(Connection.TRANSACTION_REPEATABLE_READ))
+                // Spring's HibernateJpaDialect applies the owner's REPEATABLE READ only to a connection held for the
+                // session; with Hibernate's default release mode it refuses any custom isolation level.
+                .setProperty("hibernate.connection.handling_mode", "DELAYED_ACQUISITION_AND_HOLD")
                 .setProperty("hibernate.dialect", OscarMySQL5Dialect.class.getName())
                 .setProperty("hibernate.hbm2ddl.auto", "none")
                 .setProperty("hibernate.show_sql", "false")

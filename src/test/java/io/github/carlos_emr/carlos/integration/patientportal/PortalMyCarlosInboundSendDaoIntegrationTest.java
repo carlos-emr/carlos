@@ -132,7 +132,19 @@ class PortalMyCarlosInboundSendDaoIntegrationTest {
     private static List<Path> additions() {
         String named = System.getProperty(ADDITIONS_PROPERTY);
         if (named == null || named.isBlank()) {
-            return List.of();
+            // Merged into the tree: the switches-and-states migration that follows the upload requests'. Found like
+            // that one, so CI runs these cases instead of skipping them.
+            Path dir = ROOT.resolve("database/mysql/migration/common");
+            if (!Files.isDirectory(dir)) {
+                return List.of();
+            }
+            try (DirectoryStream<Path> found = Files.newDirectoryStream(dir, "V*__mycarlos_send_any_time_and_states.sql")) {
+                List<Path> paths = new java.util.ArrayList<>();
+                found.forEach(paths::add);
+                return paths.size() == 1 ? paths : List.of();
+            } catch (IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            }
         }
         return java.util.Arrays.stream(named.split(java.util.regex.Pattern.quote(java.io.File.pathSeparator)))
                 .map(Path::of).toList();
