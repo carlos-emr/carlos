@@ -66,12 +66,14 @@ import java.util.Base64;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
+import java.util.TimeZone;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -355,17 +357,24 @@ class OlisInboxIngestionServiceUnitTest {
             "2026-12-18T02:15:00.250Z, 20261217211500-0500, 2026-12-17 21:15:00",
             "2026-07-15T03:10:00Z, 20260714231000-0400, 2026-07-14 23:10:00",
             "2026-12-17, 20261217000000, 2026-12-17 00:00:00"})
+    @ResourceLock("java.util.TimeZone")
     void shouldStoreAndShowTheClinicsTime_whenAFhirReportStatesItsTimeZone(
             String collected, String stored, String shown) throws Exception {
-        service.ingestFhirBundle(glucoseBundle(collected, "11.8"), false, 501, null, false, "999998");
+        TimeZone before = TimeZone.getDefault();
+        TimeZone.setDefault(TimeZone.getTimeZone("America/Toronto"));
+        try {
+            service.ingestFhirBundle(glucoseBundle(collected, "11.8"), false, 501, null, false, "999998");
 
-        String er7 = storedText(storedMessages.getFirst());
-        assertThat(er7).contains("|" + stored + "|");
-        OlisHl7DisplayHandler chart = new OlisHl7DisplayHandler();
-        chart.init(er7);
-        assertThat(chart.getServiceDate()).isEqualTo(shown);
-        assertThat(chart.getTimeStamp(0, 0)).isEqualTo(shown);
-        assertThat(storedInfos.getFirst().getObrDate()).isEqualTo(shown);
+            String er7 = storedText(storedMessages.getFirst());
+            assertThat(er7).contains("|" + stored + "|");
+            OlisHl7DisplayHandler chart = new OlisHl7DisplayHandler();
+            chart.init(er7);
+            assertThat(chart.getServiceDate()).isEqualTo(shown);
+            assertThat(chart.getTimeStamp(0, 0)).isEqualTo(shown);
+            assertThat(storedInfos.getFirst().getObrDate()).isEqualTo(shown);
+        } finally {
+            TimeZone.setDefault(before);
+        }
     }
 
     @Test

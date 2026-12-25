@@ -30,6 +30,9 @@ import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.OlisHl7DisplayHandler;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -177,6 +180,39 @@ class OlisPublishedHl7ReplyUnitTest {
                 .containsExactly(OlisNormalizedReport.BLOCKED_RESULT_PLACEHOLDER, "141");
         assertThat(answer.reports()).extracting(OlisNormalizedReport::containsBlockedData).containsExactly(true, false);
         assertThat(answer.reports()).extracting(report -> report.consentWarnings().size()).containsExactly(1, 0);
+    }
+
+    /** A Central Time laboratory, a time of the next day in UTC, both sides of midnight, and a time without seconds. */
+    @ParameterizedTest
+    @CsvSource({
+        "20260113233000-0600, 2026-01-14T05:30:00Z",
+        "20260714031000+0000, 2026-07-14T03:10:00Z",
+        "20260714231500-0400, 2026-07-15T03:15:00Z",
+        "20260714231500.1234-0400, 2026-07-15T03:15:00Z",
+        "202607142315-0400, 2026-07-15T03:15:00Z"
+    })
+    void shouldShowATimeWithAnOffset_inTheTimeZoneOfTheClinic(String sent, String instant) {
+        String expected = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss")
+                .withZone(ZoneId.systemDefault()).format(Instant.parse(instant));
+        String reply = reply(patient(ONTARIO_NUMBER), result("F").replace("20261218080000-0500", sent));
+
+        MessageHandler page = Factory.getHandler("OLIS_HL7", reply);
+
+        assertThat(parser.parseSingleReport(reply).testRequests().getFirst().specimenCollectedAt()).isEqualTo(expected);
+        assertThat(page.getServiceDate()).isEqualTo(expected);
+    }
+
+    /** The clock and the date of these stay as sent: they name no zone, no time of day, or no real time. */
+    @ParameterizedTest
+    @CsvSource({
+        "20260714031000, 2026-07-14 03:10:00",
+        "20260714, 2026-07-14",
+        "20260714+0000, 2026-07-14",
+        "20260714-1000, 2026-07-14",
+        "20260230031000+0000, 2026-02-30 03:10:00"
+    })
+    void shouldKeepATime_withoutAnOffsetToConvert(String sent, String expected) {
+        assertThat(OlisHl7v251ResponseParser.normalizeHl7Timestamp(sent)).isEqualTo(expected);
     }
 
     private static String consent(String code) {

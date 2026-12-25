@@ -42,6 +42,11 @@ import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.TestRequestRecord;
 import io.github.carlos_emr.carlos.integration.pcoi.PcoiConsentCodes;
 import java.nio.charset.StandardCharsets;
+import java.time.DateTimeException;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.time.format.ResolverStyle;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -52,6 +57,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -79,6 +85,15 @@ public class OlisHl7v251ResponseParser {
     static final String REPORT_STATUS_SEGMENT = "ZRS";
 
     private static final int MAX_SEGMENTS = 100_000;
+
+    /** Laboratories send the offset of their own site, and north-western Ontario keeps Central Time. */
+    private static final Pattern TIME_WITH_OFFSET = Pattern.compile("(\\d{12}(?:\\d{2})?)(?:\\.\\d*)?([+-]\\d{4})");
+
+    private static final DateTimeFormatter HL7_TIME_WITH_OFFSET =
+            DateTimeFormatter.ofPattern("uuuuMMddHHmmssxx").withResolverStyle(ResolverStyle.STRICT);
+
+    private static final DateTimeFormatter CLINIC_TIME = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss");
+
     private static final Pattern SAFE_CODE_TOKEN = Pattern.compile("^[A-Za-z0-9._-]{1,32}$");
 
     private final OlisNomenclatureLoaderService nomenclatureService;
@@ -1024,14 +1039,26 @@ public class OlisHl7v251ResponseParser {
 
     /**
      * Normalizes partial or full HL7 timestamps into {@code yyyy-MM-dd HH:mm:ss} (or partial date)
-     * without throwing on partial dates such as {@code YYYY} or {@code YYYYMM}.
+     * without throwing on partial dates such as {@code YYYY} or {@code YYYYMM}. A time with an offset
+     * is given in the time zone of the clinic's server, the zone in which filed results and other
+     * laboratories' times are kept.
      */
     static String normalizeHl7Timestamp(String raw) {
         if (raw == null || raw.isBlank()) {
             return "";
         }
         String trimmed = raw.trim();
-        // Strip trailing timezone offset (+/-zzzz) for core calendar formatting
+        Matcher zoned = TIME_WITH_OFFSET.matcher(trimmed);
+        if (zoned.lookingAt()) {
+            String time = zoned.group(1).length() == 12 ? zoned.group(1) + "00" : zoned.group(1);
+            try {
+                return CLINIC_TIME.format(OffsetDateTime.parse(time + zoned.group(2), HL7_TIME_WITH_OFFSET)
+                        .atZoneSameInstant(ZoneId.systemDefault()));
+            } catch (DateTimeException notARealTime) {
+                // Shown as it came, below
+            }
+        }
+        // A date alone is the same day in every zone, so its offset is only left out.
         int tzIdx = Math.max(trimmed.indexOf('+'), trimmed.indexOf('-', 8));
         String core = tzIdx > 0 ? trimmed.substring(0, tzIdx) : trimmed;
         int dotIdx = core.indexOf('.');
