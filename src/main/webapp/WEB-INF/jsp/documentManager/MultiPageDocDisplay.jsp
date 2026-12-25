@@ -102,6 +102,10 @@
     ArrayList doctypes = EDocUtil.getActiveDocTypes("demographic");
 
     EDoc curdoc = EDocUtil.getDoc(documentNo);
+    if (org.apache.commons.lang3.StringUtils.isNotBlank(curdoc.getType()) && !doctypes.contains(curdoc.getType())) {
+        // The save posts the selected type, so a type that is no longer offered must stay selectable here.
+        doctypes.add(curdoc.getType());
+    }
 
     String demographicID = curdoc.getModuleId();
 
@@ -288,7 +292,7 @@
                                             for (int j = 0; j < doctypes.size(); j++) {
                                                 String doctype = (String) doctypes.get(j);
                                         %>
-                                        <option value="<carlos:encode value='<%= doctype %>' context="htmlAttribute"/>" <%=(curdoc.getType().equals(doctype)) ? " selected" : ""%>><carlos:encode value='<%= doctype %>' context="html"/>
+                                        <option value="<carlos:encode value='<%= doctype %>' context="htmlAttribute"/>" <%=(doctype.equals(curdoc.getType())) ? " selected" : ""%>><carlos:encode value='<%= doctype %>' context="html"/>
                                         </option>
                                         <%}%>
                                     </select>

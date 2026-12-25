@@ -398,7 +398,9 @@ public class ManageDocument2Action extends ActionSupport {
                 }
             }
             document.setDocdesc(description);
-            document.setDoctype(request.getParameter("docType"));
+            // A viewer that does not offer the stored type posts a blank one, which is not a request to clear it.
+            String type = request.getParameter("docType");
+            if (type != null && !type.isBlank()) document.setDoctype(type);
             document.setObservationdate(observation);
             documentDao.merge(document);
             if (patient != null) routeMetadataPatient(info, document, primary, Integer.parseInt(patient));

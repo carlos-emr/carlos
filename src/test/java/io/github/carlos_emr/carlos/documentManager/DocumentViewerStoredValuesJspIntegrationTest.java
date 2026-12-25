@@ -41,12 +41,16 @@ import java.nio.file.Path;
 import java.util.Date;
 import java.util.List;
 import java.util.stream.Stream;
+import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** Renders the document viewers and reads the patient and the document type they show for a stored document. */
 @Tag("integration")
@@ -59,6 +63,8 @@ class DocumentViewerStoredValuesJspIntegrationTest {
     private static final int PATIENT = 7;
     private static final String FILED = "41";
     private static final String NOT_FILED = "42";
+    private static final String BLANK_TYPE = "43";
+    private static final String WITHOUT_TYPE = "44";
 
     @TempDir
     static Path directory;
@@ -135,6 +141,24 @@ class DocumentViewerStoredValuesJspIntegrationTest {
 
         assertThat(page.getElementById("assignedPId_41").text()).isEqualTo("FAKE-Patient,Pat");
         assertThat(page.getElementById("demofindName41").val()).isEqualTo("FAKE-Patient,Pat");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {SHOW, MULTI_PAGE})
+    void shouldSelectTheStoredType_whenItIsNoLongerOffered(String jsp) throws Exception {
+        List<Element> options = view(jsp, NOT_FILED).select("select[name=docType] option");
+
+        assertThat(options).extracting(Element::val).containsExactly("", "consult", "lab", "Received Fax");
+        assertThat(options).filteredOn(option -> option.hasAttr("selected")).extracting(Element::val)
+                .containsExactly("Received Fax");
+    }
+
+    @ParameterizedTest
+    @CsvSource({SHOW + "," + FILED, SHOW + "," + BLANK_TYPE, SHOW + "," + WITHOUT_TYPE,
+            MULTI_PAGE + "," + FILED, MULTI_PAGE + "," + BLANK_TYPE, MULTI_PAGE + "," + WITHOUT_TYPE})
+    void shouldOfferOnlyTheActiveTypes_whenTheStoredTypeNeedsNoEntry(String jsp, String documentNo) throws Exception {
+        assertThat(view(jsp, documentNo).select("select[name=docType] option")).extracting(Element::val)
+                .containsExactly("", "consult", "lab");
     }
 
     private static org.jsoup.nodes.Document view(String jsp, String documentNo) throws Exception {

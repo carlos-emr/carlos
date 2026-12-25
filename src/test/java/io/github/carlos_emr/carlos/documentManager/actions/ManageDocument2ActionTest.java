@@ -580,6 +580,22 @@ class ManageDocument2ActionTest extends CarlosUnitTestBase {
         assertThat(metadataTransactions.commits).isEqualTo(1);
     }
 
+    @ParameterizedTest
+    @CsvSource({"ajax,''", "ajax,'  '", "ajax,", "legacy,''"})
+    void shouldKeepTheStoredType_whenNoTypeIsPosted(String route, String posted) {
+        Document document = prepareMetadata();
+        document.setDoctype("Received Fax");
+        if (posted == null) request.removeParameter("docType");
+        else request.setParameter("docType", posted);
+
+        metadata(route);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(document.getDoctype()).isEqualTo("Received Fax");
+        assertThat(document.getDocdesc()).isEqualTo("Updated description");
+        assertThat(metadataTransactions.commits).isEqualTo(1);
+    }
+
     @Test
     void shouldSaveMetadata_whenTheOptionalDescriptionIsOmitted() {
         Document document = prepareMetadata();
