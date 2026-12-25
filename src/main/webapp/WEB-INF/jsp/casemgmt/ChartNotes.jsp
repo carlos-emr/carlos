@@ -242,69 +242,18 @@
                data-print-date="<carlos:encode value='<%=dToday.toInstant().atZone(java.time.ZoneId.systemDefault()).toLocalDate().toString()%>' context="htmlAttribute"/>">
         <input type="hidden" id="resetFilter" name="resetFilter" value="false">
 
-        <div id="filteredresults">
-            <c:if test="${not empty caseManagementViewForm.filter_providers}">
-                <fieldset class="filterresult">
-                    <legend><fmt:message key="encounter.providers.title"/></legend>
-                    <c:forEach var="filter_provider" items="${caseManagementViewForm.filter_providers}" varStatus="status">
-                        <c:choose>
-                            <c:when test="${filter_provider == 'a'}">All</c:when>
-                            <c:otherwise>
-                                <c:forEach var="provider" items="${providers}">
-                                    <c:if test="${filter_provider == provider.providerNo}">
-                                        ${provider.formattedName}<br>
-                                    </c:if>
-                                </c:forEach>
-                            </c:otherwise>
-                        </c:choose>
-                    </c:forEach>
-                </fieldset>
+        <%-- Names the filter in use, so that a shortened list of notes is not read as the whole record.
+             notesTakeAppliedFilter() in newCaseManagementView.js.jsp fills it from the panel below. --%>
+        <div id="filteredresults" role="status" hidden
+             style="margin:0 0 5px;padding:4px 8px;border:1px solid #b8860b;background:#fff8dc;color:#000;">
+            <strong data-filter-notice hidden><fmt:message key="encounter.filterInUse.msg"/></strong>
+            <span data-filter="filter_providers" hidden><strong><fmt:message key="encounter.providers.title"/>:</strong> <span data-filter-values></span></span>
+            <c:if test="${not empty roles}">
+            <span data-filter="filter_roles" hidden><strong><fmt:message key="encounter.roles.title"/>:</strong> <span data-filter-values></span></span>
             </c:if>
-        
-            <c:if test="${not empty roles and not empty caseManagementViewForm.filter_roles}">
-                <fieldset class="filterresult">
-                    <legend><fmt:message key="encounter.roles.title"/></legend>
-                    <c:forEach var="filter_role" items="${caseManagementViewForm.filter_roles}" varStatus="status">
-                        <c:choose>
-                            <c:when test="${filter_role == 'a'}">All</c:when>
-                            <c:otherwise>
-                                <c:forEach var="role" items="${roles}">
-                                    <c:if test="${filter_role == role.id}">
-                                        ${role.name}<br>
-                                    </c:if>
-                                </c:forEach>
-                            </c:otherwise>
-                        </c:choose>
-                    </c:forEach>
-                </fieldset>
-            </c:if>
-        
-            <c:if test="${not empty caseManagementViewForm.note_sort}">
-                <fieldset class="filterresult">
-                    <legend><fmt:message key="encounter.sort.title"/></legend>
-                    ${caseManagementViewForm.note_sort}<br>
-                </fieldset>
-            </c:if>
-        
-            <c:if test="${not empty caseManagementViewForm.issues}">
-                <fieldset class="filterresult">
-                    <legend><fmt:message key="encounter.issues.title"/></legend>
-                    <c:forEach var="filter_issue" items="${caseManagementViewForm.issues}" varStatus="status">
-                        <c:choose>
-                            <c:when test="${filter_issue == 'a'}">All</c:when>
-                            <c:when test="${filter_issue == 'n'}">None</c:when>
-                            <c:otherwise>
-                                <c:forEach var="issue" items="${cme_issues}">
-                                    <c:if test="${filter_issue == issue.issue.id}">
-                                        ${issue.issueDisplay.description}<br>
-                                    </c:if>
-                                </c:forEach>
-                            </c:otherwise>
-                        </c:choose>
-                    </c:forEach>
-                </fieldset>
-            </c:if>
-        </div>        
+            <span data-filter="issues" hidden><strong><fmt:message key="encounter.issues.title"/>:</strong> <span data-filter-values></span></span>
+            <span data-filter="note_sort" hidden><strong><fmt:message key="encounter.sort.title"/>:</strong> <span data-filter-values></span></span>
+        </div>
         <button type="button" id="quickChart" data-note-action="quick"><fmt:message key="encounter.fullChart.msg"/></button>
         <button type="button" id="notesFilterToggle" aria-controls="filter" aria-expanded="false"
                 data-note-action="showFilter"><fmt:message key="encounter.Filter.title"/></button>
@@ -341,7 +290,8 @@
              notes below start at the same place for every patient. --%>
         <source:cdsChartSourceLinks demographicNo="<%= demographicNo %>"/>
         <div id="filter" style="display:none;margin-top: 5px; margin-left: 5px;margin-right: 5px;">
-            <input type="button" value="Hide" data-note-action="hideFilter"/>
+            <input type="button" value="<fmt:message key="encounter.applyFilter.title"/>"
+                   data-note-action="hideFilter"/>
             <input type="button" value="<fmt:message key="encounter.resetFilter.title"/>"
                    data-note-action="filter"/>
 

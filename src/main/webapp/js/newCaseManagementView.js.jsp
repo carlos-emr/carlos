@@ -905,6 +905,8 @@
     // True while the batch that failed was a Load All, so the Retry link asks for the
     // whole chart again rather than for one page of it.
     var notesFailedLoadAll = false;
+    // The filter in use for the notes on this page, as request parameters.
+    var notesFilterParams = "";
 
     /**
      * Stops the 1s poll that loads older notes when the user is at the top of the chart.
@@ -947,8 +949,39 @@
         notesFailedLoadAll = false;
         notesRetrieveOk = false;
         notesShowLoadFailure(false);
+        notesTakeAppliedFilter();
         notesLoader(0, notesIncrement, demographicNo);
         startNotesScrollCheck();
+    }
+
+    /**
+     * Takes what the freshly rendered filter panel holds as the filter in use: every page of
+     * these notes is asked for with it, and the line above the notes names it. A box ticked
+     * later counts only once the filter is applied, which renders the panel again.
+     */
+    function notesTakeAppliedFilter() {
+        notesFilterParams = jQuery("input[name='filter_providers'],input[name='filter_roles'],input[name='issues'],input[name='note_sort']").serialize();
+        var summary = $("filteredresults");
+        if (!summary) {
+            return;
+        }
+        var hidesNotes = false;
+        var controls = Array.from(document.querySelectorAll("#filter input:checked"));
+        summary.querySelectorAll("[data-filter]").forEach(function (line) {
+            var name = line.dataset.filter;
+            var chosen = controls.filter(function (control) { return control.name === name; });
+            var none = chosen.filter(function (control) { return name === "issues" && control.value === "n"; });
+            // As DefaultNoteService reads them: All is no filter, and None outweighs other issues.
+            if (chosen.some(function (control) { return control.value === "a"; })) chosen = [];
+            else if (none.length > 0) chosen = none;
+            line.querySelector("[data-filter-values]").textContent = chosen.map(function (control) {
+                return control.closest("label").textContent.replace(/\s+/g, " ").trim();
+            }).join("; ");
+            line.hidden = chosen.length === 0;
+            if (chosen.length > 0 && name !== "note_sort") hidesNotes = true;
+        });
+        summary.querySelector("[data-filter-notice]").hidden = !hidesNotes;
+        summary.hidden = summary.querySelector("[data-filter]:not([hidden])") === null;
     }
 
     /**
@@ -1140,9 +1173,8 @@
         notesLastBatchSize = -1;
         $("notesLoading").show();
         var params = "method=viewNotesOpt&offset=" + offset + "&numToReturn=" + numToReturn + "&demographicNo=" + demoNo;
-        var params2 = jQuery("input[name='filter_providers'],input[name='filter_roles'],input[name='issues'],input[name='note_sort']").serialize();
-        if (params2.length > 0) {
-            params = params + "&" + params2;
+        if (notesFilterParams.length > 0) {
+            params = params + "&" + notesFilterParams;
         }
         var notesContainer = $("encMainDiv");
         var scrollAnchor = null;

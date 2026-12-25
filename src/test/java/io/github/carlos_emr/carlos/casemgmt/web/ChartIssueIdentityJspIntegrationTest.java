@@ -13,7 +13,6 @@ import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.web.CaseManagementViewAction.IssueDisplay;
 import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean;
-import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementViewFormBean;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsSourceFieldPresenceResolver;
@@ -203,9 +202,6 @@ class ChartIssueIdentityJspIntegrationTest {
                     if (published) {
                         request.setAttribute("roles", List.of(doctorRole()));
                     }
-                    CaseManagementViewFormBean chosen = new CaseManagementViewFormBean();
-                    chosen.setFilter_roles(new String[]{"2"});
-                    request.setAttribute("caseManagementViewForm", chosen);
                 })
                 .assertOk().document();
 
@@ -213,7 +209,8 @@ class ChartIssueIdentityJspIntegrationTest {
         assertThat(filter.select("input[name=filter_roles]").eachAttr("value"))
                 .isEqualTo(published ? List.of("a", "2") : List.of());
         assertThat(filter.select("th").eachText().contains("Role")).isEqualTo(published);
-        assertThat(html.select("legend").eachText().contains("Roles")).isEqualTo(published);
+        assertThat(html.select("#filteredresults [data-filter=filter_roles]")).as("line naming the chosen roles")
+                .hasSize(published ? 1 : 0);
         // Headings and choices stay in step, and the other filters are untouched.
         Elements rows = filter.select("> tbody > tr");
         assertThat(rows.get(0).select("> th")).hasSize(published ? 4 : 3);

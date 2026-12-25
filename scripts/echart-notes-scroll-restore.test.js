@@ -122,6 +122,7 @@ function setup(pane) {
     $: (id) => elements[id] || null,
     jQuery: () => ({ serialize: () => '' }),
     ctx: '/carlos', chartContext: '',
+    notesFilterParams: '',
     notesLoadsInFlight: 0,
     notesLoadSequence: 0,
     notesActiveLoadId: 0,
