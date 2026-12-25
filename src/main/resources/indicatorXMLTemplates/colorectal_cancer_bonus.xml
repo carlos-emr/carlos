@@ -12,7 +12,7 @@
 		<notes></notes>
 	</heading>
 	<indicatorQuery>
-		<version>12-11-2026</version>
+		<version>12-25-2026</version>
 		<params>
 			<!-- 
 				Required parameter providers. Value options are:
@@ -48,15 +48,17 @@
 			<!-- Indicator SQL Query here -->
 			SELECT 
 
+				-- refused 0 is a screening done in the clinic and 3 one completed externally:
+				-- the patient has received both. 1 is declined, 2 is ineligible.
 				-- Counted once per patient: a screened patient who is not excluded is eligible;
 				-- every other patient (unscreened or excluded) is ineligible, so the two columns
 				-- always add up to the patient count.
 				IF ( COUNT(fin.patient) > 0,
-					 SUM( IF( ( (fin.colo > 0 AND fin.coloRefused = 0) OR (fin.fobt > 0 AND fin.fobtRefused = 0) OR fin.fobtm > 0 ) AND NOT ( fin.coloRefused = 2 OR fin.fobtRefused = 2 OR fin.dxexclusion > 0 OR fin.bexclusion LIKE ${exclusionCode} ), 1, 0) )
+					 SUM( IF( ( (fin.colo > 0 AND fin.coloRefused IN (0, 3)) OR (fin.fobt > 0 AND fin.fobtRefused IN (0, 3)) OR fin.fobtm > 0 ) AND NOT ( fin.coloRefused = 2 OR fin.fobtRefused = 2 OR fin.dxexclusion > 0 OR fin.bexclusion LIKE ${exclusionCode} ), 1, 0) )
 				,0 ) AS "% Eligible",
 			
 				IF ( COUNT(fin.patient) > 0,
-					 SUM( IF( ( (fin.colo > 0 AND fin.coloRefused = 0) OR (fin.fobt > 0 AND fin.fobtRefused = 0) OR fin.fobtm > 0 ) AND NOT ( fin.coloRefused = 2 OR fin.fobtRefused = 2 OR fin.dxexclusion > 0 OR fin.bexclusion LIKE ${exclusionCode} ), 0, 1) )
+					 SUM( IF( ( (fin.colo > 0 AND fin.coloRefused IN (0, 3)) OR (fin.fobt > 0 AND fin.fobtRefused IN (0, 3)) OR fin.fobtm > 0 ) AND NOT ( fin.coloRefused = 2 OR fin.fobtRefused = 2 OR fin.dxexclusion > 0 OR fin.bexclusion LIKE ${exclusionCode} ), 0, 1) )
 				,0 ) AS "% Ineligible"
 				
 			FROM (
@@ -163,7 +165,7 @@
 		</query>
 	</indicatorQuery>
 	<drillDownQuery>
-		<version>12-11-2026</version>
+		<version>12-25-2026</version>
 		<params>
 			<parameter id="provider" name="provider_no" value="loggedInProvider" />
 			<parameter id="pstatus" name="Patient Status" value="'%AC%'" />
@@ -242,12 +244,12 @@
 					THEN 'Ineligible'
 					WHEN COLO.refused IS NULL AND FOBT.refused IS NULL AND FOBTM.id IS NULL
 					THEN 'No Test'		
-					WHEN ( IFNULL(COLO.refused, -1) = 0 AND DATE(COLO.prevention_date) BETWEEN DATE_SUB( ${upperLimit.date}, INTERVAL ${lowerLimit.date} MONTH ) AND ${upperLimit.date} )
-						OR ( IFNULL(FOBT.refused, -1) = 0 AND DATE(FOBT.prevention_date) BETWEEN DATE_SUB( ${upperLimit.date}, INTERVAL ${lowerLimit.date} MONTH ) AND ${upperLimit.date} )
+					WHEN ( IFNULL(COLO.refused, -1) IN (0, 3) AND DATE(COLO.prevention_date) BETWEEN DATE_SUB( ${upperLimit.date}, INTERVAL ${lowerLimit.date} MONTH ) AND ${upperLimit.date} )
+						OR ( IFNULL(FOBT.refused, -1) IN (0, 3) AND DATE(FOBT.prevention_date) BETWEEN DATE_SUB( ${upperLimit.date}, INTERVAL ${lowerLimit.date} MONTH ) AND ${upperLimit.date} )
 						OR ( IFNULL(FOBTM.id, -1) > 0 AND DATE(FOBTM.dateObserved) BETWEEN DATE_SUB( ${upperLimit.date}, INTERVAL ${lowerLimit.date} MONTH ) AND ${upperLimit.date} )
 					THEN 'Eligible'		
-					WHEN ( IFNULL(COLO.refused, -1) = 0 AND DATE(COLO.prevention_date) > ${upperLimit.date} )
-						OR ( IFNULL(FOBT.refused, -1) = 0 AND DATE(FOBT.prevention_date) > ${upperLimit.date} )
+					WHEN ( IFNULL(COLO.refused, -1) IN (0, 3) AND DATE(COLO.prevention_date) > ${upperLimit.date} )
+						OR ( IFNULL(FOBT.refused, -1) IN (0, 3) AND DATE(FOBT.prevention_date) > ${upperLimit.date} )
 						OR ( IFNULL(FOBTM.id, -1) > 0 AND DATE(FOBTM.dateObserved) > ${upperLimit.date} )
 					THEN 'Done'		
 					WHEN IFNULL( COLO.refused, -1) = 1 OR IFNULL(FOBT.refused, -1) = 1
@@ -326,13 +328,13 @@
 					WHEN COLO.refused IS NULL AND FOBT.refused IS NULL AND FOBTM.id IS NULL
 					THEN 'No Test'
 		
-					WHEN ( IFNULL(COLO.refused, -1) = 0 AND DATE(COLO.prevention_date) BETWEEN DATE_SUB( ${upperLimit.date}, INTERVAL ${lowerLimit.date} MONTH ) AND ${upperLimit.date} )
-						OR ( IFNULL(FOBT.refused, -1) = 0 AND DATE(FOBT.prevention_date) BETWEEN DATE_SUB( ${upperLimit.date}, INTERVAL ${lowerLimit.date} MONTH ) AND ${upperLimit.date} )
+					WHEN ( IFNULL(COLO.refused, -1) IN (0, 3) AND DATE(COLO.prevention_date) BETWEEN DATE_SUB( ${upperLimit.date}, INTERVAL ${lowerLimit.date} MONTH ) AND ${upperLimit.date} )
+						OR ( IFNULL(FOBT.refused, -1) IN (0, 3) AND DATE(FOBT.prevention_date) BETWEEN DATE_SUB( ${upperLimit.date}, INTERVAL ${lowerLimit.date} MONTH ) AND ${upperLimit.date} )
 						OR ( IFNULL(FOBTM.id, -1) > 0 AND DATE(FOBTM.dateObserved) BETWEEN DATE_SUB( ${upperLimit.date}, INTERVAL ${lowerLimit.date} MONTH ) AND ${upperLimit.date} )
 					THEN 'Eligible'
 		
-					WHEN ( IFNULL(COLO.refused, -1) = 0 AND DATE(COLO.prevention_date) > ${upperLimit.date} )
-						OR ( IFNULL(FOBT.refused, -1) = 0 AND DATE(FOBT.prevention_date) > ${upperLimit.date} )
+					WHEN ( IFNULL(COLO.refused, -1) IN (0, 3) AND DATE(COLO.prevention_date) > ${upperLimit.date} )
+						OR ( IFNULL(FOBT.refused, -1) IN (0, 3) AND DATE(FOBT.prevention_date) > ${upperLimit.date} )
 						OR ( IFNULL(FOBTM.id, -1) > 0 AND DATE(FOBTM.dateObserved) > ${upperLimit.date} )
 					THEN 'Done'
 		

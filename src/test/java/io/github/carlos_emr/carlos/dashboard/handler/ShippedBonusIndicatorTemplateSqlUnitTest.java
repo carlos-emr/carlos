@@ -106,9 +106,9 @@ class ShippedBonusIndicatorTemplateSqlUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest(name = "{0}")
     @CsvSource(delimiter = '|', value = {
-            "breast_cancer_bonus.xml | fin.mam>0ANDfin.refused=0 | fin.refused=2ORfin.dxexclusion>0ORfin.bexclusionLIKE${exclusionCode}",
-            "cervical_cancer_bonus.xml | fin.pap>0ANDfin.refused=0 | fin.refused=2ORfin.dxexclusion>0ORfin.bexclusionLIKE${exclusionCode}",
-            "colorectal_cancer_bonus.xml | (fin.colo>0ANDfin.coloRefused=0)OR(fin.fobt>0ANDfin.fobtRefused=0)ORfin.fobtm>0"
+            "breast_cancer_bonus.xml | fin.mam>0ANDfin.refusedIN(0,3) | fin.refused=2ORfin.dxexclusion>0ORfin.bexclusionLIKE${exclusionCode}",
+            "cervical_cancer_bonus.xml | fin.pap>0ANDfin.refusedIN(0,3) | fin.refused=2ORfin.dxexclusion>0ORfin.bexclusionLIKE${exclusionCode}",
+            "colorectal_cancer_bonus.xml | (fin.colo>0ANDfin.coloRefusedIN(0,3))OR(fin.fobt>0ANDfin.fobtRefusedIN(0,3))ORfin.fobtm>0"
                     + " | fin.coloRefused=2ORfin.fobtRefused=2ORfin.dxexclusion>0ORfin.bexclusionLIKE${exclusionCode}"
     })
     @DisplayName("should count each patient once, so Eligible and Ineligible add up to the patient count")
@@ -130,10 +130,14 @@ class ShippedBonusIndicatorTemplateSqlUnitTest extends CarlosUnitTestBase {
             "breast_cancer_bonus.xml, 0, A, Ineligible",
             "breast_cancer_bonus.xml, 0, D, Eligible",
             "breast_cancer_bonus.xml, 1, D, Refused",
+            "breast_cancer_bonus.xml, 3, A, Ineligible",
+            "breast_cancer_bonus.xml, 3, D, Eligible",
             "cervical_cancer_bonus.xml, 0, D, Eligible",
             "cervical_cancer_bonus.xml, 1, D, Refused",
+            "cervical_cancer_bonus.xml, 3, D, Eligible",
             "colorectal_cancer_bonus.xml, 0, D, Eligible",
-            "colorectal_cancer_bonus.xml, 1, D, Refused"
+            "colorectal_cancer_bonus.xml, 1, D, Refused",
+            "colorectal_cancer_bonus.xml, 3, D, Eligible"
     })
     void shouldAgreeOnCompletedScreening_whenTestAndRegistryStatesVary(
             String template, int refused, String diagnosisStatus, String expected) throws Exception {

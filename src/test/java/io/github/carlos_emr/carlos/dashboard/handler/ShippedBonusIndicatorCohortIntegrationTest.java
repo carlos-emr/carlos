@@ -1,0 +1,289 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (c) 2026 CARLOS Contributors
+ */
+package io.github.carlos_emr.carlos.dashboard.handler;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.sql.Connection;
+import java.sql.Date;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.regex.Pattern;
+
+import javax.xml.parsers.DocumentBuilderFactory;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.MockedStatic;
+import org.mockito.Mockito;
+
+import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
+import io.github.carlos_emr.carlos.managers.DashboardManager;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
+
+/**
+ * Runs the whole summary and the whole patient list of the shipped Ontario bonus indicators, as the
+ * real query handlers bind them, over a small made-up clinic in an isolated H2 database.
+ *
+ * <p>The two must tell one story: the summary supplies the numbers a clinic claims from, and staff
+ * recall patients from the list. {@link #onH2} translates only MariaDB spellings H2 does not know
+ * (date functions, double-quoted strings) and fixes "today", so every condition, join and ordering is
+ * the shipped text.</p>
+ *
+ * @since 2026-12-25
+ */
+@Tag("integration")
+@Tag("dashboard")
+@DisplayName("Shipped Ontario bonus indicators over a made-up clinic in isolated H2")
+class ShippedBonusIndicatorCohortIntegrationTest {
+
+    private static final Path TEMPLATE_DIR = Paths.get("src", "main", "resources", "indicatorXMLTemplates");
+    private static final String PROVIDER_NO = "999998";
+    private static final String TODAY = "2026-12-24";
+    private static final Pattern ONE_ROW_PER_PATIENT =
+            Pattern.compile("GROUP BY d\\.demographic_no HAVING COUNT\\(d\\.demographic_no\\) > -1");
+
+    private MockedStatic<SpringUtils> springUtils;
+    private Connection connection;
+    private int lastPatient;
+    private int lastBill;
+
+    @BeforeEach
+    void createOwnedDatabase() throws SQLException {
+        springUtils = Mockito.mockStatic(SpringUtils.class);
+        springUtils.when(() -> SpringUtils.getBean(DashboardManager.class))
+                .thenReturn(Mockito.mock(DashboardManager.class));
+        springUtils.when(() -> SpringUtils.getBean(DemographicExtDao.class))
+                .thenReturn(Mockito.mock(DemographicExtDao.class));
+        // Closing this, the only connection, destroys the in-memory database, including on failure.
+        connection = DriverManager.getConnection("jdbc:h2:mem:bonus_cohort_" + UUID.randomUUID()
+                + ";MODE=MySQL;DATABASE_TO_UPPER=false;CASE_INSENSITIVE_IDENTIFIERS=TRUE;IGNORECASE=TRUE", "sa", "");
+        try (Statement ddl = connection.createStatement()) {
+            for (String function : List.of("STR_TO_DATE", "DATE_FORMAT", "DATE_SUB", "DATE_ADD", "DAYS_APART")) {
+                ddl.execute("CREATE ALIAS " + function + " FOR \"" + MariaDbDates.class.getName() + "."
+                        + function.toLowerCase(java.util.Locale.ROOT) + "\"");
+            }
+            ddl.execute("CREATE TABLE demographic (demographic_no INT PRIMARY KEY, last_name VARCHAR(30),"
+                    + " first_name VARCHAR(30), year_of_birth CHAR(4), month_of_birth CHAR(2), date_of_birth CHAR(2),"
+                    + " sex CHAR(1), patient_status VARCHAR(20), roster_status VARCHAR(20), provider_no VARCHAR(6))");
+            ddl.execute("CREATE TABLE preventions (id INT AUTO_INCREMENT PRIMARY KEY, demographic_no INT NOT NULL,"
+                    + " prevention_date TIMESTAMP, prevention_type VARCHAR(255), deleted CHAR(1) DEFAULT '0',"
+                    + " refused CHAR(1) DEFAULT '0')");
+            ddl.execute("CREATE TABLE dxresearch (demographic_no INT, dxresearch_code VARCHAR(10), status CHAR(1))");
+            ddl.execute("CREATE TABLE billing_on_cheader1 (id INT PRIMARY KEY, demographic_no INT, status CHAR(1))");
+            ddl.execute("CREATE TABLE billing_on_item (id INT AUTO_INCREMENT PRIMARY KEY, ch1_id INT NOT NULL,"
+                    + " service_code VARCHAR(20), service_date DATE, status CHAR(1))");
+            ddl.execute("CREATE TABLE measurementMap (`name` VARCHAR(20), loinc_code VARCHAR(20))");
+            ddl.execute("CREATE TABLE measurements (id INT AUTO_INCREMENT PRIMARY KEY, demographicNo INT NOT NULL,"
+                    + " type VARCHAR(20), dateObserved TIMESTAMP)");
+            ddl.execute("INSERT INTO measurementMap VALUES ('FOBTLAB', '58453-2')");
+        }
+    }
+
+    @AfterEach
+    void closeOwnedDatabase() throws SQLException {
+        try {
+            if (connection != null) {
+                connection.close();
+            }
+        } finally {
+            if (springUtils != null) {
+                springUtils.close();
+            }
+        }
+    }
+
+    @ParameterizedTest(name = "{0} {1}")
+    @CsvSource({
+            "breast_cancer_bonus.xml, MAM",
+            "cervical_cancer_bonus.xml, PAP",
+            "colorectal_cancer_bonus.xml, FOBT",
+            "colorectal_cancer_bonus.xml, COLONOSCOPY"
+    })
+    @DisplayName("should count a screening completed externally like one done in the clinic")
+    void shouldCountScreening_whenCompletedExternally(String template, String type) throws Exception {
+        prevention(patient("FAKE-external"), type, "2025-06-01", COMPLETED_EXTERNALLY);
+        int both = patient("FAKE-both");
+        prevention(both, type, "2025-06-01", COMPLETED);
+        prevention(both, type, "2026-01-10", COMPLETED_EXTERNALLY);
+        prevention(patient("FAKE-declined"), type, "2025-06-01", DECLINED);
+
+        assertThat(summary(template)).isEqualTo(new Summary(2, 1));
+        assertThat(column(template, "Status")).isEqualTo(Map.of(
+                "FAKE-external", "Eligible", "FAKE-both", "Eligible", "FAKE-declined", "Refused"));
+    }
+
+    private static final String COMPLETED = "0";
+    private static final String DECLINED = "1";
+    private static final String INELIGIBLE = "2";
+    private static final String COMPLETED_EXTERNALLY = "3";
+
+    /** The two columns of the summary. */
+    private record Summary(int eligible, int ineligible) {
+    }
+
+    private Summary summary(String template) throws Exception {
+        IndicatorTemplateXML xml = load(template);
+        IndicatorQueryHandler handler = new IndicatorQueryHandler();
+        handler.setParameters(xml.getIndicatorParameters());
+        handler.setRanges(xml.getIndicatorRanges());
+        List<Map<String, String>> rows = run(handler.buildBoundQuery(xml.getIndicatorQuery()));
+        assertThat(rows).hasSize(1);
+        return new Summary(Integer.parseInt(rows.getFirst().get("% Eligible")),
+                Integer.parseInt(rows.getFirst().get("% Ineligible")));
+    }
+
+    /** One column of the patient list, by patient last name. */
+    private Map<String, String> column(String template, String title) throws Exception {
+        IndicatorTemplateXML xml = load(template);
+        DrilldownQueryHandler handler = new DrilldownQueryHandler();
+        handler.setColumns(xml.getDrilldownDisplayColumns());
+        handler.setParameters(xml.getDrilldownParameters(null));
+        handler.setRanges(xml.getDrilldownRanges());
+        List<Map<String, String>> displayed = run(handler.buildBoundQuery(xml.getDrilldownQuery()));
+        Map<String, String> values = new LinkedHashMap<>();
+        for (Map<String, String> row : displayed) {
+            assertThat(row).containsKey(title);
+            String name = row.get("Patient Name").split(",")[0];
+            assertThat(values.put(name, row.get(title))).as("one row for %s", name).isNull();
+        }
+        return values;
+    }
+
+    private List<Map<String, String>> run(AbstractQueryHandler.BoundQuery bound) throws SQLException {
+        List<Map<String, String>> found = new ArrayList<>();
+        try (PreparedStatement query = connection.prepareStatement(onH2(bound.sql()))) {
+            for (int i = 0; i < bound.parameters().size(); i++) {
+                query.setObject(i + 1, bound.parameters().get(i));
+            }
+            try (ResultSet rows = query.executeQuery()) {
+                while (rows.next()) {
+                    Map<String, String> row = new LinkedHashMap<>();
+                    for (int i = 1; i <= rows.getMetaData().getColumnCount(); i++) {
+                        row.put(rows.getMetaData().getColumnLabel(i), rows.getString(i));
+                    }
+                    found.add(row);
+                }
+            }
+        }
+        return found;
+    }
+
+    private static String onH2(String mariaDbSql) {
+        String sql = mariaDbSql.replaceAll("(?m)--[^\\r\\n]*", " ").replaceAll("\\s+", " ");
+        // H2 has no functional dependency on the grouped key. The lists are asserted to hold one row
+        // per patient, so leaving the grouping out hides nothing.
+        sql = ONE_ROW_PER_PATIENT.matcher(sql).replaceAll("");
+        // H2 would group this one by its own alias, an aggregate; one row per name stays one row.
+        sql = sql.replace("MAX(`name`) AS 'name'", "`name`");
+        return sql.replaceAll("\"([^\"]*)\"", "'$1'")
+                .replaceAll("AS '([^']*)'", "AS \"$1\"")
+                .replace("NOW()", "DATE '" + TODAY + "'")
+                .replaceAll("\\bIF ?\\(", "CASEWHEN(")
+                .replaceAll("\\bDATEDIFF\\(", "DAYS_APART(")
+                .replaceAll(", INTERVAL (\\d+) MONTH *\\)", ", $1)")
+                // MariaDB mixes text with the number 0 in one column; H2 would read the text as a number.
+                .replaceAll(", ?0 ?\\)", ", '0')")
+                .replaceAll("ELSE 0 END", "ELSE '0' END");
+    }
+
+    /** The MariaDB date functions the templates use, for the formats they use. */
+    public static final class MariaDbDates {
+        private MariaDbDates() {
+        }
+
+        public static Date str_to_date(String text, String format) {
+            String[] part = text.split(",");
+            return switch (format) {
+                case "%d,%m,%Y" -> Date.valueOf(LocalDate.of(number(part[2]), number(part[1]), number(part[0])));
+                case "%Y,%m,%d" -> Date.valueOf(LocalDate.of(number(part[0]), number(part[1]), number(part[2])));
+                default -> throw new IllegalArgumentException(format);
+            };
+        }
+
+        public static String date_format(String value, String format) {
+            assertThat(format).isEqualTo("%m-%d-%Y");
+            return value == null ? null : day(value).format(DateTimeFormatter.ofPattern("MM-dd-yyyy"));
+        }
+
+        public static Date date_sub(Date date, int months) {
+            return date_add(date, -months);
+        }
+
+        public static Date date_add(Date date, int months) {
+            return date == null ? null : Date.valueOf(date.toLocalDate().plusMonths(months));
+        }
+
+        public static Integer days_apart(String later, String earlier) {
+            return later == null || earlier == null ? null
+                    : (int) ChronoUnit.DAYS.between(day(earlier), day(later));
+        }
+
+        private static LocalDate day(String value) {
+            return LocalDate.parse(value.substring(0, 10));
+        }
+
+        private static int number(String digits) {
+            return Integer.parseInt(digits.trim());
+        }
+    }
+
+    private static IndicatorTemplateXML load(String template) throws Exception {
+        DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+        factory.setNamespaceAware(true);
+        factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        try (InputStream in = Files.newInputStream(TEMPLATE_DIR.resolve(template))) {
+            IndicatorTemplateXML xml = new IndicatorTemplateXML(factory.newDocumentBuilder().parse(in));
+            // Stands in for the logged-in provider alias so no LoggedInInfo is needed.
+            xml.setProviderNo(PROVIDER_NO);
+            return xml;
+        }
+    }
+
+    /** An enrolled, active woman of 60, so she belongs to every cancer screening target group. */
+    private int patient(String lastName) throws SQLException {
+        return patient(lastName, "1966-02-02");
+    }
+
+    private int patient(String lastName, String born) throws SQLException {
+        String[] birth = born.split("-");
+        update("INSERT INTO demographic VALUES (?, ?, 'Test', ?, ?, ?, 'F', 'AC', 'RO', ?)",
+                ++lastPatient, lastName, birth[0], birth[1], birth[2], PROVIDER_NO);
+        return lastPatient;
+    }
+
+    private void prevention(int patient, String type, String date, String refused) throws SQLException {
+        update("INSERT INTO preventions (demographic_no, prevention_type, prevention_date, refused) VALUES (?, ?, ?, ?)",
+                patient, type, date + " 09:30:00", refused);
+    }
+
+    private void update(String sql, Object... values) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            for (int i = 0; i < values.length; i++) {
+                statement.setObject(i + 1, values[i]);
+            }
+            statement.executeUpdate();
+        }
+    }
+}
