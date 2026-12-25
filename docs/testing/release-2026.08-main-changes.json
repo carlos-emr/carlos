@@ -7,7 +7,7 @@
       "id": "imported-eform-signatures",
       "source": "#7333",
       "behaviour": "Pad and letter signatures of eForms imported from OSCAR 19 display and print, and a PDF stops when a signature is hidden in print.",
-      "status": "missing",
+      "status": "restored",
       "paths": [
         "scripts/eform-imported-signature.test.js",
         "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormBrowserPdfService.java",
@@ -20,13 +20,19 @@
         "src/test/java/io/github/carlos_emr/carlos/eform/util/EFormRenderPdfHtmlComposerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/eform/util/EFormSignatureViewForPdfGenerationServletUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/eform/util/RendererLoopbackOriginUnitTest.java"
+      ],
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/eform/util/EFormRenderPdfHtmlPipelineUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/eform/util/EFormBrowserPdfServiceUnitTest.java",
+        "scripts/eform-saved-signature-image.test.js",
+        "scripts/eform-page-exclusion-playwright-checks.js"
       ]
     },
     {
       "id": "imported-eform-subfolders",
       "source": "#7334",
       "behaviour": "Images and scripts of imported eForms load from subfolders of eform/images, on the page and in the PDF.",
-      "status": "missing",
+      "status": "restored",
       "paths": [
         "src/main/java/io/github/carlos_emr/carlos/eform/actions/DisplayImage2Action.java",
         "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormAssetPath.java",
@@ -36,6 +42,9 @@
         "src/test/java/io/github/carlos_emr/carlos/eform/util/EFormAssetPathUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/eform/util/EFormImageViewForPdfGenerationServletUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/eform/util/EFormRenderPdfHtmlComposerUnitTest.java"
+      ],
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/eform/util/EFormSubfolderAssetUnitTest.java"
       ]
     },
     {
@@ -60,7 +69,7 @@
       "id": "closed-chart-editors",
       "source": "fbda1e1fa6",
       "behaviour": "Closing a chart window releases its editor form from the session without disturbing other drafts.",
-      "status": "missing",
+      "status": "restored",
       "paths": [
         "src/main/java/io/github/carlos_emr/carlos/casemgmt/common/ChartEditorForms.java",
         "src/main/java/io/github/carlos_emr/carlos/casemgmt/common/ChartProgramContext.java",
@@ -68,6 +77,10 @@
         "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/formbeans/CaseManagementEntryFormBean.java",
         "src/test/java/io/github/carlos_emr/carlos/casemgmt/common/ChartProgramContextUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementCompactSaveTransactionIntegrationTest.java"
+      ],
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementEntryRequestIsolationUnitTest.java",
+        "scripts/echart-closed-editor-release.test.js"
       ]
     },
     {
@@ -104,7 +117,7 @@
       "id": "hospital-reports-in-inbox",
       "source": "c413227920, 37f12f630e",
       "behaviour": "The inbox pages and counts unsigned hospital reports on their own, sorts them by the configured date, keeps unmatched reports and filters classic labs.",
-      "status": "missing",
+      "status": "restored",
       "paths": [
         "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/DmsInboxManage2Action.java",
         "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMReport.java",
@@ -117,16 +130,25 @@
         "src/test/java/io/github/carlos_emr/carlos/lab/ca/on/HRMResultsDataUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/webserv/rest/InboxHospitalReportIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/webserv/rest/InboxIdentifierDisclosureEndpointTest.java"
+      ],
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/inboxhub/inboxdata/HrmInboxVersionsIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/webserv/rest/InboxHospitalReportIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/hospitalReportManager/dao/HrmDataLayerIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/lab/ca/on/InboxLegacyLabsIntegrationTest.java"
       ]
     },
     {
       "id": "referral-attachment-order",
       "source": "#7301 (faa9a5672b)",
       "behaviour": "When several Ocean attachment batches wait for one patient, the oldest is fetched first.",
-      "status": "missing",
+      "status": "restored",
       "paths": [
         "src/main/java/io/github/carlos_emr/carlos/commn/dao/EReferAttachmentDao.java",
         "src/main/java/io/github/carlos_emr/carlos/commn/dao/EReferAttachmentDaoImpl.java",
+        "src/test/java/io/github/carlos_emr/carlos/commn/dao/AbstractDaoFindAllOrderingIntegrationTest.java"
+      ],
+      "tests": [
         "src/test/java/io/github/carlos_emr/carlos/commn/dao/AbstractDaoFindAllOrderingIntegrationTest.java"
       ]
     },
@@ -158,10 +180,13 @@
       "id": "inbox-blocked-message",
       "source": "c1c644dbd3",
       "behaviour": "A bulk inbox action that is blocked before it reaches CARLOS asks for a refresh instead of blaming the access rights.",
-      "status": "missing",
+      "status": "restored",
       "paths": [
         "scripts/inbox-bulk-action-failure.test.js",
         "src/main/webapp/share/javascript/oscarMDSIndex.js"
+      ],
+      "tests": [
+        "scripts/inbox-bulk-action-failure.test.js"
       ]
     }
   ],
