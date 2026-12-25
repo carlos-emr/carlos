@@ -363,6 +363,12 @@ IP), and the exemption would be worthless if it could be claimed from outside.
   So: if this server is reachable from outside the practice network and people
   reach it BY IP ADDRESS, give it a DNS name and have them use the name.
 
+That name must be CARLOS_SERVER_NAME in /etc/carlos-emr/carlos-emr.env (run
+`sudo carlos-ctl init-config` after changing it) or be listed in
+/etc/carlos-emr/nginx/https-names.conf. HTTPS closes the connection for every
+other name, even when it leads to this server: see "What the front door
+refuses before the rule set sees it" below.
+
 An internet-exposed install used by public IP keeps the standing 3 points and
 the 2-point headroom, and its users will see occasional unexplained 403s on
 ordinary clinical work — a saved form or a refreshed panel failing with no
@@ -391,6 +397,11 @@ Either way the answer is the same: configure set_real_ip_from/real_ip_header
 for the front end, confirm with "carlos-ctl waf tail" that 920350 behaves as
 you expect, and if in doubt disable this exemption in your own
 local-exclusions file.
+
+The front end must also pass on the Host header the browser sent, and that name
+must be CARLOS_SERVER_NAME or be listed in https-names.conf. A proxy that sends
+the name of its upstream instead has its connection closed without a response
+and shows its users an error of its own, usually 502.
 
 CARLOS is a large application of OSCAR lineage and a clinical workflow you use
 may trip a rule the packaged exclusions do not cover. The package already ships
@@ -482,8 +493,20 @@ What the front door refuses before the rule set sees it
     leaves a customised /etc/nginx/sites-enabled/default in place), or another
     site loads before it on port 80, that site answers unknown names AND
     requests by IP address instead, so http://<LAN address>/ reaches that site,
-    not CARLOS; use https://<LAN address>/ or have that site redirect. HTTPS
-    is unchanged.
+    not CARLOS; use https://<LAN address>/ or have that site redirect.
+
+  * HTTPS (port 443) answers CARLOS_SERVER_NAME, any IP address and localhost.
+    A request under any other name has its connection closed without a
+    response, so a bookmark to https://<another name>/ stops working even
+    when that name leads to this server. If clinicians do use a further name,
+    list it in /etc/carlos-emr/nginx/https-names.conf, for example
+
+        server_name emr.clinic.example;
+
+    then run `sudo nginx -t && sudo systemctl reload nginx`. The package never
+    writes that file. The certificate does not cover the added name unless you
+    obtained one that does. Another site on this host keeps its own names, and
+    answers unknown ones instead when it holds the port-443 default server.
 
   * /carlos/monitoring and everything below it (the JavaMelody monitoring
     pages) answers 404. To open it to an administration network, create
@@ -1187,6 +1210,14 @@ and in backup.env, to your own obligations.
 MariaDB reports "Table 'mysql.db' doesn't exist"
   See "Missing MariaDB system tables" in section 6 for first-initialization
   recovery, retained-data refusal checks, and matching-backup guidance.
+
+The browser says the connection was closed, but the IP address works
+  Chrome shows ERR_HTTP2_PROTOCOL_ERROR, for example, and the request has status
+  444 in /var/log/nginx/carlos-emr-access.log. nginx is running; the address
+  uses a host name this server does not answer. Set CARLOS_SERVER_NAME in
+  /etc/carlos-emr/carlos-emr.env to the name clinicians use and run
+  `sudo carlos-ctl init-config`, or list a further name as described under "What
+  the front door refuses before the rule set sees it" in section 5.
 
 Which log holds what
   The application, its container and the WAF write to three different places,

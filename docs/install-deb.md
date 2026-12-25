@@ -73,7 +73,10 @@ Each of these is much easier to fix now than mid-install:
 
 - **DNS**: if clinicians will reach the server by name (and for a Let's
   Encrypt certificate this is required), create the DNS record for the host
-  name first and confirm it resolves to this machine.
+  name first and confirm it resolves to this machine. Give the installer
+  exactly this name ([question 1](#the-installers-questions)): over HTTPS the
+  server answers that name and its IP address, and closes the connection for
+  any other name.
 - **Network**: the front door needs inbound **443** (HTTPS) from the clinic,
   and inbound **80** (HTTP) from the internet only if you plan to use Let's
   Encrypt. Keep **22** (SSH) for yourself. Nothing else listens externally.
@@ -198,7 +201,8 @@ re-run whenever the templates change.)
 subject. Use the fully-qualified name clinicians will reach the server at.
 On a first install the field is pre-filled with this machine's own FQDN when
 it has one; the template default `localhost` shown here appears only when it
-does not.
+does not. Replace the pre-filled name if clinicians will use another one:
+browsers that ask for any other name have their HTTPS connection closed.
 
 ![Host name question](images/install/01-server-name.png)
 
@@ -211,8 +215,13 @@ does not.
 > threshold, so users see occasional unexplained `403` errors on ordinary
 > clinical work with nothing in the application log. **If anyone will reach this
 > server from outside the practice network, give it a DNS name and have them use
-> the name** — which is also what a real TLS certificate is issued for. See
-> "The web application firewall" in `README.Debian` for the full reasoning.
+> the name** — which is also what a real TLS certificate is issued for. It must
+> be the host name you enter here. If the server is already installed under
+> another name, put the DNS name into `CARLOS_SERVER_NAME` in
+> `/etc/carlos-emr/carlos-emr.env` and run `sudo carlos-ctl init-config`; to
+> keep both names, list the second one in
+> `/etc/carlos-emr/nginx/https-names.conf`. See "The web application firewall"
+> in `README.Debian` for the full reasoning and that file.
 
 **2. Listen address** — `0.0.0.0` serves every interface (the usual clinic
 setup); `127.0.0.1` keeps it local while staging or behind a separate proxy.
@@ -537,6 +546,12 @@ its old script, which re-applies the configuration and restarts the EMR once
 has the empty transitional package from 2026.08.0-alpha14 through alpha17 can
 keep it or remove it; it owns no files.
 
+**If clinicians open CARLOS under a host name other than `CARLOS_SERVER_NAME`**:
+HTTPS now closes the connection for such a name. Before you upgrade, either list
+it in `/etc/carlos-emr/nginx/https-names.conf` (see `README.Debian`, section 5),
+or put it into `CARLOS_SERVER_NAME` in `/etc/carlos-emr/carlos-emr.env` and run
+`sudo carlos-ctl init-config`. Reaching the server by its IP address still works.
+
 The application's ~2-minute redeploy happens once per upgrade, even with DrugRef
 in the same command, and `apt` returns only once the application answers.
 The schema migrates before the service restarts, your configuration
@@ -622,6 +637,7 @@ sudo carlos-ctl check
 | The install says MariaDB "refuses the system root user", or that it could not reach MariaDB as root | `sudo /usr/lib/carlos-emr/carlos-emr-host-conflicts mariadb` | MariaDB is stopped or failed (the helper names what holds port 3306, or quotes its last error), or a MariaDB set up before CARLOS gave root a password. For the password case follow "MariaDB root access" in `README.Debian` section 6, then `sudo carlos-ctl finish-install` |
 | Drug lookups silent **and** the EMR is stopped | `sudo carlos-ctl check` | One failure, not two: DrugRef is a second webapp in the EMR's Tomcat, so it answers nothing while the EMR is not running. Fix the EMR first |
 | Browser cannot connect at all | `sudo journalctl -u nginx -n 50` | nginx not running, or the listen address is `127.0.0.1` while you are connecting remotely |
+| Browser says the connection was closed or reset (Chrome: `ERR_HTTP2_PROTOCOL_ERROR`), but `https://<IP address of the server>/` opens CARLOS | `sudo grep CARLOS_SERVER_NAME /etc/carlos-emr/carlos-emr.env`; status `444` in `/var/log/nginx/carlos-emr-access.log` | The address uses a host name this server does not answer. HTTPS answers `CARLOS_SERVER_NAME`, any IP address and the names in `/etc/carlos-emr/nginx/https-names.conf`. Set `CARLOS_SERVER_NAME` to the name clinicians use and run `sudo carlos-ctl init-config`, or list a further name in that file (`README.Debian`, section 5) |
 | Certificate warning in the browser | `sudo carlos-ctl cert status` | Expected with the default self-signed certificate — the connection is still encrypted; switch with `sudo carlos-ctl cert acme <email>` |
 | "502 Bad Gateway" or a long spinner right after install/restart | `sudo carlos-ctl logs -f` | The webapp takes about two minutes to deploy; if it never comes up, the log says why |
 | Login rejected with the seeded credentials | `sudo cat /etc/carlos-emr/initial-admin.txt` | Using the repository's published dev password instead of the generated one. Also: the PIN must be exactly four digits — a longer PIN fails with a message blaming the *password* |

@@ -19,6 +19,8 @@ catch_all_answer() runs against nginx's $host and $server_addr values.
     (Debian's stock default site already does; two on one port stop nginx).
     A Host naming the server's own address, IPv4 or bracketed IPv6, is sent
     to HTTPS on that address with the request's path and query.
+  * HTTPS answers an unknown Host with 444 from a catch-all of its own; the
+    configured name, any IP address and localhost reach the application.
   * The HTTPS redirect is built from $server_name, never the client's Host.
   * JavaMelody (/carlos/monitoring and below) is refused at the edge.
   * A raw path segment that Tomcat would empty or collapse (`;x`, `.;x`,
@@ -130,10 +132,31 @@ def includes(block):
     return [args[0] for args in directives(block, "include")]
 
 
+def https_servers():
+    return [s for s in servers() if LISTEN_HTTPS in includes(s)]
+
+
 def https_server():
-    matches = [s for s in servers() if LISTEN_HTTPS in includes(s)]
-    assert len(matches) == 1, "exactly one HTTPS server block"
+    matches = [s for s in https_servers() if SERVER_NAME in includes(s)]
+    assert len(matches) == 1, "exactly one named HTTPS server block"
     return matches[0]
+
+
+def https_server_for(raw_host, configured="emr.clinic.example"):
+    """The HTTPS server nginx hands a request to (ngx_http_find_virtual_server):
+    the one with the exact name, else the first with a matching regex name, else
+    the first server on the listeners. configured is what server-name.conf holds."""
+    host = nginx_host(raw_host, "")
+    named = [(n, s) for s in https_servers()
+             for n in ([configured] if SERVER_NAME in includes(s) else [])
+             + [a for args in directives(s, "server_name") for a in args]]
+    for name, server in named:
+        if name == host:
+            return server
+    for name, server in named:
+        if name.startswith("~") and re.search(name[1:], host):
+            return server
+    return https_servers()[0]
 
 
 def redirect_server():
@@ -386,6 +409,50 @@ class TestUnknownHostCatchAll(unittest.TestCase):
         names = [n for args in directives(servers()[0], "server_name") for n in args]
         self.assertEqual(len(names), 1)
         self.assertTrue(names[0].endswith(".invalid"), names)
+
+
+class TestUnknownHttpsHostCatchAll(unittest.TestCase):
+
+    def test_an_invented_host_never_reaches_the_application(self):
+        for host in ("evil.example", "emr.clinic.example.evil.example", "xemr.clinic.example",
+                     "localhost.evil.example", "192.0.2.10.evil.example", "1.2.3", "[evil.example]",
+                     "", None):
+            with self.subTest(host=host):
+                server = https_server_for(host)
+                self.assertEqual(directives(server, "return"), [["444"]])
+                self.assertFalse([d for d, _, _ in server if d in ("location", "proxy_pass")])
+
+    def test_the_configured_name_and_every_documented_address_reach_the_application(self):
+        # README.Debian section 5: a clinic may use the server's IP address,
+        # also through a router that forwards port 443 to it.
+        for host in ("emr.clinic.example", "EMR.clinic.example:443", "emr.clinic.example.",
+                     "192.168.1.10", "192.0.2.10:443", "127.0.0.1", "[2001:db8::5]", "[2001:DB8::5]:443",
+                     "[::1]", "[::ffff:192.0.2.10]", "localhost"):
+            with self.subTest(host=host):
+                self.assertIn(SERVER_NAME, includes(https_server_for(host)))
+
+    def test_https_catch_all_name_cannot_match_or_collide_with_another_server(self):
+        names = [n for args in directives(https_servers()[0], "server_name") for n in args]
+        self.assertEqual(len(names), 1)
+        self.assertTrue(names[0].endswith(".invalid"), names)
+        self.assertNotIn(names, directives(servers()[0], "server_name"))
+
+    def test_https_catch_all_repeats_what_nginx_takes_from_the_default_server(self):
+        # Without a TLS server name (every client given an IP address) nginx
+        # uses the default server's certificate, TLS settings and header buffers.
+        catch_all, main = https_servers()[0], https_server()
+        self.assertNotIn(SERVER_NAME, includes(catch_all))
+        settings = sorted({d for d, _, _ in main if d.startswith("ssl_")} | {"large_client_header_buffers"})
+        self.assertIn("ssl_protocols", settings)
+        for name in settings:
+            with self.subTest(directive=name):
+                self.assertEqual(directives(catch_all, name), directives(main, name))
+        # A query can carry a sign-in code, whatever the Host.
+        self.assertEqual(directives(catch_all, "access_log"), directives(main, "access_log"))
+
+    def test_an_operator_can_add_a_name_without_editing_the_site(self):
+        # A pattern that matches nothing is not an error, so the file is optional.
+        self.assertIn("/etc/carlos-emr/nginx/https-names[.]conf", includes(https_server()))
 
 
 class TestMonitoringIsRefused(unittest.TestCase):
